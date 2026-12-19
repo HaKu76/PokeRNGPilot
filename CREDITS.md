@@ -56,6 +56,14 @@ https://github.com/DevonStudios/LuaScripts
 
 [PSPCN 网页汉化补丁](https://github.com/HaKu76/PSPCN/tree/97f8a6a71308db3913d9bd92143f3fd3fc8de2e6/tools/web-patcher) 的分步导航设计。
 
-外部模拟器 [Dolphin](https://github.com/dolphin-emu/dolphin) 和 [Azahar](https://github.com/azahar-emu/azahar)。
+模拟器 [Dolphin](https://github.com/dolphin-emu/dolphin)、[Real96 Dolphin](https://github.com/Real96/dolphin) 和 [Azahar](https://github.com/azahar-emu/azahar)。
 
 [libretro-database](https://github.com/libretro/libretro-database) 的 [Nintendo DS](https://github.com/libretro/libretro-database/blob/master/metadat/no-intro/Nintendo%20-%20Nintendo%20DS.dat)（2026.11.14）与 [GameCube](https://github.com/libretro/libretro-database/blob/master/dat/Nintendo%20-%20GameCube.dat)（2026.11.15）校验记录。仅保留相关游戏的名称和 SHA-1。
+
+三代游戏资料来自 [PokéFinder 翻译与种族数据](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Resources) 和 [EncounterTableGenerator](https://github.com/Admiral-Fish/EncounterTableGenerator/blob/aef8b9f4b9c4234fa3b647e32f0b0e7060feb38e/Gen3/encounters.json)。
+
+红蓝宝石与火红叶绿的游戏地址参考 [PokeLua](https://github.com/Real96/PokeLua/tree/main/Gen%203/mGBA)，表里 ID 计算参考 [PokeRNGKit](https://github.com/HaKu76/PokeRNGKit) 和 [PokéFinder IDGenerator3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators/IDGenerator3.cpp)。
+
+游戏列表头像来自 [Pokémon RNG Guides](https://github.com/zaksabeast/PokemonRNGGuides/tree/main/src/assets/pokemon/source)，保留原图。
+
+队伍面板参考 [NDS Ironmon Tracker](https://github.com/Brian0255/NDS-Ironmon-Tracker/tree/05a0be0d8e21ea1e976c11646582a782bda2edde/ironmon_tracker) 的招式、徽章、队伍图标和字段定义，[PKHeX](https://github.com/kwsch/PKHeX/tree/master/PKHeX.Core/Resources/text/items) 的道具名称及 [PokeLua](https://github.com/Real96/PokeLua) 的游戏地址。

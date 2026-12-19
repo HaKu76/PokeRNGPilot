@@ -1,12 +1,33 @@
 -- Loaded in the native mGBA scripting window. The launcher supplies pilotDir.
 local dir = assert(pilotDir)
 local function read(a) return emu:read32(a) % 4294967296 end
-local jp=read(0x080000ac)==0x4a455042
-local party=jp and 0x02024190 or 0x020244ec
-local function seed() return read(jp and 0x03005AE0 or 0x03005D80) end
-local function tid() return emu:read16(0x02020000) end
+-- Address sets from Real96/PokeLua, Gen 3/mGBA. Check the ROM before reading RAM.
+local code=read(0x080000ac)
+local prefix=code&0xffffff
+local jp,en=code>>24==74,code>>24==69
+local rs=prefix==0x565841 or prefix==0x505841
+local frlg=prefix==0x525042 or prefix==0x475042
+if not rs and not frlg and prefix~=0x455042 then return end
+local party,countAddress,enemy,rngAddress,block1,block2,roamer
+if rs then
+ party=jp and 0x3004290 or en and 0x3004360 or 0x3004370
+ countAddress,enemy,rngAddress=party-16,party+0x260,party+0x4b8
+ block1,block2,roamer=jp and 0x2025494 or 0x2025734,jp and 0x2024c04 or 0x2024ea4,0x3144
+elseif frlg then
+ party=jp and 0x20241e4 or 0x2024284
+ countAddress,enemy=party-0x25b,party-600
+ rngAddress=jp and (emu:read8(0x080000bc)==1 and 0x3004fa0 or 0x3005040) or en and 0x3005000 or 0x3004f50
+ block1,block2,roamer=rngAddress+8,rngAddress+12,0x30d0
+else
+ party=jp and 0x02024190 or 0x020244ec
+ countAddress,enemy=party-3,party+600
+ rngAddress=jp and 0x03005ae0 or 0x03005d80
+ block1,block2,roamer=rngAddress+12,rngAddress+16,0x31dc
+end
+local function seed() return read(rngAddress) end
+local function tid() return rs and 0 or emu:read16(0x02020000) end
 local function ids()
- local a=read(jp and 0x03005AF0 or 0x03005D90)
+ local a=rs and block2 or read(block2)
  if a>=0x02000000 and a<0x0203fff2 then return emu:read16(a+10)+65536*emu:read16(a+12) end
  return 0
 end
@@ -23,6 +44,16 @@ local function distance(x,y)
   p=p*2
  end
  return n
+end
+local initial,previous,rolls=0,nil,0
+local function advances()
+ if not (rs or frlg) then return read(jp and 0x02024664 or 0x020249c0) end
+ local v=seed()
+ if not previous or (v<=65535 and (rs or v==tid())) then
+  initial,rolls=frlg and tid() or v,0
+ end
+ previous=v
+ return distance(initial,v)
 end
 local stage,n,trial,start,attempt,old,t,s,left,miss,clock=0,0,nil,nil,0,0,0,0,0,0,0
 local function finish(r)
@@ -41,14 +72,14 @@ end
 local source,speciesId,method,key,slot,previousPid
 local function encounter()
  if source==3 then
-  local base=read(jp and 0x03005aec or 0x03005d8c)
+  local base=(rs and block1 or read(block1))
   if base<0x02000000 or base>0x0203ce00 then return end
-  local addr=base+0x31dc
+  local addr=base+roamer
   if emu:read8(addr+0x13)~=1 or emu:read16(addr+8)~=speciesId then return end
   return read(addr+4),read(addr)&0x3fffffff
  end
- if source==1 and emu:read8(party-3)~=slot+1 then return end
- local addr=source==1 and party+100*slot or (jp and 0x020243e8 or 0x02024744)
+ if source==1 and emu:read8(countAddress)~=slot+1 then return end
+ local addr=source==1 and party+100*slot or enemy
  local pid=read(addr)
  if previousPid==pid then return end
  local order=pid%24
@@ -62,6 +93,7 @@ end
 local function expectedIV(v)
  local x=nextSeed(nextSeed(nextSeed(v)))
  local y=nextSeed(x)
+ if source==3 and (frlg or rs) then return (x>>16)&255 end
  if method==4 then y=nextSeed(y) end
  return ((x>>16)&32767) | (((y>>16)&32767)<<15)
 end
@@ -143,14 +175,40 @@ local function member(addr,battle)
  if flags&0x40000000~=0 then return "-" end
  local base=addr+32+attacks[order+1]*12
  local a,b,pp=read(base)~mask,read(base+4)~mask,read(base+8)~mask
+ local growth=order<6 and 0 or ({1,1,2,3,2,3})[order%6+1]
+ local item=((read(addr+32+growth*12)~mask)>>16)&65535
+ local virus=(read(addr+32+misc*12)~mask)&255
  local hp=emu:read16(addr+86)
  if battle and emu:read16(battle)==tonumber(row:match("^%d+")) then
   hp=emu:read16(battle+0x28)
+  item=emu:read16(battle+0x2e)
   a,b,pp=read(battle+12),read(battle+16),read(battle+0x24)
  end
  return row..string.format(" %d %d %d %d %d %d %d %d %d %d",hp,
   (flags>>31)&1,a&65535,pp&255,(a>>16)&65535,(pp>>8)&255,
-  b&65535,(pp>>16)&255,(b>>16)&65535,(pp>>24)&255)
+  b&65535,(pp>>16)&255,(b>>16)&65535,(pp>>24)&255).." "..item.." "..virus
+end
+-- Ironmon Tracker, MiscData.HealingItems. Negative values are eighths of max HP.
+local heals={[13]=20,[19]=-8,[20]=-8,[21]=200,[22]=50,[26]=50,[27]=60,[28]=80,
+ [29]=100,[30]=50,[31]=200,[44]=20,[139]=10,[142]=30,[143]=-1,[144]=-1,[145]=-1,[146]=-1,[147]=-1}
+local function inventory(save)
+ local key=0
+ if not rs then
+  local sb=read(block2)
+  if sb<0x02000000 or sb>=0x0203f000 then return "" end
+  key=emu:read16(sb+(frlg and 0xf20 or 0xac))
+ end
+ local items={}
+ local function pocket(at,count)
+  for i=0,count-1 do
+   local value=read(save+at+i*4)
+   local id,qty=value&65535,((value>>16)~key)&65535
+   if heals[id] and qty>0 and qty<1000 then items[#items+1]=id.." "..qty.." "..heals[id] end
+  end
+ end
+ pocket(frlg and 0x310 or 0x560,rs and 20 or frlg and 42 or 30)
+ pocket(rs and 0x740 or frlg and 0x54c or 0x790,frlg and 43 or 46)
+ return " "..#items..(#items>0 and " "..table.concat(items," ") or "")
 end
 local tracking,check=false,0
 -- Limit host I/O in fast-forward. Never skip an active search frame.
@@ -161,7 +219,7 @@ local function update()
  local now=os.clock()
  local poll=clock%4==1
  if not poll and not start and stage~=13 and stage~=14 then return end
- if read(0x080000ac)%16777216~=0x455042 then return end
+ if read(0x080000ac)~=code then return end
  local prior=stage
  if poll and (not start or (stage~=1 and stage~=5) or now>=nextCommand) then
   nextCommand=now+0.02
@@ -189,9 +247,9 @@ local function update()
     elseif not start and (k==7 or k==8) then
      origin,target,owner,n=seed(),a,b,0
      source,method,key,speciesId=math.floor(d/10000),math.floor(d/1000)%10,d%1000,c
-     slot=emu:read8(party-3)
+     slot=emu:read8(countAddress)
      previousPid=nil
-     if source==2 then previousPid=read(jp and 0x020243e8 or 0x02024744) end
+     if source==2 then previousPid=read(enemy) end
      if ids()~=owner or owner==0 or (k==7 and (not offset or offset<0 or offset>1024 or distance(origin,target)>1000000 or distance(origin,target)<=offset)) or
         source<1 or source>3 or (method~=1 and method~=4) or
         (source==1 and slot>=6) or (source==3 and encounter()) then stage=-4
@@ -204,7 +262,7 @@ local function update()
       start=emu:saveStateBuffer(0)
       if start then stage=8 else stage=-3 end
      end
-    elseif jp and not start and (k==1 or k==3) then
+    elseif not rs and not start and (k==1 or k==3) then
      start=emu:saveStateBuffer(0)
      t,s,attempt,miss=a,b,0,0
      hint,replay,resume=nil,nil,nil
@@ -222,7 +280,17 @@ local function update()
      else
       left=c-distance(t,seed())-d
       if t~=tid() or ids()~=0 or left<0 or left>1000000 then finish(-1)
-      else stage=3 end
+      else
+       press=seed()
+       local steps,mul,add=left,0x41c64e6d,0x6073
+       while steps>0 do
+        if steps&1~=0 then press=(press*mul+add)&0xffffffff end
+        add=((mul+1)*add)&0xffffffff
+        mul=(mul*mul)&0xffffffff
+        steps=steps>>1
+       end
+       stage=3
+      end
      end
     end
    end
@@ -247,7 +315,9 @@ local function update()
   end
  elseif stage==5 and prior==5 then stage=1 begin()
  elseif stage==3 then
-  if left==0 then emu:setKeys(1) stage,n=6,0 else left=left-1 end
+  left=distance(seed(),press)
+  if left==0 then emu:setKeys(1) stage,n=6,0
+  elseif left>1000000 then finish(-1) end
  elseif stage==6 and prior==6 then
   emu:setKeys(0)
   n=n+1
@@ -257,11 +327,11 @@ local function update()
   nextPoll=now+0.06
   local f=io.open(dir.."frame","w")
   if f then
-   f:write(string.format("%d %d %d %d %d %d %d %d\n",emu:currentFrame(),read(jp and 0x02024664 or 0x020249c0),seed(),tid(),ids(),stage,attempt,left))
+   f:write(string.format("%d %d %d %d %d %d %d %d\n",emu:currentFrame(),advances(),seed(),tid(),ids(),stage,attempt,left))
    if stage==1 or stage==5 then f:close() return end
-   local count=emu:read8(party-3)
+   local count=emu:read8(countAddress)
    local ours=count>0 and count<=6 and pokemon(party+100*(count-1)) or "-"
-   f:write(ours.."|"..pokemon(jp and 0x020243e8 or 0x02024744).."\n")
+   f:write(ours.."|"..pokemon(enemy).."\n")
    if now>=check then
     check=now+0.3
     local flag=io.open(dir.."team","r")
@@ -270,18 +340,21 @@ local function update()
    end
    if tracking then
     -- Ironmon Tracker Emerald map. Japanese EWRAM battle block starts 0x35c earlier.
-    local mons=party-0x468
-    local battlers=emu:read8(mons-24)
+    local mons=rs and (jp and 0 or 0x2024a80) or party-(frlg and 0x6a0 or 0x468)
+    local battlers=mons>0 and emu:read8(mons-24) or 0
     local own,foe=-1,-1
-    if (battlers==2 or battlers==4) and emu:read8(party-0x1b2)==0 and emu:read16(mons)>0 then
+    if (battlers==2 or battlers==4) and emu:read8(mons+((rs or frlg) and 0x2a6 or 0x2b6))==0 and emu:read16(mons)>0 then
      own,foe=emu:read16(mons-22),emu:read16(mons-20)
     end
     for i=0,5 do f:write((count<=6 and i<count and member(party+i*100,i==own and mons) or "-").."\n") end
-    local enemy=party+600
     local opponent=foe>=0 and foe<6 and emu:read16(mons+88)>0 and member(enemy+100*foe,mons+88) or "-"
-    local save=read(jp and 0x03005aec or 0x03005d8c)
-    local badges=save>=0x02000000 and save<0x0203ec80 and (emu:read16(save+0x137c)>>7)&255 or 0
-    f:write(opponent.."\n"..own.." "..badges.."\n")
+    local save=(rs and block1 or read(block1))
+    local badges,bag=-1,""
+    if save>=0x02000000 and save<0x0203ca00 then
+     badges=frlg and emu:read8(save+0xfe4) or (emu:read16(save+(rs and 0x1320 or 0x137c))>>7)&255
+     bag=inventory(save)
+    end
+    f:write(opponent.."\n"..own.." "..badges..bag.."\n")
    end
    f:close()
   end

@@ -85,6 +85,7 @@ public partial class Pilot {
  string livePokemon="-|-";
  internal void SetStaticRom(string path){
   if(staticPath!=path&&starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Dispose();
+  if(staticPath!=path&&calculator!=null&&!calculator.IsDisposed)calculator.Dispose();
   livePokemon="-|-";staticPath=path;
   using(var file=File.OpenRead(path)){
    file.Position=172;var code=new byte[4];file.Read(code,0,4);romCode=System.Text.Encoding.ASCII.GetString(code);
@@ -99,7 +100,7 @@ public partial class Pilot {
    for(int i=0;i<28*4096;i+=4096){
     if(BitConverter.ToUInt16(bytes,i+4084)!=0||BitConverter.ToUInt32(bytes,i+4088)!=0x08012025)continue;
     uint seq=BitConverter.ToUInt32(bytes,i+4092),sum=0;
-    for(int j=0;j<0xf2c;j+=4)sum=unchecked(sum+BitConverter.ToUInt32(bytes,i+j));
+    for(int j=0;j<(Frlg?0xf24:RubySapphire?0x890:0xf2c);j+=4)sum=unchecked(sum+BitConverter.ToUInt32(bytes,i+j));
     if((ushort)(sum+(sum>>16))!=BitConverter.ToUInt16(bytes,i+4086))continue;
     if(savedTrainer.HasValue&&unchecked((int)(seq-latest))<=0)continue;
     latest=seq;savedTrainer=BitConverter.ToUInt32(bytes,i+10);
@@ -131,7 +132,7 @@ public partial class Pilot {
  static string GuideFile(string code,Encounter item){
   return Path.Combine(Resource(@"assets\guides"),code,item.Source+"-"+item.Species+".png");
  }
- void AddGuide(Form form,ListView grid,ComboBox species,Button run,Label offsetTitle){
+ void AddGuide(Form form,ListView grid,ComboBox species,Button run,Label offsetTitle,Encounter[] entries){
   var tools=staticTools=new Form{Text=UI.T("脚本与自动化","Scripts and Automation")+sessionTag,
    Icon=Icon,Font=form.Font,BackColor=Color.White,ClientSize=new Size(302,650),
    StartPosition=FormStartPosition.Manual,MaximizeBox=false};
@@ -192,7 +193,7 @@ public partial class Pilot {
    var file=GuideFile(romCode,item);
    if(picture.Image!=null){picture.Image.Dispose();picture.Image=null;}
    if(File.Exists(file))try{using(var img=Image.FromFile(file))picture.Image=new Bitmap(img);}catch(ArgumentException){}catch(IOException){}
-   string text=bag?(romCode=="BPEJ"?UI.T("请停在此画面，光标停在 はい","Highlight はい. Do not press A."):UI.T("请停在此画面，光标停在确认选项","Highlight Yes. Do not press A.")):
+   string text=bag||item.Category==UI.T("御三家","Starters")?(romCode.EndsWith("J")?UI.T("请停在此画面，光标停在 はい","Highlight はい. Do not press A."):UI.T("请停在此画面，光标停在确认选项","Highlight Yes. Do not press A.")):
     item.Source==2?UI.T("停在触发战斗前的最后一步。","Stop one input before battle."):UI.T("停在最后一次确认前。","Stop before confirming.");
    layoutStatic();
    instruction=text;updatePrompt();
@@ -213,7 +214,7 @@ public partial class Pilot {
   }
   renderStats=()=>{
    var v=ParsePokemon(livePokemon.Split('|')[slots.SelectedIndex]);
-   var item=v==null?null:Array.Find(encounters,c=>c.Species==v[0]);
+   var item=v==null?null:Array.Find(entries,c=>c.Species==v[0]);
    string title=item==null?"":item.Name.Split(new[]{" Lv.","   "},StringSplitOptions.None)[0];
    name.Text=v==null?UI.T("暂无数据","No data"):(item==null?"#"+v[0]:title)+"    Lv."+v[2];
    info.Text=v==null?"":"PID  "+v[1].ToString("X8")+"      "+natures[v[1]%25];

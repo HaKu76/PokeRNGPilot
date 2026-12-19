@@ -30,7 +30,7 @@ public partial class Pilot {
    var batteryPath=Path.ChangeExtension(path,".sav");
    if(File.Exists(batteryPath)){
     long length=new FileInfo(batteryPath).Length;
-    if(!EmeraldSaveSize(length))throw new InvalidDataException(UI.T("存档大小为 ","Save size ")+length+UI.T(" 字节。绿宝石支持 128 KiB 或附带 16 字节 RTC 的存档。\n"," bytes. Expected 128 KiB with optional 16-byte RTC.\n")+batteryPath);
+    if(!EmeraldSaveSize(length)&&!(RubySapphire&&length==131072))throw new InvalidDataException(UI.T("存档大小为 ","Save size ")+length+UI.T(" 字节。支持 128 KiB 或附带 16 字节 RTC 的存档。\n"," bytes. Expected 128 KiB with optional 16-byte RTC.\n")+batteryPath);
     string backups=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","Backups");
     Directory.CreateDirectory(backups);
     File.Copy(batteryPath,Path.Combine(backups,Path.GetFileNameWithoutExtension(path)+"-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".sav"));
@@ -43,7 +43,7 @@ public partial class Pilot {
    launch.EnvironmentVariables["PRP_SESSION"]=bridgeDir;
    ConfigureShortcuts(launch);
    if(UI.English)launch.EnvironmentVariables["PRP_EN"]="1";
-   if(nativeJapanese)launch.EnvironmentVariables["PRP_ID_ENABLED"]="1";
+   if(!RubySapphire)launch.EnvironmentVariables["PRP_ID_ENABLED"]="1";
    ApplyKeyboard(Path.Combine(Path.GetDirectoryName(exe),"config.ini"),false);
    native=Process.Start(launch);
    gameWindow=IntPtr.Zero;
@@ -58,9 +58,10 @@ public partial class Pilot {
    layoutIds();
    searchFast.Visible=false;
    luaButton.Text=UI.T("脚本目录","Scripts");modeLabel.Text=UI.T("正在连接…","Connecting…");
-   nameHint.Text=UI.T("输入名字，光标停在 おわる\n然后点击生成表 ID","Highlight おわる.\nClick Generate TID.");
+   nameHint.Text=nativeJapanese?UI.T("输入名字，光标停在 おわる\n然后点击生成表 ID","Highlight おわる.\nClick Generate TID."):UI.T("输入名字，将光标移到确定\n然后点击生成表 ID","Highlight Done.\nClick Generate TID.");
    dialogHint.Text=UI.T("请停在博士的最后一句\n然后点击生成里 ID","Stop at the last prompt.\nClick Generate SID.");
-   progress.Text=UI.T("正在启动绿宝石","Starting Emerald");
+   if(Frlg)dialogHint.Text=UI.T("停在大木博士的最后一句\n然后点击生成里 ID","Stop at Oak’s last prompt.\nClick Generate SID.");
+   progress.Text=UI.T("正在启动","Starting ")+Library.GameName(romCode.Substring(0,3));
    status.Text=UI.T("连接后将自动显示游戏帧和种子。","Waiting for game");
    RefreshButtons();
   }
@@ -78,7 +79,7 @@ public partial class Pilot {
  IntPtr gameWindow;
  bool draggingNative;
 
- void OpenPair(){if(!nativeJapanese||starterActive){OpenStarter();return;}if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Hide();if(staticTools!=null&&!staticTools.IsDisposed)staticTools.Hide();ShowCalc();ShowTools();calculator.Activate();}
+ void OpenPair(){if(starterActive){OpenStarter();return;}if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Hide();if(staticTools!=null&&!staticTools.IsDisposed)staticTools.Hide();ShowCalc();ShowTools();calculator.Activate();}
  static Rectangle BoundsOf(IntPtr h,bool visible){
   Edges r;
   if(visible?DwmGetWindowAttribute(h,9,out r,16)!=0:!GetWindowRect(h,out r))return Rectangle.Empty;

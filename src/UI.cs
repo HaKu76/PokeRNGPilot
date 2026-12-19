@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Windows.Forms;
 internal static class UI {
  static readonly string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","language.txt");
  internal static readonly bool English=File.Exists(file)&&File.ReadAllText(file).Trim()=="en";
@@ -8,4 +9,46 @@ internal static class UI {
   File.WriteAllText(file,english?"en":"zh");
  }
  internal static string T(string zh,string en){return English?en:zh;}
+}
+
+// Sort displayed rows, retaining each row's bound seed or trainer plan.
+internal sealed class ResultOrder:System.Collections.IComparer {
+ int column=-1,direction=1,pid,seed;
+ bool hex;
+ public static void Enable(ListView grid,int firstIV,int pid,int seed){
+  var order=new ResultOrder{pid=pid,seed=seed};
+  grid.HeaderStyle=ColumnHeaderStyle.Clickable;
+  for(int i=firstIV;i<firstIV+6;i++)grid.Columns[i].TextAlign=HorizontalAlignment.Center;
+  grid.ColumnClick+=(o,e)=>{
+   if(grid.Items.Count<1)return;
+   if(order.column>=0){
+    var prev=grid.Columns[order.column];
+    prev.Text=prev.Text.TrimEnd('▲','▼');
+   }
+   order.direction=order.column==e.Column?-order.direction:1;
+   order.column=e.Column;
+   var header=grid.Columns[e.Column];
+   order.hex=e.Column==order.pid||e.Column==order.seed&&header.Text==UI.T("种子","Seed");
+   header.Text+=order.direction==1?"▲":"▼";
+   header.Width=Math.Max(header.Width,TextRenderer.MeasureText(header.Text,grid.Font).Width+12);
+   var row=grid.SelectedItems.Count>0?grid.SelectedItems[0]:null;
+   grid.ListViewItemSorter=order;
+   if(row!=null)row.EnsureVisible();
+  };
+ }
+ public static void Reset(ListView grid){
+  var prev=grid.ListViewItemSorter as ResultOrder;
+  if(prev==null||prev.column<0)return;
+  var header=grid.Columns[prev.column];
+  header.Text=header.Text.TrimEnd('▲','▼');
+  grid.ListViewItemSorter=null;prev.column=-1;
+ }
+ public int Compare(object first,object second){
+  var a=((ListViewItem)first).SubItems[column].Text;
+  var b=((ListViewItem)second).SubItems[column].Text;
+  uint x,y;
+  var style=hex?System.Globalization.NumberStyles.HexNumber:System.Globalization.NumberStyles.AllowThousands;
+  if(uint.TryParse(a,style,null,out x)&&uint.TryParse(b,style,null,out y))return direction*x.CompareTo(y);
+  return direction*String.Compare(a,b,StringComparison.CurrentCulture);
+ }
 }

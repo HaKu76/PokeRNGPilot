@@ -192,6 +192,30 @@ API int idRows(unsigned tid,unsigned first,unsigned length,int sid,int tsv,unsig
     if(n)memcpy(rows,reinterpret_cast<void*>(gen3id_result_ptr()),12*n);
     return n;
 }
+// PRK/PokeFinder IDGenerator3: RS rolls SID first, XD/Colosseum TID first.
+API int pairRows(unsigned gc,unsigned seed,unsigned first,unsigned count,int tid,int sid,unsigned* rows){
+    if(!rows||!count||count>100000||first>0xffffffffu-count||tid>65535||sid>65535)return -1;
+    unsigned state=gc?XDRNG(seed,first).getSeed():PokeRNG(seed,first).getSeed();
+    unsigned n=0;
+    for(unsigned i=0;i<count;i++){
+        const unsigned a=gc?XDRNG(state).next():PokeRNG(state).next();
+        const unsigned b=gc?XDRNG(a).next():PokeRNG(a).next();
+        const unsigned pair=gc?((a>>16)|(b&0xffff0000)):((b>>16)|(a&0xffff0000));
+        if((tid<0||(pair&65535)==unsigned(tid))&&(sid<0||(pair>>16)==unsigned(sid))){
+            rows[3*n]=i+first;rows[3*n+1]=pair;rows[3*n+2]=state;++n;
+        }
+        state=a;
+    }
+    return n;
+}
+API int rsDates(unsigned tid,unsigned sid,unsigned* rows){
+    if(!rows||tid>65535||sid>65535)return -1;
+    auto n=gen3id_search(0,tid,sid);
+    if(gen3id_last_error()||n>16)return -1;
+    static_assert(sizeof(Id3PackedSearchState)==24);
+    if(n)memcpy(rows,reinterpret_cast<void*>(gen3id_result_ptr()),24*n);
+    return n;
+}
 API int exactSid(unsigned tid,unsigned sid,unsigned advance){
     if(!core || stage==1 || stage==3 || word(0x02020000)!=tid || tid>65535 || sid>65535)return 0;
     auto d=PokeRNG::distance(tid,rng());
@@ -213,9 +237,13 @@ API int readTrainer(unsigned* info){
 // Each worker runs a private ROM view with no battery file. Return a candidate frame, never a state.
 API int tidLane(const unsigned char* rom,int length,const char* initial,int size,
                 int target,int lane,int stride,int limit,int (*cancelled)()){
-    if(!rom || length!=16777216 || memcmp(rom+172,"BPEJ",4) || !initial ||
+    if(!rom || length!=16777216 || !initial ||
        size<=0 || target<0 || target>65535 || lane<0 || lane>=stride || stride>16 ||
        limit<1 || limit>300000 || !cancelled)return -1;
+    bool kanto=!memcmp(rom+172,"BPR",3)||!memcmp(rom+172,"BPG",3);
+    if(!kanto&&memcmp(rom+172,"BPE",3))return -1;
+    const unsigned addr=kanto?(rom[175]=='J'?(rom[188]==1?0x3004fa0:0x3005040):rom[175]=='E'?0x3005000:0x3004f50)
+                            :(rom[175]=='J'?0x3005ae0:0x3005d80);
     try{
         // The emulated cartridge can update GPIO bytes in its mapped ROM.
         std::vector<unsigned char> image(rom,rom+length);
@@ -242,9 +270,9 @@ API int tidLane(const unsigned char* rom,int length,const char* initial,int size
             if(cancelled() || !raw->saveState(raw,saved.data()))return -1;
             bool seen=false;
             for(int j=0;j<48;j++){
-                uint32_t before=raw->busRead32(raw,0x03005AE0);
+                uint32_t before=raw->busRead32(raw,addr);
                 frame(j==0);
-                uint32_t value=raw->busRead32(raw,0x03005AE0);
+                uint32_t value=raw->busRead32(raw,addr);
                 if(value==before || value>65535 || raw->busRead16(raw,0x02020000)!=value)continue;
                 if(value==uint32_t(target))return i;
                 seen=true;

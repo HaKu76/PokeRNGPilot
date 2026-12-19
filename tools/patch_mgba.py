@@ -50,6 +50,9 @@ patch_once(p.with_name("AudioDevice.cpp"), 'pilotSilence',
     mCoreSyncConsumeAudio(&m_context->impl->sync);""")
 bridge="""void CoreController::start() {
     if (qEnvironmentVariableIsSet("PRP_SESSION")) {
+        bool pilotRtcOk = false;
+        auto epoch = qEnvironmentVariable("PRP_RTC_MS").toLongLong(&pilotRtcOk);
+        if (pilotRtcOk) setFakeEpoch(QDateTime::fromMSecsSinceEpoch(epoch));
         auto timer = new QTimer(this);
         const QString dir = qEnvironmentVariable("PRP_SESSION") + "/";
         const QString frame = dir + "frame";

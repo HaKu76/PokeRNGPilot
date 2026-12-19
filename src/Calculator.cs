@@ -51,6 +51,30 @@ public partial class Pilot {
   readonly CheckBox fs=new CheckBox(),ft=new CheckBox();
   readonly DataGridView grid=new DataGridView();
   readonly Label summary=new Label();
+  int[] order;
+  int Index(int row){return (order==null?row:order[row])*3;}
+  uint Key(int row,int col){
+   int i=row*3;
+   if(col==1)return rows[i+1]&65535;
+   if(col==2)return rows[i+1]>>16;
+   if(col==3)return wantedShiny==0?rows[i+2]:(uint)ShinyType(targetPid,rows[i+1]);
+   return rows[i];
+  }
+  void SortColumn(int col){
+   if(col<0||grid.RowCount==0)return;
+   int selected=grid.CurrentCell==null?-1:Index(grid.CurrentCell.RowIndex)/3;
+   var head=grid.Columns[col].HeaderCell;
+   bool asc=head.SortGlyphDirection!=SortOrder.Ascending;
+   foreach(DataGridViewColumn c in grid.Columns)c.HeaderCell.SortGlyphDirection=SortOrder.None;
+   head.SortGlyphDirection=asc?SortOrder.Ascending:SortOrder.Descending;
+   if(order==null){order=new int[grid.RowCount];for(int j=0;j<order.Length;j++)order[j]=j;}
+   Array.Sort(order,(a,b)=>{
+    int cmp=Key(a,col).CompareTo(Key(b,col));
+    return cmp==0?a.CompareTo(b):asc?cmp:-cmp;
+   });
+   if(selected>=0)grid.CurrentCell=grid[grid.CurrentCell.ColumnIndex,Array.IndexOf(order,selected)];
+   grid.Invalidate();
+  }
   uint[] rows;uint firstTid,atFrame;long baseAdvance=-1;
   T Add<T>(T c,int x,int y,int w,int h,string txt) where T:Control{
    c.SetBounds(x,y,w,h);c.Text=txt;Controls.Add(c);return c;
@@ -122,6 +146,7 @@ public partial class Pilot {
   }
   void Generate(){
    grid.RowCount=0;
+   order=null;foreach(DataGridViewColumn c in grid.Columns)c.HeaderCell.SortGlyphDirection=SortOrder.None;
    grid.Columns[3].HeaderText=wantedShiny==0?"TSV":UI.T("闪光","Shiny");
    firstTid=(uint)input.Value;
    int count=(int)length.Value;
@@ -147,7 +172,7 @@ public partial class Pilot {
   }
   void Pick(){
    if(grid.CurrentCell==null||app.busy)return;
-   int i=grid.CurrentCell.RowIndex*3;
+   int i=Index(grid.CurrentCell.RowIndex);
    if(app.plan!=null&&(firstTid!=app.plan.Tid||rows[i]!=app.plan.Advance))app.plan=null;
    app.any.Checked=false;app.t.Value=firstTid;app.s.Value=rows[i+1]>>16;
    bool ready=app.loaded&&app.HasTid&&app.actualTid==firstTid&&app.data[1]==0;
@@ -185,7 +210,7 @@ public partial class Pilot {
 
   }
   public Calculator(Pilot parent){
-   app=parent;Icon=app.Icon;Font=app.Font;Text=UI.T("绿宝石表里 ID 乱数","Emerald Trainer IDs")+parent.sessionTag;
+   app=parent;Icon=app.Icon;Font=app.Font;Text=Library.GameName(app.romCode.Substring(0,3))+UI.T("表里 ID 乱数"," Trainer IDs")+parent.sessionTag;
    BackColor=Color.White;ClientSize=new Size(486,536);MinimumSize=new Size(390,335);
    StartPosition=FormStartPosition.CenterScreen;
    Add(new Label(),18,17,110,25,UI.T("表 ID  TID","TID"));
@@ -216,10 +241,11 @@ public partial class Pilot {
    grid.DefaultCellStyle.Font=new Font("Consolas",11);grid.DefaultCellStyle.SelectionBackColor=app.blue;
    grid.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(242,246,251);
    foreach(string name in new[]{UI.T("RNG 帧","Advances"),"TID","SID","TSV",UI.T("等待帧","Wait"),UI.T("按 A 帧（估）","A frame")}){
-    int idx=grid.Columns.Add(name,name);grid.Columns[idx].SortMode=DataGridViewColumnSortMode.NotSortable;
+    int idx=grid.Columns.Add(name,name);grid.Columns[idx].SortMode=DataGridViewColumnSortMode.Programmatic;
    }
+   grid.ColumnHeaderMouseClick+=(o,e)=>{if(e.Button==MouseButtons.Left)SortColumn(e.ColumnIndex);};
    grid.CellValueNeeded+=(o,e)=>{
-    int j=e.RowIndex*3;long wait=(long)rows[j]-baseAdvance;
+    int j=Index(e.RowIndex);long wait=(long)rows[j]-baseAdvance;
     switch(e.ColumnIndex){
      case 0:e.Value=rows[j];break;
      case 1:e.Value=(rows[j+1]&65535).ToString("D5");break;
