@@ -65,6 +65,7 @@ if(WIN32)
     COMMAND "${CMAKE_COMMAND}" -E copy_directory assets dist/assets
     COMMAND "${CMAKE_COMMAND}" -E copy_directory scripts dist/scripts
     COMMAND "${CMAKE_COMMAND}" -E copy_directory licenses dist/licenses
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory docs dist/docs
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
   add_dependencies(portable desktop)
 endif()

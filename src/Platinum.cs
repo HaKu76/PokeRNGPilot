@@ -425,6 +425,7 @@ public sealed partial class Library {
      }
      if(!File.Exists(exe)){
       string shared=Path.Combine(Path.GetDirectoryName(PtDir),"CPUJ","melonDS.exe");
+      if(!File.Exists(shared))shared=Path.Combine(Pilot.Resource("melonDS"),"melonDS.exe");
       if(File.Exists(shared))File.Copy(shared,exe,false);
      }
      if(!File.Exists(exe)){

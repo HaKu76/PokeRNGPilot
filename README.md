@@ -11,7 +11,7 @@ Windows 上的宝可梦乱数工具，集成模拟器、乱数计算器和 Lua �
 
 ## 游戏列表
 
-添加 GBA、NDS 和 GameCube 原始镜像（ISO、GCM）时自动校验文件。第三至第七世代正传、竞技场和 XD 可以从游戏列表启动。首次启动时，按提示选择对应的模拟器。
+添加 GBA、NDS 和 GameCube 原始镜像（ISO、GCM）时自动校验文件。第三至第七世代正传、竞技场和 XD 可以从游戏列表启动。Windows 便携包包含 mGBA、melonDS 和 Dolphin。首次启动 3DS 游戏时选择 Azahar。
 
 ## 按键
 
@@ -32,8 +32,9 @@ mGBA、melonDS、随包版 Dolphin 共用按键预设，重新启动模拟器生
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --target portable --parallel
+./tools/bundle_melonds.ps1
 ```
 
-日版绿宝石还需要 [mGBA Qt 前端](docs/mgba.md)。运行 `dist\PokeRNGPilot.exe`，自行添加 ROM。
+本地构建还需准备 [mGBA Qt 前端](docs/mgba.md) 和 [Real96 Dolphin](.github/workflows/windows.yml)。运行 `dist\PokeRNGPilot.exe`，自行添加 ROM。
 
 [第三方项目与许可](CREDITS.md)

@@ -83,3 +83,5 @@ https://github.com/DevonStudios/LuaScripts
 NDS 计算使用 [PokéFinder 第四世代](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen4)、[第五世代](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen5) 和 [遭遇表](https://github.com/Admiral-Fish/EncounterTableGenerator/tree/aef8b9f4b9c4234fa3b647e32f0b0e7060feb38e)。导入脚本为 tools/import_pf_nds.py。MT 在限定帧范围内使用原库的 advance。ID 偏移与时钟读取参考 [Real96 PokeLua](https://github.com/Real96/PokeLua)。
 
 Dolphin 键位参考 [GCPadEmu](https://github.com/Real96/dolphin/blob/4f31abb82e/Source/Core/Core/HW/GCPadEmu.cpp) 和 [HotkeyManager](https://github.com/Real96/dolphin/blob/4f31abb82e/Source/Core/Core/HotkeyManager.cpp)。
+
+[melonDS 1.1 Windows x64](https://github.com/melonDS-emu/melonDS/releases/tag/1.1) 随附 [GPL-3.0](licenses/melonDS-GPL-3.0.txt)。[对应源码](https://github.com/melonDS-emu/melonDS/tree/1.1)。
