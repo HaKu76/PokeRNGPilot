@@ -531,7 +531,9 @@ public sealed partial class Library:Form {
 
   list.Invalidate();
   bool gba=Current!=null&&Platform(GroupOf(Current))=="GBA";
-  catch3.Visible=starter.Visible=wild.Visible=egg.Visible=gba;
+  bool gc=Current!=null&&Platform(GroupOf(Current))=="GC";
+  catch3.Visible=wild.Visible=egg.Visible=gba;
+  starter.Visible=gba||gc;starter.Width=gc?654:318;
   virus.Visible=gba&&!GroupOf(Current).StartsWith("BPR")&&!GroupOf(Current).StartsWith("BPG");
   pf.Left=gba&&GroupOf(Current)=="BPE"?290:626;
   pf.Top=gba&&GroupOf(Current)=="BPE"?568:523;
@@ -539,7 +541,7 @@ public sealed partial class Library:Form {
   ids.Visible=gba||Current!=null&&Platform(GroupOf(Current))=="GC";
   pf.Visible=Current!=null&&Platform(GroupOf(Current))=="GBA"&&!GroupOf(Current).StartsWith("AX");
   tracker.Visible=Current!=null&&!gba&&!DsGame;
-  tracker.Top=Current!=null&&Platform(GroupOf(Current))=="GC"?478:433;
+  tracker.Top=gc?523:433;
   capture.Text=UI.T("捕捉计算器与队伍","Capture & party");
   saves.Visible=DsGame;
   saves.Top=478;
@@ -573,7 +575,12 @@ public sealed partial class Library:Form {
   if(active!=null&&Current!=active){MessageBox.Show(this,UI.T("当前实例已有运行中的游戏。请选择新建实例。","Use a new instance to run another game."));return;}
   if(Code(Current)==null){MessageBox.Show(this,UI.T("找不到游戏，请重新添加 ROM。","ROM missing. Add the game again."));return;}
   if(mode==1&&(GroupOf(Current).StartsWith("AX")||Platform(GroupOf(Current))=="GC")){RubyPairs(Current);return;}
-  if(Platform(GroupOf(Current))!="GBA"&&!DsGame){LaunchExternal(mode);return;}
+  if(Platform(GroupOf(Current))!="GBA"&&!DsGame){
+   LaunchExternal(mode);
+   if(mode==4&&external!=null&&active==Current&&dolphinFolder!=null)
+    pilot.OpenCube(new Pilot.CubeSession{Child=external,Path=Current,Code=codes[Current],Directory=dolphinFolder,Revision=revisions[Current]});
+   return;
+  }
   if(DsGame){OpenPlatinum(mode);return;}
   if(mode==18||mode==19){
    if(!pilot.NativeRunning)pilot.SetStaticRom(Current);

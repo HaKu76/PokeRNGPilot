@@ -62,6 +62,18 @@ local function member(pidAddress)
  return table.concat(row," ")
 end
 local phase,remaining,goal,press,steps,rollback,active=0,0,nil,nil,0,nil,false
+local kind,desiredPid,desiredIvs,desiredSpecies
+local function checkTeam(base)
+ if not base then return false end
+ for i=0,5 do
+  local a=base+i*stride
+  if u32(a)==desiredPid then
+   local species,pid,level,iv=member(a):match("^(%d+) (%d+) (%d+) (%d+)")
+   if tonumber(species)==desiredSpecies and tonumber(iv)==desiredIvs then return true end
+  end
+ end
+ return false
+end
 local function restore()
  ReleaseButton("A")
  phase,steps=7,0
@@ -78,13 +90,30 @@ local function control(seed,trainer)
   local path=dir.."/request"
   local f=io.open(path,"r")
   if f then
-   local k,t,s,target,offset=f:read("*n","*n","*n","*n","*n")
+   local k,t,s,target,offset,adjust,button,dex=f:read("*n","*n","*n","*n","*n","*n","*n","*n")
    f:close()
    if offset and os.remove(path) then
     if k==9 and not active then phase=-2
     elseif k==9 and active and phase~=7 then
      if phase==1 then phase,active=-2,false else restore() end
+    elseif k==23 and not active then
+     -- Same request order as mGBA: seed, PID, packed IVs, trainer, offset, key, species.
+     kind,desiredPid,desiredIvs,desiredSpecies=k,s,target,dex
+     if not dex or dex<1 or dex>411 or offset~=trainer or button~=1 or adjust<0 or adjust>10000
+        or checkTeam(party) or checkTeam(map[3]) then phase=-4
+     else
+      press=t
+      for i=1,adjust do press=((press-0x269ec3)*0xb9b33155)&0xffffffff end
+      remaining=distance(seed,press)
+      if remaining>1000000 then phase=-4
+      else
+       phase,active,steps=1,true,0
+       rollback="Pilot-"..dir:match("(%x+)$")..".sav"
+       SaveState(false,rollback)
+      end
+     end
     elseif k==16 and not active then
+     kind=k
      local one=nextSeed(target)
      goal=t|(s<<16)
      press=target
@@ -112,7 +141,8 @@ local function control(seed,trainer)
   elseif remaining>1000000 or steps>1001000 then restore() end
  elseif phase==6 then
   if steps==1 then ReleaseButton("A") end
-  if trainer==goal then phase,active=4,false
+  if kind==23 and (checkTeam(party) or checkTeam(map[3])) then phase,active=11,false
+  elseif kind==16 and trainer==goal then phase,active=4,false
   elseif steps>600 then restore() end
  elseif (phase==1 or phase==7) and steps>1200 then phase,active=-3,false end
 end
@@ -145,8 +175,10 @@ function onScriptUpdate()
  local path=dir.."/frame"
  local file=io.open(path,"w")
  if not file then return end
- file:write(string.format("%08X %d %d %s\\n%d\\n",seed,GetFrameCount(),rolls,code,trainer))
- for i=0,5 do file:write((party and member(party+i*stride) or "-").."\\n") end
- file:write((party and member(map[3]) or "-").."\\n-1 -1\\n")
+ local shown=phase
+ if kind==23 and active then shown=phase==6 and 10 or 8 end
+ file:write(string.format("%08X %d %d %s %d %d\n%d\n",seed,GetFrameCount(),rolls,code,shown,remaining,trainer))
+ for i=0,5 do file:write((party and member(party+i*stride) or "-").."\n") end
+ file:write((party and member(map[3]) or "-").."\n-1 -1\n")
  file:close()
 end

@@ -2,6 +2,11 @@
 #include <Core/Enum/Encounter.hpp>
 #include <Core/Enum/Game.hpp>
 #include <Core/Enum/Item.hpp>
+#include <Core/Enum/ShadowType.hpp>
+#include <Core/Gen3/Generators/GameCubeGenerator.hpp>
+#include <Core/Gen3/ShadowTemplate.hpp>
+#include <Core/Gen3/StaticTemplate3.hpp>
+#include <Core/RNG/LCRNG.hpp>
 #include <Core/Enum/Lead.hpp>
 #include <Core/Enum/Method.hpp>
 #include <Core/Gen3/EncounterArea3.hpp>
@@ -17,7 +22,7 @@
 
 #define API extern "C" __declspec(dllexport)
 namespace {
-constexpr Game games[]={Game::Ruby,Game::Sapphire,Game::Emerald,Game::FireRed,Game::LeafGreen};
+constexpr Game games[]={Game::Ruby,Game::Sapphire,Game::Emerald,Game::FireRed,Game::LeafGreen,Game::Colosseum,Game::Gales};
 constexpr Encounter terrain[]={Encounter::Grass,Encounter::Surfing,Encounter::OldRod,Encounter::GoodRod,Encounter::SuperRod,Encounter::RockSmash};
 constexpr Method wild[]={Method::Method1,Method::Method2,Method::Method4};
 constexpr Method eggs[]={Method::EBred,Method::EBredSplit,Method::EBredAlternate,
@@ -53,9 +58,26 @@ API int areaList(u32 version,u32 type,u32 feebas,u32 *out,int capacity) try{
  return n;
 }catch(...){return -1;}
 
+// Preserve original template indices: multiple shadow teams can share a species.
+API int cubeList(u32 version,u32 shadow,u32 *out,int capacity) try{
+ if((version!=5&&version!=6)||!out||capacity<1)return -1;
+ int count=0,n=0;
+ const auto *locks=shadow?Encounters3::getShadowTeams(&count):nullptr;
+ const auto *fixed=shadow?nullptr:Encounters3::getStaticEncounters(8,&count);
+ for(int i=0;i<count;i++){
+  const StaticTemplate& s=shadow?static_cast<const StaticTemplate&>(locks[i]):static_cast<const StaticTemplate&>(fixed[i]);
+  if((s.getVersion()&games[version])==Game::None)continue;
+  if(n>=capacity)return -1;
+  *out++=i;*out++=s.getSpecie();*out++=s.getLevel();
+  *out++=shadow&&(locks[i].getType()==ShadowType::SecondShadow||locks[i].getType()==ShadowType::Salamence);
+  ++n;
+ }
+ return n;
+}catch(...){return -1;}
+
 // Common parameters 0..13, requested IVs 14..25, daycare / lead options 26..44.
 API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
- if(!p||!out||fields!=45||capacity<1||p[0]>=5||p[2]>=6||p[6]==0||p[6]>100000||p[5]>1000000000)return -1;
+ if(!p||!out||fields!=45||capacity<1||p[0]>=7||p[2]>=6||p[6]==0||p[6]>100000||p[5]>1000000000)return -1;
  const Game game=games[p[0]];
  Profile3 profile("Pilot",game,p[7]&65535,p[7]>>16,false);
  std::array<u8,6> lo,hi;
@@ -66,7 +88,23 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
  auto nature=choices<25>(p[8]);auto power=choices<16>(p[9]);
  u8 shiny=p[10]?p[10]:255;
  int n=0;
- if(p[1]==0){
+ if(p[0]>=5){
+  int size=0;
+  const auto *locked=p[2]?Encounters3::getShadowTeams(&size):nullptr;
+  const auto *fixed=p[2]?nullptr:Encounters3::getStaticEncounters(8,&size);
+  if(p[3]>=u32(size))return -1;
+  const StaticTemplate &enc=p[2]?static_cast<const StaticTemplate&>(locked[p[3]]):static_cast<const StaticTemplate&>(fixed[p[3]]);
+  if((enc.getVersion()&game)==Game::None||enc.getSpecie()!=p[12])return -1;
+  StateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
+  GameCubeGenerator generator(p[5],p[6]-1,0,Method::None,p[13]!=0,profile,filter);
+  auto states=p[2]?generator.generate(p[4],locked+p[3]):generator.generate(p[4],fixed+p[3]);
+  for(const auto& s:states){
+   if(n==capacity)break;
+   out[n]=row(s,enc.getSpecie());
+   out[n].slot=XDRNG(p[4],s.getAdvances()).getSeed();
+   out[n++].inheritance=s.getShiny();
+  }
+ }else if(p[1]==0){
   if(p[11]>=3||p[26]>=32)return -1;
   auto areas=Encounters3::getEncounters(terrain[p[2]],{p[13]!=0},game);
   if(p[3]>=areas.size())return -1;
