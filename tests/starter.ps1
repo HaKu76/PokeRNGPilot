@@ -42,3 +42,9 @@ foreach($fourth in $false,$true){
         if($argsIV[2] -ne '31/31/31/31/31/31'){throw 'Seed round trip failed'}
     }
 }
+$power = $assembly.GetType('Pilot').GetMethod('HiddenPower',[Reflection.BindingFlags]'NonPublic,Static')
+foreach ($case in @(@([int[]](17,19,20,18,3,2),8,66),@([int[]](31,31,31,31,31,31),15,70),@([int[]](0,0,0,0,0,0),0,30))) {
+    $values = [object[]]@($case[0],0)
+    $type = $power.Invoke($null,$values)
+    if ($type -ne $case[1] -or $values[1] -ne $case[2]) {throw "Hidden Power mismatch"}
+}

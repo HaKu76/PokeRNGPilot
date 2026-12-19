@@ -220,7 +220,10 @@ public sealed partial class Library:Form {
  void UpdateState(){
   if(play==null||empty==null)return;
   bool blank=!sessions&&games.Count==0;
-  foreach(Control control in Controls)control.Visible=control.Top<72||(blank?control==empty:control!=empty);
+  empty.Visible=blank;
+  list.Visible=!blank&&list.Items.Count>0;
+  version.Visible=!blank&&Current!=null&&variants.Count>1;
+  if(blank)play.Visible=remove.Visible=ids.Visible=starter.Visible=pf.Visible=capture.Visible=saves.Visible=false;
   AcceptButton=blank?empty:play;
   if(blank){Invalidate(true);return;}
 
@@ -229,8 +232,7 @@ public sealed partial class Library:Form {
   play.Visible=play.Enabled=!sessions||windows.Count>0;
   play.Location=sessions?new Point(775,94):new Point(314,278);
   list.SetBounds(16,sessions?162:138,sessions?936:234,400);
-  version.Visible=Current!=null&&variants.Count>1;
-  list.Visible=list.Items.Count>0;
+
   list.Invalidate();
   ids.Visible=starter.Visible=pf.Visible=Current!=null&&!Platinum;
   saves.Visible=Platinum;
