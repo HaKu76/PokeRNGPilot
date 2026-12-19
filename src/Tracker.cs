@@ -29,7 +29,7 @@ public partial class Pilot {
    team.ClosePanel=CloseTracker;
    File.WriteAllText(Path.Combine(bridgeDir,"team"),"1");
   }
-  var form=field!=null&&!field.IsDisposed&&field.Visible?field.Steps:staticTools!=null&&!staticTools.IsDisposed&&staticTools.Visible?staticTools:automation;
+  var form=battle!=null&&!battle.IsDisposed&&battle.Visible?battle.Steps:field!=null&&!field.IsDisposed&&field.Visible?field.Steps:staticTools!=null&&!staticTools.IsDisposed&&staticTools.Visible?staticTools:automation;
   if(!form.Visible)form.Show();
   FollowTracker(form);form.WindowState=FormWindowState.Normal;form.Activate();
  }

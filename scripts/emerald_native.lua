@@ -160,14 +160,107 @@ local function fieldStart(kind,goal,pid,iv,trainer,offset,button,specie)
  start=emu:saveStateBuffer(0)
  stage=start and 8 or -3
 end
+-- Battle layout from Ironmon and PokeLua. The Japanese RS and Emerald
+-- addresses use the language-specific displacement of gBattleMons.
+local mons=rs and (jp and 0x20247e0 or 0x2024a80) or party-(frlg and 0x6a0 or 0x468)
+local outcome=mons+((rs or frlg) and 0x2a6 or 0x2b6)
+local flagsAddr=mons-(rs and 0x1088 or 0x1098)
+local selection=rs and (jp and 0x203825c or 0x203855e) or frlg and (jp and 0x203aca8 or 0x203ad30) or (jp and 0x203cb48 or 0x203ce7c)
+local turns=rs and party-0x6d or frlg and (jp and 0x3004f43 or en and 0x3004fa3 or 0x3004ef3) or rngAddress-0x5d
+local function virusMask()
+ local count=emu:read8(countAddress)
+ local active,infected=0,0
+ if count>6 then return 0,0 end
+ for i=0,count-1 do
+  local a=party+100*i
+  local pid=read(a)
+  local order=pid%24
+  local off=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
+  local mask=pid ~ read(a+4)
+  local base=a+32+off*12
+  if (read(base+4)~mask)&0x40000000==0 then
+   active=active|(1<<i)
+   if (read(base)~mask)&255~=0 then infected=infected|(1<<i) end
+  end
+ end
+ return active,infected
+end
+local function battleValid()
+ return emu:read8(mons-24)==2 and emu:read8(outcome)==0 and read(flagsAddr)&0xb==0
+end
+local function battleText()
+ if not battleValid() then return "battle -" end
+ local active,infected=virusMask()
+ local foe=mons+88
+ local factor=0
+ if read(flagsAddr)&128~=0 then
+  local ptr=rs and 0x2016089 or read(mons+(frlg and 0x404 or 0x418))+0x7c
+  if ptr>=0x2000000 and ptr<0x2040000 then factor=emu:read8(ptr) end
+  if factor==0 then return "battle -" end
+ end
+ local underwater=not frlg and emu:read8(rs and (jp and 0x30041d0 or en and 0x300428c or 0x300429c) or (jp and 0x2036fcf or 0x203732f))==5
+ local base=rs and block2 or read(block2)
+ local owned={}
+ if base<0x02000000 or base>=0x0203ff00 then return "battle -" end
+ for i=0,48 do owned[#owned+1]=string.format("%02X",emu:read8(base+0x28+i)) end
+ return "battle "..table.concat({read(enemy),emu:read16(foe),emu:read16(foe+40),emu:read16(foe+44),
+  emu:read8(foe+42),read(foe+76)&255,emu:read8(foe+33),emu:read8(foe+34),emu:read8(turns),
+  emu:read16(selection),underwater and 1 or 0,factor,active,infected,table.concat(owned)}," ")
+end
+local battleSlot,battleHp,battleStatus,prevRoll,sampleDelay
+local shakeFlag=rs and 0x02017810 or frlg and 0x020054c4 or 0x0200558c
+local function battleStart(kind,goal,pid,hp,trainer,offset,param,status)
+ if not battleValid() or trainer==0 or ids()~=trainer or read(enemy)~=pid or not status or not offset or
+    offset<0 or offset>10000 or emu:read16(mons+128)~=hp or read(mons+164)&255~=status then stage=-4 return end
+ if kind==22 then
+  local active,infected=virusMask()
+  if frlg or hp~=0 or param>5 or param<0 or (active&~infected)&(1<<param)==0 then stage=-4 return end
+ elseif hp==0 or param<1 or param>12 or (param~=5 and emu:read16(selection)~=param) then stage=-4 return end
+ fieldKind,battleSlot,goalPid,battleHp,battleStatus=kind,param,pid,hp,status
+ sampleDelay,left,prevRoll=nil,0,nil
+ owner,press,n,key=trainer,goal,0,1
+ for i=1,offset do press=((press-0x6073)*0xeeb9eb65)&0xffffffff end
+ left=distance(seed(),press)
+ if left>1000000 then stage=-4 return end
+ start=emu:saveStateBuffer(0)
+ stage=start and 8 or -3
+end
+local function battleStep()
+ if fieldKind==21 then
+  -- The VBA capture guide counts to the first shake value. Our offset
+  -- counts to the seed immediately BEFORE that first call.
+  local now=seed()
+  if prevRoll and not sampleDelay and n<=200 and emu:read8(shakeFlag)==0x40 then
+   local delta=distance(prevRoll,now)
+   local elapsed=distance(press,now)
+   if delta>=2 and delta<=6 and elapsed>(battleSlot==5 and 40 or 120) and elapsed<10000 then
+    sampleDelay=elapsed+2-delta
+    left=sampleDelay
+   end
+  end
+  prevRoll=now
+  if emu:read8(outcome)==7 then finish(11)
+  elseif emu:read8(outcome)~=0 or n>1000 then finish(-1) end
+ else
+  local _,infected=virusMask()
+  if infected&(1<<battleSlot)~=0 then finish(11)
+  elseif n>600 then finish(-1) end
+ end
+end
 local function staticStep()
  n=n+1
  emu:setKeys(0)
  if stage==8 then
   left=distance(seed(),press)
-  if left==0 then emu:setKeys(key) stage,n=10,0
+  if left==0 then
+   if (fieldKind==21 or fieldKind==22) and (ids()~=owner or not battleValid() or read(enemy)~=goalPid or
+      emu:read16(mons+128)~=battleHp or read(mons+164)&255~=battleStatus or
+      (fieldKind==21 and battleSlot~=5 and emu:read16(selection)~=battleSlot)) then finish(-1) return end
+   if fieldKind==21 then prevRoll=seed() end
+   emu:setKeys(key) stage,n=10,0
   elseif left>1000000 or n>1001000 then finish(-1) end
  else
+  if fieldKind==21 or fieldKind==22 then battleStep() return end
   if fieldKind==20 then
    local ready,steps,pid=daycare()
    if ready then finish(eggMatches(pid) and 11 or -1)
@@ -252,7 +345,7 @@ local function inventory(save)
  pocket(rs and 0x740 or frlg and 0x54c or 0x790,frlg and 43 or 46)
  return " "..#items..(#items>0 and " "..table.concat(items," ") or "")
 end
-local tracking,check=false,0
+local tracking,check,showBattle=false,0,false
 -- Limit host I/O in fast-forward. Never skip an active search frame.
 local nextPoll,nextCommand=0,0
 local hint,replay,resume
@@ -299,6 +392,8 @@ local function update()
        stage=start and 3 or -3
       end
      end
+    elseif not start and (k==21 or k==22) then
+     battleStart(k,a,b,c,d,offset,button,specie)
     elseif not start and (k==18 or k==19 or k==20) then
      fieldStart(k,a,b,c,d,offset,button,specie)
     elseif not start and (k==7 or k==8) then
@@ -408,10 +503,11 @@ local function update()
     local flag=io.open(dir.."team","r")
     tracking=flag~=nil
     if flag then flag:close() end
+    flag=io.open(dir.."battle","r")
+    showBattle=flag~=nil
+    if flag then flag:close() end
    end
    if tracking then
-    -- Ironmon Tracker Emerald map. Japanese EWRAM battle block starts 0x35c earlier.
-    local mons=rs and (jp and 0 or 0x2024a80) or party-(frlg and 0x6a0 or 0x468)
     local battlers=mons>0 and emu:read8(mons-24) or 0
     local own,foe=-1,-1
     if (battlers==2 or battlers==4) and emu:read8(mons+((rs or frlg) and 0x2a6 or 0x2b6))==0 and emu:read16(mons)>0 then
@@ -427,6 +523,7 @@ local function update()
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
    end
+   if showBattle then f:write(battleText().."\n") end
    local ready,steps,pid=daycare()
    if ready~=nil then
     f:write(string.format((rs or frlg) and "egg %d %d %04X\n" or "egg %d %d %08X\n",ready and 1 or 0,steps,pid))

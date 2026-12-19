@@ -12,14 +12,16 @@ public partial class Pilot {
  static extern int GenerateEncounters(uint[] parameters,int size,[Out]uint[] result,int capacity);
 
  FieldWindow field;
- bool FieldBusy{get{return field!=null&&!field.IsDisposed&&field.Working;}}
+ bool FieldBusy{get{return field!=null&&!field.IsDisposed&&field.Working||battle!=null&&!battle.IsDisposed&&battle.Working;}}
  void HideField(){
+  if(battle!=null&&!battle.IsDisposed)battle.HideBoth();
   if(field==null||field.IsDisposed||field.Working)return;
   field.Hide();field.Steps.Hide();
  }
  internal void OpenField(bool eggs){
   if(PairBusy||busy||starterActive||FieldBusy)return;
   HidePairs();
+  if(battle!=null&&!battle.IsDisposed)battle.HideBoth();
   foreach(var f in new Form[]{starterWindow,staticTools,calculator,automation})
    if(f!=null&&!f.IsDisposed)f.Hide();
   if(field!=null&&!field.IsDisposed&&(field.GamePath!=staticPath||field.Eggs!=eggs))field.Close();

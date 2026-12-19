@@ -121,7 +121,7 @@ public sealed partial class Library:Form {
  readonly ToolTip tip=new ToolTip();
  readonly string index=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","library.txt");
  readonly Pilot pilot;
- Button wild,egg,newStarter,starter,remove,empty,play,ids,pf,capture,saves,tracker;
+ Button catch3,virus,wild,egg,newStarter,starter,remove,empty,play,ids,pf,capture,saves,tracker;
  bool sessions;
  string active;
  List<IntPtr> windows=new List<IntPtr>();
@@ -519,7 +519,7 @@ public sealed partial class Library:Form {
   newStarter.Visible=Current!=null&&codes[Current]=="BPEJ";
   list.Visible=!blank&&list.Items.Count>0;
   version.Visible=!blank&&Current!=null;
-  if(blank)wild.Visible=egg.Visible=tracker.Visible=play.Visible=remove.Visible=ids.Visible=starter.Visible=pf.Visible=capture.Visible=saves.Visible=false;
+  if(blank)catch3.Visible=virus.Visible=wild.Visible=egg.Visible=tracker.Visible=play.Visible=remove.Visible=ids.Visible=starter.Visible=pf.Visible=capture.Visible=saves.Visible=false;
   AcceptButton=blank?empty:play;
   if(blank){Invalidate(true);return;}
 
@@ -531,7 +531,10 @@ public sealed partial class Library:Form {
 
   list.Invalidate();
   bool gba=Current!=null&&Platform(GroupOf(Current))=="GBA";
-  starter.Visible=wild.Visible=egg.Visible=gba;
+  catch3.Visible=starter.Visible=wild.Visible=egg.Visible=gba;
+  virus.Visible=gba&&!GroupOf(Current).StartsWith("BPR")&&!GroupOf(Current).StartsWith("BPG");
+  pf.Left=gba&&GroupOf(Current)=="BPE"?290:626;
+  pf.Top=gba&&GroupOf(Current)=="BPE"?568:523;
   ids.Width=gba?318:654;
   ids.Visible=gba||Current!=null&&Platform(GroupOf(Current))=="GC";
   pf.Visible=Current!=null&&Platform(GroupOf(Current))=="GBA"&&!GroupOf(Current).StartsWith("AX");
@@ -703,12 +706,14 @@ public sealed partial class Library:Form {
   Controls.Add(version);
   list.SelectedIndexChanged+=(o,e)=>SelectGroup();list.DoubleClick+=(o,e)=>Launch(0);Controls.Add(list);
   play=Action(UI.T("启动游戏","Start game"),282,272,playWidth,53,Color.FromArgb(255,205,72),ink,()=>Launch(0));
+  catch3=Action(UI.T("捕捉乱数","Capture RNG"),290,523,318,45,Color.White,ink,()=>Launch(21),"capture");
+  virus=Action(UI.T("宝可病毒","Pokérus"),626,523,318,45,Color.White,ink,()=>Launch(22),"virus");
   wild=Action(UI.T("野生乱数","Wild encounters"),626,433,318,45,Color.White,ink,()=>Launch(18),"wild");
   egg=Action(UI.T("孵蛋乱数","Eggs"),626,478,318,45,Color.White,ink,()=>Launch(19),"egg");
   starter=Action(UI.T("定点乱数","Static Encounters"),290,478,318,45,Color.White,ink,()=>Launch(4),"starter");
   ids=Action(UI.T("表里 ID 乱数","Trainer IDs"),290,433,654,45,Color.White,ink,()=>Launch(1),UI.T("生成 TID 与 SID","Generate TID and SID"));
   pf=Action("PokéFinder",290,523,318,45,Color.White,ink,()=>{if(active!=null&&active!=Current){Launch(1);return;}if(!pilot.NativeRunning)pilot.SetStaticRom(Current);pilot.Offline();},UI.T("离线检索 ID 和推进数","Find IDs and advances"));
-  newStarter=Action(UI.T("新档异色御三家","Shiny starter"),626,523,318,45,Color.White,ink,()=>{
+  newStarter=Action(UI.T("新档异色御三家","Shiny starter"),626,568,318,45,Color.White,ink,()=>{
    if(active!=null&&active!=Current){Launch(1);return;}
    if(!pilot.CanPlan){MessageBox.Show(this,UI.T("请先停止当前任务。","Stop the current task first."));return;}
    var item=pilot.ChooseStarter(this);

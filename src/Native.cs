@@ -44,6 +44,7 @@ public partial class Pilot {
    ConfigureShortcuts(launch);
    if(UI.English)launch.EnvironmentVariables["PRP_EN"]="1";
    launch.EnvironmentVariables["PRP_ID_ENABLED"]="1";
+   if(!Frlg)launch.EnvironmentVariables["PRP_PKRS"]="1";
    if(RubySapphire&&LaunchClock.HasValue)
     launch.EnvironmentVariables["PRP_RTC_MS"]=new DateTimeOffset(LaunchClock.Value).ToUnixTimeMilliseconds().ToString();
    ApplyKeyboard(Path.Combine(Path.GetDirectoryName(exe),"config.ini"),false);
@@ -67,7 +68,8 @@ public partial class Pilot {
    status.Text=UI.T("连接后将自动显示游戏帧和种子。","Waiting for game");
    RefreshButtons();
   }
-  if(mode==1)OpenPair();else if(mode==4)OpenStarter();
+  if(mode==21||mode==22)OpenBattle(mode==22);
+  else if(mode==1)OpenPair();else if(mode==4)OpenStarter();
  }
  void LocateBridge(){
   Process.Start("explorer.exe","/select,\""+Path.Combine(bridgeDir,"Pilot.lua")+"\"");
@@ -145,6 +147,10 @@ public partial class Pilot {
    File.Delete(file);
    ShowTracker();
   }
+  foreach(var name in new[]{"capture","pokerus"}){
+   file=Path.Combine(bridgeDir,name);
+   if(File.Exists(file)){File.Delete(file);OpenBattle(name=="pokerus");}
+  }
   foreach(var name in new[]{"wild","egg"}){
    file=Path.Combine(bridgeDir,name);
    if(File.Exists(file)){File.Delete(file);OpenField(name=="egg");}
@@ -189,6 +195,7 @@ public partial class Pilot {
   }catch(OperationCanceledException){}catch(IOException){}catch(UnauthorizedAccessException){}
  }
  void ClearNativeReadings(){
+  if(battle!=null&&!battle.IsDisposed)battle.Dispose();
   CloseTracker();
   plan=null;
   StopWorkers();loaded=busy=confirmedZero=waitingReply=false;
@@ -229,6 +236,7 @@ public partial class Pilot {
    if(team!=null&&!team.IsDisposed&&report.Length>=8)team.UpdateTeam(report);
    UpdateStaticLive(x[1],report.Length>1?report[1]:"");
    if(!loaded){loaded=true;if(calculator!=null&&!calculator.IsDisposed)calculator.SetConnected(true);progress.Text=UI.T("已连接 mGBA","Connected");status.Text=UI.T("在取名界面生成表 ID。","Generate TID at the name screen.");RefreshButtons();}
+   if(battle!=null&&!battle.IsDisposed&&battle.Visible)battle.Report(x,report);
    if(field!=null&&!field.IsDisposed&&field.Visible){
     string info=null;
     if(report.Length>=3&&report[report.Length-1].StartsWith("egg ")){
