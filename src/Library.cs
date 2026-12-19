@@ -335,6 +335,7 @@ public sealed partial class Library:Form {
     if(exe==packaged){
      string user=Path.Combine(root,"Dolphin","User");
      Directory.CreateDirectory(user);
+     Pilot.ApplyDolphinKeyboard(user);
      start.Arguments="-u \""+user+"\" "+args;
     }
    }

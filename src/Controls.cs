@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
@@ -166,6 +167,109 @@ public partial class Pilot {
    case Keys.OemOpenBrackets:return 91;case Keys.OemCloseBrackets:return 93;
    default:return (int)k;
   }
+ }
+ // Real96 Dolphin's Windows keyboard names come from DInput/NamedKeys.h.
+ static string DolphinKey(Keys key){
+  string name;
+  switch(key){
+   case Keys.Enter:name="RETURN";break;
+   case Keys.ShiftKey:name="LSHIFT";break;
+   case Keys.ControlKey:name="LCONTROL";break;
+   case Keys.OemSemicolon:name="SEMICOLON";break;
+   case Keys.Oemplus:name="EQUALS";break;
+   case Keys.Oemcomma:name="COMMA";break;
+   case Keys.OemMinus:name="MINUS";break;
+   case Keys.OemPeriod:name="PERIOD";break;
+   case Keys.OemQuestion:name="SLASH";break;
+   case Keys.OemOpenBrackets:name="LBRACKET";break;
+   case Keys.OemCloseBrackets:name="RBRACKET";break;
+   default:name=key>=Keys.D0&&key<=Keys.D9?((int)key-(int)Keys.D0).ToString():key.ToString().ToUpperInvariant();break;
+  }
+  return "`"+name+"`";
+ }
+ static void DolphinBindings(string file,string section,Dictionary<string,string> values,Dictionary<string,string> defaults,string screenshot){
+  bool exists=File.Exists(file);
+  var lines=new List<string>(exists?File.ReadAllLines(file):new string[0]);
+  int start=lines.FindIndex(x=>x.Trim()==section);
+  bool fresh=start<0;
+  if(fresh){start=lines.Count;lines.Add(section);}
+  int end=start+1;
+  while(end<lines.Count&&!lines[end].TrimStart().StartsWith("["))end++;
+  var keys=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+  for(int i=start+1;i<end;i++){
+   int eq=lines[i].IndexOf('=');
+   if(eq<0)continue;
+   string key=lines[i].Substring(0,eq).Trim(),v=lines[i].Substring(eq+1).Trim();
+   if(key=="Device"&&v.Length>0&&!v.Contains("Keyboard Mouse"))return;
+   keys[key]=i;
+   string binding=v.Trim('`');
+   if(screenshot!=null&&binding==screenshot&&!values.ContainsKey(key))
+    values[key]="@(Ctrl+"+screenshot+")";
+   // Dolphin's factory C-stick and D-pad overlap preset 1's face buttons.
+   if(values.ContainsValue(v)&&defaults.ContainsKey(key)&&!values.ContainsKey(key))
+    values[key]=defaults[key];
+  }
+  if(!keys.ContainsKey("Device"))values["Device"]="DInput/0/Keyboard Mouse";
+  if(fresh)foreach(var kv in defaults)if(!values.ContainsKey(kv.Key))values.Add(kv.Key,kv.Value);
+  bool changed=false;
+  foreach(var kv in values){
+   int row;
+   string line=kv.Key+" = "+kv.Value;
+   if(keys.TryGetValue(kv.Key,out row)){
+    if(lines[row]==line)continue;
+    lines[row]=line;
+   }else lines.Insert(end++,line);
+   changed=true;
+  }
+  if(!changed)return;
+  if(exists&&!File.Exists(file+".before-pilot"))File.Copy(file,file+".before-pilot",false);
+  Atomic(file,new System.Text.UTF8Encoding(false).GetBytes(String.Join(Environment.NewLine,lines)+Environment.NewLine));
+ }
+ internal static void ApplyDolphinKeyboard(string user){
+  string config=Path.Combine(user,"Config");
+  var keys=SharedMap();
+  var control=new Dictionary<string,string>();
+  string[] names={"Buttons/A","Buttons/B","Buttons/Z","Buttons/Start","Main Stick/Right","Main Stick/Left","Main Stick/Up","Main Stick/Down","Triggers/R","Triggers/L","Buttons/X","Buttons/Y"};
+  for(int i=0;i<names.Length;i++)control[names[i]]=DolphinKey(keys[i]);
+  var extra=new Dictionary<string,string>();
+  string[] arrows={"Up","Down","Left","Right"};
+  var reserved=new HashSet<Keys>(keys);
+  for(int i=0;i<4;i++){
+   Keys pad=new[]{Keys.Up,Keys.Down,Keys.Left,Keys.Right}[i];
+   if(reserved.Contains(pad))pad=new[]{Keys.T,Keys.G,Keys.F,Keys.H}[i];
+   var c=new[]{Keys.NumPad8,Keys.NumPad2,Keys.NumPad4,Keys.NumPad6}[i];
+   extra["D-Pad/"+arrows[i]]=reserved.Contains(pad)?"":DolphinKey(pad);
+   extra["C-Stick/"+arrows[i]]=reserved.Contains(c)?"":DolphinKey(c);
+  }
+  extra["Main Stick/Modifier"]=reserved.Contains(Keys.ShiftKey)?"":"`Shift`";
+  extra["C-Stick/Modifier"]=reserved.Contains(Keys.ControlKey)?"":"`Ctrl`";
+  DolphinBindings(Path.Combine(config,"GCPadNew.ini"),"[GCPad1]",control,extra,null);
+  string shot=ShotKey();
+  var shortcuts=new Dictionary<string,string>{
+   {"General/Toggle Pause",DolphinKey(keys[13])},
+   {"General/Take Screenshot","`"+shot+"`"},
+   {"Emulation Speed/Disable Emulation Speed Limit",DolphinKey(keys[12])}
+  };
+  // Creating Hotkeys.ini suppresses Dolphin's implicit defaults. Seed the remaining shortcuts.
+  var defaults=new Dictionary<string,string>{
+   {"General/Open","@(Ctrl+O)"},{"General/Stop","ESCAPE"},{"General/Toggle Fullscreen","@(Alt+RETURN)"},
+   {"General/Open Achievements","@(Alt+A)"},{"Stepping/Step Into","F11"},{"Stepping/Step Over","@(Shift+F10)"},
+   {"Stepping/Step Out","@(Shift+F11)"},{"Breakpoint/Toggle Breakpoint","@(Shift+F9)"},
+   {"Wii/Connect Balance Board","@(Alt+F9)"},{"Other State Hotkeys/Undo Load State","F12"},
+   {"Other State Hotkeys/Undo Save State","@(Shift+F12)"},{"GBA Core/Load ROM","@(Ctrl+Shift+O)"},
+   {"GBA Core/Unload ROM","@(Ctrl+Shift+W)"},{"GBA Core/Reset","@(Ctrl+Shift+R)"},
+   {"GBA Volume/Volume Down","`SUBTRACT`"},{"GBA Volume/Volume Up","`ADD`"},{"GBA Volume/Volume Toggle Mute","`M`"}
+  };
+  for(int i=1;i<=8;i++){
+   defaults["Load State/Load State Slot "+i]="F"+i;
+   defaults["Save State/Save State Slot "+i]="@(Shift+F"+i+")";
+   if(i<=4){
+    defaults["Wii/Connect Wii Remote "+i]="@(Alt+F"+(i+4)+")";
+    defaults["GBA Window Size/"+i+"x"]="`NUMPAD"+i+"`";
+   }
+  }
+  foreach(string k in new List<string>(defaults.Keys))if(defaults[k]==shot)defaults[k]="@(Ctrl+"+shot+")";
+  DolphinBindings(Path.Combine(config,"Hotkeys.ini"),"[Hotkeys]",shortcuts,defaults,shot);
  }
  internal static void ApplyKeyboard(string file,bool ds){
   var map=SharedMap();
