@@ -50,7 +50,7 @@ internal sealed class PlatinumRam {
 }
 internal sealed class CapturePanel:Form {
  [DllImport("pilot_desktop.dll")] static extern int loadCapture(byte[] src,int size);
- [DllImport("pilot_desktop.dll")] static extern IntPtr predictPlatinum(byte[] bytes,int len,int ball,int offset);
+ [DllImport("pilot_desktop.dll")] static extern IntPtr predictCapture(byte[] bytes,int len,int ball,int offset,int power,int dpSkip);
  [DllImport("pilot_desktop.dll")] static extern void endCapture();
  readonly Timer tick=new Timer{Interval=150};
  readonly byte[] ram=new byte[4194304];
@@ -58,12 +58,30 @@ internal sealed class CapturePanel:Form {
  readonly NumericUpDown offset=new NumericUpDown{Minimum=-4,Maximum=255};
  readonly DataGridView table=new DataGridView();
  readonly PlatinumRam reader;
- readonly PartyReader party=new PartyReader("CPUJ");
- readonly Pilot.TeamPanel tracker=new Pilot.TeamPanel("CPUJ");
+ readonly PartyReader party;
+ readonly Pilot.TeamPanel tracker;
+ readonly string code;
+ readonly bool dp,gen5;
+ readonly ComboBox option=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+ readonly Label mode=new Label(),trainer=new Label();
+ readonly Button confirm=new Button{Text=UI.T("确认投球","Confirm throw"),FlatStyle=FlatStyle.Flat,Enabled=false,Cursor=Cursors.Hand};
+ readonly string settings;
+ bool safari,writing;
+ string[] members;
+ string expected;
+ DateTime sent;
+ int previousCount;
+ readonly Keys keyA;
+ bool pending;
+ string verified;
+ [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window,int msg,IntPtr key,IntPtr flags);
+ [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+ [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code,uint type);
  readonly Button showTeam=new Button{Text=UI.T("队伍","Party"),FlatStyle=FlatStyle.Flat};
  internal void ToggleTeam(bool visible){
   tracker.Visible=visible;showTeam.Visible=!visible;
-  MinimumSize=new Size(416,visible?493:245);
+  MinimumSize=new Size(444,visible?574:340);
   Reflow();previous=Rectangle.Empty;
  }
  readonly Process game;
@@ -76,20 +94,39 @@ internal sealed class CapturePanel:Form {
  int selection;
  int settle=4;
  readonly CheckBox follow=new CheckBox{Text=UI.T("跟随窗口","Follow window"),Checked=true,AutoSize=true};
- internal CapturePanel(Process game,Icon icon){
-  this.game=game;reader=new PlatinumRam(game);
+ internal CapturePanel(Process game,Icon icon,string id){
+  this.game=game;keyA=Pilot.SharedMap()[0];code=id;reader=new PlatinumRam(game,id);
+  party=new PartyReader(id);tracker=new Pilot.TeamPanel(id);
+  dp=id.StartsWith("ADA")||id.StartsWith("APA");gen5=id.StartsWith("IR");
+  settings=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","offsets",code+"-catch.txt");
+  if(dp)option.Items.AddRange(new object[]{81,95});
+  if(gen5)option.Items.AddRange(new object[]{0,1,2,3});
+  if(dp||gen5)option.SelectedIndex=0;
+  mode.Text=dp?UI.T("基础偏移","Base skip"):UI.T("捕获之力","Capture Power");
+  mode.Visible=option.Visible=dp||gen5;
+  offset.Minimum=dp?-81:gen5?0:-4;
+  if(File.Exists(settings)){
+   var v=File.ReadAllText(settings).Split(',');
+   int n;
+   if(v.Length==2&&int.TryParse(v[0],out n)&&n>=0&&n<option.Items.Count)option.SelectedIndex=n;
+   if(dp)offset.Minimum=-(int)option.SelectedItem;
+   if(v.Length==2&&int.TryParse(v[1],out n)&&n>=offset.Minimum&&n<=offset.Maximum)offset.Value=n;
+  }
+  option.SelectedIndexChanged+=(o,e)=>{if(dp)offset.Minimum=-(int)option.SelectedItem;SaveSettings();};
+  offset.ValueChanged+=(o,e)=>SaveSettings();
+  confirm.Click+=(o,e)=>ConfirmThrow();
   var src=File.ReadAllBytes(Pilot.Resource(@"scripts\capture\capture.lua"));
   if(loadCapture(src,src.Length)==0)throw new InvalidDataException(UI.T("捕捉脚本加载失败。","Capture script failed"));
-  Text=UI.T("白金捕捉计算器  #","Platinum Capture #")+game.Id;Icon=icon;
+  Text=Library.GameName(code.Substring(0,3))+UI.T("捕捉乱数  #"," Capture RNG #")+game.Id;Icon=icon;
   Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
-  ForeColor=Color.FromArgb(22,48,65);ClientSize=new Size(405,524);
-  MinimumSize=new Size(416,245);
+  ForeColor=Color.FromArgb(22,48,65);ClientSize=new Size(442,709);
+  MinimumSize=new Size(444,340);
   follow.SetBounds(298,15,100,26);
   follow.CheckedChanged+=(o,e)=>{docking=follow.Checked;previous=Rectangle.Empty;};
   Controls.Add(follow);
   title.Font=new Font(Font.FontFamily,10,FontStyle.Bold);
   title.Text=UI.T("正在连接 melonDS","Connecting to melonDS");title.SetBounds(16,15,280,32);
-  seed.SetBounds(16,53,240,26);seed.Text="CPUJ";
+  seed.SetBounds(16,53,240,26);seed.Text=code;
   caption.SetBounds(264,53,48,25);
   offset.SetBounds(312,49,76,30);
   table.SetBounds(15,91,375,337);
@@ -108,19 +145,20 @@ internal sealed class CapturePanel:Form {
    foreach(DataGridViewRow row in table.Rows)row.Height=size;
   };
   foreach(string s in new[]{UI.T("精灵球","Poké Ball"),UI.T("预测","Prediction"),UI.T("判定阈值","Threshold")})table.Columns.Add(s,s);
-  foreach(DataGridViewColumn c in table.Columns)c.SortMode=DataGridViewColumnSortMode.NotSortable;
+  foreach(DataGridViewColumn c in table.Columns)c.SortMode=DataGridViewColumnSortMode.Programmatic;
+  table.ColumnHeaderMouseClick+=(o,e)=>SortResults(e.ColumnIndex);
   for(int i=0;i<10;i++){
    int n=i;
-   table.Rows.Add(names[i],"—","—");
+   table.Rows.Add(names[i],"—","—");table.Rows[i].Tag=i;
    var ball=new Button{FlatStyle=FlatStyle.Flat,TextAlign=ContentAlignment.MiddleLeft,Font=new Font(Font.FontFamily,9)};
    ball.FlatAppearance.BorderSize=0;
-   ball.Click+=(o,e)=>{selection=n;table.CurrentCell=table.Rows[n].Cells[0];last=null;};
+   ball.Click+=(o,e)=>{selection=n;foreach(DataGridViewRow r in table.Rows)if((int)r.Tag==n)table.CurrentCell=r.Cells[0];last=null;};
    balls[i]=ball;Controls.Add(ball);
   }
-  table.SelectionChanged+=(o,e)=>{if(table.CurrentCell!=null)selection=table.CurrentCell.RowIndex;};
+  table.SelectionChanged+=(o,e)=>{if(!writing&&table.CurrentCell!=null&&table.CurrentRow!=null&&table.CurrentRow.Tag!=null){selection=(int)table.CurrentRow.Tag;last=null;confirm.Enabled=false;}};
   detail.SetBounds(16,439,377,80);detail.Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
   Controls.AddRange(new Control[]{title,seed,caption,offset,table,detail});
-  Controls.Add(tracker);Controls.Add(showTeam);
+  Controls.AddRange(new Control[]{tracker,showTeam,option,mode,trainer,confirm});
   showTeam.SetBounds(207,10,76,30);
   showTeam.Click+=(o,e)=>ToggleTeam(true);tracker.ClosePanel=()=>ToggleTeam(false);
   Resize+=(o,e)=>Reflow();
@@ -128,25 +166,40 @@ internal sealed class CapturePanel:Form {
   tick.Tick+=(o,e)=>RefreshBattle();tick.Start();
   FormClosed+=(o,e)=>{tick.Dispose();endCapture();};
  }
+ void SaveSettings(){
+  last=null;confirm.Enabled=false;
+  try{Directory.CreateDirectory(Path.GetDirectoryName(settings));File.WriteAllText(settings,option.SelectedIndex+","+offset.Value);}
+  catch(IOException e){detail.Text=e.Message;}
+ }
+ void SortResults(int c){
+  if(c<0||safari)return;
+  var head=table.Columns[c].HeaderCell;
+  bool asc=head.SortGlyphDirection!=SortOrder.Ascending;
+  foreach(DataGridViewColumn col in table.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
+  int n=selection;writing=true;
+  try{
+   table.Sort(table.Columns[c],asc?System.ComponentModel.ListSortDirection.Ascending:System.ComponentModel.ListSortDirection.Descending);
+   foreach(DataGridViewRow r in table.Rows)if((int)r.Tag==n)table.CurrentCell=r.Cells[0];
+  }finally{writing=false;}
+ }
  void Reflow(){
   int w=ClientSize.Width,h=ClientSize.Height;
   if(tracker.Visible){h-=234;tracker.SetBounds(0,h,w,234);}
-  title.Width=showTeam.Visible?185:275;showTeam.Top=h<425?1:10;
-  compact=h<425;
-  table.Visible=!compact;
-  title.Top=compact?5:15;follow.Top=title.Top;
-  seed.Top=caption.Top=compact?32:53;
-  offset.Top=seed.Top-3;
-  int footer=h>=285?70:0;
-  detail.Visible=footer>0;
+  follow.Location=new Point(w-122,11);title.SetBounds(14,10,w-139,26);
+  seed.SetBounds(14,40,w-157,24);
+  caption.SetBounds(w-139,40,56,24);offset.SetBounds(w-82,37,69,27);
+  int y=70;
+  if(dp||gen5){
+   mode.SetBounds(14,y+2,119,24);option.SetBounds(134,y,74,27);trainer.SetBounds(217,y+2,w-225,24);
+  }else trainer.SetBounds(14,y+2,w-25,24);
+  if(showTeam.Visible){showTeam.SetBounds(w-196,7,70,28);title.Width-=75;}
+  compact=h<435;table.Visible=!compact;
+  detail.SetBounds(14,h-82,w-173,80);confirm.SetBounds(w-157,h-70,143,41);
+  int height=h-193;
   if(compact){
-   detail.SetBounds(16,h-footer,w-22,footer);
-   int cell=(w-32)/2,row=(h-62-footer)/5;
-   for(int i=0;i<10;i++)balls[i].SetBounds(12+i/5*(cell+8),59+i%5*row,cell,row-1);
-  }else{
-   detail.SetBounds(16,h-77,w-22,76);
-   table.SetBounds(15,86,w-30,h-171);
-  }
+   int cell=(w-36)/2,row=Math.Max(21,height/5);
+   for(int i=0;i<10;i++)balls[i].SetBounds(14+i/5*(cell+8),105+i%5*row,cell,row-1);
+  }else table.SetBounds(14,105,w-28,height);
   foreach(var button in balls)button.Visible=compact;
   last=null;
  }
@@ -174,7 +227,7 @@ internal sealed class CapturePanel:Form {
   int edgeX=Left-b.Left,edgeY=Top-b.Top;
   int dw=Width-b.Width,dh=Height-b.Height;
   int top=Math.Max(area.Top,Math.Min(a.Top,area.Bottom-Math.Max(a.Height,MinimumSize.Height-dh)));
-  int rightWidth=Math.Max(MinimumSize.Width-dw,Math.Min(407,area.Width-a.Width));
+  int rightWidth=Math.Max(MinimumSize.Width-dw,Math.Min(442,area.Width-a.Width));
   if(a.Width+rightWidth<=area.Width){
    int x=Math.Max(area.Left,Math.Min(a.Left,area.Right-rightWidth-a.Width));
    if(x!=a.Left||top!=a.Top)SetWindowPos(h,IntPtr.Zero,r.l+x-a.Left,r.t+top-a.Top,0,0,0x15);
@@ -193,41 +246,117 @@ internal sealed class CapturePanel:Form {
   }
   previous=a;
  }
+ string Predict(){
+  return Marshal.PtrToStringAnsi(predictCapture(ram,ram.Length,selection+1,(int)offset.Value,gen5?option.SelectedIndex:0,dp?(int)option.SelectedItem:0));
+ }
+ static string Person(string line){
+  var fields=line.Split();
+  return fields.Length<2?null:fields[0]+" "+fields[1];
+ }
+ int PartyCount(){
+  int n=0;for(int i=2;i<=7;i++)if(Person(members[i])!=null)n++;
+  return n;
+ }
+ async void ConfirmThrow(){
+  if(!confirm.Enabled||pending||game.HasExited||last==null)return;
+  confirm.Enabled=false;
+  game.Refresh();
+  var h=game.MainWindowHandle;
+  if(h==IntPtr.Zero||IsIconic(h)||!SetForegroundWindow(h)||GetForegroundWindow()!=h||
+     !reader.Snapshot(ram)||Predict()!=last){
+   last=null;detail.Text=UI.T("战斗状态已变，请重新选择。","Battle state changed.");return;
+  }
+  members=party.Nds(ram);previousCount=PartyCount();expected=Person(members[8]);
+  if(expected!=null&&!last.StartsWith("#"+int.Parse(expected.Split()[0]).ToString("D3")+" "))expected=null;
+  int scan=1|((int)MapVirtualKey((uint)keyA,0)<<16);
+  if(game.HasExited||game.MainWindowHandle!=h||GetForegroundWindow()!=h||!PostMessage(h,0x100,(IntPtr)keyA,(IntPtr)scan)){
+   detail.Text=UI.T("按键发送失败","Key unavailable");last=null;return;
+  }
+  pending=true;verified=null;sent=DateTime.UtcNow;
+  try{await System.Threading.Tasks.Task.Delay(52);}
+  finally{
+   if(!game.HasExited)PostMessage(h,0x101,(IntPtr)keyA,new IntPtr(unchecked(scan|(int)0xc0000000)));
+  }
+ }
+ static bool Hit(string value){return value=="HIT"||value=="AUTO"||value=="C-HIT";}
+ static string Result(string value){
+  if(value=="—")return value;
+  if(value=="C-HIT")return UI.T("会心捕获","Critical catch");
+  if(value=="C-X1")return UI.T("会心挣脱","Critical miss");
+  if(Hit(value))return UI.T("可捕获","Catch");
+  return UI.T("挣脱 ","Miss ")+value.Substring(1);
+ }
+ static string Explain(string line){
+  if(UI.English)return line;
+  return line.Replace("Next hit: ","下次命中 ").Replace(" RNG calls"," 次推进")
+    .Replace("Hit from this command menu","此回合可捕获").Replace("Hit on Use at this offset","此偏移可捕获")
+    .Replace("Guaranteed by catch value","必定捕获").Replace("Entry ","进场种子 ");
+ }
  void RefreshBattle(){
   if(game.HasExited){Close();return;}
   if(docking&&WindowState==FormWindowState.Normal)Place();
   string result="connecting";
   if(reader.Snapshot(ram)){
    tick.Interval=125;
-   if(tracker.Visible)tracker.UpdateTeam(party.Nds(ram));
-   result=Marshal.PtrToStringAnsi(predictPlatinum(ram,ram.Length,1+selection,(int)offset.Value));
-  }else{tick.Interval=900;tracker.UpdateTeam(PartyReader.Empty());}
-  if(last==result)return;
+   members=party.Nds(ram);
+   if(tracker.Visible)tracker.UpdateTeam(members);
+   uint ids;
+   trainer.Text=uint.TryParse(members[1],out ids)&&ids!=0?String.Format("TID {0:D5}   SID {1:D5}",ids&65535,ids>>16):code;
+   result=Predict();
+   if(pending){
+    bool found=false;
+    if(expected!=null&&previousCount>0&&PartyCount()>previousCount)
+     for(int j=2;j<=7;j++)if(Person(members[j])==expected)found=true;
+    if(found||DateTime.UtcNow-sent>TimeSpan.FromSeconds(35)){
+     pending=false;last=null;
+     verified=found?UI.T("捕捉成功，已核对队伍 PID","Party PID verified"):UI.T("未能核对队伍，请检查游戏结果","Check the outcome in game");
+    }
+   }
+  }else{tick.Interval=900;tracker.UpdateTeam(PartyReader.Empty());trainer.Text=code;pending=false;verified=null;}
+  if(last==result&&!pending)return;
   last=result;
   string[] lines=result.Split('\n');
-  bool valid=lines.Length==14;
-  title.Text=valid?lines[0]:result=="waiting"?UI.T("等待野生单打","Waiting for battle"):result=="busy"?UI.T("等待战斗指令","Waiting for command"):result=="unsupported"?UI.T("当前战斗不支持预测","Unsupported battle"):result=="connecting"?UI.T("等待日版白金启动","Waiting for Platinum"):UI.T("无法计算","Unavailable");
-  seed.Text=valid?UI.T("种子  ","Seed  ")+lines[1]:UI.T("白金    CPUJ","Platinum CPUJ");
-  detail.Text=valid?lines[2]+"\n"+lines[3]+UI.T("\n条件倍率仅在对应效果生效时适用。","\nBonus applies when active."):
-    result.StartsWith("Lua:")?result:UI.T("进入野生单打，在战斗指令界面查看预测。\n选中球种查看详情，投球需在游戏中操作。","Waiting for battle commands.");
-  for(int i=0;i<10;i++){
-   var row=table.Rows[i];var parts=valid?lines[i+4].Split('|'):null;
-   string pred=valid?parts[1]:"—";
-   bool hit=pred=="HIT"||pred=="AUTO";
-   row.Cells[1].Value=hit?UI.T("可捕获","Caught"):pred.StartsWith("X")?UI.T("挣脱 ","Broke free ")+pred.Substring(1):pred;
-   balls[i].Text=names[i]+"    "+row.Cells[1].Value;
-   balls[i].BackColor=hit?Color.FromArgb(210,248,231):i==selection?Color.FromArgb(212,233,244):Color.FromArgb(242,246,248);
-   row.Cells[2].Value=valid?parts[2]:"—";
-   row.DefaultCellStyle.BackColor=hit?Color.FromArgb(210,248,231):Color.White;
-  }
+  bool valid=lines.Length==14||lines.Length==5&&lines[4].StartsWith("Safari|");
+  safari=valid&&lines.Length==5;
+  if(safari)selection=0;
+  title.Text=valid?lines[0]:result=="waiting"?UI.T("等待野生单打","Waiting for battle"):result=="busy"?UI.T("等待战斗指令","Waiting for command"):
+   result=="bag"?UI.T("请在背包中选择精灵球","Select a ball in the bag"):
+   result=="unsupported"?UI.T("当前战斗无法投球","Unsupported battle"):result=="connecting"?UI.T("等待游戏启动","Waiting for game"):UI.T("无法计算","Unavailable");
+  seed.Text=valid?"Seed  "+lines[1]:result=="connecting"||members==null||members[0]==""?code:"Seed  "+members[0];
+  if(valid&&!pending)verified=null;
+  detail.Text=pending?UI.T("已按 A，等待核对队伍","A pressed. Checking party"):verified??(valid?Explain(lines[2])+"\n"+Explain(lines[3]):
+   result.StartsWith("Lua:")?result:result=="bag"?UI.T("停在使用精灵球前","Wait at Use"):UI.T("等待战斗指令","Waiting for battle commands"));
+  confirm.Enabled=false;
+  writing=true;
+  try{
+   foreach(DataGridViewRow row in table.Rows){
+    int i=(int)row.Tag;
+    bool show=valid&&(!safari||i==0);
+    var parts=show?lines[i+4].Split('|'):null;
+    string pred=show?parts[1]:"—";
+    bool hit=Hit(pred);
+    if(selection==i&&hit&&!pending){
+     confirm.Enabled=true;
+     confirm.Text=UI.T("确认投球","Confirm throw");
+    }
+    row.Cells[0].Value=safari?(i==0?UI.T("狩猎球","Safari Ball"):""):names[i];
+    row.Cells[1].Value=Result(pred);
+    balls[i].Text=row.Cells[0].Value+"    "+row.Cells[1].Value;
+    balls[i].Visible=compact&&(!safari||i==0);
+    balls[i].BackColor=hit?Color.FromArgb(210,248,231):i==selection?Color.FromArgb(212,233,244):Color.FromArgb(242,246,248);
+    row.Cells[2].Value=show?(object)int.Parse(parts[2]):"—";
+    row.DefaultCellStyle.BackColor=hit?Color.FromArgb(210,248,231):Color.White;
+    if(safari&&i==0&&table.CurrentRow!=row)table.CurrentCell=row.Cells[0];
+   }
+  }finally{writing=false;}
  }
+
 }
 public sealed partial class Library {
  Process nds;
  CapturePanel panel;
  string ptGame,ptCode;
  bool DsGame{get{return Current!=null&&Platform(GroupOf(Current))=="NDS";}}
- bool Platinum{get{return Current!=null&&codes[Current].StartsWith("CPU");}}
  bool RunningPt{get{return nds!=null&&!nds.HasExited;}}
  string PtDir{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",codes[Current]);}}
  string PtSaveDir{get{return Path.Combine(PtDir,"Battery");}}
@@ -237,13 +366,12 @@ public sealed partial class Library {
  }
  void ShowDsPanel(){
   if(!RunningPt)return;
-  if(ptCode=="CPUJ"){ShowCapture();if(panel!=null&&!panel.IsDisposed)panel.ToggleTeam(true);return;}
-  OpenMonitor(nds,ptCode,"NDS",null);
+  ShowCapture();if(panel!=null&&!panel.IsDisposed)panel.ToggleTeam(true);
  }
  void ShowCapture(){
-  if(!RunningPt||ptCode!="CPUJ")return;
+  if(!RunningPt)return;
   try{
-   if(panel==null||panel.IsDisposed){panel=new CapturePanel(nds,Icon);panel.Show();}
+   if(panel==null||panel.IsDisposed){panel=new CapturePanel(nds,Icon,ptCode);panel.Show();}
    else{panel.WindowState=FormWindowState.Normal;panel.Activate();}
   }catch(Exception ex){MessageBox.Show(this,ex.Message);}
  }
@@ -287,7 +415,7 @@ public sealed partial class Library {
     }
     active=ptGame=Current;ptCode=codes[Current];
     string battery=PtSaveDir;
-    new EmulatorBar(nds,ptCode=="CPUJ"?UI.T("捕捉与队伍","Capture & party"):UI.T("队伍面板","Party"),ShowDsPanel,UI.T("电池存档","Battery saves"),()=>Process.Start("explorer.exe",battery));
+    new EmulatorBar(nds,UI.T("捕捉与队伍","Capture & party"),ShowDsPanel,UI.T("电池存档","Battery saves"),()=>Process.Start("explorer.exe",battery));
     nds.SynchronizingObject=this;
     nds.Exited+=(o,e)=>{if(!IsDisposed&&o==nds){active=ptGame=null;if(sessions)Populate(true);else UpdateState();}};
     nds.EnableRaisingEvents=true;

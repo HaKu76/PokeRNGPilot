@@ -122,7 +122,7 @@ public partial class Pilot {
   return System.Text.RegularExpressions.Regex.IsMatch(key,@"^F([1-9]|1[0-2])$")?key:"F12";
  }
  static string SharedFile{get{return Path.Combine(root,"keyboard.txt");}}
- static Keys[] SharedMap(){
+ internal static Keys[] SharedMap(){
   if(!File.Exists(SharedFile))return preset1;
   var map=Array.ConvertAll(File.ReadAllText(SharedFile).Split(','),x=>(Keys)Enum.Parse(typeof(Keys),x));
   if(map.Length==12){Array.Resize(ref map,14);map[12]=Keys.Space;map[13]=Keys.P;}

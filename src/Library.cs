@@ -538,12 +538,12 @@ public sealed partial class Library:Form {
   ids.Width=gba?318:654;
   ids.Visible=gba||Current!=null&&Platform(GroupOf(Current))=="GC";
   pf.Visible=Current!=null&&Platform(GroupOf(Current))=="GBA"&&!GroupOf(Current).StartsWith("AX");
-  tracker.Visible=Current!=null&&Platform(GroupOf(Current))!="GBA"&&codes[Current]!="CPUJ";
+  tracker.Visible=Current!=null&&!gba&&!DsGame;
   tracker.Top=Current!=null&&Platform(GroupOf(Current))=="GC"?478:433;
   capture.Text=UI.T("捕捉计算器与队伍","Capture & party");
   saves.Visible=DsGame;
   saves.Top=478;
-  capture.Visible=Platinum&&codes[Current]=="CPUJ";
+  capture.Visible=DsGame;
   remove.Visible=!sessions;
   if(DsGame&&RunningPt&&Current==ptGame)play.Text=UI.T("继续游戏","Continue");
   tip.SetToolTip(version,Current==null?"":Path.GetFileName(Current));Invalidate();play.Invalidate();

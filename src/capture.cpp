@@ -40,21 +40,28 @@ CAPTURE int loadCapture(const char* source,int size){
     if(luaL_loadbufferx(vm,source,size,"capture","t") || lua_pcall(vm,0,1,0) || !lua_istable(vm,-1)){
         endCapture();return 0;
     }
-    lua_getfield(vm,1,"platinum");
+    lua_getfield(vm,1,"capture");
     return lua_isfunction(vm,2);
 }
-CAPTURE const char* predictPlatinum(const uint8_t* ram,int length,int ball,int offset){
-    if(!vm||!ram||length!=4194304||ball<1||ball>10||offset< -4||offset>255)return "invalid";
+CAPTURE const char* predictCapture(const uint8_t* ram,int length,int ball,int offset,int power,int dpSkip){
+    if(power<0||power>3||dpSkip<0||dpSkip>255)return "invalid";
+    if(!vm||!ram||length!=4194304||ball<1||ball>10||offset< -255||offset>255)return "invalid";
     lua_settop(vm,2);
     lua_pushvalue(vm,2);
     lua_pushcfunction(vm,readDS<1>);
     lua_pushcfunction(vm,readDS<2>);
     lua_pushcfunction(vm,readDS<4>);
     lua_pushinteger(vm,ball);lua_pushinteger(vm,offset);
+    lua_pushinteger(vm,power);
+    lua_pushinteger(vm,dpSkip);
     snapshot=ram;
-    int err=lua_pcall(vm,5,1,0);
+    int err=lua_pcall(vm,7,1,0);
     snapshot=nullptr;
     const char* text=lua_tostring(vm,-1);
     snprintf(output,sizeof(output),"%s%s",err?"Lua: ":"",text?text:"invalid");
     return output;
+}
+
+CAPTURE const char* predictPlatinum(const uint8_t* ram,int length,int ball,int offset){
+    return predictCapture(ram,length,ball,offset,0,0);
 }

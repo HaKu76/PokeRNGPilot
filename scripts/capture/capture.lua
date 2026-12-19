@@ -382,20 +382,31 @@ function M.panel(m, selected, extra, power)
           rolls=table.concat(detail," ")}
 end
 
--- Only CPUJ is enabled. Read from one immutable DS main RAM snapshot.
-function M.platinum(read8,read16,read32,selected,offset)
-  local g = M.identify(read8)
-  if not g or g.code ~= "CPUJ" then return "rom" end
+-- One immutable RAM snapshot per call. Retain the localized battle pointer
+-- search cursor across snapshots, discarding it when the cartridge changes.
+local current
+function M.capture(read8,read16,read32,selected,offset,power,dpSkip)
+  local game = M.identify(read8)
+  if not game then current=nil return "rom" end
+  if not current or current.code~=game.code or current.pointer~=game.pointer then current=game end
+  local g=current
+  if g.dp then g.manual=dpSkip end
   local m,reason = M.read(g,{readbyte=read8,readwordunsigned=read16,readdwordunsigned=read32})
   if not m then return reason and "unsupported" or "waiting" end
   if m.busy then return "busy" end
-  if m.safari then return "unsupported" end
-  local p = M.panel(m,selected,offset,0)
+  if g.dp and not m.inBag and not m.safari then return "bag" end
+  local p = M.panel(m,m.safari and 1 or selected,offset,power)
+  if not p then return "calibrate" end
   local lines = {fmt("#%03d    Lv.%d    HP %d / %d    T%d",m.species,m.level,m.hp,m.maxhp,m.turns+1),
                  p.seed.."    +"..p.skip,p.target,p.rolls}
   for _,row in ipairs(p.rows) do
     lines[#lines+1] = row.name.."|"..M.resultText(row).."|"..row.threshold
   end
   return table.concat(lines,"\n")
+end
+
+-- Keep the original five-argument adapter for existing scripts.
+function M.platinum(read8,read16,read32,selected,offset)
+  return M.capture(read8,read16,read32,selected,offset,0,nil)
 end
 return M
