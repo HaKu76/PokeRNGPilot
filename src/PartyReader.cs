@@ -68,6 +68,41 @@ internal sealed class PartyReader {
   int[] profile;
   return profiles.TryGetValue(code+(original?"*":""),out profile)?profile[5]-0x2000000:-1;
  }
+ // PokeLua stores MT at +4 in DPPt/HGSS and below the PID stream in BW/B2W2.
+ // Accept a start only if the first two MT words match the same candidate.
+ static uint InitWord(uint value,uint index){
+  return unchecked(1812433253u*(value^(value>>30))+index);
+ }
+ static uint Twist(uint x,uint y,uint other){
+  return other^(((x&0x80000000u)|(y&0x7fffffffu))>>1)^((y&1)!=0?0x9908b0dfu:0u);
+ }
+ static bool MatchMt(uint start,uint first,uint second){
+  uint one=InitWord(start,1);
+  if(start==first&&one==second)return true;
+  uint two=InitWord(one,2),word=two;
+  for(uint n=3;n<=397;n++)word=InitWord(word,n);
+  return Twist(start,one,word)==first&&Twist(one,two,InitWord(word,398))==second;
+ }
+ internal bool InitialSeed(byte[] bytes,out ulong initial,out int advances){
+  initial=0;advances=0;
+  int address=SeedAddress((code=="ADAJ"||code=="APAJ")&&(bytes[0x3ffe6c]&15)==12);
+  if(address<0)return false;
+  bool five=code.StartsWith("IR");
+  int mt=address+(five?(code.StartsWith("IRB")||code.StartsWith("IRA")?-0xed0:-0xef0):4);
+  uint first=U32(bytes,mt),second=U32(bytes,mt+4);
+  if(first==0&&second==0)return false;
+  ulong candidate=five?BitConverter.ToUInt64(bytes,address):U32(bytes,address);
+  // PokéFinder BWRNGR / PokeRNGR. This is only used on explicit reads.
+  for(int i=0;i<=8192;i++){
+   if(MatchMt(five?(uint)(candidate>>32):(uint)candidate,first,second)){
+    initial=candidate;advances=i;return true;
+   }
+   unchecked{
+    candidate=five?candidate*0xdedcedae9638806dUL+0x9b1ae6e9a384e6f9UL:(uint)candidate*0xeeb9eb65u+0x0a3561a1u;
+   }
+  }
+  return false;
+ }
  internal string[] Nds(byte[] bytes,bool eggs=false){
   var data=Empty();
   int[] p;

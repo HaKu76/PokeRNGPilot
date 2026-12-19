@@ -175,10 +175,15 @@ public partial class Pilot {
   }
   void ReadDsSeed(){
    if(!ds.Read())return;
-   if(!Five){
-    if(Eggs)pickupSeed.Text=ds.Seed.ToString("X8");
-    else{seed.Text=ds.Seed.ToString("X8");first.Value=0;}
-   }
+   if(Five||Eggs){
+    ulong start;int frame;
+    if(!Five)pickupSeed.Text=ds.Seed.ToString("X8");
+    if(!ds.Reader.InitialSeed(ds.Bytes,out start,out frame)){
+     InvalidateRows(null,null);
+     summary.Text=UI.T("未识别初始种子，请手动输入后生成。","Enter the initial seed, then generate.");return;
+    }
+    seed.Text=start.ToString(Five?"X16":"X8");
+   }else{seed.Text=ds.Seed.ToString("X8");first.Value=0;}
    GenerateDs();
   }
   void GenerateDs(){
@@ -226,8 +231,7 @@ public partial class Pilot {
    game.Click+=(o,e)=>{cubeParty.Visible=!cubeParty.Visible;LayoutSteps();};
    Put(Steps,dsFollow,16,166,220,30);
    dsFollow.CheckedChanged+=(o,e)=>previous=Rectangle.Empty;
-   if(Five)read.Text=UI.T("更新 ID","Read IDs");
-   if(Eggs&&!Five)read.Text=UI.T("读取领蛋","Read pickup");
+
    guide.Text=Eggs?UI.T("请停在领蛋确认前\n队伍中至少留一个空位","Wait before receiving the egg.\nKeep a party slot free."):
     DsStatic?UI.T("请停在领取或战斗前\n选好目标后点击自动确认","Wait before the gift or battle.\nSelect a target and confirm."):
     UI.T("请停在触发遇敌前\n选择按键后点击自动确认","Wait before the encounter.\nChoose the trigger and confirm.");

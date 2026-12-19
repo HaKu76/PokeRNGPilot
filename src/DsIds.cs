@@ -103,6 +103,15 @@ public partial class Pilot {
    if(five){
     initial.Text=UI.T("用初始种子","Initial seed");Add(initial,16,y,147,27);Add(seed,166,y,225,28);
     seed.Enabled=false;initial.CheckedChanged+=(o,e)=>seed.Enabled=initial.Checked;
+    var read=new Button{Text=UI.T("读取游戏","Read game"),FlatStyle=FlatStyle.Flat};
+    Add(read,402,y-2,122,32);read.Click+=(o,e)=>{
+     if(armed!=null)return;
+     ulong start;int frame;
+     if(!ram.Snapshot(full)||!reader.InitialSeed(full,out start,out frame)){
+      initial.Checked=true;ClearRows();hint.Text=UI.T("未识别初始种子，请手动输入。","Enter the initial seed.");return;
+     }
+     initial.Checked=true;seed.Text=start.ToString("X16");FindIds();
+    };
     y+=37;
    }
    Add(ft,16,y,96,25);Add(fs,120,y,96,25);
