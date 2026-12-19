@@ -98,6 +98,21 @@ local function begin()
  emu:setKeys(1)
  n,attempt=0,attempt+1
 end
+-- Read only the displayed party or enemy slot, at the existing UI reporting rate.
+local function pokemon(addr)
+ local pid=read(addr)
+ local order=pid%24
+ local growth=order<6 and 0 or ({1,1,2,3,2,3})[order%6+1]
+ local misc=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
+ local mask=pid ~ read(addr+4)
+ local species=(read(addr+32+growth*12) ~ mask)&65535
+ local level=emu:read8(addr+84)
+ if species<1 or species>411 or level<1 or level>100 then return "-" end
+ local iv=(read(addr+36+misc*12) ~ mask)&0x3fffffff
+ local function stat(offset) return emu:read16(addr+offset) end
+ return string.format("%d %d %d %d %d %d %d %d %d %d",species,pid,level,iv,
+  stat(88),stat(90),stat(92),stat(96),stat(98),stat(94))
+end
 -- Limit host I/O in fast-forward. Never skip an active search frame.
 local nextPoll=0
 local function update()
@@ -167,6 +182,9 @@ local function update()
   local f=io.open(dir.."frame","w")
   if f then
    f:write(string.format("%d %d %d %d %d %d %d %d\n",emu:currentFrame(),read(jp and 0x02024664 or 0x020249c0),seed(),tid(),ids(),stage,attempt,left))
+   local count=emu:read8(party-3)
+   local ours=count>0 and count<=6 and pokemon(party+100*(count-1)) or "-"
+   f:write(ours.."|"..pokemon(jp and 0x020243e8 or 0x02024744).."\n")
    f:close()
   end
  end

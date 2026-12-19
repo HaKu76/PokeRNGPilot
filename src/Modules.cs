@@ -50,10 +50,10 @@ public partial class Pilot {
   if(vertical==1&&actual.Top>b.Bottom)moving.Top--;
   if(vertical==-1&&actual.Bottom<b.Top)moving.Top++;
  }
- readonly ToolStripMenuItem linked=new ToolStripMenuItem("自动吸附与整组移动"){Checked=true,CheckOnClick=true};
+ readonly ToolStripMenuItem linked=new ToolStripMenuItem(UI.T("自动吸附与整组移动","Snap windows")){Checked=true,CheckOnClick=true};
  Form[] Group(){
   var group=new System.Collections.Generic.List<Form>();
-  foreach(Form f in new Form[]{this,calculator,automation})
+  foreach(Form f in new Form[]{this,calculator,automation,starterWindow})
    if(f!=null&&!f.IsDisposed&&f.Visible&&f.WindowState==FormWindowState.Normal)group.Add(f);
   return group.ToArray();
  }
@@ -160,16 +160,16 @@ public partial class Pilot {
   ResizeGame();Invalidate();
  }
  void ZoomMenu(ToolStripMenuItem menu){
-  var scale=new ToolStripMenuItem("画面倍率");
+  var scale=new ToolStripMenuItem(UI.T("画面倍率","Scale"));
   menu.DropDownItems.Add(scale);
   for(int i=0;i<=6;i++){
    int n=i;
-   var item=new ToolStripMenuItem(n==0?"自适应":n+"×    "+240*n+" × "+160*n);
+   var item=new ToolStripMenuItem(n==0?UI.T("自适应","Fit"):n+"×    "+240*n+" × "+160*n);
    item.Click+=(o,e)=>SetZoom(n);
    scale.DropDownItems.Add(item);
   }
   menu.DropDownOpening+=(o,e)=>{
-   scale.Text=String.Format("画面倍率    当前约 {0:0.##}×",video.Width*DisplayScale()/240);
+   scale.Text=String.Format(UI.T("画面倍率    当前约 {0:0.##}×","Scale   {0:0.##}×"),video.Width*DisplayScale()/240);
    for(int i=0;i<scale.DropDownItems.Count;i++)
     ((ToolStripMenuItem)scale.DropDownItems[i]).Checked=i==zoom;
   };
@@ -182,8 +182,8 @@ public partial class Pilot {
   int col=(w-24)/6;
   Button[] buttons={open,pause,slotButton,saveButton,loadButton,config};
   for(int i=0;i<6;i++)buttons[i].SetBounds(14+i*col,37,col-5,36);
-  open.Text=loaded?"已载入":"打开 ROM";
-  saveButton.Text=w<620?"存档":"即时存档";loadButton.Text=w<620?"读档":"即时读档";config.Text=w<620?"按键":"键盘设置";
+  open.Text=loaded?UI.T("已载入","Loaded"):UI.T("打开 ROM","Open ROM");
+  saveButton.Text=w<620?UI.T("存档","Save"):UI.T("即时存档","Save state");loadButton.Text=w<620?UI.T("读档","Load"):UI.T("即时读档","Load state");config.Text=w<620?UI.T("按键","Keys"):UI.T("键盘设置","Keyboard");
   int cw=(w-24)/5;
   Label[] labs={live,values,stats,clockLabel};
   for(int i=0;i<4;i++){
@@ -213,15 +213,15 @@ public partial class Pilot {
    bool chosen=(b==second)==two;
    b.BackColor=chosen?blue:Color.White;b.ForeColor=chosen?Color.White:ink;
   }
-  stepTitle.Text=two?"博士的最后一句":"给主角取名";
+  stepTitle.Text=two?UI.T("博士的最后一句","Final dialogue"):UI.T("给主角取名","Name entry");
  }
- readonly CheckBox searchFast=new CheckBox{Text="加速搜索",AutoSize=false,TabStop=false};
+ readonly CheckBox searchFast=new CheckBox{Text=UI.T("加速搜索","Fast search"),AutoSize=false,TabStop=false};
  void BuildSteps(){
   automation.BackColor=BackColor;automation.MinimumSize=new Size(334,573);
   automation.Controls.Add(searchFast);
   searchFast.CheckedChanged+=(o,e)=>{
    searchFast.ForeColor=searchFast.Checked?blue:ink;
-   searchFast.Text=searchFast.Checked?"加速搜索已开启":"加速搜索";
+   searchFast.Text=searchFast.Checked?UI.T("加速搜索已开启","Fast search on"):UI.T("加速搜索","Fast search");
   };
   searchFast.Checked=true;
   automation.Controls.Add(stop);
@@ -229,21 +229,21 @@ public partial class Pilot {
   stop.FlatAppearance.BorderColor=Color.FromArgb(210,152,144);
   automation.Controls.Add(card);card.BackColor=Color.White;
   card.Controls.Add(page1);card.Controls.Add(page2);
-  first=ActionBtn(automation,"1   表 ID",()=>SelectPage(false));
-  second=ActionBtn(automation,"2   里 ID",()=>SelectPage(true));
-  prev=ActionBtn(automation,"上一步",()=>SelectPage(false));
-  next=ActionBtn(automation,"下一步",()=>SelectPage(true));
-  luaButton=ActionBtn(automation,"Lua 脚本",()=>{if(NativeRunning)LocateBridge();else OpenEditor();});
+  first=ActionBtn(automation,UI.T("1   表 ID","1   TID"),()=>SelectPage(false));
+  second=ActionBtn(automation,UI.T("2   里 ID","2   SID"),()=>SelectPage(true));
+  prev=ActionBtn(automation,UI.T("上一步","Back"),()=>SelectPage(false));
+  next=ActionBtn(automation,UI.T("下一步","Next"),()=>SelectPage(true));
+  luaButton=ActionBtn(automation,UI.T("Lua 脚本","Lua scripts"),()=>{if(NativeRunning)LocateBridge();else OpenEditor();});
   var pf=ActionBtn(automation,"PokéFinder",ShowCalc);
   stepTitle=new Label{Font=new Font(Font.FontFamily,14,FontStyle.Bold),ForeColor=ink};
   card.Controls.Add(stepTitle);
   foreach(Control c in new Control[]{nameHint,t,any,tid})page1.Controls.Add(c);
   foreach(Control c in new Control[]{dialogHint,s,sid})page2.Controls.Add(c);
-  var tl=new Label{Text="目标表 ID   TID",ForeColor=muted};page1.Controls.Add(tl);
-  var sl=new Label{Text="目标里 ID   SID",ForeColor=muted};page2.Controls.Add(sl);
+  var tl=new Label{Text=UI.T("目标表 ID   TID","Target TID"),ForeColor=muted};page1.Controls.Add(tl);
+  var sl=new Label{Text=UI.T("目标里 ID   SID","Target SID"),ForeColor=muted};page2.Controls.Add(sl);
   foreach(Control c in new Control[]{progress,status,modeLabel}){automation.Controls.Add(c);c.BackColor=BackColor;}
-  any.Text="接受任意表 ID";
-  tid.Text="在取名界面生成表 ID";sid.Text="在博士对话生成里 ID";
+  any.Text=UI.T("接受任意表 ID","Any TID");
+  tid.Text=UI.T("在取名界面生成表 ID","Generate TID");sid.Text=UI.T("在博士对话生成里 ID","Generate SID");
   automation.KeyPreview=true;
   automation.KeyDown+=(o,e)=>{if(busy&&e.KeyCode==Keys.Tab)e.SuppressKeyPress=true;};
   automation.Resize+=(o,e)=>{
@@ -272,30 +272,30 @@ public partial class Pilot {
   if(busy)return;
   try{
    byte[] b=Encoding.UTF8.GetBytes(File.ReadAllText(Pilot.Resource(@"scripts\emerald_id.lua")));
-   if(configureID(b,(UIntPtr)b.Length)==0){status.Text="参数无效，保留上次设置。";return;}
+   if(configureID(b,(UIntPtr)b.Length)==0){status.Text=UI.T("参数无效，保留上次设置。","Invalid parameters");return;}
    selectedFrame=null;
-   if(calculator!=null&&!calculator.IsDisposed){calculator.ReadGame();status.Text="已重载参数，里 ID 延迟 "+sidDelay()+" 推进。";}
+   if(calculator!=null&&!calculator.IsDisposed){calculator.ReadGame();status.Text=UI.T("已重载参数，里 ID 延迟 ","SID delay ")+sidDelay()+UI.T(" 推进。"," advances.");}
   }catch(Exception e){status.Text=e.Message;}
  }
  void OpenEditor(){
   if(editor!=null&&!editor.IsDisposed){editor.Show();editor.Activate();return;}
-  editor=new Form{Text="Lua 脚本   /   mGBA",Font=Font,Icon=Icon,ClientSize=new Size(620,485),MinimumSize=new Size(530,390)};
+  editor=new Form{Text=UI.T("Lua 脚本   /   mGBA","Lua scripts / mGBA"),Font=Font,Icon=Icon,ClientSize=new Size(620,485),MinimumSize=new Size(530,390)};
   var toolbar=new Panel{Dock=DockStyle.Top,Height=53};
   code=new TextBox{Multiline=true,AcceptsTab=true,ScrollBars=ScrollBars.Both,WordWrap=false,Dock=DockStyle.Fill,Font=new Font("Consolas",11)};
   log=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Bottom,Height=125};
   editor.Controls.Add(code);editor.Controls.Add(log);editor.Controls.Add(toolbar);
   code.Text=File.ReadAllText(Pilot.Resource(@"scripts\monitor.lua"));
-  ActionBtn(toolbar,"打开…",()=>{using(var d=new OpenFileDialog{Filter="Lua|*.lua",RestoreDirectory=true})if(d.ShowDialog(editor)==DialogResult.OK)code.Text=File.ReadAllText(d.FileName);}).SetBounds(10,8,87,36);
-  ActionBtn(toolbar,"另存为…",()=>{using(var d=new SaveFileDialog{Filter="Lua|*.lua",RestoreDirectory=true})if(d.ShowDialog(editor)==DialogResult.OK)File.WriteAllText(d.FileName,code.Text,new UTF8Encoding(false));}).SetBounds(104,8,92,36);
-  ActionBtn(toolbar,"运行 / 重载",()=>{
-   if(!loaded||busy){log.Text="请先加载 ROM 并停止 ID 搜索。";return;}
+  ActionBtn(toolbar,UI.T("打开…","Open…"),()=>{using(var d=new OpenFileDialog{Filter="Lua|*.lua",RestoreDirectory=true})if(d.ShowDialog(editor)==DialogResult.OK)code.Text=File.ReadAllText(d.FileName);}).SetBounds(10,8,87,36);
+  ActionBtn(toolbar,UI.T("另存为…","Save as…"),()=>{using(var d=new SaveFileDialog{Filter="Lua|*.lua",RestoreDirectory=true})if(d.ShowDialog(editor)==DialogResult.OK)File.WriteAllText(d.FileName,code.Text,new UTF8Encoding(false));}).SetBounds(104,8,92,36);
+  ActionBtn(toolbar,UI.T("运行 / 重载","Run / Reload"),()=>{
+   if(!loaded||busy){log.Text=UI.T("请先加载 ROM 并停止 ID 搜索。","Load a ROM and stop ID search.");return;}
    byte[] b=Encoding.UTF8.GetBytes(code.Text);
    startLua(b,(UIntPtr)b.Length);UpdateConsole();
    if(luaStatus()!=0)Activate();
   }).SetBounds(203,8,118,36);
-  ActionBtn(toolbar,"停止",()=>{stopLua();log.Text="已停止";}).SetBounds(328,8,75,36);
-  ActionBtn(toolbar,"重载 ID 参数",ReloadTiming).SetBounds(412,8,108,36);
-  log.Text="仅运行可信的 mGBA Lua 脚本。点击运行后焦点回到模拟器。";
+  ActionBtn(toolbar,UI.T("停止","Stop"),()=>{stopLua();log.Text=UI.T("已停止","Stopped");}).SetBounds(328,8,75,36);
+  ActionBtn(toolbar,UI.T("重载 ID 参数","Reload ID settings"),ReloadTiming).SetBounds(412,8,108,36);
+  log.Text=UI.T("仅运行可信的 mGBA Lua 脚本。点击运行后焦点回到模拟器。","Only run trusted scripts.");
   editor.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;editor.Hide();}};
   editor.Show();
  }
@@ -304,6 +304,6 @@ public partial class Pilot {
   if(editor==null||!editor.Visible)return;
   var ptr=luaText();int n=0;while(n<16384&&Marshal.ReadByte(ptr,n)!=0)n++;
   var b=new byte[n];Marshal.Copy(ptr,b,0,n);
-  log.Text=(luaStatus()==0?"停止":"运行中")+"  ·  mGBA Lua 5.4\r\n"+Encoding.UTF8.GetString(b);log.SelectionStart=log.TextLength;log.ScrollToCaret();
+  log.Text=(luaStatus()==0?UI.T("停止","Stop"):UI.T("运行中","Running"))+"    mGBA Lua 5.4\r\n"+Encoding.UTF8.GetString(b);log.SelectionStart=log.TextLength;log.ScrollToCaret();
  }
 }

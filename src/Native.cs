@@ -20,13 +20,14 @@ public partial class Pilot {
  DateTime lastReport;
  internal void NativeGame(string path,int mode){
   if(!NativeRunning){
+   SetStaticRom(path);
    using(var stream=File.OpenRead(path)){stream.Position=175;nativeJapanese=stream.ReadByte()==74;}
    string exe=Resource(@"mGBA\mGBA.exe");
-   if(!File.Exists(exe))throw new FileNotFoundException("请使用包含 mGBA 的完整发布目录。",exe);
+   if(!File.Exists(exe))throw new FileNotFoundException(UI.T("请使用包含 mGBA 的完整发布目录。","mGBA is missing."),exe);
    var batteryPath=Path.ChangeExtension(path,".sav");
    if(File.Exists(batteryPath)){
     long length=new FileInfo(batteryPath).Length;
-    if(!EmeraldSaveSize(length))throw new InvalidDataException("存档大小为 "+length+" 字节。绿宝石支持 128 KiB 或附带 16 字节 RTC 的存档。\n"+batteryPath);
+    if(!EmeraldSaveSize(length))throw new InvalidDataException(UI.T("存档大小为 ","Save size ")+length+UI.T(" 字节。绿宝石支持 128 KiB 或附带 16 字节 RTC 的存档。\n"," bytes. Expected 128 KiB with optional 16-byte RTC.\n")+batteryPath);
     string backups=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","Backups");
     Directory.CreateDirectory(backups);
     File.Copy(batteryPath,Path.Combine(backups,Path.GetFileNameWithoutExtension(path)+"-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".sav"));
@@ -37,6 +38,8 @@ public partial class Pilot {
    File.WriteAllText(Path.Combine(bridgeDir,"Pilot.lua"),script,new UTF8Encoding(false));
    var launch=new ProcessStartInfo(exe,"\""+path+"\""){WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false};
    launch.EnvironmentVariables["PRP_SESSION"]=bridgeDir;
+   launch.EnvironmentVariables["PRP_SHOT"]=ShotKey();
+   if(UI.English)launch.EnvironmentVariables["PRP_EN"]="1";
    if(nativeJapanese)launch.EnvironmentVariables["PRP_ID_ENABLED"]="1";
    ApplyKeyboard(Path.Combine(Path.GetDirectoryName(exe),"config.ini"),false);
    native=Process.Start(launch);
@@ -45,21 +48,21 @@ public partial class Pilot {
    loaded=busy=confirmedZero=false;Array.Clear(data,0,4);
    lastGameTid=null;
    bridgeTimer.Tick-=BridgeTick;bridgeTimer.Tick+=BridgeTick;bridgeTimer.Start();
-   telemetry.Text="正在连接 mGBA…";
+   telemetry.Text=UI.T("正在连接 mGBA…","Connecting…");
    automation.Controls.Add(telemetry);
    telemetry.Font=new Font(Font.FontFamily,9);
    automation.MinimumSize=new Size(348,692);
    telemetry.SetBounds(16,509,automation.ClientSize.Width-32,48);
    telemetry.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
    searchFast.Visible=false;
-   luaButton.Text="脚本目录";modeLabel.Text="正在连接…";
-   nameHint.Text="光标停在「おわる」，先别按 A。";
+   luaButton.Text=UI.T("脚本目录","Scripts");modeLabel.Text=UI.T("正在连接…","Connecting…");
+   nameHint.Text=UI.T("光标停在「おわる」，先别按 A。","Highlight おわる. Do not press A.");
    dialogHint.Text="では また あとで あおう！\nけんきゅうじょで まって いるぞ！ ▼";
-   progress.Text="正在启动绿宝石";
-   status.Text="连接后将自动显示游戏帧和种子。";
+   progress.Text=UI.T("正在启动绿宝石","Starting Emerald");
+   status.Text=UI.T("连接后将自动显示游戏帧和种子。","Waiting for game");
    RefreshButtons();
   }
-  if(mode==4)OpenStarter();else if(mode!=0)OpenPair();
+  if(mode==1)OpenPair();else OpenStarter();
  }
  void LocateBridge(){
   Process.Start("explorer.exe","/select,\""+Path.Combine(bridgeDir,"Pilot.lua")+"\"");
@@ -73,7 +76,7 @@ public partial class Pilot {
  IntPtr gameWindow;
  bool draggingNative;
 
- void OpenPair(){if(!nativeJapanese){OpenStarter();return;}ShowCalc();ShowTools();calculator.Activate();}
+ void OpenPair(){if(!nativeJapanese||starterActive){OpenStarter();return;}if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Hide();ShowCalc();ShowTools();calculator.Activate();}
  static Rectangle BoundsOf(IntPtr h,bool visible){
   Edges r;
   if(visible?DwmGetWindowAttribute(h,9,out r,16)!=0:!GetWindowRect(h,out r))return Rectangle.Empty;
@@ -84,6 +87,11 @@ public partial class Pilot {
   if(a.IsEmpty||b.IsEmpty||a==goal)return;
   SetWindowPos(h,IntPtr.Zero,b.Left+goal.Left-a.Left,b.Top+goal.Top-a.Top,
     b.Width+goal.Width-a.Width,b.Height+goal.Height-a.Height,0x14);
+ }
+ static void MoveVisible(IntPtr h,int x,int y){
+  var frame=BoundsOf(h,true);if(frame.IsEmpty||(frame.X==x&&frame.Y==y))return;
+  var outer=BoundsOf(h,false);
+  SetWindowPos(h,IntPtr.Zero,outer.X+x-frame.X,outer.Y+y-frame.Y,0,0,0x15);
  }
  void AlignNative(){
   if(!linked.Checked||draggingNative||arranging)return;
@@ -96,20 +104,19 @@ public partial class Pilot {
    double scale=Math.Round((double)BoundsOf(f.Handle,false).Width/f.Width,2);
    if(scale<0.8||scale>4)return;
    var area=Screen.FromHandle(h).WorkingArea;
-   int tools=0;
-   foreach(var tool in group)tools+=(int)Math.Round((tool==automation?348:424)*scale);
-   int width=Math.Min(area.Width-tools,Math.Max(a.Width,(int)(700*scale)));
-   if(width<260)return;
-   int height=Math.Min(area.Height,Math.Max(a.Height,(int)Math.Ceiling(692*scale)));
-   int x=Math.Max(area.Left,Math.Min(a.Left,area.Right-width-tools));
-   int y=Math.Max(area.Top,Math.Min(a.Top,area.Bottom-height));
-   FitVisible(h,new Rectangle(x,y,width,height));
-   a=BoundsOf(h,true);
-   x=a.Right;
+   int tools=0,height=a.Height;
    foreach(var tool in group){
-    int w=(int)Math.Round((tool==automation?348:424)*scale);
-    FitVisible(tool.Handle,new Rectangle(x,a.Top,w,a.Height));
-    x=BoundsOf(tool.Handle,true).Right;
+    var bounds=BoundsOf(tool.Handle,true);
+    tools+=bounds.Width;height=Math.Max(height,bounds.Height);
+   }
+   int x=Math.Max(area.Left,Math.Min(a.Left,area.Right-a.Width-tools));
+   int y=Math.Max(area.Top,Math.Min(a.Top,area.Bottom-height));
+   MoveVisible(h,x,y);
+   x+=a.Width;
+   foreach(var tool in group){
+    var bounds=BoundsOf(tool.Handle,true);
+    MoveVisible(tool.Handle,Math.Min(x,area.Right-bounds.Width),y);
+    x+=bounds.Width;
    }
   }finally{SetThreadDpiAwarenessContext(dpi);}
  }
@@ -122,26 +129,29 @@ public partial class Pilot {
   file=Path.Combine(bridgeDir,"calculator");
   if(File.Exists(file)){File.Delete(file);OpenPair();}
   file=Path.Combine(bridgeDir,"error");
-  if(File.Exists(file)){File.Delete(file);progress.Text="脚本加载失败";telemetry.Text="请检查脚本目录";}
+  if(File.Exists(file)){File.Delete(file);progress.Text=UI.T("脚本加载失败","Script failed");telemetry.Text=UI.T("请检查脚本目录","Check script folder");}
  }
  void BridgeTick(object sender,EventArgs args){
   if(!NativeRunning){
-   if(starterWindow!=null)starterWindow.Dispose();
+   if(starterWindow!=null)starterWindow.Dispose();starterActive=false;
    bridgeTimer.Stop();loaded=busy=false;RefreshButtons();
-   telemetry.Text="mGBA 已退出";native=null;Home.EndNative();return;
+   telemetry.Text=UI.T("mGBA 已退出","mGBA closed");native=null;Home.EndNative();return;
   }
   try{NativeEvents();AlignNative();}catch(IOException){}
   string file=Path.Combine(bridgeDir,"frame");
   try{
    var time=File.GetLastWriteTimeUtc(file);
    if(time==lastReport||!File.Exists(file))return;
-   var fields=File.ReadAllText(file).Trim().Split(' ');
+   var report=File.ReadAllLines(file);
+   if(report.Length==0)return;
+   var fields=report[0].Trim().Split(' ');
    if(fields.Length!=8)return;
    var x=Array.ConvertAll(fields,long.Parse);
    lastReport=time;
    nativeFrame=(uint)x[0];data[0]=(uint)x[2];data[3]=(uint)x[3];data[1]=(uint)x[4];
-   telemetry.Text=String.Format("模拟帧 {0:N0}    RNG 推进 {1:N0}\n当前种子  {2:X8}",nativeFrame,x[1],data[0]);
-   if(!loaded){loaded=true;progress.Text="已连接 mGBA";status.Text="在取名界面生成表 ID。";RefreshButtons();}
+   telemetry.Text=String.Format(UI.T("模拟帧 {0:N0}    RNG 推进 {1:N0}\n当前种子  {2:X8}","Frame {0:N0}    RNG {1:N0}\nSeed  {2:X8}"),nativeFrame,x[1],data[0]);
+   UpdateStaticLive(x[1],report.Length>1?report[1]:"");
+   if(!loaded){loaded=true;progress.Text=UI.T("已连接 mGBA","Connected");status.Text=UI.T("在取名界面生成表 ID。","Generate TID at the name screen.");RefreshButtons();}
    if(waitingReply&&(File.Exists(Path.Combine(bridgeDir,"request"))||(starterActive&&x[5]==0)))return;
    waitingReply=false;
    int stage=(int)x[5];
@@ -150,13 +160,13 @@ public partial class Pilot {
     return;
    }
    if(busy){
-    if(stage==1||stage==5)progress.Text="已尝试 "+x[6]+" 次";
-    else if(stage==3||stage==6)progress.Text="里 ID 剩余 "+x[7]+" 帧";
+    if(stage==1||stage==5)progress.Text=UI.T("已尝试 ","Tried ")+x[6]+UI.T(" 次"," times");
+    else if(stage==3||stage==6)progress.Text=UI.T("里 ID 剩余 ","SID in ")+x[7]+UI.T(" 帧"," frames");
     else if(stage!=0){
      busy=false;RefreshButtons();
      if(stage==2){confirmedZero=data[3]==0;t.Value=data[3];SelectPage(true);}
-     progress.Text=stage==2?"表 ID 已生成 "+data[3].ToString("D5"):stage==4?"两项 ID 已验证":stage==-3?"即时状态操作失败":"已回退";
-     status.Text=stage==2?"继续对话，在博士最后一句停下。":stage==4?"可以继续游戏。":"请检查当前画面和目标推进。";
+     progress.Text=stage==2?UI.T("表 ID 已生成 ","TID ")+data[3].ToString("D5"):stage==4?UI.T("两项 ID 已验证","Both IDs verified"):stage==-3?UI.T("即时状态操作失败","State error"):UI.T("已回退","Restored");
+     status.Text=stage==2?UI.T("继续对话，在博士最后一句停下。","Continue to the final prompt."):stage==4?UI.T("可以继续游戏。","Ready"):UI.T("请检查当前画面和目标推进。","Check the current dialogue.");
      lastGameTid=null;
     }
    }
@@ -172,10 +182,10 @@ public partial class Pilot {
   uint target=kind==1&&any.Checked?65536:(uint)t.Value;
   uint advance=0;
   if(kind==3){
-   if(!HasTid||data[1]!=0){status.Text="需要已生成表 ID、尚未写入里 ID 的游戏。";return;}
+   if(!HasTid||data[1]!=0){status.Text=UI.T("需要已生成表 ID、尚未写入里 ID 的游戏。","Generate TID before SID.");return;}
    target=actualTid;
    uint start=idDistance(target,data[0]);
-   if(start>10000000){status.Text="请检查博士对话位置。";return;}
+   if(start>10000000){status.Text=UI.T("请检查博士对话位置。","Check the dialogue.");return;}
    if(selectedFrame.HasValue)advance=selectedFrame.Value;
    else{
     uint[] rows=new uint[300000];
@@ -183,13 +193,13 @@ public partial class Pilot {
      if(idRows(target,start+sidDelay()+i+20,100000,(int)s.Value,-1,rows)>0){advance=rows[0];break;}
     }
    }
-   if(advance<start+sidDelay()){status.Text="推进已过，请重新选择。";return;}
+   if(advance<start+sidDelay()){status.Text=UI.T("推进已过，请重新选择。","Advance passed.");return;}
   }
   try{
    var file=Path.Combine(bridgeDir,"request");
    File.WriteAllText(file+".tmp",kind+" "+target+" "+s.Value+" "+advance+" "+sidDelay(),Encoding.ASCII);
    if(File.Exists(file))File.Delete(file);File.Move(file+".tmp",file);
-   waitingReply=busy=true;status.Text="等待 mGBA 响应，搜索时自动快进。";RefreshButtons();
+   waitingReply=busy=true;status.Text=UI.T("等待 mGBA 响应，搜索时自动快进。","Waiting for mGBA");RefreshButtons();
   }catch(IOException ex){status.Text=ex.Message;}
  }
 }

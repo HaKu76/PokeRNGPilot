@@ -48,3 +48,22 @@ foreach ($case in @(@([int[]](17,19,20,18,3,2),8,66),@([int[]](31,31,31,31,31,31
     $type = $power.Invoke($null,$values)
     if ($type -ne $case[1] -or $values[1] -ne $case[2]) {throw "Hidden Power mismatch"}
 }
+# Exercise the packaged DAT and verify a synthetic fixture without a game dump.
+$library = $assembly.GetType('Library')
+$flags = [Reflection.BindingFlags]'NonPublic,Static'
+$readDat = $library.GetMethod('RomDatabase',$flags)
+$check = $library.GetMethod('CheckRom',$flags)
+$dat = Join-Path (Split-Path $assembly.Location) 'nointro.dat'
+$db = $readDat.Invoke($null,@([string]$dat))
+if ($db.Count -lt 3000) { throw 'Incomplete GBA database' }
+$temp = [IO.Path]::GetTempFileName()
+try {
+    [IO.File]::WriteAllText($temp,'rom ( name "Fixture.gba" size 3 sha1 a9993e364706816aba3e25717850c26c9cd0d89d )')
+    $fixture = $readDat.Invoke($null,@($temp))
+    [IO.File]::WriteAllText($temp,'abc')
+    if ($check.Invoke($null,@($temp,$fixture))[2] -ne 'Fixture.gba') { throw 'Known ROM missed' }
+    [IO.File]::WriteAllText($temp,'abd')
+    if ($check.Invoke($null,@($temp,$fixture))[2]) { throw 'Changed ROM matched' }
+} finally {
+    Remove-Item -LiteralPath $temp
+}

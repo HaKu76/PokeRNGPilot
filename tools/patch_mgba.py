@@ -35,14 +35,30 @@ if "pilotSearchBoost" not in c:
         return;
     }""")
     core.write_text(c,encoding='utf-8')
+main=p.with_name("main.cpp")
+entry=main.read_text(encoding="utf-8")
+if "SetCurrentProcessExplicitAppUserModelID" not in entry:
+    entry=entry.replace("#include <wincon.h>", "#include <wincon.h>\n#include <QLibrary>")
+    entry=entry.replace("AttachConsole(ATTACH_PARENT_PROCESS);", """if (qEnvironmentVariableIsSet("PRP_SESSION")) {
+        using SetId = HRESULT (WINAPI *)(PCWSTR);
+        auto setId = reinterpret_cast<SetId>(QLibrary::resolve("shell32", "SetCurrentProcessExplicitAppUserModelID"));
+        if (setId) setId(L"HaKu76.PokeRNGPilot");
+    }
+    AttachConsole(ATTACH_PARENT_PROCESS);""")
+    main.write_text(entry,encoding="utf-8")
+s=s.replace('}, "av", tr("F12"));','}, "av", QKeySequence(qEnvironmentVariable("PRP_SHOT", "F12")));')
 def tool_menu(s):
     return (s.replace("auto addTool = [this](", 'auto tools = menuBar()->addMenu(QStringLiteral("乱数工具"));\n        auto addTool = [this, tools](')
              .replace("auto action = menuBar()->addAction(title);","auto action = tools->addAction(title);")
              .replace('addTool(QStringLiteral("乱数工具"), "calculator");', '''if (qEnvironmentVariableIsSet("PRP_ID_ENABLED"))
             addTool(QStringLiteral("表里 ID 乱数"), "calculator");
         addTool(QStringLiteral("定点乱数"), "static");'''))
+def localize(s):
+    for zh,en in [("乱数工具","RNG Tools"),("表里 ID 乱数","Trainer IDs"),("定点乱数","Static Encounters")]:
+        s=s.replace('QStringLiteral("'+zh+'")','(qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("'+en+'") : tr("'+zh+'"))')
+    return s
 if 'PRP_SESSION' in s:
-    p.write_text(tool_menu(s),encoding='utf-8')
+    p.write_text(localize(tool_menu(s)),encoding='utf-8')
     sys.exit()
 s=s.replace('#include "Window.h"','#include "Window.h"\n#include <QFile>\n#include <QTimer>')
 key='m_actions.rebuildMenu(menuBar(), this, *m_shortcutController);'
@@ -79,4 +95,4 @@ s=s.replace(key,'''#ifdef ENABLE_SCRIPTING
     }
 #endif
     '''+key)
-p.write_text(tool_menu(s),encoding='utf-8')
+p.write_text(localize(tool_menu(s)),encoding='utf-8')

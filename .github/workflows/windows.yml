@@ -12,7 +12,13 @@ jobs:
         with:
           python-version: '3.12'
       - uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/cache@v4
+        id: mgba
+        with:
+          path: dist/mGBA
+          key: windows-2022-mgba-${{ hashFiles('tools/patch_mgba.py', 'CMakeLists.txt', '.github/workflows/windows.yml') }}
       - uses: jurplel/install-qt-action@v4
+        if: steps.mgba.outputs.cache-hit != 'true'
         with:
           version: '5.15.2'
           arch: win64_msvc2019_64
@@ -25,6 +31,7 @@ jobs:
           ctest --test-dir build -C Release -R '^(id3|capture|starter)$' --output-on-failure
           powershell.exe -NoProfile -File tests/starter.ps1 dist/PokeRNGPilot.exe
       - name: Build mGBA with Lua and SDL audio
+        if: steps.mgba.outputs.cache-hit != 'true'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python -m pip install meson ninja
@@ -43,6 +50,9 @@ jobs:
           Copy-Item buildQt/Release/mGBA.exe,"$sdl/lib/x64/SDL2.dll",ep/bin/epoxy-0.dll dist/mGBA/
           New-Item -ItemType File dist/mGBA/portable.ini
           windeployqt --release --no-translations --no-compiler-runtime dist/mGBA/mGBA.exe
+      - name: Package docs
+        run: |
+          if (!(Test-Path dist/mGBA/mGBA.exe)) { throw "Missing mGBA" }
           Copy-Item docs -Destination dist -Recurse
       - uses: actions/upload-artifact@v4
         with:

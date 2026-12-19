@@ -47,3 +47,5 @@ https://github.com/DevonStudios/LuaScripts
 [Real96 · PokeLua](https://github.com/Real96/PokeLua/blob/main/Gen%203/mGBA/E_RNG_mGBA.lua) · 队伍与种子地址
 
 [PokéFinder · StaticSearcher3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Searchers/StaticSearcher3.cpp) · 定点检索流程与测试样例。
+
+- [No-Intro GBA DAT](https://github.com/mgba-emu/mgba/blob/0.10.5/res/nointro.dat) (20240104-012251)

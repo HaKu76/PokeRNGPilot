@@ -61,17 +61,17 @@ internal sealed class CapturePanel:Form {
  string last;
  Rectangle previous;
  bool docking=true,compact;
- readonly Label caption=new Label{Text="偏移"};
+ readonly Label caption=new Label{Text=UI.T("偏移","Offset")};
  readonly Button[] balls=new Button[10];
- readonly string[] names={"精灵球","超级球","高级球","先机球","计时球","捕网球","巢穴球","重复球","条件 3.5×","条件 3×"};
+ readonly string[] names={UI.T("精灵球","Poké Ball"),UI.T("超级球","Great Ball"),UI.T("高级球","Ultra Ball"),UI.T("先机球","Quick Ball"),UI.T("计时球","Timer Ball"),UI.T("捕网球","Net Ball"),UI.T("巢穴球","Nest Ball"),UI.T("重复球","Repeat Ball"),UI.T("条件 3.5×","Bonus 3.5×"),UI.T("条件 3×","Bonus 3×")};
  int selection;
  int settle=4;
- readonly CheckBox follow=new CheckBox{Text="跟随窗口",Checked=true,AutoSize=true};
+ readonly CheckBox follow=new CheckBox{Text=UI.T("跟随窗口","Follow window"),Checked=true,AutoSize=true};
  internal CapturePanel(Process game,Icon icon){
   this.game=game;reader=new PlatinumRam(game);
   var src=File.ReadAllBytes(Pilot.Resource(@"scripts\capture\capture.lua"));
-  if(loadCapture(src,src.Length)==0)throw new InvalidDataException("捕捉脚本加载失败。");
-  Text="白金  /  捕捉计算器  #"+game.Id;Icon=icon;
+  if(loadCapture(src,src.Length)==0)throw new InvalidDataException(UI.T("捕捉脚本加载失败。","Capture script failed"));
+  Text=UI.T("白金  /  捕捉计算器  #","Platinum / Capture #")+game.Id;Icon=icon;
   Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
   ForeColor=Color.FromArgb(22,48,65);ClientSize=new Size(405,524);
   MinimumSize=new Size(416,245);
@@ -79,7 +79,7 @@ internal sealed class CapturePanel:Form {
   follow.CheckedChanged+=(o,e)=>{docking=follow.Checked;previous=Rectangle.Empty;};
   Controls.Add(follow);
   title.Font=new Font(Font.FontFamily,10,FontStyle.Bold);
-  title.Text="正在连接 melonDS";title.SetBounds(16,15,280,32);
+  title.Text=UI.T("正在连接 melonDS","Connecting to melonDS");title.SetBounds(16,15,280,32);
   seed.SetBounds(16,53,240,26);seed.Text="CPUJ";
   caption.SetBounds(264,53,48,25);
   offset.SetBounds(312,49,76,30);
@@ -98,7 +98,7 @@ internal sealed class CapturePanel:Form {
    int size=Math.Max(19,Math.Min(36,(table.Height-32)/10));
    foreach(DataGridViewRow row in table.Rows)row.Height=size;
   };
-  foreach(string s in new[]{"精灵球","预测","判定阈值"})table.Columns.Add(s,s);
+  foreach(string s in new[]{UI.T("精灵球","Poké Ball"),UI.T("预测","Prediction"),UI.T("判定阈值","Threshold")})table.Columns.Add(s,s);
   foreach(DataGridViewColumn c in table.Columns)c.SortMode=DataGridViewColumnSortMode.NotSortable;
   for(int i=0;i<10;i++){
    int n=i;
@@ -190,15 +190,15 @@ internal sealed class CapturePanel:Form {
   last=result;
   string[] lines=result.Split('\n');
   bool valid=lines.Length==14;
-  title.Text=valid?lines[0]:result=="waiting"?"等待野生单打":result=="busy"?"等待战斗指令":result=="unsupported"?"当前战斗不支持预测":result=="connecting"?"等待日版白金启动":"无法计算";
-  seed.Text=valid?"种子  "+lines[1]:"白金  ·  CPUJ";
-  detail.Text=valid?lines[2]+"\n"+lines[3]+"\n条件倍率仅在对应效果生效时适用。":
-    result.StartsWith("Lua:")?result:"进入野生单打，在战斗指令界面查看预测。\n选中球种查看详情，投球需在游戏中操作。";
+  title.Text=valid?lines[0]:result=="waiting"?UI.T("等待野生单打","Waiting for battle"):result=="busy"?UI.T("等待战斗指令","Waiting for command"):result=="unsupported"?UI.T("当前战斗不支持预测","Unsupported battle"):result=="connecting"?UI.T("等待日版白金启动","Waiting for Platinum"):UI.T("无法计算","Unavailable");
+  seed.Text=valid?UI.T("种子  ","Seed  ")+lines[1]:UI.T("白金    CPUJ","Platinum CPUJ");
+  detail.Text=valid?lines[2]+"\n"+lines[3]+UI.T("\n条件倍率仅在对应效果生效时适用。","\nBonus applies when active."):
+    result.StartsWith("Lua:")?result:UI.T("进入野生单打，在战斗指令界面查看预测。\n选中球种查看详情，投球需在游戏中操作。","Waiting for battle commands.");
   for(int i=0;i<10;i++){
    var row=table.Rows[i];var parts=valid?lines[i+4].Split('|'):null;
    string pred=valid?parts[1]:"—";
    bool hit=pred=="HIT"||pred=="AUTO";
-   row.Cells[1].Value=hit?"可捕获":pred.StartsWith("X")?"挣脱 "+pred.Substring(1):pred;
+   row.Cells[1].Value=hit?UI.T("可捕获","Caught"):pred.StartsWith("X")?UI.T("挣脱 ","Broke free ")+pred.Substring(1):pred;
    balls[i].Text=names[i]+"    "+row.Cells[1].Value;
    balls[i].BackColor=hit?Color.FromArgb(210,248,231):i==selection?Color.FromArgb(212,233,244):Color.FromArgb(242,246,248);
    row.Cells[2].Value=valid?parts[2]:"—";
@@ -227,7 +227,7 @@ public sealed partial class Library {
  }
  void OpenPlatinum(bool capture){
   try{
-   if(RunningPt&&ptGame!=Current){MessageBox.Show(this,"请新建实例启动另一份白金。");return;}
+   if(RunningPt&&ptGame!=Current){MessageBox.Show(this,UI.T("请新建实例启动另一份白金。","Start a new instance."));return;}
    if(!RunningPt){
     if(panel!=null&&!panel.IsDisposed)panel.Close();
     Directory.CreateDirectory(PtSaveDir);
@@ -236,10 +236,10 @@ public sealed partial class Library {
     using(var guard=new FileStream(Path.Combine(PtDir,"launch.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
      foreach(var proc in Process.GetProcessesByName("melonDS"))using(proc){
       if(!proc.HasExited&&String.Equals(proc.MainModule.FileName,exe,StringComparison.OrdinalIgnoreCase))
-       throw new IOException("白金正在另一个窗口运行，请先关闭该窗口，避免共用电池存档。");
+       throw new IOException(UI.T("白金正在另一个窗口运行，请先关闭该窗口，避免共用电池存档。","Another instance is using this save."));
      }
      if(!File.Exists(exe)){
-      using(var dialog=new OpenFileDialog{Title="选择 melonDS 1.1 Windows x64 便携版",Filter="melonDS|melonDS.exe",RestoreDirectory=true}){
+      using(var dialog=new OpenFileDialog{Title=UI.T("选择 melonDS 1.1 Windows x64 便携版","Select portable melonDS 1.1 x64"),Filter="melonDS|melonDS.exe",RestoreDirectory=true}){
        if(dialog.ShowDialog(this)!=DialogResult.OK)return;
        File.Copy(dialog.FileName,exe,false);
       }
@@ -249,10 +249,10 @@ public sealed partial class Library {
      string content=File.ReadAllText(config);
      var section=System.Text.RegularExpressions.Regex.Match(content,@"(?ms)^\[Instance0\]\s*([^\[]*)");
      if(!section.Success||Array.IndexOf(section.Groups[1].Value.Replace("\r","").Split('\n'),location)<0)
-      throw new IOException("melonDS 的存档路径已改变，请在路径设置中核对 "+PtSaveDir);
+      throw new IOException(UI.T("melonDS 的存档路径已改变，请在路径设置中核对 ","Check the save directory ")+PtSaveDir);
      string sav=Path.Combine(PtSaveDir,Path.GetFileNameWithoutExtension(Current)+".sav");
      if(File.Exists(sav)){
-      if(new FileInfo(sav).Length!=524288)throw new InvalidDataException("电池存档不是 512 KiB，已取消启动。请核对 "+sav);
+      if(new FileInfo(sav).Length!=524288)throw new InvalidDataException(UI.T("电池存档不是 512 KiB，已取消启动。请核对 ","Expected a 512 KiB save: ")+sav);
       string dir=Path.Combine(PtDir,"Backups");Directory.CreateDirectory(dir);
       File.Copy(sav,Path.Combine(dir,Path.GetFileNameWithoutExtension(sav)+"-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".sav"),false);
      }
@@ -261,7 +261,7 @@ public sealed partial class Library {
     }
     ptGame=Current;ptCode=codes[Current];
     string battery=PtSaveDir;
-    if(ptCode=="CPUJ")new EmulatorBar(nds,"捕捉计算器",ShowCapture,"电池存档",()=>Process.Start("explorer.exe",battery));
+    if(ptCode=="CPUJ")new EmulatorBar(nds,UI.T("捕捉计算器","Capture"),ShowCapture,UI.T("电池存档","Battery saves"),()=>Process.Start("explorer.exe",battery));
     nds.SynchronizingObject=this;
     nds.Exited+=(o,e)=>{if(!IsDisposed&&o==nds)UpdateState();};
     nds.EnableRaisingEvents=true;
@@ -270,6 +270,6 @@ public sealed partial class Library {
     if(nds.MainWindowHandle!=IntPtr.Zero){ShowWindow(nds.MainWindowHandle,9);SetForegroundWindow(nds.MainWindowHandle);}
    }
    if(capture)ShowCapture();
-  }catch(Exception ex){MessageBox.Show(this,ex.Message,"白金 · melonDS");}
+  }catch(Exception ex){MessageBox.Show(this,ex.Message,UI.T("白金  melonDS","Platinum / melonDS"));}
  }
 }

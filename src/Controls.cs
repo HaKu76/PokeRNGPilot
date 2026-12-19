@@ -13,7 +13,7 @@ public partial class Pilot {
  int slot=1;
  Button slotButton,saveButton,loadButton,config;
 
- static readonly string[] actions={"A","B","Select","Start","右","左","上","下","R","L","加速"};
+ static readonly string[] actions={"A","B","Select","Start",UI.T("右","Right"),UI.T("左","Left"),UI.T("上","Up"),UI.T("下","Down"),"R","L",UI.T("加速","Fast forward")};
  static readonly Keys[] defaults={Keys.Z,Keys.X,Keys.Back,Keys.Enter,Keys.Right,Keys.Left,Keys.Up,Keys.Down,Keys.S,Keys.A,Keys.Space};
  Keys[] keys=(Keys[])defaults.Clone();
  string keyFile=Path.Combine(root,"keys.txt");
@@ -33,31 +33,31 @@ public partial class Pilot {
    int n=snapshotSize();
    using(var sha=SHA256.Create()){
     if(load){
-     if(!File.Exists(path)){status.Text="槽 "+slot+" 没有即时档。";return;}
+     if(!File.Exists(path)){status.Text=UI.T("槽 ","Slot ")+slot+UI.T(" 没有即时档。"," is empty.");return;}
      if(new FileInfo(path).Length!=n+32)throw new InvalidDataException();
      byte[] file=File.ReadAllBytes(path),hash=sha.ComputeHash(file,32,n);
      for(int i=0;i<32;i++)if(hash[i]!=file[i])throw new InvalidDataException();
      byte[] b=new byte[n];Buffer.BlockCopy(file,32,b,0,n);
      if(snapshot(b,n,1)==0)throw new InvalidDataException();
      confirmedZero=false;ClearHistory();paused=true;RefreshButtons();
-     status.Text="已读取槽 "+slot+"，按 P 继续。";
+     status.Text=UI.T("已读取槽 ","Loaded slot ")+slot+UI.T("，按 P 继续。",". Press P to resume.");
     }else{
      byte[] b=new byte[n],file=new byte[n+32];
      if(snapshot(b,n,0)==0)throw new InvalidDataException();
      Buffer.BlockCopy(sha.ComputeHash(b),0,file,0,32);
      Buffer.BlockCopy(b,0,file,32,n);Atomic(path,file);
-     status.Text="即时档已保存到槽 "+slot+"   "+DateTime.Now.ToString("HH:mm:ss");
+     status.Text=UI.T("即时档已保存到槽 ","Saved slot ")+slot+"   "+DateTime.Now.ToString("HH:mm:ss");
     }
    }
-  }catch(Exception ex){status.Text="即时档操作失败："+ex.Message;}
+  }catch(Exception ex){status.Text=UI.T("即时档操作失败：","State error: ")+ex.Message;}
  }
  void ChooseSlot(){
   while(menu.Items.Count>0)menu.Items[0].Dispose();
   for(int i=1;i<=10;i++){
    int index=i;
    string path=Path.Combine(slotDir,i+".prp");
-   menu.Items.Add("槽 "+i+"    "+(File.Exists(path)?File.GetLastWriteTime(path).ToString("MM-dd HH:mm:ss"):"空"),null,
-    (o,e)=>{slot=index;slotButton.Text="槽 "+slot+" ▾";ActiveControl=null;});
+   menu.Items.Add(UI.T("槽 ","Slot ")+i+"    "+(File.Exists(path)?File.GetLastWriteTime(path).ToString("MM-dd HH:mm:ss"):UI.T("空","Empty")),null,
+    (o,e)=>{slot=index;slotButton.Text=UI.T("槽 ","Slot ")+slot+" ▾";ActiveControl=null;});
   }
 
   menu.Show(slotButton,0,slotButton.Height);
@@ -70,18 +70,19 @@ public partial class Pilot {
  }
  class BindForm:Form {
   public Keys[] map;
+  public readonly ComboBox shot=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
   Button[] buttons=new Button[12];int pending=-1;
-  void Sync(){for(int i=0;i<map.Length;i++)buttons[i].Text=i==pending?"按下新键…":map[i].ToString();}
+  void Sync(){for(int i=0;i<map.Length;i++)buttons[i].Text=i==pending?UI.T("按下新键…","Press a key"):map[i].ToString();}
   protected override bool ProcessCmdKey(ref Message m,Keys data){
    if(pending<0)return base.ProcessCmdKey(ref m,data);
    Keys key=data&Keys.KeyCode;
    if(key==Keys.Escape){pending=-1;Sync();return true;}
-   if(!Allowed(key)||(map.Length==12&&key==Keys.Space)){buttons[pending].Text="请换一个键";return true;}
+   if(!Allowed(key)||(map.Length==12&&key==Keys.Space)){buttons[pending].Text=UI.T("请换一个键","Try another key");return true;}
    int old=Array.IndexOf(map,key);if(old>=0)map[old]=map[pending];
    map[pending]=key;pending=-1;Sync();return true;
   }
   public BindForm(Keys[] current,bool shared=false){
-   map=(Keys[])current.Clone();Text="键盘设置";ClientSize=new Size(440,390);
+   map=(Keys[])current.Clone();Text=UI.T("键盘设置","Keyboard");ClientSize=new Size(440,390);
    StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;
    Font=new Font("Microsoft YaHei UI",10);
    for(int i=0;i<map.Length;i++){
@@ -90,33 +91,46 @@ public partial class Pilot {
     var b=buttons[i]=new Button();b.SetBounds(x+66,y,121,34);Controls.Add(b);
     b.Click+=(o,e)=>{pending=j;Sync();};
    }
-   var note=new Label(){Text=shared?"按住空格快进。X、Y 仅用于 NDS。\n点击按键后按新键，保存后下次启动游戏生效。":"点击按键后按新键。重复键自动交换，Esc 取消。\nP 暂停，F5 存档，F8 读档。"};
-   note.SetBounds(16,274,416,55);Controls.Add(note);
-   var reset=new Button(){Text="恢复默认"};reset.SetBounds(16,338,116,36);Controls.Add(reset);
-   reset.Text=shared?"预设1":"恢复默认";
+   var note=new Label(){Text=shared?UI.T("按住空格快进。X、Y 仅用于 NDS。\n点击按键后按新键，保存后下次启动游戏生效。","Hold Space to fast forward"):UI.T("点击按键后按新键。重复键自动交换，Esc 取消。\nP 暂停，F5 存档，F8 读档。","Click to rebind. Esc cancels.")};
+   if(shared){
+    var caption=new Label{Text=UI.T("mGBA 截图","mGBA shot"),AutoSize=true,Location=new Point(16,282)};Controls.Add(caption);
+    for(int i=1;i<=12;i++)shot.Items.Add("F"+i);
+    shot.SelectedItem=ShotKey();shot.SetBounds(127,278,84,32);Controls.Add(shot);
+    note.Text=UI.T("快进    Space","Fast forward   Space");note.SetBounds(239,282,190,32);
+   }else note.SetBounds(16,274,416,55);
+   Controls.Add(note);
+   var reset=new Button(){Text=UI.T("恢复默认","Defaults")};reset.SetBounds(16,338,116,36);Controls.Add(reset);
+   reset.Text=shared?UI.T("预设1（白老师严选）","Preset 1 (Bai's pick)"):UI.T("恢复默认","Defaults");
+   if(shared){reset.Width=180;reset.Click+=(o,e)=>shot.SelectedItem="F12";}
    reset.Click+=(o,e)=>{pending=-1;map=(Keys[])(shared?preset1:defaults).Clone();Sync();};
    if(shared){
-    var other=new Button{Text="预设2"};other.SetBounds(146,338,116,36);Controls.Add(other);
+    var other=new Button{Text=UI.T("预设2","Preset 2")};other.SetBounds(202,338,90,36);Controls.Add(other);
     other.Click+=(o,e)=>{pending=-1;map=(Keys[])preset2.Clone();Sync();};
    }
-   var ok=new Button(){Text="保存",DialogResult=DialogResult.OK};ok.SetBounds(300,338,120,36);Controls.Add(ok);Sync();
+   var ok=new Button(){Text=UI.T("保存","Save"),DialogResult=DialogResult.OK};ok.SetBounds(300,338,120,36);Controls.Add(ok);Sync();
   }
  }
  static readonly string[] sharedNames={"A","B","Select","Start","Right","Left","Up","Down","R","L","X","Y"};
  static readonly Keys[] preset1={Keys.J,Keys.K,Keys.Back,Keys.Enter,Keys.D,Keys.A,Keys.W,Keys.S,Keys.E,Keys.Q,Keys.U,Keys.I};
  static readonly Keys[] preset2={Keys.X,Keys.Z,Keys.Back,Keys.Enter,Keys.Right,Keys.Left,Keys.Up,Keys.Down,Keys.S,Keys.A,Keys.U,Keys.I};
+ static string ShotFile{get{return Path.Combine(root,"screenshot.txt");}}
+ static string ShotKey(){
+  string key=File.Exists(ShotFile)?File.ReadAllText(ShotFile).Trim():"F12";
+  return System.Text.RegularExpressions.Regex.IsMatch(key,@"^F([1-9]|1[0-2])$")?key:"F12";
+ }
  static string SharedFile{get{return Path.Combine(root,"keyboard.txt");}}
  static Keys[] SharedMap(){
   if(!File.Exists(SharedFile))return preset1;
   var map=Array.ConvertAll(File.ReadAllText(SharedFile).Split(','),x=>(Keys)Enum.Parse(typeof(Keys),x));
   if(map.Length!=12||Array.IndexOf(map,Keys.Space)>=0||!Array.TrueForAll(map,Allowed)||new System.Collections.Generic.HashSet<Keys>(map).Count!=12)
-   throw new InvalidDataException("公共按键配置有误。");
+   throw new InvalidDataException(UI.T("公共按键配置有误。","Invalid key bindings"));
   return map;
  }
  internal void Keyboard(){
   try{
    using(var dialog=new BindForm(SharedMap(),true)){
     if(dialog.ShowDialog(Home)!=DialogResult.OK)return;
+    Atomic(ShotFile,System.Text.Encoding.ASCII.GetBytes(dialog.shot.Text));
     Atomic(SharedFile,System.Text.Encoding.UTF8.GetBytes(string.Join(",",dialog.map)));
     Array.Copy(dialog.map,keys,10);
    }
@@ -157,14 +171,23 @@ public partial class Pilot {
   if(!ds){
    int qt=lines.FindIndex(x=>x.Trim()=="[ports.qt]");
    if(qt<0){qt=lines.Count;lines.Add("[ports.qt]");}
+   // Migrate the old forced window dimensions once. Preserve later manual changes.
+   string marker=file+".pilot-scale3";
+   if(!File.Exists(marker)){
+    int stop=qt+1;
+    while(stop<lines.Count&&!lines[stop].StartsWith("["))stop++;
+    for(int i=stop-1;i>qt;i--)if(System.Text.RegularExpressions.Regex.IsMatch(lines[i],@"^(height|width|scaleMultiplier)="))lines.RemoveAt(i);
+    lines.InsertRange(qt+1,new[]{"width=720","height=480","scaleMultiplier=3"});
+   }
    if(!lines.Exists(x=>x.StartsWith("fpsTarget=")))lines.Insert(qt+1,"fpsTarget=59.72750056960583");
   }
   var content=string.Join(Environment.NewLine,lines)+Environment.NewLine;
   if(File.Exists(file)){
-   if(File.ReadAllText(file)==content)return;
+   if(File.ReadAllText(file)==content&&(ds||File.Exists(file+".pilot-scale3")))return;
    if(!File.Exists(file+".before-keyboard"))File.Copy(file,file+".before-keyboard");
   }
   Atomic(file,System.Text.Encoding.UTF8.GetBytes(content));
+  if(!ds&&!File.Exists(file+".pilot-scale3"))File.WriteAllText(file+".pilot-scale3","3");
  }
  void EditKeys(){
   timer.Stop();
@@ -198,9 +221,9 @@ public partial class Pilot {
    var map=Array.ConvertAll(File.ReadAllText(keyFile).Split(','),x=>(Keys)Enum.Parse(typeof(Keys),x));
    if(map.Length==11&&Array.TrueForAll(map,Allowed)&&new System.Collections.Generic.HashSet<Keys>(map).Count==11)keys=map;
   }catch(Exception){}
-  slotButton=Btn(322,38,78,"槽 1 ▾",ChooseSlot);
-  saveButton=Btn(406,38,92,"即时存档",()=>State(false));
-  loadButton=Btn(504,38,92,"即时读档",()=>State(true));
-  config=Btn(938,38,148,"键盘设置",EditKeys);
+  slotButton=Btn(322,38,78,UI.T("槽 1 ▾","Slot 1 ▾"),ChooseSlot);
+  saveButton=Btn(406,38,92,UI.T("即时存档","Save state"),()=>State(false));
+  loadButton=Btn(504,38,92,UI.T("即时读档","Load state"),()=>State(true));
+  config=Btn(938,38,148,UI.T("键盘设置","Keyboard"),EditKeys);
  }
 }

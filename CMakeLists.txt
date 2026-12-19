@@ -42,9 +42,10 @@ set_target_properties(pilot_live PROPERTIES OUTPUT_NAME pilot_desktop)
 if(WIN32)
   set(CSC "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319/csc.exe")
   add_custom_target(desktop ALL
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${mgba_SOURCE_DIR}/res/nointro.dat" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat"
     COMMAND "${CSC}" /nologo /target:winexe /platform:x64 /optimize+
       /win32icon:assets\\PokeRNGPilot.ico "/out:$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe"
-      src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Library.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
+      src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Guide.cs src\\UI.cs src\\RomCheck.cs src\\Library.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
   add_dependencies(desktop pilot_live)
 endif()
@@ -53,7 +54,7 @@ endif()
 if(WIN32)
   add_custom_target(portable
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_SOURCE_DIR}/dist"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe" "$<TARGET_FILE:pilot_live>" CREDITS.md "${CMAKE_SOURCE_DIR}/dist"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe" "$<TARGET_FILE:pilot_live>" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat" CREDITS.md "${CMAKE_SOURCE_DIR}/dist"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory assets dist/assets
     COMMAND "${CMAKE_COMMAND}" -E copy_directory scripts dist/scripts
     COMMAND "${CMAKE_COMMAND}" -E copy_directory licenses dist/licenses

@@ -13,47 +13,47 @@ public partial class Pilot {
   public readonly int Species,Ratio,Source;
   public readonly string[] Abilities;
   public Encounter(string category,string name,int species,int ratio,int source,string first,string second){
-   Abilities=new[]{"1 · "+first,"2 · "+second};
+   Abilities=new[]{"1  "+first,"2  "+second};
    Category=category;Name=name;Species=species;Ratio=ratio;Source=source;}
   public override string ToString(){return Name;}
   public string Gender(uint pid){return Ratio==255?"—":Ratio==254||(pid&255)<Ratio?"♀":"♂";}
  }
  static readonly Encounter[] encounters={
-  new Encounter("御三家","菊草叶   Lv.5",152,31,1,"茂盛","茂盛"),
-  new Encounter("御三家","火球鼠   Lv.5",155,31,1,"猛火","猛火"),
-  new Encounter("御三家","小锯鳄   Lv.5",158,31,1,"激流","激流"),
-  new Encounter("御三家","木守宫   Lv.5",277,31,1,"茂盛","茂盛"),
-  new Encounter("御三家","火稚鸡   Lv.5",280,31,1,"猛火","猛火"),
-  new Encounter("御三家","水跃鱼   Lv.5",283,31,1,"激流","激流"),
-  new Encounter("化石","触手百合   Lv.20",388,31,1,"吸盘","吸盘"),
-  new Encounter("化石","太古羽虫   Lv.20",390,31,1,"战斗盔甲","战斗盔甲"),
-  new Encounter("赠送","飘浮泡泡   Lv.25",385,127,1,"阴晴不定","阴晴不定"),
-  new Encounter("赠送","铁哑铃   Lv.5",398,255,1,"恒净之躯","恒净之躯"),
-  new Encounter("赠送","小果然的蛋   Lv.5",360,127,1,"踩影","踩影"),
-  new Encounter("定点","变隐龙   Lv.30",317,127,2,"变色","变色"),
-  new Encounter("定点","霹雳电球   Lv.25",100,255,2,"隔音","静电"),
-  new Encounter("定点","顽皮雷弹   Lv.30",101,255,2,"隔音","静电"),
-  new Encounter("定点","树才怪   Lv.40",185,127,2,"结实","坚硬脑袋"),
-  new Encounter("传说","雷吉洛克   Lv.40",401,255,2,"恒净之躯","恒净之躯"),
-  new Encounter("传说","雷吉艾斯   Lv.40",402,255,2,"恒净之躯","恒净之躯"),
-  new Encounter("传说","雷吉斯奇鲁   Lv.40",403,255,2,"恒净之躯","恒净之躯"),
-  new Encounter("传说","拉帝亚斯   Lv.50",407,254,2,"飘浮","飘浮"),
-  new Encounter("传说","拉帝欧斯   Lv.50",408,0,2,"飘浮","飘浮"),
-  new Encounter("传说","盖欧卡   Lv.70",404,255,2,"降雨","降雨"),
-  new Encounter("传说","固拉多   Lv.70",405,255,2,"日照","日照"),
-  new Encounter("传说","烈空坐   Lv.70",406,255,2,"气闸","气闸"),
-  new Encounter("活动","梦幻   Lv.30",151,255,2,"同步","同步"),
-  new Encounter("活动","代欧奇希斯（速度）   Lv.30",410,255,2,"压迫感","压迫感"),
-  new Encounter("活动","洛奇亚   Lv.70",249,255,2,"压迫感","压迫感"),
-  new Encounter("活动","凤王   Lv.70",250,255,2,"压迫感","压迫感"),
-  new Encounter("游走","拉帝亚斯   Lv.40",407,254,3,"飘浮","飘浮"),
-  new Encounter("游走","拉帝欧斯   Lv.40",408,0,3,"飘浮","飘浮"),
+  new Encounter(UI.T("御三家","Starters"),UI.T("菊草叶   Lv.5","Chikorita Lv.5"),152,31,1,UI.T("茂盛","Overgrow"),UI.T("茂盛","Overgrow")),
+  new Encounter(UI.T("御三家","Starters"),UI.T("火球鼠   Lv.5","Cyndaquil Lv.5"),155,31,1,UI.T("猛火","Blaze"),UI.T("猛火","Blaze")),
+  new Encounter(UI.T("御三家","Starters"),UI.T("小锯鳄   Lv.5","Totodile Lv.5"),158,31,1,UI.T("激流","Torrent"),UI.T("激流","Torrent")),
+  new Encounter(UI.T("御三家","Starters"),UI.T("木守宫   Lv.5","Treecko Lv.5"),277,31,1,UI.T("茂盛","Overgrow"),UI.T("茂盛","Overgrow")),
+  new Encounter(UI.T("御三家","Starters"),UI.T("火稚鸡   Lv.5","Torchic Lv.5"),280,31,1,UI.T("猛火","Blaze"),UI.T("猛火","Blaze")),
+  new Encounter(UI.T("御三家","Starters"),UI.T("水跃鱼   Lv.5","Mudkip Lv.5"),283,31,1,UI.T("激流","Torrent"),UI.T("激流","Torrent")),
+  new Encounter(UI.T("化石","Fossils"),UI.T("触手百合   Lv.20","Lileep Lv.20"),388,31,1,UI.T("吸盘","Suction Cups"),UI.T("吸盘","Suction Cups")),
+  new Encounter(UI.T("化石","Fossils"),UI.T("太古羽虫   Lv.20","Anorith Lv.20"),390,31,1,UI.T("战斗盔甲","Battle Armor"),UI.T("战斗盔甲","Battle Armor")),
+  new Encounter(UI.T("赠送","Gifts"),UI.T("飘浮泡泡   Lv.25","Castform Lv.25"),385,127,1,UI.T("阴晴不定","Forecast"),UI.T("阴晴不定","Forecast")),
+  new Encounter(UI.T("赠送","Gifts"),UI.T("铁哑铃   Lv.5","Beldum Lv.5"),398,255,1,UI.T("恒净之躯","Clear Body"),UI.T("恒净之躯","Clear Body")),
+  new Encounter(UI.T("赠送","Gifts"),UI.T("小果然的蛋   Lv.5","Wynaut Egg Lv.5"),360,127,1,UI.T("踩影","Shadow Tag"),UI.T("踩影","Shadow Tag")),
+  new Encounter(UI.T("定点","Stationary"),UI.T("变隐龙   Lv.30","Kecleon Lv.30"),317,127,2,UI.T("变色","Color Change"),UI.T("变色","Color Change")),
+  new Encounter(UI.T("定点","Stationary"),UI.T("霹雳电球   Lv.25","Voltorb Lv.25"),100,255,2,UI.T("隔音","Soundproof"),UI.T("静电","Static")),
+  new Encounter(UI.T("定点","Stationary"),UI.T("顽皮雷弹   Lv.30","Electrode Lv.30"),101,255,2,UI.T("隔音","Soundproof"),UI.T("静电","Static")),
+  new Encounter(UI.T("定点","Stationary"),UI.T("树才怪   Lv.40","Sudowoodo Lv.40"),185,127,2,UI.T("结实","Sturdy"),UI.T("坚硬脑袋","Rock Head")),
+  new Encounter(UI.T("传说","Legends"),UI.T("雷吉洛克   Lv.40","Regirock Lv.40"),401,255,2,UI.T("恒净之躯","Clear Body"),UI.T("恒净之躯","Clear Body")),
+  new Encounter(UI.T("传说","Legends"),UI.T("雷吉艾斯   Lv.40","Regice Lv.40"),402,255,2,UI.T("恒净之躯","Clear Body"),UI.T("恒净之躯","Clear Body")),
+  new Encounter(UI.T("传说","Legends"),UI.T("雷吉斯奇鲁   Lv.40","Registeel Lv.40"),403,255,2,UI.T("恒净之躯","Clear Body"),UI.T("恒净之躯","Clear Body")),
+  new Encounter(UI.T("传说","Legends"),UI.T("拉帝亚斯   Lv.50","Latias Lv.50"),407,254,2,UI.T("飘浮","Levitate"),UI.T("飘浮","Levitate")),
+  new Encounter(UI.T("传说","Legends"),UI.T("拉帝欧斯   Lv.50","Latios Lv.50"),408,0,2,UI.T("飘浮","Levitate"),UI.T("飘浮","Levitate")),
+  new Encounter(UI.T("传说","Legends"),UI.T("盖欧卡   Lv.70","Kyogre Lv.70"),404,255,2,UI.T("降雨","Drizzle"),UI.T("降雨","Drizzle")),
+  new Encounter(UI.T("传说","Legends"),UI.T("固拉多   Lv.70","Groudon Lv.70"),405,255,2,UI.T("日照","Drought"),UI.T("日照","Drought")),
+  new Encounter(UI.T("传说","Legends"),UI.T("烈空坐   Lv.70","Rayquaza Lv.70"),406,255,2,UI.T("气闸","Air Lock"),UI.T("气闸","Air Lock")),
+  new Encounter(UI.T("活动","Events"),UI.T("梦幻   Lv.30","Mew Lv.30"),151,255,2,UI.T("同步","Synchronize"),UI.T("同步","Synchronize")),
+  new Encounter(UI.T("活动","Events"),UI.T("代欧奇希斯（速度）   Lv.30","Deoxys Speed Lv.30"),410,255,2,UI.T("压迫感","Pressure"),UI.T("压迫感","Pressure")),
+  new Encounter(UI.T("活动","Events"),UI.T("洛奇亚   Lv.70","Lugia Lv.70"),249,255,2,UI.T("压迫感","Pressure"),UI.T("压迫感","Pressure")),
+  new Encounter(UI.T("活动","Events"),UI.T("凤王   Lv.70","Ho-Oh Lv.70"),250,255,2,UI.T("压迫感","Pressure"),UI.T("压迫感","Pressure")),
+  new Encounter(UI.T("游走","Roamers"),UI.T("拉帝亚斯   Lv.40","Latias Lv.40"),407,254,3,UI.T("飘浮","Levitate"),UI.T("飘浮","Levitate")),
+  new Encounter(UI.T("游走","Roamers"),UI.T("拉帝欧斯   Lv.40","Latios Lv.40"),408,0,3,UI.T("飘浮","Levitate"),UI.T("飘浮","Levitate")),
  };
  Form starterWindow;
  Label starterStatus;
  Button starterRun;
  bool starterActive;
- static readonly string[] natures="勤奋 怕寂寞 勇敢 固执 顽皮 大胆 坦率 悠闲 淘气 乐天 胆小 急躁 认真 爽朗 天真 内敛 慢吞吞 冷静 害羞 马虎 温和 温顺 自大 慎重 浮躁".Split(' ');
+ static readonly string[] natures=UI.T("勤奋 怕寂寞 勇敢 固执 顽皮 大胆 坦率 悠闲 淘气 乐天 胆小 急躁 认真 爽朗 天真 内敛 慢吞吞 冷静 害羞 马虎 温和 温顺 自大 慎重 浮躁","Hardy Lonely Brave Adamant Naughty Bold Docile Relaxed Impish Lax Timid Hasty Serious Jolly Naive Modest Mild Quiet Bashful Rash Calm Gentle Sassy Careful Quirky").Split(' ');
  internal static uint NextSeed(uint x){return unchecked(x*0x41c64e6du+0x6073u);}
  internal static uint MethodOne(uint seed,out string iv){
   return StaticResult(seed,false,out iv);
@@ -81,7 +81,7 @@ public partial class Pilot {
   uint xor=(pid^(pid>>16)^trainer^(trainer>>16))&65535;
   return xor==0?2:xor<8?1:0;
  }
- static readonly string[] powerTypes="格斗 飞行 毒 地面 岩石 虫 幽灵 钢 火 水 草 电 超能力 冰 龙 恶".Split(' ');
+ static readonly string[] powerTypes=UI.T("格斗 飞行 毒 地面 岩石 虫 幽灵 钢 火 水 草 电 超能力 冰 龙 恶","Fighting Flying Poison Ground Rock Bug Ghost Steel Fire Water Grass Electric Psychic Ice Dragon Dark").Split(' ');
  static readonly int[] powerOrder={0,1,2,5,3,4};
  static int HiddenPower(int[] values,out int strength){
   int type=0,power=0;
@@ -125,8 +125,12 @@ public partial class Pilot {
   for(int i=0;i<1000000;i++,seed=NextSeed(seed))yield return seed;
  }
  internal void OpenStarter(){
-  if(starterWindow!=null&&!starterWindow.IsDisposed){starterWindow.WindowState=FormWindowState.Normal;starterWindow.Show();starterWindow.Activate();return;}
-  var f=starterWindow=new Form{Text="绿宝石  /  定点乱数",Icon=Icon,ClientSize=new Size(700,650),Font=new Font("Microsoft YaHei UI",10),BackColor=Color.White,StartPosition=FormStartPosition.CenterScreen};
+  if(NativeRunning&&!busy){
+   if(calculator!=null&&!calculator.IsDisposed)calculator.Hide();
+   automation.Hide();
+  }
+  if(starterWindow!=null&&!starterWindow.IsDisposed){monLine.Text=saveText;starterWindow.WindowState=FormWindowState.Normal;starterWindow.Show();starterWindow.Activate();return;}
+  var f=starterWindow=new Form{Text=UI.T("绿宝石  /  定点乱数","Emerald / Static Encounters"),Icon=Icon,ClientSize=new Size(700,650),Font=new Font("Microsoft YaHei UI",10),BackColor=Color.White,StartPosition=FormStartPosition.CenterScreen};
   f.MinimumSize=f.Size;
   var category=new ComboBox{Name="Category",DropDownStyle=ComboBoxStyle.DropDownList};
   foreach(var item in encounters)if(!category.Items.Contains(item.Category))category.Items.Add(item.Category);
@@ -135,22 +139,21 @@ public partial class Pilot {
   var method=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
   method.Items.AddRange(new[]{"Method 1","Method 4"});method.SelectedIndex=0;
   var trigger=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
-  trigger.Items.AddRange(new[]{"按 A","向上","向下","向左","向右"});trigger.SelectedIndex=0;
+  trigger.Items.AddRange(new[]{UI.T("按 A","Press A"),UI.T("向上","Up"),UI.T("向下","Down"),UI.T("向左","Left"),UI.T("向右","Right")});trigger.SelectedIndex=0;
   int[] keys={1,64,128,32,16};
-  var shiny=new ComboBox{Name="Shiny",AccessibleName="闪光类型",DropDownStyle=ComboBoxStyle.DropDownList};
-  string[] labels={"非闪光","星星闪","方块闪"};
-  shiny.Items.AddRange(labels);
-  shiny.Items.AddRange(new[]{"任意闪光","不限闪光"});
-  shiny.SelectedIndex=3;
-  var nature=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
-  nature.Items.Add("全部性格");nature.Items.AddRange(natures);nature.SelectedIndex=0;
-  var find=new Button{Text="搜索后续推进"};
+  var shiny=new ComboBox{Name="Shiny",AccessibleName=UI.T("闪光类型","Shiny"),DropDownStyle=ComboBoxStyle.DropDownList};
+  string[] labels={UI.T("非闪光","No"),UI.T("星星闪","Star"),UI.T("方块闪","Square")};
+  shiny.Items.AddRange(new[]{UI.T("任意","Any"),UI.T("星星闪","Star"),UI.T("方块闪","Square"),UI.T("星星闪或方块闪","Star/Square")});
+  shiny.SelectedIndex=0;
+  var nature=new MultiFilter(UI.T("全部性格","All natures"),natures);
+  var find=new Button{Text=UI.T("搜索后续推进","Generate")};
   var grid=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom};
-  string[] names={"推进","PID","性格","性别","闪光","个体值","特性","觉醒力量"};
-  int[] widths={81,81,66,45,59,153,83,78};
+  string[] names={UI.T("推进","Advances"),"PID",UI.T("性格","Nature"),UI.T("性别","Sex"),UI.T("闪光","Shiny"),UI.T("个体值","IVs"),UI.T("特性","Ability"),UI.T("觉醒力量","HP type")};
+  grid.Font=new Font(f.Font.FontFamily,9);
+  int[] widths={77,75,73,44,55,135,105,79};
   for(int i=0;i<names.Length;i++)grid.Columns.Add(names[i],widths[i]);
   var note=starterStatus=new Label{Text="",Anchor=AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right};
-  var run=starterRun=new Button{Text="自动确认",Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
+  var run=starterRun=new Button{Text=UI.T("自动确认","Auto confirm"),Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
   category.SetBounds(16,16,110,32);species.SetBounds(138,16,230,32);
   method.SetBounds(380,16,146,32);trigger.SetBounds(538,16,144,32);
   nature.SetBounds(16,64,150,32);shiny.SetBounds(178,64,172,32);find.SetBounds(512,58,170,38);
@@ -158,10 +161,10 @@ public partial class Pilot {
   f.Controls.AddRange(new Control[]{category,species,method,trigger,nature,shiny,find,grid,note,run});
   foreach(Control c in f.Controls)c.Top+=44;
   grid.Height-=44;note.Top-=44;run.Top-=44;
-  var gen=new RadioButton{Text="生成器",Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
-  var all=new RadioButton{Text="搜索器",Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
-  var pidButton=new Button{Text="PID → 表里 ID"};
-  var more=new Button{Text="下一页",Enabled=false};
+  var gen=new RadioButton{Text=UI.T("生成器","Generator"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
+  var all=new RadioButton{Text=UI.T("搜索器","Searcher"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
+  var pidButton=new Button{Text=UI.T("PID → 表里 ID","PID → Trainer IDs")};
+  var more=new Button{Text=UI.T("下一页","Next page"),Enabled=false};
   gen.SetBounds(16,10,113,34);all.SetBounds(130,10,113,34);
   more.SetBounds(372,10,128,34);pidButton.SetBounds(512,10,170,34);
   f.Controls.AddRange(new Control[]{gen,all,more,pidButton});
@@ -174,28 +177,28 @@ public partial class Pilot {
    note.Text="";
   };
   var ability=new ComboBox{Name="Ability",DropDownStyle=ComboBoxStyle.DropDownList};
-  var power=new ComboBox{Name="Power",DropDownStyle=ComboBoxStyle.DropDownList};
-  power.Items.Add("觉醒力量 · 全部");power.Items.AddRange(powerTypes);power.SelectedIndex=0;
-  var minPower=new NumericUpDown{Minimum=30,Maximum=70,Value=30,AccessibleName="最低威力"};
-  var maxPower=new NumericUpDown{Minimum=30,Maximum=70,Value=70,AccessibleName="最高威力"};
-  var powerLabel=new Label{Text="威力",TextAlign=ContentAlignment.MiddleLeft};
+  var power=new MultiFilter(UI.T("觉醒力量","Hidden Power"),powerTypes);
+  var minPower=new NumericUpDown{Minimum=30,Maximum=70,Value=30,AccessibleName=UI.T("最低威力","Min power")};
+  var maxPower=new NumericUpDown{Minimum=30,Maximum=70,Value=70,AccessibleName=UI.T("最高威力","Max power")};
+  var powerLabel=new Label{Text=UI.T("威力","Power"),TextAlign=ContentAlignment.MiddleLeft};
   var dash=new Label{Text="–",TextAlign=ContentAlignment.MiddleCenter};
   ability.SetBounds(16,262,162,30);power.SetBounds(190,262,175,30);
   powerLabel.SetBounds(381,262,58,28);minPower.SetBounds(440,262,104,28);
   dash.SetBounds(545,262,32,28);maxPower.SetBounds(578,262,104,28);
   f.Controls.AddRange(new Control[]{ability,power,powerLabel,minPower,dash,maxPower});
   grid.Top+=42;grid.Height-=42;
-  ability.SelectedIndexChanged+=invalidate;power.SelectedIndexChanged+=invalidate;
+  ability.SelectedIndexChanged+=invalidate;power.Changed+=invalidate;
   minPower.ValueChanged+=invalidate;maxPower.ValueChanged+=invalidate;
   species.SelectedIndexChanged+=(o,e)=>{
    var selected=species.SelectedItem as Encounter;
-   ability.Items.Clear();ability.Items.Add("全部特性");
+   ability.Items.Clear();ability.Items.Add(UI.T("全部特性","All abilities"));
    if(selected!=null)ability.Items.AddRange(selected.Abilities);
    ability.SelectedIndex=0;
   };
   method.SelectedIndexChanged+=invalidate;
-  shiny.SelectedIndexChanged+=invalidate;nature.SelectedIndexChanged+=invalidate;
+  shiny.SelectedIndexChanged+=invalidate;nature.Changed+=invalidate;
   category.SelectedIndexChanged+=(o,e)=>{
+   trigger.Visible=category.SelectedIndex!=0;trigger.SelectedIndex=0;
    species.Items.Clear();
    foreach(var item in encounters)if(item.Category==(string)category.SelectedItem)species.Items.Add(item);
    species.SelectedIndex=category.SelectedIndex==0?3:0;
@@ -203,14 +206,14 @@ public partial class Pilot {
   category.SelectedIndex=0;
   var ivPanel=new Panel();
   ivPanel.SetBounds(16,150,666,106);f.Controls.Add(ivPanel);
-  string[] stats={"HP","攻击","防御","特攻","特防","速度"};
+  string[] stats={"HP",UI.T("攻击","Atk"),UI.T("防御","Def"),UI.T("特攻","SpA"),UI.T("特防","SpD"),UI.T("速度","Spe")};
   var bounds=new NumericUpDown[2,6];
   for(int i=-1;i<6;i++){
    int x=i<0?0:87+i*97;
-   var heading=new Label{Text=i<0?"个体值":stats[i],TextAlign=ContentAlignment.MiddleLeft};
+   var heading=new Label{Text=i<0?UI.T("个体值","IVs"):stats[i],TextAlign=ContentAlignment.MiddleLeft};
    heading.SetBounds(x,0,78,25);ivPanel.Controls.Add(heading);
    for(int row=0;row<2;row++){
-    string title=row==0?"最低":"最高";
+    string title=row==0?UI.T("最低","Min"):UI.T("最高","Max");
     int y=29+row*36;
     if(i<0){
      var label=new Label{Text=title,TextAlign=ContentAlignment.MiddleLeft};
@@ -221,7 +224,7 @@ public partial class Pilot {
     field.SetBounds(x,y,90,29);field.ValueChanged+=invalidate;ivPanel.Controls.Add(field);
    }
   }
-  var resetIV=new Button{Text="重置个体值"};
+  var resetIV=new Button{Text=UI.T("重置个体值","Reset IVs")};
   resetIV.SetBounds(372,102,128,38);f.Controls.Add(resetIV);
   resetIV.Click+=(o,e)=>{for(int i=0;i<6;i++){bounds[0,i].Value=0;bounds[1,i].Value=31;}};
   Action<bool> enableInputs=enabled=>{
@@ -234,31 +237,31 @@ public partial class Pilot {
   uint trainer=0,origin=0;
   bool known=false;
   gen.CheckedChanged+=(o,e)=>{
-   find.Text=gen.Checked?"生成结果":"搜索种子";
-   grid.Columns[0].Text=gen.Checked?"推进":"种子";
-   shiny.SelectedIndex=gen.Checked&&loaded&&data[1]!=0?3:4;
+   find.Text=gen.Checked?UI.T("生成结果","Generate"):UI.T("搜索种子","Search seeds");
+   grid.Columns[0].Text=gen.Checked?UI.T("推进","Advances"):UI.T("种子","Seed");
+   shiny.SelectedIndex=0;
    invalidate(o,e);
   };
   if(loaded&&data[1]!=0)gen.Checked=true;
-  else{all.Checked=true;find.Text="搜索种子";grid.Columns[0].Text="种子";shiny.SelectedIndex=4;}
+  else{all.Checked=true;find.Text=UI.T("搜索种子","Search seeds");grid.Columns[0].Text=UI.T("种子","Seed");shiny.SelectedIndex=0;}
   var pidMenu=new ContextMenuStrip();
   foreach(int type in new[]{2,1,3}){
    int selectedType=type;
-   pidMenu.Items.Add(type==3?"任意闪光":labels[type],null,(o,e)=>{
+   pidMenu.Items.Add(type==3?UI.T("星星闪或方块闪","Star/Square"):labels[type],null,(o,e)=>{
     if(grid.SelectedItems.Count!=1)return;
     uint requested=Convert.ToUInt32(grid.SelectedItems[0].SubItems[1].Text,16);
     Offline();calculator.UsePid(requested,selectedType);
    });
   }
   pidButton.Click+=(o,e)=>{
-   if(grid.SelectedItems.Count!=1){note.Text="请先选择一条 PID 结果。";return;}
+   if(grid.SelectedItems.Count!=1){note.Text=UI.T("请先选择一条 PID 结果。","Select a PID first.");return;}
    pidMenu.Show(pidButton,0,pidButton.Height);
   };
   f.Disposed+=(o,e)=>pidMenu.Dispose();
   grid.SelectedIndexChanged+=(o,e)=>{
    if(grid.SelectedItems.Count!=1||starterActive||fetching||!all.Checked)return;
    uint target=(uint)grid.SelectedItems[0].Tag;
-   note.Text="推进 "+idDistance(0,target)+(loaded?"    距当前 "+idDistance(data[0],target):"");
+   note.Text=UI.T("推进 ","Advance ")+idDistance(0,target)+(loaded?"    距当前 "+idDistance(data[0],target):"");
   };
   EventHandler search=async (o,e)=>{
    if(busy||starterActive||fetching)return;
@@ -266,22 +269,23 @@ public partial class Pilot {
    int[] low=new int[6],high=new int[6];
    for(int j=0;j<6;j++){
     low[j]=(int)bounds[0,j].Value;high[j]=(int)bounds[1,j].Value;
-    if(low[j]>high[j]){note.Text=stats[j]+"的最低值不能超过最高值。";bounds[0,j].Focus();return;}
+    if(low[j]>high[j]){note.Text=stats[j]+UI.T("的最低值不能超过最高值。"," minimum exceeds maximum.");bounds[0,j].Focus();return;}
    }
-   int slot=ability.SelectedIndex-1,element=power.SelectedIndex-1;
+   int slot=ability.SelectedIndex-1,element=power.Mask;
    int minimum=(int)minPower.Value,maximum=(int)maxPower.Value;
-   if(minimum>maximum){note.Text="威力下限超过上限";return;}
+   if(minimum>maximum){note.Text=UI.T("威力下限超过上限","Invalid power range");return;}
    bool method4=method.SelectedIndex==1;
    var choice=(Encounter)species.SelectedItem;
-   int filter=nature.SelectedIndex-1,shinyFilter=shiny.SelectedIndex;
+   int filter=nature.Mask,shinyFilter=shiny.SelectedIndex;
    if(o!=more){
-    known=loaded&&data[1]!=0;trainer=known?data[1]:0;origin=loaded?data[0]:0;
-    if(!known&&shinyFilter!=4){note.Text="尚未读取 ID，请选「不限闪光」先找 PID。";return;}
+    known=StaticTrainer.HasValue;trainer=StaticTrainer.GetValueOrDefault();origin=loaded?data[0]:0;
+    if(!known&&shinyFilter!=0){note.Text=UI.T("未读取 ID，请选择「任意」。","No IDs. Select Any.");return;}
     cursor=(reverse?StaticSeeds(low,high,method4):ForwardSeeds(origin)).GetEnumerator();
    }
    if(cursor==null)return;
+   guideStep(0);
    var page=cursor;
-   fetching=true;enableInputs(false);run.Enabled=false;note.Text="计算中…";
+   fetching=true;enableInputs(false);run.Enabled=false;note.Text=UI.T("计算中…","Searching…");
    var rows=new List<ListViewItem>();
    bool done=await Task.Run(()=>{
     var values=new int[6];
@@ -291,13 +295,13 @@ public partial class Pilot {
      uint pid=(a>>16)|(b&0xffff0000);
      if(slot>=0&&(pid&1)!=slot)continue;
      int kind=ShinyType(pid,trainer);
-     if(shinyFilter==3?kind==0:shinyFilter<3&&kind!=shinyFilter)continue;
-     if(filter>=0&&pid%25!=filter)continue;
+     if(shinyFilter==3?kind==0:shinyFilter!=0&&kind!=shinyFilter)continue;
+     if(filter!=0&&(filter&(1<<(int)(pid%25)))==0)continue;
      ReadIVs(b,method4,values);
      if(!MatchIVs(values,low,high))continue;
      int strength;
      int hp=HiddenPower(values,out strength);
-     if((element>=0&&element!=hp)||strength<minimum||strength>maximum)continue;
+     if((element!=0&&(element&(1<<hp))==0)||strength<minimum||strength>maximum)continue;
      string first=reverse?seed.ToString("X8"):idDistance(0,seed).ToString();
      rows.Add(new ListViewItem(new[]{first,pid.ToString("X8"),natures[pid%25],choice.Gender(pid),known?labels[kind]:"—",String.Join("/",values),choice.Abilities[pid&1],powerTypes[hp]+" "+strength}){Tag=seed});
     }
@@ -308,45 +312,51 @@ public partial class Pilot {
    grid.BeginUpdate();grid.Items.Clear();grid.Items.AddRange(rows.ToArray());grid.EndUpdate();
    if(grid.Items.Count>0)grid.Items[0].Selected=true;
    fetching=false;enableInputs(true);run.Enabled=true;
-   note.Text=(known?String.Format("TID {0:D5}    SID {1:D5}",trainer&65535,trainer>>16):"未指定 ID")+
-    (reverse?"":"    起始 "+origin.ToString("X8"))+"    "+rows.Count+" 条";
+   note.Text=(known?String.Format("TID {0:D5}    SID {1:D5}",trainer&65535,trainer>>16):UI.T("未指定 ID","No IDs"))+
+    (reverse?"":"    起始 "+origin.ToString("X8"))+"    "+rows.Count+UI.T(" 条"," results");
   };
   find.Click+=search;more.Click+=search;
   grid.DoubleClick+=(o,e)=>{
    if(!all.Checked||grid.SelectedItems.Count!=1||fetching||starterActive)return;
    var row=(ListViewItem)grid.SelectedItems[0].Clone();
    uint target=(uint)row.Tag;
-   gen.Checked=true;shiny.SelectedIndex=4;
+   gen.Checked=true;shiny.SelectedIndex=0;
    row.Text=idDistance(0,target).ToString();
-   row.SubItems[4].Text=loaded&&data[1]!=0?labels[ShinyType(Convert.ToUInt32(row.SubItems[1].Text,16),data[1])]:"—";
+   row.SubItems[4].Text=StaticTrainer.HasValue?labels[ShinyType(Convert.ToUInt32(row.SubItems[1].Text,16),StaticTrainer.Value)]:"—";
    grid.Items.Add(row);row.Selected=true;
-   note.Text=loaded?"距当前 "+idDistance(data[0],target)+" 推进":"已定位目标";
+   note.Text=loaded?UI.T("距当前 ","Remaining ")+idDistance(data[0],target)+UI.T(" 推进"," advances"):UI.T("已定位目标","Target selected");
   };
   run.Click+=(o,e)=>{
-   if(!starterActive&&(!NativeRunning||!loaded||data[1]==0)){note.Text="尚未读取游戏 ID";return;}
-   if(!starterActive&&(busy||grid.SelectedItems.Count!=1||(known&&trainer!=data[1]))){note.Text="请读取当前游戏并选择目标。";return;}
+   if(!starterActive&&guidePage==2){guideStep(0);return;}
+   if(!starterActive&&grid.Visible){
+    if(grid.SelectedItems.Count==1)guideStep(1);
+    else note.Text=UI.T("请选择目标","Select a target");
+    return;
+   }
+   if(!starterActive&&(!NativeRunning||!loaded||data[1]==0)){note.Text=UI.T("尚未读取游戏 ID","Waiting for trainer IDs");return;}
+   if(!starterActive&&(busy||grid.SelectedItems.Count!=1||(known&&trainer!=data[1]))){note.Text=UI.T("请读取当前游戏并选择目标。","Read the game and select a target.");return;}
    try{
     if(!starterActive){
      uint remaining=idDistance(data[0],(uint)grid.SelectedItems[0].Tag);
-     if(remaining>1000000){note.Text="目标距当前 "+remaining+" 推进，自动确认范围为 100 万。";return;}
+     if(remaining>1000000){note.Text=UI.T("目标距当前 ","Target is ")+remaining+UI.T(" 推进，自动确认范围为 100 万。"," advances away. Auto limit 1,000,000.");return;}
     }
     string path=Path.Combine(bridgeDir,"request");
     var choice=(Encounter)species.SelectedItem;
     int options=choice.Source*10000+(method.SelectedIndex==0?1000:4000)+keys[trigger.SelectedIndex];
     string command=starterActive?"9 0 0 0 0":"7 "+grid.SelectedItems[0].Tag+" "+data[1]+" "+choice.Species+" "+options;
     File.WriteAllText(path+".tmp",command,Encoding.ASCII);File.Move(path+".tmp",path);
-    starterActive=waitingReply=true;run.Text="停止并回退";note.Text="等待游戏响应";
+    starterActive=waitingReply=true;run.Text=UI.T("停止并回退","Stop and restore");note.Text=UI.T("等待游戏响应","Waiting for game");
    }catch(IOException ex){note.Text=ex.Message;}
   };
-  f.FormClosing+=(o,e)=>{if(starterActive&&NativeRunning){e.Cancel=true;note.Text="请先停止自动确认。";}};
-  f.Show();
+  f.FormClosing+=(o,e)=>{if(starterActive&&NativeRunning){e.Cancel=true;note.Text=UI.T("请先停止自动确认。","Stop automation first.");}};
+  AddGuide(f,grid,species,run,note);Attach(f);f.Show();if(NativeRunning)AlignNative();
  }
  void StarterProgress(int stage,long left){
   if(stage==7||stage==8||stage==10){
-   starterStatus.Text=stage==7?"校准确认延迟":stage==8?"剩余推进 "+left:"核对 PID 与个体值";
+   starterStatus.Text=stage==7?UI.T("校准确认延迟","Calibrating delay"):stage==8?UI.T("剩余推进 ","Remaining ")+left:UI.T("核对 PID 与个体值","Checking PID and IVs");
    return;
   }
-  starterActive=false;starterRun.Text="自动确认";
-  starterStatus.Text=stage==11?"PID 与个体值已核对":stage==-3?"回退失败，请检查游戏":stage==-4?"目标过期或游戏状态不符":"已回退";
+  starterActive=false;guideStep(stage==11?2:1);
+  starterStatus.Text=stage==11?UI.T("PID 与个体值已核对","PID and IVs verified"):stage==-3?UI.T("回退失败，请检查游戏","Restore failed"):stage==-4?UI.T("目标过期或游戏状态不符","Target passed or game state mismatch"):UI.T("已回退","Restored");
  }
 }
