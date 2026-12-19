@@ -71,6 +71,8 @@ public partial class Pilot:Form {
  }
 
  internal void Offline(){
+  if(FieldBusy)return;
+  HideField();
   if(Visible){ShowCalc();return;}
   if(calculator==null||calculator.IsDisposed){calculator=new Calculator(this);Attach(calculator);}
   if(!calculator.Visible)calculator.Show();

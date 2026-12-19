@@ -128,6 +128,38 @@ local function observe()
  end
  if n>600 then stage=-5 end
 end
+-- The daycare exposes the full PID in Emerald and only the low word elsewhere.
+-- Real96/PokeLua Gen 3, getDayCareInfo(). Do not follow uninitialized pointers.
+local function daycare()
+ local base=rs and block1 or read(block1)
+ local a=rs and base+0x30b4 or frlg and read(jp and 0x20397e0 or 0x2039894)+0x2ce0
+         or read(jp and 0x203b944 or 0x203bc78)+0x988
+ if base<0x02000000 or base>0x0203ce00 or a<0x02000004 or a>0x0203fffc then return end
+ local ready=emu:read8(base+(rs and 0x1230 or frlg and 0xf2c or 0x1280))&64~=0
+ return ready,255-emu:read8(a-4),(rs or frlg) and emu:read16(a) or read(a)
+end
+local fieldKind,goalPid,goalIV
+local function eggMatches(pid)
+ return pid==((rs or frlg) and goalPid&65535 or goalPid)
+end
+local function fieldStart(kind,goal,pid,iv,trainer,offset,button,specie)
+ fieldKind,goalPid,goalIV=kind,pid,iv
+ local ready,steps,held=daycare()
+ slot=emu:read8(countAddress)
+ if not offset or offset<0 or offset>10000 or not button or not specie or specie<1 or specie>411 or
+    trainer==0 or ids()~=trainer or slot>6 or
+    (kind==20 and (ready~=false or steps~=1 or button==1)) or
+    (kind==19 and (slot==6 or not ready or not eggMatches(held))) then stage=-4 return end
+ origin,target,owner,n=seed(),goal,trainer,0
+ source,key,speciesId=kind==18 and 2 or 1,button,specie
+ previousPid=kind==18 and read(enemy) or nil
+ press=goal
+ for i=1,offset do press=((press-0x6073)*0xeeb9eb65)&0xffffffff end
+ left=distance(origin,press)
+ if left>1000000 then stage=-4 return end
+ start=emu:saveStateBuffer(0)
+ stage=start and 8 or -3
+end
 local function staticStep()
  n=n+1
  emu:setKeys(0)
@@ -136,8 +168,17 @@ local function staticStep()
   if left==0 then emu:setKeys(key) stage,n=10,0
   elseif left>1000000 or n>1001000 then finish(-1) end
  else
+  if fieldKind==20 then
+   local ready,steps,pid=daycare()
+   if ready then finish(eggMatches(pid) and 11 or -1)
+   elseif n>120 then finish(-1) end
+   return
+  end
   local pid,iv=encounter()
-  if pid then finish(pid==personality(target) and iv==expectedIV(target) and 11 or -1)
+  if pid and fieldKind then
+   if pid==goalPid and iv==goalIV then finish(11)
+   elseif n>600 then finish(-1) end
+  elseif pid then finish(pid==personality(target) and iv==expectedIV(target) and 11 or -1)
   elseif n>600 then finish(-1) end
  end
 end
@@ -239,7 +280,7 @@ local function update()
   end
   local f=io.open(dir.."request","r")
   if f then
-   local k,a,b,c,d,offset=f:read("*n","*n","*n","*n","*n","*n")
+   local k,a,b,c,d,offset,button,specie=f:read("*n","*n","*n","*n","*n","*n","*n","*n")
    f:close()
    if d and os.remove(dir.."request") then
     if stage==13 or stage==14 then
@@ -258,7 +299,10 @@ local function update()
        stage=start and 3 or -3
       end
      end
+    elseif not start and (k==18 or k==19 or k==20) then
+     fieldStart(k,a,b,c,d,offset,button,specie)
     elseif not start and (k==7 or k==8) then
+     fieldKind=nil
      origin,target,owner,n=seed(),a,b,0
      source,method,key,speciesId=math.floor(d/10000),math.floor(d/1000)%10,d%1000,c
      slot=emu:read8(countAddress)
@@ -382,6 +426,10 @@ local function update()
      bag=inventory(save)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
+   end
+   local ready,steps,pid=daycare()
+   if ready~=nil then
+    f:write(string.format((rs or frlg) and "egg %d %d %04X\n" or "egg %d %d %08X\n",ready and 1 or 0,steps,pid))
    end
    f:close()
   end

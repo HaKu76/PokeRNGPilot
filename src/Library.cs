@@ -121,7 +121,7 @@ public sealed partial class Library:Form {
  readonly ToolTip tip=new ToolTip();
  readonly string index=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","library.txt");
  readonly Pilot pilot;
- Button newStarter,starter,remove,empty,play,ids,pf,capture,saves,tracker;
+ Button wild,egg,newStarter,starter,remove,empty,play,ids,pf,capture,saves,tracker;
  bool sessions;
  string active;
  List<IntPtr> windows=new List<IntPtr>();
@@ -223,17 +223,17 @@ public sealed partial class Library:Form {
     if(b.Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(6,8,b.Width-12,b.Height-16));
     return;
    }
-   if(detail=="")Draw(g,b.Text,0,0,width,height-2,10.5f,primary?Color.White:b==remove?muted:ink,activeTab||primary,true);
+   if(detail=="")Draw(g,b.Text,0,0,b.Width,b.Height-2,10.5f,primary?Color.White:b==remove?muted:ink,activeTab||primary,true);
    else{
-    g.DrawLine(Pens.Gainsboro,0,0,width,0);
-    Draw(g,b.Text,4,0,185,height,11,ink,true);
+    g.DrawLine(Pens.Gainsboro,0,0,b.Width,0);
+    Draw(g,b.Text,4,0,b.Width-38,b.Height,11,ink,true);
 
     using(var pen=new Pen(hover?ink:muted,1.5f)){
-     int end=width-16,mid=height/2;
+     int end=b.Width-16,mid=b.Height/2;
      g.DrawLines(pen,new[]{new Point(end-5,mid-5),new Point(end,mid),new Point(end-5,mid+5)});
     }
    }
-   if(b.Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(3,3,width-6,height-6));
+   if(b.Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(3,3,b.Width-6,b.Height-6));
   };
   b.Click+=(o,e)=>click();Controls.Add(b);return b;
  }
@@ -519,7 +519,7 @@ public sealed partial class Library:Form {
   newStarter.Visible=Current!=null&&codes[Current]=="BPEJ";
   list.Visible=!blank&&list.Items.Count>0;
   version.Visible=!blank&&Current!=null;
-  if(blank)tracker.Visible=play.Visible=remove.Visible=ids.Visible=starter.Visible=pf.Visible=capture.Visible=saves.Visible=false;
+  if(blank)wild.Visible=egg.Visible=tracker.Visible=play.Visible=remove.Visible=ids.Visible=starter.Visible=pf.Visible=capture.Visible=saves.Visible=false;
   AcceptButton=blank?empty:play;
   if(blank){Invalidate(true);return;}
 
@@ -530,12 +530,13 @@ public sealed partial class Library:Form {
 
 
   list.Invalidate();
-  starter.Visible=Current!=null&&Platform(GroupOf(Current))=="GBA";
-  ids.Visible=starter.Visible||Current!=null&&Platform(GroupOf(Current))=="GC";
-  starter.Top=ids.Visible?478:433;
+  bool gba=Current!=null&&Platform(GroupOf(Current))=="GBA";
+  starter.Visible=wild.Visible=egg.Visible=gba;
+  ids.Width=gba?318:654;
+  ids.Visible=gba||Current!=null&&Platform(GroupOf(Current))=="GC";
   pf.Visible=Current!=null&&Platform(GroupOf(Current))=="GBA"&&!GroupOf(Current).StartsWith("AX");
   tracker.Visible=Current!=null&&Platform(GroupOf(Current))!="GBA"&&codes[Current]!="CPUJ";
-  tracker.Top=ids.Visible?478:433;
+  tracker.Top=Current!=null&&Platform(GroupOf(Current))=="GC"?478:433;
   capture.Text=UI.T("捕捉计算器与队伍","Capture & party");
   saves.Visible=DsGame;
   saves.Top=478;
@@ -571,6 +572,10 @@ public sealed partial class Library:Form {
   if(mode==1&&(GroupOf(Current).StartsWith("AX")||Platform(GroupOf(Current))=="GC")){RubyPairs(Current);return;}
   if(Platform(GroupOf(Current))!="GBA"&&!DsGame){LaunchExternal(mode);return;}
   if(DsGame){OpenPlatinum(mode);return;}
+  if(mode==18||mode==19){
+   if(!pilot.NativeRunning)pilot.SetStaticRom(Current);
+   pilot.OpenField(mode==19);return;
+  }
   if(mode==4&&!pilot.NativeRunning){pilot.SetStaticRom(Current);pilot.OpenStarter();return;}
    try{
     pilot.NativeGame(Current,mode);
@@ -698,10 +703,12 @@ public sealed partial class Library:Form {
   Controls.Add(version);
   list.SelectedIndexChanged+=(o,e)=>SelectGroup();list.DoubleClick+=(o,e)=>Launch(0);Controls.Add(list);
   play=Action(UI.T("启动游戏","Start game"),282,272,playWidth,53,Color.FromArgb(255,205,72),ink,()=>Launch(0));
-  starter=Action(UI.T("定点乱数","Static Encounters"),290,478,654,45,Color.White,ink,()=>Launch(4),"starter");
+  wild=Action(UI.T("野生乱数","Wild encounters"),626,433,318,45,Color.White,ink,()=>Launch(18),"wild");
+  egg=Action(UI.T("孵蛋乱数","Eggs"),626,478,318,45,Color.White,ink,()=>Launch(19),"egg");
+  starter=Action(UI.T("定点乱数","Static Encounters"),290,478,318,45,Color.White,ink,()=>Launch(4),"starter");
   ids=Action(UI.T("表里 ID 乱数","Trainer IDs"),290,433,654,45,Color.White,ink,()=>Launch(1),UI.T("生成 TID 与 SID","Generate TID and SID"));
-  pf=Action("PokéFinder",290,523,654,45,Color.White,ink,()=>{if(active!=null&&active!=Current){Launch(1);return;}if(!pilot.NativeRunning)pilot.SetStaticRom(Current);pilot.Offline();},UI.T("离线检索 ID 和推进数","Find IDs and advances"));
-  newStarter=Action(UI.T("新档异色御三家","Shiny starter"),290,568,654,45,Color.White,ink,()=>{
+  pf=Action("PokéFinder",290,523,318,45,Color.White,ink,()=>{if(active!=null&&active!=Current){Launch(1);return;}if(!pilot.NativeRunning)pilot.SetStaticRom(Current);pilot.Offline();},UI.T("离线检索 ID 和推进数","Find IDs and advances"));
+  newStarter=Action(UI.T("新档异色御三家","Shiny starter"),626,523,318,45,Color.White,ink,()=>{
    if(active!=null&&active!=Current){Launch(1);return;}
    if(!pilot.CanPlan){MessageBox.Show(this,UI.T("请先停止当前任务。","Stop the current task first."));return;}
    var item=pilot.ChooseStarter(this);

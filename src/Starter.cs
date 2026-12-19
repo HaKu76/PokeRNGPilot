@@ -218,6 +218,8 @@ public partial class Pilot {
  internal void OpenStarter(){
   if(PairBusy)return;
   HidePairs();
+  if(FieldBusy)return;
+  HideField();
   if(NativeRunning&&!busy){
    if(calculator!=null&&!calculator.IsDisposed)calculator.Hide();
    automation.Hide();

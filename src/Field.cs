@@ -1,0 +1,446 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+public partial class Pilot {
+ [DllImport("pilot_pf3.dll",CallingConvention=CallingConvention.Cdecl)]
+ static extern int areaList(uint version,uint type,uint tile,[Out]uint[] result,int capacity);
+ [DllImport("pilot_pf3.dll",CallingConvention=CallingConvention.Cdecl,EntryPoint="encounters")]
+ static extern int GenerateEncounters(uint[] parameters,int size,[Out]uint[] result,int capacity);
+
+ FieldWindow field;
+ bool FieldBusy{get{return field!=null&&!field.IsDisposed&&field.Working;}}
+ void HideField(){
+  if(field==null||field.IsDisposed||field.Working)return;
+  field.Hide();field.Steps.Hide();
+ }
+ internal void OpenField(bool eggs){
+  if(PairBusy||busy||starterActive||FieldBusy)return;
+  HidePairs();
+  foreach(var f in new Form[]{starterWindow,staticTools,calculator,automation})
+   if(f!=null&&!f.IsDisposed)f.Hide();
+  if(field!=null&&!field.IsDisposed&&(field.GamePath!=staticPath||field.Eggs!=eggs))field.Close();
+  if(field==null||field.IsDisposed){
+   field=new FieldWindow(this,eggs);
+   Attach(field);Attach(field.Steps);
+  }
+  field.Reveal();
+ }
+ static uint AdvanceSeed(uint seed,uint steps){
+  unchecked{
+   uint m=0x41c64e6du,b=0x6073u;
+   for(;steps>0;steps>>=1){
+    if((steps&1)!=0)seed=seed*m+b;
+    b*=m+1;m*=m;
+   }
+   return seed;
+  }
+ }
+ sealed class FieldWindow:Form {
+  internal readonly Form Steps;
+  internal readonly bool Eggs;
+  internal readonly string GamePath;
+  internal bool Working;
+  readonly Pilot pilot;
+  readonly bool emerald;
+  readonly uint version;
+  readonly string code;
+  readonly string[] names,abilities;
+  readonly int[] internalId=new int[387];
+  readonly Dictionary<uint,string> places=new Dictionary<uint,string>();
+  readonly List<uint> dex=new List<uint>();
+  readonly ComboBox terrain=Combo(),place=Combo(),species=Combo(),method=Combo(),lead=Combo(),shiny=Combo(),perfect=Combo();
+  readonly ComboBox compatibility=Combo(),stone=Combo(),direction=Combo();
+  readonly CheckBox feebas=new CheckBox{Text=UI.T("丑丑鱼钓点","Feebas tile")};
+  readonly MultiFilter nature=new MultiFilter(UI.T("性格","Nature"),natures),power=new MultiFilter(UI.T("觉醒力量","Hidden Power"),powerTypes);
+  readonly NumericUpDown first=Number(1000000000,0),count=Number(100000,100000,1);
+  readonly NumericUpDown pickup=Number(1000000000,0),pickupCount=Number(100000,100,1);
+  readonly NumericUpDown calibration=Number(255,0),redraw=Number(255,0),offset=Number(10000,0);
+  readonly NumericUpDown[,] bounds,parents=new NumericUpDown[2,6];
+  readonly TextBox seed=Hex(),pickupSeed=Hex();
+  readonly Button generate=new Button(),read=new Button(),run=new Button(),game=new Button(),held=new Button(),take=new Button();
+  readonly Label summary=new Label(),target=new Label(),live=new Label(),status=new Label(),guide=new Label();
+  readonly StepRail rail;
+  readonly Control buttonLabel,offsetLabel;
+  readonly DataGridView table=new DataGridView();
+  readonly uint[] areas=new uint[512*14];
+  uint[] data,query;
+  int[] order;
+  bool collecting,reloading,calibrated;
+  uint? identity;
+  string setting;
+  static ComboBox Combo(){return new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,DropDownHeight=300};}
+  static NumericUpDown Number(int max,int value,int min=0){return new NumericUpDown{Minimum=min,Maximum=max,Value=value};}
+  static TextBox Hex(){return new TextBox{MaxLength=8,Text="00000000",CharacterCasing=CharacterCasing.Upper};}
+  static void Put(Control parent,Control c,int x,int y,int w,int h){
+   c.SetBounds(x,y,w,h);parent.Controls.Add(c);
+  }
+  static void Caption(Control panel,string text,int x,int y,int width){
+   Put(panel,new Label{Text=text,TextAlign=ContentAlignment.MiddleLeft},x,y,width,24);
+  }
+  void Input(Control c,string title,int x,int y,int width){
+   c.AccessibleName=title;Caption(this,title,x,y,width);Put(this,c,x,y+25,width,29);
+  }
+  static void ButtonAt(Control panel,Button b,string name,int x,int y,int width,Action action){
+   b.Text=name;b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Color.Silver;b.Cursor=Cursors.Hand;
+   Put(panel,b,x,y,width,35);b.Click+=(o,e)=>action();
+  }
+  static string[] LoadText(string file){
+   return File.ReadAllLines(Resource(@"assets\gen3\"+file+UI.T("_zh.txt","_en.txt")));
+  }
+  internal FieldWindow(Pilot p,bool egg){
+   pilot=p;Eggs=egg;GamePath=p.staticPath;code=p.romCode;
+   string id=code.Substring(0,3);
+   version=(uint)Array.IndexOf(new[]{"AXV","AXP","BPE","BPR","BPG"},id);emerald=version==2;
+   int internalSlot=0;
+   foreach(var line in File.ReadAllLines(Resource(@"assets\ironmon\species.txt"))){
+    internalSlot++;int national=int.Parse(line.Split()[0]);
+    if(national>0&&national<internalId.Length)internalId[national]=internalSlot;
+   }
+   names=LoadText("species");abilities=LoadText("abilities");
+   Text=Library.GameName(id)+(egg?UI.T("孵蛋乱数"," Egg RNG"):UI.T("野生乱数"," Wild RNG"));
+   Icon=p.Icon;Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
+   ClientSize=new Size(698,650);MinimumSize=Size;
+   Input(species,egg?UI.T("子代","Offspring"):UI.T("宝可梦","Pokémon"),egg?16:396,8,egg?188:161);
+   Input(method,UI.T("方法","Method"),567,8,115);
+   if(!egg){
+    foreach(var line in LoadText(emerald?"e":version<2?"rs":"frlg")){
+     var v=line.Split(new[]{','},2);uint index;
+     if(v.Length==2&&uint.TryParse(v[0],out index))places[index]=v[1];
+    }
+    Input(terrain,UI.T("遇敌方式","Encounter"),16,8,128);
+    Input(place,UI.T("地点","Location"),154,8,232);
+    terrain.Items.AddRange(UI.T("草丛|冲浪|破旧钓竿|好钓竿|厉害钓竿|碎岩","Grass|Surf|Old Rod|Good Rod|Super Rod|Rock Smash").Split('|'));
+    method.Items.AddRange(new[]{"H1","H2","H4"});
+    lead.Items.AddRange(UI.T("无|静电|磁力|迷人之躯 ♀|迷人之躯 ♂|压迫感|吸盘","None|Static|Magnet Pull|Cute Charm ♀|Cute Charm ♂|Pressure|Suction Cups").Split('|'));
+    foreach(var n in natures)lead.Items.Add(UI.T("同步  ","Sync  ")+n);
+    lead.SelectedIndex=0;lead.Enabled=emerald;
+    Input(lead,UI.T("队首特性","Lead"),16,72,188);
+    Put(this,feebas,219,96,136,27);
+    terrain.SelectedIndexChanged+=(o,e)=>Areas();
+    feebas.CheckedChanged+=(o,e)=>Areas();
+    place.SelectedIndexChanged+=(o,e)=>Species();
+    terrain.SelectedIndex=0;
+   }else{
+    for(int i=1;i<=386;i++){dex.Add((uint)i);species.Items.Add(names[i-1]);}
+    species.SelectedIndex=0;
+    method.Items.AddRange(UI.T("普通|分裂|交替","Normal|Split|Alternate").Split('|'));
+    if(!emerald)method.Items.Add(UI.T("混合","Mixed"));
+    compatibility.Items.AddRange(new[]{"20%","50%","70%"});compatibility.SelectedIndex=1;
+    Input(compatibility,UI.T("相性","Compatibility"),214,8,132);
+    stone.Items.Add(UI.T("不携带","None"));stone.Items.AddRange(natures);stone.SelectedIndex=0;
+    Input(stone,UI.T("不变之石性格","Everstone nature"),356,8,201);stone.Enabled=emerald;
+    if(emerald){
+     Input(calibration,UI.T("校准值","Calibration"),16,72,148);
+     Input(redraw,UI.T("重绘次数","Redraws"),174,72,128);
+    }else Input(pickupSeed,UI.T("领蛋种子","Pickup seed"),16,72,152);
+    Input(pickup,UI.T("领蛋起始帧","Pickup frame"),318,72,175);
+    Input(pickupCount,UI.T("领蛋数量","Pickup count"),503,72,179);
+    count.Value=1000;
+   }
+   method.SelectedIndex=0;
+   Input(nature,UI.T("性格","Nature"),16,135,166);
+   Input(power,UI.T("觉醒力量","Hidden Power"),192,135,165);
+   Input(shiny,UI.T("闪光","Shiny"),367,135,152);
+   shiny.Items.AddRange(UI.T("任意|星星闪|方块闪|闪光|非闪光","Any|Star|Square|Shiny|Non-shiny").Split('|'));shiny.SelectedIndex=0;
+   Input(perfect,UI.T("满个体值数量","Perfect IVs"),529,135,153);
+   perfect.Items.Add(UI.T("任意","Any"));for(int i=1;i<=6;i++)perfect.Items.Add("≥ "+i);perfect.SelectedIndex=0;
+   bounds=IVFields(this,16,201,InvalidateRows);
+   int y=306;
+   if(egg){
+    for(int j=0;j<2;j++,y+=32){
+     Caption(this,j==0?UI.T("父方","Father"):UI.T("母方","Mother"),16,y,87);
+     for(int i=0;i<6;i++)Put(this,parents[j,i]=Number(31,31),107+97*i,y,90,28);
+    }
+   }
+   Input(seed,egg?UI.T("产蛋种子","Held seed"):"Seed",16,y,138);seed.Enabled=!(egg&&emerald);
+   Input(first,egg?UI.T("产蛋起始帧","Held frame"):UI.T("起始帧","Start"),164,y,145);
+   Input(count,egg?UI.T("产蛋数量","Held count"):UI.T("搜索数量","Count"),319,y,130);
+   ButtonAt(this,read,UI.T("读取游戏","Read game"),459,y+19,106,ReadSeed);
+   ButtonAt(this,generate,UI.T("生成结果","Generate"),575,y+19,107,Generate);p.Primary(generate);
+   if(!egg){Put(this,summary,364,89,318,35);summary.TextAlign=ContentAlignment.MiddleRight;}
+   else{Put(this,summary,16,y+60,666,24);y+=27;}
+   Grid(y+68);
+   Steps=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=Icon,Font=Font,BackColor=Color.White,ClientSize=new Size(305,650)};
+   Steps.MinimumSize=Steps.Size;
+   rail=new StepRail(Steps,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
+   rail.SetBounds(13,14,279,38);
+   Put(Steps,target,16,70,273,89);target.Font=new Font(Font,FontStyle.Bold);
+   if(egg){
+    ButtonAt(Steps,held,UI.T("产蛋","Held"),16,166,132,()=>SetMode(false));
+    ButtonAt(Steps,take,UI.T("领蛋","Pickup"),157,166,132,()=>SetMode(true));
+   }
+   Put(Steps,guide,16,211,273,71);
+   buttonLabel=new Label{Text=UI.T("触发按键","Trigger")};Put(Steps,buttonLabel,16,287,122,25);Put(Steps,direction,142,286,147,28);
+   direction.Items.AddRange(new[]{"A","↑","↓","←","→"});
+   direction.SelectedIndexChanged+=(o,e)=>LoadOffset();
+   offsetLabel=new Label{Text=UI.T("偏移值","Offset")};Put(Steps,offsetLabel,16,328,122,25);Put(Steps,offset,142,327,147,29);
+   offset.ValueChanged+=SaveOffset;
+   Put(Steps,live,16,378,273,82);Put(Steps,status,16,463,273,74);
+   ButtonAt(Steps,game,UI.T("启动游戏","Start game"),16,548,273,()=>pilot.Home.LaunchStaticGame(GamePath));
+   ButtonAt(Steps,run,"",16,595,273,Submit);p.Primary(run);
+   SetMode(false);
+   Steps.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!Working)HideBoth();}};
+   FormClosing+=(o,e)=>{if(Working&&e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
+   Disposed+=(o,e)=>Steps.Dispose();
+   table.SelectionChanged+=(o,e)=>SelectTarget();
+   foreach(Control c in Controls){
+    if(c is ComboBox)((ComboBox)c).SelectedIndexChanged+=InvalidateRows;
+    if(c is NumericUpDown)((NumericUpDown)c).ValueChanged+=InvalidateRows;
+    if(c is TextBox)c.TextChanged+=InvalidateRows;
+   }
+   feebas.CheckedChanged+=InvalidateRows;power.Changed+=InvalidateRows;nature.Changed+=InvalidateRows;
+   terrain.SelectedIndexChanged+=(o,e)=>LoadOffset();
+   SelectTarget();RefreshGame();
+  }
+  internal void LayoutSteps(){
+   bool compact=pilot.HasTracker(Steps);
+   rail.Top=compact?4:14;
+   target.SetBounds(16,compact?44:70,273,compact?70:89);
+   held.Top=take.Top=compact?114:166;
+   guide.SetBounds(16,compact?(Eggs?151:114):211,273,compact?51:71);
+   direction.Top=compact?205:286;buttonLabel.Top=direction.Top+1;
+   offset.Top=compact?238:327;offsetLabel.Top=offset.Top+1;
+   live.SetBounds(16,compact?269:378,273,compact?68:82);
+   status.SetBounds(16,compact?337:463,273,compact?36:74);
+   game.SetBounds(16,compact?373:548,compact?118:273,35);
+   run.SetBounds(compact?141:16,compact?373:595,compact?148:273,35);
+  }
+  void HideBoth(){Hide();Steps.Hide();}
+  internal void Reveal(){
+   if(!Visible)Show();if(!Steps.Visible)Steps.Show(this);
+   pilot.FollowTracker(Steps);LayoutSteps();
+   WindowState=Steps.WindowState=FormWindowState.Normal;RefreshGame();pilot.DockVisible();Activate();
+  }
+  void Areas(){
+   bool fishing=version<3&&terrain.SelectedIndex>=2&&terrain.SelectedIndex<=4;
+   feebas.Enabled=fishing;
+   if(!fishing)feebas.Checked=false;
+   place.Items.Clear();
+   int n=areaList(version,(uint)terrain.SelectedIndex,feebas.Checked?1u:0,areas,512);
+   for(int i=0;i<n;i++){
+    uint id=areas[i*14];string name;
+    place.Items.Add(places.TryGetValue(id,out name)?name:"#"+id);
+   }
+   if(n>0)place.SelectedIndex=0;else Species();
+  }
+  void Species(){
+   species.Items.Clear();dex.Clear();
+   species.Items.Add(UI.T("全部","All"));dex.Add(0);
+   if(place.SelectedIndex>=0)for(int i=1;i<=13;i++){
+    uint id=areas[place.SelectedIndex*14+i];
+    if(id>0&&id<=names.Length&&!dex.Contains(id)){dex.Add(id);species.Items.Add(names[id-1]);}
+   }
+   species.SelectedIndex=0;
+  }
+  void Grid(int top){
+   Put(this,table,16,top,666,634-top);
+   table.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom;
+   table.BackgroundColor=Color.White;table.GridColor=Color.Gainsboro;
+   table.ReadOnly=table.VirtualMode=true;
+   table.AllowUserToAddRows=table.AllowUserToDeleteRows=table.RowHeadersVisible=table.MultiSelect=table.AllowUserToResizeRows=false;
+   table.SelectionMode=DataGridViewSelectionMode.FullRowSelect;
+   table.DefaultCellStyle.SelectionBackColor=pilot.blue;table.RowTemplate.Height=26;table.ColumnHeadersHeight=32;
+   table.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
+   string[] titles={Eggs?UI.T("产蛋帧","Held"):UI.T("帧","Frame"),Eggs?UI.T("领蛋帧","Pickup"):UI.T("宝可梦","Pokémon"),
+    UI.T("性格","Nature"),UI.T("闪光","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID",
+    UI.T("特性","Ability"),UI.T("性别","Sex"),UI.T("觉醒力量","HP type"),UI.T("等级","Level"),UI.T("槽位","Slot")};
+   int[] widths={84,Eggs?84:116,84,83,48,56,56,56,56,56,100,124,57,102,63,60};
+   for(int i=0;i<titles.Length-(Eggs?2:0);i++){
+    var col=table.Columns[table.Columns.Add("c"+i,titles[i])];col.Width=widths[i];
+    col.SortMode=DataGridViewColumnSortMode.Programmatic;
+    if(i>=4&&i<10)col.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;
+   }
+   table.CellValueNeeded+=(o,e)=>{
+    if(order!=null&&e.RowIndex>=0&&e.RowIndex<order.Length)e.Value=Value(order[e.RowIndex],e.ColumnIndex);
+   };
+   table.ColumnHeaderMouseClick+=(o,e)=>SortRows(e.ColumnIndex);
+   table.CellDoubleClick+=(o,e)=>{if(e.RowIndex>=0){Steps.Show();Steps.Activate();}};
+  }
+  int Selected{get{return table.CurrentCell==null||order==null||table.CurrentCell.RowIndex>=order.Length?-1:order[table.CurrentCell.RowIndex];}}
+  static int[] Values(uint packed){
+   var a=new int[6];for(int i=0;i<6;i++)a[i]=(int)(packed>>(i*5)&31);return a;
+  }
+  object Value(int j,int c){
+   uint pid=data[j+1];
+   switch(c){
+    case 0:return data[j];
+    case 1:if(Eggs)return data[j+6];return names[data[j+2]-1];
+    case 2:return natures[pid%25];
+    case 3:return !identity.HasValue?"—":new[]{"—",UI.T("星星闪","Star"),UI.T("方块闪","Square")}[ShinyType(pid,identity.Value)];
+    case 10:return pid.ToString("X8");
+    case 11:return data[j+7]==0||data[j+7]>abilities.Length?"—":abilities[data[j+7]-1];
+    case 12:return new[]{"♂","♀","—"}[data[j+9]];
+    case 13:int v;return powerTypes[HiddenPower(Values(data[j+5]),out v)]+" "+v;
+    case 14:return data[j+3];
+    case 15:return data[j+4];
+    default:return data[j+5]>>(5*(c-4))&31;
+   }
+  }
+  void SortRows(int c){
+   if(c<0||order==null||order.Length<2)return;
+   int keep=Selected;
+   var header=table.Columns[c].HeaderCell;
+   bool asc=header.SortGlyphDirection!=SortOrder.Ascending;
+   foreach(DataGridViewColumn col in table.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
+   header.SortGlyphDirection=asc?SortOrder.Ascending:SortOrder.Descending;
+   if(c==0||c==10||c==1&&Eggs||c>=4&&c<10||c>=14){
+    var keys=Array.ConvertAll(order,j=>c==10?data[j+1]:(uint)Value(j,c));
+    Array.Sort(keys,order);
+   }else Array.Sort(Array.ConvertAll(order,j=>(string)Value(j,c)),order);
+   if(!asc)Array.Reverse(order);
+   if(keep>=0)table.CurrentCell=table[table.CurrentCell.ColumnIndex,Array.IndexOf(order,keep)];
+   table.Invalidate();SelectTarget();
+  }
+  void InvalidateRows(object sender,EventArgs args){
+   if(Working)return;
+   table.RowCount=0;order=null;summary.Text="";
+   foreach(DataGridViewColumn col in table.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
+   SelectTarget();
+  }
+  void ReadSeed(){
+   if(!Connected)return;
+   if(Eggs&&emerald){
+    var n=pilot.data[0];uint f=0;
+    unchecked{
+     uint m=0x41c64e6d,b=0x6073,x=0;
+     for(int i=0;i<32;i++){
+      if(((x^n)&(1u<<i))!=0){x=x*m+b;f|=1u<<i;}
+      b*=m+1;m*=m;
+     }
+    }
+    if(f>=1000000000){summary.Text=UI.T("无法定位初始种子 0 的帧","Seed is outside the range");return;}
+    first.Value=f;pickup.Value=Math.Min(1000000000,f+5000);
+   }else{
+    seed.Text=pilot.data[0].ToString("X8");first.Value=0;
+    if(Eggs){pickupSeed.Text=seed.Text;pickup.Value=5000;}
+   }
+   Generate();
+  }
+  void Generate(){
+   InvalidateRows(null,null);
+   if(species.SelectedIndex<0||!Eggs&&place.SelectedIndex<0){summary.Text=UI.T("此版本没有对应地点","No areas available");return;}
+   identity=pilot.StaticTrainer;
+   if(!identity.HasValue&&shiny.SelectedIndex>0){summary.Text=UI.T("需要先读取训练家 ID","Read trainer IDs first");return;}
+   var q=query=new uint[45];q[0]=version;q[1]=Eggs?1u:0;
+   if(!Eggs){q[2]=(uint)terrain.SelectedIndex;q[3]=(uint)place.SelectedIndex;q[26]=(uint)lead.SelectedIndex;}
+   var hex=System.Globalization.NumberStyles.HexNumber;
+   if(!uint.TryParse(seed.Text,hex,null,out q[4])||!uint.TryParse(pickupSeed.Text,hex,null,out q[44])){
+    summary.Text=UI.T("请检查种子","Invalid seed");return;
+   }
+   q[5]=(uint)first.Value;q[6]=(uint)count.Value;q[7]=identity.GetValueOrDefault();
+   q[8]=(uint)nature.Mask;q[9]=(uint)power.Mask;q[10]=(uint)shiny.SelectedIndex%4;
+   q[11]=(uint)method.SelectedIndex+(Eggs&&!emerald?3u:0);q[12]=dex[species.SelectedIndex];q[13]=feebas.Checked?1u:0;
+   for(int i=0;i<12;i++)q[14+i]=(uint)bounds[i/6,i%6].Value;
+   if(Eggs){
+    if(count.Value*pickupCount.Value>100000){summary.Text=UI.T("产蛋数量 × 领蛋数量不能超过 100,000","Limit held × pickup to 100,000");return;}
+    for(int i=0;i<12;i++)q[26+i]=(uint)parents[i/6,i%6].Value;
+    q[38]=new uint[]{20,50,70}[compatibility.SelectedIndex];q[39]=(uint)stone.SelectedIndex;
+    q[40]=(uint)pickup.Value;q[41]=(uint)pickupCount.Value;q[42]=(uint)calibration.Value;q[43]=(uint)redraw.Value;
+   }
+   int capacity=(int)(q[6]*(Eggs?q[41]:1));
+   data=new uint[capacity*10];
+   int total=GenerateEncounters(q,q.Length,data,capacity);
+   if(total<0){summary.Text=UI.T("请检查个体值上下限和帧范围","Check IV and frame ranges");return;}
+   var matches=new List<int>(total);
+   for(int i=0;i<total*10;i+=10){
+    if(shiny.SelectedIndex==4&&ShinyType(data[i+1],q[7])!=0)continue;
+    if(perfect.SelectedIndex!=0&&!EnoughPerfect(Values(data[i+5]),perfect.SelectedIndex))continue;
+    matches.Add(i);
+   }
+   order=matches.ToArray();table.RowCount=order.Length;
+   summary.Text=order.Length.ToString("N0")+UI.T(" 条"," results");SelectTarget();
+  }
+  void SetMode(bool pickupMode){
+   collecting=pickupMode;
+   take.BackColor=collecting?pilot.blue:Color.White;held.BackColor=collecting?Color.White:pilot.blue;
+   take.ForeColor=collecting?Color.White:Color.Black;held.ForeColor=collecting?Color.Black:Color.White;
+   direction.Enabled=!collecting;direction.SelectedIndex=Eggs&&!collecting?1:0;
+   guide.Text=!Eggs?UI.T("请停在触发遇敌前\n选择按键，然后点击自动确认","Stop before the encounter.\nChoose a key and confirm."):
+    collecting?UI.T("请在领蛋确认前等待\n队伍中至少留一个空位","Wait at the egg prompt.\nLeave a free party slot."):
+    UI.T("还差一步产蛋时停下\n选好迈出下一步的方向","Stop one step before the roll.\nChoose a direction.");
+   LoadOffset();RefreshGame();
+  }
+  void LoadOffset(){
+   string kind=Eggs?(collecting?"pickup":"held"):"wild-"+terrain.SelectedIndex;
+   setting=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","offsets",
+    code+"-"+pilot.romRevision+"-"+kind+"-"+direction.SelectedIndex+".txt");
+   reloading=true;int value=0;
+   try{calibrated=File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out value)&&value>=0&&value<=10000;}
+   catch(IOException){calibrated=false;}
+   offset.Value=calibrated?value:0;reloading=false;
+   status.Text=calibrated?"":UI.T("偏移值待校准","Offset unverified");
+  }
+  void SaveOffset(object sender,EventArgs args){
+   if(reloading)return;
+   try{
+    Directory.CreateDirectory(Path.GetDirectoryName(setting));File.WriteAllText(setting,offset.Value.ToString());
+    status.Text="";
+   }catch(IOException e){status.Text=e.Message;}
+  }
+  bool Connected{get{return pilot.NativeRunning&&pilot.loaded&&pilot.staticPath==GamePath;}}
+  void SelectTarget(){
+   int j=Selected;
+   target.Text=j<0?UI.T("请先选择目标","Select a result"):
+    names[data[j+2]-1]+"    "+natures[data[j+1]%25]+"\nPID  "+data[j+1].ToString("X8")+"\n"+
+    (Eggs?UI.T("产蛋 ","Held ")+data[j]+UI.T("    领蛋 ","    Pickup ")+data[j+6]:UI.T("目标帧 ","Frame ")+data[j]);
+   rail.Index=j<0?0:1;
+   RefreshGame();
+  }
+  internal void RefreshGame(){
+   if(!Connected&&Working)Complete(UI.T("游戏已关闭","Game closed"));
+   game.Enabled=!pilot.NativeRunning;read.Enabled=Connected&&!Working;
+   game.Text=Connected?UI.T("运行中","Running"):UI.T("启动游戏","Start game");
+   run.Text=Working?UI.T("停止并回退","Stop and restore"):UI.T("自动确认","Auto confirm");
+   run.Enabled=Working||Connected&&Selected>=0&&pilot.data[1]!=0&&identity==pilot.data[1];
+   live.Text=Connected?String.Format("TID {0:D5}    SID {1:D5}\nSeed  {2:X8}    "+UI.T("帧 ","Frame ")+"{3}",pilot.data[1]&65535,pilot.data[1]>>16,pilot.data[0],pilot.nativeFrame):pilot.NativeRunning?UI.T("等待 mGBA","Waiting for mGBA"):pilot.saveText;
+   if(Connected&&Selected>=0&&identity!=pilot.data[1]&&!Working)status.Text=UI.T("训练家已变更，请重新生成","IDs changed. Generate again.");
+  }
+  void Submit(){
+   if(!Connected||pilot.busy||pilot.starterActive||pilot.PairBusy||Selected<0)return;
+   int j=Selected;
+   string file=Path.Combine(pilot.bridgeDir,"request");
+   try{
+    if(File.Exists(file)){if(!Working)return;File.Delete(file);}
+    int kind=!Eggs?18:collecting?19:20;
+    uint frame=collecting?data[j+6]:data[j];
+    if(kind==20&&emerald)frame+=query[42]+3*query[43];
+    uint goal=AdvanceSeed(query[collecting?44:4],frame);
+    int[] iv=Values(data[j+5]);uint packed=0;
+    for(int i=0;i<6;i++)packed|=(uint)iv[powerOrder[i]]<<(i*5);
+    int key=new[]{1,64,128,32,16}[direction.SelectedIndex];
+    string command=Working?"9 0 0 0 0":String.Format("{0} {1} {2} {3} {4} {5} {6} {7}",kind,goal,data[j+1],packed,identity,offset.Value,key,internalId[data[j+2]]);
+    File.WriteAllText(file+".tmp",command,System.Text.Encoding.ASCII);File.Move(file+".tmp",file);
+    status.Text=UI.T("等待脚本","Waiting for script");Working=true;
+    foreach(Control input in Controls)input.Enabled=false;
+    held.Enabled=take.Enabled=direction.Enabled=offset.Enabled=false;RefreshGame();
+   }catch(IOException e){status.Text=e.Message;}
+  }
+  void Complete(string message){
+   Working=false;
+   foreach(Control input in Controls)input.Enabled=true;
+   seed.Enabled=!(Eggs&&emerald);lead.Enabled=stone.Enabled=emerald;
+   feebas.Enabled=version<3&&terrain.SelectedIndex>=2&&terrain.SelectedIndex<=4;
+   held.Enabled=take.Enabled=offset.Enabled=true;direction.Enabled=!collecting;
+   status.Text=message;RefreshGame();
+  }
+  internal void Report(long[] x,string daycare){
+   if(!Visible)return;
+   RefreshGame();
+   if(Eggs&&daycare!=null)live.Text+="\n"+daycare;
+   if(!Working||File.Exists(Path.Combine(pilot.bridgeDir,"request")))return;
+   if(x[5]==8)status.Text=UI.T("剩余推进 ","Remaining ")+x[7];
+   else if(x[5]==10)status.Text=UI.T("正在核对","Verifying");
+   else if(x[5]==11){
+    if(Eggs&&!collecting){
+     SetMode(true);
+     Complete(emerald?UI.T("产蛋 PID 一致","Held PID verified"):UI.T("产蛋 PID 低 16 位一致","Low PID verified"));
+    }else{Complete(UI.T("PID 和个体值已核对","PID and IVs verified"));rail.Index=2;}
+   }else if(x[5]<0)Complete(x[5]==-4?UI.T("目标已过或游戏状态不符","Target passed or wrong state"):
+    x[5]==-3?UI.T("即时存读档失败","State error"):x[5]==-2?UI.T("已回退","Restored"):UI.T("未命中，已回退","Missed. Restored."));
+  }
+ }
+}

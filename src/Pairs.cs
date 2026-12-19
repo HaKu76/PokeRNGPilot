@@ -12,6 +12,8 @@ public partial class Pilot {
  internal DateTime? LaunchClock;
  internal void ShowPairs(string code,string path,Func<DateTime?,string> launch,Func<Process> process){
   if(busy||starterActive)return;
+  if(FieldBusy)return;
+  HideField();
   if(pairs!=null&&!pairs.IsDisposed){
    if(pairs.PathName==path){pairs.Reveal();return;}
    if(pairs.Working)return;

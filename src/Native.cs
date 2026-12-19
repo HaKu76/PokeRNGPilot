@@ -67,8 +67,7 @@ public partial class Pilot {
    status.Text=UI.T("连接后将自动显示游戏帧和种子。","Waiting for game");
    RefreshButtons();
   }
-  if(mode==6)return;
-  if(mode==1)OpenPair();else OpenStarter();
+  if(mode==1)OpenPair();else if(mode==4)OpenStarter();
  }
  void LocateBridge(){
   Process.Start("explorer.exe","/select,\""+Path.Combine(bridgeDir,"Pilot.lua")+"\"");
@@ -82,7 +81,7 @@ public partial class Pilot {
  IntPtr gameWindow;
  bool draggingNative;
 
- void OpenPair(){if(RubySapphire){Home.RubyPairs(staticPath);return;}if(starterActive){OpenStarter();return;}if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Hide();if(staticTools!=null&&!staticTools.IsDisposed)staticTools.Hide();ShowCalc();ShowTools();calculator.Activate();}
+ void OpenPair(){if(FieldBusy||PairBusy)return;HideField();if(RubySapphire){Home.RubyPairs(staticPath);return;}if(starterActive){OpenStarter();return;}if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Hide();if(staticTools!=null&&!staticTools.IsDisposed)staticTools.Hide();ShowCalc();ShowTools();calculator.Activate();}
  static Rectangle BoundsOf(IntPtr h,bool visible){
   Edges r;
   if(visible?DwmGetWindowAttribute(h,9,out r,16)!=0:!GetWindowRect(h,out r))return Rectangle.Empty;
@@ -146,6 +145,10 @@ public partial class Pilot {
    File.Delete(file);
    ShowTracker();
   }
+  foreach(var name in new[]{"wild","egg"}){
+   file=Path.Combine(bridgeDir,name);
+   if(File.Exists(file)){File.Delete(file);OpenField(name=="egg");}
+  }
   file=Path.Combine(bridgeDir,"static");
   if(File.Exists(file)){File.Delete(file);OpenStarter();}
   file=Path.Combine(bridgeDir,"calculator");
@@ -191,6 +194,7 @@ public partial class Pilot {
   StopWorkers();loaded=busy=confirmedZero=waitingReply=false;
   lastGameTid=null;selectedFrame=null;nativeFrame=0;lastReport=DateTime.MinValue;
   Array.Clear(data,0,data.Length);savedTrainer=null;
+  if(field!=null&&!field.IsDisposed)field.RefreshGame();
   if(calculator!=null&&!calculator.IsDisposed)calculator.Disconnect();
   progress.Text=modeLabel.Text=UI.T("未加载游戏","No game loaded");
   status.Text=telemetry.Text="";RefreshButtons();
@@ -225,6 +229,15 @@ public partial class Pilot {
    if(team!=null&&!team.IsDisposed&&report.Length>=8)team.UpdateTeam(report);
    UpdateStaticLive(x[1],report.Length>1?report[1]:"");
    if(!loaded){loaded=true;if(calculator!=null&&!calculator.IsDisposed)calculator.SetConnected(true);progress.Text=UI.T("已连接 mGBA","Connected");status.Text=UI.T("在取名界面生成表 ID。","Generate TID at the name screen.");RefreshButtons();}
+   if(field!=null&&!field.IsDisposed&&field.Visible){
+    string info=null;
+    if(report.Length>=3&&report[report.Length-1].StartsWith("egg ")){
+     string[] parts=report[report.Length-1].Split();
+     if(parts.Length==4)info=parts[1]=="1"?UI.T("已产蛋  PID ","Egg PID ")+parts[3]:UI.T("剩余步数 ","Steps left ")+parts[2];
+    }
+    field.Report(x,info);
+   }
+   if(FieldBusy)return;
    if(waitingReply&&(File.Exists(Path.Combine(bridgeDir,"tid-pending"))||File.Exists(Path.Combine(bridgeDir,"request"))||(starterActive&&x[5]==0)))return;
    waitingReply=false;
    int stage=(int)x[5];
@@ -255,7 +268,7 @@ public partial class Pilot {
   }catch(IOException){}catch(FormatException){}catch(OverflowException){}
  }
  void NativeSearch(int kind){
-  if(!NativeRunning||!loaded||starterActive)return;
+  if(!NativeRunning||!loaded||starterActive||FieldBusy||PairBusy)return;
   uint target=kind==1&&any.Checked?65536:(uint)t.Value;
   uint advance=0;
   if(kind==3){

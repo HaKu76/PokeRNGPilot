@@ -34,6 +34,12 @@ add_executable(pilot src/main.cpp)
 target_link_libraries(pilot PRIVATE prk mgba pilot_lua)
 target_compile_definitions(pilot PRIVATE $<TARGET_PROPERTY:mgba,COMPILE_DEFINITIONS>)
 
+file(GLOB_RECURSE PF3_SOURCES CONFIGURE_DEPENDS vendor/pf3/Core/*.cpp)
+add_library(pilot_pf3 SHARED src/encounters.cpp ${PF3_SOURCES})
+target_include_directories(pilot_pf3 PRIVATE vendor/pf3)
+if(MSVC)
+ target_compile_options(pilot_pf3 PRIVATE /bigobj /utf-8 /constexpr:steps10000000)
+endif()
 add_library(pilot_live SHARED src/live.cpp src/capture.cpp src/script.c "${mgba_SOURCE_DIR}/src/script/engines/lua.c")
 target_compile_options(pilot_live PRIVATE "$<$<COMPILE_LANGUAGE:C>:/std:c11>" /Zc:preprocessor)
 target_link_libraries(pilot_live PRIVATE prk mgba pilot_lua)
@@ -45,16 +51,16 @@ if(WIN32)
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${mgba_SOURCE_DIR}/res/nointro.dat" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat"
     COMMAND "${CSC}" /nologo /target:winexe /platform:x64 /optimize+
       /win32icon:assets\\PokeRNGPilot.ico "/out:$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe"
-      src\\StarterPlan.cs src\\Tracker.cs src\\Pairs.cs src\\PartyReader.cs src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Guide.cs src\\UI.cs src\\RomCheck.cs src\\Library.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
+      src\\StarterPlan.cs src\\Tracker.cs src\\Field.cs src\\Pairs.cs src\\PartyReader.cs src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Guide.cs src\\UI.cs src\\RomCheck.cs src\\Library.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
-  add_dependencies(desktop pilot_live)
+  add_dependencies(desktop pilot_live pilot_pf3)
 endif()
 
 
 if(WIN32)
   add_custom_target(portable
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_SOURCE_DIR}/dist"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe" "$<TARGET_FILE:pilot_live>" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat" CREDITS.md "${CMAKE_SOURCE_DIR}/dist"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe" "$<TARGET_FILE:pilot_live>" "$<TARGET_FILE:pilot_pf3>" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat" CREDITS.md "${CMAKE_SOURCE_DIR}/dist"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory assets dist/assets
     COMMAND "${CMAKE_COMMAND}" -E copy_directory scripts dist/scripts
     COMMAND "${CMAKE_COMMAND}" -E copy_directory licenses dist/licenses

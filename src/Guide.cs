@@ -84,6 +84,7 @@ public partial class Pilot {
  int guidePage;
  string livePokemon="-|-";
  internal void SetStaticRom(string path){
+  if(staticPath!=path&&field!=null&&!field.IsDisposed)field.Close();
   if(staticPath!=path&&starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Dispose();
   if(staticPath!=path&&calculator!=null&&!calculator.IsDisposed)calculator.Dispose();
   livePokemon="-|-";staticPath=path;

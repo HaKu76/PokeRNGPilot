@@ -53,7 +53,7 @@ public partial class Pilot {
  readonly ToolStripMenuItem linked=new ToolStripMenuItem(UI.T("自动吸附与整组移动","Snap windows")){Checked=true,CheckOnClick=true};
  Form[] Group(){
   var group=new System.Collections.Generic.List<Form>();
-  foreach(Form f in new Form[]{this,calculator,automation,starterWindow,staticTools,pairs,pairs==null?null:pairs.Steps})
+  foreach(Form f in new Form[]{this,calculator,automation,starterWindow,staticTools,pairs,pairs==null?null:pairs.Steps,field,field==null?null:field.Steps})
    if(f!=null&&!f.IsDisposed&&f.Visible&&f.WindowState==FormWindowState.Normal)group.Add(f);
   return group.ToArray();
  }
@@ -431,6 +431,7 @@ public partial class Pilot {
    byte[] b=Encoding.UTF8.GetBytes(File.ReadAllText(Pilot.Resource(@"scripts\emerald_id.lua")));
    if(configureID(b,(UIntPtr)b.Length)==0){status.Text=UI.T("参数无效，保留上次设置。","Invalid parameters");return;}
    uint local;
+   if(Frlg)setSidDelay(0);
    if(File.Exists(sidSetting)&&uint.TryParse(File.ReadAllText(sidSetting),out local))setSidDelay(local);
    loadingOffset=true;sidOffset.Value=sidDelay();loadingOffset=false;
    selectedFrame=null;

@@ -1,0 +1,104 @@
+// PokéFinder Gen 3 adapter. Keep it isolated from the ID bridge's PRK headers.
+#include <Core/Enum/Encounter.hpp>
+#include <Core/Enum/Game.hpp>
+#include <Core/Enum/Item.hpp>
+#include <Core/Enum/Lead.hpp>
+#include <Core/Enum/Method.hpp>
+#include <Core/Gen3/EncounterArea3.hpp>
+#include <Core/Gen3/Encounters3.hpp>
+#include <Core/Gen3/Generators/EggGenerator3.hpp>
+#include <Core/Gen3/Generators/WildGenerator3.hpp>
+#include <Core/Gen3/States/EggState3.hpp>
+#include <Core/Parents/States/WildState.hpp>
+#include <Core/Parents/Daycare.hpp>
+#include <Core/Parents/Filters/StateFilter.hpp>
+#include <algorithm>
+#include <array>
+
+#define API extern "C" __declspec(dllexport)
+namespace {
+constexpr Game games[]={Game::Ruby,Game::Sapphire,Game::Emerald,Game::FireRed,Game::LeafGreen};
+constexpr Encounter terrain[]={Encounter::Grass,Encounter::Surfing,Encounter::OldRod,Encounter::GoodRod,Encounter::SuperRod,Encounter::RockSmash};
+constexpr Method wild[]={Method::Method1,Method::Method2,Method::Method4};
+constexpr Method eggs[]={Method::EBred,Method::EBredSplit,Method::EBredAlternate,
+ Method::RSFRLGBred,Method::RSFRLGBredSplit,Method::RSFRLGBredAlternate,Method::RSFRLGBredMixed};
+constexpr Lead leads[]={Lead::None,Lead::Static,Lead::MagnetPull,Lead::CuteCharmF,Lead::CuteCharmM,Lead::Pressure,Lead::SuctionCups};
+struct Row {
+ u32 frame,pid,dex,level,slot,ivs,pickup,ability,inheritance,gender;
+};
+static_assert(sizeof(Row)==40);
+template<class T>
+Row row(const T& s,u32 dex){
+ Row r{s.getAdvances(),s.getPID(),dex,s.getLevel(),0,0,0,s.getAbilityIndex(),0,s.getGender()};
+ for(int i=0;i<6;i++)r.ivs|=u32(s.getIV(i))<<(5*i);
+ return r;
+}
+template<size_t N>
+std::array<bool,N> choices(u32 mask){
+ std::array<bool,N> bits;
+ for(size_t i=0;i<N;i++)bits[i]=!mask||(mask&(1u<<i));
+ return bits;
+}
+}
+API int areaList(u32 version,u32 type,u32 feebas,u32 *out,int capacity) try{
+ if(version>=5||type>=6||!out||capacity<0)return -1;
+ auto list=Encounters3::getEncounters(terrain[type],{feebas!=0},games[version]);
+ int n=0;
+ for(const auto& area:list){
+  if(n==capacity)return -1;
+  *out++=area.getLocation();
+  for(auto& slot:area.getPokemon())*out++=slot.getSpecie();
+  n++;
+ }
+ return n;
+}catch(...){return -1;}
+
+// Common parameters 0..13, requested IVs 14..25, daycare / lead options 26..44.
+API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
+ if(!p||!out||fields!=45||capacity<1||p[0]>=5||p[2]>=6||p[6]==0||p[6]>100000||p[5]>1000000000)return -1;
+ const Game game=games[p[0]];
+ Profile3 profile("Pilot",game,p[7]&65535,p[7]>>16,false);
+ std::array<u8,6> lo,hi;
+ for(int i=0;i<6;i++){
+  if(p[14+i]>p[20+i]||p[20+i]>31)return -1;
+  lo[i]=p[14+i];hi[i]=p[20+i];
+ }
+ auto nature=choices<25>(p[8]);auto power=choices<16>(p[9]);
+ u8 shiny=p[10]?p[10]:255;
+ int n=0;
+ if(p[1]==0){
+  if(p[11]>=3||p[26]>=32)return -1;
+  auto areas=Encounters3::getEncounters(terrain[p[2]],{p[13]!=0},game);
+  if(p[3]>=areas.size())return -1;
+  const auto& area=areas[p[3]];
+  StackVector<bool,13> slots;
+  for(auto& slot:area.getPokemon())slots.push_back(!p[12]||slot.getSpecie()==p[12]);
+  WildStateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power,slots);
+  auto lead=p[26]<7?leads[p[26]]:static_cast<Lead>(p[26]-7);
+  WildGenerator3 generator(p[5],p[6]-1,0,wild[p[11]],lead,p[13]!=0,Item::None,area,profile,filter);
+  for(auto& s:generator.generate(p[4])){
+   if(n==capacity)break;
+   out[n]=row(s,s.getSpecie());out[n++].slot=s.getEncounterSlot();
+  }
+ }else{
+  if(!p[12]||p[12]>386||p[11]>=7||(p[11]<3)!=(game==Game::Emerald)||p[38]>100||p[39]>25||
+     p[40]>1000000000||!p[41]||p[41]>100000/p[6]||p[42]>255||p[43]>255)return -1;
+  std::array<std::array<u8,6>,2> ivs;
+  for(int i=0;i<12;i++){if(p[26+i]>31)return -1;ivs[i/6][i%6]=p[26+i];}
+  Daycare parents(ivs,{0,0},{0,1},{0,u8(p[39]!=0)},{0,u8(p[39]?p[39]-1:0)},p[12],false,p[38]);
+  StateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
+  EggGenerator3 generator(p[5],p[6]-1,0,p[40],p[41]-1,0,p[42],p[43],p[43],eggs[p[11]],parents,profile,filter);
+  for(auto& s:generator.generate(p[4],p[44])){
+   if(s.getAdvances()>1000000000||n==capacity)continue;
+   u32 child=p[12];
+   if(s.getPID()&0x8000){
+    if(child==29)child=32;
+    else if(child==314)child=313;
+   }
+   out[n]=row(s,child);out[n].pickup=s.getPickupAdvances();
+   for(int i=0;i<6;i++)out[n].inheritance|=u32(s.getInheritance(i))<<(i*2);
+   ++n;
+  }
+ }
+ return n;
+}catch(...){return -1;}

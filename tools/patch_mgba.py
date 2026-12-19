@@ -162,6 +162,11 @@ def localize(s):
     if 'PRP_AUX_GBA' not in s:
         s=s.replace('        addTool((qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Static Encounters")',
             '        if (!qEnvironmentVariableIsSet("PRP_AUX_GBA"))\n            addTool((qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Static Encounters")')
+    if '"wild");' not in s:
+        marker='addTool(QStringLiteral("Ironmon Tracker"), "tracker");'
+        s=s.replace(marker, """addTool(qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Wild encounters") : tr("野生乱数"), "wild");
+        addTool(qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Eggs") : tr("孵蛋乱数"), "egg");
+        """ + marker)
     return s
 if 'PRP_SESSION' in s:
     p.write_text(localize(tool_menu(s)),encoding='utf-8')

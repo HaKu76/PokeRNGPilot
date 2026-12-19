@@ -8,6 +8,7 @@ public partial class Pilot {
  TeamPanel team;
  bool HasTracker(Form form){return team!=null&&!team.IsDisposed&&team.Parent==form;}
  void RefreshTrackerLayout(){
+  if(field!=null&&!field.IsDisposed)field.LayoutSteps();
   if(layoutIds!=null)layoutIds();
   if(layoutStatic!=null)layoutStatic();
  }
@@ -28,7 +29,7 @@ public partial class Pilot {
    team.ClosePanel=CloseTracker;
    File.WriteAllText(Path.Combine(bridgeDir,"team"),"1");
   }
-  var form=staticTools!=null&&!staticTools.IsDisposed&&staticTools.Visible?staticTools:automation;
+  var form=field!=null&&!field.IsDisposed&&field.Visible?field.Steps:staticTools!=null&&!staticTools.IsDisposed&&staticTools.Visible?staticTools:automation;
   if(!form.Visible)form.Show();
   FollowTracker(form);form.WindowState=FormWindowState.Normal;form.Activate();
  }
