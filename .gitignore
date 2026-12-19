@@ -1,0 +1,15 @@
+build*/
+work/
+*.gba
+*.sav
+*.sgm
+*.ss*
+*.log
+roms/
+/assets/covers/*.jpg
+/dist/
+*.nds
+*.dsv
+*.prp
+*.state
+*.ds?

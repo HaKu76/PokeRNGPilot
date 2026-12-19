@@ -1,0 +1,62 @@
+cmake_minimum_required(VERSION 3.20)
+project(PokeRNGPilot LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+include(CTest)
+add_library(prk STATIC vendor/prk/gen3id_bridge.cpp vendor/prk/Core/Gen3/Generators/IDGenerator3.cpp vendor/prk/Core/Parents/Filters/IDFilter.cpp)
+target_include_directories(prk PUBLIC vendor/prk)
+add_executable(parity tests/id3_native_test.cpp)
+target_link_libraries(parity PRIVATE prk)
+target_compile_options(parity PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME id3 COMMAND parity)
+include(FetchContent)
+set(LIBMGBA_ONLY ON)
+set(M_CORE_GB OFF)
+FetchContent_Declare(mgba URL https://codeload.github.com/mgba-emu/mgba/tar.gz/refs/tags/0.10.5
+ URL_HASH SHA256=91D6FBD32ABCBDF030D58D3F562DE25EBBC9D56040D513FF8E5C19BEE9DACF14)
+
+FetchContent_Declare(lua URL https://www.lua.org/ftp/lua-5.4.8.tar.gz
+ URL_HASH SHA256=4F18DDAE154E793E46EEAB727C59EF1C0C0C2B744E7B94219710D76F530629AE)
+FetchContent_MakeAvailable(lua)
+file(GLOB lua_files "${lua_SOURCE_DIR}/src/*.c")
+list(REMOVE_ITEM lua_files "${lua_SOURCE_DIR}/src/lua.c" "${lua_SOURCE_DIR}/src/luac.c")
+add_library(pilot_lua STATIC ${lua_files})
+target_include_directories(pilot_lua PUBLIC "${lua_SOURCE_DIR}/src")
+set(ENABLE_SCRIPTING ON)
+set(USE_LUA OFF)
+set(LUA_INCLUDE_DIR "${lua_SOURCE_DIR}/src" CACHE PATH "")
+set(LUA_LIBRARY pilot_lua CACHE STRING "")
+FetchContent_MakeAvailable(mgba)
+target_link_libraries(mgba pilot_lua)
+if(MSVC)
+ target_compile_options(mgba PRIVATE /Zc:preprocessor /std:c11)
+endif()
+add_executable(pilot src/main.cpp)
+target_link_libraries(pilot PRIVATE prk mgba pilot_lua)
+target_compile_definitions(pilot PRIVATE $<TARGET_PROPERTY:mgba,COMPILE_DEFINITIONS>)
+
+add_library(pilot_live SHARED src/live.cpp src/script.c "${mgba_SOURCE_DIR}/src/script/engines/lua.c")
+target_compile_options(pilot_live PRIVATE "$<$<COMPILE_LANGUAGE:C>:/std:c11>" /Zc:preprocessor)
+target_link_libraries(pilot_live PRIVATE prk mgba pilot_lua)
+target_compile_definitions(pilot_live PRIVATE $<TARGET_PROPERTY:mgba,COMPILE_DEFINITIONS>)
+set_target_properties(pilot_live PROPERTIES OUTPUT_NAME pilot_desktop)
+if(WIN32)
+  set(CSC "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319/csc.exe")
+  add_custom_target(desktop ALL
+    COMMAND "${CSC}" /nologo /target:winexe /platform:x64 /optimize+
+      /win32icon:assets\\PokeRNGPilot.ico "/out:$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe"
+      src\\Coast.cs src\\Library.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
+  add_dependencies(desktop pilot_live)
+endif()
+
+
+if(WIN32)
+  add_custom_target(portable
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_SOURCE_DIR}/dist"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe" "$<TARGET_FILE:pilot_live>" CREDITS.md "${CMAKE_SOURCE_DIR}/dist"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory assets dist/assets
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory scripts dist/scripts
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory licenses dist/licenses
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+  add_dependencies(portable desktop)
+endif()
