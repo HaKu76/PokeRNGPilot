@@ -14,14 +14,14 @@ public partial class Pilot {
   internal Process Child;
   internal uint Id,Seed,Frame;
   internal int Revision;
-  internal bool Ready;
+  internal bool Ready,Spot;
  }
  internal void OpenCube(CubeSession session){
   if(PairBusy||FieldBusy||busy||starterActive)return;
   HidePairs();
   foreach(Form f in new Form[]{calculator,automation,starterWindow,staticTools})
    if(f!=null&&!f.IsDisposed)f.Hide();
-  if(field!=null&&!field.IsDisposed&&(!field.Cube||field.GamePath!=session.Path))field.Close();
+  if(field!=null&&!field.IsDisposed&&(!field.Cube||field.Spot!=session.Spot||field.GamePath!=session.Path||field.CubeEnded))field.Close();
   if(field==null||field.IsDisposed){
    field=new FieldWindow(this,false,session);
    Attach(field);Attach(field.Steps);
@@ -36,6 +36,25 @@ public partial class Pilot {
   readonly List<bool> secondShadow=new List<bool>();
   TeamPanel cubeParty;
   DateTime cubeTime;
+  internal bool Spot{get{return Cube&&cube.Spot;}}
+  internal bool CubeEnded{get{return Cube&&cube.Child.HasExited;}}
+  readonly Button readSpot=new Button();
+  void SpotInputs(){
+   Input(place,UI.T("地点","Location"),16,8,193);
+   Input(species,UI.T("宝可梦","Pokémon"),219,8,206);
+   Input(pickupSeed,UI.T("遇敌种子","Encounter seed"),16,72,138);
+   Input(pickup,UI.T("遇敌起始帧","Encounter start"),164,72,145);
+   Input(pickupCount,UI.T("遇敌数量","Count"),319,72,130);
+   ButtonAt(this,readSpot,UI.T("读取遇敌种子","Read encounter seed"),459,91,223,()=>{
+    if(Connected){pickupSeed.Text=cube.Seed.ToString("X8");pickup.Value=0;}
+   });
+   count.Value=100;pickupCount.Value=100;pickupSeed.Text="";
+   place.SelectedIndexChanged+=(o,e)=>{Species();if(direction.SelectedIndex>=0)LoadOffset();};
+   int n=areaList(version,0,0,areas,512);
+   var labels=UI.T("岩石|绿洲|洞窟","Rock|Oasis|Cave").Split('|');
+   for(int i=0;i<n;i++)place.Items.Add(labels[areas[i*14]]);
+   if(n>0)place.SelectedIndex=0;
+  }
   void CubeInputs(){
    Input(terrain,UI.T("类型","Category"),16,8,198);
    Input(species,UI.T("宝可梦","Pokémon"),224,8,458);
@@ -73,13 +92,13 @@ public partial class Pilot {
   void RefreshCube(){
    if(cubeParty==null)return;
    game.Text=cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party");
-   read.Enabled=cube.Ready&&!Working;
+   readSpot.Enabled=read.Enabled=cube.Ready&&!Working;
    run.Text=Working?UI.T("停止并回退","Stop and restore"):UI.T("自动确认","Auto confirm");
-   bool initial=Selected>=0&&query[2]==0&&(data[Selected+2]==133||data[Selected+2]==196||data[Selected+2]==197);
+   bool initial=!Spot&&Selected>=0&&query[2]==0&&(data[Selected+2]==133||data[Selected+2]==196||data[Selected+2]==197);
    run.Enabled=Working||cube.Ready&&Selected>=0&&identity==cube.Id&&(initial||cube.Id!=0);
    live.Text=!cube.Ready?UI.T("等待 Dolphin 脚本","Waiting for Dolphin Lua"):
     String.Format("TID {0:D5}    SID {1:D5}\nSeed  {2:X8}    "+UI.T("帧 ","Frame ")+"{3}",cube.Id&65535,cube.Id>>16,cube.Seed,cube.Frame);
-   guide.Text=initial?UI.T("停在名字确认前\n然后点击自动确认","Wait before confirming the name.\nClick Auto confirm."):
+   guide.Text=Spot?UI.T("按投食帧手动投食\n停在遇敌前，点击自动确认","Set the food manually.\nConfirm at the encounter."):initial?UI.T("停在名字确认前\n然后点击自动确认","Wait before confirming the name.\nClick Auto confirm."):
     terrain.SelectedIndex==1?UI.T("停在触发战斗的对话前\n然后点击自动确认","Wait before triggering battle.\nClick Auto confirm."):
     UI.T("停在领取或遇敌前\n然后点击自动确认","Wait at the last prompt.\nClick Auto confirm.");
   }

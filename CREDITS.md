@@ -78,6 +78,6 @@ https://github.com/DevonStudios/LuaScripts
 
 宝可病毒参考 [RainingChain 与 Real96 的脚本](https://github.com/RainingChain/pk_emu_scripts/blob/main/Gen3/pokerus.lua) 和 [pret 队伍感染判定](https://github.com/pret/pokeemerald/blob/master/src/pokemon.c#L5816-L5845)。
 
-竞技场和 XD 使用 [PokéFinder GameCubeGenerator](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators/GameCubeGenerator.cpp) 和同版本的暗影队伍资料。队伍读取参考 [Real96 PokeLua 的 Dolphin 脚本](https://github.com/Real96/PokeLua/tree/main/Gen%203/Dolphin)。
+竞技场和 XD 使用 [PokéFinder GameCubeGenerator](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators/GameCubeGenerator.cpp) 、PokeSpotGenerator 和同版本的暗影队伍资料。队伍读取参考 [Real96 PokeLua 的 Dolphin 脚本](https://github.com/Real96/PokeLua/tree/main/Gen%203/Dolphin)。
 
 NDS 计算使用 [PokéFinder 第四世代](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen4)、[第五世代](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen5) 和 [遭遇表](https://github.com/Admiral-Fish/EncounterTableGenerator/tree/aef8b9f4b9c4234fa3b647e32f0b0e7060feb38e)。导入脚本为 tools/import_pf_nds.py。MT 在限定帧范围内使用原库的 advance。ID 偏移与时钟读取参考 [Real96 PokeLua](https://github.com/Real96/PokeLua)。

@@ -5,6 +5,8 @@
 #include <Core/Enum/ShadowType.hpp>
 #include <Core/Gen3/Generators/GameCubeGenerator.hpp>
 #include <Core/Gen3/ShadowTemplate.hpp>
+#include <Core/Gen3/Generators/PokeSpotGenerator.hpp>
+#include <Core/Gen3/States/PokeSpotState.hpp>
 #include <Core/Gen3/StaticTemplate3.hpp>
 #include <Core/RNG/LCRNG.hpp>
 #include <Core/Enum/Lead.hpp>
@@ -46,7 +48,17 @@ std::array<bool,N> choices(u32 mask){
 }
 }
 API int areaList(u32 version,u32 type,u32 feebas,u32 *out,int capacity) try{
- if(version>=5||type>=6||!out||capacity<0)return -1;
+ if(!out||capacity<0)return -1;
+ if(version==6){
+  auto list=Encounters3::getPokeSpotEncounters();
+  if(list.size()>size_t(capacity))return -1;
+  for(auto& area:list){
+   *out++=area.getLocation();
+   for(auto& slot:area.getPokemon())*out++=slot.getSpecie();
+  }
+  return int(list.size());
+ }
+ if(version>=5||type>=6)return -1;
  auto list=Encounters3::getEncounters(terrain[type],{feebas!=0},games[version]);
  int n=0;
  for(const auto& area:list){
@@ -88,7 +100,22 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
  auto nature=choices<25>(p[8]);auto power=choices<16>(p[9]);
  u8 shiny=p[10]?p[10]:255;
  int n=0;
- if(p[0]>=5){
+ if(p[0]==6&&p[1]==2){
+  auto areas=Encounters3::getPokeSpotEncounters();
+  if(p[3]>=areas.size()||!p[41]||p[41]>100000/p[6]||p[40]>1000000000)return -1;
+  auto& area=areas[p[3]];
+  StackVector<bool,13> slots;
+  for(auto& slot:area.getPokemon())slots.push_back(!p[12]||slot.getSpecie()==p[12]);
+  WildStateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power,slots);
+  PokeSpotGenerator generator(p[5],p[6]-1,0,p[40],p[41]-1,0,profile,filter);
+  for(auto& s:generator.generate(p[4],p[44],area)){
+   if(n==capacity)break;
+   out[n]=row(s,s.getSpecie());
+   out[n].pickup=s.getEncounterAdvances();
+   out[n].slot=XDRNG(p[44],s.getEncounterAdvances()).getSeed();
+   out[n++].inheritance=s.getShiny();
+  }
+ }else if(p[0]>=5){
   int size=0;
   const auto *locked=p[2]?Encounters3::getShadowTeams(&size):nullptr;
   const auto *fixed=p[2]?nullptr:Encounters3::getStaticEncounters(8,&size);

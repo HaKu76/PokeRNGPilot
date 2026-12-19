@@ -532,9 +532,11 @@ public sealed partial class Library:Form {
   list.Invalidate();
   bool gba=Current!=null&&Platform(GroupOf(Current))=="GBA";
   bool gc=Current!=null&&Platform(GroupOf(Current))=="GC";
-  catch3.Visible=gba;wild.Visible=egg.Visible=gba||DsGame;
-  wild.Top=DsGame?478:433;egg.Top=DsGame?523:478;
-  starter.Visible=gba||gc||DsGame;starter.Width=gc?654:318;
+  bool spot=gc&&GroupOf(Current)=="GXX";
+  catch3.Visible=gba;egg.Visible=gba||DsGame;wild.Visible=egg.Visible||spot;
+  wild.Text=spot?"Poké Spot":UI.T("野生乱数","Wild encounters");
+  wild.Top=DsGame||spot?478:433;egg.Top=DsGame?523:478;
+  starter.Visible=gba||gc||DsGame;starter.Width=gc&&!spot?654:318;
   virus.Visible=gba&&!GroupOf(Current).StartsWith("BPR")&&!GroupOf(Current).StartsWith("BPG");
   pf.Left=gba&&GroupOf(Current)=="BPE"?290:626;
   pf.Top=gba&&GroupOf(Current)=="BPE"?568:523;
@@ -578,8 +580,8 @@ public sealed partial class Library:Form {
   if(mode==1&&(GroupOf(Current).StartsWith("AX")||Platform(GroupOf(Current))=="GC")){RubyPairs(Current);return;}
   if(Platform(GroupOf(Current))!="GBA"&&!DsGame){
    LaunchExternal(mode);
-   if(mode==4&&external!=null&&active==Current&&dolphinFolder!=null)
-    pilot.OpenCube(new Pilot.CubeSession{Child=external,Path=Current,Code=codes[Current],Directory=dolphinFolder,Revision=revisions[Current]});
+   if((mode==4||mode==18)&&external!=null&&active==Current&&dolphinFolder!=null)
+    pilot.OpenCube(new Pilot.CubeSession{Child=external,Spot=mode==18,Path=Current,Code=codes[Current],Directory=dolphinFolder,Revision=revisions[Current]});
    return;
   }
   if(DsGame){OpenPlatinum(mode);return;}
