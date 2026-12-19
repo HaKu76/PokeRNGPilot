@@ -183,6 +183,7 @@ public partial class Pilot {
  }
  void ClearNativeReadings(){
   CloseTracker();
+  plan=null;
   StopWorkers();loaded=busy=confirmedZero=waitingReply=false;
   lastGameTid=null;selectedFrame=null;nativeFrame=0;lastReport=DateTime.MinValue;
   Array.Clear(data,0,data.Length);savedTrainer=null;
@@ -237,6 +238,7 @@ public partial class Pilot {
      progress.Text=stage==2?UI.T("表 ID 已生成 ","TID ")+data[3].ToString("D5"):stage==4?UI.T("两项 ID 已验证","Both IDs verified"):stage==-3?UI.T("即时状态操作失败","State error"):UI.T("已回退","Restored");
      status.Text=stage==2?UI.T("继续对话，在博士最后一句停下。","Continue to the final prompt."):stage==4?UI.T("可以继续游戏。","Ready"):UI.T("请检查当前画面和目标推进。","Check the current dialogue.");
      lastGameTid=null;
+     if(stage==4)ContinueStarterPlan();
     }
    }
    if(!busy&&HasTid&&lastGameTid!=actualTid){
@@ -256,7 +258,8 @@ public partial class Pilot {
    target=actualTid;
    uint start=idDistance(target,data[0]);
    if(start>10000000){status.Text=UI.T("请检查博士对话位置。","Check the dialogue.");return;}
-   if(selectedFrame.HasValue)advance=selectedFrame.Value;
+   if(plan!=null&&plan.Tid==target&&plan.Sid==s.Value)advance=plan.Advance;
+   else if(selectedFrame.HasValue)advance=selectedFrame.Value;
    else{
     uint[] rows=new uint[300000];
     for(uint i=0;i<1000000;i+=100000){

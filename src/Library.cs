@@ -87,7 +87,7 @@ public sealed partial class Library:Form {
  readonly ToolTip tip=new ToolTip();
  readonly string index=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","library.txt");
  readonly Pilot pilot;
- Button starter,remove,empty,play,ids,pf,capture,saves;
+ Button newStarter,starter,remove,empty,play,ids,pf,capture,saves;
  bool sessions;
  string active;
  List<IntPtr> windows=new List<IntPtr>();
@@ -440,6 +440,7 @@ public sealed partial class Library:Form {
   if(play==null||empty==null)return;
   bool blank=!sessions&&games.Count==0;
   empty.Visible=blank;
+  newStarter.Visible=Current!=null&&codes[Current]=="BPEJ";
   list.Visible=!blank&&list.Items.Count>0;
   version.Visible=!blank&&Current!=null;
   if(blank)play.Visible=remove.Visible=ids.Visible=starter.Visible=pf.Visible=capture.Visible=saves.Visible=false;
@@ -601,6 +602,14 @@ public sealed partial class Library:Form {
   starter=Action(UI.T("定点乱数","Static Encounters"),290,478,654,45,Color.White,ink,()=>Launch(4),"starter");
   ids=Action(UI.T("表里 ID 乱数","Trainer IDs"),290,433,654,45,Color.White,ink,()=>Launch(1),UI.T("生成 TID 与 SID","Generate TID and SID"));
   pf=Action("PokéFinder",290,523,654,45,Color.White,ink,()=>pilot.Offline(),UI.T("离线检索 ID 和推进数","Find IDs and advances"));
+  newStarter=Action(UI.T("新档异色御三家","Shiny starter"),290,568,654,45,Color.White,ink,()=>{
+   if(active!=null&&active!=Current){Launch(1);return;}
+   if(!pilot.CanPlan){MessageBox.Show(this,UI.T("请先停止当前任务。","Stop the current task first."));return;}
+   var item=pilot.ChooseStarter(this);
+   if(item==null)return;
+   Launch(1);
+   if(active==Current)pilot.ApplyStarterPlan(item);
+  },"plan");
   capture=Action(UI.T("捕捉计算器","Capture"),290,433,654,45,Color.White,ink,()=>Launch(1),UI.T("野生单打  各球种捕获预测","Wild singles"));
   saves=Action(UI.T("电池存档","Battery saves"),290,478,654,45,Color.White,ink,OpenSaves,UI.T("打开 melonDS 存档目录  .sav","Open saves"));
   remove=Action(UI.T("移除当前版本","Remove version"),16,554,234,44,Color.White,ink,RemoveGame);

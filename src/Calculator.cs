@@ -37,9 +37,11 @@ public partial class Pilot {
   BuildSteps();LoadIdGuide("BPEJ",0);
   MinimumSize=new Size(510,470);ResizeRedraw=true;
   Resize+=(o,e)=>ResizeGame();ResizeGame();
-  t.ValueChanged+=(o,e)=>selectedFrame=null;
-  s.ValueChanged+=(o,e)=>selectedFrame=null;
-  any.CheckedChanged+=(o,e)=>selectedFrame=null;
+  EventHandler targetChanged=(o,e)=>{
+   selectedFrame=null;
+   if(plan!=null&&(any.Checked||t.Value!=plan.Tid||s.Value!=plan.Sid))plan=null;
+  };
+  t.ValueChanged+=targetChanged;s.ValueChanged+=targetChanged;any.CheckedChanged+=targetChanged;
   Shown+=(o,e)=>{if(Home==null)ArrangeModules();else DockVisible();Activate();};
   FormClosed+=(o,e)=>{stopLua();if(editor!=null)editor.Dispose();automation.Dispose();if(calculator!=null)calculator.Dispose();if(Home!=null)Home.End();};
  }
@@ -79,6 +81,7 @@ public partial class Pilot {
     summary.Text=UI.T("尚未确认表 ID","Waiting for TID");
     return;
    }
+   if(app.plan!=null&&app.actualTid==app.plan.Tid&&app.data[1]==0){PlanIds(app.plan);return;}
    input.Value=app.actualTid;
    uint d=idDistance(app.actualTid,app.data[0]);
    start.Value=app.data[1]==0&&d<=10000000?d+sidDelay():0;
@@ -87,12 +90,34 @@ public partial class Pilot {
   }
   uint targetPid;
   int wantedShiny;
-  readonly Button clearPid=new Button{Visible=false,FlatStyle=FlatStyle.Flat};
-  public void UsePid(uint pid,int kind){
+  readonly Label pidLabel=new Label{Visible=false,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
+  readonly Button clearPid=new Button{Text=UI.T("清除筛选","Clear filter"),Visible=false,FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand};
+  bool planFilter;
+  void SetPid(uint pid,int kind){
    targetPid=pid;wantedShiny=kind;
+   string shiny=kind==1?UI.T("星星闪","Star"):kind==2?UI.T("方块闪","Square"):UI.T("星星闪或方块闪","Any shiny");
+   pidLabel.Text=UI.T("目标 PID  ","Target PID  ")+pid.ToString("X8")+"    "+shiny;
+   pidLabel.Visible=clearPid.Visible=true;Relayout();
+  }
+  void ClearPid(){
+   app.plan=null;
+   if(planFilter){fs.Checked=false;start.Value=0;length.Value=100000;}
+   planFilter=false;wantedShiny=0;
+   pidLabel.Visible=clearPid.Visible=false;
+   Relayout();Generate();
+  }
+  public void PlanIds(StarterPlan item){
+   SetPid(item.Pid,item.Kind);
+   planFilter=true;ft.Checked=false;
+   input.Value=item.Tid;start.Value=item.Advance;length.Value=1;
+   sid.Value=item.Sid;fs.Checked=true;Generate();
+  }
+  public void UsePid(uint pid,int kind){
+   app.plan=null;
+   if(planFilter)length.Value=100000;
+   planFilter=false;
+   SetPid(pid,kind);
    fs.Checked=ft.Checked=false;start.Value=0;
-   clearPid.Text="PID "+pid.ToString("X8")+"   "+(kind==1?UI.T("星星闪","Star"):kind==2?UI.T("方块闪","Square"):UI.T("星星闪或方块闪","Star/Square"))+"   ×";
-   clearPid.Visible=true;Relayout();
    if(app.loaded&&app.HasTid)ReadGame();else Generate();
   }
   void Generate(){
@@ -123,6 +148,7 @@ public partial class Pilot {
   void Pick(){
    if(grid.CurrentCell==null||app.busy)return;
    int i=grid.CurrentCell.RowIndex*3;
+   if(app.plan!=null&&(firstTid!=app.plan.Tid||rows[i]!=app.plan.Advance))app.plan=null;
    app.any.Checked=false;app.t.Value=firstTid;app.s.Value=rows[i+1]>>16;
    bool ready=app.loaded&&app.HasTid&&app.actualTid==firstTid&&app.data[1]==0;
    app.selectedFrame=ready?(uint?)rows[i]:null;
@@ -147,8 +173,10 @@ public partial class Pilot {
    sid.SetBounds(10,92,col,30);tsv.SetBounds(20+col,92,col,30);
    Controls[10].SetBounds(30+2*col,88,col,36);
    readGame.SetBounds(10,129,col,32);
-   int shift=wantedShiny!=0?34:0;
-   clearPid.SetBounds(10,164,col*3+20,32);
+   int shift=wantedShiny!=0?43:0;
+   int right=30+3*col;
+   pidLabel.SetBounds(11,167,right-118,34);
+   clearPid.SetBounds(right-98,168,98,32);
    summary.SetBounds(20+col,134,w-col-23,26);
    grid.SetBounds(8,166+shift,w-16,ClientSize.Height-174-shift);
 
@@ -203,8 +231,10 @@ public partial class Pilot {
    grid.CellDoubleClick+=(o,e)=>{if(e.RowIndex>=0)Pick();};
    grid.DefaultCellStyle.Font=new Font("Consolas",9);
    grid.ColumnHeadersDefaultCellStyle.Font=new Font("Microsoft YaHei UI",8);
-   Controls.Add(clearPid);
-   clearPid.Click+=(o,e)=>{wantedShiny=0;clearPid.Visible=false;Relayout();Generate();};
+   Controls.AddRange(new Control[]{pidLabel,clearPid});
+   pidLabel.ForeColor=app.ink;
+   clearPid.ForeColor=app.blue;clearPid.FlatAppearance.BorderColor=Color.FromArgb(175,190,202);
+   clearPid.Click+=(o,e)=>ClearPid();
    Resize+=(o,e)=>{if(WindowState!=FormWindowState.Minimized)Relayout();};
    Shown+=(o,e)=>Relayout();readGame.Enabled=app.loaded;Relayout();
    if(app.loaded&&app.HasTid)ReadGame();else Generate();

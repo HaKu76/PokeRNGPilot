@@ -197,7 +197,7 @@ public partial class Pilot {
 
   var gen=new RadioButton{Text=UI.T("生成器","Generator"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
   var all=new RadioButton{Text=UI.T("搜索器","Searcher"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
-  var pidButton=new Button{Text=UI.T("PID → 表里 ID","PID → Trainer IDs")};
+  var pidButton=new Button{Text=UI.T("用 PID 查表里 ID","Find shiny IDs")};
   var more=new Button{Text=UI.T("下一页","Next page"),Enabled=false};
   gen.SetBounds(16,6,113,38);all.SetBounds(129,6,113,38);
   foreach(var tab in new[]{gen,all}){
@@ -211,7 +211,7 @@ public partial class Pilot {
   }
   more.SetBounds(372,10,128,34);pidButton.SetBounds(512,10,170,34);
   f.Controls.AddRange(new Control[]{gen,all,more,pidButton});
-  refreshStaticMode=()=>{pidButton.Visible=NativeRunning;more.Left=(int)((NativeRunning?372:554)*Math.Min(1.0,f.ClientSize.Width/700.0));};
+  refreshStaticMode=()=>{pidButton.Visible=true;more.Left=(int)(372*Math.Min(1.0,f.ClientSize.Width/700.0));};
   foreach(var action in new[]{more,pidButton,find,run})action.Cursor=Cursors.Hand;
   foreach(var action in new[]{more,pidButton}){
    action.FlatStyle=FlatStyle.Flat;action.FlatAppearance.BorderColor=Color.LightGray;
@@ -346,6 +346,7 @@ public partial class Pilot {
   EventHandler search=async (o,e)=>{
    if(busy||starterActive||fetching)return;
    bool reverse=all.Checked;
+   grid.Columns[0].Text=reverse?UI.T("种子","Seed"):UI.T("推进","Advances");
    int[] low=new int[6],high=new int[6];
    for(int j=0;j<6;j++){
     low[j]=(int)bounds[0,j].Value;high[j]=(int)bounds[1,j].Value;
@@ -497,6 +498,23 @@ public partial class Pilot {
   layout[method]=new Rectangle(398,56,138,32);
   category.SelectedIndexChanged+=(o,e)=>reflow();
   f.ClientSizeChanged+=(o,e)=>reflow();
+  selectStarter=item=>{
+   gen.Checked=true;category.SelectedIndex=0;species.SelectedIndex=3+item.Starter;
+   trigger.SelectedIndex=method.SelectedIndex=0;
+   var choice=(Encounter)species.SelectedItem;
+   trainer=item.Trainer;known=true;
+   cursor=null;more.Enabled=false;
+   int[] values=new int[6];ReadIVs(NextSeed(NextSeed(item.Seed)),false,values);
+   int strength,hp=HiddenPower(values,out strength);
+   grid.Items.Clear();
+   grid.Columns[0].Text=UI.T("目标帧","Target");
+   var row=new ListViewItem(new[]{item.Distance.ToString("N0"),item.Pid.ToString("X8"),natures[item.Pid%25],choice.Gender(item.Pid),
+    labels[item.Kind],item.IV,choice.Abilities[item.Pid&1],powerTypes[hp]+" "+strength}){Tag=item.Seed};
+   grid.Items.Add(row);row.Selected=true;
+   note.Text=UI.T("前往 101 号道路，打开背包。中途不要重启游戏。","Go to the bag on Route 101 without resetting.");
+   refreshOffset(null,null);
+   guideStep(1);
+  };
   Attach(f);f.Show();staticTools.Show();DockVisible();
  }
  void StarterProgress(int stage,long left){
