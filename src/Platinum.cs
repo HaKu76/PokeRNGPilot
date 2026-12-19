@@ -6,7 +6,7 @@ using System.Windows.Forms;
 using System.Drawing;
 
 // melonDS 1.1 Windows x64, ARMJIT_Memory.h and MemConstants.h.
-// Only the main RAM mirror of the Platinum instance launched by this library.
+// Only the main RAM mirror of the melonDS instance launched by this library.
 internal sealed class PlatinumRam {
  [StructLayout(LayoutKind.Sequential)]
  struct Region {
@@ -20,17 +20,18 @@ internal sealed class PlatinumRam {
  readonly Process child;
  IntPtr ram;
  readonly byte[] header=new byte[16];
- internal PlatinumRam(Process child){this.child=child;}
+ readonly string code;
+ internal PlatinumRam(Process child,string code="CPUJ"){this.child=child;this.code=code;}
  bool Read(int offset,byte[] bytes){
   UIntPtr count;
   return ReadProcessMemory(child.Handle,IntPtr.Add(ram,offset),bytes,(UIntPtr)bytes.Length,out count)&&count.ToUInt64()==(ulong)bytes.Length;
  }
- bool Platinum(){
-  return Read(0x3ffe00,header)&&System.Text.Encoding.ASCII.GetString(header)=="POKEMON PL\0\0CPUJ";
+ bool HasGame(){
+  return Read(0x3ffe00,header)&&System.Text.Encoding.ASCII.GetString(header,12,4)==code;
  }
  internal bool Ready(){
   if(child.HasExited)return false;
-  if(ram!=IntPtr.Zero&&Platinum())return true;
+  if(ram!=IntPtr.Zero&&HasGame())return true;
   long pos=0;
   Region r;
   while(VirtualQueryEx(child.Handle,new IntPtr(pos),out r,(UIntPtr)Marshal.SizeOf(typeof(Region)))!=UIntPtr.Zero){
@@ -39,12 +40,12 @@ internal sealed class PlatinumRam {
    pos=next;
    if(r.Type!=0x40000||r.State!=0x1000||r.Size!=0x10dc000||r.Access!=4)continue;
    ram=r.Start;
-   if(Platinum())return true;
+   if(HasGame())return true;
   }
   ram=IntPtr.Zero;return false;
  }
  internal bool Snapshot(byte[] dst){
-  return dst.Length==0x400000&&Ready()&&Read(0,dst)&&Platinum();
+  return dst.Length==0x400000&&Ready()&&Read(0,dst)&&HasGame();
  }
 }
 internal sealed class CapturePanel:Form {
@@ -57,6 +58,14 @@ internal sealed class CapturePanel:Form {
  readonly NumericUpDown offset=new NumericUpDown{Minimum=-4,Maximum=255};
  readonly DataGridView table=new DataGridView();
  readonly PlatinumRam reader;
+ readonly PartyReader party=new PartyReader("CPUJ");
+ readonly Pilot.TeamPanel tracker=new Pilot.TeamPanel("CPUJ");
+ readonly Button showTeam=new Button{Text=UI.T("队伍","Party"),FlatStyle=FlatStyle.Flat};
+ internal void ToggleTeam(bool visible){
+  tracker.Visible=visible;showTeam.Visible=!visible;
+  MinimumSize=new Size(416,visible?493:245);
+  Reflow();previous=Rectangle.Empty;
+ }
  readonly Process game;
  string last;
  Rectangle previous;
@@ -111,12 +120,18 @@ internal sealed class CapturePanel:Form {
   table.SelectionChanged+=(o,e)=>{if(table.CurrentCell!=null)selection=table.CurrentCell.RowIndex;};
   detail.SetBounds(16,439,377,80);detail.Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
   Controls.AddRange(new Control[]{title,seed,caption,offset,table,detail});
-  Resize+=(o,e)=>Reflow();Reflow();
+  Controls.Add(tracker);Controls.Add(showTeam);
+  showTeam.SetBounds(207,10,76,30);
+  showTeam.Click+=(o,e)=>ToggleTeam(true);tracker.ClosePanel=()=>ToggleTeam(false);
+  Resize+=(o,e)=>Reflow();
+  Shown+=(o,e)=>ToggleTeam(true);
   tick.Tick+=(o,e)=>RefreshBattle();tick.Start();
   FormClosed+=(o,e)=>{tick.Dispose();endCapture();};
  }
  void Reflow(){
   int w=ClientSize.Width,h=ClientSize.Height;
+  if(tracker.Visible){h-=234;tracker.SetBounds(0,h,w,234);}
+  title.Width=showTeam.Visible?185:275;showTeam.Top=h<425?1:10;
   compact=h<425;
   table.Visible=!compact;
   title.Top=compact?5:15;follow.Top=title.Top;
@@ -184,8 +199,9 @@ internal sealed class CapturePanel:Form {
   string result="connecting";
   if(reader.Snapshot(ram)){
    tick.Interval=125;
+   if(tracker.Visible)tracker.UpdateTeam(party.Nds(ram));
    result=Marshal.PtrToStringAnsi(predictPlatinum(ram,ram.Length,1+selection,(int)offset.Value));
-  }else tick.Interval=900;
+  }else{tick.Interval=900;tracker.UpdateTeam(PartyReader.Empty());}
   if(last==result)return;
   last=result;
   string[] lines=result.Split('\n');
@@ -219,6 +235,11 @@ public sealed partial class Library {
   Directory.CreateDirectory(PtSaveDir);
   Process.Start("explorer.exe","\""+PtSaveDir+"\"");
  }
+ void ShowDsPanel(){
+  if(!RunningPt)return;
+  if(ptCode=="CPUJ"){ShowCapture();if(panel!=null&&!panel.IsDisposed)panel.ToggleTeam(true);return;}
+  OpenMonitor(nds,ptCode,"NDS",null);
+ }
  void ShowCapture(){
   if(!RunningPt||ptCode!="CPUJ")return;
   try{
@@ -226,7 +247,7 @@ public sealed partial class Library {
    else{panel.WindowState=FormWindowState.Normal;panel.Activate();}
   }catch(Exception ex){MessageBox.Show(this,ex.Message);}
  }
- void OpenPlatinum(bool capture){
+ void OpenPlatinum(int mode){
   try{
    if(RunningPt&&ptGame!=Current){MessageBox.Show(this,UI.T("请新建实例启动另一款游戏。","Start a new instance."));return;}
    if(!RunningPt){
@@ -266,7 +287,7 @@ public sealed partial class Library {
     }
     active=ptGame=Current;ptCode=codes[Current];
     string battery=PtSaveDir;
-    if(ptCode=="CPUJ")new EmulatorBar(nds,UI.T("捕捉计算器","Capture"),ShowCapture,UI.T("电池存档","Battery saves"),()=>Process.Start("explorer.exe",battery));
+    new EmulatorBar(nds,ptCode=="CPUJ"?UI.T("捕捉与队伍","Capture & party"):UI.T("队伍面板","Party"),ShowDsPanel,UI.T("电池存档","Battery saves"),()=>Process.Start("explorer.exe",battery));
     nds.SynchronizingObject=this;
     nds.Exited+=(o,e)=>{if(!IsDisposed&&o==nds){active=ptGame=null;if(sessions)Populate(true);else UpdateState();}};
     nds.EnableRaisingEvents=true;
@@ -274,7 +295,7 @@ public sealed partial class Library {
    }else{
     if(nds.MainWindowHandle!=IntPtr.Zero){ShowWindow(nds.MainWindowHandle,9);SetForegroundWindow(nds.MainWindowHandle);}
    }
-   if(capture)ShowCapture();
+   if(mode==1||mode==5)ShowDsPanel();
   }catch(Exception ex){MessageBox.Show(this,ex.Message,"melonDS");}
  }
 }

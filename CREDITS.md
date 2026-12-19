@@ -67,3 +67,7 @@ https://github.com/DevonStudios/LuaScripts
 游戏列表头像来自 [Pokémon RNG Guides](https://github.com/zaksabeast/PokemonRNGGuides/tree/main/src/assets/pokemon/source)，保留原图。
 
 队伍面板参考 [NDS Ironmon Tracker](https://github.com/Brian0255/NDS-Ironmon-Tracker/tree/05a0be0d8e21ea1e976c11646582a782bda2edde/ironmon_tracker) 的招式、徽章、队伍图标和字段定义，[PKHeX](https://github.com/kwsch/PKHeX/tree/master/PKHeX.Core/Resources/text/items) 的道具名称及 [PokeLua](https://github.com/Real96/PokeLua) 的游戏地址。
+
+[Real96 Dolphin 4f31abb82e](https://github.com/Real96/dolphin/tree/4f31abb82e) 使用 [PokeLua](https://github.com/Real96/PokeLua/tree/main/Gen%203/Dolphin) 的游戏地址。宝可梦字段参考 PKHeX 的 [CK3](https://github.com/kwsch/PKHeX/blob/master/PKHeX.Core/PKM/CK3.cs) 与 [XK3](https://github.com/kwsch/PKHeX/blob/master/PKHeX.Core/PKM/XK3.cs)。
+
+3DS 队伍读取参考 [Citra Tracker](https://github.com/kcblack42/Citra-Tracker-v2) 和 [Azahar RPC](https://github.com/azahar-emu/azahar/tree/master/src/core/rpc)。种族与招式数据来自 [PKHeX](https://github.com/kwsch/PKHeX/tree/master/PKHeX.Core/Resources/byte/personal) 和 [PokéAPI](https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv)，头像来自 [Pokémon RNG Guides](https://github.com/zaksabeast/PokemonRNGGuides/tree/main/src/assets/pokemon/source)。

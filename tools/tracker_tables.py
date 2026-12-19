@@ -27,6 +27,8 @@ for game, versions in dict(DP=["ADA","APA"], Pt=["CPU"], HGSS=["IPK","IPG"],
                     addr, *extra = [int(n,16) for n in re.findall(r"0x[0-9A-Fa-f]+",line)]
                     if "isBaseVersion" in line:
                         return addr if base else extra[0]
+                    if "HeartGold" in line:
+                        return extra[0] if index else addr
                     if "getGameAddrOffset" in line:
                         if index == (0 if '"Black"' in line else 1):
                             addr += extra[0]

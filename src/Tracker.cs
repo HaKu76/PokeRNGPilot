@@ -47,10 +47,10 @@ public partial class Pilot {
   const int MovesY=150,Footer=214;
   readonly System.Drawing.Text.PrivateFontCollection fonts=new System.Drawing.Text.PrivateFontCollection();
   readonly System.Collections.Generic.Dictionary<int,Image> sprites=new System.Collections.Generic.Dictionary<int,Image>();
-  readonly string[] types="NORMAL FIGHTING FLYING POISON GROUND ROCK BUG GHOST STEEL FIRE WATER GRASS ELECTRIC PSYCHIC ICE DRAGON DARK UNKNOWN".Split();
-  readonly string[] typeNames=UI.T("一般 格斗 飞行 毒 地面 岩石 虫 幽灵 钢 火 水 草 电 超能力 冰 龙 恶 未知",
-   "Normal Fighting Flying Poison Ground Rock Bug Ghost Steel Fire Water Grass Electric Psychic Ice Dragon Dark Unknown").Split();
-  readonly string[] colors="C5C2B9 FF896C B2C1FF DC94FF F1CC87 D4B76B C7DB68 BD9BF7 CADAE7 FF8866 76BFFF 83E398 FFE470 FF8EBD 93ECEB B39AFF C5AAA1 C5C5C5".Split();
+  readonly string[] types="NORMAL FIGHTING FLYING POISON GROUND ROCK BUG GHOST STEEL FIRE WATER GRASS ELECTRIC PSYCHIC ICE DRAGON DARK FAIRY UNKNOWN".Split();
+  readonly string[] typeNames=UI.T("一般 格斗 飞行 毒 地面 岩石 虫 幽灵 钢 火 水 草 电 超能力 冰 龙 恶 妖精 未知",
+   "Normal Fighting Flying Poison Ground Rock Bug Ghost Steel Fire Water Grass Electric Psychic Ice Dragon Dark Fairy Unknown").Split();
+  readonly string[] colors="C5C2B9 FF896C B2C1FF DC94FF F1CC87 D4B76B C7DB68 BD9BF7 CADAE7 FF8866 76BFFF 83E398 FFE470 FF8EBD 93ECEB B39AFF C5AAA1 FFA4D3 C5C5C5".Split();
   readonly long[][] slots=new long[7][];
   readonly Image[] badges=new Image[16];
   readonly ToolTip tip=new ToolTip();
@@ -58,13 +58,13 @@ public partial class Pilot {
   string last;
   public TeamPanel(string code){
    string group=code.Substring(0,3);
-   generation=group.StartsWith("IR")?5:"ADA APA CPU IPG IPK".Contains(group)?4:3;
+   generation="EKJ EK2 ECR ECL".Contains(group)?6:"BND BNE A2A A2B".Contains(group)?7:group.StartsWith("IR")?5:"ADA APA CPU IPG IPK".Contains(group)?4:3;
    ds=generation!=3;
    string suffix=ds?generation.ToString():"";
    stats=File.ReadAllLines(Asset("species"+suffix+".txt"));
    info=File.ReadAllLines(Asset("moves"+suffix+".txt"));
    items=File.ReadAllLines(Asset((ds?"items":"items3")+(UI.English?"_en":"_zh")+".txt"));
-   icons=new int[650];
+   icons=new int[808];
    var original=File.ReadAllLines(Asset("species.txt"));
    for(int i=0;i<original.Length;i++)if(original[i]!="0")icons[int.Parse(original[i].Split()[0])]=i+1;
    string set=group=="BPR"||group=="BPG"?"FRLG":generation==4?(group.StartsWith("IP")?"HGSS":"DPPT"):
@@ -150,7 +150,10 @@ public partial class Pilot {
    if(!sprites.TryGetValue(id,out icon)){
     int local=ds?icons[id]:id;
     string path=Asset(local>0?local+".gif":@"nds\"+id+".png");
-    if(!File.Exists(path))return;
+    if(!File.Exists(path)){
+     using(var brush=new SolidBrush(Color.White))g.DrawString(id.ToString(),Font,brush,x+4,y+8);
+     return;
+    }
     sprites[id]=icon=Image.FromFile(path);
    }
    g.DrawImage(icon,x,y,size,size);
@@ -249,7 +252,7 @@ public partial class Pilot {
      label(move[3]=="0"?"-":move[3],w-41,y,white);
     }
     if(mask>=0)for(int i=0;i<8;i++)g.DrawImage(badges[i+(((mask>>i)&1)*8)],(w-232)/2+i*29,215,18,18);
-    else label("PID "+a[1].ToString("X8"),9,217,dim);
+    else label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
    }
   }
  }

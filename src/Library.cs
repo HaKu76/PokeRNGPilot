@@ -121,7 +121,7 @@ public sealed partial class Library:Form {
  readonly ToolTip tip=new ToolTip();
  readonly string index=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","library.txt");
  readonly Pilot pilot;
- Button newStarter,starter,remove,empty,play,ids,pf,capture,saves;
+ Button newStarter,starter,remove,empty,play,ids,pf,capture,saves,tracker;
  bool sessions;
  string active;
  List<IntPtr> windows=new List<IntPtr>();
@@ -290,18 +290,32 @@ public sealed partial class Library:Form {
  }
  static string Lang(string id){return id==null?"":new[]{UI.T("日版","Japanese"),UI.T("英文版","English"),UI.T("德版","German"),UI.T("法版","French"),UI.T("意版","Italian"),UI.T("西班牙版","Spanish"),UI.T("韩版","Korean"),UI.T("欧版","Europe"),UI.T("多语言","Multilingual")}["JEDFISKPA".IndexOf(id[3])];}
  Process external;
+ Pilot.ConsoleMonitor monitor;
+ string dolphinFolder;
+ void OpenMonitor(Process process,string code,string platform,string folder){
+  if(monitor==null||monitor.IsDisposed||monitor.Game!=process){
+   if(monitor!=null&&!monitor.IsDisposed)monitor.Close();
+   monitor=new Pilot.ConsoleMonitor(process,code,platform,folder,Icon);monitor.Show();
+  }else{monitor.WindowState=FormWindowState.Normal;monitor.Activate();}
+ }
+ void ShowConsole(){
+  if(external!=null&&!external.HasExited&&active!=null)
+   OpenMonitor(external,codes[active],Platform(GroupOf(active)),dolphinFolder);
+ }
+
  string externalTitle;
- void LaunchExternal(){
+ void LaunchExternal(int mode){
   try{
    if(external!=null&&!external.HasExited){
-    external.Refresh();ShowWindow(external.MainWindowHandle,9);SetForegroundWindow(external.MainWindowHandle);return;
+    external.Refresh();ShowWindow(external.MainWindowHandle,9);SetForegroundWindow(external.MainWindowHandle);if(mode==5)ShowConsole();return;
    }
    string platform=Platform(GroupOf(Current));
    string name=platform=="GC"?"Dolphin":platform=="3DS"?"azahar":platform=="NDS"?"melonDS":"mGBA";
    string root=Path.GetDirectoryName(index);
    string setting=Path.Combine(root,name+".path");
    string exe=File.Exists(setting)?File.ReadAllText(setting).Trim():Path.Combine(Pilot.Resource(name),name+".exe");
-   if(name=="melonDS"&&!File.Exists(exe))exe=Path.Combine(root,name,"CPUJ","melonDS.exe");
+   string packaged=Path.Combine(Pilot.Resource("Dolphin"),"Dolphin.exe");
+   if(platform=="GC"&&File.Exists(packaged))exe=packaged;
    if(!File.Exists(exe)){
     using(var pick=new OpenFileDialog{Title=UI.T("选择 ","Select ")+name,Filter=name+"|"+name+".exe",RestoreDirectory=true}){
      if(pick.ShowDialog(this)!=DialogResult.OK)return;
@@ -311,11 +325,24 @@ public sealed partial class Library:Form {
    string dir=Path.GetDirectoryName(exe);
    if(name=="mGBA")Pilot.ApplyKeyboard(Path.Combine(dir,"config.ini"),false);
    string args=(platform=="GC"?"-e ":"")+"\""+Current+"\"";
-   var proc=Process.Start(new ProcessStartInfo(exe,args){WorkingDirectory=dir,UseShellExecute=false});
+   var start=new ProcessStartInfo(exe,args){WorkingDirectory=dir,UseShellExecute=false};
+   dolphinFolder=null;
+   if(platform=="GC"){
+    dolphinFolder=Path.Combine(root,"sessions",Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dolphinFolder);
+    start.EnvironmentVariables["PRP_SESSION"]=dolphinFolder;
+    start.EnvironmentVariables["PRP_CODE"]=codes[Current];
+    if(exe==packaged){
+     string user=Path.Combine(root,"Dolphin","User");
+     Directory.CreateDirectory(user);
+     start.Arguments="-u \""+user+"\" "+args;
+    }
+   }
+   var proc=Process.Start(start);
    external=proc;externalTitle=GameName(GroupOf(Current));active=Current;
    proc.SynchronizingObject=this;
    proc.Exited+=(o,e)=>{if(!IsDisposed&&external==proc){external=null;active=null;if(sessions)Populate(true);else UpdateState();}proc.Dispose();};
-   proc.EnableRaisingEvents=true;UpdateState();
+   proc.EnableRaisingEvents=true;UpdateState();if(mode==5)ShowConsole();
   }catch(Exception e){MessageBox.Show(this,e.Message);}
  }
  void Register(string path){
@@ -492,7 +519,7 @@ public sealed partial class Library:Form {
   newStarter.Visible=Current!=null&&codes[Current]=="BPEJ";
   list.Visible=!blank&&list.Items.Count>0;
   version.Visible=!blank&&Current!=null;
-  if(blank)play.Visible=remove.Visible=ids.Visible=starter.Visible=pf.Visible=capture.Visible=saves.Visible=false;
+  if(blank)tracker.Visible=play.Visible=remove.Visible=ids.Visible=starter.Visible=pf.Visible=capture.Visible=saves.Visible=false;
   AcceptButton=blank?empty:play;
   if(blank){Invalidate(true);return;}
 
@@ -507,8 +534,11 @@ public sealed partial class Library:Form {
   ids.Visible=starter.Visible&&!GroupOf(Current).StartsWith("AX");
   starter.Top=ids.Visible?478:433;
   pf.Visible=Current!=null&&Platform(GroupOf(Current))=="GBA"&&!GroupOf(Current).StartsWith("AX");
+  tracker.Visible=Current!=null&&Platform(GroupOf(Current))!="GBA"&&codes[Current]!="CPUJ";
+  tracker.Top=433;
+  capture.Text=UI.T("捕捉计算器与队伍","Capture & party");
   saves.Visible=DsGame;
-  saves.Top=(DsGame&&codes[Current]=="CPUJ")?478:433;
+  saves.Top=478;
   capture.Visible=Platinum&&codes[Current]=="CPUJ";
   remove.Visible=!sessions;
   if(DsGame&&RunningPt&&Current==ptGame)play.Text=UI.T("继续游戏","Continue");
@@ -526,8 +556,8 @@ public sealed partial class Library:Form {
   if(Current==null){AddGame();if(Current==null)return;}
   if(active!=null&&Current!=active){MessageBox.Show(this,UI.T("当前实例已有运行中的游戏。请选择新建实例。","Use a new instance to run another game."));return;}
   if(Code(Current)==null){MessageBox.Show(this,UI.T("找不到游戏，请重新添加 ROM。","ROM missing. Add the game again."));return;}
-  if(Platform(GroupOf(Current))!="GBA"&&!DsGame){LaunchExternal();return;}
-  if(DsGame){OpenPlatinum(mode==1);return;}
+  if(Platform(GroupOf(Current))!="GBA"&&!DsGame){LaunchExternal(mode);return;}
+  if(DsGame){OpenPlatinum(mode);return;}
   if(mode==4&&!pilot.NativeRunning){pilot.SetStaticRom(Current);pilot.OpenStarter();return;}
    try{
     pilot.NativeGame(Current,mode);
@@ -557,8 +587,8 @@ public sealed partial class Library:Form {
 
 
 
-  if(!DsGame&&Platform(GroupOf(Current))!="GBA")return;
-  Draw(g,DsGame&&!capture.Visible?UI.T("存档","Saves"):UI.T("自动驾驶","Autopilot"),290,380,245,40,11,muted,true);
+
+  Draw(g,starter.Visible?UI.T("自动驾驶","Autopilot"):UI.T("工具","Tools"),290,380,245,40,11,muted,true);
 
  }
  public Library(){
@@ -667,6 +697,7 @@ public sealed partial class Library:Form {
    if(active==Current)pilot.ApplyStarterPlan(item);
   },"plan");
   capture=Action(UI.T("捕捉计算器","Capture"),290,433,654,45,Color.White,ink,()=>Launch(1),UI.T("野生单打  各球种捕获预测","Wild singles"));
+  tracker=Action(UI.T("队伍面板","Party tracker"),290,433,654,45,Color.White,ink,()=>Launch(5),"tracker");
   saves=Action(UI.T("电池存档","Battery saves"),290,478,654,45,Color.White,ink,OpenSaves,UI.T("打开 melonDS 存档目录  .sav","Open saves"));
   remove=Action(UI.T("移除当前版本","Remove version"),16,554,234,44,Color.White,ink,RemoveGame);
   empty=Action(UI.T("请添加游戏 ROM","Add a game ROM"),374,324,220,48,Color.White,gameAccent,AddGame);

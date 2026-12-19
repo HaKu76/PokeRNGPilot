@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Windows.Forms;
+using System.Diagnostics;
+using System.Drawing;
+using System.Threading.Tasks;
+
+// PokeLua maps, NDS Ironmon Tracker party layout, Citra Tracker party slots.
+// Consume only full, checksum-valid Pokémon. Never write back to game memory.
+internal sealed class PartyReader {
+ readonly string code;
+ readonly Dictionary<string,int[]> profiles=new Dictionary<string,int[]>();
+ static readonly string[] Blocks="ABCD ABDC ACBD ACDB ADBC ADCB BACD BADC BCAD BCDA BDAC BDCA CABD CADB CBAD CBDA CDAB CDBA DABC DACB DBAC DBCA DCAB DCBA".Split();
+ internal PartyReader(string code){
+  this.code=code;
+  foreach(string line in File.ReadAllLines(Pilot.Resource(@"assets\ironmon\nds.txt"))){
+   int i=line.IndexOf(' ');profiles.Add(line.Substring(0,i),Array.ConvertAll(line.Substring(i+1).Split(),int.Parse));
+  }
+ }
+ static uint U32(byte[] b,int i){return BitConverter.ToUInt32(b,i);}
+ static int U16(byte[] b,int i){return BitConverter.ToUInt16(b,i);}
+ static void Words(byte[] b,int start,int count,uint value){
+  for(int i=start;i<start+count;i+=2){
+   value=Pilot.NextSeed(value);
+   b[i]^=(byte)(value>>16);b[i+1]^=(byte)(value>>24);
+  }
+ }
+ static string Member(byte[] raw,int offset,int gen){
+  bool ctr=gen>5;
+  int size=ctr?56:32,tail=8+4*size,length=tail+(ctr?22:20);
+  if(offset<0||offset>raw.Length-length)return "-";
+  var b=new byte[length];Buffer.BlockCopy(raw,offset,b,0,length);
+  uint key=U32(b,0);
+  int checksum=U16(b,6);
+  if(key==0&&checksum==0)return "-";
+  Words(b,8,4*size,ctr?key:(uint)checksum);
+  int sum=0;
+  for(int i=8;i<tail;i+=2)sum+=U16(b,i);
+  if((sum&65535)!=checksum)return "-";
+  Words(b,tail,length-tail,key);
+  string layout=Blocks[((key>>13)&31)%24];
+  int a=8+size*layout.IndexOf('A'),m=8+size*layout.IndexOf('B'),d=8+size*layout.IndexOf('D');
+  int species=U16(b,a),level=b[tail+4],hpAt=tail+(ctr?8:6);
+  uint iv=U32(b,m+(ctr?52:16));
+  if((iv&0x40000000)!=0||species<1||species>(gen==4?493:gen==5?649:gen==6?721:807)||level<1||level>100)return "-";
+  uint pid=ctr?U32(b,a+16):key;
+  int hp=U16(b,hpAt),max=U16(b,hpAt+2);
+  if(max==0||max>1024||hp>max)return "-";
+  int moves=m+(ctr?26:0),nature=ctr?b[a+20]:gen==5?b[m+25]:(int)(pid%25);
+  var row=new long[]{species,pid,level,iv&0x3fffffff,max,U16(b,hpAt+4),U16(b,hpAt+6),U16(b,hpAt+10),U16(b,hpAt+12),U16(b,hpAt+8),
+   hp,b[a+(ctr?12:13)],0,0,0,0,0,0,0,0,U16(b,a+2),ctr?b[a+35]:b[d+26],nature};
+  for(int i=0;i<4;i++){row[12+2*i]=U16(b,moves+2*i);row[13+2*i]=b[moves+8+i];}
+  return String.Join(" ",row);
+ }
+ internal static string[] Empty(){
+  return new[]{"","","-","-","-","-","-","-","-","-1 -1"};
+ }
+ static int Pointer(byte[] bytes,int address){
+  int at=address-0x2000000;
+  if(at<0||at>bytes.Length-4)return -1;
+  uint value=U32(bytes,at);
+  return value>=0x2000000&&value<0x2400000?(int)value-0x2000000:-1;
+ }
+ internal string[] Nds(byte[] bytes){
+  var data=Empty();
+  int[] p;
+  bool dp=code=="ADAJ"||code=="APAJ";
+  if(!profiles.TryGetValue(code+(dp&&(bytes[0x3ffe6c]&15)==12?"*":""),out p))return data;
+  int gen=p[0]==0?5:4;
+  int baseAddr=gen==4?Pointer(bytes,p[0]):0;
+  int idAddr=gen==4?Pointer(bytes,p[3]):0;
+  int party=gen==4?baseAddr+p[1]:p[1]-0x2000000;
+  int foe=gen==4?baseAddr+p[2]:p[2]-0x2000000;
+  int trainer=gen==4?idAddr+p[4]:p[4]-0x2000000;
+  int seed=p[5]-0x2000000;
+  data[0]=gen==4?U32(bytes,seed).ToString("X8"):BitConverter.ToUInt64(bytes,seed).ToString("X16");
+  if(baseAddr<0||party<4||party>bytes.Length-6*236)return data;
+  if(idAddr>=0&&trainer>=0&&trainer<=bytes.Length-4)data[1]=U32(bytes,trainer).ToString();
+  int count=bytes[party-4];
+  if(count>6||count==0)return data;
+  for(int i=0;i<count;i++)data[2+i]=Member(bytes,party+i*(gen==4?236:220),gen);
+  data[8]=Member(bytes,foe,gen);
+  int badgeOffset=gen==4?(code.StartsWith("IP")?-26:code.StartsWith("CPU")?-30:-26):
+   (code.StartsWith("IRB")||code.StartsWith("IRA")?0x83fc:0x82fc);
+  data[9]="-1 "+bytes[party+badgeOffset];
+  return data;
+ }
+ // Azahar RPC v2, local read requests only. No global process/target changes.
+ static byte[] Read(UdpClient client,int id,int address,int length){
+  var request=new byte[24];
+  Buffer.BlockCopy(new[]{2,id,1,8,address,length},0,request,0,24);
+  client.Send(request,request.Length);
+  IPEndPoint source=null;
+  var response=client.Receive(ref source);
+  if(response.Length!=length+16||U32(response,0)!=2||U32(response,4)!=id||U32(response,8)!=1||U32(response,12)!=length)
+   throw new InvalidDataException();
+  return response;
+ }
+ internal string[] Azahar(){
+  var result=Empty();
+  string prefix=code.Substring(0,3);
+  int gen="EKJ EK2 ECR ECL".Contains(prefix)?6:7;
+  int party=prefix.StartsWith("EK")?0x8ce1ce8:prefix.StartsWith("EC")?0x8cf727c:prefix.StartsWith("BN")?0x34195e10:0x33f7fa44;
+  using(var client=new UdpClient()){
+   client.Connect(IPAddress.Loopback,45987);
+   client.Client.ReceiveTimeout=250;
+   for(int i=0;i<6;i++){
+    var block=Read(client,i+1,party+484*i,366);
+    var raw=new byte[254];
+    Buffer.BlockCopy(block,16,raw,0,232);
+    Buffer.BlockCopy(block,16+344,raw,232,22);
+    result[2+i]=Member(raw,0,gen);
+   }
+  }
+  return result;
+ }
+}
+
+public partial class Pilot {
+ internal sealed class ConsoleMonitor:Form {
+  internal readonly Process Game;
+  readonly string platform,folder,code;
+  readonly PartyReader reader;
+  readonly PlatinumRam nds;
+  readonly byte[] ram;
+  readonly TeamPanel tracker;
+  readonly Timer poll=new Timer{Interval=200};
+  readonly Label state=new Label(),ids=new Label();
+  readonly CheckBox follow=new CheckBox{Checked=true,Text=UI.T("自动吸附","Snap"),AutoSize=true};
+  bool reading;
+  internal ConsoleMonitor(Process process,string id,string kind,string session,Icon icon){
+   Game=process;platform=kind;code=id;folder=session;
+   if(kind=="NDS"){nds=new PlatinumRam(process,code);ram=new byte[0x400000];}
+   reader=new PartyReader(code);
+   Text=Library.GameName(code.Substring(0,3))+UI.T("队伍面板  #"," Party #")+process.Id;
+   Font=new Font("Microsoft YaHei UI",10);Icon=icon;BackColor=Color.White;
+   FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
+   ClientSize=new Size(355,307);
+   tracker=new TeamPanel(code){Dock=DockStyle.Bottom};tracker.ClosePanel=Close;
+   Controls.AddRange(new Control[]{state,ids,follow,tracker});
+   state.SetBounds(12,10,237,27);state.Text=UI.T("连接中","Connecting");
+   follow.Location=new Point(244,10);ids.SetBounds(12,39,337,26);
+   poll.Tick+=(o,e)=>RefreshParty();
+   FormClosed+=(o,e)=>poll.Dispose();
+   Shown+=(o,e)=>{poll.Start();RefreshParty();};
+  }
+  void AttachWindow(){
+   if(!follow.Checked||WindowState!=FormWindowState.Normal)return;
+   Game.Refresh();var h=Game.MainWindowHandle;
+   if(h==IntPtr.Zero||IsIconic(h)||IsZoomed(h))return;
+   var dpi=SetThreadDpiAwarenessContext(new IntPtr(-4));
+   try{
+    var a=BoundsOf(h,true);var b=BoundsOf(Handle,true);
+    if(a.IsEmpty||b.IsEmpty)return;
+    var area=Screen.FromHandle(h).WorkingArea;
+    if(a.Right+b.Width<=area.Right)MoveVisible(Handle,a.Right,a.Top);
+    else if(a.Left-b.Width>=area.Left)MoveVisible(Handle,a.Left-b.Width,a.Top);
+    else if(a.Bottom+b.Height<=area.Bottom)MoveVisible(Handle,a.Left,a.Bottom);
+    else follow.Checked=false;
+   }finally{SetThreadDpiAwarenessContext(dpi);}
+  }
+  string[] Snapshot(){
+   if(platform=="NDS")return nds.Snapshot(ram)?reader.Nds(ram):null;
+   if(platform=="3DS")return reader.Azahar();
+   string file=Path.Combine(folder,"frame");
+   if(!File.Exists(file))return null;
+   var data=File.ReadAllLines(file);
+   if(data.Length!=10)return null;
+   string[] head=data[0].Split();
+   return head.Length==4&&head[3]==code?data:null;
+  }
+  async void RefreshParty(){
+   if(reading||IsDisposed)return;
+   if(Game.HasExited){Close();return;}
+   reading=true;
+   try{
+    AttachWindow();
+    string[] rows=null;
+    try{rows=await Task.Run(()=>Snapshot());}
+    catch(IOException){}catch(SocketException){}catch(InvalidOperationException){}catch(InvalidDataException){}
+    if(IsDisposed||Disposing)return;
+    poll.Interval=rows==null?950:platform=="3DS"?600:200;
+    if(rows==null){
+     state.Text=platform=="3DS"?UI.T("请启用 Azahar RPC","Enable Azahar RPC"):
+      platform=="GC"?UI.T("等待 Dolphin 脚本","Waiting for Dolphin Lua"):UI.T("等待 melonDS","Waiting for melonDS");
+     ids.Text="";tracker.UpdateTeam(PartyReader.Empty());return;
+    }
+    tracker.UpdateTeam(rows);
+    string[] header=rows[0].Split();
+    state.Text=header[0]==""?code:"Seed  "+header[0];
+    uint owner;
+    ids.Text=uint.TryParse(rows[1],out owner)&&owner!=0?String.Format("TID {0:D5}    SID {1:D5}",owner&65535,owner>>16):code;
+    if(header.Length==4)ids.Text+=UI.T("    帧 ","    Frame ")+header[1];
+   }finally{reading=false;}
+  }
+ }
+}

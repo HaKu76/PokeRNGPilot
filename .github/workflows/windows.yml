@@ -54,6 +54,23 @@ jobs:
           Copy-Item buildQt/Release/mGBA.exe,"$sdl/lib/x64/SDL2.dll",ep/bin/epoxy-0.dll dist/mGBA/
           New-Item -ItemType File dist/mGBA/portable.ini
           windeployqt --release --no-translations --no-compiler-runtime dist/mGBA/mGBA.exe
+      - name: Cache Real96 Dolphin
+        id: dolphin
+        uses: actions/cache@v4
+        with:
+          path: dolphin.7z
+          key: dolphin-x64-4f31abb82e
+      - name: Bundle Dolphin and Pilot script
+        shell: pwsh
+        run: |
+          if (!(Test-Path dolphin.7z)) {
+            Invoke-WebRequest 'https://github.com/Real96/dolphin/releases/download/latest/dolphin-windows-4f31abb82e-x64.7z' -OutFile dolphin.7z
+          }
+          if ((Get-FileHash dolphin.7z).Hash -ne 'A0EBB5478BD4A4E0BAE15FDCDF6A989A9C902EBADAD6A69DAD68E7745F5C0DD3') { throw "Unexpected Dolphin archive" }
+          7z x dolphin.7z -odolphin-package
+          if ($LASTEXITCODE -ne 0) { throw "Could not extract Dolphin" }
+          Copy-Item dolphin-package/Dolphin-x64 -Destination dist/Dolphin -Recurse
+          Copy-Item scripts/dolphin.lua dist/Dolphin/Sys/Scripts/_Pilot.lua
       - name: Package docs
         run: |
           if (!(Test-Path dist/mGBA/mGBA.exe)) { throw "Missing mGBA" }
