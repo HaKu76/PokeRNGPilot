@@ -22,7 +22,8 @@ internal sealed class PlatinumRam {
  readonly byte[] header=new byte[16];
  readonly string code;
  internal PlatinumRam(Process child,string code="CPUJ"){this.child=child;this.code=code;}
- bool Read(int offset,byte[] bytes){
+ internal bool Read(int offset,byte[] bytes){
+  if(offset<0||offset>0x400000-bytes.Length||ram==IntPtr.Zero||child.HasExited)return false;
   UIntPtr count;
   return ReadProcessMemory(child.Handle,IntPtr.Add(ram,offset),bytes,(UIntPtr)bytes.Length,out count)&&count.ToUInt64()==(ulong)bytes.Length;
  }
@@ -48,7 +49,53 @@ internal sealed class PlatinumRam {
   return dst.Length==0x400000&&Ready()&&Read(0,dst)&&HasGame();
  }
 }
-internal sealed class CapturePanel:Form {
+internal abstract class DsTool:Form {
+ protected Rectangle previous;
+ int settle=4;
+ [StructLayout(LayoutKind.Sequential)]struct Rect{public int l,t,r,b;}
+ [DllImport("user32.dll")]protected static extern bool IsIconic(IntPtr h);
+ [DllImport("user32.dll")]static extern bool IsZoomed(IntPtr h);
+ [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr h,IntPtr z,int x,int y,int w,int height,uint flags);
+ [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out Rect r);
+ static Rectangle Frame(IntPtr h){
+  Rect r;
+  if(!GetWindowRect(h,out r))return Rectangle.Empty;
+  int edge=SystemInformation.FrameBorderSize.Width+3;
+  return Rectangle.FromLTRB(r.l+edge,r.t,r.r-edge,r.b-edge);
+ }
+ protected void Place(Process game,CheckBox follow){
+  game.Refresh();var h=game.MainWindowHandle;
+  if(h==IntPtr.Zero||IsIconic(h)||IsZoomed(h))return;
+  var a=Frame(h);var b=Frame(Handle);Rect r;
+  if(a.IsEmpty||b.IsEmpty||!GetWindowRect(h,out r)||(a==previous&&settle<=0))return;
+  if(a!=previous)settle=3;else settle--;
+
+  var area=Screen.FromRectangle(a).WorkingArea;
+  int edgeX=Left-b.Left,edgeY=Top-b.Top;
+  int dw=Width-b.Width,dh=Height-b.Height;
+  int top=Math.Max(area.Top,Math.Min(a.Top,area.Bottom-Math.Max(a.Height,MinimumSize.Height-dh)));
+  int rightWidth=Math.Max(MinimumSize.Width-dw,Math.Min(442,area.Width-a.Width));
+  if(a.Width+rightWidth<=area.Width){
+   int x=Math.Max(area.Left,Math.Min(a.Left,area.Right-rightWidth-a.Width));
+   if(x!=a.Left||top!=a.Top)SetWindowPos(h,IntPtr.Zero,r.l+x-a.Left,r.t+top-a.Top,0,0,0x15);
+   a=Frame(h);
+   SetBounds(a.Right+edgeX,a.Top+edgeY,rightWidth+dw,a.Height+dh);
+  }else if(a.Height+MinimumSize.Height-dh<=area.Height){
+   // Wide dual screens leave more room below than beside them.
+   int y=Math.Min(top,area.Bottom-a.Height-MinimumSize.Height+dh);
+   if(y!=a.Top)SetWindowPos(h,IntPtr.Zero,r.l,r.t+y-a.Top,0,0,0x15);
+   a=Frame(h);
+   SetBounds(a.Left+edgeX,a.Bottom+edgeY,a.Width+dw,Math.Min(560,area.Bottom-a.Bottom+dh));
+  }else{
+   // No usable strip on this display. Keep the game unobstructed.
+   follow.Checked=false;
+   SendToBack();
+  }
+  previous=a;
+ }
+}
+
+internal sealed class CapturePanel:DsTool {
  [DllImport("pilot_desktop.dll")] static extern int loadCapture(byte[] src,int size);
  [DllImport("pilot_desktop.dll")] static extern IntPtr predictCapture(byte[] bytes,int len,int ball,int offset,int power,int dpSkip);
  [DllImport("pilot_desktop.dll")] static extern void endCapture();
@@ -86,13 +133,11 @@ internal sealed class CapturePanel:Form {
  }
  readonly Process game;
  string last;
- Rectangle previous;
  bool docking=true,compact;
  readonly Label caption=new Label{Text=UI.T("偏移","Offset")};
  readonly Button[] balls=new Button[10];
  readonly string[] names={UI.T("精灵球","Poké Ball"),UI.T("超级球","Great Ball"),UI.T("高级球","Ultra Ball"),UI.T("先机球","Quick Ball"),UI.T("计时球","Timer Ball"),UI.T("捕网球","Net Ball"),UI.T("巢穴球","Nest Ball"),UI.T("重复球","Repeat Ball"),UI.T("条件 3.5×","Bonus 3.5×"),UI.T("条件 3×","Bonus 3×")};
  int selection;
- int settle=4;
  readonly CheckBox follow=new CheckBox{Text=UI.T("跟随窗口","Follow window"),Checked=true,AutoSize=true};
  internal CapturePanel(Process game,Icon icon,string id){
   this.game=game;keyA=Pilot.SharedMap()[0];code=id;reader=new PlatinumRam(game,id);
@@ -203,49 +248,6 @@ internal sealed class CapturePanel:Form {
   foreach(var button in balls)button.Visible=compact;
   last=null;
  }
- [StructLayout(LayoutKind.Sequential)]struct Rect{public int l,t,r,b;}
- [DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(IntPtr h,int attr,out Rect r,int n);
- [DllImport("user32.dll")]static extern bool PhysicalToLogicalPointForPerMonitorDPI(IntPtr h,ref Point p);
- [DllImport("user32.dll")]static extern bool IsIconic(IntPtr h);
- [DllImport("user32.dll")]static extern bool IsZoomed(IntPtr h);
- [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr h,IntPtr z,int x,int y,int w,int height,uint flags);
- [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out Rect r);
- static Rectangle Frame(IntPtr h){
-  Rect r;
-  if(!GetWindowRect(h,out r))return Rectangle.Empty;
-  int edge=SystemInformation.FrameBorderSize.Width+3;
-  return Rectangle.FromLTRB(r.l+edge,r.t,r.r-edge,r.b-edge);
- }
- void Place(){
-  game.Refresh();var h=game.MainWindowHandle;
-  if(h==IntPtr.Zero||IsIconic(h)||IsZoomed(h))return;
-  var a=Frame(h);var b=Frame(Handle);Rect r;
-  if(a.IsEmpty||b.IsEmpty||!GetWindowRect(h,out r)||(a==previous&&settle<=0))return;
-  if(a!=previous)settle=3;else settle--;
-
-  var area=Screen.FromRectangle(a).WorkingArea;
-  int edgeX=Left-b.Left,edgeY=Top-b.Top;
-  int dw=Width-b.Width,dh=Height-b.Height;
-  int top=Math.Max(area.Top,Math.Min(a.Top,area.Bottom-Math.Max(a.Height,MinimumSize.Height-dh)));
-  int rightWidth=Math.Max(MinimumSize.Width-dw,Math.Min(442,area.Width-a.Width));
-  if(a.Width+rightWidth<=area.Width){
-   int x=Math.Max(area.Left,Math.Min(a.Left,area.Right-rightWidth-a.Width));
-   if(x!=a.Left||top!=a.Top)SetWindowPos(h,IntPtr.Zero,r.l+x-a.Left,r.t+top-a.Top,0,0,0x15);
-   a=Frame(h);
-   SetBounds(a.Right+edgeX,a.Top+edgeY,rightWidth+dw,a.Height+dh);
-  }else if(a.Height+MinimumSize.Height-dh<=area.Height){
-   // Wide dual screens leave more room below than beside them.
-   int y=Math.Min(top,area.Bottom-a.Height-MinimumSize.Height+dh);
-   if(y!=a.Top)SetWindowPos(h,IntPtr.Zero,r.l,r.t+y-a.Top,0,0,0x15);
-   a=Frame(h);
-   SetBounds(a.Left+edgeX,a.Bottom+edgeY,a.Width+dw,Math.Min(560,area.Bottom-a.Bottom+dh));
-  }else{
-   // No usable strip on this display. Keep the game unobstructed.
-   follow.Checked=false;
-   SendToBack();
-  }
-  previous=a;
- }
  string Predict(){
   return Marshal.PtrToStringAnsi(predictCapture(ram,ram.Length,selection+1,(int)offset.Value,gen5?option.SelectedIndex:0,dp?(int)option.SelectedItem:0));
  }
@@ -294,7 +296,7 @@ internal sealed class CapturePanel:Form {
  }
  void RefreshBattle(){
   if(game.HasExited){Close();return;}
-  if(docking&&WindowState==FormWindowState.Normal)Place();
+  if(docking&&WindowState==FormWindowState.Normal)Place(game,follow);
   string result="connecting";
   if(reader.Snapshot(ram)){
    tick.Interval=125;
@@ -355,6 +357,14 @@ internal sealed class CapturePanel:Form {
 public sealed partial class Library {
  Process nds;
  CapturePanel panel;
+ Pilot.DsIds dsIds;
+ void ShowDsIds(){
+  if(!RunningPt)return;
+  if(panel!=null&&!panel.IsDisposed)panel.Close();
+  if(dsIds==null||dsIds.IsDisposed)dsIds=new Pilot.DsIds(nds,ptCode,Icon);
+  if(!dsIds.Visible)dsIds.Show();
+  dsIds.WindowState=FormWindowState.Normal;dsIds.Activate();
+ }
  string ptGame,ptCode;
  bool DsGame{get{return Current!=null&&Platform(GroupOf(Current))=="NDS";}}
  bool RunningPt{get{return nds!=null&&!nds.HasExited;}}
@@ -366,6 +376,7 @@ public sealed partial class Library {
  }
  void ShowDsPanel(){
   if(!RunningPt)return;
+  if(dsIds!=null&&!dsIds.IsDisposed)dsIds.Close();
   ShowCapture();if(panel!=null&&!panel.IsDisposed)panel.ToggleTeam(true);
  }
  void ShowCapture(){
@@ -380,6 +391,7 @@ public sealed partial class Library {
    if(RunningPt&&ptGame!=Current){MessageBox.Show(this,UI.T("请新建实例启动另一款游戏。","Start a new instance."));return;}
    if(!RunningPt){
     if(panel!=null&&!panel.IsDisposed)panel.Close();
+    if(dsIds!=null&&!dsIds.IsDisposed)dsIds.Close();
     Directory.CreateDirectory(PtSaveDir);
     string exe=Path.Combine(PtDir,"melonDS.exe");
     string config=Path.Combine(PtDir,"melonDS.toml");
@@ -414,8 +426,7 @@ public sealed partial class Library {
      nds=Process.Start(new ProcessStartInfo(exe,"\""+Current+"\""){WorkingDirectory=PtDir,UseShellExecute=false});
     }
     active=ptGame=Current;ptCode=codes[Current];
-    string battery=PtSaveDir;
-    new EmulatorBar(nds,UI.T("捕捉与队伍","Capture & party"),ShowDsPanel,UI.T("电池存档","Battery saves"),()=>Process.Start("explorer.exe",battery));
+    new EmulatorBar(nds,UI.T("捕捉与队伍","Capture & party"),ShowDsPanel,UI.T("表里 ID","Trainer IDs"),ShowDsIds);
     nds.SynchronizingObject=this;
     nds.Exited+=(o,e)=>{if(!IsDisposed&&o==nds){active=ptGame=null;if(sessions)Populate(true);else UpdateState();}};
     nds.EnableRaisingEvents=true;
@@ -423,7 +434,7 @@ public sealed partial class Library {
    }else{
     if(nds.MainWindowHandle!=IntPtr.Zero){ShowWindow(nds.MainWindowHandle,9);SetForegroundWindow(nds.MainWindowHandle);}
    }
-   if(mode==1||mode==5)ShowDsPanel();
+   if(mode==1)ShowDsIds();else if(mode==5)ShowDsPanel();
   }catch(Exception ex){MessageBox.Show(this,ex.Message,"melonDS");}
  }
 }

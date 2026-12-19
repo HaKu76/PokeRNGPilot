@@ -64,6 +64,10 @@ internal sealed class PartyReader {
   uint value=U32(bytes,at);
   return value>=0x2000000&&value<0x2400000?(int)value-0x2000000:-1;
  }
+ internal int SeedAddress(bool original){
+  int[] profile;
+  return profiles.TryGetValue(code+(original?"*":""),out profile)?profile[5]-0x2000000:-1;
+ }
  internal string[] Nds(byte[] bytes){
   var data=Empty();
   int[] p;

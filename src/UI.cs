@@ -18,7 +18,7 @@ internal sealed class ResultOrder:System.Collections.IComparer {
  public static void Enable(ListView grid,int firstIV,int pid,int seed){
   var order=new ResultOrder{pid=pid,seed=seed};
   grid.HeaderStyle=ColumnHeaderStyle.Clickable;
-  for(int i=firstIV;i<firstIV+6;i++)grid.Columns[i].TextAlign=HorizontalAlignment.Center;
+  for(int i=firstIV;i>=0&&i<firstIV+6;i++)grid.Columns[i].TextAlign=HorizontalAlignment.Center;
   grid.ColumnClick+=(o,e)=>{
    if(grid.Items.Count<1)return;
    if(order.column>=0){
@@ -46,9 +46,9 @@ internal sealed class ResultOrder:System.Collections.IComparer {
  public int Compare(object first,object second){
   var a=((ListViewItem)first).SubItems[column].Text;
   var b=((ListViewItem)second).SubItems[column].Text;
-  uint x,y;
+  ulong x,y;
   var style=hex?System.Globalization.NumberStyles.HexNumber:System.Globalization.NumberStyles.AllowThousands;
-  if(uint.TryParse(a,style,null,out x)&&uint.TryParse(b,style,null,out y))return direction*x.CompareTo(y);
+  if(ulong.TryParse(a,style,null,out x)&&ulong.TryParse(b,style,null,out y))return direction*x.CompareTo(y);
   return direction*String.Compare(a,b,StringComparison.CurrentCulture);
  }
 }

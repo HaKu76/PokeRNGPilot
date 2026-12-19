@@ -537,8 +537,8 @@ public sealed partial class Library:Form {
   virus.Visible=gba&&!GroupOf(Current).StartsWith("BPR")&&!GroupOf(Current).StartsWith("BPG");
   pf.Left=gba&&GroupOf(Current)=="BPE"?290:626;
   pf.Top=gba&&GroupOf(Current)=="BPE"?568:523;
-  ids.Width=gba?318:654;
-  ids.Visible=gba||Current!=null&&Platform(GroupOf(Current))=="GC";
+  ids.Width=gba||DsGame?318:654;
+  ids.Visible=gba||gc||DsGame;
   pf.Visible=Current!=null&&Platform(GroupOf(Current))=="GBA"&&!GroupOf(Current).StartsWith("AX");
   tracker.Visible=Current!=null&&!gba&&!DsGame;
   tracker.Top=gc?523:433;
@@ -728,7 +728,7 @@ public sealed partial class Library:Form {
    Launch(1);
    if(active==Current)pilot.ApplyStarterPlan(item);
   },"plan");
-  capture=Action(UI.T("捕捉计算器","Capture"),290,433,654,45,Color.White,ink,()=>Launch(1),UI.T("野生单打  各球种捕获预测","Wild singles"));
+  capture=Action(UI.T("捕捉计算器","Capture"),626,433,318,45,Color.White,ink,()=>Launch(5),UI.T("野生单打  各球种捕获预测","Wild singles"));
   tracker=Action(UI.T("队伍面板","Party tracker"),290,433,654,45,Color.White,ink,()=>Launch(5),"tracker");
   saves=Action(UI.T("电池存档","Battery saves"),290,478,654,45,Color.White,ink,OpenSaves,UI.T("打开 melonDS 存档目录  .sav","Open saves"));
   remove=Action(UI.T("移除当前版本","Remove version"),16,554,234,44,Color.White,ink,RemoveGame);
