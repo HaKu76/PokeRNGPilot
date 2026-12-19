@@ -63,7 +63,7 @@ internal abstract class DsTool:Form {
   int edge=SystemInformation.FrameBorderSize.Width+3;
   return Rectangle.FromLTRB(r.l+edge,r.t,r.r-edge,r.b-edge);
  }
- protected void Place(Process game,CheckBox follow){
+ protected void Place(Process game,CheckBox follow,Form companion=null){
   game.Refresh();var h=game.MainWindowHandle;
   if(h==IntPtr.Zero||IsIconic(h)||IsZoomed(h))return;
   var a=Frame(h);var b=Frame(Handle);Rect r;
@@ -74,13 +74,15 @@ internal abstract class DsTool:Form {
   int edgeX=Left-b.Left,edgeY=Top-b.Top;
   int dw=Width-b.Width,dh=Height-b.Height;
   int top=Math.Max(area.Top,Math.Min(a.Top,area.Bottom-Math.Max(a.Height,MinimumSize.Height-dh)));
-  int rightWidth=Math.Max(MinimumSize.Width-dw,Math.Min(442,area.Width-a.Width));
+  int extra=companion==null?0:companion.Width-dw;
+  int rightWidth=Math.Max(MinimumSize.Width-dw,Math.Min(442,area.Width-a.Width))+extra;
   if(a.Width+rightWidth<=area.Width){
    int x=Math.Max(area.Left,Math.Min(a.Left,area.Right-rightWidth-a.Width));
    if(x!=a.Left||top!=a.Top)SetWindowPos(h,IntPtr.Zero,r.l+x-a.Left,r.t+top-a.Top,0,0,0x15);
    a=Frame(h);
-   SetBounds(a.Right+edgeX,a.Top+edgeY,rightWidth+dw,a.Height+dh);
-  }else if(a.Height+MinimumSize.Height-dh<=area.Height){
+   SetBounds(a.Right+edgeX,a.Top+edgeY,rightWidth-extra+dw,a.Height+dh);
+   if(companion!=null)companion.SetBounds(Left+Width-dw,Top,companion.Width,Height);
+  }else if(companion==null&&a.Height+MinimumSize.Height-dh<=area.Height){
    // Wide dual screens leave more room below than beside them.
    int y=Math.Min(top,area.Bottom-a.Height-MinimumSize.Height+dh);
    if(y!=a.Top)SetWindowPos(h,IntPtr.Zero,r.l,r.t+y-a.Top,0,0,0x15);
@@ -89,7 +91,11 @@ internal abstract class DsTool:Form {
   }else{
    // No usable strip on this display. Keep the game unobstructed.
    follow.Checked=false;
-   SendToBack();
+   if(companion!=null){
+    int width=Width+extra;
+    Left=Math.Max(area.Left,area.Right-width);Top=area.Top;
+    companion.Location=new Point(Left+Width-dw,Top);
+   }else SendToBack();
   }
   previous=a;
  }
@@ -358,8 +364,25 @@ public sealed partial class Library {
  Process nds;
  CapturePanel panel;
  Pilot.DsIds dsIds;
- void ShowDsIds(){
+ void DsToolsMenu(){
   if(!RunningPt)return;
+  var menu=new ContextMenuStrip{Font=Font,ShowImageMargin=false};
+  menu.Items.Add(UI.T("表里 ID 乱数","Trainer IDs"),null,(o,e)=>ShowDsIds());
+  menu.Items.Add(UI.T("定点乱数","Static encounters"),null,(o,e)=>ShowDsField(4));
+  menu.Items.Add(UI.T("野生乱数","Wild encounters"),null,(o,e)=>ShowDsField(18));
+  menu.Items.Add(UI.T("孵蛋乱数","Eggs"),null,(o,e)=>ShowDsField(19));
+  menu.Items.Add(UI.T("捕捉与队伍","Capture & party"),null,(o,e)=>ShowDsPanel());
+  menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
+  menu.Show(Cursor.Position);
+ }
+ void ShowDsField(int mode){
+  if(!RunningPt)return;
+  if(panel!=null&&!panel.IsDisposed)panel.Close();
+  if(dsIds!=null&&!dsIds.IsDisposed)dsIds.Close();
+  pilot.OpenDsField(nds,ptCode,ptGame,mode);
+ }
+ void ShowDsIds(){
+  if(!RunningPt||!pilot.CloseDsField())return;
   if(panel!=null&&!panel.IsDisposed)panel.Close();
   if(dsIds==null||dsIds.IsDisposed)dsIds=new Pilot.DsIds(nds,ptCode,Icon);
   if(!dsIds.Visible)dsIds.Show();
@@ -375,7 +398,7 @@ public sealed partial class Library {
   Process.Start("explorer.exe","\""+PtSaveDir+"\"");
  }
  void ShowDsPanel(){
-  if(!RunningPt)return;
+  if(!RunningPt||!pilot.CloseDsField())return;
   if(dsIds!=null&&!dsIds.IsDisposed)dsIds.Close();
   ShowCapture();if(panel!=null&&!panel.IsDisposed)panel.ToggleTeam(true);
  }
@@ -426,7 +449,8 @@ public sealed partial class Library {
      nds=Process.Start(new ProcessStartInfo(exe,"\""+Current+"\""){WorkingDirectory=PtDir,UseShellExecute=false});
     }
     active=ptGame=Current;ptCode=codes[Current];
-    new EmulatorBar(nds,UI.T("捕捉与队伍","Capture & party"),ShowDsPanel,UI.T("表里 ID","Trainer IDs"),ShowDsIds);
+    string battery=PtSaveDir;
+    new EmulatorBar(nds,UI.T("自动驾驶","Autopilot"),DsToolsMenu,UI.T("电池存档","Battery saves"),()=>Process.Start("explorer.exe",battery));
     nds.SynchronizingObject=this;
     nds.Exited+=(o,e)=>{if(!IsDisposed&&o==nds){active=ptGame=null;if(sessions)Populate(true);else UpdateState();}};
     nds.EnableRaisingEvents=true;
@@ -434,7 +458,7 @@ public sealed partial class Library {
    }else{
     if(nds.MainWindowHandle!=IntPtr.Zero){ShowWindow(nds.MainWindowHandle,9);SetForegroundWindow(nds.MainWindowHandle);}
    }
-   if(mode==1)ShowDsIds();else if(mode==5)ShowDsPanel();
+   if(mode==1)ShowDsIds();else if(mode==5)ShowDsPanel();else if(mode==4||mode==18||mode==19)ShowDsField(mode);
   }catch(Exception ex){MessageBox.Show(this,ex.Message,"melonDS");}
  }
 }

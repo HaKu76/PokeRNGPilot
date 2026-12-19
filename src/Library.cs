@@ -532,8 +532,9 @@ public sealed partial class Library:Form {
   list.Invalidate();
   bool gba=Current!=null&&Platform(GroupOf(Current))=="GBA";
   bool gc=Current!=null&&Platform(GroupOf(Current))=="GC";
-  catch3.Visible=wild.Visible=egg.Visible=gba;
-  starter.Visible=gba||gc;starter.Width=gc?654:318;
+  catch3.Visible=gba;wild.Visible=egg.Visible=gba||DsGame;
+  wild.Top=DsGame?478:433;egg.Top=DsGame?523:478;
+  starter.Visible=gba||gc||DsGame;starter.Width=gc?654:318;
   virus.Visible=gba&&!GroupOf(Current).StartsWith("BPR")&&!GroupOf(Current).StartsWith("BPG");
   pf.Left=gba&&GroupOf(Current)=="BPE"?290:626;
   pf.Top=gba&&GroupOf(Current)=="BPE"?568:523;
@@ -544,7 +545,7 @@ public sealed partial class Library:Form {
   tracker.Top=gc?523:433;
   capture.Text=UI.T("捕捉计算器与队伍","Capture & party");
   saves.Visible=DsGame;
-  saves.Top=478;
+  saves.Top=523;saves.Width=318;
   capture.Visible=DsGame;
   remove.Visible=!sessions;
   if(DsGame&&RunningPt&&Current==ptGame)play.Text=UI.T("继续游戏","Continue");

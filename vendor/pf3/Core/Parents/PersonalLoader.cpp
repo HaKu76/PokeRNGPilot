@@ -25,6 +25,34 @@ namespace PersonalLoader
 {
     const PersonalInfo *getPersonal(Game version)
     {
+        if ((version & Game::Gen3) != Game::None)
+        {
+            return PERSONAL_RSEFRLG.data();
+        }
+        else if ((version & Game::Diamond) != Game::None)
+        {
+            return PERSONAL_D.data();
+        }
+        else if ((version & Game::Pearl) != Game::None)
+        {
+            return PERSONAL_P.data();
+        }
+        else if ((version & Game::Platinum) != Game::None)
+        {
+            return PERSONAL_PT.data();
+        }
+        else if ((version & Game::HGSS) != Game::None)
+        {
+            return PERSONAL_HGSS.data();
+        }
+        else if ((version & Game::BW) != Game::None)
+        {
+            return PERSONAL_BW.data();
+        }
+        else if ((version & Game::BW2) != Game::None)
+        {
+            return PERSONAL_B2W2.data();
+        }
         return PERSONAL_RSEFRLG.data();
     }
 

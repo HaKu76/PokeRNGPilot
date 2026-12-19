@@ -28,7 +28,7 @@ internal sealed class PartyReader {
    b[i]^=(byte)(value>>16);b[i+1]^=(byte)(value>>24);
   }
  }
- static string Member(byte[] raw,int offset,int gen){
+ static string Member(byte[] raw,int offset,int gen,bool egg=false){
   bool ctr=gen>5;
   int size=ctr?56:32,tail=8+4*size,length=tail+(ctr?22:20);
   if(offset<0||offset>raw.Length-length)return "-";
@@ -45,7 +45,7 @@ internal sealed class PartyReader {
   int a=8+size*layout.IndexOf('A'),m=8+size*layout.IndexOf('B'),d=8+size*layout.IndexOf('D');
   int species=U16(b,a),level=b[tail+4],hpAt=tail+(ctr?8:6);
   uint iv=U32(b,m+(ctr?52:16));
-  if((iv&0x40000000)!=0||species<1||species>(gen==4?493:gen==5?649:gen==6?721:807)||level<1||level>100)return "-";
+  if(((iv&0x40000000)!=0)!=egg||species<1||species>(gen==4?493:gen==5?649:gen==6?721:807)||level<1||level>100)return "-";
   uint pid=ctr?U32(b,a+16):key;
   int hp=U16(b,hpAt),max=U16(b,hpAt+2);
   if(max==0||max>1024||hp>max)return "-";
@@ -68,7 +68,7 @@ internal sealed class PartyReader {
   int[] profile;
   return profiles.TryGetValue(code+(original?"*":""),out profile)?profile[5]-0x2000000:-1;
  }
- internal string[] Nds(byte[] bytes){
+ internal string[] Nds(byte[] bytes,bool eggs=false){
   var data=Empty();
   int[] p;
   bool dp=code=="ADAJ"||code=="APAJ";
@@ -85,7 +85,7 @@ internal sealed class PartyReader {
   if(idAddr>=0&&trainer>=0&&trainer<=bytes.Length-4)data[1]=U32(bytes,trainer).ToString();
   int count=bytes[party-4];
   if(count>6||count==0)return data;
-  for(int i=0;i<count;i++)data[2+i]=Member(bytes,party+i*(gen==4?236:220),gen);
+  for(int i=0;i<count;i++)data[2+i]=Member(bytes,party+i*(gen==4?236:220),gen,eggs);
   data[8]=Member(bytes,foe,gen);
   int badgeOffset=gen==4?(code.StartsWith("IP")?-26:code.StartsWith("CPU")?-30:-26):
    (code.StartsWith("IRB")||code.StartsWith("IRA")?0x83fc:0x82fc);

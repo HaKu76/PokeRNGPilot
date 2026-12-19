@@ -41,7 +41,7 @@ public partial class Pilot {
    return seed;
   }
  }
- sealed partial class FieldWindow:Form {
+ sealed partial class FieldWindow:DsTool {
   internal readonly Form Steps;
   internal readonly bool Eggs;
   internal readonly string GamePath;
@@ -93,20 +93,20 @@ public partial class Pilot {
   static string[] LoadText(string file){
    return File.ReadAllLines(Resource(@"assets\gen3\"+file+UI.T("_zh.txt","_en.txt")));
   }
-  internal FieldWindow(Pilot p,bool egg,CubeSession console=null){
-   cube=console;pilot=p;Eggs=egg;GamePath=Cube?cube.Path:p.staticPath;code=Cube?cube.Code:p.romCode;
+  internal FieldWindow(Pilot p,bool egg,CubeSession console=null,DsSession session=null){
+   ds=session;cube=console;pilot=p;Eggs=egg;GamePath=DS?ds.Path:Cube?cube.Path:p.staticPath;code=DS?ds.Code:Cube?cube.Code:p.romCode;
    string id=code.Substring(0,3);
-   version=(uint)Array.IndexOf(new[]{"AXV","AXP","BPE","BPR","BPG","GC6","GXX"},id);emerald=version==2;
+   version=DS?ds.Version:(uint)Array.IndexOf(new[]{"AXV","AXP","BPE","BPR","BPG","GC6","GXX"},id);emerald=!DS&&version==2;
    int internalSlot=0;
    foreach(var line in File.ReadAllLines(Resource(@"assets\ironmon\species.txt"))){
     internalSlot++;int national=int.Parse(line.Split()[0]);
     if(national>0&&national<internalId.Length)internalId[national]=internalSlot;
    }
    names=LoadText("species");abilities=LoadText("abilities");
-   Text=Library.GameName(id)+(Cube?UI.T("定点乱数"," Static Encounters"):egg?UI.T("孵蛋乱数"," Egg RNG"):UI.T("野生乱数"," Wild RNG"));
+   Text=Library.GameName(id)+(Cube||DsStatic?UI.T("定点乱数"," Static Encounters"):egg?UI.T("孵蛋乱数"," Egg RNG"):UI.T("野生乱数"," Wild RNG"));
    Icon=p.Icon;Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
    ClientSize=new Size(698,650);MinimumSize=Size;
-   if(Cube)CubeInputs();else{
+   if(DS)DsInputs();else if(Cube)CubeInputs();else{
    Input(species,egg?UI.T("子代","Offspring"):UI.T("宝可梦","Pokémon"),egg?16:396,8,egg?188:161);
    Input(method,UI.T("方法","Method"),567,8,115);
    if(!egg){
@@ -160,12 +160,12 @@ public partial class Pilot {
      for(int i=0;i<6;i++)Put(this,parents[j,i]=Number(31,31),107+97*i,y,90,28);
     }
    }
-   Input(seed,egg?UI.T("产蛋种子","Held seed"):"Seed",16,y,138);seed.Enabled=!(egg&&emerald);
-   Input(first,egg?UI.T("产蛋起始帧","Held frame"):UI.T("起始帧","Start"),164,y,145);
+   Input(seed,DS&&(Five||egg)?UI.T("初始种子","Initial seed"):egg?UI.T("产蛋种子","Held seed"):"Seed",16,y,Five?202:138);seed.Enabled=!(egg&&emerald);
+   Input(first,Five?UI.T("起始帧","Start"):egg?UI.T("产蛋起始帧","Held frame"):UI.T("起始帧","Start"),Five?226:164,y,Five?85:145);
    Input(count,egg?UI.T("产蛋数量","Held count"):UI.T("搜索数量","Count"),319,y,130);
    ButtonAt(this,read,UI.T("读取游戏","Read game"),459,y+19,106,ReadSeed);
    ButtonAt(this,generate,UI.T("生成结果","Generate"),575,y+19,107,Generate);p.Primary(generate);
-   if(!egg){Put(this,summary,364,89,318,35);summary.TextAlign=ContentAlignment.MiddleRight;}
+   if(!egg&&!DS){Put(this,summary,364,89,318,35);summary.TextAlign=ContentAlignment.MiddleRight;}
    else{Put(this,summary,16,y+60,666,24);y+=27;}
    Grid(y+68);
    Steps=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=Icon,Font=Font,BackColor=Color.White,ClientSize=new Size(305,650)};
@@ -173,7 +173,7 @@ public partial class Pilot {
    rail=new StepRail(Steps,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
    rail.SetBounds(13,14,279,38);
    Put(Steps,target,16,70,273,89);target.Font=new Font(Font,FontStyle.Bold);
-   if(egg){
+   if(egg&&!DS){
     ButtonAt(Steps,held,UI.T("产蛋","Held"),16,166,132,()=>SetMode(false));
     ButtonAt(Steps,take,UI.T("领蛋","Pickup"),157,166,132,()=>SetMode(true));
    }
@@ -184,10 +184,10 @@ public partial class Pilot {
    offsetLabel=new Label{Text=UI.T("偏移值","Offset")};Put(Steps,offsetLabel,16,328,122,25);Put(Steps,offset,142,327,147,29);
    offset.ValueChanged+=SaveOffset;
    Put(Steps,live,16,378,273,82);Put(Steps,status,16,463,273,74);
-   ButtonAt(Steps,game,UI.T("启动游戏","Start game"),16,548,273,()=>{if(!Cube)pilot.Home.LaunchStaticGame(GamePath);});
+   ButtonAt(Steps,game,UI.T("启动游戏","Start game"),16,548,273,()=>{if(!Cube&&!DS)pilot.Home.LaunchStaticGame(GamePath);});
    ButtonAt(Steps,run,"",16,595,273,Submit);p.Primary(run);
    SetMode(false);
-   if(Cube)SetupCube();
+   if(DS)SetupDs();else if(Cube)SetupCube();
    Steps.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!Working)HideBoth();}};
    FormClosing+=(o,e)=>{if(Working&&e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
    Disposed+=(o,e)=>Steps.Dispose();
@@ -202,11 +202,12 @@ public partial class Pilot {
    SelectTarget();RefreshGame();
   }
   internal void LayoutSteps(){
-   bool compact=Cube?cubeParty.Visible:pilot.HasTracker(Steps);
+   bool compact=Cube||DS?cubeParty.Visible:pilot.HasTracker(Steps);
+   if(DS){dsFollow.SetBounds(16,compact?45:166,260,26);target.Height=compact?47:89;target.Top=compact?71:70;}
    rail.Top=compact?4:14;
    target.SetBounds(16,compact?44:70,273,compact?70:89);
    held.Top=take.Top=compact?114:166;
-   guide.SetBounds(16,compact?(Eggs?151:114):211,273,compact?51:71);
+   guide.SetBounds(16,compact?(Eggs&&!DS?151:114):211,273,compact?51:71);
    direction.Top=compact?205:286;buttonLabel.Top=direction.Top+1;
    offset.Top=compact?238:327;offsetLabel.Top=offset.Top+1;
    live.SetBounds(16,compact?269:378,273,compact?68:82);
@@ -217,8 +218,8 @@ public partial class Pilot {
   void HideBoth(){Hide();Steps.Hide();}
   internal void Reveal(){
    if(!Visible)Show();if(!Steps.Visible)Steps.Show(this);
-   if(!Cube)pilot.FollowTracker(Steps);LayoutSteps();
-   WindowState=Steps.WindowState=FormWindowState.Normal;RefreshGame();pilot.DockVisible();Activate();
+   if(!Cube&&!DS)pilot.FollowTracker(Steps);LayoutSteps();
+   WindowState=Steps.WindowState=FormWindowState.Normal;RefreshGame();if(!DS)pilot.DockVisible();else previous=Rectangle.Empty;Activate();
   }
   void Areas(){
    bool fishing=version<3&&terrain.SelectedIndex>=2&&terrain.SelectedIndex<=4;
@@ -250,11 +251,12 @@ public partial class Pilot {
    table.SelectionMode=DataGridViewSelectionMode.FullRowSelect;
    table.DefaultCellStyle.SelectionBackColor=pilot.blue;table.RowTemplate.Height=26;table.ColumnHeadersHeight=32;
    table.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
-   string[] titles={Eggs?UI.T("产蛋帧","Held"):UI.T("帧","Frame"),Eggs?UI.T("领蛋帧","Pickup"):UI.T("宝可梦","Pokémon"),
+   string[] titles={Five?UI.T("性格帧","PID frame"):Eggs?UI.T("产蛋帧","Held"):UI.T("帧","Frame"),Five&&!Eggs?UI.T("个体帧","IV frame"):Eggs&&!Five?UI.T("领蛋帧","Pickup"):UI.T("宝可梦","Pokémon"),
     UI.T("性格","Nature"),UI.T("闪光","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID",
-    UI.T("特性","Ability"),UI.T("性别","Sex"),UI.T("觉醒力量","HP type"),UI.T("等级","Level"),Cube?"Seed":UI.T("槽位","Slot")};
+    UI.T("特性","Ability"),UI.T("性别","Sex"),UI.T("觉醒力量","HP type"),UI.T("等级","Level"),DS&&Five?UI.T("宝可梦","Pokémon"):Cube?"Seed":UI.T("槽位","Slot")};
    int[] widths={84,Eggs?84:116,84,83,48,56,56,56,56,56,100,124,57,102,63,Cube?104:60};
-   for(int i=0;i<titles.Length-(Eggs?2:0);i++){
+   if(Five){widths[1]=99;widths[15]=123;}
+   for(int i=0;i<titles.Length-(Eggs?2:DsStatic&&!Five?1:0);i++){
     var col=table.Columns[table.Columns.Add("c"+i,titles[i])];col.Width=widths[i];
     col.SortMode=DataGridViewColumnSortMode.Programmatic;
     if(i>=4&&i<10)col.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;
@@ -273,15 +275,15 @@ public partial class Pilot {
    uint pid=data[j+1];
    switch(c){
     case 0:return data[j];
-    case 1:if(Eggs)return data[j+6];return names[data[j+2]-1];
-    case 2:return natures[pid%25];
-    case 3:return !identity.HasValue&&!Cube?"—":new[]{"—",UI.T("星星闪","Star"),UI.T("方块闪","Square")}[Cube?(int)data[j+8]:ShinyType(pid,identity.Value)];
+    case 1:if(Eggs!=Five)return data[j+6];return names[data[j+2]-1];
+    case 2:return natures[DS?data[j+10]:pid%25];
+    case 3:return !identity.HasValue&&!Cube?"—":new[]{"—",UI.T("星星闪","Star"),UI.T("方块闪","Square")}[Cube||DS?(int)data[j+8]:ShinyType(pid,identity.Value)];
     case 10:return pid.ToString("X8");
     case 11:return data[j+7]==0||data[j+7]>abilities.Length?"—":abilities[data[j+7]-1];
     case 12:return new[]{"♂","♀","—"}[data[j+9]];
     case 13:int v;return powerTypes[HiddenPower(Values(data[j+5]),out v)]+" "+v;
     case 14:return data[j+3];
-    case 15:if(Cube)return data[j+4].ToString("X8");return data[j+4];
+    case 15:if(Five)return names[data[j+2]-1];if(Cube)return data[j+4].ToString("X8");return data[j+4];
     default:return data[j+5]>>(5*(c-4))&31;
    }
   }
@@ -292,7 +294,7 @@ public partial class Pilot {
    bool asc=header.SortGlyphDirection!=SortOrder.Ascending;
    foreach(DataGridViewColumn col in table.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
    header.SortGlyphDirection=asc?SortOrder.Ascending:SortOrder.Descending;
-   if(c==0||c==10||c==1&&Eggs||c>=4&&c<10||c>=14){
+   if(c==0||c==10||c==1&&(Eggs!=Five)||c>=4&&c<10||c==14||c==15&&!Five){
     var keys=Array.ConvertAll(order,j=>c==10?data[j+1]:c==15&&Cube?data[j+4]:(uint)Value(j,c));
     Array.Sort(keys,order);
    }else Array.Sort(Array.ConvertAll(order,j=>(string)Value(j,c)),order);
@@ -307,6 +309,7 @@ public partial class Pilot {
    SelectTarget();
   }
   void ReadSeed(){
+   if(DS){ReadDsSeed();return;}
    if(!Connected)return;
    if(Eggs&&emerald){
     var n=pilot.data[0];uint f=0;
@@ -326,6 +329,7 @@ public partial class Pilot {
    Generate();
   }
   void Generate(){
+   if(DS){GenerateDs();return;}
    InvalidateRows(null,null);
    if(species.SelectedIndex<0||!Cube&&!Eggs&&place.SelectedIndex<0){summary.Text=UI.T("此版本没有对应地点","No areas available");return;}
    identity=Cube?(uint?)cube.Id:pilot.StaticTrainer;
@@ -371,10 +375,11 @@ public partial class Pilot {
    LoadOffset();RefreshGame();
   }
   void LoadOffset(){
+   if(DS&&direction.SelectedIndex<0)return;
    if(Cube&&species.SelectedIndex<0)return;
-   string kind=Cube?"cube-"+terrain.SelectedIndex+"-"+templates[species.SelectedIndex]:Eggs?(collecting?"pickup":"held"):"wild-"+terrain.SelectedIndex;
+   string kind=DS?"ds-"+ds.Mode+"-"+terrain.SelectedIndex+"-"+(DsStatic?species.SelectedIndex:0):Cube?"cube-"+terrain.SelectedIndex+"-"+templates[species.SelectedIndex]:Eggs?(collecting?"pickup":"held"):"wild-"+terrain.SelectedIndex;
    setting=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","offsets",
-    code+"-"+(Cube?cube.Revision:pilot.romRevision)+"-"+kind+"-"+direction.SelectedIndex+".txt");
+    code+"-"+(DS?ds.Revision:Cube?cube.Revision:pilot.romRevision)+"-"+kind+"-"+direction.SelectedIndex+".txt");
    reloading=true;int value=0;
    try{calibrated=File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out value)&&value>=0&&value<=10000;}
    catch(IOException){calibrated=false;}
@@ -388,16 +393,17 @@ public partial class Pilot {
     status.Text="";
    }catch(IOException e){status.Text=e.Message;}
   }
-  bool Connected{get{return Cube?cube.Ready:pilot.NativeRunning&&pilot.loaded&&pilot.staticPath==GamePath;}}
+  bool Connected{get{return DS?ds.Ready:Cube?cube.Ready:pilot.NativeRunning&&pilot.loaded&&pilot.staticPath==GamePath;}}
   void SelectTarget(){
    int j=Selected;
    target.Text=j<0?UI.T("请先选择目标","Select a result"):
-    names[data[j+2]-1]+"    "+natures[data[j+1]%25]+"\nPID  "+data[j+1].ToString("X8")+"\n"+
-    (Eggs?UI.T("产蛋 ","Held ")+data[j]+UI.T("    领蛋 ","    Pickup ")+data[j+6]:UI.T("目标帧 ","Frame ")+data[j]);
+    names[data[j+2]-1]+(DS?"    PID  ":"    "+natures[data[j+1]%25]+"\nPID  ")+data[j+1].ToString("X8")+"\n"+
+    (Five?UI.T("性格帧 ","PID frame ")+data[j]+(Eggs?"":UI.T("    个体帧 ","    IV frame ")+data[j+6]):Eggs?UI.T("产蛋 ","Held ")+data[j]+UI.T("    领蛋 ","    Pickup ")+data[j+6]:UI.T("目标帧 ","Frame ")+data[j]);
    rail.Index=j<0?0:1;
    RefreshGame();
   }
   internal void RefreshGame(){
+   if(DS){RefreshDs();return;}
    if(!Connected&&Working)Complete(UI.T("游戏已关闭","Game closed"));
    if(Cube){RefreshCube();return;}
    game.Enabled=!pilot.NativeRunning;read.Enabled=Connected&&!Working;
@@ -408,6 +414,7 @@ public partial class Pilot {
    if(Connected&&Selected>=0&&identity!=pilot.data[1]&&!Working)status.Text=UI.T("训练家已变更，请重新生成","IDs changed. Generate again.");
   }
   void Submit(){
+   if(DS){SubmitDs();return;}
    if(!Connected||pilot.busy||pilot.starterActive||pilot.PairBusy||Selected<0)return;
    int j=Selected;
    string file=Path.Combine(Cube?cube.Directory:pilot.bridgeDir,"request");

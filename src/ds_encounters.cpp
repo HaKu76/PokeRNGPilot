@@ -1,0 +1,177 @@
+// PokéFinder DS adapters. Keep template indices intact across versions.
+#include <Core/Enum/Game.hpp>
+#include <Core/Enum/Encounter.hpp>
+#include <Core/Enum/Lead.hpp>
+#include <Core/Enum/PassPower.hpp>
+#include <Core/Enum/Method.hpp>
+#include <Core/Enum/Language.hpp>
+#include <Core/Enum/DSType.hpp>
+#include <Core/Parents/Daycare.hpp>
+#include <Core/Parents/Filters/StateFilter.hpp>
+#include <Core/Gen4/Generators/EggGenerator4.hpp>
+#include <Core/Gen4/Generators/StaticGenerator4.hpp>
+#include <Core/Gen4/Generators/WildGenerator4.hpp>
+#include <Core/Gen4/Encounters4.hpp>
+#include <Core/Gen4/States/EggState4.hpp>
+#include <Core/Gen4/States/State4.hpp>
+#include <Core/Gen4/States/WildState4.hpp>
+#include <Core/Gen5/Generators/EggGenerator5.hpp>
+#include <Core/Gen5/Generators/StaticGenerator5.hpp>
+#include <Core/Gen5/Generators/WildGenerator5.hpp>
+#include <Core/Gen5/Encounters5.hpp>
+#include <Core/Gen5/States/EggState5.hpp>
+#include <Core/Gen5/States/State5.hpp>
+#include <Core/Gen5/States/WildState5.hpp>
+
+#define EXPORT extern "C" __declspec(dllexport)
+namespace {
+constexpr Game games[]={Game::Diamond,Game::Pearl,Game::Platinum,Game::HeartGold,Game::SoulSilver,Game::Black,Game::White,Game::Black2,Game::White2};
+constexpr Encounter four[]={Encounter::Grass,Encounter::Surfing,Encounter::OldRod,Encounter::GoodRod,Encounter::SuperRod,Encounter::RockSmash,Encounter::BugCatchingContest,Encounter::Headbutt,Encounter::HeadbuttAlt,Encounter::HeadbuttSpecial};
+constexpr Encounter five[]={Encounter::Grass,Encounter::GrassDark,Encounter::GrassRustling,Encounter::Surfing,Encounter::SurfingRippling,Encounter::SuperRod,Encounter::SuperRodRippling};
+constexpr Lead leads[]={Lead::None,Lead::Static,Lead::MagnetPull,Lead::CuteCharmF,Lead::CuteCharmM,Lead::Pressure,Lead::SuctionCups};
+struct Row {
+ u32 frame,pid,dex,level,slot,ivs,second,ability,shiny,gender,nature;
+};
+static_assert(sizeof(Row)==44);
+template<class T>
+Row row(const T& s,u32 dex,u32 slot=0,u32 second=0){
+ Row r{s.getAdvances(),s.getPID(),dex,s.getLevel(),slot,0,second,s.getAbilityIndex(),s.getShiny(),s.getGender(),s.getNature()};
+ for(int i=0;i<6;i++)r.ivs|=u32(s.getIV(i))<<(5*i);
+ return r;
+}
+template<size_t N>
+std::array<bool,N> choices(u32 mask){
+ std::array<bool,N> bits;
+ for(size_t i=0;i<N;i++)bits[i]=!mask||(mask&(1u<<i));
+ return bits;
+}
+Profile5 profile5(const u32* q){
+ return Profile5("Pilot",games[q[0]],q[7]&65535,q[7]>>16,"","",0,{},0,0,0,false,0,0,q[45]&1,false,false,q[45]&2,DSType::DS,Language::English);
+}
+auto areas4(const u32* q,const Profile4& profile){
+ EncounterSettings4 settings{};
+ settings.time=q[11];settings.swarm=q[13]&1;
+ if(q[0]<3)settings.dppt.feebasTile=q[13]&2;
+ else settings.hgss=HGSSSettings{};
+ return Encounters4::getEncounters(four[q[2]],settings,&profile);
+}
+auto areas5(const u32* q,const Profile5& profile){
+ return Encounters5::getEncounters(five[q[2]],{bool(q[13]&1),u8(q[11])},&profile);
+}
+template<class T> int listStatic(Game game,const T* entries,int count,u32* out,int capacity){
+ int n=0;
+ for(int i=0;i<count;i++){
+  auto& e=entries[i];
+  if((game&e.getVersion())==Game::None)continue;
+  if(n==capacity)return -1;
+  *out++=i;*out++=e.getSpecie();*out++=e.getLevel();++n;
+ }
+ return n;
+}
+template<class T> int listAreas(const T& areas,u32* out,int capacity){
+ if(areas.size()>size_t(capacity))return -1;
+ for(auto& area:areas){
+  *out++=area.getLocation();
+  for(auto& slot:area.getPokemon())*out++=slot.getSpecie();
+ }
+ return int(areas.size());
+}
+bool valid(const u32* q){
+ return q[0]<9&&q[1]<=2&&q[11]<(q[0]<5?3u:4u)&&
+  (q[1]==2||q[2]<(q[1]==0?(q[0]<5?8u:9u):(q[0]<3?5u:q[0]<5?10u:7u)));
+}
+}
+// q: game, mode, category, area, seed low, first, count, trainer id,
+// nature mask, power mask, shiny, season/time, dex, swarm/Feebas,
+// lower and upper IVs, parent IVs, lead, nature, second frame/count,
+// seed high, pickup seed, international, profile flags, parent ability.
+EXPORT int dsChoices(const u32* q,int fields,u32* out,int capacity) try {
+ if(!q||!out||fields!=47||capacity<=0||!valid(q)||q[1]==2)return -1;
+ auto g=games[q[0]];
+ int size=0;
+ if(q[1]==0){
+  if(q[0]<5){
+   auto entries=Encounters4::getStaticEncounters(q[2],&size);
+   return listStatic(g,entries,size,out,capacity);
+  }
+  auto entries=Encounters5::getStaticEncounters(q[2],&size);
+  return listStatic(g,entries,size,out,capacity);
+ }
+ if(q[0]<5)return listAreas(areas4(q,Profile4("Pilot",g,0,0,true)),out,capacity);
+ return listAreas(areas5(q,profile5(q)),out,capacity);
+}catch(...){return -1;}
+
+EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
+ if(!q||fields!=47||!out||!valid(q)||!q[6]||q[6]>100000||q[5]>1000000||q[40]>1000000||
+    !q[41]||q[41]>100000/q[6]||capacity<int(q[6]*q[41])||q[38]>=32||q[39]>25||q[46]>2)return -1;
+ Game g=games[q[0]];
+ auto lead=q[38]<7?leads[q[38]]:static_cast<Lead>(q[38]-7);
+ auto nature=choices<25>(q[8]);auto power=choices<16>(q[9]);
+ u8 shiny=q[10]?q[10]:255;
+ std::array<u8,6> lo,hi;
+ std::array<std::array<u8,6>,2> ivs{};
+ for(int i=0;i<6;i++){
+  if(q[14+i]>q[20+i]||q[20+i]>31||q[26+i]>31||q[32+i]>31)return -1;
+  lo[i]=q[14+i];hi[i]=q[20+i];ivs[0][i]=q[26+i];ivs[1][i]=q[32+i];
+ }
+ StateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
+ Profile4 p4("Pilot",g,q[7]&65535,q[7]>>16,true);
+ auto p5=profile5(q);
+ u64 seed=(u64(q[42])<<32)|q[4];
+ int size=0,n=0;
+ u32 start=q[5],last=q[6]-1;
+ if(q[1]==0){
+  if(q[0]<5){
+   auto entries=Encounters4::getStaticEncounters(q[2],&size);
+   if(q[3]>=u32(size))return -1;
+   const auto& t=entries[q[3]];
+   if((t.getVersion()&g)==Game::None)return -1;
+   StaticGenerator4 gen(start,last,0,t.getMethod(),lead,t,p4,filter);
+   for(auto& s:gen.generate(q[4]))out[n++]=row(s,t.getSpecie());
+  }else{
+   auto entries=Encounters5::getStaticEncounters(q[2],&size);
+   if(q[3]>=u32(size))return -1;
+   const auto& t=entries[q[3]];
+   if((t.getVersion()&g)==Game::None)return -1;
+   StaticGenerator5 gen(start,last,0,Method::Method5,lead,PassPower::None,t,p5,filter);
+   for(auto& s:gen.generate(seed,q[40],q[41]-1))out[n++]=row(s,t.getSpecie(),0,s.getIVAdvances());
+  }
+ }else if(q[1]==1){
+  auto makeFilter=[&](auto& area){
+   StackVector<bool,13> slots;
+   for(auto& slot:area.getPokemon())slots.push_back(!q[12]||slot.getSpecie()==q[12]);
+   return WildStateFilter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power,slots);
+  };
+  if(q[0]<5){
+   auto areas=areas4(q,p4);
+   if(q[3]>=areas.size())return -1;
+   auto& area=areas[q[3]];
+   auto wf=makeFilter(area);
+   WildGenerator4 gen(start,last,0,q[0]<3?Method::MethodJ:Method::MethodK,lead,q[13]&2,false,false,0,area,p4,wf);
+   for(auto& s:gen.generate(q[4],0))if(s.isValid())out[n++]=row(s,s.getSpecie(),s.getEncounterSlot());
+  }else{
+   auto areas=areas5(q,p5);
+   if(q[3]>=areas.size())return -1;
+   auto& area=areas[q[3]];
+   auto wf=makeFilter(area);
+   WildGenerator5 gen(start,last,0,Method::Method5,lead,PassPower::None,area,p5,wf);
+   for(auto& s:gen.generate(seed,q[40],q[41]-1))if(s.isValid())out[n++]=row(s,s.getSpecie(),s.getEncounterSlot(),s.getIVAdvances());
+  }
+ }else{
+  if(!q[12]||q[12]>(q[0]<5?493u:649u))return -1;
+  Daycare parents(ivs,{0,u8(q[46])},{0,1},{0,u8(q[39]!=0)},{0,u8(q[39]?q[39]-1:0)},q[12],q[44]!=0,70);
+  auto species=[&](const auto& s){
+   if(q[12]==29||(q[0]>=5&&q[12]==32))return s.getGender()==0?32u:29u;
+   if(q[12]==314||(q[0]>=5&&q[12]==313))return s.getGender()==0?313u:314u;
+   return q[12];
+  };
+  if(q[0]<5){
+   EggGenerator4 gen(start,last,0,q[40],q[41]-1,0,parents,p4,filter);
+   for(auto& s:gen.generate(q[4],q[43]))out[n++]=row(s,species(s),0,s.getPickupAdvances());
+  }else{
+   EggGenerator5 gen(start,last,0,parents,p5,filter);
+   for(auto& s:gen.generate(seed))out[n++]=row(s,species(s));
+  }
+ }
+ return n;
+}catch(...){return -1;}

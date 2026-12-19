@@ -1,4 +1,4 @@
-﻿# PokeRNGPilot · 项目来源
+﻿# PokeRNGPilot 项目来源
 
 直接使用
 
@@ -72,10 +72,12 @@ https://github.com/DevonStudios/LuaScripts
 
 3DS 队伍读取参考 [Citra Tracker](https://github.com/kcblack42/Citra-Tracker-v2) 和 [Azahar RPC](https://github.com/azahar-emu/azahar/tree/master/src/core/rpc)。种族与招式数据来自 [PKHeX](https://github.com/kwsch/PKHeX/tree/master/PKHeX.Core/Resources/byte/personal) 和 [PokéAPI](https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv)，头像来自 [Pokémon RNG Guides](https://github.com/zaksabeast/PokemonRNGGuides/tree/main/src/assets/pokemon/source)。
 
-三代野生和孵蛋使用 [PokéFinder Gen 3](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators) 的 WildGenerator3 和 EggGenerator3。vendor/pf3 保留三代所需源码及生成的数据表，采用未压缩的遇敌表和精简的 PersonalLoader。许可见 [GPL-3.0](licenses/PokeFinder.txt)。培育屋标记、步数和蛋 PID 参考 [Real96 PokeLua](https://github.com/Real96/PokeLua/tree/main/Gen%203/mGBA)。
+三代野生和孵蛋使用 [PokéFinder Gen 3](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators) 的 WildGenerator3 和 EggGenerator3。vendor/pf3 保留三至五代所需源码及生成的数据表，采用未压缩的遇敌表和精简的 PersonalLoader。许可见 [GPL-3.0](licenses/PokeFinder.txt)。培育屋标记、步数和蛋 PID 参考 [Real96 PokeLua](https://github.com/Real96/PokeLua/tree/main/Gen%203/mGBA)。
 
 三代捕捉参考 [Wi-Fi Labs 收录的 VBA 脚本](https://github.com/Wi-Fi-Labs/PokeRNG-LuaScripts/tree/main/GEN%203/VBA)、[pret 捕捉判定](https://github.com/pret/pokeemerald/blob/master/src/battle_script_commands.c) 和 [Ironmon 战斗地址](https://github.com/besteon/Ironmon-Tracker/tree/main/ironmon_tracker/GameAddresses)。捕获率表提取自 PokéFinder 的 personal_rsefrlg.bin。
 
 宝可病毒参考 [RainingChain 与 Real96 的脚本](https://github.com/RainingChain/pk_emu_scripts/blob/main/Gen3/pokerus.lua) 和 [pret 队伍感染判定](https://github.com/pret/pokeemerald/blob/master/src/pokemon.c#L5816-L5845)。
 
 竞技场和 XD 使用 [PokéFinder GameCubeGenerator](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators/GameCubeGenerator.cpp) 和同版本的暗影队伍资料。队伍读取参考 [Real96 PokeLua 的 Dolphin 脚本](https://github.com/Real96/PokeLua/tree/main/Gen%203/Dolphin)。
+
+NDS 计算使用 [PokéFinder 第四世代](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen4)、[第五世代](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen5) 和 [遭遇表](https://github.com/Admiral-Fish/EncounterTableGenerator/tree/aef8b9f4b9c4234fa3b647e32f0b0e7060feb38e)。导入脚本为 tools/import_pf_nds.py。MT 在限定帧范围内使用原库的 advance。ID 偏移与时钟读取参考 [Real96 PokeLua](https://github.com/Real96/PokeLua)。

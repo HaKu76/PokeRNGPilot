@@ -35,7 +35,8 @@ target_link_libraries(pilot PRIVATE prk mgba pilot_lua)
 target_compile_definitions(pilot PRIVATE $<TARGET_PROPERTY:mgba,COMPILE_DEFINITIONS>)
 
 file(GLOB_RECURSE PF3_SOURCES CONFIGURE_DEPENDS vendor/pf3/Core/*.cpp)
-add_library(pilot_pf3 SHARED src/encounters.cpp ${PF3_SOURCES})
+add_library(pilot_pf3 SHARED src/encounters.cpp src/ds_encounters.cpp ${PF3_SOURCES})
+target_compile_features(pilot_pf3 PRIVATE cxx_std_23)
 target_include_directories(pilot_pf3 PRIVATE vendor/pf3)
 if(MSVC)
  target_compile_options(pilot_pf3 PRIVATE /bigobj /utf-8 /constexpr:steps10000000)
@@ -51,7 +52,7 @@ if(WIN32)
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${mgba_SOURCE_DIR}/res/nointro.dat" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat"
     COMMAND "${CSC}" /nologo /target:winexe /platform:x64 /optimize+
       /win32icon:assets\\PokeRNGPilot.ico "/out:$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe"
-      src\\StarterPlan.cs src\\Tracker.cs src\\Field.cs src\\DsIds.cs src\\Cube.cs src\\Battle.cs src\\Pairs.cs src\\PartyReader.cs src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Guide.cs src\\UI.cs src\\RomCheck.cs src\\Library.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
+      src\\StarterPlan.cs src\\Tracker.cs src\\Field.cs src\\DsIds.cs src\\DsField.cs src\\Cube.cs src\\Battle.cs src\\Pairs.cs src\\PartyReader.cs src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Guide.cs src\\UI.cs src\\RomCheck.cs src\\Library.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
   add_dependencies(desktop pilot_live pilot_pf3)
 endif()
