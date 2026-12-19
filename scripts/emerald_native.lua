@@ -1,0 +1,174 @@
+-- Loaded in the native mGBA scripting window. The launcher supplies pilotDir.
+local dir = assert(pilotDir)
+local function read(a) return emu:read32(a) % 4294967296 end
+local jp=read(0x080000ac)==0x4a455042
+local party=jp and 0x02024190 or 0x020244ec
+local function seed() return read(jp and 0x03005AE0 or 0x03005D80) end
+local function tid() return emu:read16(0x02020000) end
+local function ids()
+ local a=read(jp and 0x03005AF0 or 0x03005D90)
+ if a>=0x02000000 and a<0x0203fff2 then return emu:read16(a+10)+65536*emu:read16(a+12) end
+ return 0
+end
+local function distance(x,y)
+ local n,p,m,b=0,1,0x41c64e6d,0x6073
+ for _=1,32 do
+  if x==y then break end
+  if math.floor(x/p)%2~=math.floor(y/p)%2 then
+   x=(x*m+b)%4294967296
+   n=n+p
+  end
+  b=(b*(m+1))%4294967296
+  m=(m*m)%4294967296
+  p=p*2
+ end
+ return n
+end
+local stage,n,trial,start,attempt,old,t,s,left,miss,clock=0,0,nil,nil,0,0,0,0,0,0,0
+local function finish(r)
+ emu:setKeys(0)
+ if r<0 and start and not emu:loadStateBuffer(start,0) then r=-3 end
+ stage,start,trial=r,nil,nil
+end
+-- Probe the confirmation from a temporary state. Only keep a matching PID.
+local origin,target,owner,press
+local function nextSeed(v) return (v*0x41c64e6d+0x6073)%4294967296 end
+local function personality(v)
+ local a=nextSeed(v)
+ return math.floor(a/65536)+math.floor(nextSeed(a)/65536)*65536
+end
+-- Gen III party substructures, in PID order (PokeLua).
+local source,speciesId,method,key,slot,previousPid
+local function encounter()
+ if source==3 then
+  local base=read(jp and 0x03005aec or 0x03005d8c)
+  if base<0x02000000 or base>0x0203ce00 then return end
+  local addr=base+0x31dc
+  if emu:read8(addr+0x13)~=1 or emu:read16(addr+8)~=speciesId then return end
+  return read(addr+4),read(addr)&0x3fffffff
+ end
+ if source==1 and emu:read8(party-3)~=slot+1 then return end
+ local addr=source==1 and party+100*slot or (jp and 0x020243e8 or 0x02024744)
+ local pid=read(addr)
+ if previousPid==pid then return end
+ local order=pid%24
+ local growth=order<6 and 0 or ({1,1,2,3,2,3})[order%6+1]
+ local misc=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
+ local mask=pid ~ read(addr+4)
+ local species=(read(addr+32+growth*12) ~ mask)&65535
+ if species~=speciesId then return end
+ return pid,(read(addr+36+misc*12) ~ mask)&0x3fffffff
+end
+local function expectedIV()
+ local x=nextSeed(nextSeed(nextSeed(target)))
+ local y=nextSeed(x)
+ if method==4 then y=nextSeed(y) end
+ return ((x>>16)&32767) | (((y>>16)&32767)<<15)
+end
+local function staticStep()
+ n=n+1
+ emu:setKeys(0)
+ local pid,iv=encounter()
+ if stage==8 then
+  left=distance(seed(),press)
+  if left==0 then emu:setKeys(key) stage,n=10,0
+  elseif left>1000000 or n>1001000 then finish(-1) end
+ elseif pid then
+  if stage==10 then finish(pid==personality(target) and iv==expectedIV() and 11 or -1) return end
+  local v=origin
+  for delay=0,1024 do
+   if personality(v)==pid then
+    left=distance(origin,target)-delay
+    if left<=0 or left>1000000 then finish(-4) return end
+    press=target
+    for i=1,delay do press=((press-0x6073)*0xeeb9eb65)%4294967296 end
+    if not emu:loadStateBuffer(start,0) then finish(-3) return end
+    stage,n=8,0
+    return
+   end
+   v=nextSeed(v)
+  end
+  finish(-1)
+ elseif n>600 then finish(-1) end
+end
+local function begin()
+ trial=emu:saveStateBuffer(0)
+ if not trial then finish(-1) return end
+ old=seed()
+ emu:setKeys(1)
+ n,attempt=0,attempt+1
+end
+-- Limit host I/O in fast-forward. Never skip an active search frame.
+local nextPoll=0
+local function update()
+ clock=clock+1
+ local now=os.clock()
+ local poll=clock%4==1
+ if not poll and not start then return end
+ if read(0x080000ac)%16777216~=0x455042 then return end
+ local prior=stage
+ if poll then
+  local f=io.open(dir.."request","r")
+  if f then
+   local k,a,b,c,d=f:read("*n","*n","*n","*n","*n")
+   f:close()
+   if d and os.remove(dir.."request") then
+    if k==9 and start then finish(-2)
+    elseif not start and k==7 then
+     origin,target,owner,n=seed(),a,b,0
+     source,method,key,speciesId=math.floor(d/10000),math.floor(d/1000)%10,d%1000,c
+     slot=emu:read8(party-3)
+     previousPid=nil
+     if source==2 then previousPid=read(jp and 0x020243e8 or 0x02024744) end
+     if ids()~=owner or owner==0 or distance(origin,target)>1000000 or
+        source<1 or source>3 or (method~=1 and method~=4) or
+        (source==1 and slot>=6) or (source==3 and encounter()) then stage=-4
+     else
+      start=emu:saveStateBuffer(0)
+      if start then stage=7 emu:setKeys(key) else stage=-3 end
+     end
+    elseif jp and not start and (k==1 or k==3) then
+     start=emu:saveStateBuffer(0)
+     t,s,attempt,miss=a,b,0,0
+     if not start then stage=-3
+     elseif k==1 then stage=1 begin()
+     else
+      left=c-distance(t,seed())-d
+      if t~=tid() or ids()~=0 or left<0 or left>1000000 then finish(-1)
+      else stage=3 end
+     end
+    end
+   end
+  end
+ end
+ if (stage==7 or stage==8 or stage==10) and stage==prior then staticStep()
+ elseif stage==1 and prior==1 then
+  n=n+1
+  emu:setKeys(0)
+  local v=seed()
+  local seen=v==tid() and old~=v
+  old=v
+  if seen and (v==t or t==65536) then finish(2)
+  elseif seen or n>=48 then
+   miss=seen and 0 or miss+1
+   if miss>=3 or attempt>=300000 or not emu:loadStateBuffer(trial,0) then finish(-1)
+   else stage=5 end
+  end
+ elseif stage==5 and prior==5 then stage=1 begin()
+ elseif stage==3 then
+  if left==0 then emu:setKeys(1) stage,n=6,0 else left=left-1 end
+ elseif stage==6 and prior==6 then
+  emu:setKeys(0)
+  n=n+1
+  if n>=301 then finish(ids()==t+s*65536 and ids()~=0 and 4 or -1) end
+ end
+ if (poll and now>=nextPoll) or (stage~=prior and (not start or stage>=7 or stage==6 or prior==0 or prior==2 or prior==4 or prior<0)) then
+  nextPoll=now+0.06
+  local f=io.open(dir.."frame","w")
+  if f then
+   f:write(string.format("%d %d %d %d %d %d %d %d\n",emu:currentFrame(),read(jp and 0x02024664 or 0x020249c0),seed(),tid(),ids(),stage,attempt,left))
+   f:close()
+  end
+ end
+end
+callbacks:add("frame",update)

@@ -77,11 +77,14 @@ public partial class Pilot {
    d.Filter="GBA 电池存档|*.sav";
    if(d.ShowDialog(this)!=DialogResult.OK)return;
    if(read && MessageBox.Show(this,"导入将替换内存中的电池存档并复位。继续吗？","导入",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
-   byte[] bytes=read?File.ReadAllBytes(d.FileName):new byte[131072];
-   if(bytes.Length!=131072||battery(bytes,bytes.Length,read?1:0)==0){status.Text="需要已初始化的 128 KiB 绿宝石存档。";return;}
+   if(!read&&File.Exists(d.FileName)&&new FileInfo(d.FileName).Length==EmeraldRtcSize){
+    MessageBox.Show(this,"此文件包含 mGBA 时钟数据。请另存为新的 128 KiB 存档。");return;
+   }
+   byte[] bytes=read?File.ReadAllBytes(d.FileName):new byte[EmeraldFlashSize];
+   if(!EmeraldSaveSize(bytes.Length)||battery(bytes,EmeraldFlashSize,read?1:0)==0){status.Text="需要已初始化的 128 KiB 绿宝石存档。";return;}
    if(read){reboot();confirmedZero=false;ClearHistory();paused=false;RefreshButtons();}
    else Atomic(d.FileName,bytes);
-   status.Text=read?"已导入并复位。":"已导出游戏内存档。";
+   status.Text=read?(bytes.Length==EmeraldRtcSize?"已导入游戏进度，时钟数据保留在原文件。":"已导入并复位。"):"已导出游戏内存档。";
   }
  }
  void Original(){
@@ -115,14 +118,14 @@ public partial class Pilot {
   home.Click+=(o,e)=>{if(Home!=null)Home.Return();};
   bar.Items.Add(home);
   var rng=new ToolStripMenuItem("乱数");
-  MenuAction(rng,"表里 ID 乱数",()=>ArrangeModules(),true);
+  MenuAction(rng,"表里 ID 乱数",ShowCalc,true);
   MenuAction(rng,"收起工具，继续游戏",GameOnly,true);
   bar.Items.Add(rng);
   bar.Items.AddRange(new ToolStripItem[]{file,em,av,tools});Controls.Add(bar);MainMenuStrip=bar;
   var autoMenu=new ToolStripMenuItem("脚本与自动化");
-  var calcMenu=new ToolStripMenuItem("PF 计算器");
+  var calcMenu=new ToolStripMenuItem("PokéFinder");
   autoMenu.Click+=(o,e)=>ShowTools();calcMenu.Click+=(o,e)=>ShowCalc();
-  bar.Items.Add(autoMenu);bar.Items.Add(calcMenu);
+  bar.Items.Add(calcMenu);bar.Items.Add(autoMenu);
   MenuAction(tools,"打开 Lua 脚本窗口",OpenEditor,false);
   MenuAction(tools,"重载绿宝石 ID 参数",ReloadTiming,false);
   tools.DropDownItems.Add(linked);

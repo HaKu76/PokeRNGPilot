@@ -1,0 +1,51 @@
+name: Windows x64
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '5.15.2'
+          arch: win64_msvc2019_64
+          cache: true
+      - name: Build desktop and run tests
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake --build build --config Release --target portable parity capture_check --parallel 4
+          ctest --test-dir build -C Release -R '^(id3|capture|starter)$' --output-on-failure
+          powershell.exe -NoProfile -File tests/starter.ps1 dist/PokeRNGPilot.exe
+      - name: Build mGBA with Lua and SDL audio
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install meson ninja
+          Invoke-WebRequest https://github.com/anholt/libepoxy/archive/refs/tags/1.5.10.tar.gz -OutFile epoxy.tgz
+          tar -xf epoxy.tgz
+          meson setup epbuild libepoxy-1.5.10 --prefix "$PWD/ep" --buildtype release -Dtests=false -Dx11=false -Degl=no -Dglx=no
+          meson install -C epbuild
+          Invoke-WebRequest https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-VC.zip -OutFile sdl.zip
+          Expand-Archive sdl.zip -DestinationPath .
+          $sdl = "$PWD/SDL2-2.32.10"
+          python tools/patch_mgba.py build/_deps/mgba-src
+          $env:CL='/utf-8 /MP4'
+          cmake -S build/_deps/mgba-src -B buildQt -G "Visual Studio 17 2022" -A x64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_CONFIGURATION_TYPES=Release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" "-DLUA_INCLUDE_DIR=$PWD/build/_deps/lua-src/src" "-DLUA_LIBRARY=$PWD/build/Release/pilot_lua.lib" -DBUILD_SHARED=OFF -DBUILD_STATIC=ON -DBUILD_SDL=ON "-DSDL2_DIR=$sdl/cmake" "-DSDL2_INCLUDE_DIRS=$sdl/include" "-DSDL2_LIBRARIES=$sdl/lib/x64/SDL2.lib" -DUSE_DISCORD_RPC=OFF "-DCMAKE_C_FLAGS=/Zc:preprocessor /std:c11" "-DCMAKE_CXX_FLAGS=/EHsc /Zc:preprocessor" -Depoxy_FOUND=ON "-Depoxy_INCLUDE_DIRS=$PWD/ep/include" "-Depoxy_LIBRARIES=$PWD/ep/lib/epoxy.lib"
+          cmake --build buildQt --config Release --target updater-stub mgba-qt
+          New-Item -ItemType Directory dist/mGBA
+          Copy-Item buildQt/Release/mGBA.exe,"$sdl/lib/x64/SDL2.dll",ep/bin/epoxy-0.dll dist/mGBA/
+          New-Item -ItemType File dist/mGBA/portable.ini
+          windeployqt --release --no-translations --no-compiler-runtime dist/mGBA/mGBA.exe
+          Copy-Item docs -Destination dist -Recurse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PokeRNGPilot-Windows-x64
+          path: dist/
+          if-no-files-found: error

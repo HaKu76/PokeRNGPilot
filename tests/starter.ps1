@@ -1,0 +1,44 @@
+param([Parameter(Mandatory=$true)][string]$Exe)
+$ErrorActionPreference = 'Stop'
+$assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path $Exe).Path)
+$method = $assembly.GetType('Pilot').GetMethod('MethodOne',[Reflection.BindingFlags]'NonPublic,Static')
+# Pok?Finder Test/Gen3/static3.json, Emerald Totodile Method 1, advance 0.
+$values = [object[]]@([uint32]1431655765, $null)
+$result = $method.Invoke($null,$values)
+if ($result -ne 2828921363 -or $values[1] -ne '17/7/31/29/13/14') { throw "Method 1 mismatch: $result $($values[1])" }
+$static = $assembly.GetType('Pilot').GetMethod('StaticResult',[Reflection.BindingFlags]'NonPublic,Static')
+$values = [object[]]@([uint32]0, $true, $null)
+$result = $static.Invoke($null,$values)
+if ($result -ne 3917348864 -or $values[2] -ne '17/19/20/18/3/2') { throw "Method 4 mismatch" }
+$match = $assembly.GetType('Pilot').GetMethod('MatchIVs',[Reflection.BindingFlags]'NonPublic,Static')
+$sample = [int[]](17,19,20,18,3,2)
+$low = $sample.Clone()
+$high = $sample.Clone()
+$bounds = [object[]]@($sample,$low,$high)
+if (!$match.Invoke($null,$bounds)) {throw "Exact IVs rejected"}
+foreach ($i in 0..5) {
+    $low[$i]++
+    if ($match.Invoke($null,$bounds)) {throw "IV minimum ignored"}
+    $low[$i]--
+    $high[$i]--
+    if ($match.Invoke($null,$bounds)) {throw "IV maximum ignored"}
+    $high[$i]++
+}
+$shiny = $assembly.GetType('Pilot').GetMethod('ShinyType',[Reflection.BindingFlags]'NonPublic,Static')
+foreach ($value in 0,1,7,8,15,65535) {
+    $expected = if ($value -eq 0) {2} elseif ($value -lt 8) {1} else {0}
+    $pidValue = [uint32](305419896 -bxor $value)
+    if ($shiny.Invoke($null,@($pidValue,[uint32]305419896)) -ne $expected) {throw "Shiny XOR $value"}
+}
+$seeds = $assembly.GetType('Pilot').GetMethod('StaticSeeds',[Reflection.BindingFlags]'NonPublic,Static')
+foreach($fourth in $false,$true){
+    $perfect=[int[]](31,31,31,31,31,31)
+    $list=@($seeds.Invoke($null,@($perfect,$perfect,$fourth)))
+    $expected=if($fourth){4}else{6}
+    if($list.Count -ne $expected){throw "Unexpected seed count: $($list.Count)"}
+    foreach($seed in $list){
+        $argsIV=[object[]]@($seed,$fourth,$null)
+        $null=$static.Invoke($null,$argsIV)
+        if($argsIV[2] -ne '31/31/31/31/31/31'){throw 'Seed round trip failed'}
+    }
+}

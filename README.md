@@ -4,7 +4,8 @@ Windows 上的宝可梦乱数工具，集成模拟器、乱数计算器和 Lua �
 
 ## 支持游戏
 
-- [绿宝石（日版）](docs/emerald.md) · 表里 ID 搜索、指定推进、自动按键
+- [绿宝石（日版）](docs/emerald.md) · 表里 ID、定点生成与反查、自动按键
+- [白金（日版）](docs/platinum.md) · 野生单打捕捉预测
 
 ## 构建
 
@@ -15,6 +16,6 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --target portable --parallel
 ```
 
-运行 `dist\PokeRNGPilot.exe`，自行添加 ROM。
+日版绿宝石还需要 [mGBA Qt 前端](docs/mgba.md)。运行 `dist\PokeRNGPilot.exe`，自行添加 ROM。
 
 [第三方项目与许可](CREDITS.md)

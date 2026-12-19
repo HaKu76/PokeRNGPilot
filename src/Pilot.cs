@@ -93,7 +93,7 @@ public partial class Pilot:Form {
   EnterMode(mode);
  }
  void EnterMode(int mode){
-  if(mode==1)ArrangeModules();
+  if(mode==1)ShowCalc();
   else if(mode==2)OpenEditor();
   else GameOnly();
  }
@@ -131,6 +131,7 @@ public partial class Pilot:Form {
    RefreshButtons();Activate();ActiveControl=null;timer.Start();EnterMode(mode);
  }
  void Search(int kind){
+  if(NativeRunning){NativeSearch(kind);return;}
   if(luaStatus()!=0){status.Text="请先在 Lua 脚本窗口停止脚本，避免按键冲突。";return;}
   if(kind==3&&!HasTid){status.Text="尚未确认表 ID，请先在取名界面生成。";return;}
   if(kind==3&&any.Checked)t.Value=actualTid;
@@ -232,7 +233,7 @@ public partial class Pilot:Form {
   status=Put(new Label(),784,545,306,56,"打开绿宝石 ROM，选择新游戏。");
   status.ForeColor=muted;
   stop=new Button{Text="停止并回退",TabStop=false,FlatStyle=FlatStyle.Flat,BackColor=Color.White};
-  stop.Click+=(o,e)=>{cancelSearch();busy=false;paused=true;progress.Text="搜索已停止";status.Text="已恢复搜索前的状态。";RefreshButtons();};
+  stop.Click+=(o,e)=>{if(NativeRunning){NativeSearch(9);return;}cancelSearch();busy=false;paused=true;progress.Text="搜索已停止";status.Text="已恢复搜索前的状态。";RefreshButtons();};
   foreach(Control c in Controls)if(c.Left>=760&&!(c is Button))c.BackColor=Color.White;
   ControlsInit();
   InitMenu();SplitWindows();

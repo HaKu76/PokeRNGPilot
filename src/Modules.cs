@@ -53,12 +53,12 @@ public partial class Pilot {
  readonly ToolStripMenuItem linked=new ToolStripMenuItem("自动吸附与整组移动"){Checked=true,CheckOnClick=true};
  Form[] Group(){
   var group=new System.Collections.Generic.List<Form>();
-  foreach(Form f in new Form[]{this,automation,calculator})
+  foreach(Form f in new Form[]{this,calculator,automation})
    if(f!=null&&!f.IsDisposed&&f.Visible&&f.WindowState==FormWindowState.Normal)group.Add(f);
   return group.ToArray();
  }
  void Attach(Form f){
-  Point origin=Point.Empty;
+  Point origin=Point.Empty,gameOrigin=Point.Empty;
   Size original=Size.Empty;
   bool moving=false,resizing=false;
   var anchors=new System.Collections.Generic.Dictionary<Form,Point>();
@@ -66,12 +66,14 @@ public partial class Pilot {
    if(!linked.Checked||arranging)return;
    anchors.Clear();origin=f.Location;original=f.Size;resizing=false;
    foreach(Form other in Group())if(other!=f)anchors.Add(other,other.Location);
+   if(NativeRunning&&gameWindow!=IntPtr.Zero){draggingNative=true;gameOrigin=BoundsOf(gameWindow,false).Location;}
    moving=true;
   };
   f.SizeChanged+=(o,e)=>{if(moving&&original!=f.Size)resizing=true;};
   f.LocationChanged+=(o,e)=>{
    if(!moving||resizing||arranging||!linked.Checked||original!=f.Size||f.WindowState!=FormWindowState.Normal)return;
    int dx=f.Left-origin.X,dy=f.Top-origin.Y;
+   if(draggingNative)SetWindowPos(gameWindow,IntPtr.Zero,gameOrigin.X+dx,gameOrigin.Y+dy,0,0,0x15);
    foreach(var entry in anchors){
     var other=entry.Key;
     if(!other.IsDisposed&&other.Visible&&other.WindowState==FormWindowState.Normal)
@@ -79,11 +81,12 @@ public partial class Pilot {
    }
   };
   f.ResizeEnd+=(o,e)=>{
-   moving=false;anchors.Clear();
+   moving=false;anchors.Clear();if(draggingNative){draggingNative=false;AlignNative();return;}
    if(linked.Checked&&!arranging&&f.WindowState==FormWindowState.Normal)DockVisible(!resizing,f);
   };
  }
  void DockVisible(bool keepPosition=false,Form leader=null){
+  if(NativeRunning){AlignNative();return;}
   if(arranging||!linked.Checked)return;
   var group=Group();
   if(group.Length<2)return;
@@ -129,10 +132,10 @@ public partial class Pilot {
   int w=VisibleFrame(this).Width+VisibleFrame(automation).Width+VisibleFrame(calculator).Width;
   int y=a.Top+Math.Max(0,(a.Height-height)/2);
   Align(this,a.Left+Math.Max(0,(a.Width-w)/2),y);
-  Align(automation,VisibleFrame(this).Right,y);
-  Align(calculator,VisibleFrame(automation).Right,y);
-  DockRight(this,automation);
-  DockRight(automation,calculator);
+  Align(calculator,VisibleFrame(this).Right,y);
+  Align(automation,VisibleFrame(calculator).Right,y);
+  DockRight(this,calculator);
+  DockRight(calculator,automation);
   arranging=false;
  }
  bool loading;
@@ -230,8 +233,8 @@ public partial class Pilot {
   second=ActionBtn(automation,"2   里 ID",()=>SelectPage(true));
   prev=ActionBtn(automation,"上一步",()=>SelectPage(false));
   next=ActionBtn(automation,"下一步",()=>SelectPage(true));
-  luaButton=ActionBtn(automation,"Lua 脚本",OpenEditor);
-  var pf=ActionBtn(automation,"PF 计算器",ShowCalc);
+  luaButton=ActionBtn(automation,"Lua 脚本",()=>{if(NativeRunning)LocateBridge();else OpenEditor();});
+  var pf=ActionBtn(automation,"PokéFinder",ShowCalc);
   stepTitle=new Label{Font=new Font(Font.FontFamily,14,FontStyle.Bold),ForeColor=ink};
   card.Controls.Add(stepTitle);
   foreach(Control c in new Control[]{nameHint,t,any,tid})page1.Controls.Add(c);

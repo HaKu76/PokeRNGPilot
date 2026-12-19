@@ -34,7 +34,7 @@ add_executable(pilot src/main.cpp)
 target_link_libraries(pilot PRIVATE prk mgba pilot_lua)
 target_compile_definitions(pilot PRIVATE $<TARGET_PROPERTY:mgba,COMPILE_DEFINITIONS>)
 
-add_library(pilot_live SHARED src/live.cpp src/script.c "${mgba_SOURCE_DIR}/src/script/engines/lua.c")
+add_library(pilot_live SHARED src/live.cpp src/capture.cpp src/script.c "${mgba_SOURCE_DIR}/src/script/engines/lua.c")
 target_compile_options(pilot_live PRIVATE "$<$<COMPILE_LANGUAGE:C>:/std:c11>" /Zc:preprocessor)
 target_link_libraries(pilot_live PRIVATE prk mgba pilot_lua)
 target_compile_definitions(pilot_live PRIVATE $<TARGET_PROPERTY:mgba,COMPILE_DEFINITIONS>)
@@ -44,7 +44,7 @@ if(WIN32)
   add_custom_target(desktop ALL
     COMMAND "${CSC}" /nologo /target:winexe /platform:x64 /optimize+
       /win32icon:assets\\PokeRNGPilot.ico "/out:$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe"
-      src\\Coast.cs src\\Library.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
+      src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Library.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
   add_dependencies(desktop pilot_live)
 endif()
@@ -60,3 +60,9 @@ if(WIN32)
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
   add_dependencies(portable desktop)
 endif()
+
+add_executable(capture_check "${lua_SOURCE_DIR}/src/lua.c")
+target_link_libraries(capture_check PRIVATE pilot_lua)
+add_test(NAME capture COMMAND capture_check tests/g4g5_capture_rng.test.lua WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/scripts/capture")
+
+add_test(NAME starter COMMAND capture_check tests/starter.lua WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")

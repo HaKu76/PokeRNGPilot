@@ -2,6 +2,10 @@
 
 直接使用
 
+音频与手柄输入使用 [SDL 2](https://github.com/libsdl-org/SDL/tree/release-2.32.10)，运行库版本 2.32.10。
+
+日版绿宝石前端改动见 tools/patch_mgba.py，使用 [Qt 5.15.2](https://www.qt.io/) 和 [libepoxy 1.5.10](https://github.com/anholt/libepoxy)。
+
 • mGBA 0.10.5 · GBA 模拟与即时状态 · MPL-2.0
 https://github.com/mgba-emu/mgba/tree/0.10.5
 
@@ -32,3 +36,14 @@ https://github.com/DevonStudios/LuaScripts
 窗口和程序图标复用 HaKu76/PokeRNGKit 的 public/favicon.ico，保留原始 32×32 PNG 数据并封装为 Windows ICO。
 步骤交互参考 Pokémon RNG Guides 的 src/components/stepper/stepper.tsx。桌面脚本使用 mGBA 原生 Lua 引擎与 Lua 5.4.8。
 本地日版绿宝石盒封 BPEJ.jpg 源自 HaKu76/Haku76.github.io 的 project/public/images/games/GBA/Pokémon Emerald.jpg。图片版权归原权利人，本地封面不随开源代码发布。
+
+白金捕捉预测改自项目维护者提供的 G4G5_Capture_RNG.zip 及其测试。内存布局参考 [melonDS 1.1](https://github.com/melonDS-emu/melonDS/tree/1.1) 的 ARMJIT_Memory.h 与 MemConstants.h。
+第四世代参考了 [Real96 的 DeSmuME 地址表](https://github.com/Real96/PokeLua)、[白金捕获处理](https://github.com/pret/pokeplatinum/blob/main/src/battle/battle_script.c)和[心金战斗结构](https://github.com/pret/pokeheartgold/blob/master/include/battle/battle.h)。第五世代参考了[捕获公式和取整说明](https://www.dragonflycave.com/mechanics/gen-v-capturing/)、[战斗个体结构](https://github.com/fuddlesworth/pokebw2/blob/main/include/battle/battle_pokemon_param.h)及[战斗设置结构](https://github.com/fuddlesworth/pokebw2/blob/main/include/system/battle/battle_setup.h)。基础捕获率来自 [PokeFinder 物种数据](https://github.com/Admiral-Fish/PokeFinder/tree/master/Core/Resources/Personal)。
+
+绿宝石定点乱数
+[PokéFinder · StaticGenerator3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators/StaticGenerator3.cpp) · Method 1 和 Method 4，性别比例和中文名称参考同版本 Personal 和 i18n 数据。
+[PokéFinder · EncounterTableGenerator](https://github.com/Admiral-Fish/EncounterTableGenerator/blob/aef8b9f4b9c4234fa3b647e32f0b0e7060feb38e/Gen3/encounters.json) · 绿宝石定点物种与等级
+[Pokémon RNG Guides · Shiny Starter](https://github.com/zaksabeast/PokemonRNGGuides/blob/main/guides/Gen%203/Emerald/Shiny%20Starter.mdx) · 背包确认流程
+[Real96 · PokeLua](https://github.com/Real96/PokeLua/blob/main/Gen%203/mGBA/E_RNG_mGBA.lua) · 队伍与种子地址
+
+[PokéFinder · StaticSearcher3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Searchers/StaticSearcher3.cpp) · 定点检索流程与测试样例。

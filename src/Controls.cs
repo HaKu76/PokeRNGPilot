@@ -18,7 +18,7 @@ public partial class Pilot {
  Keys[] keys=(Keys[])defaults.Clone();
  string keyFile=Path.Combine(root,"keys.txt");
  bool Editing {get{return t.ContainsFocus||s.ContainsFocus;}}
- static void Atomic(string path,byte[] data){
+ internal static void Atomic(string path,byte[] data){
   Directory.CreateDirectory(Path.GetDirectoryName(path));
   string tmp=path+"."+Guid.NewGuid()+".tmp";
   try{
@@ -70,32 +70,101 @@ public partial class Pilot {
  }
  class BindForm:Form {
   public Keys[] map;
-  Button[] buttons=new Button[11];int pending=-1;
+  Button[] buttons=new Button[12];int pending=-1;
   void Sync(){for(int i=0;i<map.Length;i++)buttons[i].Text=i==pending?"按下新键…":map[i].ToString();}
   protected override bool ProcessCmdKey(ref Message m,Keys data){
    if(pending<0)return base.ProcessCmdKey(ref m,data);
    Keys key=data&Keys.KeyCode;
    if(key==Keys.Escape){pending=-1;Sync();return true;}
-   if(!Allowed(key)){buttons[pending].Text="请换一个键";return true;}
+   if(!Allowed(key)||(map.Length==12&&key==Keys.Space)){buttons[pending].Text="请换一个键";return true;}
    int old=Array.IndexOf(map,key);if(old>=0)map[old]=map[pending];
    map[pending]=key;pending=-1;Sync();return true;
   }
-  public BindForm(Keys[] current){
+  public BindForm(Keys[] current,bool shared=false){
    map=(Keys[])current.Clone();Text="键盘设置";ClientSize=new Size(440,390);
    StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;
    Font=new Font("Microsoft YaHei UI",10);
    for(int i=0;i<map.Length;i++){
     int j=i,x=16+210*(i/6),y=16+42*(i%6);
-    Label l=new Label(){Text=actions[i]};l.SetBounds(x,y+5,65,26);Controls.Add(l);
+    Label l=new Label(){Text=shared?sharedNames[i]:actions[i]};l.SetBounds(x,y+5,65,26);Controls.Add(l);
     var b=buttons[i]=new Button();b.SetBounds(x+66,y,121,34);Controls.Add(b);
     b.Click+=(o,e)=>{pending=j;Sync();};
    }
-   var note=new Label(){Text="点击按键后按新键。重复键自动交换，Esc 取消。\nP 暂停，F5 存档，F8 读档。"};
+   var note=new Label(){Text=shared?"按住空格快进。X、Y 仅用于 NDS。\n点击按键后按新键，保存后下次启动游戏生效。":"点击按键后按新键。重复键自动交换，Esc 取消。\nP 暂停，F5 存档，F8 读档。"};
    note.SetBounds(16,274,416,55);Controls.Add(note);
    var reset=new Button(){Text="恢复默认"};reset.SetBounds(16,338,116,36);Controls.Add(reset);
-   reset.Click+=(o,e)=>{pending=-1;map=(Keys[])defaults.Clone();Sync();};
+   reset.Text=shared?"预设1":"恢复默认";
+   reset.Click+=(o,e)=>{pending=-1;map=(Keys[])(shared?preset1:defaults).Clone();Sync();};
+   if(shared){
+    var other=new Button{Text="预设2"};other.SetBounds(146,338,116,36);Controls.Add(other);
+    other.Click+=(o,e)=>{pending=-1;map=(Keys[])preset2.Clone();Sync();};
+   }
    var ok=new Button(){Text="保存",DialogResult=DialogResult.OK};ok.SetBounds(300,338,120,36);Controls.Add(ok);Sync();
   }
+ }
+ static readonly string[] sharedNames={"A","B","Select","Start","Right","Left","Up","Down","R","L","X","Y"};
+ static readonly Keys[] preset1={Keys.J,Keys.K,Keys.Back,Keys.Enter,Keys.D,Keys.A,Keys.W,Keys.S,Keys.E,Keys.Q,Keys.U,Keys.I};
+ static readonly Keys[] preset2={Keys.X,Keys.Z,Keys.Back,Keys.Enter,Keys.Right,Keys.Left,Keys.Up,Keys.Down,Keys.S,Keys.A,Keys.U,Keys.I};
+ static string SharedFile{get{return Path.Combine(root,"keyboard.txt");}}
+ static Keys[] SharedMap(){
+  if(!File.Exists(SharedFile))return preset1;
+  var map=Array.ConvertAll(File.ReadAllText(SharedFile).Split(','),x=>(Keys)Enum.Parse(typeof(Keys),x));
+  if(map.Length!=12||Array.IndexOf(map,Keys.Space)>=0||!Array.TrueForAll(map,Allowed)||new System.Collections.Generic.HashSet<Keys>(map).Count!=12)
+   throw new InvalidDataException("公共按键配置有误。");
+  return map;
+ }
+ internal void Keyboard(){
+  try{
+   using(var dialog=new BindForm(SharedMap(),true)){
+    if(dialog.ShowDialog(Home)!=DialogResult.OK)return;
+    Atomic(SharedFile,System.Text.Encoding.UTF8.GetBytes(string.Join(",",dialog.map)));
+    Array.Copy(dialog.map,keys,10);
+   }
+  }catch(Exception ex){MessageBox.Show(Home,ex.Message);}
+ }
+ static int QtKey(Keys k){
+  if(k>=Keys.Left&&k<=Keys.Down)return 0x1000012+(int)k-(int)Keys.Left;
+  if(k>=Keys.NumPad0&&k<=Keys.NumPad9)return 48+(int)k-(int)Keys.NumPad0;
+  switch(k){
+   case Keys.Enter:return 0x1000004;
+   case Keys.Back:return 0x1000003;
+   case Keys.ShiftKey:return 0x1000020;
+   case Keys.ControlKey:return 0x1000021;
+   case Keys.Multiply:return 42;case Keys.Add:return 43;case Keys.Subtract:return 45;
+   case Keys.Decimal:return 46;case Keys.Divide:return 47;
+   case Keys.OemSemicolon:return 59;case Keys.Oemplus:return 61;
+   case Keys.Oemcomma:return 44;case Keys.OemMinus:return 45;
+   case Keys.OemPeriod:return 46;case Keys.OemQuestion:return 47;
+   case Keys.OemOpenBrackets:return 91;case Keys.OemCloseBrackets:return 93;
+   default:return (int)k;
+  }
+ }
+ internal static void ApplyKeyboard(string file,bool ds){
+  var map=SharedMap();
+  string section=ds?"[Instance0.Keyboard]":"[gba.input.QT_K]";
+  var lines=new System.Collections.Generic.List<string>();
+  if(File.Exists(file))lines.AddRange(File.ReadAllLines(file));
+  int start=lines.FindIndex(x=>x.Trim()==section);
+  if(start<0){start=lines.Count;lines.Add(section);}
+  int end=start+1;
+  while(end<lines.Count&&!lines[end].TrimStart().StartsWith("["))end++;
+  for(int i=0;i<(ds?13:10);i++){
+   string key=i==12?"HK_FastForward":(ds?"":"key")+sharedNames[i];
+   string setting=key+(ds?" = ":"=")+QtKey(i==12?Keys.Space:map[i]);
+   int row=lines.FindIndex(start+1,end-start-1,x=>x.Split('=')[0].Trim()==key);
+   if(row<0)lines.Insert(end++,setting);else lines[row]=setting;
+  }
+  if(!ds){
+   int qt=lines.FindIndex(x=>x.Trim()=="[ports.qt]");
+   if(qt<0){qt=lines.Count;lines.Add("[ports.qt]");}
+   if(!lines.Exists(x=>x.StartsWith("fpsTarget=")))lines.Insert(qt+1,"fpsTarget=59.72750056960583");
+  }
+  var content=string.Join(Environment.NewLine,lines)+Environment.NewLine;
+  if(File.Exists(file)){
+   if(File.ReadAllText(file)==content)return;
+   if(!File.Exists(file+".before-keyboard"))File.Copy(file,file+".before-keyboard");
+  }
+  Atomic(file,System.Text.Encoding.UTF8.GetBytes(content));
  }
  void EditKeys(){
   timer.Stop();

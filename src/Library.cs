@@ -8,18 +8,18 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-public sealed class Library:Form {
- readonly Color ink=Color.FromArgb(22,48,65),muted=Color.FromArgb(80,106,122),teal=Color.FromArgb(0,123,116);
- readonly Color paper=Color.FromArgb(243,248,249);
- readonly Bitmap art=Coast.Draw();
+public sealed partial class Library:Form {
+ readonly Color ink=Color.FromArgb(33,37,44),muted=Color.FromArgb(93,100,111);
+ readonly Color paper=Color.White;
+ Color gameAccent {get{return sessions||Current==null?ink:Platinum?Color.FromArgb(66,78,99):Color.FromArgb(0,123,116);}}
  readonly Dictionary<string,Image> covers=new Dictionary<string,Image>();
- static readonly Color ocean=Color.FromArgb(10,63,58);
+
  Image Cover(){
   if(Current==null)return null;
   string id=codes[Current];
   Image image;
   if(covers.TryGetValue(id,out image))return image;
-  string path=Path.GetFullPath(Path.Combine(Pilot.Resource(@"assets\covers"),id+".jpg"));
+  string path=Path.GetFullPath(Path.Combine(Pilot.Resource(@"assets\covers"),(id.StartsWith("BPE")?"BPEJ":"CPUJ")+".jpg"));
   if(File.Exists(path)){
    try{using(var original=Image.FromFile(path))image=new Bitmap(original);}
    catch(Exception ex){Debug.WriteLine(ex);}
@@ -29,29 +29,28 @@ public sealed class Library:Form {
  }
  void Hero(Graphics g,Rectangle r){
   var cover=Cover();
-  if(cover==null){
-   g.InterpolationMode=InterpolationMode.NearestNeighbor;
-   g.PixelOffsetMode=PixelOffsetMode.Half;
-   g.DrawImage(art,r);return;
-  }
-  using(var bg=new LinearGradientBrush(r,ocean,Color.FromArgb(23,121,91),18f))g.FillRectangle(bg,r);
-  using(var pen=new Pen(Color.FromArgb(26,190,255,211),1.5f))
-   for(int i=0;i<16;i++)g.DrawEllipse(pen,r.X+161+i*8,r.Y-93+i*8,442-16*i,442-16*i);
+  using(var brush=new SolidBrush(Platinum?Color.FromArgb(234,236,240):Color.FromArgb(232,244,236)))g.FillRectangle(brush,r);
+  if(cover==null)return;
   double scale=Math.Min(363.0/cover.Width,232.0/cover.Height);
   int w=(int)Math.Round(cover.Width*scale),h=(int)Math.Round(cover.Height*scale);
   var dest=new Rectangle(r.Right-18-w,r.Y+(r.Height-h)/2,w,h);
-  Fill(g,Color.FromArgb(48,0,24,25),new Rectangle(dest.X-3,dest.Y+3,w+6,h+3),6);
+  Fill(g,Color.FromArgb(48,0,0,0),new Rectangle(dest.X-3,dest.Y+3,w+6,h+3),6);
   g.InterpolationMode=InterpolationMode.HighQualityBicubic;
   g.PixelOffsetMode=PixelOffsetMode.HighQuality;
   g.DrawImage(cover,dest);
  }
  readonly Dictionary<string,string> codes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  readonly List<string> games=new List<string>();
+ const int playWidth=165;
+ readonly ComboBox version=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+ readonly List<string> variants=new List<string>();
+ readonly Dictionary<string,string> chosen=new Dictionary<string,string>();
+ string activeCode;
  readonly ListBox list=new ListBox();
  readonly ToolTip tip=new ToolTip();
  readonly string index=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","library.txt");
  readonly Pilot pilot;
- Button play,ids,lua;
+ Button starter,remove,empty,play,ids,pf,capture,saves;
  bool sessions;
  string active;
  List<IntPtr> windows=new List<IntPtr>();
@@ -62,7 +61,27 @@ public sealed class Library:Form {
  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int cmd);
  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
- string Current{get{return list.SelectedIndex<0||sessions?null:games[list.SelectedIndex];}}
+ string Current{get{return sessions||version.SelectedIndex<0?null:variants[version.SelectedIndex];}}
+ string GroupOf(string path){return codes[path].Substring(0,3);}
+ void SelectGroup(){
+  version.Items.Clear();variants.Clear();
+  if(sessions||list.SelectedIndex<0){UpdateState();return;}
+  string group=(string)list.SelectedItem;
+  variants.AddRange(games.FindAll(path=>GroupOf(path)==group));
+  foreach(string path in variants){
+   string id=codes[path];
+   string suffix=variants.FindAll(x=>codes[x]==id).Count>1?"    "+Path.GetFileName(path):"";
+   version.Items.Add(Lang(id)+"    /    "+id+suffix);
+  }
+  string previous;
+  chosen.TryGetValue(group,out previous);
+  version.SelectedIndex=Math.Max(0,variants.IndexOf(previous));
+ }
+ void SelectRom(string path){
+  if(path==null||!codes.ContainsKey(path))return;
+  list.SelectedItem=GroupOf(path);
+  version.SelectedIndex=variants.FindIndex(x=>String.Equals(x,path,StringComparison.OrdinalIgnoreCase));
+ }
  static GraphicsPath Round(Rectangle r,int radius){
   var p=new GraphicsPath();int d=radius*2;
   p.AddArc(r.Left,r.Top,d,d,180,90);p.AddArc(r.Right-d,r.Top,d,d,270,90);
@@ -81,22 +100,23 @@ public sealed class Library:Form {
   b.Paint+=(o,e)=>{
    var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
    bool hover=b.ClientRectangle.Contains(b.PointToClient(Cursor.Position))&&b.Enabled;
-   g.Clear(paper);if(b==play){var state=g.Save();Hero(g,new Rectangle(256-x,90-y,684,268));g.Restore(state);}
-   var r=new Rectangle(1,1,width-2,height-3);
-   Fill(g,hover?ControlPaint.Light(bg,.12f):bg,r,12);
-   if(b.Focused||hover||b.BackColor==teal){using(var path=Round(r,12))using(var pen=new Pen(teal,2))g.DrawPath(pen,path);}
-   if(detail=="")Draw(g,b.Text,0,0,width,height-3,11,b.Enabled?fg:muted,true,true);
+   bool tab=label=="运行实例"||label=="游戏库";
+   bool activeTab=tab&&(sessions==(label=="运行实例"));
+   bool primary=b==play||b==empty;
+   var tint=Color.FromArgb(243,245,247);
+   g.Clear(primary?(hover?ControlPaint.Light(ink,.16f):ink):hover?tint:paper);
+   if(activeTab)g.FillRectangle(Brushes.Black,15,height-3,width-30,3);
+   if(detail=="")Draw(g,b.Text,0,0,width,height-2,10.5f,primary?Color.White:b==remove?muted:ink,activeTab||primary,true);
    else{
-    Color accent=label.Contains("Lua")?Color.FromArgb(94,83,178):label.Contains("PF")?Color.FromArgb(26,105,171):teal;
-    Fill(g,Color.FromArgb(235,243,248),new Rectangle(16,17,44,40),10);
-    Draw(g,label.Contains("Lua")?"{ }":label.Contains("PF")?"PF":"ID",16,17,44,40,13,accent,true,true);
-    Draw(g,label,13,68,width-28,28,12,ink,true);
-    Draw(g,detail,13,99,width-21,26,9,muted);
-    using(var pen=new Pen(accent,1.8f)){
-     int x1=width-24;
-     g.DrawLine(pen,x1-10,35,x1,25);g.DrawLine(pen,x1-10,25,x1,25);g.DrawLine(pen,x1,25,x1,35);
+    g.DrawLine(Pens.Gainsboro,0,0,width,0);
+    Draw(g,b.Text,4,0,185,height,11,ink,true);
+
+    using(var pen=new Pen(hover?ink:muted,1.5f)){
+     int end=width-16,mid=height/2;
+     g.DrawLines(pen,new[]{new Point(end-5,mid-5),new Point(end,mid),new Point(end-5,mid+5)});
     }
    }
+   if(b.Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(3,3,width-6,height-6));
   };
   b.Click+=(o,e)=>click();Controls.Add(b);return b;
  }
@@ -104,6 +124,12 @@ public sealed class Library:Form {
   if(String.IsNullOrEmpty(path))return null;
   try{
    using(var s=File.OpenRead(path)){
+    if(Path.GetExtension(path).Equals(".nds",StringComparison.OrdinalIgnoreCase)){
+     byte[] header=new byte[16];
+     if(s.Length!=134217728||s.Read(header,0,16)!=16)return null;
+     string code=Encoding.ASCII.GetString(header,12,4);
+     return code.StartsWith("CPU")&&"JEPDFISK".Contains(code[3].ToString())?code:null;
+    }
     if(s.Length!=16777216&&s.Length!=33554432)return null;
     s.Position=172;byte[] data=new byte[4];s.Read(data,0,4);
     string id=Encoding.ASCII.GetString(data);
@@ -111,24 +137,68 @@ public sealed class Library:Form {
    }
   }catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}
  }
- static string Lang(string id){return id==null?"":new[]{"日版","英文版","德版","法版","意版","西班牙版"}["JEDFIS".IndexOf(id[3])];}
+ static string Lang(string id){return id==null?"":new[]{"日版","英文版","德版","法版","意版","西班牙版","韩版","英文版"}["JEDFISKP".IndexOf(id[3])];}
  void Register(string path){
   path=Path.GetFullPath(path);
   string code=Code(path);if(code!=null&&!codes.ContainsKey(path)){codes.Add(path,code);games.Add(path);}
  }
+ void ChangeLibrary(string path,bool add){
+  var entries=File.Exists(index)?new List<string>(File.ReadAllLines(index)):new List<string>();
+  entries.RemoveAll(f=>String.Equals(f,path,StringComparison.OrdinalIgnoreCase));
+  if(add)entries.Add(path);
+  Pilot.Atomic(index,new UTF8Encoding(false).GetBytes(string.Join(Environment.NewLine,entries)));
+  string group=add?null:GroupOf(path);
+  if(add)Register(path);
+  else{list.SelectedIndex=-1;games.Remove(path);codes.Remove(path);}
+  Populate(false);
+  if(add)SelectRom(path);else if(list.Items.Contains(group))list.SelectedItem=group;
+ }
+ void RemoveGame(){
+  string path=Current;
+  if(path==null)return;
+  if(MessageBox.Show(this,"从游戏库移除以下游戏？\n"+path+"\n\nROM 和存档都会保留，正在运行的游戏不受影响。","移除游戏",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+  try{ChangeLibrary(path,false);}catch(Exception ex){MessageBox.Show(this,ex.Message);}
+ }
+ void About(){
+  using(var dialog=new Form{Text="关于 PokeRNGPilot",Icon=Icon,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(510,396),Font=Font,BackColor=Color.White,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false}){
+   Action<string,string,int,int> link=(name,url,x,y)=>{
+    var item=new LinkLabel{Text=name,AutoSize=true,LinkColor=ink,LinkBehavior=LinkBehavior.HoverUnderline,Location=new Point(x,y)};
+    item.LinkClicked+=(o,e)=>{try{Process.Start(url);}catch(Exception ex){MessageBox.Show(dialog,ex.Message);}};
+    dialog.Controls.Add(item);
+   };
+   string github="https://github.com/";
+   link("PokeRNGPilot",github+"HaKu76/PokeRNGPilot",22,19);
+   int row=61;
+   Action<string,string,string> credit=(title,name,repo)=>{
+    dialog.Controls.Add(new Label{Text=title,ForeColor=muted,AutoSize=true,Location=new Point(22,row)});
+    link(name,repo.StartsWith("https:")?repo:github+repo,155,row);row+=32;
+   };
+   credit("乱数计算","PokéFinder","Admiral-Fish/PokeFinder");
+   credit("ID 与图标","PokeRNGKit","HaKu76/PokeRNGKit");
+   credit("模拟器","mGBA","mgba-emu/mgba");link("melonDS",github+"melonDS-emu/melonDS",270,row-32);
+   credit("脚本","PokeLua","Real96/PokeLua");link("LuaScripts",github+"DevonStudios/LuaScripts",270,row-32);
+   credit("教程","Pokémon RNG Guides","zaksabeast/PokemonRNGGuides");link("中文版",github+"HaKu76/PokemonRNGGuides_CHN",365,row-32);
+   credit("游戏资料","pokeplatinum","pret/pokeplatinum");link("pokeheartgold",github+"pret/pokeheartgold",310,row-32);
+   credit("运行库","Lua","https://www.lua.org/");link("SDL",github+"libsdl-org/SDL",222,row-32);link("Qt","https://www.qt.io/",288,row-32);link("libepoxy",github+"anholt/libepoxy",350,row-32);
+   link("全部引用与鸣谢",Pilot.Resource("CREDITS.md"),22,338);
+   link("开源许可",Pilot.Resource("licenses"),209,338);
+   dialog.ShowDialog(this);
+  }
+ }
  void AddGame(){
-  using(var dialog=new OpenFileDialog{Filter="绿宝石 ROM|*.gba",RestoreDirectory=true}){
+  using(var dialog=new OpenFileDialog{Filter="绿宝石 / 白金|*.gba;*.nds",RestoreDirectory=true}){
+   var romDir=Directory.Exists(Pilot.Resource("roms"))?Pilot.Resource("roms"):Path.GetFullPath(@"..\roms");
+   if(Directory.Exists(romDir))dialog.InitialDirectory=romDir;
    if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-   if(Code(dialog.FileName)==null){MessageBox.Show(this,"目前支持 GBA 绿宝石的日、英、德、法、意、西班牙语版本。");return;}
-   Register(dialog.FileName);
-   try{Directory.CreateDirectory(Path.GetDirectoryName(index));File.WriteAllLines(index,games);}
-   catch(Exception e){MessageBox.Show(this,e.Message);}
-   Populate(false);list.SelectedIndex=games.FindIndex(x=>String.Equals(x,dialog.FileName,StringComparison.OrdinalIgnoreCase));
+   if(Code(dialog.FileName)==null){MessageBox.Show(this,"目前支持 GBA 绿宝石的日、英、德、法、意、西班牙语版本，以及 NDS 白金的日、英、德、法、意、西、韩版。");return;}
+   try{ChangeLibrary(dialog.FileName,true);}
+   catch(Exception e){MessageBox.Show(this,e.Message);return;}
+
   }
  }
  void Populate(bool running){
-  sessions=running;list.Items.Clear();windows.Clear();
-  if(!running){foreach(string p in games)list.Items.Add(p);}
+  list.SelectedIndex=-1;sessions=running;list.Items.Clear();windows.Clear();
+  if(!running){foreach(string p in games)if(!list.Items.Contains(GroupOf(p)))list.Items.Add(GroupOf(p));}
   else{
    EnumWindows((h,z)=>{
     var title=new StringBuilder(260);GetWindowText(h,title,title.Capacity);
@@ -141,17 +211,33 @@ public sealed class Library:Form {
     return true;
    },IntPtr.Zero);
   }
+  if(running&&pilot.NativeRunning){pilot.native.Refresh();windows.Add(pilot.native.MainWindowHandle);list.Items.Add("绿宝石 "+activeCode+"  #"+pilot.native.Id);}
+  if(running&&RunningPt){nds.Refresh();if(nds.MainWindowHandle!=IntPtr.Zero){windows.Add(nds.MainWindowHandle);list.Items.Add("白金 "+ptCode+"  #"+nds.Id);}}
   if(list.Items.Count>0)list.SelectedIndex=0;
-  if(!running&&active!=null&&games.Contains(active))list.SelectedIndex=games.IndexOf(active);
+  if(!running)SelectRom(active);
   UpdateState();
  }
  void UpdateState(){
-  if(play==null)return;
-  foreach(Control c in Controls)if(c is Button&&(c.Text=="运行实例"||c.Text=="游戏库")){c.BackColor=(c.Text=="运行实例")==sessions?teal:paper;c.Invalidate();}
+  if(play==null||empty==null)return;
+  bool blank=!sessions&&games.Count==0;
+  foreach(Control control in Controls)control.Visible=control.Top<72||(blank?control==empty:control!=empty);
+  AcceptButton=blank?empty:play;
+  if(blank){Invalidate(true);return;}
+
+  foreach(Control c in Controls)if(c is Button)c.Invalidate();
   play.Text=sessions?"切换到游戏":Current==null?"添加 ROM":Current==active?"继续游戏":"启动游戏";
-  play.Enabled=!sessions||windows.Count>0;
-  ids.Visible=lua.Visible=!sessions;
-  tip.SetToolTip(list,Current??"");Invalidate();play.Invalidate();
+  play.Visible=play.Enabled=!sessions||windows.Count>0;
+  play.Location=sessions?new Point(775,94):new Point(314,278);
+  list.SetBounds(16,sessions?162:138,sessions?936:234,400);
+  version.Visible=Current!=null&&variants.Count>1;
+  list.Visible=list.Items.Count>0;
+  list.Invalidate();
+  ids.Visible=starter.Visible=pf.Visible=Current!=null&&!Platinum;
+  saves.Visible=Platinum;
+  capture.Visible=Platinum&&codes[Current]=="CPUJ";
+  remove.Visible=!sessions;
+  if(Platinum&&RunningPt&&Current==ptGame)play.Text="继续游戏";
+  tip.SetToolTip(version,Current??"");Invalidate();play.Invalidate();
  }
  void Launch(int mode){
   if(sessions){
@@ -161,62 +247,102 @@ public sealed class Library:Form {
   if(Current==null){AddGame();if(Current==null)return;}
   if(active!=null&&Current!=active){MessageBox.Show(this,"当前实例已有运行中的游戏。请选择新建实例。");return;}
   if(Code(Current)==null){MessageBox.Show(this,"找不到游戏，请重新添加 ROM。");return;}
+  if(Platinum){OpenPlatinum(mode==1);return;}
+  if(mode==4&&!pilot.NativeRunning){pilot.OpenStarter();return;}
+  if(mode==1&&codes[Current]!="BPEJ"&&pilot.NativeRunning){
+   MessageBox.Show(this,"当前版本的 ID 乱数需要单独启动。请先保存游戏并关闭 mGBA，再从游戏库打开表里 ID 乱数。","表里 ID 乱数");
+   return;
+  }
+  if(codes[Current]=="BPEJ"||mode!=1){
+   try{
+    pilot.NativeGame(Current,mode);
+    if(pilot.NativeRunning){active=Current;activeCode=codes[Current];UpdateState();if(mode==0){ShowWindow(pilot.native.MainWindowHandle,9);SetForegroundWindow(pilot.native.MainWindowHandle);}}
+   }catch(Exception ex){MessageBox.Show(this,ex.Message);}
+   return;
+  }
   active=Current;Hide();pilot.EnterGame(active,mode);
  }
  protected override void OnPaint(PaintEventArgs e){
   base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
   g.DrawIcon(Icon,new Rectangle(28,23,32,32));
   Draw(g,"PokeRNGPilot",68,15,219,48,17,ink,true);
-  Draw(g,sessions?"运行实例":"游戏库",28,92,194,34,16,ink,true);
-  Draw(g,sessions?"已打开的模拟器":"第三世代    /    GBA",28,137,214,26,10,muted,true);
-  if(list.Items.Count==0)Draw(g,sessions?"尚无运行中的游戏":"添加绿宝石 ROM 开始",26,180,211,45,10,muted);
-  var area=new Rectangle(256,90,684,268);
-  using(var clip=Round(area,20)){
-   var state=g.Save();g.SetClip(clip);g.InterpolationMode=InterpolationMode.NearestNeighbor;g.PixelOffsetMode=PixelOffsetMode.Half;
-   Hero(g,area);g.Restore(state);
+  g.DrawLine(Pens.Gainsboro,0,72,968,72);
+  if(!sessions&&games.Count==0)return;
+  if(sessions){
+   Draw(g,"运行实例   "+windows.Count,24,96,410,45,15,ink,true);
+   if(windows.Count==0)Draw(g,"尚无运行中的游戏",24,225,920,50,12,muted,false,true);
+   return;
   }
-  string id=Current==null?null:codes[Current];
-  Draw(g,sessions?"SESSION   /   "+windows.Count:"GEN  III     /     "+(id??"GBA"),282,116,310,28,10,Color.FromArgb(217,255,226),true);
-  Draw(g,sessions?"运行中的游戏":"绿宝石",277,152,345,62,30,Color.White,true);
-  Draw(g,sessions?"选择左侧窗口，回到游戏":id==null?"添加游戏或使用离线计算器":Lang(id)+"    ·    Pokémon Emerald",282,220,264,27,10,Color.White);
-  Draw(g,sessions?"会话管理":"乱数工具",257,378,450,40,15,ink,true);
-  if(sessions)Draw(g,"每个实例独立运行。当前版本尚未接通交换联机。",257,432,670,35,11,muted);
-  Draw(g,"PokeRNGPilot     /     Gen III",26,582,315,28,9,muted);
-  Draw(g,"本地游戏库     ·     ROM 保留在原位置",643,582,311,28,9,muted);
+  g.DrawLine(Pens.Gainsboro,266,73,266,624);
+  Draw(g,"本地游戏   "+list.Items.Count,22,92,222,34,10,muted,true);
+  if(Current==null)return;
+  var area=new Rectangle(290,98,654,268);
+  Hero(g,area);
+  Draw(g,Platinum?"Nintendo DS":"Game Boy Advance",311,125,242,26,10,gameAccent,true);
+  Draw(g,Platinum?"白金":"绿宝石",306,154,242,62,28,ink,true);
+  if(variants.Count==1)Draw(g,version.Text,311,224,playWidth,30,10,muted);
+
+  Draw(g,"工具",290,380,245,40,11,muted,true);
+  if(Platinum&&!capture.Visible)Draw(g,"捕捉计算器仅支持日版白金",294,427,630,55,10,muted);
  }
  public Library(){
   Text="PokeRNGPilot   /   游戏库";StartPosition=FormStartPosition.CenterScreen;
   Font=new Font("Microsoft YaHei UI",10);BackColor=paper;ClientSize=new Size(968,624);
   FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;DoubleBuffered=true;
   pilot=new Pilot();Icon=pilot.Icon;pilot.Home=this;
-  string dir=Pilot.Resource(@"roms");
-  if(Directory.Exists(dir))foreach(var f in Directory.GetFiles(dir,"*.gba"))Register(f);
   if(File.Exists(index))foreach(var f in File.ReadAllLines(index))if(File.Exists(f))Register(f);
-  Action("游戏库",275,18,104,44,Color.White,ink,()=>Populate(false));
-  Action("运行实例",390,18,118,44,Color.White,ink,()=>Populate(true));
-  Action("＋ 添加 ROM",664,18,133,44,Color.White,ink,AddGame);
-  Action("新建实例",809,18,131,44,ink,Color.White,()=>pilot.Spawn());
-  list.SetBounds(24,175,210,384);list.DrawMode=DrawMode.OwnerDrawFixed;list.ItemHeight=72;
+  Action("关于",870,18,75,44,Color.White,ink,About);
+  Action("游戏库",244,18,90,44,Color.White,ink,()=>Populate(false));
+  Action("运行实例",334,18,114,44,Color.White,ink,()=>Populate(true));
+  Action("键盘设置",450,18,125,44,Color.White,ink,pilot.Keyboard);
+  Action("＋ 添加 ROM",575,18,150,44,Color.White,ink,AddGame);
+  Action("新建实例",725,18,138,44,ink,Color.White,()=>pilot.Spawn());
+  list.SelectionMode=SelectionMode.One;list.DrawMode=DrawMode.OwnerDrawFixed;list.ItemHeight=72;
   list.BackColor=paper;list.BorderStyle=BorderStyle.None;list.IntegralHeight=false;
+  list.MouseUp+=(o,e)=>{
+   if(sessions||e.Button!=MouseButtons.Right)return;
+   int row=list.IndexFromPoint(e.Location);
+   if(row<0)return;
+   list.SelectedIndex=row;
+   var menu=new ContextMenuStrip();
+   menu.Items.Add("从游戏库移除    Del",null,(sender,args)=>RemoveGame());
+   menu.Closed+=(sender,args)=>BeginInvoke(new MethodInvoker(menu.Dispose));
+   menu.Show(list,e.Location);
+  };
+  list.KeyDown+=(o,e)=>{if(!sessions&&e.KeyCode==Keys.Delete){e.SuppressKeyPress=true;RemoveGame();}};
   list.DrawItem+=(o,e)=>{
    if(e.Index<0)return;
-   var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;bool selected=list.SelectedIndex==e.Index;
-   var a=e.Bounds;a.Inflate(-1,-3);Fill(g,selected?Color.FromArgb(205,241,230):Color.White,a,12);
-   if(selected)Fill(g,teal,new Rectangle(a.X+1,a.Y+15,4,36),2);
+   var g=e.Graphics;bool selected=(e.State&DrawItemState.Selected)!=0;
+   var a=e.Bounds;
+   g.FillRectangle(Brushes.White,a);
+   a.Inflate(0,-2);
+   if(selected)using(var brush=new SolidBrush(ink))g.FillRectangle(brush,a);
    string name=list.Items[e.Index].ToString();
-   Draw(g,sessions?name:"绿宝石    "+Lang(codes[name]),a.X+13,a.Y+6,a.Width-21,28,11,selected?teal:ink,true);
-   Draw(g,sessions?"切换到游戏":Path.GetFileName(name),a.X+13,a.Y+33,a.Width-21,25,9,muted);
+   string code=sessions?"":name;
+   Draw(g,sessions?name:code.StartsWith("CPU")?"白金":"绿宝石",a.X+11,a.Y+6,a.Width-22,29,11,selected?Color.White:ink,true);
+   Draw(g,sessions?"切换到游戏":(code=="CPU"?"NDS":"GBA"),a.X+11,a.Y+34,a.Width-22,25,9,selected?Color.Gainsboro:muted);
   };
-  list.SelectedIndexChanged+=(o,e)=>UpdateState();list.DoubleClick+=(o,e)=>Launch(0);Controls.Add(list);
-  play=Action("启动游戏",282,272,165,53,Color.FromArgb(255,205,72),ink,()=>Launch(0));
-  ids=Action("表里 ID 乱数",256,427,220,135,Color.White,ink,()=>Launch(1),"生成 TID 与 SID");
-  Action("PF 计算器",488,427,220,135,Color.White,ink,()=>pilot.Offline(),"离线检索 ID 和推进数");
-  lua=Action("Lua 脚本",720,427,220,135,Color.White,ink,()=>Launch(2),"随游戏打开脚本编辑器");
-  AcceptButton=play;Populate(false);ActiveControl=play;
+  version.SetBounds(314,224,playWidth,32);
+  version.SelectedIndexChanged+=(o,e)=>{
+   if(Current!=null)chosen[GroupOf(Current)]=Current;
+   UpdateState();
+  };
+  Controls.Add(version);
+  list.SelectedIndexChanged+=(o,e)=>SelectGroup();list.DoubleClick+=(o,e)=>Launch(0);Controls.Add(list);
+  play=Action("启动游戏",282,272,playWidth,53,Color.FromArgb(255,205,72),ink,()=>Launch(0));
+  starter=Action("定点乱数",290,478,654,45,Color.White,ink,()=>Launch(4),"starter");
+  ids=Action("表里 ID 乱数",290,433,654,45,Color.White,ink,()=>Launch(1),"生成 TID 与 SID");
+  pf=Action("PokéFinder",290,523,654,45,Color.White,ink,()=>pilot.Offline(),"离线检索 ID 和推进数");
+  capture=Action("捕捉计算器",290,433,654,45,Color.White,ink,()=>Launch(1),"野生单打 · 各球种捕获预测");
+  saves=Action("电池存档",290,478,654,45,Color.White,ink,OpenSaves,"打开 melonDS 存档目录 · .sav");
+  remove=Action("移除当前版本",16,554,234,44,Color.White,ink,RemoveGame);
+  empty=Action("请添加游戏 ROM",374,324,220,48,Color.White,gameAccent,AddGame);
+  Populate(false);ActiveControl=games.Count==0?empty:play;
   FormClosing+=(o,e)=>{if(active!=null&&pilot.Visible&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();pilot.Activate();}};
-  FormClosed+=(o,e)=>{foreach(var cover in covers.Values)if(cover!=null)cover.Dispose();art.Dispose();tip.Dispose();pilot.Dispose();};
+  FormClosed+=(o,e)=>{foreach(var cover in covers.Values)if(cover!=null)cover.Dispose();tip.Dispose();pilot.Dispose();};
  }
  public void Return(){Populate(false);Show();Activate();}
+ public void EndNative(){active=null;UpdateState();}
  public void End(){active=null;Close();}
 }
 
