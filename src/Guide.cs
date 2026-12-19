@@ -32,26 +32,32 @@ public partial class Pilot {
    bool nature=choices==natures;
    int rows=(items.Length+2)/2,w=nature?215:130;
    var panel=new Panel{Size=new Size(2*w+16,rows*28+12),BackColor=Color.White,Font=new Font("Microsoft YaHei UI",9)};
+   panel.Paint+=(o,e)=>{
+    var r=panel.ClientRectangle;
+    using(var pen=new Pen(Color.FromArgb(110,122,134)))
+     e.Graphics.DrawRectangle(pen,0,0,r.Width-1,r.Height-1);
+    e.Graphics.DrawLine(Pens.Gainsboro,r.Width/2,8,r.Width/2,r.Height-9);
+   };
    checks=new CheckBox[items.Length+1];
    for(int j=0;j<checks.Length;j++){
     int index=j-1;
     var box=checks[j]=new CheckBox{AutoCheck=false,Text=index<0?UI.T("全部","All"):items[index],Cursor=Cursors.Hand};
     int x=8+(j/rows)*w,y=6+(j%rows)*28;
-    box.SetBounds(x,y,w-4,28);
+    box.SetBounds(x,y,w-10,28);
     box.Click+=(o,e)=>SetMask(index<0?0:Mask^(1<<index));
     panel.Controls.Add(box);
     if(nature&&index>=0){
      box.Width=95;
      var effect=new Label{Text=Effect(index),TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.DimGray,Cursor=Cursors.Hand};
-     effect.SetBounds(x+95,y,w-99,28);
+     effect.SetBounds(x+95,y,w-105,28);
      effect.Click+=(o,e)=>SetMask(Mask^(1<<index));
      panel.Controls.Add(effect);
     }
    }
    menu.Items.Add(new ToolStripControlHost(panel){Margin=Padding.Empty,Padding=Padding.Empty,AutoSize=false,Size=panel.Size});
    SetMask(0);
-   Click+=(o,e)=>menu.Show(this,0,Height);
-   KeyDown+=(o,e)=>{if(e.KeyCode==Keys.Down||e.KeyCode==Keys.F4){menu.Show(this,0,Height);e.Handled=true;}};
+   Click+=(o,e)=>menu.Show(this,0,Height+1);
+   KeyDown+=(o,e)=>{if(e.KeyCode==Keys.Down||e.KeyCode==Keys.F4){menu.Show(this,0,Height+1);e.Handled=true;}};
    Disposed+=(o,e)=>menu.Dispose();
   }
   public void SetMask(int value){
@@ -71,13 +77,15 @@ public partial class Pilot {
  string staticPath,romCode="BPEJ",saveText="";
  uint? savedTrainer;
  uint? StaticTrainer{get{return loaded&&data[1]!=0?(uint?)data[1]:savedTrainer;}}
- Label liveLine,monLine,guideResult;
+ Label liveLine,monLine;
+ Form staticTools;
+ Action renderStats;
  Action<int> guideStep;
  int guidePage;
- string livePokemon="";
+ string livePokemon="-|-";
  internal void SetStaticRom(string path){
   if(staticPath!=path&&starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Dispose();
-  staticPath=path;
+  livePokemon="-|-";staticPath=path;
   using(var file=File.OpenRead(path)){
    file.Position=172;var code=new byte[4];file.Read(code,0,4);romCode=System.Text.Encoding.ASCII.GetString(code);
    file.Position=188;romRevision=file.ReadByte();
@@ -100,56 +108,83 @@ public partial class Pilot {
    }
   }catch(IOException){saveText=UI.T("存档读取失败","Save unavailable");}
  }
- static string PokemonLine(string record){
+ static uint[] ParsePokemon(string record){
   string[] parts=record.Split(' ');
-  if(parts.Length!=10)return "";
+  if(parts.Length!=10)return null;
   uint[] v=new uint[10];
-  for(int i=0;i<10;i++)if(!UInt32.TryParse(parts[i],out v[i]))return "";
-  var choice=Array.Find(encounters,item=>item.Species==v[0]);
-  string name=choice==null?"#"+v[0]:choice.Name.Split(new[]{" Lv.", "   "},StringSplitOptions.None)[0];
-  uint iv=v[3];
-  string values=String.Join("/",new uint[]{iv&31,(iv>>5)&31,(iv>>10)&31,(iv>>15)&31,(iv>>20)&31,(iv>>25)&31});
-  return name+" Lv."+v[2]+"   PID "+v[1].ToString("X8")+"   "+natures[v[1]%25]+"   IV "+values+
-   "\n"+UI.T("能力值  ","Stats  ")+String.Join("/",new uint[]{v[4],v[5],v[6],v[7],v[8],v[9]});
+  for(int i=0;i<10;i++)if(!UInt32.TryParse(parts[i],out v[i]))return null;
+  return v;
+ }
+ static int[] PokemonIVs(uint packed){
+  // GBA stores Speed before SpA and SpD. Display Speed last, as in the calculator.
+  return Array.ConvertAll(new[]{0,5,10,20,25,15},shift=>(int)(packed>>shift)&31);
  }
  void UpdateStaticLive(long advance,string report){
   if(liveLine==null||liveLine.IsDisposed)return;
-  liveLine.Text=UI.T("帧 ","Frame ")+nativeFrame.ToString("N0")+"    RNG "+advance.ToString("N0")+"    Seed "+data[0].ToString("X8");
-  var slots=report.Split('|');
-  if(slots.Length!=2)return;
-  string team=PokemonLine(slots[0]),enemy=PokemonLine(slots[1]);
-  livePokemon=(team==""?"":UI.T("队伍  ","Party  ")+team)+(enemy==""?"":"\n"+UI.T("敌方  ","Enemy  ")+enemy);
-  if(guideResult!=null&&!guideResult.IsDisposed)guideResult.Text=livePokemon.Trim();
+  liveLine.Text=UI.T("帧 ","Frame ")+nativeFrame.ToString("N0")+"     RNG "+advance.ToString("N0")+"\nSeed  "+data[0].ToString("X8");
+  if(report!=livePokemon&&report.Contains("|")){
+   livePokemon=report;
+   if(guidePage==2)renderStats();
+  }
   if(data[1]!=0)monLine.Text=String.Format("{0}    TID {1:D5}    SID {2:D5}",romCode,data[1]&65535,data[1]>>16);
  }
  static string GuideFile(string code,Encounter item){
   return Path.Combine(Resource(@"assets\guides"),code,item.Source+"-"+item.Species+".png");
  }
  void AddGuide(Form form,ListView grid,ComboBox species,Button run,Label offsetTitle){
-  var reference=new Panel{BackColor=Color.WhiteSmoke};
-  reference.Bounds=grid.Bounds;reference.Anchor=grid.Anchor;
+  var tools=staticTools=new Form{Text=UI.T("脚本与自动化","Scripts and Automation")+sessionTag,
+   Icon=Icon,Font=form.Font,BackColor=Color.White,ClientSize=new Size(302,650),
+   StartPosition=FormStartPosition.Manual,MaximizeBox=false};
+  tools.MinimumSize=tools.Size;
+  Attach(tools);
+  var color=Color.FromArgb(0,107,104);
+  var muted=Color.FromArgb(76,88,99);
+  Func<Control,string,int,int,int,int,Label> label=(parent,text,x,y,w,h)=>{
+   var l=new Label{Text=text,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
+   l.SetBounds(x,y,w,h);parent.Controls.Add(l);return l;
+  };
+  var pages=new Panel[3];var steps=new Button[3];
+  var titles=new[]{UI.T("1  目标","1  Target"),UI.T("2  等待","2  Wait"),UI.T("3  数值","3  Stats")};
+  for(int i=0;i<3;i++){
+   int index=i;
+   var button=steps[i]=new Button{Text=titles[i],FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand};
+   button.SetBounds(12+i*93,12,92,34);tools.Controls.Add(button);
+   button.Click+=(o,e)=>{if(!starterActive)guideStep(index);};
+   var page=pages[i]=new Panel();page.SetBounds(12,56,278,384);tools.Controls.Add(page);
+  }
+  var summary=label(pages[0],"",0,0,278,40);
+  summary.Font=new Font(form.Font,FontStyle.Bold);
+  var target=label(pages[0],"",0,44,278,190);target.TextAlign=ContentAlignment.TopLeft;
+  Action refreshTarget=()=>{
+   summary.Text=species.Text;
+   if(grid.SelectedItems.Count==0){target.Text=UI.T("请在左侧选择目标。","Select a result on the left.");return;}
+   var cells=grid.SelectedItems[0].SubItems;
+   target.Text="PID    "+cells[1].Text+"\n\n"+cells[2].Text+"    "+cells[3].Text+"    "+cells[4].Text+
+    "\n\nIV    "+cells[5].Text+"\n\n"+cells[6].Text+"    "+cells[7].Text;
+  };
+  grid.SelectedIndexChanged+=(o,e)=>refreshTarget();
+  var reference=pages[1];
   var picture=new PictureBox{SizeMode=PictureBoxSizeMode.Zoom};
-  picture.SetBounds(8,8,264,176);
-  var prompt=new Label{TextAlign=ContentAlignment.MiddleLeft};
-  prompt.SetBounds(290,8,355,108);
-  offsetTitle.SetBounds(290,132,65,30);offsetTitle.TextAlign=ContentAlignment.MiddleLeft;
-  offsetField.SetBounds(356,133,85,30);
-  reference.Controls.AddRange(new Control[]{offsetTitle,offsetField});
-  monitorButton.SetBounds(463,130,171,34);reference.Controls.Add(monitorButton);
-  var result=guideResult=new Label{BackColor=Color.WhiteSmoke,Padding=new Padding(12),Bounds=grid.Bounds,Anchor=grid.Anchor};
-  reference.Controls.AddRange(new Control[]{picture,prompt});
-  form.Controls.AddRange(new Control[]{reference,result});
-  var steps=new Button[3];
-  string[] titles={UI.T("1  选目标","1  Target"),UI.T("2  等待画面","2  Wait here"),UI.T("3  实际数值","3  Live stats")};
-
+  picture.SetBounds(0,0,278,185);reference.Controls.Add(picture);
+  var prompt=label(reference,"",0,192,278,98);
+  offsetTitle.SetBounds(0,294,90,30);offsetTitle.TextAlign=ContentAlignment.MiddleLeft;
+  offsetField.SetBounds(101,295,176,30);
+  monitorButton.SetBounds(0,334,278,38);
+  reference.Controls.AddRange(new Control[]{offsetTitle,offsetField,monitorButton});
   string instruction="";
   Action updatePrompt=()=>{
+   if(guidePage!=1)return;
    bool connected=NativeRunning;
-   if(guidePage==1)run.Visible=!connected||starterActive||offsetField.Text!="";
+   bool missing=offsetField.Text=="";
+   run.Visible=!connected||starterActive||!missing;
    monitorButton.Visible=connected;
-   monitorButton.BackColor=offsetField.Text==""?Color.Teal:Color.White;
-   monitorButton.ForeColor=offsetField.Text==""?Color.White:Color.Teal;
-   prompt.Text=instruction+"\n"+(!connected?UI.T("启动游戏后再监控偏移值。","Start the game to monitor the offset."):monitoring?UI.T("请回到游戏按键。","Press the key in game."):offsetField.Text==""?UI.T("先点「监控偏移值」，再回游戏按键。","Click Monitor offset, then press the key in game."):UI.T("选好目标后点击「自动确认」。","Select a target, then click Auto confirm."));};
+   monitorButton.BackColor=missing?color:Color.White;
+   monitorButton.ForeColor=missing?Color.White:color;
+   prompt.Text=instruction+"\n"+(!connected?UI.T("请先启动游戏。","Start the game first."):
+    monitoring?UI.T("请在游戏里按键。","Press the key in game."):
+    missing?UI.T("先点「监控偏移值」，再回游戏按键。","Click Monitor offset, then press the key in game."):
+    UI.T("选好目标后点击「自动确认」。","Select a target, then click Auto confirm."));
+  };
   offsetField.TextChanged+=(o,e)=>updatePrompt();
   run.TextChanged+=(o,e)=>updatePrompt();
   Action refresh=()=>{
@@ -159,43 +194,70 @@ public partial class Pilot {
    var file=GuideFile(romCode,item);
    if(picture.Image!=null){picture.Image.Dispose();picture.Image=null;}
    if(File.Exists(file))try{using(var img=Image.FromFile(file))picture.Image=new Bitmap(img);}catch(ArgumentException){}catch(IOException){}
-   string text=bag?(romCode=="BPEJ"?UI.T("光标停在「はい」，先别按 A。","Leave the cursor on はい. Do not press A."):UI.T("光标停在确认选项，先别按 A。","Highlight Yes. Do not press A.")):
-    item.Source==2?UI.T("停在触发战斗前的最后一步。","Stop one input before battle."):UI.T("停在最后一次确认前。","Stop before the final confirmation.");
+   string text=bag?(romCode=="BPEJ"?UI.T("光标停在「はい」，先别按 A。","Highlight はい. Do not press A."):UI.T("停在确认选项，先别按 A。","Highlight Yes. Do not press A.")):
+    item.Source==2?UI.T("停在触发战斗前的最后一步。","Stop one input before battle."):UI.T("停在最后一次确认前。","Stop before confirming.");
+   prompt.Top=picture.Image==null?8:192;
    instruction=(picture.Image==null?item.Name:UI.T("请停在这个画面","Wait on this screen"))+"\n"+text;updatePrompt();
-   int x=picture.Image==null?18:290;
-   offsetTitle.Left=x;offsetField.Left=x+66;monitorButton.Left=x+173;
-   prompt.Left=x;prompt.Width=picture.Image==null?605:355;
   };
+  var result=pages[2];
+  var slots=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+  slots.Items.AddRange(new[]{UI.T("队伍末位","Last party member"),UI.T("对手","Opponent")});
+  slots.SetBounds(0,0,278,30);result.Controls.Add(slots);
+  var name=label(result,"",0,36,278,32);name.Font=new Font(form.Font.FontFamily,12,FontStyle.Bold);
+  var info=label(result,"",0,70,278,28);info.ForeColor=muted;
+  var values=new Label[7,3];
+  string[] stats=UI.T("能力 HP 攻击 防御 特攻 特防 速度","Stat HP Atk Def SpA SpD Spe").Split(' ');
+  for(int row=0;row<7;row++)for(int col=0;col<3;col++){
+   var l=values[row,col]=label(result,col==0?stats[row]:row==0?(col==1?UI.T("个体值","IV"):UI.T("能力值","Value")):"—",col*92,110+row*35,92,35);
+   l.TextAlign=ContentAlignment.MiddleCenter;
+   if(row==0){l.ForeColor=muted;l.BackColor=Color.FromArgb(237,242,245);}
+   else if(row%2==0)l.BackColor=Color.FromArgb(247,249,250);
+  }
+  renderStats=()=>{
+   var v=ParsePokemon(livePokemon.Split('|')[slots.SelectedIndex]);
+   var item=v==null?null:Array.Find(encounters,c=>c.Species==v[0]);
+   string title=item==null?"":item.Name.Split(new[]{" Lv.","   "},StringSplitOptions.None)[0];
+   name.Text=v==null?UI.T("暂无数据","No data"):(item==null?"#"+v[0]:title)+"    Lv."+v[2];
+   info.Text=v==null?"":"PID  "+v[1].ToString("X8")+"      "+natures[v[1]%25];
+   var iv=v==null?null:PokemonIVs(v[3]);
+   for(int i=0;i<6;i++){
+    values[i+1,1].Text=v==null?"—":iv[i].ToString();
+    values[i+1,1].ForeColor=v!=null&&iv[i]==31?color:Color.Black;
+    values[i+1,2].Text=v==null?"—":v[4+i].ToString();
+   }
+  };
+  slots.SelectedIndexChanged+=(o,e)=>renderStats();
+  slots.SelectedIndex=0;
+  Action selectSlot=()=>{var item=species.SelectedItem as Encounter;if(item!=null)slots.SelectedIndex=item.Source==2?1:0;};
+  selectSlot();
+  monLine=label(tools,saveText,12,454,278,26);
+  liveLine=label(tools,"",12,484,278,46);
+  var statusLine=label(tools,"",12,535,278,48);
+  statusLine.ForeColor=color;
+  starterStatus.TextChanged+=(o,e)=>statusLine.Text=guidePage==0?"":starterStatus.Text;
+  tools.Controls.Add(run);run.SetBounds(12,592,278,42);run.Anchor=AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right;
   guideStep=i=>{
    refreshStaticMode();
+   guidePage=i;statusLine.Text="";
    if(!starterActive){
     if(i==2)run.Text=UI.T("返回目标","Back to targets");
     else if(i==1)run.Text=NativeRunning?UI.T("自动确认","Auto confirm"):UI.T("启动游戏","Start game");
     else run.Text=NativeRunning?UI.T("下一步","Next"):UI.T("PID → 表里 ID","PID → Trainer IDs");
    }
-   guidePage=i;grid.Visible=i==0;reference.Visible=i==1;result.Visible=i==2;
-   run.Visible=i!=0||NativeRunning||grid.SelectedItems.Count==1;
+   run.Visible=true;
+   if(i==0)refreshTarget();
    if(i==1){monitorButton.Enabled=NativeRunning&&!starterActive;refresh();}
-   if(i==2)result.Text=livePokemon.Trim();
+   if(i==2)renderStats();
    for(int j=0;j<3;j++){
-    steps[j].BackColor=i==j?Color.FromArgb(229,241,241):Color.White;
-    steps[j].FlatAppearance.BorderColor=i==j?Color.Teal:Color.Gainsboro;
-    steps[j].ForeColor=i==j?Color.FromArgb(0,90,86):Color.DimGray;
+    pages[j].Visible=i==j;
+    steps[j].FlatAppearance.BorderColor=i==j?color:Color.Gainsboro;
+    steps[j].ForeColor=i==j?color:muted;
    }
   };
-  for(int i=0;i<3;i++){
-   int j=i;var button=steps[i]=new Button{Text=titles[i],FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand};
-   button.FlatAppearance.BorderColor=Color.Gainsboro;
-   button.SetBounds(16+223*i,302,220,32);button.Click+=(o,e)=>{if(!starterActive)guideStep(j);};form.Controls.Add(button);
-  }
-  foreach(Control c in new Control[]{reference,grid,result}){c.Top=340;c.Height=188;}
-  monLine=new Label{Text=saveText};liveLine=new Label();
-  monLine.SetBounds(16,535,652,23);liveLine.SetBounds(16,560,652,23);
-  monLine.Anchor=liveLine.Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
-  form.Controls.AddRange(new Control[]{monLine,liveLine});
-  species.SelectedIndexChanged+=(o,e)=>{if(guidePage!=0)guideStep(0);};
-  form.Disposed+=(o,e)=>{if(picture.Image!=null)picture.Image.Dispose();};
-  grid.SelectedIndexChanged+=(o,e)=>{if(guidePage==0&&!NativeRunning)run.Visible=grid.SelectedItems.Count==1;};
+  species.SelectedIndexChanged+=(o,e)=>{selectSlot();guideStep(0);};
+  form.VisibleChanged+=(o,e)=>{if(!form.Visible&&!tools.IsDisposed)tools.Hide();};
+  tools.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!starterActive)tools.Hide();}};
+  form.Disposed+=(o,e)=>{if(picture.Image!=null)picture.Image.Dispose();tools.Dispose();};
   guideStep(0);
  }
 }

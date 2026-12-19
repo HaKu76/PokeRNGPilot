@@ -145,6 +145,10 @@ public partial class Pilot {
  static IEnumerable<uint> ForwardSeeds(uint seed){
   for(int i=0;i<1000000;i++,seed=NextSeed(seed))yield return seed;
  }
+ // Local BPEJ rev 0 observations: one bag confirmation per starter.
+ static string DefaultOffset(string code,int revision,int species,int options){
+  return code=="BPEJ"&&revision==0&&options==11001&&(species==277||species==280||species==283)?"2":"";
+ }
  internal void OpenStarter(){
   if(NativeRunning&&!busy){
    if(calculator!=null&&!calculator.IsDisposed)calculator.Hide();
@@ -153,12 +157,12 @@ public partial class Pilot {
   if(starterWindow!=null&&!starterWindow.IsDisposed){
    monLine.Text=saveText;
    if(!starterActive)guideStep(guidePage);
-   starterWindow.WindowState=FormWindowState.Normal;starterWindow.Show();starterWindow.Activate();
-   if(NativeRunning)AlignNative();
+   starterWindow.WindowState=FormWindowState.Normal;starterWindow.Show();staticTools.Show();starterWindow.Activate();
+   DockVisible();
    return;
   }
   var f=starterWindow=new Form{Text=UI.T("绿宝石定点乱数","Emerald Static Encounters"),Icon=Icon,ClientSize=new Size(700,650),Font=new Font("Microsoft YaHei UI",10),BackColor=Color.White,StartPosition=FormStartPosition.CenterScreen};
-  f.MinimumSize=f.Size;
+  f.MinimumSize=new Size(590,f.Height);
   var category=new ComboBox{Name="Category",DropDownStyle=ComboBoxStyle.DropDownList};
   foreach(var item in encounters)if(!category.Items.Contains(item.Category))category.Items.Add(item.Category);
   var species=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,MaxDropDownItems=15,IntegralHeight=false,DropDownHeight=360};
@@ -188,7 +192,7 @@ public partial class Pilot {
    action.FlatStyle=FlatStyle.Flat;action.FlatAppearance.BorderSize=0;
    action.BackColor=Color.FromArgb(0,107,104);action.ForeColor=Color.White;
   }
-  grid.SetBounds(16,340,666,188);note.SetBounds(16,590,480,48);run.SetBounds(512,588,170,42);
+  grid.SetBounds(16,304,666,282);note.SetBounds(16,598,470,40);run.SetBounds(512,588,170,42);
   f.Controls.AddRange(new Control[]{category,species,method,trigger,nature,shiny,find,grid,note,run});
 
   var gen=new RadioButton{Text=UI.T("生成器","Generator"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
@@ -207,7 +211,7 @@ public partial class Pilot {
   }
   more.SetBounds(372,10,128,34);pidButton.SetBounds(512,10,170,34);
   f.Controls.AddRange(new Control[]{gen,all,more,pidButton});
-  refreshStaticMode=()=>{pidButton.Visible=NativeRunning;more.Left=NativeRunning?372:554;};
+  refreshStaticMode=()=>{pidButton.Visible=NativeRunning;more.Left=(int)((NativeRunning?372:554)*Math.Min(1.0,f.ClientSize.Width/700.0));};
   foreach(var action in new[]{more,pidButton,find,run})action.Cursor=Cursors.Hand;
   foreach(var action in new[]{more,pidButton}){
    action.FlatStyle=FlatStyle.Flat;action.FlatAppearance.BorderColor=Color.LightGray;
@@ -417,7 +421,8 @@ public partial class Pilot {
    if(species.SelectedItem==null)return;
    var item=(Encounter)species.SelectedItem;
    offsetPath=Path.Combine(root,"offsets",romCode+"-"+romRevision+"-"+item.Species+"-"+optionsFor()+".txt");
-   offsetField.Text=File.Exists(offsetPath)?File.ReadAllText(offsetPath).Trim():"";
+   string fallback=DefaultOffset(romCode,romRevision,item.Species,optionsFor());
+   offsetField.Text=File.Exists(offsetPath)?File.ReadAllText(offsetPath).Trim():fallback;
   };
   species.SelectedIndexChanged+=refreshOffset;method.SelectedIndexChanged+=refreshOffset;trigger.SelectedIndexChanged+=refreshOffset;
   refreshOffset(null,null);
@@ -440,11 +445,12 @@ public partial class Pilot {
   run.Click+=(o,e)=>{
    if(!starterActive&&guidePage==2){guideStep(0);return;}
    if(!NativeRunning&&guidePage==1){if(Home!=null)Home.LaunchStaticGame(staticPath);return;}
-   if(!starterActive&&grid.Visible&&!NativeRunning){
+   if(!starterActive&&guidePage==0&&!NativeRunning){
     if(grid.SelectedItems.Count==1)pidMenu.Show(run,Point.Empty,ToolStripDropDownDirection.AboveRight);
+    else note.Text=UI.T("请先选择目标","Select a result first");
     return;
    }
-   if(!starterActive&&grid.Visible){
+   if(!starterActive&&guidePage==0){
     if(grid.SelectedItems.Count==1)guideStep(1);
     else note.Text=UI.T("请选择目标","Select a target");
     return;
@@ -470,7 +476,33 @@ public partial class Pilot {
    }catch(IOException ex){note.Text=ex.Message;}
   };
   f.FormClosing+=(o,e)=>{if(starterActive&&NativeRunning){e.Cancel=true;note.Text=UI.T("请先停止当前任务。","Stop the current task first.");}};
-  AddGuide(f,grid,species,run,offsetTitle);Attach(f);f.Show();if(NativeRunning)AlignNative();
+  AddGuide(f,grid,species,run,offsetTitle);
+  var toolsButton=new Button{Text=UI.T("脚本与自动化","Automation"),FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand};
+  toolsButton.FlatAppearance.BorderColor=Color.LightGray;
+  toolsButton.SetBounds(512,596,170,38);toolsButton.Anchor=AnchorStyles.Right|AnchorStyles.Bottom;
+  toolsButton.Click+=(o,e)=>{staticTools.Show();staticTools.WindowState=FormWindowState.Normal;DockVisible();staticTools.Activate();};
+  f.Controls.Add(toolsButton);
+  var layout=new Dictionary<Control,Rectangle>();
+  foreach(Control c in f.Controls)if(c!=grid&&c!=note&&c!=toolsButton)layout[c]=c.Bounds;
+  foreach(Control c in ivPanel.Controls)layout[c]=c.Bounds;
+  Action reflow=()=>{
+   double scale=Math.Min(1.0,f.ClientSize.Width/700.0);
+   foreach(var kv in layout){
+    var r=kv.Value;
+    int width=kv.Key==method&&category.SelectedIndex==0?284:r.Width;
+    int x=kv.Key==more?(NativeRunning?372:554):r.X;
+    kv.Key.SetBounds((int)(x*scale),r.Y,(int)(width*scale),r.Height);
+   }
+   grid.Width=f.ClientSize.Width-grid.Left-18;
+   // Keep complete hexadecimal seeds, PIDs and IV strings readable at narrow widths.
+   int[] compact={75,75,54,42,53,125,66,70};
+   double extra=Math.Max(0,Math.Min(1,(grid.Width-580)/86.0));
+   for(int i=0;i<widths.Length;i++)grid.Columns[i].Width=compact[i]+(int)((widths[i]-compact[i])*extra);
+  };
+  layout[method]=new Rectangle(398,56,138,32);
+  category.SelectedIndexChanged+=(o,e)=>reflow();
+  f.ClientSizeChanged+=(o,e)=>reflow();
+  Attach(f);f.Show();staticTools.Show();DockVisible();
  }
  void StarterProgress(int stage,long left){
   if(monitoring){

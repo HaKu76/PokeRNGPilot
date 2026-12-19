@@ -77,3 +77,14 @@ try {
 } finally {
     Remove-Item -LiteralPath $temp
 }
+
+$pilotType=$assembly.GetType('Pilot')
+$offset=$pilotType.GetMethod('DefaultOffset',$flags)
+foreach($species in 277,280,283){
+    if($offset.Invoke($null,@('BPEJ',0,$species,11001)) -ne '2'){throw 'Starter offset missing'}
+    foreach($other in @(@('BPEE',0,$species,11001),@('BPEJ',1,$species,11001),@('BPEJ',0,$species,14001))){
+        if($offset.Invoke($null,$other) -ne ''){throw 'Unverified offset inherited'}
+    }
+}
+$ivs=$pilotType.GetMethod('PokemonIVs',$flags).Invoke($null,@([uint32]4570957))
+if(($ivs -join ',') -ne '13,26,15,4,0,11'){throw 'Incorrect live IV order'}

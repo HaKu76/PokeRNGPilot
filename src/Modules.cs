@@ -53,7 +53,7 @@ public partial class Pilot {
  readonly ToolStripMenuItem linked=new ToolStripMenuItem(UI.T("自动吸附与整组移动","Snap windows")){Checked=true,CheckOnClick=true};
  Form[] Group(){
   var group=new System.Collections.Generic.List<Form>();
-  foreach(Form f in new Form[]{this,calculator,automation,starterWindow})
+  foreach(Form f in new Form[]{this,calculator,automation,starterWindow,staticTools})
    if(f!=null&&!f.IsDisposed&&f.Visible&&f.WindowState==FormWindowState.Normal)group.Add(f);
   return group.ToArray();
  }

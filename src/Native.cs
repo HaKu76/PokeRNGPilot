@@ -76,7 +76,7 @@ public partial class Pilot {
  IntPtr gameWindow;
  bool draggingNative;
 
- void OpenPair(){if(!nativeJapanese||starterActive){OpenStarter();return;}if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Hide();ShowCalc();ShowTools();calculator.Activate();}
+ void OpenPair(){if(!nativeJapanese||starterActive){OpenStarter();return;}if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Hide();if(staticTools!=null&&!staticTools.IsDisposed)staticTools.Hide();ShowCalc();ShowTools();calculator.Activate();}
  static Rectangle BoundsOf(IntPtr h,bool visible){
   Edges r;
   if(visible?DwmGetWindowAttribute(h,9,out r,16)!=0:!GetWindowRect(h,out r))return Rectangle.Empty;
@@ -109,13 +109,23 @@ public partial class Pilot {
     var bounds=BoundsOf(tool.Handle,true);
     tools+=bounds.Width;height=Math.Max(height,bounds.Height);
    }
+   if(tools+a.Width>area.Width&&Array.IndexOf(group,starterWindow)>=0){
+    int before=BoundsOf(starterWindow.Handle,true).Width;
+    var cut=(int)Math.Ceiling((tools+a.Width-area.Width)/scale);
+    var physical=SetThreadDpiAwarenessContext(dpi);
+    try{
+     if(starterWindow.Width>starterWindow.MinimumSize.Width)
+      starterWindow.Width=Math.Max(starterWindow.MinimumSize.Width,starterWindow.Width-cut);
+    }finally{SetThreadDpiAwarenessContext(physical);}
+    tools+=BoundsOf(starterWindow.Handle,true).Width-before;
+   }
    int x=Math.Max(area.Left,Math.Min(a.Left,area.Right-a.Width-tools));
    int y=Math.Max(area.Top,Math.Min(a.Top,area.Bottom-height));
    MoveVisible(h,x,y);
    x+=a.Width;
    foreach(var tool in group){
     var bounds=BoundsOf(tool.Handle,true);
-    MoveVisible(tool.Handle,Math.Min(x,area.Right-bounds.Width),y);
+    MoveVisible(tool.Handle,x,y);
     x+=bounds.Width;
    }
   }finally{SetThreadDpiAwarenessContext(dpi);}
