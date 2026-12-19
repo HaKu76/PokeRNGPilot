@@ -361,7 +361,7 @@ public partial class Pilot {
    int filter=nature.Mask,shinyFilter=shiny.SelectedIndex;
    if(o!=more){
     known=StaticTrainer.HasValue;trainer=StaticTrainer.GetValueOrDefault();origin=loaded?data[0]:0;
-    if(!known&&shinyFilter!=0){note.Text=UI.T("未读取 ID，请选择「任意」。","No IDs. Select Any.");return;}
+    if(!known&&shinyFilter!=0){note.Text=UI.T("请先读取表里 ID，或将闪光设为任意。","No IDs. Select Any.");return;}
     cursor=(reverse?StaticSeeds(low,high,method4,required):ForwardSeeds(origin)).GetEnumerator();
    }
    if(cursor==null)return;
@@ -393,7 +393,7 @@ public partial class Pilot {
    if(done)cursor=null;
    grid.BeginUpdate();grid.Items.Clear();grid.Items.AddRange(rows.ToArray());grid.EndUpdate();
    if(grid.Items.Count>0)grid.Items[0].Selected=true;
-   fetching=false;enableInputs(true);run.Enabled=true;
+   fetching=false;enableInputs(true);run.Enabled=grid.SelectedItems.Count==1;
    note.Text=(known?String.Format("TID {0:D5}    SID {1:D5}",trainer&65535,trainer>>16):UI.T("未指定 ID","No IDs"))+
     (reverse?"":UI.T("    起始 ","    Seed ")+origin.ToString("X8"))+"    "+rows.Count+UI.T(" 条"," results");
   };
@@ -445,11 +445,6 @@ public partial class Pilot {
   run.Click+=(o,e)=>{
    if(!starterActive&&guidePage==2){guideStep(0);return;}
    if(!NativeRunning&&guidePage==1){if(Home!=null)Home.LaunchStaticGame(staticPath);return;}
-   if(!starterActive&&guidePage==0&&!NativeRunning){
-    if(grid.SelectedItems.Count==1)pidMenu.Show(run,Point.Empty,ToolStripDropDownDirection.AboveRight);
-    else note.Text=UI.T("请先选择目标","Select a result first");
-    return;
-   }
    if(!starterActive&&guidePage==0){
     if(grid.SelectedItems.Count==1)guideStep(1);
     else note.Text=UI.T("请选择目标","Select a target");

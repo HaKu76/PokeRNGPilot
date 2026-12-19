@@ -31,37 +31,32 @@ public sealed partial class Library {
    return new[]{Path.GetFileName(path),UI.T("读取失败","Read error"),ex.Message,""};
   }
  }
- void VerifyRoms(){
-  using(var pick=new OpenFileDialog{Multiselect=true,Filter="Game Boy Advance|*.gba",RestoreDirectory=true}){
-   string roms=Path.GetFullPath(Pilot.Resource(@"..\roms"));
-   if(Directory.Exists(Pilot.Resource("roms")))roms=Pilot.Resource("roms");
-   if(Directory.Exists(roms))pick.InitialDirectory=roms;
-   if(pick.ShowDialog(this)!=DialogResult.OK)return;
-   string[] files=pick.FileNames;
-   using(var form=new Form{Text="GBA ROM",Width=940,Height=510,Icon=Icon,StartPosition=FormStartPosition.CenterParent}){
-    var list=new ListView{View=View.Details,Dock=DockStyle.Fill,FullRowSelect=true,GridLines=true};
-    list.Columns.Add(UI.T("文件","File"),220);
-    list.Columns.Add(UI.T("校验","Status"),90);
-    list.Columns.Add("No-Intro",345);
-    list.Columns.Add("SHA-1",330);
-    form.Controls.Add(list);
-    bool closed=false;
-    form.FormClosed+=(s,e)=>closed=true;
-    form.Shown+=async (s,e)=>{
-     try{
-      var db=RomDatabase(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"nointro.dat"));
-      int done=0,matched=0;
-      foreach(string file in files){
-       string[] row=await Task.Run(()=>CheckRom(file,db));
-       if(closed)return;
-       if(row[3]!="" && row[2]!="")matched++;
-       list.Items.Add(new ListViewItem(row));
-       form.Text=String.Format(UI.T("GBA 校验  {0}/{1}    匹配 {2}","GBA verification  {0}/{1}    Matches {2}"),++done,files.Length,matched);
-      }
-     }catch(Exception ex){if(!closed)MessageBox.Show(form,ex.Message);}
-    };
-    form.ShowDialog(this);
-   }
+ Dictionary<string,string> gbaCatalog,discCatalog;
+ internal static Dictionary<string,string> DiscDatabase(string path){
+  var db=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  foreach(string line in File.ReadLines(path)){
+   int i=line.IndexOf('\t');
+   if(i==40)db[line.Substring(0,i)]=line.Substring(i+1);
   }
+  return db;
+ }
+ async Task<bool> CheckImport(string file){
+  string ext=Path.GetExtension(file).ToLowerInvariant();
+  bool gba=ext==".gba";
+  if(!gba&&ext!=".nds"&&ext!=".iso"&&ext!=".gcm")return true;
+  string database=Pilot.Resource(gba?"nointro.dat":@"assets\roms.tsv");
+  if(gba&&!File.Exists(database))database=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"nointro.dat");
+  if(gba&&gbaCatalog==null&&File.Exists(database))gbaCatalog=await Task.Run(()=>RomDatabase(database));
+  if(!gba&&discCatalog==null&&File.Exists(database))discCatalog=await Task.Run(()=>DiscDatabase(database));
+  var db=gba?gbaCatalog:discCatalog;
+  if(IsDisposed)return false;
+  var result=db==null?null:await Task.Run(()=>CheckRom(file,db));
+  if(IsDisposed)return false;
+  if(result!=null&&result[3]=="")throw new IOException(result[2]);
+  if(result!=null&&result[2]!=""){
+   return true;
+  }
+  string reason=result==null?UI.T("找不到校验记录。","Missing checksum catalog."):UI.T("文件校验未匹配，","Unknown checksum.");
+  return MessageBox.Show(this,Path.GetFileName(file)+"\n"+reason+UI.T("仍要添加吗？"," Add anyway?"),"PokeRNGPilot",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)==DialogResult.Yes;
  }
 }

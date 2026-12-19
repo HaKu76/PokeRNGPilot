@@ -34,7 +34,7 @@ public partial class Pilot {
     StartPosition=FormStartPosition.Manual,ClientSize=new Size(350,612),FormBorderStyle=FormBorderStyle.Sizable};
   Attach(this);Attach(automation);
   automation.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;automation.Hide();DockVisible();}};
-  BuildSteps();ReloadTiming();
+  BuildSteps();LoadIdGuide("BPEJ",0);
   MinimumSize=new Size(510,470);ResizeRedraw=true;
   Resize+=(o,e)=>ResizeGame();ResizeGame();
   t.ValueChanged+=(o,e)=>selectedFrame=null;
@@ -59,7 +59,17 @@ public partial class Pilot {
   }
   void ClearResults(){grid.RowCount=0;summary.Text="";}
   [DllImport("pilot_desktop.dll")] static extern int readTrainer([Out]uint[] values);
+  public void OffsetChanged(){if(grid.RowCount>0)Generate();}
+  public void Disconnect(){
+   baseAdvance=-1;atFrame=0;
+   grid.Invalidate();
+   summary.Text=UI.T("离线","Offline")+"    "+grid.RowCount.ToString("N0")+UI.T(" 条"," results");
+   readGame.Enabled=false;
+  }
+  public void SetConnected(bool value){readGame.Enabled=value;}
+  readonly Button readGame=new Button();
   public void ReadGame(){
+   readGame.Enabled=app.loaded;
    if(app.NativeRunning&&!app.loaded){summary.Text=UI.T("正在连接 mGBA…","Connecting…");return;}
    if(!app.loaded){summary.Text=UI.T("未加载 ROM","No ROM loaded");return;}
    if(app.busy){summary.Text=UI.T("搜索中","Searching");return;}
@@ -108,7 +118,7 @@ public partial class Pilot {
     if(d<=10000000){baseAdvance=d+sidDelay();atFrame=app.NativeRunning?app.nativeFrame:frameNumber();}
    }
    grid.RowCount=Math.Max(0,n);
-   summary.Text=n<0?UI.T("输入超出范围","Invalid range"):String.Format(UI.T("共 {0:N0} 条        推进 {1} – {2}","{0:N0} results    Advances {1} – {2}"),n,start.Value,start.Value+count-1);
+   summary.Text=n<0?UI.T("输入超出范围","Invalid range"):String.Format(UI.T("{0:N0} 条    RNG {1} – {2}","{0:N0} results    Advances {1} – {2}"),n,start.Value,start.Value+count-1);
   }
   void Pick(){
    if(grid.CurrentCell==null||app.busy)return;
@@ -116,7 +126,7 @@ public partial class Pilot {
    app.any.Checked=false;app.t.Value=firstTid;app.s.Value=rows[i+1]>>16;
    bool ready=app.loaded&&app.HasTid&&app.actualTid==firstTid&&app.data[1]==0;
    app.selectedFrame=ready?(uint?)rows[i]:null;
-   app.progress.Text=UI.T("已选择 推进 ","Selected advance ")+rows[i];
+   app.progress.Text=UI.T("已选择 RNG 帧 ","Selected advance ")+rows[i];
    app.status.Text=UI.T("在博士最后一句点击生成里 ID。编辑 ID 将解除推进数锁定。","Generate SID at the last prompt.");
    if(!ready)app.status.Text=UI.T("先在取名界面生成目标表 ID，再到博士最后一句读取游戏。","Generate TID first.");
    app.SelectPage(ready);app.ShowTools();
@@ -128,7 +138,7 @@ public partial class Pilot {
   }
   void Relayout(){
    int w=ClientSize.Width;
-   int col=(w-40)/3;
+   int col=Math.Min(152,(w-40)/3);
    for(int i=0;i<3;i++){
     Controls[i].SetBounds(10+i*(col+10),8,col,22);
     Controls[5+i].SetBounds(10+i*(col+10),32,col,30);
@@ -136,11 +146,11 @@ public partial class Pilot {
    fs.SetBounds(10,65,col,25);ft.SetBounds(20+col,65,col,25);
    sid.SetBounds(10,92,col,30);tsv.SetBounds(20+col,92,col,30);
    Controls[10].SetBounds(30+2*col,88,col,36);
-   Controls[12].SetBounds(10,129,col,32);Controls[13].SetBounds(20+col,129,2*col+10,32);
-   int shift=clearPid.Visible?34:0;
-   clearPid.SetBounds(10,164,w-20,32);
-   summary.SetBounds(10,165+shift,w-20,24);
-   grid.SetBounds(8,190+shift,w-16,ClientSize.Height-198-shift);
+   readGame.SetBounds(10,129,col,32);
+   int shift=wantedShiny!=0?34:0;
+   clearPid.SetBounds(10,164,col*3+20,32);
+   summary.SetBounds(20+col,134,w-col-23,26);
+   grid.SetBounds(8,166+shift,w-16,ClientSize.Height-174-shift);
 
 
    grid.Columns[5].HeaderText=UI.T("按 A 帧","Press A");
@@ -148,10 +158,10 @@ public partial class Pilot {
   }
   public Calculator(Pilot parent){
    app=parent;Icon=app.Icon;Font=app.Font;Text=UI.T("绿宝石表里 ID 乱数","Emerald Trainer IDs")+parent.sessionTag;
-   BackColor=Color.White;ClientSize=new Size(814,558);MinimumSize=Size;
+   BackColor=Color.White;ClientSize=new Size(486,536);MinimumSize=new Size(390,335);
    StartPosition=FormStartPosition.CenterScreen;
    Add(new Label(),18,17,110,25,UI.T("表 ID  TID","TID"));
-   Add(new Label(),142,17,120,25,UI.T("起始推进","Start"));
+   Add(new Label(),142,17,120,25,UI.T("起始帧 (RNG)","Initial Advances"));
    Add(new Label(),292,17,102,25,UI.T("搜索数量","Count"));
    Add(fs,416,13,111,30,UI.T("筛选 SID","Filter SID"));Add(ft,542,13,109,30,UI.T("筛选 TSV","Filter TSV"));
    Number(input,18,109,65535,app.loaded?(int)app.actualTid:(int)app.t.Value);
@@ -160,8 +170,16 @@ public partial class Pilot {
    fs.CheckedChanged+=(o,e)=>ClearResults();ft.CheckedChanged+=(o,e)=>ClearResults();
    var go=Add(new Button(),666,38,128,40,UI.T("生成结果","Generate"));go.FlatStyle=FlatStyle.Flat;app.Primary(go);go.Click+=(o,e)=>Generate();
    Add(summary,18,96,470,28,"");
-   Add(new Button(),519,88,122,36,UI.T("读取游戏","Read game")).Click+=(o,e)=>ReadGame();
-   Add(new Button(),650,88,144,36,UI.T("采用选中结果","Use selection")).Click+=(o,e)=>Pick();
+   Add(readGame,519,88,122,36,UI.T("读取游戏","Read game")).Click+=(o,e)=>ReadGame();
+   var resultsMenu=new ContextMenuStrip();
+   resultsMenu.Items.Add(UI.T("采用此结果","Use this result"),null,(o,e)=>Pick());
+   grid.CellMouseDown+=(o,e)=>{
+    if(e.Button!=MouseButtons.Right||e.RowIndex<0||e.ColumnIndex<0)return;
+    grid.CurrentCell=grid[e.ColumnIndex,e.RowIndex];
+    resultsMenu.Items[0].Enabled=!app.busy;
+    resultsMenu.Show(Cursor.Position);
+   };
+   grid.Disposed+=(o,e)=>resultsMenu.Dispose();
    Add(grid,18,136,776,361,"");grid.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom;
    grid.ReadOnly=true;grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.RowHeadersVisible=false;
    grid.MultiSelect=false;grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;grid.VirtualMode=true;
@@ -169,7 +187,7 @@ public partial class Pilot {
    grid.RowTemplate.Height=27;grid.ColumnHeadersHeight=32;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;
    grid.DefaultCellStyle.Font=new Font("Consolas",11);grid.DefaultCellStyle.SelectionBackColor=app.blue;
    grid.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(242,246,251);
-   foreach(string name in new[]{UI.T("推进","Advances"),"TID","SID","TSV",UI.T("等待帧","Wait"),UI.T("按 A 帧（估）","A frame")}){
+   foreach(string name in new[]{UI.T("RNG 帧","Advances"),"TID","SID","TSV",UI.T("等待帧","Wait"),UI.T("按 A 帧（估）","A frame")}){
     int idx=grid.Columns.Add(name,name);grid.Columns[idx].SortMode=DataGridViewColumnSortMode.NotSortable;
    }
    grid.CellValueNeeded+=(o,e)=>{
@@ -188,6 +206,7 @@ public partial class Pilot {
    Controls.Add(clearPid);
    clearPid.Click+=(o,e)=>{wantedShiny=0;clearPid.Visible=false;Relayout();Generate();};
    Resize+=(o,e)=>{if(WindowState!=FormWindowState.Minimized)Relayout();};
+   Shown+=(o,e)=>Relayout();readGame.Enabled=app.loaded;Relayout();
    if(app.loaded&&app.HasTid)ReadGame();else Generate();
   }
  }

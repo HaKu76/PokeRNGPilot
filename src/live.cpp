@@ -9,6 +9,11 @@ static int stage;
 static unsigned delayFrames=78;
 static int probeFrames=48;
 API unsigned sidDelay(){return delayFrames;}
+API int setSidDelay(unsigned value){
+    if(stage==1||stage==3||value>10000)return 0;
+    delayFrames=value;
+    return 1;
+}
 API int configureID(const char* source,size_t size){
     if(stage==1||stage==3)return 0;
     lua_State* L=luaL_newstate();
@@ -125,7 +130,7 @@ API int run(int keys,int frames,unsigned* out,unsigned* info){
         stage=0;
         for(int j=0;j<frames;j++){step(keys);scriptFrame();}
     }
-    for(size_t i=0;i<pixels.size();i++){
+    if(stage!=1)for(size_t i=0;i<pixels.size();i++){
         auto c=pixels[i];
         out[i]=((c&255)<<16)|(c&0xff00)|((c>>16)&255);
     }
@@ -203,4 +208,51 @@ API int readTrainer(unsigned* info){
     info[1]=ids();
     info[3]=word(0x02020000);
     return 1;
+}
+
+// Each worker runs a private ROM view with no battery file. Return a candidate frame, never a state.
+API int tidLane(const unsigned char* rom,int length,const char* initial,int size,
+                int target,int lane,int stride,int limit,int (*cancelled)()){
+    if(!rom || length!=16777216 || memcmp(rom+172,"BPEJ",4) || !initial ||
+       size<=0 || target<0 || target>65535 || lane<0 || lane>=stride || stride>16 ||
+       limit<1 || limit>300000 || !cancelled)return -1;
+    try{
+        // The emulated cartridge can update GPIO bytes in its mapped ROM.
+        std::vector<unsigned char> image(rom,rom+length);
+        auto dispose=[](mCore* c){mCoreConfigDeinit(&c->config);c->deinit(c);};
+        auto raw=GBACoreCreate();
+        if(!raw || !raw->init(raw))return -1;
+        mCoreInitConfig(raw,nullptr);
+        std::unique_ptr<mCore,decltype(dispose)> worker(raw,dispose);
+        auto file=VFileFromConstMemory(image.data(),length);
+        if(!file)return -1;
+        if(!raw->loadROM(raw,file)){file->close(file);return -1;}
+        std::vector<color_t> screen(240*160);
+        raw->setVideoBuffer(raw,screen.data(),240);
+        raw->reset(raw);
+        const auto bytes=raw->stateSize(raw);
+        if(size_t(size)<bytes || !raw->loadState(raw,initial))return -1;
+        raw->opts.mute=true;
+        raw->opts.frameskip=60;
+        raw->reloadConfigOption(raw,nullptr,nullptr);
+        std::vector<char> saved(bytes);
+        auto frame=[raw](int key){raw->setKeys(raw,key);raw->runFrame(raw);};
+        for(int i=0;i<lane;i++)frame(0);
+        for(int i=lane;i<limit;i+=stride){
+            if(cancelled() || !raw->saveState(raw,saved.data()))return -1;
+            bool seen=false;
+            for(int j=0;j<48;j++){
+                uint32_t before=raw->busRead32(raw,0x03005AE0);
+                frame(j==0);
+                uint32_t value=raw->busRead32(raw,0x03005AE0);
+                if(value==before || value>65535 || raw->busRead16(raw,0x02020000)!=value)continue;
+                if(value==uint32_t(target))return i;
+                seen=true;
+                break;
+            }
+            if(!seen || !raw->loadState(raw,saved.data()))return -1;
+            for(int j=0;j<stride;j++)frame(0);
+        }
+    }catch(...){return -1;}
+    return -1;
 }

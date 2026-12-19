@@ -49,3 +49,13 @@ https://github.com/DevonStudios/LuaScripts
 [PokéFinder · StaticSearcher3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Searchers/StaticSearcher3.cpp) · 定点检索流程与测试样例。
 
 - [No-Intro GBA DAT](https://github.com/mgba-emu/mgba/blob/0.10.5/res/nointro.dat) (20240104-012251)
+
+[Ironmon Tracker](https://github.com/besteon/Ironmon-Tracker/tree/41e671124fbc1e944480adfe62fc62dac26fd5b8) 的队伍图标、徽章、种族值、战斗地址和招式表。面板与 mGBA 读取逻辑由本项目实现。图像权利归原权利人。
+
+[Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) 2026.11.10 简中 12px，许可随字体分发。
+
+[PSPCN 网页汉化补丁](https://github.com/HaKu76/PSPCN/tree/97f8a6a71308db3913d9bd92143f3fd3fc8de2e6/tools/web-patcher) 的分步导航设计。
+
+外部模拟器 [Dolphin](https://github.com/dolphin-emu/dolphin) 和 [Azahar](https://github.com/azahar-emu/azahar)。
+
+[libretro-database](https://github.com/libretro/libretro-database) 的 [Nintendo DS](https://github.com/libretro/libretro-database/blob/master/metadat/no-intro/Nintendo%20-%20Nintendo%20DS.dat)（2026.11.14）与 [GameCube](https://github.com/libretro/libretro-database/blob/master/dat/Nintendo%20-%20GameCube.dat)（2026.11.15）校验记录。仅保留相关游戏的名称和 SHA-1。

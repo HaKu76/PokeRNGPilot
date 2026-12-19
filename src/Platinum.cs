@@ -210,6 +210,7 @@ public sealed partial class Library {
  Process nds;
  CapturePanel panel;
  string ptGame,ptCode;
+ bool DsGame{get{return Current!=null&&Platform(GroupOf(Current))=="NDS";}}
  bool Platinum{get{return Current!=null&&codes[Current].StartsWith("CPU");}}
  bool RunningPt{get{return nds!=null&&!nds.HasExited;}}
  string PtDir{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",codes[Current]);}}
@@ -227,7 +228,7 @@ public sealed partial class Library {
  }
  void OpenPlatinum(bool capture){
   try{
-   if(RunningPt&&ptGame!=Current){MessageBox.Show(this,UI.T("请新建实例启动另一份白金。","Start a new instance."));return;}
+   if(RunningPt&&ptGame!=Current){MessageBox.Show(this,UI.T("请新建实例启动另一款游戏。","Start a new instance."));return;}
    if(!RunningPt){
     if(panel!=null&&!panel.IsDisposed)panel.Close();
     Directory.CreateDirectory(PtSaveDir);
@@ -236,7 +237,11 @@ public sealed partial class Library {
     using(var guard=new FileStream(Path.Combine(PtDir,"launch.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
      foreach(var proc in Process.GetProcessesByName("melonDS"))using(proc){
       if(!proc.HasExited&&String.Equals(proc.MainModule.FileName,exe,StringComparison.OrdinalIgnoreCase))
-       throw new IOException(UI.T("白金正在另一个窗口运行，请先关闭该窗口，避免共用电池存档。","Another instance is using this save."));
+       throw new IOException(UI.T("该游戏正在另一个窗口运行，请先关闭该窗口，避免共用电池存档。","Another instance is using this save."));
+     }
+     if(!File.Exists(exe)){
+      string shared=Path.Combine(Path.GetDirectoryName(PtDir),"CPUJ","melonDS.exe");
+      if(File.Exists(shared))File.Copy(shared,exe,false);
      }
      if(!File.Exists(exe)){
       using(var dialog=new OpenFileDialog{Title=UI.T("选择 melonDS 1.1 Windows x64 便携版","Select portable melonDS 1.1 x64"),Filter="melonDS|melonDS.exe",RestoreDirectory=true}){
@@ -259,17 +264,17 @@ public sealed partial class Library {
      Pilot.ApplyKeyboard(config,true);
      nds=Process.Start(new ProcessStartInfo(exe,"\""+Current+"\""){WorkingDirectory=PtDir,UseShellExecute=false});
     }
-    ptGame=Current;ptCode=codes[Current];
+    active=ptGame=Current;ptCode=codes[Current];
     string battery=PtSaveDir;
     if(ptCode=="CPUJ")new EmulatorBar(nds,UI.T("捕捉计算器","Capture"),ShowCapture,UI.T("电池存档","Battery saves"),()=>Process.Start("explorer.exe",battery));
     nds.SynchronizingObject=this;
-    nds.Exited+=(o,e)=>{if(!IsDisposed&&o==nds)UpdateState();};
+    nds.Exited+=(o,e)=>{if(!IsDisposed&&o==nds){active=ptGame=null;if(sessions)Populate(true);else UpdateState();}};
     nds.EnableRaisingEvents=true;
     UpdateState();
    }else{
     if(nds.MainWindowHandle!=IntPtr.Zero){ShowWindow(nds.MainWindowHandle,9);SetForegroundWindow(nds.MainWindowHandle);}
    }
    if(capture)ShowCapture();
-  }catch(Exception ex){MessageBox.Show(this,ex.Message,UI.T("白金  melonDS","Platinum / melonDS"));}
+  }catch(Exception ex){MessageBox.Show(this,ex.Message,"melonDS");}
  }
 }

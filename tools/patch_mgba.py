@@ -6,35 +6,111 @@ s=s.replace("QKeySequence(Qt::Key_Tab)", "QKeySequence(Qt::Key_Space)")
 p.write_text(s,encoding="utf-8")
 core=p.with_name("CoreController.cpp")
 c=core.read_text(encoding="utf-8")
-if "pilotSearchBoost" in c and "phase == 8" not in c:
-    core.write_text(c.replace("phase == 5 ||","phase == 5 || phase == 8 ||"),encoding="utf-8")
-if "pilotSearchBoost" not in c:
+header=core.with_suffix(".h")
+h=header.read_text(encoding="utf-8")
+if "m_pilotQuiet" not in h:
+    assert "bool m_mute;" in h
+    header.write_text(h.replace("bool m_mute;", "bool m_mute;\n\tbool m_pilotQuiet = false;"),encoding="utf-8")
+if "pilotSearchBoost" in c:
+    # Replace the previous bridge when rebuilding an existing work tree.
+    a=c.index('    if (qEnvironmentVariableIsSet("PRP_SESSION")) {', c.index("void CoreController::start() {"))
+    b=c.index("    }",c.index("timer->start(25);",a))+5
+    c=c[:a]+c[b:]
+else:
     c=c.replace('#include "CoreController.h"', '#include "CoreController.h"\n#include <QFile>\n#include <QTimer>')
-    c=c.replace("void CoreController::start() {", """void CoreController::start() {
-    if (qEnvironmentVariableIsSet("PRP_SESSION")) {
-        auto timer = new QTimer(this);
-        const QString file = qEnvironmentVariable("PRP_SESSION") + "/frame";
-        connect(timer, &QTimer::timeout, this, [this, file]() {
-            if (!hasStarted()) return;
-            QFile state(file);
-            if (!state.open(QIODevice::ReadOnly)) return;
-            auto fields = state.readLine(256).trimmed().split(' ');
-            if (fields.size() != 8) return;
-            const int phase = fields[5].toInt();
-            const bool boost = (phase == 1 || phase == 5 || phase == 8 || (phase == 3 && fields[7].toInt() > 0));
-            if (boost == property("pilotSearchBoost").toBool()) return;
-            setProperty("pilotSearchBoost", boost);
-            updateFastForward();
-        });
-        connect(this, &CoreController::stopping, timer, &QTimer::stop);
-        timer->start(25);
-    }""")
     c=c.replace("void CoreController::updateFastForward() {", """void CoreController::updateFastForward() {
     if (property("pilotSearchBoost").toBool()) {
         setSync(false);
         return;
     }""")
-    core.write_text(c,encoding='utf-8')
+if "if (!m_pilotQuiet && !m_hwaccel)" not in c:
+    c=c.replace("void CoreController::finishFrame() {\n\tif (!m_hwaccel)", "void CoreController::finishFrame() {\n\tif (!m_pilotQuiet && !m_hwaccel)")
+    c=c.replace('QMetaObject::invokeMethod(this, "frameAvailable");','if (!m_pilotQuiet) QMetaObject::invokeMethod(this, "frameAvailable");')
+assert "if (!m_pilotQuiet && !m_hwaccel)" in c
+# Silence the final PCM stream per emulator, including samples restored by a state load.
+# Keep draining both channels so fast-forward and the audio clock remain independent.
+def patch_once(path, marker, before, after):
+    text = path.read_text(encoding="utf-8")
+    if marker not in text:
+        assert text.count(before) == 1, path
+        path.write_text(text.replace(before, after), encoding="utf-8")
+
+root = Path(sys.argv[1])
+patch_once(root/'include/mgba/core/sync.h', 'pilotSilence', 'bool audioWait;',
+           'bool audioWait;\n\tbool pilotSilence;')
+patch_once(root/'src/platform/sdl/sdl-audio.c', 'pilotSilence',
+           'mCoreSyncConsumeAudio(audioContext->sync);', """if (audioContext->sync->pilotSilence) {
+            memset(data, 0, len * audioContext->obtainedSpec.channels * sizeof(short));
+        }
+        mCoreSyncConsumeAudio(audioContext->sync);""")
+patch_once(p.with_name("AudioDevice.cpp"), 'pilotSilence',
+           'mCoreSyncConsumeAudio(&m_context->impl->sync);', """if (m_context->impl->sync.pilotSilence) {
+        memset(data, 0, available * sizeof(mStereoSample));
+    }
+    mCoreSyncConsumeAudio(&m_context->impl->sync);""")
+bridge="""void CoreController::start() {
+    if (qEnvironmentVariableIsSet("PRP_SESSION")) {
+        auto timer = new QTimer(this);
+        const QString dir = qEnvironmentVariable("PRP_SESSION") + "/";
+        const QString frame = dir + "frame";
+        const QString pending = dir + "tid-pending";
+        const QString request = dir + "request";
+        QFile::remove(dir + "closed");
+        connect(timer, &QTimer::timeout, this, [this, frame, pending, request]() {
+            if (!hasStarted()) return;
+            if (!m_pilotQuiet && QFile::exists(pending)) {
+                // Publish the input only after the emulation thread is quiet.
+                Interrupter lock(this);
+                auto core = m_threadContext.core;
+                if (!QFile::rename(pending, request)) return;
+                auto sync = &m_threadContext.impl->sync;
+                mCoreSyncLockAudio(sync);
+                sync->pilotSilence = true;
+                mCoreSyncUnlockAudio(sync);
+                QFile::remove(frame);
+                setProperty("pilotSavedMute", core->opts.mute);
+                m_pilotQuiet = true;
+                core->opts.mute = true;
+                core->reloadConfigOption(core, nullptr, nullptr);
+                setProperty("pilotSearchBoost", true);
+                updateFastForward();
+                return;
+            }
+            QFile state(frame);
+            if (!state.open(QIODevice::ReadOnly)) return;
+            auto fields = state.readLine(256).trimmed().split(' ');
+            if (fields.size() != 8) return;
+            const int phase = fields[5].toInt();
+            const bool boost = phase == 1 || phase == 5 || phase == 8 || (phase == 3 && fields[7].toInt() > 0);
+            if (m_pilotQuiet && phase != 1 && phase != 5 && !QFile::exists(request)) {
+                Interrupter lock(this);
+                auto sync = &m_threadContext.impl->sync;
+                mCoreSyncLockAudio(sync);
+                sync->pilotSilence = false;
+                mCoreSyncUnlockAudio(sync);
+                m_pilotQuiet = false;
+                setProperty("pilotSearchBoost", boost);
+                updateFastForward();
+                auto core = m_threadContext.core;
+                core->opts.mute = property("pilotSavedMute").toBool();
+                core->reloadConfigOption(core, nullptr, nullptr);
+            } else if (!m_pilotQuiet && boost != property("pilotSearchBoost").toBool()) {
+                setProperty("pilotSearchBoost", boost);
+                updateFastForward();
+            }
+        });
+        connect(this, &CoreController::stopping, timer, [=]() {
+            timer->stop();
+            QFile::remove(frame);
+            QFile::remove(pending);
+            QFile::remove(request);
+            QFile closed(dir + "closed");
+            closed.open(QIODevice::WriteOnly);
+        });
+        timer->start(25);
+    }"""
+c=c.replace("void CoreController::start() {",bridge)
+core.write_text(c,encoding="utf-8")
 main=p.with_name("main.cpp")
 entry=main.read_text(encoding="utf-8")
 if "SetCurrentProcessExplicitAppUserModelID" not in entry:
@@ -48,6 +124,11 @@ if "SetCurrentProcessExplicitAppUserModelID" not in entry:
     main.write_text(entry,encoding="utf-8")
 s=s.replace('}, "av", tr("F12"));','}, "av", QKeySequence(qEnvironmentVariable("PRP_SHOT", "F12")));')
 s=s.replace('QKeySequence("Ctrl+P")', 'QKeySequence(qEnvironmentVariableIsSet("PRP_SESSION") ? "P" : "Ctrl+P")')
+s=s.replace('QKeySequence(Qt::Key_Space)', 'QKeySequence(qEnvironmentVariable("PRP_FAST", "Space"))')
+s=s.replace('QKeySequence(qEnvironmentVariableIsSet("PRP_SESSION") ? "P" : "Ctrl+P")',
+            'QKeySequence(qEnvironmentVariable("PRP_PAUSE", "Ctrl+P"))')
+s=s.replace('QKeySequence(qEnvironmentVariable("PRP_FAST", "Space"))','QKeySequence(qEnvironmentVariableIsSet("PRP_FAST") ? qEnvironmentVariableIntValue("PRP_FAST") : int(Qt::Key_Space))')
+s=s.replace('QKeySequence(qEnvironmentVariable("PRP_PAUSE", "Ctrl+P"))','(qEnvironmentVariableIsSet("PRP_PAUSE") ? QKeySequence(qEnvironmentVariableIntValue("PRP_PAUSE")) : QKeySequence(Qt::CTRL + Qt::Key_P))')
 def tool_menu(s):
     return (s.replace("auto addTool = [this](", 'auto tools = menuBar()->addMenu(QStringLiteral("乱数工具"));\n        auto addTool = [this, tools](')
              .replace("auto action = menuBar()->addAction(title);","auto action = tools->addAction(title);")
@@ -55,8 +136,29 @@ def tool_menu(s):
             addTool(QStringLiteral("表里 ID 乱数"), "calculator");
         addTool(QStringLiteral("定点乱数"), "static");'''))
 def localize(s):
+    if '"tracker");' not in s:
+        s=s.replace(', "static");', ', "static");\n        addTool(QStringLiteral("Ironmon Tracker"), "tracker");')
+    if 'pilotSnap' not in s:
+        tracker = 'addTool(QStringLiteral("Ironmon Tracker"), "tracker");'
+        s=s.replace(tracker, tracker + """
+        tools->addSeparator();
+        auto pilotSnap = tools->addAction(qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Snap windows") : tr("自动吸附与整组移动"));
+        pilotSnap->setCheckable(true);
+        const QString detached = qEnvironmentVariable("PRP_SESSION") + "/detached";
+        pilotSnap->setChecked(!QFile::exists(detached));
+        connect(tools, &QMenu::aboutToShow, pilotSnap, [pilotSnap, detached]() {
+            pilotSnap->setChecked(!QFile::exists(detached));
+        });
+        connect(pilotSnap, &QAction::triggered, this, [detached](bool checked) {
+            if (checked) QFile::remove(detached);
+            else QFile(detached).open(QIODevice::WriteOnly);
+        });""")
     for zh,en in [("乱数工具","RNG Tools"),("表里 ID 乱数","Trainer IDs"),("定点乱数","Static Encounters")]:
         s=s.replace('QStringLiteral("'+zh+'")','(qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("'+en+'") : tr("'+zh+'"))')
+    s=s.replace('tr("乱数工具")','tr("自动驾驶")').replace('QStringLiteral("RNG Tools")','QStringLiteral("Autopilot")')
+    if 'PRP_AUX_GBA' not in s:
+        s=s.replace('        addTool((qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Static Encounters")',
+            '        if (!qEnvironmentVariableIsSet("PRP_AUX_GBA"))\n            addTool((qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Static Encounters")')
     return s
 if 'PRP_SESSION' in s:
     p.write_text(localize(tool_menu(s)),encoding='utf-8')

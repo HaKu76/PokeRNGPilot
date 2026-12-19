@@ -35,7 +35,7 @@ public partial class Pilot {
  void Next(){paused=true;advance=true;RefreshButtons();}
  bool Shortcut(Keys data,bool repeat){
   if(!loaded||busy)return false;
-  if(data==Keys.P||data==(Keys.Control|Keys.P)){if(!repeat){paused=!paused;RefreshButtons();}return true;}
+  if(data==keys[11]||data==(Keys.Control|Keys.P)){if(!repeat){paused=!paused;RefreshButtons();}return true;}
   if(data==Keys.Tab||data==(Keys.Shift|Keys.Tab)){
    if(!repeat && data!=Keys.Tab)turbo=!turbo;
    return true;
@@ -114,7 +114,7 @@ public partial class Pilot {
   bar.Font=Font;bar.BackColor=Color.White;
   var file=new ToolStripMenuItem(UI.T("文件","File"));var em=new ToolStripMenuItem(UI.T("模拟","Emulation"));
   var av=new ToolStripMenuItem(UI.T("画面","Video"));var tools=new ToolStripMenuItem(UI.T("工具","Tools"));
-  var home=new ToolStripMenuItem(UI.T("游戏库","Library"));
+  var home=new ToolStripMenuItem(UI.T("游戏列表","Game list"));
   home.Click+=(o,e)=>{if(Home!=null)Home.Return();};
   bar.Items.Add(home);
   var rng=new ToolStripMenuItem(UI.T("乱数","RNG"));
@@ -150,7 +150,7 @@ public partial class Pilot {
   ZoomMenu(av);
   MenuAction(av,UI.T("保存截图…","Screenshot…"),()=>{using(var d=new SaveFileDialog(){Filter="PNG|*.png"})if(d.ShowDialog(this)==DialogResult.OK)image.Save(d.FileName,System.Drawing.Imaging.ImageFormat.Png);},true);
   MenuAction(tools,UI.T("项目来源与许可","Credits"),()=>MessageBox.Show(this,File.ReadAllText(Pilot.Resource(@"CREDITS.md")),"PokeRNGPilot"),false);
-  MenuAction(tools,UI.T("键盘设置…","Keyboard…"),EditKeys,false);
+  MenuAction(tools,UI.T("按键设置…","Keyboard…"),EditKeys,false);
   MenuAction(tools,UI.T("打开即时档目录","State folder"),()=>{Directory.CreateDirectory(slotDir);Process.Start("explorer.exe",slotDir);},true);
   MenuAction(tools,UI.T("启动完整 mGBA（独立窗口）","Open mGBA"),Original,false);
   FormClosed+=(o,e)=>{timer.Stop();menu.Dispose();};

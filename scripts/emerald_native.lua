@@ -130,8 +130,32 @@ local function pokemon(addr)
  return string.format("%d %d %d %d %d %d %d %d %d %d",species,pid,level,iv,
   stat(88),stat(90),stat(92),stat(96),stat(98),stat(94))
 end
+-- Append tracker snapshots only while the panel is open.
+local attacks={1,1,2,3,2,3,0,0,0,0,0,0,2,3,1,1,3,2,2,3,1,1,3,2}
+local function member(addr,battle)
+ local row=pokemon(addr)
+ if row=="-" then return row end
+ local pid=read(addr)
+ local mask=pid ~ read(addr+4)
+ local order=pid%24
+ local misc=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
+ local flags=read(addr+36+misc*12) ~ mask
+ if flags&0x40000000~=0 then return "-" end
+ local base=addr+32+attacks[order+1]*12
+ local a,b,pp=read(base)~mask,read(base+4)~mask,read(base+8)~mask
+ local hp=emu:read16(addr+86)
+ if battle and emu:read16(battle)==tonumber(row:match("^%d+")) then
+  hp=emu:read16(battle+0x28)
+  a,b,pp=read(battle+12),read(battle+16),read(battle+0x24)
+ end
+ return row..string.format(" %d %d %d %d %d %d %d %d %d %d",hp,
+  (flags>>31)&1,a&65535,pp&255,(a>>16)&65535,(pp>>8)&255,
+  b&65535,(pp>>16)&255,(b>>16)&65535,(pp>>24)&255)
+end
+local tracking,check=false,0
 -- Limit host I/O in fast-forward. Never skip an active search frame.
-local nextPoll=0
+local nextPoll,nextCommand=0,0
+local hint,replay,resume
 local function update()
  clock=clock+1
  local now=os.clock()
@@ -139,7 +163,21 @@ local function update()
  if not poll and not start and stage~=13 and stage~=14 then return end
  if read(0x080000ac)%16777216~=0x455042 then return end
  local prior=stage
- if poll then
+ if poll and (not start or (stage~=1 and stage~=5) or now>=nextCommand) then
+  nextCommand=now+0.02
+  if hint and stage==1 then
+   local candidate=io.open(hint..".hit","r")
+   if candidate then
+    local wait=candidate:read("*n")
+    candidate:close()
+    os.remove(hint..".hit")
+    hint=nil
+    if wait and wait>=attempt and wait<300000 and emu:loadStateBuffer(start,0) then
+     replay,resume=wait,trial
+     emu:setKeys(0)
+    end
+   end
+  end
   local f=io.open(dir.."request","r")
   if f then
    local k,a,b,c,d,offset=f:read("*n","*n","*n","*n","*n","*n")
@@ -147,7 +185,7 @@ local function update()
    if d and os.remove(dir.."request") then
     if stage==13 or stage==14 then
      if k==9 then stage=-2 end
-    elseif k==9 and start then finish(-2)
+    elseif k==9 then if start then finish(-2) else stage=-2 end
     elseif not start and (k==7 or k==8) then
      origin,target,owner,n=seed(),a,b,0
      source,method,key,speciesId=math.floor(d/10000),math.floor(d/1000)%10,d%1000,c
@@ -169,6 +207,16 @@ local function update()
     elseif jp and not start and (k==1 or k==3) then
      start=emu:saveStateBuffer(0)
      t,s,attempt,miss=a,b,0,0
+     hint,replay,resume=nil,nil,nil
+     if start and k==1 and offset and offset>0 then
+      local file=dir.."tid-"..offset
+      local out=io.open(file..".tmp","wb")
+      if out then
+       out:write(start)
+       out:close()
+       if os.rename(file..".tmp",file) then hint=file end
+      end
+     end
      if not start then stage=-3
      elseif k==1 then stage=1 begin()
      else
@@ -182,6 +230,8 @@ local function update()
  end
  if stage==13 or stage==14 then observe()
  elseif (stage==8 or stage==10) and stage==prior then staticStep()
+ elseif stage==1 and replay then
+  if replay==0 then replay=nil begin() else replay=replay-1 end
  elseif stage==1 and prior==1 then
   n=n+1
   emu:setKeys(0)
@@ -190,6 +240,7 @@ local function update()
   old=v
   if seen and (v==t or t==65536) then finish(2)
   elseif seen or n>=48 then
+   if resume then trial,resume=resume,nil end
    miss=seen and 0 or miss+1
    if miss>=3 or attempt>=300000 or not emu:loadStateBuffer(trial,0) then finish(-1)
    else stage=5 end
@@ -207,9 +258,31 @@ local function update()
   local f=io.open(dir.."frame","w")
   if f then
    f:write(string.format("%d %d %d %d %d %d %d %d\n",emu:currentFrame(),read(jp and 0x02024664 or 0x020249c0),seed(),tid(),ids(),stage,attempt,left))
+   if stage==1 or stage==5 then f:close() return end
    local count=emu:read8(party-3)
    local ours=count>0 and count<=6 and pokemon(party+100*(count-1)) or "-"
    f:write(ours.."|"..pokemon(jp and 0x020243e8 or 0x02024744).."\n")
+   if now>=check then
+    check=now+0.3
+    local flag=io.open(dir.."team","r")
+    tracking=flag~=nil
+    if flag then flag:close() end
+   end
+   if tracking then
+    -- Ironmon Tracker Emerald map. Japanese EWRAM battle block starts 0x35c earlier.
+    local mons=party-0x468
+    local battlers=emu:read8(mons-24)
+    local own,foe=-1,-1
+    if (battlers==2 or battlers==4) and emu:read8(party-0x1b2)==0 and emu:read16(mons)>0 then
+     own,foe=emu:read16(mons-22),emu:read16(mons-20)
+    end
+    for i=0,5 do f:write((count<=6 and i<count and member(party+i*100,i==own and mons) or "-").."\n") end
+    local enemy=party+600
+    local opponent=foe>=0 and foe<6 and emu:read16(mons+88)>0 and member(enemy+100*foe,mons+88) or "-"
+    local save=read(jp and 0x03005aec or 0x03005d8c)
+    local badges=save>=0x02000000 and save<0x0203ec80 and (emu:read16(save+0x137c)>>7)&255 or 0
+    f:write(opponent.."\n"..own.." "..badges.."\n")
+   end
    f:close()
   end
  end

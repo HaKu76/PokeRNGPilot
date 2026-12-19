@@ -49,11 +49,10 @@ public partial class Pilot:Form {
  void RefreshButtons(){
   slotButton.Enabled=saveButton.Enabled=loadButton.Enabled=loaded&&!busy;config.Enabled=!busy;open.Enabled=!loaded;pause.Enabled=loaded&&!busy;
   tid.Enabled=sid.Enabled=loaded&&!busy;stop.Enabled=busy;
-  any.Enabled=s.Enabled=!busy;foreach(var b in new[]{tid,sid,open}){
+  sidOffset.Enabled=any.Enabled=s.Enabled=!busy;foreach(var b in new[]{tid,sid,open}){
    if(b.Enabled)Primary(b);else{b.BackColor=Color.FromArgb(232,237,244);b.FlatAppearance.BorderColor=b.BackColor;}
   }
-  prev.Visible=next.Visible=!busy;
-  first.Enabled=second.Enabled=!busy;
+  UpdateIdNavigation();
   t.Enabled=!busy&&!any.Checked;stop.Visible=busy;pause.Text=paused?UI.T("继续","Resume"):UI.T("暂停","Pause");
  }
  internal Library Home;
@@ -120,10 +119,10 @@ public partial class Pilot:Form {
    finally{loading=false;open.Enabled=true;Invalidate();}
    if(IsDisposed)return;
    if(lang==0){if(slotLease!=null)slotLease.Dispose();status.Text=UI.T("请选择日、英、法、德、意或西班牙语版绿宝石。","Choose an Emerald ROM.");return;}
+   using(var rom=System.IO.File.OpenRead(path)){rom.Position=188;LoadIdGuide("BPE"+(char)lang,rom.ReadByte());}
    if(lang==74){
-    nameHint.Text=UI.T("光标停在「おわる」，先别按 A。","Highlight おわる. Do not press A.");
-    dialogHint.Font=new Font("Yu Gothic UI",10);
-    dialogHint.Text="では また あとで あおう！\nけんきゅうじょで まって いるぞ！ ▼";
+    nameHint.Text=UI.T("输入名字，光标停在 おわる\n然后点击生成表 ID","Highlight おわる.\nClick Generate TID.");
+    dialogHint.Text=UI.T("请停在博士的最后一句\n然后点击生成里 ID","Stop at the last prompt.\nClick Generate SID.");
    }
    paused=false;loaded=true;progress.Text=UI.T("已加载游戏","Game loaded");
    Text=UI.T("绿宝石 BPE","Emerald BPE")+(char)lang+sessionTag+"    存档组 "+instanceIndex+"  (PokeRNGPilot)";open.Text=UI.T("已载入","Loaded");
@@ -148,8 +147,8 @@ public partial class Pilot:Form {
   // Focus routes input only. File dialogs and tool windows must not halt the emulated clock.
   int k=0;bool gameInput=ContainsFocus && !Editing && !menu.Visible && !bar.ContainsFocus;
   if(gameInput)for(int i=0;i<10;i++)if(GetAsyncKeyState((int)keys[i])<0)k|=1<<i;
-  var bits=image.LockBits(new Rectangle(0,0,240,160),ImageLockMode.WriteOnly,PixelFormat.Format32bppRgb);
-  bool held=GetAsyncKeyState((int)keys[10])<0||(GetAsyncKeyState(9)<0&&GetAsyncKeyState(16)>=0);
+  var bits=image.LockBits(new Rectangle(0,0,240,160),ImageLockMode.ReadWrite,PixelFormat.Format32bppRgb);
+  bool held=GetAsyncKeyState((int)keys[10])<0;
   bool fast=turbo||(gameInput&&held);
   bool boost=busy&&(searchFast.Checked||fast||(automation.ContainsFocus&&held));
   int frames=advance?1:paused?0:fast?multiplier:1;
@@ -171,13 +170,14 @@ public partial class Pilot:Form {
    }else{
     busy=false;paused=true;
     if(r==4)lastGameTid=null;
-    if(r==2){confirmedZero=data[3]==0;SelectPage(true);t.Value=data[3];lastGameTid=null;}
+    if(r==2){confirmedZero=data[3]==0;t.Value=data[3];lastGameTid=null;}
     RefreshButtons();
     progress.Text=r==2?UI.T("表 ID 已生成   ","TID ")+data[3].ToString("D5"):r==4?UI.T("两项 ID 已验证","Both IDs verified"):UI.T("已回退","Restored");
     status.Text=r==2?UI.T("按 P 继续对话，在博士最后一句停下。","Press P to resume."):r==4?UI.T("游戏内读数与目标一致。按 P 继续。","IDs verified. Press P."):r==-2?UI.T("未检测到表 ID 生成。请把光标放在取名界面的确定键上。","Highlight Done first."):UI.T("本次未命中，请检查目标和对话位置。","Target missed");
    }
   }
   if(!busy&&actualTid!=0)confirmedZero=false;
+  UpdateIdNavigation();
   uint? current=HasTid?(uint?)actualTid:null;
   if(!busy&&lastGameTid!=current){
    lastGameTid=current;
@@ -190,7 +190,7 @@ public partial class Pilot:Form {
   clockLabel.Text=epoch.AddSeconds(gameTime()).ToLocalTime().ToString("MM-dd HH:mm:ss");
   modeLabel.Text=String.Format("{0}     TID  {1}    SID  {2}",busy?(boost?UI.T("加速中","Fast forward"):UI.T("搜索中","Searching")):paused?UI.T("已暂停","Paused"):fast?UI.T("加速 ×","Speed ×")+multiplier:UI.T("运行中","Running"),HasTid?actualTid.ToString("D5"):"—",data[1]==0?"—":(data[1]>>16).ToString("D5"));
   if(luaStatus()!=0&&++refresh%6==0)UpdateConsole();
-  Invalidate(video);
+  if(r!=1)Invalidate(video);
  }
  protected override void OnPaint(PaintEventArgs e){
   base.OnPaint(e);
@@ -226,9 +226,9 @@ public partial class Pilot:Form {
   any=Put(new CheckBox(),784,236,300,30,UI.T("接受任意表 ID，只指定里 ID","Any TID"));
   any.Checked=true;any.TabStop=false;any.CheckedChanged+=(o,e)=>{RefreshButtons();ActiveControl=null;};
   tid=Btn(932,295,154,UI.T("生成表 ID","Generate TID"),()=>Search(1));Primary(tid);
-  nameHint=TextAt(UI.T("输入名字，光标停在确定键上。","Highlight Done."),784,346,302,10,false);
+  nameHint=new StepHint{Text=UI.T("输入名字，光标停在确定键上\n然后点击生成表 ID","Highlight Done.\nClick Generate TID.")};
   sid=Btn(932,400,154,UI.T("生成里 ID","Generate SID"),()=>Search(3));Primary(sid);
-  dialogHint=TextAt(UI.T("停在博士邀请你去研究所的最后一句。","Stop at the final prompt."),784,443,312,10,false);dialogHint.Height=50;
+  dialogHint=new StepHint{Text=UI.T("停在博士邀请你去研究所的最后一句。","Stop at the final prompt.")};
   progress=TextAt(UI.T("等待游戏","Waiting"),784,513,306,11,true);
   status=Put(new Label(),784,545,306,56,UI.T("打开绿宝石 ROM，选择新游戏。","Choose New Game."));
   status.ForeColor=muted;

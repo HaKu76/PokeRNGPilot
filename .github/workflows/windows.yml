@@ -29,6 +29,8 @@ jobs:
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build build --config Release --target portable parity capture_check --parallel 4
           ctest --test-dir build -C Release -R '^(id3|capture|starter)$' --output-on-failure
+          powershell.exe -NoProfile -File tests/rom_import.ps1 dist/PokeRNGPilot.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           powershell.exe -NoProfile -File tests/starter.ps1 dist/PokeRNGPilot.exe
       - name: Build mGBA with Lua and SDL audio
         if: steps.mgba.outputs.cache-hit != 'true'

@@ -143,19 +143,17 @@ public partial class Pilot {
    var l=new Label{Text=text,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
    l.SetBounds(x,y,w,h);parent.Controls.Add(l);return l;
   };
-  var pages=new Panel[3];var steps=new Button[3];
-  var titles=new[]{UI.T("1  目标","1  Target"),UI.T("2  等待","2  Wait"),UI.T("3  数值","3  Stats")};
+  var pages=new Panel[3];
+  var steps=new StepRail(tools,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("数值","Stats"));
+  var previous=ActionBtn(tools,UI.T("上一步","Back"),()=>{if(!starterActive&&guidePage>0)guideStep(guidePage-1);});
   for(int i=0;i<3;i++){
-   int index=i;
-   var button=steps[i]=new Button{Text=titles[i],FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand};
-   button.SetBounds(12+i*93,12,92,34);tools.Controls.Add(button);
-   button.Click+=(o,e)=>{if(!starterActive)guideStep(index);};
    var page=pages[i]=new Panel();page.SetBounds(12,56,278,384);tools.Controls.Add(page);
   }
   var summary=label(pages[0],"",0,0,278,40);
   summary.Font=new Font(form.Font,FontStyle.Bold);
   var target=label(pages[0],"",0,44,278,190);target.TextAlign=ContentAlignment.TopLeft;
   Action refreshTarget=()=>{
+   if(guidePage==0)run.Enabled=grid.SelectedItems.Count==1;
    summary.Text=species.Text;
    if(grid.SelectedItems.Count==0){target.Text=UI.T("请在左侧选择目标。","Select a result on the left.");return;}
    var cells=grid.SelectedItems[0].SubItems;
@@ -164,9 +162,9 @@ public partial class Pilot {
   };
   grid.SelectedIndexChanged+=(o,e)=>refreshTarget();
   var reference=pages[1];
-  var picture=new PictureBox{SizeMode=PictureBoxSizeMode.Zoom};
-  picture.SetBounds(0,0,278,185);reference.Controls.Add(picture);
-  var prompt=label(reference,"",0,192,278,98);
+  var picture=StepPicture(reference,()=>species.Text);
+  picture.SetBounds(0,0,278,185);
+  var prompt=new StepHint();reference.Controls.Add(prompt);
   offsetTitle.SetBounds(0,294,90,30);offsetTitle.TextAlign=ContentAlignment.MiddleLeft;
   offsetField.SetBounds(101,295,176,30);
   monitorButton.SetBounds(0,334,278,38);
@@ -182,8 +180,8 @@ public partial class Pilot {
    monitorButton.ForeColor=missing?Color.White:color;
    prompt.Text=instruction+"\n"+(!connected?UI.T("请先启动游戏。","Start the game first."):
     monitoring?UI.T("请在游戏里按键。","Press the key in game."):
-    missing?UI.T("先点「监控偏移值」，再回游戏按键。","Click Monitor offset, then press the key in game."):
-    UI.T("选好目标后点击「自动确认」。","Select a target, then click Auto confirm."));
+    missing?UI.T("先点击监控偏移值，再回游戏按键","Monitor offset, then press the key."):
+    UI.T("然后点击自动确认","Click Auto confirm."));
   };
   offsetField.TextChanged+=(o,e)=>updatePrompt();
   run.TextChanged+=(o,e)=>updatePrompt();
@@ -194,10 +192,10 @@ public partial class Pilot {
    var file=GuideFile(romCode,item);
    if(picture.Image!=null){picture.Image.Dispose();picture.Image=null;}
    if(File.Exists(file))try{using(var img=Image.FromFile(file))picture.Image=new Bitmap(img);}catch(ArgumentException){}catch(IOException){}
-   string text=bag?(romCode=="BPEJ"?UI.T("光标停在「はい」，先别按 A。","Highlight はい. Do not press A."):UI.T("停在确认选项，先别按 A。","Highlight Yes. Do not press A.")):
+   string text=bag?(romCode=="BPEJ"?UI.T("请停在此画面，光标停在 はい","Highlight はい. Do not press A."):UI.T("请停在此画面，光标停在确认选项","Highlight Yes. Do not press A.")):
     item.Source==2?UI.T("停在触发战斗前的最后一步。","Stop one input before battle."):UI.T("停在最后一次确认前。","Stop before confirming.");
-   prompt.Top=picture.Image==null?8:192;
-   instruction=(picture.Image==null?item.Name:UI.T("请停在这个画面","Wait on this screen"))+"\n"+text;updatePrompt();
+   layoutStatic();
+   instruction=text;updatePrompt();
   };
   var result=pages[2];
   var slots=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
@@ -236,13 +234,47 @@ public partial class Pilot {
   statusLine.ForeColor=color;
   starterStatus.TextChanged+=(o,e)=>statusLine.Text=guidePage==0?"":starterStatus.Text;
   tools.Controls.Add(run);run.SetBounds(12,592,278,42);run.Anchor=AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right;
+  layoutStatic=()=>{
+   if(tools.IsDisposed||tools.WindowState==FormWindowState.Minimized)return;
+   bool compact=HasTracker(tools);
+   int h=tools.ClientSize.Height-(compact?TrackerHeight:0),width=tools.ClientSize.Width-24;
+   int end=h-50,body=compact?232:384;
+   for(int j=0;j<3;j++){
+
+    pages[j].SetBounds((tools.ClientSize.Width-278)/2,56,278,body);
+   }
+   steps.SetBounds(12,12,width,34);
+   picture.Height=compact?96:185;
+   int hintTop=picture.Image==null?8:picture.Bottom+4;
+   int fieldTop=compact?158:294;
+   prompt.SetBounds(0,hintTop,278,fieldTop-hintTop-7);
+   offsetTitle.Top=offsetField.Top=fieldTop;
+   monitorButton.SetBounds(0,compact?192:334,278,compact?32:38);
+   name.Top=compact?30:36;info.Top=compact?58:70;
+   for(int r=0;r<7;r++)for(int c=0;c<3;c++)
+    values[r,c].SetBounds(c*92,(compact?85:110)+r*(compact?21:35),92,compact?21:35);
+   monLine.SetBounds(12,compact?288:454,width,compact?20:24);
+   liveLine.SetBounds(12,compact?308:484,width,compact?36:46);
+   statusLine.SetBounds(12,compact?344:535,width,compact?end-344:48);
+   previous.SetBounds(12,end,94,38);
+   int actionWidth=guidePage==0?110:width-100;
+   run.SetBounds(12+width-actionWidth,end,actionWidth,38);
+  };
+  run.TextChanged+=(o,e)=>previous.Enabled=!starterActive;
+  run.EnabledChanged+=(o,e)=>{
+   if(run.Enabled){run.BackColor=color;run.ForeColor=Color.White;run.FlatAppearance.BorderColor=color;}
+   else {run.BackColor=Color.FromArgb(233,238,243);run.FlatAppearance.BorderColor=run.BackColor;}
+  };
+  tools.Resize+=(o,e)=>layoutStatic();
+  tools.VisibleChanged+=(o,e)=>{if(tools.Visible)FollowTracker(tools);};
+  layoutStatic();
   guideStep=i=>{
    refreshStaticMode();
-   guidePage=i;statusLine.Text="";
+   guidePage=i;steps.Index=i;previous.Visible=i>0;previous.Enabled=!starterActive;run.Enabled=true;statusLine.Text="";layoutStatic();
    if(!starterActive){
     if(i==2)run.Text=UI.T("返回目标","Back to targets");
     else if(i==1)run.Text=NativeRunning?UI.T("自动确认","Auto confirm"):UI.T("启动游戏","Start game");
-    else run.Text=NativeRunning?UI.T("下一步","Next"):UI.T("PID → 表里 ID","PID → Trainer IDs");
+    else run.Text=UI.T("下一步","Next");
    }
    run.Visible=true;
    if(i==0)refreshTarget();
@@ -250,8 +282,7 @@ public partial class Pilot {
    if(i==2)renderStats();
    for(int j=0;j<3;j++){
     pages[j].Visible=i==j;
-    steps[j].FlatAppearance.BorderColor=i==j?color:Color.Gainsboro;
-    steps[j].ForeColor=i==j?color:muted;
+
    }
   };
   species.SelectedIndexChanged+=(o,e)=>{selectSlot();guideStep(0);};
