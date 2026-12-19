@@ -52,7 +52,13 @@ public partial class Pilot {
  Form starterWindow;
  Label starterStatus;
  Button starterRun;
- bool starterActive;
+ bool starterActive,monitoring;
+ [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
+ static extern IntPtr SetCueBanner(IntPtr handle,int message,IntPtr flags,string text);
+ Button monitorButton;
+ Action refreshStaticMode;
+ TextBox offsetField;
+ string offsetPath;
  static readonly string[] natures=UI.T("勤奋 怕寂寞 勇敢 固执 顽皮 大胆 坦率 悠闲 淘气 乐天 胆小 急躁 认真 爽朗 天真 内敛 慢吞吞 冷静 害羞 马虎 温和 温顺 自大 慎重 浮躁","Hardy Lonely Brave Adamant Naughty Bold Docile Relaxed Impish Lax Timid Hasty Serious Jolly Naive Modest Mild Quiet Bashful Rash Calm Gentle Sassy Careful Quirky").Split(' ');
  internal static uint NextSeed(uint x){return unchecked(x*0x41c64e6du+0x6073u);}
  internal static uint MethodOne(uint seed,out string iv){
@@ -71,6 +77,11 @@ public partial class Pilot {
   int x=(int)(c>>16),y=(int)(d>>16);
   values[0]=x&31;values[1]=(x>>5)&31;values[2]=(x>>10)&31;
   values[3]=(y>>5)&31;values[4]=(y>>10)&31;values[5]=y&31;
+ }
+ static void ApplyIV(NumericUpDown[,] bounds,int stat,Keys modifiers){
+  bool zero=modifiers==(Keys.Control|Keys.Alt);
+  bounds[0,stat].Value=modifiers==Keys.Control?31:modifiers==Keys.Alt?30:0;
+  bounds[1,stat].Value=zero?0:31;
  }
  static bool MatchIVs(int[] values,int[] low,int[] high){
   for(int i=0;i<6;i++)if(values[i]<low[i]||values[i]>high[i])return false;
@@ -94,7 +105,12 @@ public partial class Pilot {
  }
  static uint PrevSeed(uint seed){return unchecked((seed-0x6073u)*0xeeb9eb65u);}
  // Index the two 15-bit IV rolls. Each matching low half has two possible top bits.
- static IEnumerable<uint> StaticSeeds(int[] lo,int[] hi,bool fourth){
+ static bool EnoughPerfect(int[] values,int required){
+  if(required==0)return true;
+  for(int i=0;i<6;i++)if(values[i]==31&&--required==0)return true;
+  return false;
+ }
+ static IEnumerable<uint> StaticSeeds(int[] lo,int[] hi,bool fourth,int required){
   int[] head=new int[32768],next=new int[65536];
   for(uint i=0;i<65536;i++){
    uint state=NextSeed(i);
@@ -106,17 +122,22 @@ public partial class Pilot {
   for(int hp=lo[0];hp<=hi[0];hp++)
   for(int atk=lo[1];atk<=hi[1];atk++)
   for(int def=lo[2];def<=hi[2];def++){
+   int need=required-(hp==31?1:0)-(atk==31?1:0)-(def==31?1:0);
+   if(need>3)continue;
    uint first=(uint)(hp|(atk<<5)|(def<<10));
    int shift=(int)unchecked(first*mul)&32767;
-   for(int spa=lo[3];spa<=hi[3];spa++)
-   for(int spd=lo[4];spd<=hi[4];spd++)
-   for(int spe=lo[5];spe<=hi[5];spe++){
-    int second=spe|(spa<<5)|(spd<<10);
-    for(int j=head[(second-shift)&32767];j!=0;j=next[j-1]){
-     uint roll=(first<<16)|(uint)(j-1);
-     uint seed=PrevSeed(PrevSeed(PrevSeed(roll)));
-     yield return seed;
-     yield return seed^0x80000000u;
+   // Force remaining IVs to 31 when every remaining slot is needed.
+   for(int spa=need==3?31:lo[3];spa<=hi[3];spa++)
+   for(int spd=need-(spa==31?1:0)==2?31:lo[4];spd<=hi[4];spd++){
+    int last=need-(spa==31?1:0)-(spd==31?1:0);
+    for(int spe=last==1?31:lo[5];spe<=hi[5];spe++){
+     int second=spe|(spa<<5)|(spd<<10);
+     for(int j=head[(second-shift)&32767];j!=0;j=next[j-1]){
+      uint roll=(first<<16)|(uint)(j-1);
+      uint seed=PrevSeed(PrevSeed(PrevSeed(roll)));
+      yield return seed;
+      yield return seed^0x80000000u;
+     }
     }
    }
   }
@@ -129,8 +150,14 @@ public partial class Pilot {
    if(calculator!=null&&!calculator.IsDisposed)calculator.Hide();
    automation.Hide();
   }
-  if(starterWindow!=null&&!starterWindow.IsDisposed){monLine.Text=saveText;starterWindow.WindowState=FormWindowState.Normal;starterWindow.Show();starterWindow.Activate();return;}
-  var f=starterWindow=new Form{Text=UI.T("绿宝石  /  定点乱数","Emerald / Static Encounters"),Icon=Icon,ClientSize=new Size(700,650),Font=new Font("Microsoft YaHei UI",10),BackColor=Color.White,StartPosition=FormStartPosition.CenterScreen};
+  if(starterWindow!=null&&!starterWindow.IsDisposed){
+   monLine.Text=saveText;
+   if(!starterActive)guideStep(guidePage);
+   starterWindow.WindowState=FormWindowState.Normal;starterWindow.Show();starterWindow.Activate();
+   if(NativeRunning)AlignNative();
+   return;
+  }
+  var f=starterWindow=new Form{Text=UI.T("绿宝石定点乱数","Emerald Static Encounters"),Icon=Icon,ClientSize=new Size(700,650),Font=new Font("Microsoft YaHei UI",10),BackColor=Color.White,StartPosition=FormStartPosition.CenterScreen};
   f.MinimumSize=f.Size;
   var category=new ComboBox{Name="Category",DropDownStyle=ComboBoxStyle.DropDownList};
   foreach(var item in encounters)if(!category.Items.Contains(item.Category))category.Items.Add(item.Category);
@@ -154,20 +181,38 @@ public partial class Pilot {
   for(int i=0;i<names.Length;i++)grid.Columns.Add(names[i],widths[i]);
   var note=starterStatus=new Label{Text="",Anchor=AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right};
   var run=starterRun=new Button{Text=UI.T("自动确认","Auto confirm"),Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
-  category.SetBounds(16,16,110,32);species.SetBounds(138,16,230,32);
-  method.SetBounds(380,16,146,32);trigger.SetBounds(538,16,144,32);
-  nature.SetBounds(16,64,150,32);shiny.SetBounds(178,64,172,32);find.SetBounds(512,58,170,38);
-  grid.SetBounds(16,220,666,352);note.SetBounds(16,590,480,48);run.SetBounds(512,588,170,42);
+  category.SetBounds(16,56,148,32);species.SetBounds(174,56,214,32);
+  method.SetBounds(398,56,138,32);trigger.SetBounds(546,56,136,32);
+  nature.SetBounds(16,97,148,32);shiny.SetBounds(398,98,138,32);find.SetBounds(512,256,170,34);
+  foreach(var action in new[]{find,run}){
+   action.FlatStyle=FlatStyle.Flat;action.FlatAppearance.BorderSize=0;
+   action.BackColor=Color.FromArgb(0,107,104);action.ForeColor=Color.White;
+  }
+  grid.SetBounds(16,340,666,188);note.SetBounds(16,590,480,48);run.SetBounds(512,588,170,42);
   f.Controls.AddRange(new Control[]{category,species,method,trigger,nature,shiny,find,grid,note,run});
-  foreach(Control c in f.Controls)c.Top+=44;
-  grid.Height-=44;note.Top-=44;run.Top-=44;
+
   var gen=new RadioButton{Text=UI.T("生成器","Generator"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
   var all=new RadioButton{Text=UI.T("搜索器","Searcher"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
   var pidButton=new Button{Text=UI.T("PID → 表里 ID","PID → Trainer IDs")};
   var more=new Button{Text=UI.T("下一页","Next page"),Enabled=false};
-  gen.SetBounds(16,10,113,34);all.SetBounds(130,10,113,34);
+  gen.SetBounds(16,6,113,38);all.SetBounds(129,6,113,38);
+  foreach(var tab in new[]{gen,all}){
+   tab.FlatStyle=FlatStyle.Flat;tab.FlatAppearance.BorderSize=0;tab.Cursor=Cursors.Hand;
+   tab.FlatAppearance.CheckedBackColor=Color.White;
+   tab.FlatAppearance.MouseOverBackColor=Color.FromArgb(243,247,248);
+   tab.Paint+=(o,e)=>{
+    if(tab.Checked)using(var brush=new SolidBrush(Color.Teal))e.Graphics.FillRectangle(brush,0,tab.Height-3,tab.Width,3);
+   };
+   tab.CheckedChanged+=(o,e)=>tab.ForeColor=tab.Checked?Color.Teal:Color.DimGray;
+  }
   more.SetBounds(372,10,128,34);pidButton.SetBounds(512,10,170,34);
   f.Controls.AddRange(new Control[]{gen,all,more,pidButton});
+  refreshStaticMode=()=>{pidButton.Visible=NativeRunning;more.Left=NativeRunning?372:554;};
+  foreach(var action in new[]{more,pidButton,find,run})action.Cursor=Cursors.Hand;
+  foreach(var action in new[]{more,pidButton}){
+   action.FlatStyle=FlatStyle.Flat;action.FlatAppearance.BorderColor=Color.LightGray;
+  }
+  f.Controls.Add(new Panel{BackColor=Color.Gainsboro,Left=16,Top=44,Width=666,Height=1});
   IEnumerator<uint> cursor=null;
   bool fetching=false;
   EventHandler invalidate=(o,e)=>{
@@ -182,39 +227,62 @@ public partial class Pilot {
   var maxPower=new NumericUpDown{Minimum=30,Maximum=70,Value=70,AccessibleName=UI.T("最高威力","Max power")};
   var powerLabel=new Label{Text=UI.T("威力","Power"),TextAlign=ContentAlignment.MiddleLeft};
   var dash=new Label{Text="–",TextAlign=ContentAlignment.MiddleCenter};
-  ability.SetBounds(16,262,162,30);power.SetBounds(190,262,175,30);
-  powerLabel.SetBounds(381,262,58,28);minPower.SetBounds(440,262,104,28);
-  dash.SetBounds(545,262,32,28);maxPower.SetBounds(578,262,104,28);
+  ability.SetBounds(174,111,214,30);power.SetBounds(546,111,136,27);
+  nature.SetBounds(16,111,148,27);shiny.SetBounds(398,111,138,30);
+  Action<Control,string> labelFor=(field,label)=>{
+   field.AccessibleName=label;
+   var caption=new Label{Text=label,ForeColor=Color.FromArgb(59,71,80),TextAlign=ContentAlignment.MiddleLeft};
+   caption.SetBounds(field.Left,86,field.Width,24);f.Controls.Add(caption);
+  };
+  labelFor(nature,UI.T("性格","Nature"));labelFor(ability,UI.T("特性","Ability"));
+  labelFor(shiny,UI.T("闪光","Shiny"));labelFor(power,UI.T("觉醒力量","Hidden Power"));
+  powerLabel.SetBounds(174,258,55,28);minPower.SetBounds(232,258,68,28);
+  dash.SetBounds(300,258,20,28);maxPower.SetBounds(320,258,68,28);
   f.Controls.AddRange(new Control[]{ability,power,powerLabel,minPower,dash,maxPower});
-  grid.Top+=42;grid.Height-=42;
+
   ability.SelectedIndexChanged+=invalidate;power.Changed+=invalidate;
   minPower.ValueChanged+=invalidate;maxPower.ValueChanged+=invalidate;
   species.SelectedIndexChanged+=(o,e)=>{
    var selected=species.SelectedItem as Encounter;
-   ability.Items.Clear();ability.Items.Add(UI.T("全部特性","All abilities"));
+   ability.Items.Clear();ability.Items.Add(UI.T("全部","Any"));
    if(selected!=null)ability.Items.AddRange(selected.Abilities);
    ability.SelectedIndex=0;
   };
   method.SelectedIndexChanged+=invalidate;
   shiny.SelectedIndexChanged+=invalidate;nature.Changed+=invalidate;
   category.SelectedIndexChanged+=(o,e)=>{
-   trigger.Visible=category.SelectedIndex!=0;trigger.SelectedIndex=0;
+   trigger.Visible=category.SelectedIndex!=0;method.Width=trigger.Visible?138:284;trigger.SelectedIndex=0;
    species.Items.Clear();
    foreach(var item in encounters)if(item.Category==(string)category.SelectedItem)species.Items.Add(item);
    species.SelectedIndex=category.SelectedIndex==0?3:0;
   };
   category.SelectedIndex=0;
   var ivPanel=new Panel();
-  ivPanel.SetBounds(16,150,666,106);f.Controls.Add(ivPanel);
+  ivPanel.SetBounds(16,148,666,104);f.Controls.Add(ivPanel);
   string[] stats={"HP",UI.T("攻击","Atk"),UI.T("防御","Def"),UI.T("特攻","SpA"),UI.T("特防","SpD"),UI.T("速度","Spe")};
+  var shortcuts=new ToolTip();
+  f.Disposed+=(o,e)=>shortcuts.Dispose();
   var bounds=new NumericUpDown[2,6];
   for(int i=-1;i<6;i++){
-   int x=i<0?0:87+i*97;
-   var heading=new Label{Text=i<0?UI.T("个体值","IVs"):stats[i],TextAlign=ContentAlignment.MiddleLeft};
-   heading.SetBounds(x,0,78,25);ivPanel.Controls.Add(heading);
+   int x=i<0?0:91+i*97;
+   Control heading;
+   if(i<0)heading=new Label{Text=UI.T("个体值","IVs"),TextAlign=ContentAlignment.MiddleLeft};
+   else{
+    var statButton=new Button{Text=stats[i],FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(240,245,247),ForeColor=Color.FromArgb(22,85,101)};
+    statButton.FlatAppearance.BorderSize=0;
+    statButton.FlatAppearance.MouseOverBackColor=Color.FromArgb(208,231,237);
+    heading=statButton;
+   }
+   heading.SetBounds(x,0,i<0?78:90,26);ivPanel.Controls.Add(heading);
+   if(i>=0){
+    int stat=i;
+    heading.Cursor=Cursors.Hand;
+    shortcuts.SetToolTip(heading,UI.T("单击：清空\nCtrl + 单击：31\nAlt + 单击：30–31\nCtrl + Alt + 单击：0","Click to reset\nCtrl + click for 31\nAlt + click for 30–31\nCtrl + Alt + click for 0"));
+    heading.Click+=(o,e)=>ApplyIV(bounds,stat,ModifierKeys);
+   }
    for(int row=0;row<2;row++){
     string title=row==0?UI.T("最低","Min"):UI.T("最高","Max");
-    int y=29+row*36;
+    int y=31+row*33;
     if(i<0){
      var label=new Label{Text=title,TextAlign=ContentAlignment.MiddleLeft};
      label.SetBounds(x,y,78,28);ivPanel.Controls.Add(label);
@@ -224,13 +292,21 @@ public partial class Pilot {
     field.SetBounds(x,y,90,29);field.ValueChanged+=invalidate;ivPanel.Controls.Add(field);
    }
   }
+  var perfect=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName=UI.T("满个体值数量","Perfect IVs")};
+  perfect.Items.Add(UI.T("V 数不限","Any IV count"));
+  for(int i=1;i<6;i++)perfect.Items.Add(UI.T("至少 ","Min ")+i+"V");
+  perfect.Items.Add("6V");perfect.SelectedIndex=0;
+  perfect.SetBounds(16,258,148,32);f.Controls.Add(perfect);
+  perfect.SelectedIndexChanged+=invalidate;
   var resetIV=new Button{Text=UI.T("重置个体值","Reset IVs")};
-  resetIV.SetBounds(372,102,128,38);f.Controls.Add(resetIV);
-  resetIV.Click+=(o,e)=>{for(int i=0;i<6;i++){bounds[0,i].Value=0;bounds[1,i].Value=31;}};
+  resetIV.FlatStyle=FlatStyle.Flat;resetIV.FlatAppearance.BorderColor=Color.LightGray;resetIV.Cursor=Cursors.Hand;
+  resetIV.SetBounds(398,256,104,34);f.Controls.Add(resetIV);
+  resetIV.Click+=(o,e)=>{perfect.SelectedIndex=0;for(int i=0;i<6;i++){bounds[0,i].Value=0;bounds[1,i].Value=31;}};
   Action<bool> enableInputs=enabled=>{
    gen.Enabled=all.Enabled=pidButton.Enabled=enabled;more.Enabled=enabled&&cursor!=null;
    ability.Enabled=power.Enabled=minPower.Enabled=maxPower.Enabled=enabled;
-   resetIV.Enabled=ivPanel.Enabled=category.Enabled=enabled;
+   monitorButton.Enabled=enabled&&NativeRunning;
+   offsetField.Enabled=perfect.Enabled=resetIV.Enabled=ivPanel.Enabled=category.Enabled=enabled;
    species.Enabled=method.Enabled=trigger.Enabled=nature.Enabled=shiny.Enabled=find.Enabled=grid.Enabled=enabled;
   };
   run.TextChanged+=(o,e)=>enableInputs(!starterActive);
@@ -261,7 +337,7 @@ public partial class Pilot {
   grid.SelectedIndexChanged+=(o,e)=>{
    if(grid.SelectedItems.Count!=1||starterActive||fetching||!all.Checked)return;
    uint target=(uint)grid.SelectedItems[0].Tag;
-   note.Text=UI.T("推进 ","Advance ")+idDistance(0,target)+(loaded?"    距当前 "+idDistance(data[0],target):"");
+   note.Text=UI.T("推进 ","Advance ")+idDistance(0,target)+(loaded?UI.T("    距当前 ","    Remaining ")+idDistance(data[0],target):"");
   };
   EventHandler search=async (o,e)=>{
    if(busy||starterActive||fetching)return;
@@ -271,6 +347,8 @@ public partial class Pilot {
     low[j]=(int)bounds[0,j].Value;high[j]=(int)bounds[1,j].Value;
     if(low[j]>high[j]){note.Text=stats[j]+UI.T("的最低值不能超过最高值。"," minimum exceeds maximum.");bounds[0,j].Focus();return;}
    }
+   int required=perfect.SelectedIndex;
+   if(!EnoughPerfect(high,required)){note.Text=UI.T("满个体值数量超过当前上限","Too many perfect IVs for these limits");return;}
    int slot=ability.SelectedIndex-1,element=power.Mask;
    int minimum=(int)minPower.Value,maximum=(int)maxPower.Value;
    if(minimum>maximum){note.Text=UI.T("威力下限超过上限","Invalid power range");return;}
@@ -280,7 +358,7 @@ public partial class Pilot {
    if(o!=more){
     known=StaticTrainer.HasValue;trainer=StaticTrainer.GetValueOrDefault();origin=loaded?data[0]:0;
     if(!known&&shinyFilter!=0){note.Text=UI.T("未读取 ID，请选择「任意」。","No IDs. Select Any.");return;}
-    cursor=(reverse?StaticSeeds(low,high,method4):ForwardSeeds(origin)).GetEnumerator();
+    cursor=(reverse?StaticSeeds(low,high,method4,required):ForwardSeeds(origin)).GetEnumerator();
    }
    if(cursor==null)return;
    guideStep(0);
@@ -298,7 +376,7 @@ public partial class Pilot {
      if(shinyFilter==3?kind==0:shinyFilter!=0&&kind!=shinyFilter)continue;
      if(filter!=0&&(filter&(1<<(int)(pid%25)))==0)continue;
      ReadIVs(b,method4,values);
-     if(!MatchIVs(values,low,high))continue;
+     if(!MatchIVs(values,low,high)||!EnoughPerfect(values,required))continue;
      int strength;
      int hp=HiddenPower(values,out strength);
      if((element!=0&&(element&(1<<hp))==0)||strength<minimum||strength>maximum)continue;
@@ -313,7 +391,7 @@ public partial class Pilot {
    if(grid.Items.Count>0)grid.Items[0].Selected=true;
    fetching=false;enableInputs(true);run.Enabled=true;
    note.Text=(known?String.Format("TID {0:D5}    SID {1:D5}",trainer&65535,trainer>>16):UI.T("未指定 ID","No IDs"))+
-    (reverse?"":"    起始 "+origin.ToString("X8"))+"    "+rows.Count+UI.T(" 条"," results");
+    (reverse?"":UI.T("    起始 ","    Seed ")+origin.ToString("X8"))+"    "+rows.Count+UI.T(" 条"," results");
   };
   find.Click+=search;more.Click+=search;
   grid.DoubleClick+=(o,e)=>{
@@ -326,8 +404,46 @@ public partial class Pilot {
    grid.Items.Add(row);row.Selected=true;
    note.Text=loaded?UI.T("距当前 ","Remaining ")+idDistance(data[0],target)+UI.T(" 推进"," advances"):UI.T("已定位目标","Target selected");
   };
+  monitorButton=new Button{FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,Text=UI.T("监控偏移值","Monitor offset")};
+  monitorButton.FlatAppearance.BorderColor=Color.Teal;
+  var offsetTitle=new Label{Text=UI.T("偏移值","Offset"),TextAlign=ContentAlignment.MiddleRight};
+
+  offsetField=new TextBox{MaxLength=4,TextAlign=HorizontalAlignment.Center};
+  offsetField.HandleCreated+=(o,e)=>SetCueBanner(offsetField.Handle,0x1501,IntPtr.Zero,UI.T("未校准","Unset"));
+
+  Func<int> optionsFor=()=>((Encounter)species.SelectedItem).Source*10000+(method.SelectedIndex==0?1000:4000)+keys[trigger.SelectedIndex];
+
+  EventHandler refreshOffset=(o,e)=>{
+   if(species.SelectedItem==null)return;
+   var item=(Encounter)species.SelectedItem;
+   offsetPath=Path.Combine(root,"offsets",romCode+"-"+romRevision+"-"+item.Species+"-"+optionsFor()+".txt");
+   offsetField.Text=File.Exists(offsetPath)?File.ReadAllText(offsetPath).Trim():"";
+  };
+  species.SelectedIndexChanged+=refreshOffset;method.SelectedIndexChanged+=refreshOffset;trigger.SelectedIndexChanged+=refreshOffset;
+  refreshOffset(null,null);
+  offsetField.Leave+=(o,e)=>{
+   int value;
+   if(offsetField.Text!=""&&(!Int32.TryParse(offsetField.Text,out value)||value<0||value>1024)){note.Text=UI.T("偏移值范围为 0–1024","Offset range 0–1024");return;}
+   try{Atomic(offsetPath,Encoding.ASCII.GetBytes(offsetField.Text));}
+   catch(IOException ex){note.Text=ex.Message;}
+  };
+  monitorButton.Click+=(o,e)=>{
+   if(!NativeRunning||!loaded||busy||starterActive||data[1]==0){note.Text=UI.T("请先进入游戏","Load your game first");return;}
+   try{
+    string path=Path.Combine(bridgeDir,"request");
+    File.WriteAllText(path+".tmp","8 0 "+data[1]+" "+((Encounter)species.SelectedItem).Species+" "+optionsFor(),Encoding.ASCII);
+    File.Move(path+".tmp",path);
+    monitoring=starterActive=waitingReply=true;
+    run.Text=UI.T("停止监控","Stop monitor");note.Text=UI.T("正在连接","Connecting");
+   }catch(IOException ex){note.Text=ex.Message;}
+  };
   run.Click+=(o,e)=>{
    if(!starterActive&&guidePage==2){guideStep(0);return;}
+   if(!NativeRunning&&guidePage==1){if(Home!=null)Home.LaunchStaticGame(staticPath);return;}
+   if(!starterActive&&grid.Visible&&!NativeRunning){
+    if(grid.SelectedItems.Count==1)pidMenu.Show(run,Point.Empty,ToolStripDropDownDirection.AboveRight);
+    return;
+   }
    if(!starterActive&&grid.Visible){
     if(grid.SelectedItems.Count==1)guideStep(1);
     else note.Text=UI.T("请选择目标","Select a target");
@@ -336,24 +452,41 @@ public partial class Pilot {
    if(!starterActive&&(!NativeRunning||!loaded||data[1]==0)){note.Text=UI.T("尚未读取游戏 ID","Waiting for trainer IDs");return;}
    if(!starterActive&&(busy||grid.SelectedItems.Count!=1||(known&&trainer!=data[1]))){note.Text=UI.T("请读取当前游戏并选择目标。","Read the game and select a target.");return;}
    try{
+    int offset=0;
     if(!starterActive){
+     if(!Int32.TryParse(offsetField.Text,out offset)||offset<0||offset>1024){
+      note.Text=UI.T("请先监控或填写偏移值（0–1024）","Monitor or enter an offset (0–1024)");return;
+     }
      uint remaining=idDistance(data[0],(uint)grid.SelectedItems[0].Tag);
+     if(remaining<=offset){note.Text=UI.T("已错过按键时机","Input time has passed");return;}
      if(remaining>1000000){note.Text=UI.T("目标距当前 ","Target is ")+remaining+UI.T(" 推进，自动确认范围为 100 万。"," advances away. Auto limit 1,000,000.");return;}
     }
     string path=Path.Combine(bridgeDir,"request");
     var choice=(Encounter)species.SelectedItem;
-    int options=choice.Source*10000+(method.SelectedIndex==0?1000:4000)+keys[trigger.SelectedIndex];
-    string command=starterActive?"9 0 0 0 0":"7 "+grid.SelectedItems[0].Tag+" "+data[1]+" "+choice.Species+" "+options;
+    int options=optionsFor();
+    string command=starterActive?"9 0 0 0 0":"7 "+grid.SelectedItems[0].Tag+" "+data[1]+" "+choice.Species+" "+options+" "+offset;
     File.WriteAllText(path+".tmp",command,Encoding.ASCII);File.Move(path+".tmp",path);
-    starterActive=waitingReply=true;run.Text=UI.T("停止并回退","Stop and restore");note.Text=UI.T("等待游戏响应","Waiting for game");
+    starterActive=waitingReply=true;run.Text=monitoring?UI.T("停止监控","Stop monitor"):UI.T("停止并回退","Stop and restore");note.Text=UI.T("等待游戏响应","Waiting for game");
    }catch(IOException ex){note.Text=ex.Message;}
   };
-  f.FormClosing+=(o,e)=>{if(starterActive&&NativeRunning){e.Cancel=true;note.Text=UI.T("请先停止自动确认。","Stop automation first.");}};
-  AddGuide(f,grid,species,run,note);Attach(f);f.Show();if(NativeRunning)AlignNative();
+  f.FormClosing+=(o,e)=>{if(starterActive&&NativeRunning){e.Cancel=true;note.Text=UI.T("请先停止当前任务。","Stop the current task first.");}};
+  AddGuide(f,grid,species,run,offsetTitle);Attach(f);f.Show();if(NativeRunning)AlignNative();
  }
  void StarterProgress(int stage,long left){
-  if(stage==7||stage==8||stage==10){
-   starterStatus.Text=stage==7?UI.T("校准确认延迟","Calibrating delay"):stage==8?UI.T("剩余推进 ","Remaining ")+left:UI.T("核对 PID 与个体值","Checking PID and IVs");
+  if(monitoring){
+   if(stage==13||stage==14){
+    starterStatus.Text=stage==13?UI.T("监控中，请在游戏里按键","Monitoring. Press the key in game."):UI.T("等待宝可梦生成","Waiting for encounter");
+    return;
+   }
+   monitoring=starterActive=false;guideStep(1);
+   if(stage==12){
+    starterStatus.Text=UI.T("实测偏移值 ","Measured offset ")+left;
+    if(offsetField.Text==""){offsetField.Text=left.ToString();try{Atomic(offsetPath,Encoding.ASCII.GetBytes(offsetField.Text));}catch(IOException ex){starterStatus.Text=ex.Message;}}
+   }else starterStatus.Text=stage==-2?UI.T("监控已停止","Monitor stopped"):stage==-6?UI.T("日志写入失败","Log unavailable"):UI.T("未匹配，请检查定点和方法","No match. Check encounter and method.");
+   return;
+  }
+  if(stage==8||stage==10){
+   starterStatus.Text=stage==8?UI.T("剩余推进 ","Remaining ")+left:UI.T("核对 PID 与个体值","Checking PID and IVs");
    return;
   }
   starterActive=false;guideStep(stage==11?2:1);

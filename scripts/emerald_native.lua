@@ -30,7 +30,7 @@ local function finish(r)
  if r<0 and start and not emu:loadStateBuffer(start,0) then r=-3 end
  stage,start,trial=r,nil,nil
 end
--- Probe the confirmation from a temporary state. Only keep a matching PID.
+-- The monitor observes one manual trigger. It never injects keys or restores state.
 local origin,target,owner,press
 local function nextSeed(v) return (v*0x41c64e6d+0x6073)%4294967296 end
 local function personality(v)
@@ -59,37 +59,54 @@ local function encounter()
  if species~=speciesId then return end
  return pid,(read(addr+36+misc*12) ~ mask)&0x3fffffff
 end
-local function expectedIV()
- local x=nextSeed(nextSeed(nextSeed(target)))
+local function expectedIV(v)
+ local x=nextSeed(nextSeed(nextSeed(v)))
  local y=nextSeed(x)
  if method==4 then y=nextSeed(y) end
  return ((x>>16)&32767) | (((y>>16)&32767)<<15)
 end
-local function staticStep()
+local released,pressFrame
+callbacks:add("keysRead",function()
+ if stage~=13 then return end
+ if (emu:getKeys()&key)==0 then released=true
+ elseif released then
+  -- Same boundary as the frame callback that injects an automated input.
+  stage,n,pressFrame=14,0,emu:currentFrame()
+ end
+end)
+local function observe()
+ if stage==13 then origin=seed() return end
  n=n+1
- emu:setKeys(0)
  local pid,iv=encounter()
- if stage==8 then
-  left=distance(seed(),press)
-  if left==0 then emu:setKeys(key) stage,n=10,0
-  elseif left>1000000 or n>1001000 then finish(-1) end
- elseif pid then
-  if stage==10 then finish(pid==personality(target) and iv==expectedIV() and 11 or -1) return end
+ if pid then
   local v=origin
-  for delay=0,1024 do
-   if personality(v)==pid then
-    left=distance(origin,target)-delay
-    if left<=0 or left>1000000 then finish(-4) return end
-    press=target
-    for i=1,delay do press=((press-0x6073)*0xeeb9eb65)%4294967296 end
-    if not emu:loadStateBuffer(start,0) then finish(-3) return end
-    stage,n=8,0
+  for offset=0,1024 do
+   if personality(v)==pid and expectedIV(v)==iv then
+    local log=io.open(dir.."offsets.tsv","a")
+    if not log then stage=-6 return end
+    log:write(string.format("%08X\t%d\t%d\t%d\t%d\t%d\t%d\t%08X\t%08X\t%d\n",
+     read(0x080000ac),emu:read8(0x080000bc),speciesId,source,method,key,pressFrame,origin,pid,offset))
+    log:close()
+    stage,left=12,offset
     return
    end
    v=nextSeed(v)
   end
-  finish(-1)
- elseif n>600 then finish(-1) end
+ end
+ if n>600 then stage=-5 end
+end
+local function staticStep()
+ n=n+1
+ emu:setKeys(0)
+ if stage==8 then
+  left=distance(seed(),press)
+  if left==0 then emu:setKeys(key) stage,n=10,0
+  elseif left>1000000 or n>1001000 then finish(-1) end
+ else
+  local pid,iv=encounter()
+  if pid then finish(pid==personality(target) and iv==expectedIV(target) and 11 or -1)
+  elseif n>600 then finish(-1) end
+ end
 end
 local function begin()
  trial=emu:saveStateBuffer(0)
@@ -119,28 +136,35 @@ local function update()
  clock=clock+1
  local now=os.clock()
  local poll=clock%4==1
- if not poll and not start then return end
+ if not poll and not start and stage~=13 and stage~=14 then return end
  if read(0x080000ac)%16777216~=0x455042 then return end
  local prior=stage
  if poll then
   local f=io.open(dir.."request","r")
   if f then
-   local k,a,b,c,d=f:read("*n","*n","*n","*n","*n")
+   local k,a,b,c,d,offset=f:read("*n","*n","*n","*n","*n","*n")
    f:close()
    if d and os.remove(dir.."request") then
-    if k==9 and start then finish(-2)
-    elseif not start and k==7 then
+    if stage==13 or stage==14 then
+     if k==9 then stage=-2 end
+    elseif k==9 and start then finish(-2)
+    elseif not start and (k==7 or k==8) then
      origin,target,owner,n=seed(),a,b,0
      source,method,key,speciesId=math.floor(d/10000),math.floor(d/1000)%10,d%1000,c
      slot=emu:read8(party-3)
      previousPid=nil
      if source==2 then previousPid=read(jp and 0x020243e8 or 0x02024744) end
-     if ids()~=owner or owner==0 or distance(origin,target)>1000000 or
+     if ids()~=owner or owner==0 or (k==7 and (not offset or offset<0 or offset>1024 or distance(origin,target)>1000000 or distance(origin,target)<=offset)) or
         source<1 or source>3 or (method~=1 and method~=4) or
         (source==1 and slot>=6) or (source==3 and encounter()) then stage=-4
+     elseif k==8 then
+      stage,released=13,(emu:getKeys()&key)==0
      else
+      press=target
+      for i=1,offset do press=((press-0x6073)*0xeeb9eb65)%4294967296 end
+      left=distance(origin,press)
       start=emu:saveStateBuffer(0)
-      if start then stage=7 emu:setKeys(key) else stage=-3 end
+      if start then stage=8 else stage=-3 end
      end
     elseif jp and not start and (k==1 or k==3) then
      start=emu:saveStateBuffer(0)
@@ -156,7 +180,8 @@ local function update()
    end
   end
  end
- if (stage==7 or stage==8 or stage==10) and stage==prior then staticStep()
+ if stage==13 or stage==14 then observe()
+ elseif (stage==8 or stage==10) and stage==prior then staticStep()
  elseif stage==1 and prior==1 then
   n=n+1
   emu:setKeys(0)

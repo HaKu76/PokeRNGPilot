@@ -279,7 +279,7 @@ public partial class Pilot {
  }
  void OpenEditor(){
   if(editor!=null&&!editor.IsDisposed){editor.Show();editor.Activate();return;}
-  editor=new Form{Text=UI.T("Lua 脚本   /   mGBA","Lua scripts / mGBA"),Font=Font,Icon=Icon,ClientSize=new Size(620,485),MinimumSize=new Size(530,390)};
+  editor=new Form{Text=UI.T("Lua 脚本","Lua Scripts"),Font=Font,Icon=Icon,ClientSize=new Size(620,485),MinimumSize=new Size(530,390)};
   var toolbar=new Panel{Dock=DockStyle.Top,Height=53};
   code=new TextBox{Multiline=true,AcceptsTab=true,ScrollBars=ScrollBars.Both,WordWrap=false,Dock=DockStyle.Fill,Font=new Font("Consolas",11)};
   log=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Bottom,Height=125};

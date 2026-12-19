@@ -126,7 +126,7 @@ public partial class Pilot:Form {
     dialogHint.Text="では また あとで あおう！\nけんきゅうじょで まって いるぞ！ ▼";
    }
    paused=false;loaded=true;progress.Text=UI.T("已加载游戏","Game loaded");
-   Text=UI.T("绿宝石 BPE","Emerald BPE")+(char)lang+sessionTag+"    存档组 "+instanceIndex+"  /  PokeRNGPilot";open.Text=UI.T("已载入","Loaded");
+   Text=UI.T("绿宝石 BPE","Emerald BPE")+(char)lang+sessionTag+"    存档组 "+instanceIndex+"  (PokeRNGPilot)";open.Text=UI.T("已载入","Loaded");
    status.Text=(lang==74?"":UI.T("欧美版 ID 时机待验证。","ID timing unverified."))+UI.T("选新游戏，输入名字后将光标移到结束键，先别按 A。","Highlight Done after entering a name.");
    RefreshButtons();Activate();ActiveControl=null;timer.Start();EnterMode(mode);
  }
@@ -205,7 +205,7 @@ public partial class Pilot:Form {
  }
  public Pilot(){
   Icon=new Icon(Pilot.Resource(@"assets\PokeRNGPilot.ico"));
-  Text=UI.T("模拟器","Emulators")+sessionTag+"  /  PokeRNGPilot";ClientSize=new Size(1050,642);StartPosition=FormStartPosition.CenterScreen;
+  Text=UI.T("模拟器","Emulators")+sessionTag+"  (PokeRNGPilot)";ClientSize=new Size(1050,642);StartPosition=FormStartPosition.CenterScreen;
   FormBorderStyle=FormBorderStyle.Sizable;MaximizeBox=true;DoubleBuffered=true;
   Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
   BackColor=Color.FromArgb(240,243,247);ForeColor=ink;

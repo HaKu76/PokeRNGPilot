@@ -33,7 +33,17 @@ foreach ($value in 0,1,7,8,15,65535) {
 $seeds = $assembly.GetType('Pilot').GetMethod('StaticSeeds',[Reflection.BindingFlags]'NonPublic,Static')
 foreach($fourth in $false,$true){
     $perfect=[int[]](31,31,31,31,31,31)
-    $list=@($seeds.Invoke($null,@($perfect,$perfect,$fourth)))
+    $floor=[int[]](0,0,0,0,0,0)
+    $six=@($seeds.Invoke($null,@($floor,$perfect,$fourth,6)))
+    $list=@($seeds.Invoke($null,@($perfect,$perfect,$fourth,0)))
+    if (($six -join ',') -ne ($list -join ',')) {throw '6V count differs from fixed 31s'}
+    $five=@($seeds.Invoke($null,@($floor,$perfect,$fourth,5)))
+    if ($five.Count -le $six.Count) {throw 'Missing 5V results'}
+    foreach ($seed in $five) {
+        $argsIV=[object[]]@([uint32]$seed,$fourth,$null)
+        [void]$static.Invoke($null,$argsIV)
+        if (@($argsIV[2].Split('/') | Where-Object {$_ -eq '31'}).Count -lt 5) {throw 'Invalid 5V result'}
+    }
     $expected=if($fourth){4}else{6}
     if($list.Count -ne $expected){throw "Unexpected seed count: $($list.Count)"}
     foreach($seed in $list){

@@ -71,7 +71,7 @@ public sealed partial class Library:Form {
   foreach(string path in variants){
    string id=codes[path];
    string suffix=variants.FindAll(x=>codes[x]==id).Count>1?"    "+Path.GetFileName(path):"";
-   version.Items.Add(Lang(id)+"    /    "+id+suffix);
+   version.Items.Add(Lang(id)+"    "+id+suffix);
   }
   string previous;
   chosen.TryGetValue(group,out previous);
@@ -202,10 +202,10 @@ public sealed partial class Library:Form {
   else{
    EnumWindows((h,z)=>{
     var title=new StringBuilder(260);GetWindowText(h,title,title.Capacity);
-    if(IsWindowVisible(h)&&title.ToString().EndsWith(" /  PokeRNGPilot")){
+    if(IsWindowVisible(h)&&title.ToString().EndsWith(" (PokeRNGPilot)")){
      uint id;GetWindowThreadProcessId(h,out id);
      try{using(var proc=Process.GetProcessById((int)id))if(proc.ProcessName=="PokeRNGPilot"||id==Process.GetCurrentProcess().Id){
-      windows.Add(h);list.Items.Add(title.ToString().Split('/')[0]);}}
+      windows.Add(h);list.Items.Add(title.ToString().Replace(" (PokeRNGPilot)",""));}}
      catch(ArgumentException){}
     }
     return true;
@@ -240,6 +240,10 @@ public sealed partial class Library:Form {
   remove.Visible=!sessions;
   if(Platinum&&RunningPt&&Current==ptGame)play.Text=UI.T("继续游戏","Continue");
   tip.SetToolTip(version,Current??"");Invalidate();play.Invalidate();
+ }
+ internal void LaunchStaticGame(string path){
+  if(path==null||Current!=path){Show();Activate();return;}
+  Launch(0);
  }
  void Launch(int mode){
   if(sessions){
@@ -288,7 +292,7 @@ public sealed partial class Library:Form {
   if(Platinum&&!capture.Visible)Draw(g,UI.T("捕捉计算器仅支持日版白金","Japanese Platinum only"),294,427,630,55,10,muted);
  }
  public Library(){
-  Text=UI.T("PokeRNGPilot   /   游戏库","PokeRNGPilot   /   Library");StartPosition=FormStartPosition.CenterScreen;
+  Text="PokeRNGPilot";StartPosition=FormStartPosition.CenterScreen;
   Font=new Font("Microsoft YaHei UI",10);BackColor=paper;ClientSize=new Size(968,624);
   FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;DoubleBuffered=true;
   pilot=new Pilot();Icon=pilot.Icon;pilot.Home=this;

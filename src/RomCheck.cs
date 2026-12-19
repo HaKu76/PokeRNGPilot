@@ -38,7 +38,7 @@ public sealed partial class Library {
    if(Directory.Exists(roms))pick.InitialDirectory=roms;
    if(pick.ShowDialog(this)!=DialogResult.OK)return;
    string[] files=pick.FileNames;
-   using(var form=new Form{Text="No-Intro / GBA",Width=940,Height=510,Icon=Icon,StartPosition=FormStartPosition.CenterParent}){
+   using(var form=new Form{Text="GBA ROM",Width=940,Height=510,Icon=Icon,StartPosition=FormStartPosition.CenterParent}){
     var list=new ListView{View=View.Details,Dock=DockStyle.Fill,FullRowSelect=true,GridLines=true};
     list.Columns.Add(UI.T("文件","File"),220);
     list.Columns.Add(UI.T("校验","Status"),90);

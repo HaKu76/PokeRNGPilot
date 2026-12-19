@@ -71,7 +71,7 @@ internal sealed class CapturePanel:Form {
   this.game=game;reader=new PlatinumRam(game);
   var src=File.ReadAllBytes(Pilot.Resource(@"scripts\capture\capture.lua"));
   if(loadCapture(src,src.Length)==0)throw new InvalidDataException(UI.T("捕捉脚本加载失败。","Capture script failed"));
-  Text=UI.T("白金  /  捕捉计算器  #","Platinum / Capture #")+game.Id;Icon=icon;
+  Text=UI.T("白金捕捉计算器  #","Platinum Capture #")+game.Id;Icon=icon;
   Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
   ForeColor=Color.FromArgb(22,48,65);ClientSize=new Size(405,524);
   MinimumSize=new Size(416,245);

@@ -96,7 +96,7 @@ public partial class Pilot {
     var caption=new Label{Text=UI.T("mGBA 截图","mGBA shot"),AutoSize=true,Location=new Point(16,282)};Controls.Add(caption);
     for(int i=1;i<=12;i++)shot.Items.Add("F"+i);
     shot.SelectedItem=ShotKey();shot.SetBounds(127,278,84,32);Controls.Add(shot);
-    note.Text=UI.T("快进    Space","Fast forward   Space");note.SetBounds(239,282,190,32);
+    note.Text=UI.T("快进    Space\n暂停    P","Fast forward   Space\nPause   P");note.SetBounds(239,274,190,54);
    }else note.SetBounds(16,274,416,55);
    Controls.Add(note);
    var reset=new Button(){Text=UI.T("恢复默认","Defaults")};reset.SetBounds(16,338,116,36);Controls.Add(reset);
@@ -162,9 +162,9 @@ public partial class Pilot {
   if(start<0){start=lines.Count;lines.Add(section);}
   int end=start+1;
   while(end<lines.Count&&!lines[end].TrimStart().StartsWith("["))end++;
-  for(int i=0;i<(ds?13:10);i++){
-   string key=i==12?"HK_FastForward":(ds?"":"key")+sharedNames[i];
-   string setting=key+(ds?" = ":"=")+QtKey(i==12?Keys.Space:map[i]);
+  for(int i=0;i<(ds?14:10);i++){
+   string key=i==13?"HK_Pause":i==12?"HK_FastForward":(ds?"":"key")+sharedNames[i];
+   string setting=key+(ds?" = ":"=")+QtKey(i==13?Keys.P:i==12?Keys.Space:map[i]);
    int row=lines.FindIndex(start+1,end-start-1,x=>x.Split('=')[0].Trim()==key);
    if(row<0)lines.Insert(end++,setting);else lines[row]=setting;
   }

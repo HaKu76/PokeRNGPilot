@@ -133,7 +133,7 @@ public partial class Pilot {
  }
  void BridgeTick(object sender,EventArgs args){
   if(!NativeRunning){
-   if(starterWindow!=null)starterWindow.Dispose();starterActive=false;
+   if(starterWindow!=null)starterWindow.Dispose();monitoring=starterActive=false;
    bridgeTimer.Stop();loaded=busy=false;RefreshButtons();
    telemetry.Text=UI.T("mGBA 已退出","mGBA closed");native=null;Home.EndNative();return;
   }

@@ -147,7 +147,7 @@ public partial class Pilot {
 
   }
   public Calculator(Pilot parent){
-   app=parent;Icon=app.Icon;Font=app.Font;Text="PokéFinder"+parent.sessionTag+"  /  绿宝石";
+   app=parent;Icon=app.Icon;Font=app.Font;Text=UI.T("绿宝石表里 ID 乱数","Emerald Trainer IDs")+parent.sessionTag;
    BackColor=Color.White;ClientSize=new Size(814,558);MinimumSize=Size;
    StartPosition=FormStartPosition.CenterScreen;
    Add(new Label(),18,17,110,25,UI.T("表 ID  TID","TID"));

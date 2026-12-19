@@ -47,6 +47,7 @@ if "SetCurrentProcessExplicitAppUserModelID" not in entry:
     AttachConsole(ATTACH_PARENT_PROCESS);""")
     main.write_text(entry,encoding="utf-8")
 s=s.replace('}, "av", tr("F12"));','}, "av", QKeySequence(qEnvironmentVariable("PRP_SHOT", "F12")));')
+s=s.replace('QKeySequence("Ctrl+P")', 'QKeySequence(qEnvironmentVariableIsSet("PRP_SESSION") ? "P" : "Ctrl+P")')
 def tool_menu(s):
     return (s.replace("auto addTool = [this](", 'auto tools = menuBar()->addMenu(QStringLiteral("乱数工具"));\n        auto addTool = [this, tools](')
              .replace("auto action = menuBar()->addAction(title);","auto action = tools->addAction(title);")

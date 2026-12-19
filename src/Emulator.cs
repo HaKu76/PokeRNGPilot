@@ -35,7 +35,7 @@ public partial class Pilot {
  void Next(){paused=true;advance=true;RefreshButtons();}
  bool Shortcut(Keys data,bool repeat){
   if(!loaded||busy)return false;
-  if(data==(Keys.Control|Keys.P)){if(!repeat){paused=!paused;RefreshButtons();}return true;}
+  if(data==Keys.P||data==(Keys.Control|Keys.P)){if(!repeat){paused=!paused;RefreshButtons();}return true;}
   if(data==Keys.Tab||data==(Keys.Shift|Keys.Tab)){
    if(!repeat && data!=Keys.Tab)turbo=!turbo;
    return true;
@@ -137,7 +137,7 @@ public partial class Pilot {
   MenuAction(file,UI.T("导出电池存档…","Export save…"),()=>SaveFile(false),true);
   MenuAction(file,UI.T("即时存档    F5","Save state    F5"),()=>State(false),true);
   MenuAction(file,UI.T("即时读档    F8","Load state    F8"),()=>State(true),true);
-  MenuAction(em,UI.T("暂停 / 继续    Ctrl+P","Pause    Ctrl+P"),()=>{paused=!paused;RefreshButtons();},true);
+  MenuAction(em,UI.T("暂停    P","Pause    P"),()=>{paused=!paused;RefreshButtons();},true);
   MenuAction(em,UI.T("前进一帧    Ctrl+N","Next frame    Ctrl+N"),Next,true);
   MenuAction(em,UI.T("复位    Ctrl+R","Reset    Ctrl+R"),ResetGame,true);
   MenuAction(em,UI.T("切换加速    Shift+Tab","Fast forward    Shift+Tab"),()=>turbo=!turbo,true);
