@@ -216,6 +216,8 @@ public partial class Pilot {
   return code=="BPEJ"&&revision==0&&options==11001&&(species==277||species==280||species==283)?"2":"";
  }
  internal void OpenStarter(){
+  if(PairBusy)return;
+  HidePairs();
   if(NativeRunning&&!busy){
    if(calculator!=null&&!calculator.IsDisposed)calculator.Hide();
    automation.Hide();

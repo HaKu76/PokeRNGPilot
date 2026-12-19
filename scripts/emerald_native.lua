@@ -49,7 +49,8 @@ local initial,previous,rolls=0,nil,0
 local function advances()
  if not (rs or frlg) then return read(jp and 0x02024664 or 0x020249c0) end
  local v=seed()
- if not previous or (v<=65535 and (rs or v==tid())) then
+ local timer=rs and emu:read16(jp and 0x3001700 or 0x3001790) or tid()
+ if not previous or v==timer or (rs and timer==0 and v<=65535) then
   initial,rolls=frlg and tid() or v,0
  end
  previous=v
@@ -244,6 +245,19 @@ local function update()
     if stage==13 or stage==14 then
      if k==9 then stage=-2 end
     elseif k==9 then if start then finish(-2) else stage=-2 end
+    elseif rs and not start and k==16 then
+     local one=nextSeed(c)
+     if ids()~=0 or (one>>16)~=b or (nextSeed(one)>>16)~=a or d<0 or d>10000 then stage=-4
+     else
+      t,s,press,n=a,b,c,0
+      for i=1,d do press=((press-0x6073)*0xeeb9eb65)&0xffffffff end
+      left=distance(seed(),press)
+      if left>1000000 then stage=-4
+      else
+       start=emu:saveStateBuffer(0)
+       stage=start and 3 or -3
+      end
+     end
     elseif not start and (k==7 or k==8) then
      origin,target,owner,n=seed(),a,b,0
      source,method,key,speciesId=math.floor(d/10000),math.floor(d/1000)%10,d%1000,c
@@ -315,13 +329,26 @@ local function update()
   end
  elseif stage==5 and prior==5 then stage=1 begin()
  elseif stage==3 then
+  n=n+1
   left=distance(seed(),press)
   if left==0 then emu:setKeys(1) stage,n=6,0
-  elseif left>1000000 then finish(-1) end
+  elseif left>1000000 or n>1001000 then finish(-1) end
  elseif stage==6 and prior==6 then
   emu:setKeys(0)
   n=n+1
-  if n>=301 then finish(ids()==t+s*65536 and ids()~=0 and 4 or -1) end
+  if n>=301 then
+   local actual=ids()
+   if rs then left=0 end
+   if rs and actual~=0 and actual~=t+s*65536 then
+    local v=press
+    for i=0,10000 do
+     local first=nextSeed(v)
+     if ((first&0xffff0000)|(nextSeed(first)>>16))==actual then left=i break end
+     v=first
+    end
+   end
+   finish(actual==t+s*65536 and actual~=0 and 4 or -1)
+  end
  end
  if (poll and now>=nextPoll) or (stage~=prior and (not start or stage>=7 or stage==6 or prior==0 or prior==2 or prior==4 or prior<0)) then
   nextPoll=now+0.06

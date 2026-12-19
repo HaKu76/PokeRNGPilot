@@ -531,11 +531,11 @@ public sealed partial class Library:Form {
 
   list.Invalidate();
   starter.Visible=Current!=null&&Platform(GroupOf(Current))=="GBA";
-  ids.Visible=starter.Visible&&!GroupOf(Current).StartsWith("AX");
+  ids.Visible=starter.Visible||Current!=null&&Platform(GroupOf(Current))=="GC";
   starter.Top=ids.Visible?478:433;
   pf.Visible=Current!=null&&Platform(GroupOf(Current))=="GBA"&&!GroupOf(Current).StartsWith("AX");
   tracker.Visible=Current!=null&&Platform(GroupOf(Current))!="GBA"&&codes[Current]!="CPUJ";
-  tracker.Top=433;
+  tracker.Top=ids.Visible?478:433;
   capture.Text=UI.T("捕捉计算器与队伍","Capture & party");
   saves.Visible=DsGame;
   saves.Top=478;
@@ -548,6 +548,18 @@ public sealed partial class Library:Form {
   if(path==null||Current!=path){Show();Activate();return;}
   Launch(0);
  }
+ internal void RubyPairs(string path){
+  bool gc=Platform(GroupOf(path))=="GC";
+  Func<Process> child=()=>active!=path?null:gc?external:pilot.native;
+  pilot.ShowPairs(codes[path],path,clock=>{
+   if(active==null){
+    if(Current!=path||sessions){Populate(false);SelectRom(path);}
+    pilot.LaunchClock=clock;
+    try{Launch(6);}finally{pilot.LaunchClock=null;}
+   }
+   return child()==null?null:gc?dolphinFolder:pilot.bridgeDir;
+  },child);
+ }
  void Launch(int mode){
   if(sessions){
    if(list.SelectedIndex<0)return;
@@ -556,6 +568,7 @@ public sealed partial class Library:Form {
   if(Current==null){AddGame();if(Current==null)return;}
   if(active!=null&&Current!=active){MessageBox.Show(this,UI.T("当前实例已有运行中的游戏。请选择新建实例。","Use a new instance to run another game."));return;}
   if(Code(Current)==null){MessageBox.Show(this,UI.T("找不到游戏，请重新添加 ROM。","ROM missing. Add the game again."));return;}
+  if(mode==1&&(GroupOf(Current).StartsWith("AX")||Platform(GroupOf(Current))=="GC")){RubyPairs(Current);return;}
   if(Platform(GroupOf(Current))!="GBA"&&!DsGame){LaunchExternal(mode);return;}
   if(DsGame){OpenPlatinum(mode);return;}
   if(mode==4&&!pilot.NativeRunning){pilot.SetStaticRom(Current);pilot.OpenStarter();return;}

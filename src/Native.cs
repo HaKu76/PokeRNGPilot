@@ -14,7 +14,7 @@ public partial class Pilot {
  static bool EmeraldSaveSize(long size){return size==EmeraldFlashSize||size==EmeraldRtcSize;}
  internal Process native;
  internal bool NativeRunning{get{return native!=null&&!native.HasExited;}}
- string bridgeDir;
+ internal string bridgeDir;
  readonly Timer bridgeTimer=new Timer{Interval=75};
  readonly Label telemetry=new Label{AutoSize=false};
  uint nativeFrame;
@@ -43,7 +43,9 @@ public partial class Pilot {
    launch.EnvironmentVariables["PRP_SESSION"]=bridgeDir;
    ConfigureShortcuts(launch);
    if(UI.English)launch.EnvironmentVariables["PRP_EN"]="1";
-   if(!RubySapphire)launch.EnvironmentVariables["PRP_ID_ENABLED"]="1";
+   launch.EnvironmentVariables["PRP_ID_ENABLED"]="1";
+   if(RubySapphire&&LaunchClock.HasValue)
+    launch.EnvironmentVariables["PRP_RTC_MS"]=new DateTimeOffset(LaunchClock.Value).ToUnixTimeMilliseconds().ToString();
    ApplyKeyboard(Path.Combine(Path.GetDirectoryName(exe),"config.ini"),false);
    native=Process.Start(launch);
    gameWindow=IntPtr.Zero;
@@ -65,6 +67,7 @@ public partial class Pilot {
    status.Text=UI.T("连接后将自动显示游戏帧和种子。","Waiting for game");
    RefreshButtons();
   }
+  if(mode==6)return;
   if(mode==1)OpenPair();else OpenStarter();
  }
  void LocateBridge(){
@@ -79,7 +82,7 @@ public partial class Pilot {
  IntPtr gameWindow;
  bool draggingNative;
 
- void OpenPair(){if(starterActive){OpenStarter();return;}if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Hide();if(staticTools!=null&&!staticTools.IsDisposed)staticTools.Hide();ShowCalc();ShowTools();calculator.Activate();}
+ void OpenPair(){if(RubySapphire){Home.RubyPairs(staticPath);return;}if(starterActive){OpenStarter();return;}if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Hide();if(staticTools!=null&&!staticTools.IsDisposed)staticTools.Hide();ShowCalc();ShowTools();calculator.Activate();}
  static Rectangle BoundsOf(IntPtr h,bool visible){
   Edges r;
   if(visible?DwmGetWindowAttribute(h,9,out r,16)!=0:!GetWindowRect(h,out r))return Rectangle.Empty;
@@ -225,6 +228,7 @@ public partial class Pilot {
    if(waitingReply&&(File.Exists(Path.Combine(bridgeDir,"tid-pending"))||File.Exists(Path.Combine(bridgeDir,"request"))||(starterActive&&x[5]==0)))return;
    waitingReply=false;
    int stage=(int)x[5];
+   if(PairBusy)return;
    if(starterActive){
     StarterProgress(stage,x[7]);
     return;

@@ -61,10 +61,71 @@ local function member(pidAddress)
  row[21],row[22]=word(xd and 2 or 0x88),byte(xd and 0x13 or 0xca)&15
  return table.concat(row," ")
 end
+local phase,remaining,goal,press,steps,rollback,active=0,0,nil,nil,0,nil,false
+local function restore()
+ ReleaseButton("A")
+ phase,steps=7,0
+ LoadState(false,rollback)
+end
+function onStateSaved()
+ if phase==1 then phase=3 end
+end
+function onStateLoaded()
+ if phase==7 then phase,active=-1,false end
+end
+local function control(seed,trainer)
+ if tick%6==1 or active then
+  local path=dir.."/request"
+  local f=io.open(path,"r")
+  if f then
+   local k,t,s,target,offset=f:read("*n","*n","*n","*n","*n")
+   f:close()
+   if offset and os.remove(path) then
+    if k==9 and not active then phase=-2
+    elseif k==9 and active and phase~=7 then
+     if phase==1 then phase,active=-2,false else restore() end
+    elseif k==16 and not active then
+     local one=nextSeed(target)
+     goal=t|(s<<16)
+     press=target
+     if offset<0 or offset>10000 or trainer~=0 or goal==0 or (one>>16)~=t or (nextSeed(one)>>16)~=s then
+      phase=-4
+     else
+      for i=1,offset do press=((press-0x269ec3)*0xb9b33155)&0xffffffff end
+      remaining=distance(seed,press)
+      if remaining>1000000 then phase=-4
+      else
+       phase,active,steps=1,true,0
+       rollback="Pilot-"..dir:match("(%x+)$")..".sav"
+       SaveState(false,rollback)
+      end
+     end
+    end
+   end
+  end
+ end
+ if not active then return end
+ steps=steps+1
+ if phase==3 then
+  remaining=distance(seed,press)
+  if remaining==0 then PressButton("A") phase,steps=6,0
+  elseif remaining>1000000 or steps>1001000 then restore() end
+ elseif phase==6 then
+  if steps==1 then ReleaseButton("A") end
+  if trainer==goal then phase,active=4,false
+  elseif steps>600 then restore() end
+ elseif (phase==1 or phase==7) and steps>1200 then phase,active=-3,false end
+end
+function onScriptCancel()
+ if map then
+  if active then ReleaseButton("A") end
+  os.remove(dir.."/frame")
+ end
+end
 function onScriptUpdate()
  if not map then return end
  tick=tick+1
- if tick%6~=1 then return end
+ if tick%6~=1 and not active then return end
  local ptr,seed=u32(map[2]),u32(map[1])
  local step=distance(past,seed)
  rolls=step>1000000 and 0 or rolls+step
@@ -78,6 +139,9 @@ function onScriptUpdate()
    party=addr+(xd and 0x2c or 8)
   end
  end
+ local old=phase
+ control(seed,trainer)
+ if tick%6~=1 and old==phase then return end
  local path=dir.."/frame"
  local file=io.open(path,"w")
  if not file then return end

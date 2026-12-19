@@ -170,7 +170,7 @@ public partial class Pilot {
    var data=File.ReadAllLines(file);
    if(data.Length!=10)return null;
    string[] head=data[0].Split();
-   return head.Length==4&&head[3]==code?data:null;
+   return head.Length==6&&head[3]==code?data:null;
   }
   async void RefreshParty(){
    if(reading||IsDisposed)return;
@@ -193,7 +193,7 @@ public partial class Pilot {
     state.Text=header[0]==""?code:"Seed  "+header[0];
     uint owner;
     ids.Text=uint.TryParse(rows[1],out owner)&&owner!=0?String.Format("TID {0:D5}    SID {1:D5}",owner&65535,owner>>16):code;
-    if(header.Length==4)ids.Text+=UI.T("    帧 ","    Frame ")+header[1];
+    if(header.Length>=4)ids.Text+=UI.T("    帧 ","    Frame ")+header[1];
    }finally{reading=false;}
   }
  }
