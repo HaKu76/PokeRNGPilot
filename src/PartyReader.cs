@@ -50,8 +50,9 @@ internal sealed class PartyReader {
   int hp=U16(b,hpAt),max=U16(b,hpAt+2);
   if(max==0||max>1024||hp>max)return "-";
   int moves=m+(ctr?26:0),nature=ctr?b[a+20]:gen==5?b[m+25]:(int)(pid%25);
+  int ev=a+(ctr?22:16);
   var row=new long[]{species,pid,level,iv&0x3fffffff,max,U16(b,hpAt+4),U16(b,hpAt+6),U16(b,hpAt+10),U16(b,hpAt+12),U16(b,hpAt+8),
-   hp,b[a+(ctr?12:13)],0,0,0,0,0,0,0,0,U16(b,a+2),ctr?b[a+35]:b[d+26],nature};
+   hp,b[a+(ctr?12:13)],0,0,0,0,0,0,0,0,U16(b,a+2),ctr?b[a+35]:b[d+26],nature,b[ev],b[ev+1],b[ev+2],b[ev+4],b[ev+5],b[ev+3]};
   for(int i=0;i<4;i++){row[12+2*i]=U16(b,moves+2*i);row[13+2*i]=b[moves+8+i];}
   return String.Join(" ",row);
  }

@@ -241,7 +241,7 @@ local function battleText()
   emu:read8(foe+42),read(foe+76)&255,emu:read8(foe+33),emu:read8(foe+34),emu:read8(turns),
   emu:read16(selection),underwater and 1 or 0,factor,active,infected,table.concat(owned)}," ")
 end
-local battleSlot,battleHp,battleStatus,prevRoll,sampleDelay
+local battleSlot,battleHp,battleStatus,prevRoll,sampleDelay,capture
 local shakeFlag=rs and 0x02017810 or frlg and 0x020054c4 or 0x0200558c
 local function virusLog(event)
  if not pilotDebug or not infection then return end
@@ -337,6 +337,7 @@ local function checkSid()
  if left==0 then pressSid() else stage,n=3,0 end
 end
 local function battleStart(kind,goal,pid,hp,trainer,offset,param,status,job,alternate)
+ capture=nil
  virusGoal=kind==22 and goal or nil
  attempt=job or 0
  infection=nil
@@ -352,6 +353,7 @@ local function battleStart(kind,goal,pid,hp,trainer,offset,param,status,job,alte
    candidates={},seen={},alternate=alternate,scanning=true}
  elseif hp==0 or param<1 or param>12 or (param~=5 and emu:read16(selection)~=param) then stage=-4 return end
  fieldKind,battleSlot,goalPid,battleHp,battleStatus=kind,param,pid,hp,status
+ if kind==21 then capture={goal=goal,offset=offset,used={[offset]=true},tries=0} end
  sampleDelay,left,prevRoll=nil,0,nil
  owner,press,n,key=trainer,goal,0,1
  press=beforeRoll(goal,offset)
@@ -439,6 +441,42 @@ local function virusStep()
  else v.previous=now end
  if n>600 then virusLog("timeout") finish(-8) end
 end
+local function captureLog(event)
+ if not pilotDebug or not capture then return end
+ local f=io.open(dir.."capture.tsv","a+")
+ if f then
+  if f:seek("end")==0 then f:write("Event\tGoal\tPress\tBall\tRetry\tOffset\tObserved\n") end
+  f:write(string.format("%s\t%08X\t%08X\t%d\t%d\t%d\t%d\n",event,capture.goal,press,battleSlot,capture.tries,capture.offset,sampleDelay or -1))
+  f:close()
+ end
+end
+local function retryCapture()
+ local c=capture
+ captureLog("miss")
+ c.measured=sampleDelay or c.measured
+ if not c.measured then left=0 finish(-9) return end
+ -- Adjacent frame boundaries can straddle the first shake call. Retry
+ -- distinct offsets only, always from the original ball selection.
+ if c.tries<5 then
+  for _,delta in ipairs({0,-1,1,-2,2}) do
+   local value=c.measured+delta
+   if value>0 and value<=10000 and not c.used[value] then
+    c.used[value]=true
+    if not emu:loadStateBuffer(start,0) then finish(-3) return end
+    press=beforeRoll(c.goal,value)
+    left=distance(seed(),press)
+    if left>0 and left<=1000000 then
+     c.offset,c.tries=value,c.tries+1
+     sampleDelay,prevRoll,n,stage=nil,nil,0,8
+     captureLog("retry")
+     return
+    end
+   end
+  end
+ end
+ left=c.measured
+ finish(-1)
+end
 local function battleStep()
  if fieldKind==21 then
   -- The VBA capture guide counts to the first shake value. Our offset
@@ -453,8 +491,11 @@ local function battleStep()
    end
   end
   prevRoll=now
-  if emu:read8(outcome)==7 then finish(11)
-  elseif emu:read8(outcome)~=0 or n>1000 then finish(-1) end
+  if emu:read8(outcome)==7 then
+   captureLog("caught")
+   left=capture.offset>0 and capture.offset or sampleDelay or 0
+   finish(11)
+  elseif emu:read8(outcome)~=0 or n>1000 then retryCapture() end
  else
   virusStep()
  end
@@ -464,6 +505,13 @@ local function staticStep()
  emu:setKeys(0)
  if stage==8 then
   left=distance(seed(),press)
+  if fieldKind==21 and left>1000000 then
+   if capture.offset>0 then
+    capture.measured=capture.measured or capture.offset
+    retryCapture()
+   else finish(-4) end
+   return
+  end
   if fieldKind==22 then
    local v=infection
    if left>1000000 then
@@ -487,7 +535,7 @@ local function staticStep()
    if (fieldKind==21 or fieldKind==22) and (ids()~=owner or not battleValid() or read(enemy)~=goalPid or
       emu:read16(mons+128)~=battleHp or read(mons+164)&255~=battleStatus or
       (fieldKind==21 and battleSlot~=5 and emu:read16(selection)~=battleSlot)) then finish(-1) return end
-   if fieldKind==21 then prevRoll=seed() end
+   if fieldKind==21 then prevRoll=seed() captureLog("press") end
    if fieldKind==22 then
     local v=infection
     local value,pid,ot=checkedVirus(battleSlot)
@@ -552,6 +600,9 @@ local function member(addr,battle)
  local growth=order<6 and 0 or ({1,1,2,3,2,3})[order%6+1]
  local item=((read(addr+32+growth*12)~mask)>>16)&65535
  local virus=(read(addr+32+misc*12)~mask)&255
+ -- EVs use the remaining substructure. Present Speed last like the stats.
+ local ev=addr+32+(6-growth-attacks[order+1]-misc)*12
+ local physical,special=read(ev)~mask,read(ev+4)~mask
  local hp=emu:read16(addr+86)
  if battle and emu:read16(battle)==tonumber(row:match("^%d+")) then
   hp=emu:read16(battle+0x28)
@@ -560,7 +611,9 @@ local function member(addr,battle)
  end
  return row..string.format(" %d %d %d %d %d %d %d %d %d %d",hp,
   (flags>>31)&1,a&65535,pp&255,(a>>16)&65535,(pp>>8)&255,
-  b&65535,(pp>>16)&255,(b>>16)&65535,(pp>>24)&255).." "..item.." "..virus
+  b&65535,(pp>>16)&255,(b>>16)&65535,(pp>>24)&255).." "..item.." "..virus..
+  string.format(" %d %d %d %d %d %d %d",pid%25,physical&255,(physical>>8)&255,
+   (physical>>16)&255,special&255,(special>>8)&255,(physical>>24)&255)
 end
 -- Ironmon Tracker, MiscData.HealingItems. Negative values are eighths of max HP.
 local heals={[13]=20,[19]=-8,[20]=-8,[21]=200,[22]=50,[26]=50,[27]=60,[28]=80,
@@ -773,6 +826,9 @@ local function update()
    end
    if showBattle then
     f:write(battleText().."\n")
+    if fieldKind==21 and capture then
+     f:write(string.format("capture-offset %d %d\n",sampleDelay or capture.offset,capture.tries))
+    end
     if virusGoal and fieldKind==22 then
      f:write(string.format("virus-goal %d %d %d\n",virusGoal,infection and infection.offset or 0,
       infection and infection.index or 0))

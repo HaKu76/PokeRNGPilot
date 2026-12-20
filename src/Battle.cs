@@ -30,7 +30,7 @@ public partial class Pilot {
   readonly NumericUpDown start=new NumericUpDown{Maximum=900000,Value=1200,Increment=60},offset=new NumericUpDown{Maximum=10000};
   readonly Button find=new Button(),run=new Button();
   uint[] state;
-  bool caught;
+  bool caught,completed;
   int dex,ball,job,verifiedSlot=-1;
   long verifiedPid;
   bool fillingOffset;
@@ -72,10 +72,10 @@ public partial class Pilot {
    LabelAt(this,UI.T("起始帧","Start"),16,109,80);Put(this,start,99,109,137,30);
    Put(this,find,246,104,177,36);find.Text=UI.T("搜索目标","Find targets");p.Primary(find);
    Put(this,table,16,155,407,480);table.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
-   table.Columns.Add(virus?UI.T("目标推进","Advances"):UI.T("等待帧","Wait"),86);
-   table.Columns.Add(virus?UI.T("判定前种子","Roll seed"):UI.T("按键种子","Press seed"),116);
-   table.Columns.Add(virus?UI.T("队伍位置","Slot"):UI.T("精灵球","Ball"),108);
-   table.Columns.Add(UI.T("判定值","Roll"),86);
+   table.Columns.Add(UI.T("目标推进","Advances"),82);
+   table.Columns.Add(UI.T("判定前种子","Roll seed"),108);
+   table.Columns.Add(virus?UI.T("队伍位置","Slot"):UI.T("精灵球","Ball"),104);
+   table.Columns.Add(UI.T("判定值","Roll"),80);
    table.ColumnClick+=(o,e)=>SortColumn(e.Column);
    Steps=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=Icon,Font=Font,BackColor=Color.White,ClientSize=new Size(326,650)};
    Steps.MinimumSize=Steps.Size;
@@ -95,16 +95,16 @@ public partial class Pilot {
     goal.SetBounds(16,162,294,24);guide.SetBounds(16,188,294,45);
    }
    int y=hasGuide?236:187;
-   LabelAt(Steps,virus?UI.T("偏移值 (0 自动)","Offset (0 auto)"):UI.T("偏移值","Offset"),16,y,148);
+   LabelAt(Steps,UI.T("偏移值 (0 自动)","Offset (0 auto)"),16,y,148);
    Put(Steps,offset,168,y,142,30);
    Put(Steps,live,16,hasGuide?268:230,294,48);Put(Steps,status,16,hasGuide?316:289,294,hasGuide?46:64);
    Put(Steps,run,16,365,294,41);p.Primary(run);run.Cursor=Cursors.Hand;
-   if(virus&&Program.DebugMode){
+   if(Program.DebugMode){
     title.Width=276;
     var log=new Button{Text=UI.T("偏移记录","Offset log")};
     Put(this,log,304,12,119,33);
     log.Click+=(o,e)=>{
-     string path=Path.Combine(pilot.bridgeDir,"pokerus.tsv");
+     string path=Path.Combine(pilot.bridgeDir,virus?"pokerus.tsv":"capture.tsv");
      if(File.Exists(path))System.Diagnostics.Process.Start("explorer.exe","/select,\""+path+"\"");
      else status.Text=UI.T("首次按 A 后开始记录","Logging starts at the first press");
     };
@@ -114,7 +114,6 @@ public partial class Pilot {
    else if(!virus)status.Text=UI.T("偏移值待校准","Offset unverified");
    offset.ValueChanged+=(o,e)=>{
     if(fillingOffset)return;
-    if(!Virus)ClearRows();
     try{Directory.CreateDirectory(Path.GetDirectoryName(setting));File.WriteAllText(setting,offset.Value.ToString());status.Text="";}
     catch(IOException ex){status.Text=ex.Message;}
    };
@@ -135,7 +134,7 @@ public partial class Pilot {
    File.WriteAllText(flag,"1");pilot.ShowTracker();pilot.DockVisible();Activate();
   }
   void Reset(){
-   Working=false;state=null;snapshot=null;
+   Working=completed=false;verifiedSlot=-1;state=null;snapshot=null;
    title.Text=Virus?UI.T("等待经验值提示","Waiting for EXP"):UI.T("等待野生单打","Waiting for a wild battle");
    live.Text=summary.Text="";find.Enabled=false;ClearRows();
   }
@@ -165,10 +164,12 @@ public partial class Pilot {
   }
   Target Selected{get{return table.SelectedItems.Count==0?null:(Target)table.SelectedItems[0].Tag;}}
   void SelectTarget(){
+   if(completed){rail.Index=2;run.Enabled=false;return;}
    var t=Selected;goal.Text=t==null?UI.T("请选择目标","Select a target"):t.Info+(Virus?"    ":"\n")+"Seed  "+t.Seed.ToString("X8");
    run.Enabled=Working||t!=null&&state!=null&&pilot.loaded;
    run.Text=Working?UI.T("停止并回退","Stop and restore"):Virus?UI.T("自动确认","Auto confirm"):UI.T("自动投球","Auto throw");
-   rail.Index=t==null?0:1;
+   rail.Index=verifiedSlot>=0?2:t==null?0:1;
+   if(verifiedSlot>=0)goal.Text=UI.T("已核对感染状态","Pokérus verified");
   }
   // Gen III Cmd_handleballthrow rounds after each integer operation.
   int Threshold(){
@@ -219,8 +220,8 @@ public partial class Pilot {
      if(i!=4)continue;
     }
     string name=Virus?UI.T("队伍 ","Slot ")+(param+1):balls[ball];
-    var target=new Target{Seed=Virus?PrevSeed(roll):press,Parameter=(uint)param,Info=name};
-    uint distance=Virus?skip+(uint)offset.Value:skip;
+    var target=new Target{Seed=PrevSeed(roll),Parameter=(uint)param,Info=name};
+    uint distance=skip+(uint)offset.Value;
     table.Items.Add(new ListViewItem(new[]{distance.ToString(),target.Seed.ToString("X8"),name,value.ToString("X4")}){Tag=target});
    }
    table.EndUpdate();
@@ -233,9 +234,9 @@ public partial class Pilot {
    if(!Working&&(t==null||state==null||!pilot.loaded||!pilot.NativeRunning||pilot.busy||pilot.starterActive||pilot.PairBusy))return;
    try{
     if(File.Exists(request)){if(!Working)return;File.Delete(request);}
-    if(!Working){job=Guid.NewGuid().GetHashCode()&0x7fffffff;verifiedSlot=-1;}
+    if(!Working){retry=0;job=Guid.NewGuid().GetHashCode()&0x7fffffff;verifiedSlot=-1;}
     string line=Working?"9 0 0 0 0 0 0 0":String.Format("{0} {1} {2} {3} {4} {5} {6} {7}",Virus?22:21,
-     Virus?t.Seed:AdvanceSeed(t.Seed,(uint)offset.Value),state[0],state[2],pilot.data[1],offset.Value,t.Parameter,state[5]);
+     t.Seed,state[0],state[2],pilot.data[1],offset.Value,t.Parameter,state[5]);
     line+=" "+job;
     if(Virus&&!Working){
      retry=0;
@@ -276,10 +277,19 @@ public partial class Pilot {
       }
      }
     }
-    string again=Virus&&retry>0?UI.T("重试 ","Retry ")+retry+"    ":"";
+    if(!Virus){
+     var command=Array.Find(report,s=>s.StartsWith("capture-offset "));
+     if(command!=null){
+      var timing=command.Split(' ');int delay,index;
+      if(timing.Length==3&&int.TryParse(timing[1],out delay)&&int.TryParse(timing[2],out index)){
+       retry=index;FillOffset(delay,false);
+      }
+     }
+    }
+    string again=retry>0?UI.T("重试 ","Retry ")+retry+"    ":"";
     if(x[5]==8)status.Text=again+pilot.NativeWait(x[7]);
     else if(x[5]==10)status.Text=Virus?(x[7]==0?UI.T("正在监控战斗结束时的偏移","Measuring the end of battle"):
-     again+UI.T("核对偏移值 ","Verifying offset ")+x[7]):UI.T("正在核对","Verifying");
+     again+UI.T("核对偏移值 ","Verifying offset ")+x[7]):again+UI.T("正在核对","Verifying");
     else if(x[5]==11||x[5]<0){
      Working=false;table.Enabled=offset.Enabled=start.Enabled=true;
      string success=Virus?UI.T("宝可病毒已核对","Pokérus verified"):UI.T("捕捉成功","Caught");
@@ -293,18 +303,14 @@ public partial class Pilot {
       x[5]==-8?UI.T("战斗未结束，已回退\n请停在最后一条经验值提示","Battle still active. Restored.\nWait at the last EXP message."):
       x[5]==-9?UI.T("未测到偏移，已回退\n请换一个更晚的目标帧","No offset found. Restored.\nTry a later target."):
       x[5]==-3?UI.T("即时存读档失败","State error"):x[5]==-2?UI.T("已回退","Restored"):UI.T("未命中，已回退","Missed. Restored.");
-     if(Virus&&x[5]==11)FillOffset(x[7],true);
-     if(Virus&&x[5]==-1&&x[7]>0&&x[7]<=10000){
+     if(x[5]==11)FillOffset(x[7],true);
+     if(x[5]==-1&&x[7]>0&&x[7]<=10000){
       FillOffset(x[7],false);
       status.Text+="\n"+UI.T("候选偏移值 ","Possible offset ")+x[7];
      }
-     if(!Virus&&x[7]>0&&x[7]<=10000&&(x[5]==11||x[5]==-1))
-      status.Text+="\n"+UI.T("观测偏移值 ","Observed offset ")+x[7];
-     if(Virus){
-      if(x[5]==11){snapshot=null;state=null;find.Enabled=false;}
-      else find.Enabled=state!=null;
-      SelectTarget();
-     }else{snapshot=null;state=null;find.Enabled=false;ClearRows();}
+     if(x[5]==11){completed=true;snapshot=null;state=null;find.Enabled=false;run.Text=UI.T("已完成","Completed");}
+     else find.Enabled=state!=null;
+     SelectTarget();
      if(x[5]==11){
       rail.Index=2;goal.Text=Virus?UI.T("已核对感染状态","Pokérus verified"):success;
       title.Text=goal.Text;summary.Text="";
@@ -327,7 +333,7 @@ public partial class Pilot {
    for(int i=0;i<14;i++)if(!uint.TryParse(parts[i+1],out incoming[i]))return;
    if(incoming[1]==0||incoming[1]>national.Length||incoming[3]==0||incoming[2]>incoming[3]||parts[15].Length!=98){Reset();return;}
    dex=national[incoming[1]-1];if(dex==0||dex>=rates.Length){Reset();return;}
-   if(verifiedSlot>=0){verifiedSlot=-1;status.Text="";}
+   if(completed){completed=false;verifiedSlot=-1;status.Text="";ClearRows();}
    bool sameFight=Virus&&state!=null&&state[0]==incoming[0]&&state[2]==incoming[2]&&
      state[12]==incoming[12]&&state[13]==incoming[13];
    if(snapshot!=null&&!sameFight)ClearRows();snapshot=line;state=incoming;

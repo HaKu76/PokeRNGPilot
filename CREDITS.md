@@ -50,7 +50,7 @@ https://github.com/DevonStudios/LuaScripts
 
 - [No-Intro GBA DAT](https://github.com/mgba-emu/mgba/blob/0.10.5/res/nointro.dat) (20240104-012251)
 
-[Ironmon Tracker](https://github.com/besteon/Ironmon-Tracker/tree/41e671124fbc1e944480adfe62fc62dac26fd5b8) 的队伍图标、徽章、种族值、战斗地址和招式表。面板与 mGBA 读取逻辑由本项目实现。图像权利归原权利人。
+[Ironmon Tracker](https://github.com/besteon/Ironmon-Tracker/tree/41e671124fbc1e944480adfe62fc62dac26fd5b8) 的队伍图标、徽章、种族值、战斗地址和招式表。面板与 mGBA 读取逻辑由本项目实现。属性倍率来自 [PokéAPI](https://github.com/PokeAPI/pokeapi/blob/master/data/v2/csv/type_efficacy.csv)，第三至五世代另计钢属性对幽灵和恶的抗性。图像权利归原权利人。
 
 [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) 2026.11.10 简中 12px，许可随字体分发。
 
