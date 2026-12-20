@@ -157,6 +157,15 @@ public partial class Pilot {
    offset.SetBounds(144,y+60,168,30);
    int value;
    if(File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out value)&&value>=0&&value<=10000)offset.Value=value;
+   else if(!gc){
+    string defaults=Resource(@"assets\gen3\offsets.txt");
+    if(File.Exists(defaults))foreach(string line in File.ReadLines(defaults)){
+     var parts=line.Split('|');
+     if(parts.Length==4&&parts[0]==code&&parts[2]=="Trainer IDs"&&int.TryParse(parts[3],out value)&&value>=0&&value<=offset.Maximum){
+      offset.Value=value;break;
+     }
+    }
+   }
    offset.ValueChanged+=(o,e)=>{
     try{Directory.CreateDirectory(Path.GetDirectoryName(setting));File.WriteAllText(setting,offset.Value.ToString());}
     catch(IOException ex){status.Text=ex.Message;}

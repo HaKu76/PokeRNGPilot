@@ -252,9 +252,14 @@ public sealed partial class Library:Form {
    pick.SelectedIndexChanged+=(o,e)=>{
     rows.Items.Clear();string id=ids[pick.SelectedIndex];var notes=memo[id];
     var used=new HashSet<string>();
-    foreach(string item in new[]{"tid|表 ID|TID|","sid|里 ID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","capture|捕捉|Capture|","pokerus|宝可病毒|Pokérus|pokerus","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
+    foreach(string item in new[]{"birch|表里 ID|Trainer IDs|","tid|表 ID|TID|","sid|里 ID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","capture|捕捉|Capture|","pokerus|宝可病毒|Pokérus|pokerus","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
      var f=item.Split('|');var path=Path.Combine(root,id,f[0]+".png");
      string key=f[0].StartsWith("1-")?"Starters":f[2];string value="—";
+     if(f[0]=="tid"&&(id.StartsWith("AXV")||id.StartsWith("AXP")))continue;
+     if(f[0]=="birch"){
+      string setting=Path.Combine(local,id+"-pair.txt");
+      int n;if(File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out n))value=n.ToString();
+     }
      if(f[3]!=""&&Directory.Exists(local))foreach(var file in Directory.GetFiles(local,id+"-*-"+f[3]+".txt")){
       int n;if(Int32.TryParse(File.ReadAllText(file),out n)){
        string rev=Path.GetFileName(file).Split('-')[1];

@@ -1,3 +1,4 @@
+AXVJ|表里 ID|Trainer IDs|75
 AXVJ|裂空座|Rayquaza|4
 AXVJ|铁哑铃|Beldum|165
 AXVJ|甜甜香气|Sweet Scent|259
