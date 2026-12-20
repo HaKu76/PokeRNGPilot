@@ -16,6 +16,8 @@
 #include <Core/Gen3/EncounterArea3.hpp>
 #include <Core/Gen3/Encounters3.hpp>
 #include <Core/Gen3/Generators/EggGenerator3.hpp>
+#include <Core/Parents/PersonalLoader.hpp>
+#include <Core/Util/Utilities.hpp>
 #include <Core/Gen3/Generators/WildGenerator3.hpp>
 #include <Core/Gen3/States/EggState3.hpp>
 #include <Core/Parents/States/WildState.hpp>
@@ -171,15 +173,35 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   for(int i=0;i<12;i++){if(p[26+i]>31)return -1;ivs[i/6][i%6]=p[26+i];}
   Daycare parents(ivs,{0,0},{0,1},{0,u8(p[39]!=0)},{0,u8(p[39]?p[39]-1:0)},p[12],false,p[38]);
   StateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
-  EggGenerator3 generator(p[5],p[6]-1,0,p[40],p[41]-1,0,p[42],p[43],p[43],eggs[p[11]],parents,profile,filter);
-  for(auto& s:generator.generate(p[4],p[44])){
+  const bool emerald=game==Game::Emerald;
+  const u32 last=p[13]?p[13]:p[43];
+  if(p[2]>2||last>255||last<p[43]||last-p[43]+1>100000/p[6]/p[41])return -1;
+  EggGenerator3 generator(p[5],p[6]-1,0,p[40],p[41]-1,0,p[42],p[43],last,eggs[p[11]],parents,profile,filter);
+  std::vector<EggState3> results;
+  if(p[2]==1){
+   results=emerald?generator.generateEmeraldHeld():generator.generateRSFRLGHeld(p[4]);
+  }else if(p[2]==2){
+   const u32 pid=p[3];
+   if(!emerald&&pid>65535)return -1;
+   const auto *info=PersonalLoader::getPersonal(game,p[12]);
+   const auto gender=Utilities::getGender(pid,info);
+   if(emerald){
+    EggState3 held(0,0,pid,gender,Utilities::getShiny<true>(pid,(p[7]>>16)^(p[7]&65535)),info);
+    results=generator.generateEmeraldPickup({held});
+   }else{
+    results=generator.generateRSFRLGPickup(p[44],{EggState3(0,u16(pid),gender,info)});
+   }
+  }else results=generator.generate(p[4],p[44]);
+  for(auto& s:results){
+   if(p[2]==1&&emerald&&(!filter.compareNature(s.getNature())||!filter.compareShiny(s.getShiny())))continue;
    if(s.getAdvances()>1000000000||n==capacity)continue;
    u32 child=p[12];
    if(s.getPID()&0x8000){
     if(child==29)child=32;
     else if(child==314)child=313;
    }
-   out[n]=row(s,child);out[n].pickup=s.getPickupAdvances();
+   out[n]=row(s,child);out[n].level=s.getRedraws();
+   if(p[2]!=1)out[n].pickup=s.getPickupAdvances();
    for(int i=0;i<6;i++)out[n].inheritance|=u32(s.getInheritance(i))<<(i*2);
    ++n;
   }

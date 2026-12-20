@@ -1009,7 +1009,12 @@ local function update()
    if wildTrial and not start then f:write("wild-end "..(wildTrial.value or 0).."\n") end
    local ready,steps,pid=daycare()
    if ready~=nil then
-    f:write(string.format((rs or frlg) and "egg %d %d %04X\n" or "egg %d %d %08X\n",ready and 1 or 0,steps,pid))
+    if rs or frlg then
+     f:write(string.format("egg %d %d %04X\n",ready and 1 or 0,steps,pid))
+    else
+     local timer=read(jp and 0x03002384 or 0x030022e4)
+     f:write(string.format("egg %d %d %08X %d\n",ready and 1 or 0,steps,pid,timer))
+    end
    end
    f:close()
   end

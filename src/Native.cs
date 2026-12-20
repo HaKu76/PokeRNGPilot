@@ -379,10 +379,13 @@ public partial class Pilot {
    if(!loaded){loaded=true;if(calculator!=null&&!calculator.IsDisposed)calculator.SetConnected(true);progress.Text=UI.T("已连接 mGBA","Connected");status.Text=UI.T("在取名界面生成表 ID。","Generate TID at the name screen.");RefreshButtons();}
    if(battle!=null&&!battle.IsDisposed&&battle.Visible)battle.Report(x,report);
    if(field!=null&&!field.IsDisposed&&field.Visible){
-    string info=null;
+    string info=null;field.NurseryPid=null;field.NurseryTimer=null;
     if(report.Length>=3&&report[report.Length-1].StartsWith("egg ")){
      string[] parts=report[report.Length-1].Split();
-     if(parts.Length==4)info=parts[1]=="1"?UI.T("已产蛋  PID ","Egg PID ")+parts[3]:UI.T("剩余步数 ","Steps left ")+parts[2];
+     uint timer;
+     if(parts.Length==5&&uint.TryParse(parts[4],out timer))field.NurseryTimer=timer;
+     if(parts.Length>=4&&parts[1]=="1")field.NurseryPid=parts[3];
+     if(parts.Length>=4)info=parts[1]=="1"?UI.T("已产蛋  PID ","Egg PID ")+parts[3]:UI.T("剩余步数 ","Steps left ")+parts[2];
     }
     if(field.Working)field.ObserveWild(report);
     field.Report(x,info,Array.Find(report,line=>line.StartsWith("wild-sample ")||line.StartsWith("wild-result ")));
