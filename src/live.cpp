@@ -209,6 +209,13 @@ API int pairRows(unsigned gc,unsigned seed,unsigned first,unsigned count,int tid
     }
     return n;
 }
+API int rsPidDates(unsigned tid,unsigned pid,unsigned* rows){
+    if(!rows||tid>65535)return -1;
+    auto n=gen3id_search(static_cast<unsigned>(Id3SearchMode::PID),tid,pid);
+    if(gen3id_last_error()||n>128)return -1;
+    if(n)memcpy(rows,reinterpret_cast<void*>(gen3id_result_ptr()),sizeof(Id3PackedSearchState)*n);
+    return n;
+}
 API int rsDates(unsigned tid,unsigned sid,unsigned* rows){
     if(!rows||tid>65535||sid>65535)return -1;
     auto n=gen3id_search(0,tid,sid);

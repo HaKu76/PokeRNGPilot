@@ -8,6 +8,7 @@ using System.Windows.Forms;
 public partial class Pilot {
  [DllImport("pilot_desktop.dll")] static extern int pairRows(uint gc,uint seed,uint first,uint count,int tid,int sid,[Out]uint[] rows);
  [DllImport("pilot_desktop.dll")] static extern int rsDates(uint tid,uint sid,[Out]uint[] rows);
+ [DllImport("pilot_desktop.dll")] static extern int rsPidDates(uint tid,uint pid,[Out]uint[] rows);
  PairWindow pairs;
  internal DateTime? LaunchClock;
  internal void ShowPairs(string code,string path,Func<DateTime?,string> launch,Func<Process> process){
@@ -48,6 +49,11 @@ public partial class Pilot {
   readonly DataGridView grid=new DataGridView();
   readonly Label summary=new Label(),status=new Label(),target=new Label(),live=new Label();
   readonly Button game=new Button(),run=new Button(),read=new Button(),find=new Button(),dates=new Button();
+  readonly Panel pidInputs=new Panel{Visible=false,BackColor=Color.White};
+  readonly NumericUpDown requestedTid=new NumericUpDown{Maximum=65535};
+  readonly TextBox requestedPid=new TextBox{MaxLength=8,CharacterCasing=CharacterCasing.Upper};
+  readonly ComboBox shinyFilter=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+  bool pidMode;
   readonly Timer timer=new Timer{Interval=150};
   readonly StepRail rail;
   readonly TeamPanel party;
@@ -91,6 +97,28 @@ public partial class Pilot {
     int j=grid.Columns.Add(name,name);grid.Columns[j].SortMode=DataGridViewColumnSortMode.Programmatic;
    }
    grid.Columns[4].FillWeight=145;
+   if(!gc){
+    int column=grid.Columns.Add("bootSeed","Seed");
+    grid.Columns[column].Visible=false;
+    grid.Columns[column].SortMode=DataGridViewColumnSortMode.Programmatic;
+    pidInputs.SetBounds(0,0,475,141);
+    Controls.Add(pidInputs);pidInputs.BringToFront();
+    AddLabel(pidInputs,"TID",16,14,130);AddLabel(pidInputs,"PID",158,14,140);
+    AddLabel(pidInputs,UI.T("异色","Shiny"),310,14,148);
+    requestedTid.SetBounds(16,39,130,30);requestedPid.SetBounds(158,39,140,30);
+    shinyFilter.SetBounds(310,39,148,30);
+    shinyFilter.Items.AddRange(UI.T("星星闪或方块闪|星星闪|方块闪","Star/Square|Star|Square").Split('|'));
+    pidInputs.Controls.AddRange(new Control[]{requestedTid,requestedPid,shinyFilter});
+    var searchPid=new Button();
+    Setup(pidInputs,searchPid,UI.T("检索","Search"),310,87,148,38,SearchPid);owner.Primary(searchPid);
+    Setup(pidInputs,new Button(),UI.T("返回表里 ID","Back to Trainer IDs"),16,87,190,38,()=>{
+     ShowPidInputs(false);
+     grid.RowCount=0;grid.Columns[5].Visible=false;grid.Columns[4].FillWeight=145;grid.Columns[3].HeaderText="TSV";
+     Generate(false);
+    });
+    EventHandler reset=(o,e)=>{if(pidMode&&!Working){grid.RowCount=0;summary.Text="";Selected();}};
+    requestedTid.ValueChanged+=reset;requestedPid.TextChanged+=reset;shinyFilter.SelectedIndexChanged+=reset;
+   }
    grid.CellValueNeeded+=(o,e)=>{
     int j=Index(e.RowIndex);
     uint pair=rows[j+1];
@@ -98,7 +126,8 @@ public partial class Pilot {
      case 0:e.Value=rows[j];break;
      case 1:e.Value=(pair&65535).ToString("D5");break;
      case 2:e.Value=(pair>>16).ToString("D5");break;
-     case 3:e.Value=(((pair>>16)^(pair&65535))>>3).ToString("D4");break;
+     case 3:e.Value=pidMode?((rows[j+3]>>16)==2?UI.T("方块闪","Square"):UI.T("星星闪","Star")):(((pair>>16)^(pair&65535))>>3).ToString("D4");break;
+     case 5:e.Value=rows[j+2].ToString("X4");break;
      case 4:e.Value=byDate?DateAt(j).ToString("MM-dd HH:mm"):rows[j+2].ToString("X8");break;
     }
    };
@@ -146,12 +175,12 @@ public partial class Pilot {
    FormClosed+=(o,e)=>{timer.Dispose();Steps.Dispose();};
    Generate(false);
   }
-  static void Setup(Form f,Button b,string text,int x,int y,int w,int h,Action action){
+  static void Setup(Control f,Button b,string text,int x,int y,int w,int h,Action action){
    b.Text=text;b.SetBounds(x,y,w,h);b.Cursor=Cursors.Hand;
    b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Color.LightGray;
    b.Click+=(o,e)=>action();f.Controls.Add(b);
   }
-  static void AddLabel(Form f,string text,int x,int y,int w){
+  static void AddLabel(Control f,string text,int x,int y,int w){
    var l=new Label{Text=text};l.SetBounds(x,y,w,24);f.Controls.Add(l);
   }
   internal void Reveal(){
@@ -173,7 +202,8 @@ public partial class Pilot {
     case 0:return rows[j];
     case 1:return id&65535;
     case 2:return id>>16;
-    case 3:return ((id&65535)^(id>>16))>>3;
+    case 5:return rows[j+2];
+    case 3:if(pidMode)return rows[j+3]>>16;return ((id&65535)^(id>>16))>>3;
     default:return byDate?DateAt(j).Ticks:rows[j+2];
    }
   }
@@ -186,6 +216,44 @@ public partial class Pilot {
    head.SortGlyphDirection=sign==1?SortOrder.Ascending:SortOrder.Descending;
    Array.Sort(order,(a,b)=>sign*SortKey(a,col).CompareTo(SortKey(b,col)));
    grid.CurrentCell=grid[0,Array.IndexOf(order,keep)];grid.Invalidate();Selected();
+  }
+  void ShowPidInputs(bool show){
+   if(show==pidMode)return;
+   int dy=show?-46:46;
+   pidMode=pidInputs.Visible=show;dates.Visible=read.Visible=!show;
+   summary.Top+=dy;grid.SetBounds(grid.Left,grid.Top+dy,grid.Width,grid.Height-dy);
+  }
+  internal void UsePid(uint pid,int type){
+   if(gc||Working)return;
+   grid.RowCount=0;ShowPidInputs(true);byDate=true;
+   grid.Columns[3].HeaderText=UI.T("异色","Shiny");
+   grid.Columns[4].HeaderText=UI.T("启动时间","Boot time");
+   grid.Columns[5].Visible=true;grid.Columns[4].FillWeight=164;
+   pidInputs.BringToFront();
+   requestedPid.Text=pid.ToString("X8");
+   if(ft.Checked)requestedTid.Value=tid.Value;
+   shinyFilter.SelectedIndex=type==3?0:type;
+   SearchPid();requestedTid.Focus();requestedTid.Select(0,requestedTid.Text.Length);
+  }
+  void SearchPid(){
+   if(Working)return;
+   grid.RowCount=0;
+   foreach(DataGridViewColumn col in grid.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
+   uint pid;
+   if(requestedPid.Text.Length!=8||!uint.TryParse(requestedPid.Text,System.Globalization.NumberStyles.HexNumber,null,out pid)){
+    summary.Text=UI.T("请输入 8 位十六进制 PID","Enter an 8-digit hexadecimal PID");return;
+   }
+   rows=new uint[128*6];
+   int n=rsPidDates((uint)requestedTid.Value,pid,rows);
+   if(n<0){summary.Text=UI.T("无法计算","Calculation failed");return;}
+   var matches=new System.Collections.Generic.List<int>();
+   for(int i=0;i<n;i++){
+    int j=i*6;uint initial=rows[j];rows[j]=rows[j+1];rows[j+1]=rows[j+2];rows[j+2]=initial;
+    if(shinyFilter.SelectedIndex==0||shinyFilter.SelectedIndex==(rows[j+3]>>16))matches.Add(i);
+   }
+   matches.Sort((a,b)=>rows[a*6].CompareTo(rows[b*6]));
+   order=matches.ToArray();grid.RowCount=order.Length;
+   summary.Text=order.Length.ToString("N0")+UI.T(" 条"," results");Selected();
   }
   void Generate(bool date){
    grid.RowCount=0;byDate=date;
@@ -244,12 +312,12 @@ public partial class Pilot {
     string line=Working?"9 0 0 0 0":"16 "+(ids&65535)+" "+(ids>>16)+" "+goal+" "+offset.Value;
     File.WriteAllText(file+".tmp",line,System.Text.Encoding.ASCII);File.Move(file+".tmp",file);
     sent=DateTime.UtcNow;
-    Working=true;grid.Enabled=seed.Enabled=first.Enabled=count.Enabled=tid.Enabled=sid.Enabled=ft.Enabled=fs.Enabled=offset.Enabled=find.Enabled=dates.Enabled=read.Enabled=false;
+    Working=true;pidInputs.Enabled=grid.Enabled=seed.Enabled=first.Enabled=count.Enabled=tid.Enabled=sid.Enabled=ft.Enabled=fs.Enabled=offset.Enabled=find.Enabled=dates.Enabled=read.Enabled=false;
     run.Text=UI.T("停止并回退","Stop and restore");status.Text=pilot.WaitForGame;
    }catch(IOException e){status.Text=e.Message;}
   }
   void Complete(string message){
-   Working=false;grid.Enabled=seed.Enabled=first.Enabled=count.Enabled=tid.Enabled=sid.Enabled=ft.Enabled=fs.Enabled=offset.Enabled=find.Enabled=dates.Enabled=true;
+   Working=false;pidInputs.Enabled=grid.Enabled=seed.Enabled=first.Enabled=count.Enabled=tid.Enabled=sid.Enabled=ft.Enabled=fs.Enabled=offset.Enabled=find.Enabled=dates.Enabled=true;
    run.Text=UI.T("自动确认","Auto confirm");status.Text=message;
   }
   void Poll(){

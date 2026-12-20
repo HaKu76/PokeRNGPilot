@@ -75,7 +75,7 @@ public partial class Pilot {
  [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
  static extern IntPtr SetCueBanner(IntPtr handle,int message,IntPtr flags,string text);
  Button monitorButton;
- Action refreshStaticMode,refreshSeed;
+ Action refreshSeed;
  TextBox offsetField;
  string offsetPath;
  static readonly string[] natures=UI.T("勤奋 怕寂寞 勇敢 固执 顽皮 大胆 坦率 悠闲 淘气 乐天 胆小 急躁 认真 爽朗 天真 内敛 慢吞吞 冷静 害羞 马虎 温和 温顺 自大 慎重 浮躁","Hardy Lonely Brave Adamant Naughty Bold Docile Relaxed Impish Lax Timid Hasty Serious Jolly Naive Modest Mild Quiet Bashful Rash Calm Gentle Sassy Careful Quirky").Split(' ');
@@ -269,7 +269,6 @@ public partial class Pilot {
 
   var gen=new RadioButton{Text=UI.T("生成器","Generator"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
   var all=new RadioButton{Text=UI.T("搜索器","Searcher"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
-  var pidButton=new Button{Text=UI.T("用 PID 查表里 ID","Find shiny IDs")};
   gen.SetBounds(16,6,113,38);all.SetBounds(129,6,113,38);
   foreach(var tab in new[]{gen,all}){
    tab.FlatStyle=FlatStyle.Flat;tab.FlatAppearance.BorderSize=0;tab.Cursor=Cursors.Hand;
@@ -280,13 +279,8 @@ public partial class Pilot {
    };
    tab.CheckedChanged+=(o,e)=>tab.Invalidate();
   }
-  pidButton.SetBounds(512,10,170,34);
-  f.Controls.AddRange(new Control[]{gen,all,pidButton});
-  refreshStaticMode=()=>{pidButton.Visible=true;};
-  foreach(var action in new[]{pidButton,find,run})action.Cursor=Cursors.Hand;
-  foreach(var action in new[]{pidButton}){
-   action.FlatStyle=FlatStyle.Flat;action.FlatAppearance.BorderColor=Color.LightGray;
-  }
+  f.Controls.AddRange(new Control[]{gen,all});
+  find.Cursor=run.Cursor=Cursors.Hand;
   f.Controls.Add(new Panel{BackColor=Color.Gainsboro,Left=16,Top=44,Width=666,Height=1});
   IEnumerator<uint> cursor=null;
   bool fetching=false;
@@ -377,7 +371,7 @@ public partial class Pilot {
   resetIV.SetBounds(398,256,104,34);f.Controls.Add(resetIV);
   resetIV.Click+=(o,e)=>{perfect.SelectedIndex=0;for(int i=0;i<6;i++){bounds[0,i].Value=0;bounds[1,i].Value=31;}};
   Action<bool> enableInputs=enabled=>{
-   fromGame.Enabled=seedBox.Enabled=gen.Enabled=all.Enabled=pidButton.Enabled=enabled;
+   fromGame.Enabled=seedBox.Enabled=gen.Enabled=all.Enabled=enabled;
    ability.Enabled=power.Enabled=minPower.Enabled=maxPower.Enabled=enabled;
    monitorButton.Enabled=enabled&&NativeRunning;
    offsetField.Enabled=perfect.Enabled=resetIV.Enabled=ivPanel.Enabled=category.Enabled=enabled;
@@ -397,17 +391,34 @@ public partial class Pilot {
   if(loaded&&HasTrainerIds)gen.Checked=true;
   else{all.Checked=true;find.Text=UI.T("搜索种子","Search seeds");grid.Columns[0].Text=UI.T("种子","Seed");shiny.SelectedIndex=0;}
   var pidMenu=new ContextMenuStrip();
-  foreach(int type in new[]{2,1,3}){
+  var lookup=new ToolStripMenuItem(UI.T("用 PID 查表里 ID","Find shiny IDs"));
+  pidMenu.Items.Add(lookup);
+  foreach(int type in new[]{3,1,2}){
    int selectedType=type;
-   pidMenu.Items.Add(type==3?UI.T("星星闪或方块闪","Star/Square"):labels[type],null,(o,e)=>{
-    if(grid.SelectedItems.Count!=1)return;
+   lookup.DropDownItems.Add(type==3?UI.T("星星闪或方块闪","Star/Square"):labels[type],null,(o,e)=>{
+    if(grid.SelectedItems.Count!=1||busy||starterActive||fetching||PairBusy)return;
     uint requested=Convert.ToUInt32(grid.SelectedItems[0].SubItems[1].Text,16);
-    Offline();calculator.UsePid(requested,selectedType);
+    if(RubySapphire){
+     Home.RubyPairs(staticPath);
+     if(pairs!=null&&!pairs.IsDisposed&&pairs.PathName==staticPath){
+      f.Hide();staticTools.Hide();pairs.UsePid(requested,selectedType);
+     }
+    }else{Offline();calculator.UsePid(requested,selectedType);}
    });
   }
-  pidButton.Click+=(o,e)=>{
-   if(grid.SelectedItems.Count!=1){note.Text=UI.T("请先选择一条 PID 结果。","Select a PID first.");return;}
-   pidMenu.Show(pidButton,0,pidButton.Height);
+  grid.MouseUp+=(o,e)=>{
+   if(e.Button!=MouseButtons.Right||starterActive||fetching||busy)return;
+   var row=grid.GetItemAt(e.X,e.Y);
+   if(row==null)return;
+   row.Selected=row.Focused=true;
+   pidMenu.Show(grid,e.Location);
+  };
+  grid.KeyDown+=(o,e)=>{
+   if((e.KeyCode==Keys.Apps||e.Shift&&e.KeyCode==Keys.F10)&&grid.SelectedItems.Count==1){
+    e.SuppressKeyPress=true;
+    var rect=grid.SelectedItems[0].Bounds;
+    pidMenu.Show(grid,rect.Left+24,rect.Bottom);
+   }
   };
   f.Disposed+=(o,e)=>pidMenu.Dispose();
   grid.SelectedIndexChanged+=(o,e)=>{

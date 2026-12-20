@@ -68,7 +68,7 @@ https://github.com/DevonStudios/LuaScripts
 
 三代游戏资料来自 [PokéFinder 翻译与种族数据](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Resources) 和 [EncounterTableGenerator](https://github.com/Admiral-Fish/EncounterTableGenerator/blob/aef8b9f4b9c4234fa3b647e32f0b0e7060feb38e/Gen3/encounters.json)。
 
-红蓝宝石与火红叶绿的游戏地址参考 [PokeLua](https://github.com/Real96/PokeLua/tree/main/Gen%203/mGBA)，表里 ID 计算参考 [PokeRNGKit](https://github.com/HaKu76/PokeRNGKit) 和 [PokéFinder IDGenerator3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators/IDGenerator3.cpp)。
+红蓝宝石与火红叶绿的游戏地址参考 [PokeLua](https://github.com/Real96/PokeLua/tree/main/Gen%203/mGBA)，红蓝宝石 PID 反查参考 [RS TID SID Frame Finder](https://github.com/HaKu76/RS-TID-SID-Frame-Finder_CHN)，表里 ID 计算参考 [PokeRNGKit](https://github.com/HaKu76/PokeRNGKit) 和 [PokéFinder IDGenerator3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators/IDGenerator3.cpp)。
 
 游戏列表头像来自 [Pokémon RNG Guides](https://github.com/zaksabeast/PokemonRNGGuides/tree/main/src/assets/pokemon/source)，保留原图。
 

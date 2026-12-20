@@ -290,7 +290,6 @@ public partial class Pilot {
   tools.VisibleChanged+=(o,e)=>{if(tools.Visible)FollowTracker(tools);};
   layoutStatic();
   guideStep=i=>{
-   refreshStaticMode();
    guidePage=i;steps.Index=i;previous.Visible=i>0;previous.Enabled=!starterActive;run.Enabled=true;statusLine.Text="";layoutStatic();
    if(!starterActive){
     if(i==2)run.Text=UI.T("返回目标","Back to targets");
