@@ -700,10 +700,10 @@ public partial class Pilot {
    if(!Five&&Eggs)return JumpDs(query[43],data[Selected+6],false);
    return JumpDs(((ulong)query[42]<<32)|query[4],data[Selected],Five);
   }
-  uint Distance(ulong goal){
+  uint Distance(ulong goal){return DistanceFrom(JumpDs(ds.Seed,(uint)offset.Value,Five),goal);}
+  uint DistanceFrom(ulong state,ulong goal){
    unchecked{
     ulong m=Five?0x5d588b656c078965UL:0x41c64e6dUL,b=Five?0x269ec3UL:0x6073UL;
-    ulong state=JumpDs(ds.Seed,(uint)offset.Value,Five);
     uint steps=0;
     for(int i=0;i<31;i++){
      if(((goal^state)&(1UL<<i))!=0){state=state*m+b;steps|=1u<<i;}
@@ -711,6 +711,15 @@ public partial class Pilot {
     }
     return (Five?state:(uint)state)==goal?steps:uint.MaxValue;
    }
+  }
+  bool BwStarter {get{return Five&&version<=6&&DsStatic&&query!=null&&query[2]==0;}}
+  bool LinkStarterIds(){
+   // PID-first results predate the new save. Keep the selected spread and update its shiny classification.
+   if(!Five||!DsStatic||query[2]!=0||(identity.HasValue&&plannedTrainer!=ds.Id)||(plannedTrainer.HasValue&&plannedTrainer.Value!=ds.Id))return false;
+   identity=ds.Id;query[7]=ds.Id;
+   foreach(int row in order)data[row+8]=(uint)ShinyType(data[row+1],ds.Id);
+   table.Invalidate();
+   return true;
   }
   bool waitingForExit;
   void RefreshDs(){
@@ -743,8 +752,28 @@ public partial class Pilot {
    if(!ds.Ready)return;
    live.Text=String.Format("TID {0:D5}    SID {1:D5}\nSeed  ",ds.Id&65535,ds.Id>>16)+ds.Seed.ToString(Five?"X16":"X8");
    if(reverse||Selected<0||Working)return;
-   if(identity!=ds.Id){live.Text+="\n"+UI.T("请重新生成","Regenerate results.");return;}
+   if(identity!=ds.Id&&!LinkStarterIds()){
+    live.Text+="\n"+UI.T("存档的表里 ID 与方案不符","Trainer IDs differ from the plan.");return;
+   }
+   if(Five&&DsStatic&&query[2]==0){
+    uint wanted=(query[45]>>16)&3;
+    if(wanted!=0&&(wanted&data[Selected+8])==0){
+     live.Text+="\n"+UI.T("当前表里 ID 不符合目标异色条件","IDs do not match the shiny filter.");return;
+    }
+   }
    uint left=Distance(DsGoal());
+   if(BwStarter){
+    if(status.Text==UI.T("偏移值待校准","Offset unverified")||status.Text==UI.T("可以按所选时间启动了","Ready to start at the target time."))status.Text="";
+    uint targetFrame=data[Selected];
+    uint current=DistanceFrom(((ulong)query[42]<<32)|query[4],ds.Seed);
+    live.Text+="\n"+UI.T("当前 PID 帧  ","Current PID  ")+(current==uint.MaxValue?"—":current.ToString())+UI.T("    目标  ","    Target  ")+targetFrame;
+    guide.Text=left==0?UI.T("请站在礼物盒前，点击自动确认\n打开后选择目标宝可梦","Face the gift and click Auto confirm.\nThen choose your starter."):
+     left>1000000?UI.T("已错过目标，请读回之前的即时存档","Target passed. Load an earlier state."):
+     UI.T("请在游戏内存档，每次推进 1 帧\n还需推进 ","Save in-game to advance one frame.\nRemaining  ")+left+UI.T(" 帧"," frames");
+    if(left==0&&direction.SelectedIndex!=0)guide.Text=UI.T("请将触发按键改为 A","Set the trigger to A.");
+    run.Enabled=left==0&&direction.SelectedIndex==0;
+    return;
+   }
    run.Enabled=left<=1000000;
    live.Text+="\n"+(left==0?UI.T("可以确认","Ready"):left>1000000?UI.T("请检查种子和帧数","Check seed and frame"):UI.T("还需推进  ","Advance by  ")+left);
   }
@@ -768,7 +797,7 @@ public partial class Pilot {
    if(Selected<0||ds.Child==null||ds.Child.HasExited||expectedBoot.HasValue&&bootMatched!=true)return;
    ds.Child.Refresh();var window=ds.Child.MainWindowHandle;
    if(window==IntPtr.Zero||IsIconic(window)||!SetForegroundWindow(window)||!ds.Read()||
-      ds.Id!=identity||Distance(DsGoal())>1000000||GetForegroundWindow()!=window){
+      ds.Id!=identity||Distance(DsGoal())>(BwStarter?0u:1000000u)||GetForegroundWindow()!=window){
     status.Text=UI.T("状态已变，未按键","State changed. Input cancelled.");RefreshDs();return;
    }
    dsWindow=window;waiting=true;previousLeft=Distance(DsGoal());LockDs(true);

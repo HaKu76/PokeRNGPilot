@@ -95,13 +95,14 @@ public partial class Pilot {
     using(var bitmap=Image.FromFile(image))pic.Image=new Bitmap(bitmap);
     pic.Disposed+=(o,e)=>pic.Image.Dispose();
     Put(Steps,pic,16,50,294,108);
-    goal.SetBounds(16,162,294,24);guide.SetBounds(16,188,294,45);
+    goal.SetBounds(16,159,294,23);guide.SetBounds(16,182,294,43);
    }
-   int y=hasGuide?236:187;
+   int y=hasGuide?237:196;
+   rail.ParametersAt(y-7);
    LabelAt(Steps,UI.T("偏移值 (0 自动)","Offset (0 auto)"),16,y,148);
    Put(Steps,offset,168,y,142,30);
    Put(Steps,live,16,hasGuide?268:230,294,48);Put(Steps,status,16,hasGuide?316:289,294,hasGuide?46:64);
-   Put(Steps,run,16,365,294,41);p.Primary(run);run.Cursor=Cursors.Hand;
+   Put(Steps,run,16,365,294,41);p.Primary(run);run.Cursor=Cursors.Hand;rail.PinActions(run);
    if(Program.DebugMode){
     title.Width=276;
     var log=new Button{Text=UI.T("偏移记录","Offset log")};

@@ -220,7 +220,7 @@ public partial class Pilot {
    if(extra>0){
     tools.ClientSize=new Size(328,515+extra);
     var picture=Pilot.StepPicture(tools,()=>UI.T("确认主角名字","Confirm your name"));
-    picture.SetBounds(16,79,296,extra);picture.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
+    picture.SetBounds(16,50,296,extra);picture.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
     using(var source=new Bitmap(guide)){
      // Native DS screenshots stack both 256 x 192 screens vertically.
      picture.Image=source.Clone(new Rectangle(0,0,source.Width,source.Width==256&&source.Height==384?192:source.Height),source.PixelFormat);
@@ -297,12 +297,12 @@ public partial class Pilot {
     else if(box!=null)box.CheckedChanged+=(o,e)=>ClearRows();
     else c.TextChanged+=(o,e)=>ClearRows();
    }
-   if(five){tools.Controls.Add(frameInfo);frameInfo.SetBounds(16,50,296,28);frameInfo.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;}
-   tools.Controls.Add(hint);hint.SetBounds(16,five?81+extra:64,296,five?103:106);hint.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
+   if(five){tools.Controls.Add(frameInfo);steps.ParametersAt(146+extra);frameInfo.SetBounds(16,153+extra,296,30);frameInfo.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;}
+   tools.Controls.Add(hint);hint.SetBounds(16,five?54+extra:64,296,five?89:106);if(!five)steps.ParametersAt(180);hint.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
    grid.Height=ClientSize.Height-grid.Top-(five?14:66);
    MinimumSize=new Size(Width,425);
    Style(go,UI.T("自动确认","Confirm"));tools.Controls.Add(go);go.SetBounds(16,191+extra,296,42);go.Enabled=false;
-   go.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
+   go.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;steps.PinActions(go);
    if(game==null&&five)initial.Checked=true;
    go.Click+=(o,e)=>{
     if(game!=null){Arm();return;}

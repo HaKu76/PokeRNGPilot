@@ -142,19 +142,20 @@ public partial class Pilot {
    if(File.Exists(image)){using(var original=Image.FromFile(image))pic.Image=new Bitmap(original);pic.Disposed+=(o,e)=>pic.Image.Dispose();}
    int y=62;
    if(gc){
-    Steps.ClientSize=new Size(326,650);Steps.MinimumSize=Steps.Size;
+    Steps.ClientSize=new Size(326,y+(pic.Image==null?0:156)+314+TrackerHeight);Steps.MinimumSize=Steps.Size;
     party=new TeamPanel(code){Dock=DockStyle.Bottom};
     party.ClosePanel=()=>party.Hide();Steps.Controls.Add(party);
    }
    if(pic.Image!=null){pic.SetBounds(14,y,298,145);Steps.Controls.Add(pic);y+=156;}
    else pic.Dispose();
    if(!gc){
-    Steps.ClientSize=new Size(326,y+360+TrackerHeight);Steps.MinimumSize=Steps.Size;
+    Steps.ClientSize=new Size(326,y+314+TrackerHeight);Steps.MinimumSize=Steps.Size;
     Steps.VisibleChanged+=(o,e)=>{if(Steps.Visible)owner.FollowTracker(Steps);};
    }
    Steps.Controls.AddRange(new Control[]{target,offset,live,status});
    target.SetBounds(14,y,298,52);target.Font=new Font(Font,FontStyle.Bold);
    AddLabel(Steps,UI.T("偏移值","Offset"),14,y+62,117);
+   rail.ParametersAt(y+54);
    offset.SetBounds(144,y+60,168,30);
    int value;
    if(File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out value)&&value>=0&&value<=10000)offset.Value=value;
@@ -173,8 +174,8 @@ public partial class Pilot {
    };
    live.SetBounds(14,y+105,298,67);
    status.SetBounds(14,y+176,298,75);
-   Setup(Steps,game,UI.T("启动游戏","Start game"),14,y+255,298,38,StartGame);
-   Setup(Steps,run,UI.T("自动确认","Auto confirm"),14,y+302,298,43,Submit);owner.Primary(run);
+   Setup(Steps,game,UI.T("启动游戏","Start game"),14,y+260,133,40,StartGame);
+   Setup(Steps,run,UI.T("自动确认","Auto confirm"),155,y+260,157,40,Submit);owner.Primary(run);rail.PinActions(run,game);
    grid.SelectionChanged+=(o,e)=>Selected();
    EventHandler changed=(o,e)=>{if(!Working){grid.RowCount=0;summary.Text="";Selected();}};
    ft.CheckedChanged+=changed;fs.CheckedChanged+=changed;seed.TextChanged+=changed;

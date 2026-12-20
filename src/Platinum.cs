@@ -174,9 +174,15 @@ internal sealed class CapturePanel:DsTool {
   steps.SetBounds(14,10,300,37);
   tools.Controls.AddRange(new Control[]{detail,confirm,tracker,showTeam});
   detail.SetBounds(16,61,296,113);detail.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
+  var readings=new Label{TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(54,72,94)};
+  tools.Controls.Add(readings);readings.SetBounds(16,129,296,52);readings.Anchor=detail.Anchor;
+  detail.Height=61;
+  Action updateReadings=()=>readings.Text=seed.Text+"\n"+UI.T("偏移值  ","Offset  ")+offset.Value;
+  seed.TextChanged+=(o,e)=>updateReadings();offset.ValueChanged+=(o,e)=>updateReadings();updateReadings();
+  steps.ParametersAt(124);
   confirm.SetBounds(16,190,296,42);confirm.Anchor=detail.Anchor;
   tracker.Dock=DockStyle.Bottom;tracker.Height=234;
-  showTeam.SetBounds(16,251,120,32);
+  showTeam.SetBounds(16,196,120,32);steps.PinActions(confirm);
   Shown+=(o,e)=>tools.Show(this);
   tools.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;BeginInvoke(new Action(Close));}};
   showTeam.Click+=(o,e)=>ToggleTeam(true);tracker.ClosePanel=()=>ToggleTeam(false);

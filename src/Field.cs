@@ -279,6 +279,8 @@ public partial class Pilot {
    SetMode(false);
    if(GbaEgg)SetupEggFilters();
    if(DS)SetupDs();else if(Cube)SetupCube();
+   rail.PinActions(run,game);
+   Steps.ClientSizeChanged+=(o,e)=>{if(!Steps.IsDisposed&&Steps.WindowState!=FormWindowState.Minimized)LayoutSteps();};
    Steps.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!Working)HideBoth();}};
    FormClosing+=(o,e)=>{if(Working&&e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
    Disposed+=(o,e)=>Steps.Dispose();
@@ -314,15 +316,29 @@ public partial class Pilot {
    bool compact=Cube||DS?cubeParty.Visible:pilot.HasTracker(Steps);
    rail.Top=compact?4:14;
    target.SetBounds(16,compact?44:70,273,compact?70:89);
-   if(DS){dsFollow.SetBounds(16,compact?45:166,260,26);target.Height=compact?47:89;target.Top=compact?71:70;}
+   if(DS||Cube){
+    // Reserve the docked tracker first. Keep telemetry and actions in the same order when collapsed.
+    int bottom=Steps.ClientSize.Height-(compact?cubeParty.Height:0)-10;
+    int y=rail.Bottom+4;
+    if(DS){dsFollow.SetBounds(16,y,273,23);y+=26;}
+    target.SetBounds(16,y,273,DS?45:63);y=target.Bottom+3;
+    guide.SetBounds(16,y,273,48);
+    int start=guide.Bottom+(compact?14:36);
+    rail.ParametersAt(start-8);
+    direction.Top=start;buttonLabel.Top=start+2;
+    offset.Top=start+34;offsetLabel.Top=start+36;
+    int action=bottom-38;
+    live.SetBounds(16,start+71,273,65);
+    status.SetBounds(16,live.Bottom+2,273,Math.Max(36,action-live.Bottom-4));
+    return;
+   }
    held.Top=take.Top=compact?114:166;
    guide.SetBounds(16,compact?(Eggs&&!DS?151:114):211,273,compact?51:71);
    direction.Top=compact?205:286;buttonLabel.Top=direction.Top+1;
    offset.Top=compact?238:327;offsetLabel.Top=offset.Top+1;
    live.SetBounds(16,compact?269:378,273,compact?68:82);
-   status.SetBounds(16,compact?337:463,273,compact?36:74);
-   game.SetBounds(16,compact?373:548,compact?118:273,35);
-   run.SetBounds(compact?141:16,compact?373:595,compact?148:273,35);
+   status.SetBounds(16,compact?335:463,273,compact?33:74);
+   if(!compact)status.Height=Math.Max(54,Steps.ClientSize.Height-52-status.Top);
    if(GbaWild){
     bool fishing=terrain.SelectedIndex>=2&&terrain.SelectedIndex<=4;
     scent.Image=fishing?fishGuide:terrain.SelectedIndex<2?grassGuide:null;
@@ -333,13 +349,16 @@ public partial class Pilot {
      target.SetBounds(16,43,show?153:273,68);scent.SetBounds(173,43,116,68);
      guide.SetBounds(16,113,273,43);direction.Top=buttonLabel.Top=158;
      offset.Top=offsetLabel.Top=190;monitor.SetBounds(16,223,273,32);
-     live.SetBounds(16,260,273,67);status.SetBounds(16,328,273,43);
+     live.SetBounds(16,257,273,66);status.SetBounds(16,324,273,42);
     }else{
      target.SetBounds(16,56,273,65);scent.SetBounds(16,122,273,107);
      guide.SetBounds(16,233,273,48);monitor.SetBounds(16,363,273,33);
      live.Top=401;status.Top=485;status.Height=59;
     }
    }
+   if(GbaEgg&&compact){guide.SetBounds(16,150,273,44);direction.Top=buttonLabel.Top=206;}
+   if(GbaWild){guide.Height=compact?38:42;}
+   rail.ParametersAt(direction.Top-4);
   }
   void HideBoth(){Hide();Steps.Hide();}
   internal void Reveal(){

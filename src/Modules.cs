@@ -219,8 +219,43 @@ public partial class Pilot {
  internal sealed class StepRail:Control{
   readonly string[] labels;
   int current;
-  public int Index{get{return current;}set{current=value;AccessibleName=labels[value];Invalidate();}}
+  public int Index{get{return current;}set{if(current==value&&AccessibleName!=null)return;current=value;AccessibleName=labels[value];Invalidate();}}
+  readonly Panel split=new Panel{Height=1,BackColor=Color.FromArgb(219,226,234),Visible=false,TabStop=false};
+  // Action buttons always sit just above the visible party panel, even after reparenting it.
+  public void PinActions(Button primary,Button secondary=null){
+   var host=Parent;
+   bool layingOut=false;
+   Action place=()=>{
+    if(layingOut||host.IsDisposed||!host.Visible)return;
+    layingOut=true;
+    try{
+     int bottom=host.ClientSize.Height;
+     foreach(Control item in host.Controls)
+      if(item.Visible&&item.Dock==DockStyle.Bottom)bottom-=item.Height;
+     const int pad=14,gap=8,height=38;
+     int w=host.ClientSize.Width-2*pad,y=bottom-height-10;
+     if(secondary!=null){
+      int left=(w-gap)*46/100;
+      secondary.SetBounds(pad,y,left,height);
+      w-=left+gap;
+     }
+     primary.SetBounds(host.ClientSize.Width-pad-w,y,w,height);
+    }finally{layingOut=false;}
+   };
+   host.Layout+=(o,e)=>place();
+   host.VisibleChanged+=(o,e)=>place();
+   place();
+  }
+  public static void Rule(Control page,int top,int width){
+   var line=page.Controls["parameters"];
+   if(line==null){line=new Panel{Name="parameters",BackColor=Color.FromArgb(219,226,234)};page.Controls.Add(line);}
+   line.SetBounds(0,top,width,1);
+  }
+  public void ParametersAt(int y){
+   split.SetBounds(Left,y,Width,1);split.Visible=true;
+  }
   public StepRail(Control host,params string[] titles){
+   host.Controls.Add(split);split.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
    labels=titles;DoubleBuffered=true;ResizeRedraw=true;TabStop=false;
    host.Controls.Add(this);BackColor=Color.White;Index=0;
   }
@@ -231,15 +266,22 @@ public partial class Pilot {
    using(var line=new Pen(Color.FromArgb(193,207,219))){
     var accent=UI.Primary;
     int x=0;
-    int[] widths=Array.ConvertAll(labels,t=>TextRenderer.MeasureText(t,bold).Width+31);
+    int[] widths=Array.ConvertAll(labels,t=>TextRenderer.MeasureText(t,bold,Size.Empty,TextFormatFlags.NoPadding).Width+34);
     int gap=Width;
     foreach(var width in widths)gap-=width;
     gap/=labels.Length-1;
     for(int i=0;i<labels.Length;i++){
      bool selected=i==current;
-     using(var fill=new SolidBrush(selected?accent:Color.FromArgb(226,236,241)))g.FillEllipse(fill,x,4,26,26);
+     bool done=i<current;
+     using(var fill=new SolidBrush(selected?accent:done?Color.FromArgb(221,233,246):Color.FromArgb(239,242,246)))g.FillEllipse(fill,x,4,26,26);
+     if(done){
+      using(var mark=new Pen(Color.FromArgb(48,79,113),2)){
+       mark.StartCap=mark.EndCap=System.Drawing.Drawing2D.LineCap.Round;
+       g.DrawLines(mark,new[]{new Point(x+7,17),new Point(x+11,21),new Point(x+19,13)});
+      }
+     }
      var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine;
-     TextRenderer.DrawText(g,(i+1).ToString(),Font,new Rectangle(x,4,26,26),selected?Color.White:Color.SlateGray,flags|TextFormatFlags.HorizontalCenter);
+     if(!done)TextRenderer.DrawText(g,(i+1).ToString(),Font,new Rectangle(x,4,26,26),selected?Color.White:Color.SlateGray,flags|TextFormatFlags.HorizontalCenter);
      TextRenderer.DrawText(g,labels[i],selected?bold:Font,new Rectangle(x+32,0,widths[i]-31,34),selected?accent:Color.FromArgb(85,99,115),flags);
      x+=widths[i];
      if(i<labels.Length-1&&gap>8)g.DrawLine(line,x+3,17,x+gap-5,17);
@@ -389,7 +431,7 @@ public partial class Pilot {
    bool compact=HasTracker(automation);
    int w=automation.ClientSize.Width,h=automation.ClientSize.Height-(compact?TrackerHeight:0),inner=w-24,d=inner/2;
    idSteps.SetBounds(12,12,inner,34);
-   int pic=compact?96:185;
+   int pic=compact?Math.Max(56,Math.Min(100,h-355)):Math.Min(179,h-402);
    card.SetBounds(12,56,inner,pic+99);
    stepTitle.Visible=false;
    foreach(var p in new[]{page1,page2})p.SetBounds(0,0,inner,h-56);
@@ -399,7 +441,8 @@ public partial class Pilot {
    dialogHint.SetBounds(0,pic+4,inner,36);
    if(tidGuide.Image==null)nameHint.SetBounds(0,8,inner,pic+32);
    if(sidGuide.Image==null)dialogHint.SetBounds(0,8,inner,pic+32);
-   int line=pic+42;
+   int line=pic+48;
+   foreach(var page in new[]{page1,page2})StepRail.Rule(page,line-5,inner);
    tl.SetBounds(0,line,inner,21);sl.SetBounds(0,line,d,21);offsetLabel.SetBounds(d+8,line,d-8,21);
    sidOffset.SetBounds(d+8,line+22,d-8,30);
    t.SetBounds(0,line+22,106,30);s.SetBounds(0,line+22,d-8,30);any.SetBounds(113,line+20,inner-113,32);

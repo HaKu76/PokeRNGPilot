@@ -268,6 +268,7 @@ public partial class Pilot {
    picture.Height=compact?96:185;
    int hintTop=picture.Image==null?8:picture.Bottom+4;
    int fieldTop=compact?158:294;
+   StepRail.Rule(offsetField.Parent,fieldTop-5,278);
    prompt.SetBounds(0,hintTop,278,fieldTop-hintTop-7);
    offsetTitle.Top=offsetField.Top=fieldTop;
    monitorButton.SetBounds(0,compact?192:334,278,compact?32:38);
