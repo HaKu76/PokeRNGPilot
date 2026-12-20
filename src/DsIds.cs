@@ -131,6 +131,7 @@ public partial class Pilot {
    liveRng.Text=UI.T("初始种子  ","Initial seed  ")+liveOrigin.ToString("X16")+
     UI.T("    PID 帧  ","    PID  ")+liveFrame+UI.T("    MT 帧  ","    MT  ")+(mt<0?"—":mt.ToString());
   }
+  ulong? plannedBoot;
   ulong position,frameOrigin,lastPosition;
   int currentFrame=-1;
   bool hasOrigin;
@@ -155,13 +156,18 @@ public partial class Pilot {
    var plan=(Plan)grid.SelectedItems[0].Tag;
    frameInfo.Text+=UI.T("     目标帧  ","     Target  ")+(plan.PressFrame+(int)offset.Value);
    if(offset.Value!=0)frameInfo.Text+=UI.T("     按键帧  ","     Input  ")+plan.PressFrame;
+   if(plannedBoot.HasValue&&(liveFrame<0||plannedBoot.Value!=liveOrigin)){
+    go.Enabled=false;
+    hint.Text=liveFrame<0?UI.T("正在核对初始种子","Checking initial seed"):UI.T("初始种子不符，请重新启动","Seed mismatch. Restart.");
+    return;
+   }
    go.Enabled=currentFrame==plan.PressFrame&&position==plan.Input;
    if(currentFrame<0){
     hint.Text=UI.T("当前种子与目标不符\n请核对启动时间和初始种子","Seed not aligned. Check boot time and initial seed.");return;
    }
    int left=plan.PressFrame-currentFrame;
    if(left<0){
-    hint.Text=UI.T("已错过 ","Passed by ")+(-left)+UI.T(" 帧\n请读回确认名字前的即时存档，或按原时间重新启动"," frames. Load an earlier state or restart at the planned time.");return;
+    hint.Text=UI.T("已错过 ","Passed by ")+(-left)+UI.T(" 帧\n请读取更早的即时存档，或用原 PID 重新检索表里 ID"," frames. Load an earlier state or replan IDs for this PID.");return;
    }
    string no=code.EndsWith("J")?"いいえ":UI.T("否","No");
    string yes=code.EndsWith("J")?"はい":UI.T("是","Yes");
@@ -280,13 +286,14 @@ public partial class Pilot {
    timer.Tick+=(o,e)=>TickGame();FormClosed+=(o,e)=>{cancelPlan=true;timer.Dispose();};timer.Start();
    Selected();
   }
-  internal void SetStarterPlan(uint pid,uint pair,ulong boot,DateTime date){
+  internal void SetStarterPlan(uint pid,uint pair,ulong boot,DateTime date,string buttons){
+   plannedBoot=boot;
    initial.Checked=true;seed.Text=boot.ToString("X16");
    ft.Checked=fs.Checked=true;tid.Value=pair&65535;sid.Value=pair>>16;
    FindIds();
    if(grid.Items.Count>0)grid.Items[0].Selected=true;
    Text+="   PID "+pid.ToString("X8");
-   hint.Text=Pair(pair)+"\n"+date.ToString("yyyy-MM-dd HH:mm:ss");
+   hint.Text=Pair(pair)+"\n"+date.ToString("yyyy-MM-dd HH:mm:ss")+UI.T("\n启动按键  ","\nBoot buttons  ")+buttons;
   }
   void ClearRows(){if(armed==null){hasOrigin=false;currentFrame=-1;frameInfo.Text="";grid.Items.Clear();Selected();}}
   void Selected(){
@@ -414,6 +421,7 @@ public partial class Pilot {
    if(grid.SelectedItems.Count!=1)return;
    if(!Sample()){hint.Text=UI.T("等待游戏数据","Waiting for game data");return;}
    var plan=(Plan)grid.SelectedItems[0].Tag;
+   if(five&&plannedBoot.HasValue&&(liveFrame<0||liveOrigin!=plannedBoot.Value)){ShowProgress();return;}
    if(five&&position!=plan.Input){
     ShowProgress();return;
    }

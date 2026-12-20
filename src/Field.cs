@@ -746,6 +746,7 @@ public partial class Pilot {
    if(DsStatic&&reverse){
     if(!Five&&c==15)return data[j+6].ToString("X8");
     if(Five&&c==16)return bootSeeds[j/11].ToString("X16");
+    if(Five&&c==18)return BootKeyText(bootButtons[j/11]);
     if(Five&&c==17)return bootTimes[j/11].ToString("yyyy-MM-dd HH:mm:ss");
    }
    switch(c){
@@ -874,7 +875,10 @@ public partial class Pilot {
      table.Columns[time].SortMode=DataGridViewColumnSortMode.Programmatic;
      table.Columns[col].Width=166;first.Value=0;count.Value=100;
      SetupBootDates();
-     table.Columns[10].DisplayIndex=2;
+     int keyCol=table.Columns.Add("bootKeys",UI.T("启动按键","Buttons"));
+     table.Columns[keyCol].Width=112;table.Columns[keyCol].DisplayIndex=1;
+     table.Columns[keyCol].SortMode=DataGridViewColumnSortMode.Programmatic;
+     table.Columns[10].DisplayIndex=3;
      pidFirst=new CheckBox{Text=UI.T("先选 PID","Plan PID first"),Checked=!plannedTrainer.HasValue&&!ds.Ready};
      Put(this,pidFirst,16,seed.Top,190,seed.Height);
      pidFirst.BringToFront();
@@ -931,7 +935,7 @@ public partial class Pilot {
     lookup.Visible=!DS||!search;
     delay.Visible=delayMin.Visible=delayMax.Visible=DS&&!Five&&search;
     if(DsStatic&&Five){
-     dates.Visible=table.Columns[17].Visible=search;
+     dates.Visible=table.Columns[18].Visible=table.Columns[17].Visible=search;
      pidFirst.Visible=search;
      seed.Visible=!search;
      foreach(Control c in Controls)if(c is Label&&c.Text==seed.AccessibleName)c.Visible=!search;
@@ -978,7 +982,7 @@ public partial class Pilot {
    if(DsStatic&&Five){
     ulong boot=bootSeeds[j/11];var when=bootTimes[j/11];
     uint pidStart=query[5],pidCount=query[6],iv=data[j+6],pid=data[j+1],advance=data[j];
-    change(false);seed.Text=boot.ToString("X16");dsClock=when;first.Value=pidStart;count.Value=pidCount;pickup.Value=iv;pickupCount.Value=1;Generate();
+    change(false);seed.Text=boot.ToString("X16");dsClock=when;dsButtons=bootButtons[j/11];first.Value=pidStart;count.Value=pidCount;pickup.Value=iv;pickupCount.Value=1;Generate();
     if(order!=null)for(int i=0;i<order.Length;i++)if(data[order[i]]==advance&&data[order[i]+1]==pid){table.CurrentCell=table[0,i];break;}
     return;
    }
@@ -1200,7 +1204,7 @@ public partial class Pilot {
    }
    if(reverse)guide.Text=DS?UI.T("右键结果，用 Seed to Time 反查时间\n双击结果带入生成器","Right-click for Seed to Time.\nDouble-click to use in the generator."):UI.T("选择种子后带入生成器","Select a seed to use in the generator.");
    if(reverse&&Five){
-    if(j>=0&&ds.Child==null)dsClock=bootTimes[j/11];
+    if(j>=0&&ds.Child==null){dsClock=bootTimes[j/11];dsButtons=bootButtons[j/11];}
     else if(j<0)dsClock=null;
     guide.Text=UI.T("双击结果带入启动时间和初始种子","Double-click to use the boot time and seed");
     if(j>=0)target.Text=names[data[j+2]-1]+"    "+bootTimes[j/11].ToString("yyyy-MM-dd HH:mm:ss")+"\nSeed "+bootSeeds[j/11].ToString("X16");

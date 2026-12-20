@@ -76,6 +76,26 @@ public partial class Pilot {
   }
   internal void BindDs(Process child){if(ds.Child==null)BindSession(child);}
   DateTime? dsClock;
+  int dsButtons,buttonCounts=7;
+  int[] bootButtons;
+  ulong? expectedBoot;
+  bool? bootMatched;
+  DateTime checkBootAt;
+  static string BootKeyText(int mask){
+   if(mask==0)return UI.T("无","None");
+   var names=new[]{"A","B","Select","Start","→","←","↑","↓","R","L","X","Y"};
+   var keys=new List<string>();
+   for(int i=0;i<12;i++)if((mask&(1<<i))!=0)keys.Add(names[i]);
+   return String.Join("+",keys);
+  }
+  static IEnumerable<int> BootKeys(int counts){
+   for(int count=0;count<=8;count++)if((counts&(1<<count))!=0)
+    for(int keys=0;keys<4096;keys++){
+     if((keys&48)==48||(keys&192)==192||(keys&780)==780)continue;
+     int n=0;for(int b=keys;b!=0;b&=b-1)n++;
+     if(n==count)yield return keys;
+    }
+  }
   Action useBootResult;
   readonly Timer dsTimer=new Timer{Interval=150};
   readonly CheckBox dsFollow=new CheckBox{Text=UI.T("跟随窗口","Follow"),Checked=true};
@@ -130,18 +150,20 @@ public partial class Pilot {
    }
    var date=bootTimes[row/11].Date;
    int lang="EFDIJKS".IndexOf(code[3]);
+   int keys=bootButtons[row/11];
    ulong[] seeds;
-   if(!daySeeds.TryGetValue(date,out seeds)){
+   if(!daySeeds.TryGetValue(date.AddTicks(keys),out seeds)){
     seeds=new ulong[86400];
-    if(lang<0||dsBootSeeds(version,(uint)lang,bootMac,bootTimer,bootHardware,(uint)(2451545+(date-new DateTime(2000,1,1)).Days),0,86400,seeds)!=86400)return;
+    if(lang<0||dsBootKeys((uint)keys,version,(uint)lang,bootMac,bootTimer,bootHardware,(uint)(2451545+(date-new DateTime(2000,1,1)).Days),0,86400,seeds)!=86400)return;
    }
+   int margin=code=="IRBJ"||code=="IRAJ"?1:0;
    int best=100,chosen=-1;
    uint match=0;
-   for(int second=0;second<seeds.Length&&best>0;second++){
+   for(int second=0;second<seeds.Length&&best>margin;second++){
     ulong state=seeds[second];
     int intro=DsTrainer.Intro(state,version>=7);
-    for(int i=0;i<intro;i++)state=DsTrainer.Next(state);
-    for(int i=0;i<best;i++,state=DsTrainer.Next(state)){
+    for(int i=0;i<intro+margin;i++)state=DsTrainer.Next(state);
+    for(int i=margin;i<best;i++,state=DsTrainer.Next(state)){
      uint pair=DsTrainer.Pair5(state);
      int type=ShinyType(pid,pair);
      if(type==0||kind>0&&kind<3&&type!=kind)continue;
@@ -150,8 +172,8 @@ public partial class Pilot {
    }
    if(chosen>=0){
     DateTime at=date.AddSeconds(chosen);
-    var ids=new DsIds(null,code,Icon,clock=>pilot.Home.StartPlannedDs(GamePath,clock??at));
-    ids.Show();ids.SetStarterPlan(pid,match,seeds[chosen],at);
+    var ids=new DsIds(null,code,Icon,clock=>pilot.Home.StartPlannedDs(GamePath,clock??at,keys));
+    ids.Show();ids.SetStarterPlan(pid,match,seeds[chosen],at,BootKeyText(keys));
     plannedTrainer=match;
     pidFirst.Checked=false;
     summary.Text="PID "+pid.ToString("X8")+"    TID "+(match&65535).ToString("D5")+"    SID "+(match>>16).ToString("D5");
@@ -186,7 +208,7 @@ public partial class Pilot {
   uint bootTimer,bootHardware;
   bool profileReady;
   string ProfileFile{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",code,"boot-profile.txt");}}
-  [DllImport("pilot_pf3.dll")] static extern int dsBootSeeds(uint version,uint language,ulong mac,uint timer,uint hardware,uint day,uint start,uint count,[Out]ulong[] seeds);
+  [DllImport("pilot_pf3.dll")] static extern int dsBootKeys(uint keys,uint version,uint language,ulong mac,uint timer,uint hardware,uint day,uint start,uint count,[Out]ulong[] seeds);
   void LoadProfile(){
    try{
     if(Five&&DsStatic&&File.Exists(ProfileFile+".ivpath")){
@@ -197,6 +219,7 @@ public partial class Pilot {
     }
     if(!File.Exists(ProfileFile))return;
     var p=File.ReadAllLines(ProfileFile);uint id;
+    int counts;if(p.Length>=5&&int.TryParse(p[4],out counts)&&counts>0&&counts<512)buttonCounts=counts;
     if(p.Length>=4&&uint.TryParse(p[3],out id))plannedTrainer=id;
     profileReady=p.Length>=3&&ulong.TryParse(p[0],out bootMac)&&uint.TryParse(p[1],out bootTimer)&&uint.TryParse(p[2],out bootHardware)&&bootMac<(1UL<<48)&&bootTimer>0&&bootTimer<=65535&&bootHardware<=0xffffff&&ValidMac(bootMac.ToString("X12"));
     if(Five&&File.Exists(MacFile)&&CleanMac(File.ReadAllText(MacFile))!=bootMac.ToString("X12"))profileReady=false;
@@ -232,7 +255,15 @@ public partial class Pilot {
    return value.Length==12&&ulong.TryParse(value,NumberStyles.AllowHexSpecifier,null,out n)&&n!=0&&(n&(1UL<<40))==0;
   }
   void EditDsProfile(){
-   using(var f=new Form{Text=UI.T("检索设置","Search settings"),Font=Font,Icon=Icon,BackColor=Color.White,ClientSize=new Size(420,Five?350:152),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+   using(var f=new Form{Text=UI.T("检索设置","Search settings"),Font=Font,Icon=Icon,BackColor=Color.White,ClientSize=new Size(420,Five?410:152),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+    var keyChecks=new CheckBox[9];
+    if(Five){
+     Caption(f,UI.T("启动按键数","Buttons held at startup"),16,218,389);
+     for(int i=0;i<9;i++){
+      var box=keyChecks[i]=new CheckBox{Text=i.ToString(),Checked=(buttonCounts&(1<<i))!=0};
+      Put(f,box,16+i*43,243,43,29);
+     }
+    }
     var cache=pfStarterSeeds;var path=pfCacheFile;
     var id=plannedTrainer??ds.Id;
     var use=new CheckBox{Text=UI.T("指定表里 ID","Use trainer IDs"),Checked=plannedTrainer.HasValue||ds.Ready};
@@ -259,9 +290,9 @@ public partial class Pilot {
     if(Five){
      var choose=new Button();
      var fileName=new Label{Text=Path.GetFileName(path),AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft};
-     Put(f,fileName,167,243,232,35);
+     Put(f,fileName,167,294,232,35);
      string add=UI.T("导入个体值缓存","Load IV cache"),remove=UI.T("移除缓存","Remove cache");
-     ButtonAt(f,choose,cache==null?add:remove,16,243,144,()=>{
+     ButtonAt(f,choose,cache==null?add:remove,16,294,144,()=>{
       if(cache!=null){cache=null;path=null;fileName.Text="";choose.Text=add;return;}
       using(var open=new OpenFileDialog{Filter="PokéFinder (*.ivcache)|*.ivcache"}){
        if(open.ShowDialog(f)!=DialogResult.OK)return;
@@ -320,7 +351,7 @@ public partial class Pilot {
        poll.Stop();read.Enabled=true;read.Text=UI.T("未读取到，重试","Retry");
       }
      };
-     ButtonAt(f,read,readLabel,16,299,195,()=>{
+     ButtonAt(f,read,readLabel,16,359,195,()=>{
       if(!saveMac())return;
       if(ds.Child==null){
        var child=pilot.Home.StartPlannedDs(GamePath,null);
@@ -334,11 +365,14 @@ public partial class Pilot {
     }
     var ok=new Button();ButtonAt(f,ok,UI.T("确定","OK"),278,f.ClientSize.Height-51,123,()=>{
      if(Five){
+      int counts=0;
+      for(int i=0;i<9;i++)if(keyChecks[i].Checked)counts|=1<<i;
+      if(counts==0){MessageBox.Show(f,UI.T("请选择启动按键数","Choose button counts"));return;}
       if(!saveMac())return;
       if(!ValidMac(CleanMac(fields[0].Text))){MessageBox.Show(f,UI.T("请先读取启动参数","Read boot settings first"));return;}
       var v=new ulong[5];
       for(int i=0;i<5;i++)if(!ulong.TryParse(i==0?CleanMac(fields[i].Text):fields[i].Text,NumberStyles.AllowHexSpecifier,null,out v[i])||i==1&&v[i]==0){fields[i].Focus();fields[i].SelectAll();return;}
-      bootMac=v[0];bootTimer=(uint)v[1];bootHardware=(uint)(v[2]|v[3]<<8|v[4]<<16);profileReady=true;
+      buttonCounts=counts;bootMac=v[0];bootTimer=(uint)v[1];bootHardware=(uint)(v[2]|v[3]<<8|v[4]<<16);profileReady=true;
      }
      plannedTrainer=use.Checked?(uint?)((uint)t.Value|((uint)s.Value<<16)):null;
      try{
@@ -347,7 +381,7 @@ public partial class Pilot {
        if(path!=null)File.WriteAllText(ProfileFile+".ivpath",path);
        else File.Delete(ProfileFile+".ivpath");
       }
-      File.WriteAllLines(ProfileFile,new[]{bootMac.ToString(),bootTimer.ToString(),bootHardware.ToString(),plannedTrainer.ToString()});
+      File.WriteAllLines(ProfileFile,new[]{bootMac.ToString(),bootTimer.ToString(),bootHardware.ToString(),plannedTrainer.ToString(),buttonCounts.ToString()});
      }catch(IOException ex){MessageBox.Show(f,ex.Message);return;}
      pfStarterSeeds=cache;pfCacheFile=path;
      if(Five&&pidFirst!=null&&use.Checked)pidFirst.Checked=false;
@@ -387,9 +421,10 @@ public partial class Pilot {
    searchingBoot=true;cancelBoot=false;
    generate.Text=UI.T("取消","Cancel");
    summary.Text=UI.T("正在检索","Searching");
-   int progress=0;
+   var buttons=new List<int>();var combos=new List<int>(BootKeys(buttonCounts));
+   int progress=0,keyProgress=0;
    var timer=new System.Windows.Forms.Timer{Interval=200};
-   timer.Tick+=(o,e)=>summary.Text=UI.T("正在检索  ","Searching  ")+startDay.AddDays(progress).ToString("yyyy-MM-dd")+"    "+(progress+1)+" / "+days;
+   timer.Tick+=(o,e)=>summary.Text=UI.T("正在检索  ","Searching  ")+startDay.AddDays(progress).ToString("yyyy-MM-dd")+"    "+(progress+1)+" / "+days+"    "+BootKeyText(keyProgress);
    timer.Start();
    try{
     await System.Threading.Tasks.Task.Run(()=>{
@@ -397,21 +432,25 @@ public partial class Pilot {
      for(int day=0;day<days&&!cancelBoot&&used.Count<100000;day++){
       progress=day;
       var date=startDay.AddDays(day);
+      foreach(int keys in combos){
+      if(cancelBoot||used.Count>=100000)break;
+      keyProgress=keys;
+      var cacheKey=date.AddTicks(keys);
       ulong[] seeds;
-      if(!daySeeds.TryGetValue(date,out seeds)){
+      if(!daySeeds.TryGetValue(date.AddTicks(keys),out seeds)){
        seeds=new ulong[86400];
-       int n=dsBootSeeds(version,(uint)lang,bootMac,bootTimer,bootHardware,(uint)(2451545+(date-new DateTime(2000,1,1)).Days),0,86400,seeds);
+       int n=dsBootKeys((uint)keys,version,(uint)lang,bootMac,bootTimer,bootHardware,(uint)(2451545+(date-new DateTime(2000,1,1)).Days),0,86400,seeds);
        if(n!=86400)throw new ArgumentException(UI.T("请检查检索设置","Check search settings"));
        if(dayOrder.Count>=32){var oldest=dayOrder.Dequeue();daySeeds.Remove(oldest);starterIVs.Remove(oldest);}
-       daySeeds.Add(date,seeds);dayOrder.Enqueue(date);
+       daySeeds.Add(cacheKey,seeds);dayOrder.Enqueue(cacheKey);
       }
       uint[] spreads=null;
       bool useFile=pfStarterSeeds!=null&&q[2]==0&&q[40]==0&&q[41]==1&&CoveredByPF(q,mask);
       if(!useFile&&q[2]==0&&q[40]==0&&q[41]==1&&(mask>0||Array.Exists(new[]{14,15,16,17,18,19},i=>q[i]>0||q[i+6]<31))){
-       if(!starterIVs.TryGetValue(date,out spreads)){
+       if(!starterIVs.TryGetValue(cacheKey,out spreads)){
         spreads=new uint[seeds.Length];
         if(dsStarterIVs(version,seeds,(uint)seeds.Length,spreads)!=seeds.Length)throw new InvalidOperationException(UI.T("无法计算个体值","IV calculation failed"));
-        starterIVs.Add(date,spreads);
+        starterIVs.Add(cacheKey,spreads);
        }
       }
       for(int k=0;k<seeds.Length&&!cancelBoot&&used.Count<100000;k++){
@@ -423,9 +462,10 @@ public partial class Pilot {
        for(int i=0;i<total*11&&used.Count<100000;i+=11){
         if(non&&buf[i+8]!=0||mask>0&&mask<=6&&!EnoughPerfect(Values(buf[i+5]),mask))continue;
         for(int j=0;j<11;j++)rows.Add(buf[i+j]);
-        used.Add(seeds[k]);times.Add(date.AddSeconds(k));
+        used.Add(seeds[k]);times.Add(date.AddSeconds(k));buttons.Add(keys);
         if(unlimited)return;
        }
+      }
       }
      }
     });
@@ -434,7 +474,7 @@ public partial class Pilot {
     if(!IsDisposed){foreach(var c in locked)c.Enabled=true;generate.Text=UI.T("检索","Search");}
    }
    if(IsDisposed)return;
-   data=rows.ToArray();bootSeeds=used.ToArray();bootTimes=times.ToArray();order=new int[used.Count];
+   data=rows.ToArray();bootSeeds=used.ToArray();bootTimes=times.ToArray();bootButtons=buttons.ToArray();order=new int[used.Count];
    for(int i=0;i<order.Length;i++)order[i]=i*11;
    table.RowCount=order.Length;
    if(cancelBoot)summary.Text=UI.T("已取消，保留 ","Canceled, kept ")+order.Length;
@@ -624,7 +664,10 @@ public partial class Pilot {
       useBootResult();
       if(Selected<0)return;
      }
-     var child=pilot.Home.StartPlannedDs(GamePath,dsClock);
+     var child=pilot.Home.StartPlannedDs(GamePath,dsClock,dsClock.HasValue?dsButtons:0);
+     if(child!=null&&Five&&DsStatic&&dsClock.HasValue&&query!=null){
+      expectedBoot=((ulong)query[42]<<32)|query[4];bootMatched=null;
+     }
      if(child!=null){BindSession(child);RefreshDs();}
      else status.Text=UI.T("请先在游戏列表选中对应版本","Select the correct game version first");
     }else{cubeParty.Visible=!cubeParty.Visible;LayoutSteps();}
@@ -673,13 +716,22 @@ public partial class Pilot {
    if(!dsReady)return;
    if(ds.Child==null){
     game.Text=dsClock.HasValue?UI.T("按所选时间启动","Start at target time"):UI.T("启动游戏","Start game");
-    read.Enabled=run.Enabled=false;live.Text=dsClock.HasValue?dsClock.Value.ToString("yyyy-MM-dd HH:mm:ss"):UI.T("游戏未启动","Game not started");
+    read.Enabled=run.Enabled=false;live.Text=dsClock.HasValue?dsClock.Value.ToString("yyyy-MM-dd HH:mm:ss")+
+     (Five?UI.T("\n启动按键  ","\nBoot buttons  ")+BootKeyText(dsButtons):""):UI.T("游戏未启动","Game not started");
     return;
    }
    game.Text=cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party");
    read.Enabled=ds.Ready&&!Working;
    run.Text=Working?UI.T("停止","Stop"):UI.T("自动确认","Auto confirm");
    run.Enabled=Working;live.Text=UI.T("等待训练家数据","Waiting for trainer data");
+   if(expectedBoot.HasValue&&bootMatched!=true){
+    if(!bootMatched.HasValue&&DateTime.UtcNow>=checkBootAt){
+     checkBootAt=DateTime.UtcNow.AddSeconds(1);
+     ulong origin;int frame;
+     if(ds.Reader.InitialSeed(ds.Bytes,out origin,out frame))bootMatched=origin==expectedBoot.Value;
+    }
+    if(bootMatched!=true){live.Text=bootMatched.HasValue?UI.T("初始种子不符，请重新启动","Seed mismatch. Restart."):UI.T("正在核对初始种子","Checking initial seed");return;}
+   }
    if(!ds.Ready)return;
    live.Text=String.Format("TID {0:D5}    SID {1:D5}\nSeed  ",ds.Id&65535,ds.Id>>16)+ds.Seed.ToString(Five?"X16":"X8");
    if(reverse||Selected<0||Working)return;
@@ -705,7 +757,7 @@ public partial class Pilot {
   uint previousLeft;
   void SubmitDs(){
    if(Working){LockDs(false);status.Text=UI.T("已停止","Stopped.");return;}
-   if(Selected<0||ds.Child==null||ds.Child.HasExited)return;
+   if(Selected<0||ds.Child==null||ds.Child.HasExited||expectedBoot.HasValue&&bootMatched!=true)return;
    ds.Child.Refresh();var window=ds.Child.MainWindowHandle;
    if(window==IntPtr.Zero||IsIconic(window)||!SetForegroundWindow(window)||!ds.Read()||
       ds.Id!=identity||Distance(DsGoal())>1000000||GetForegroundWindow()!=window){

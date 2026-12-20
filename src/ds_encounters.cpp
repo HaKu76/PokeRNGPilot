@@ -233,17 +233,23 @@ EXPORT int dsStarterIVs(u32 version,const u64* seeds,u32 count,u32* out){
  return count;
 }
 
-EXPORT int dsBootSeeds(u32 version,u32 language,u64 mac,u32 timer,u32 hardware,u32 day,u32 start,u32 count,u64 *out) try{
+EXPORT int dsBootKeys(u32 buttons,u32 version,u32 language,u64 mac,u32 timer,u32 hardware,u32 day,u32 start,u32 count,u64 *out) try{
  if(!out||version<5||version>8||language>6||mac>>48||timer>65535||start>=86400||count>86400-start||
     day<2451545||day>=2488070)return -1;
  SHA1 hash(games[version],Language(language),DSType::DS,mac,(hardware>>8)&255,(hardware>>16)&255);
  hash.setTimer0(timer,hardware&255);
  hash.setDate(Date(day));
  auto beta=hash.precompute();
- hash.setButton(0xff2f0000);
+ if(buttons>4095)return -1;
+ // DS input bits A..Down occupy the high byte in PokéFinder's key word.
+ hash.setButton(0xff2f0000u-((buttons&255)<<24)-((buttons>>8)<<16));
  for(u32 i=0;i<count;i++){
   hash.setTime(start+i,DSType::DS);
   out[i]=hash.hashSeed(beta);
  }
  return count;
 }catch(...){return -1;}
+
+EXPORT int dsBootSeeds(u32 version,u32 language,u64 mac,u32 timer,u32 hardware,u32 day,u32 start,u32 count,u64 *out){
+ return dsBootKeys(0,version,language,mac,timer,hardware,day,start,count,out);
+}

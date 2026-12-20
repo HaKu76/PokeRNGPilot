@@ -218,3 +218,47 @@ s = s.replace(anchor,'''    if (qEnvironmentVariableIsSet("PRP_DS5") && qEnviron
     }
 ''' + anchor)
 path.write_text(s,'utf8')
+
+# Hold the planned DS keys until the game builds its initial PID seed.
+path = qt / "EmuThread.cpp"
+s = '#include <QFile>\n' + path.read_text('utf8')
+anchor = 'emuInstance->nds->SetKeyMask(emuInstance->inputMask);'
+assert s.count(anchor)==1
+s=s.replace(anchor,'''static thread_local unsigned pilotHeld = qEnvironmentVariableIntValue("PRP_BOOT_KEYS") & 4095;
+            static thread_local unsigned pilotTicks = 0;
+            const unsigned pilotInput = emuInstance->inputMask & ~pilotHeld;
+            emuInstance->nds->SetKeyMask(pilotInput);''')
+anchor='nlines = emuInstance->nds->RunFrame();'
+assert s.count(anchor)==1
+s=s.replace(anchor,anchor+'''
+                static thread_local const int addr = qEnvironmentVariableIntValue("PRP_SEED_ADDR");
+                static thread_local const QString logPath = qEnvironmentVariable("PRP_FRAME_LOG");
+                ++pilotTicks;
+                if (addr > 0 && addr <= 0x3ffff8 && (pilotHeld || !logPath.isEmpty())) {
+                    const auto ram=emuInstance->nds->MainRAM;
+                    quint64 seed=0;
+                    memcpy(&seed,ram+addr,8);
+                    if (pilotTicks>=900 || (seed && !memcmp(ram+0x3ffe0c,"IR",2))) pilotHeld=0;
+                    static thread_local quint64 last=0;
+                    static thread_local unsigned lastButtons=0, events=0;
+                    const unsigned buttons=((~pilotInput)&4095)|(emuInstance->isTouching?4096:0);
+                    if (!logPath.isEmpty() && events<50000 && (seed!=last || buttons!=lastButtons)) {
+                        int delta=-1;
+                        if (last && seed) {
+                            quint64 probe=last;
+                            for(int i=0;i<=1024;i++,probe=probe*0x5d588b656c078965ULL+0x269ec3ULL)
+                                if(probe==seed){delta=i;break;}
+                        }
+                        QFile out(logPath);
+                        if(out.open(QIODevice::WriteOnly|QIODevice::Append)){
+                            if(!out.size())out.write("frame\\tseed\\tchange\\tkeys\\n");
+                            QStringList names;
+                            static const char* labels[]={"A","B","Select","Start","Right","Left","Up","Down","R","L","X","Y","Touch"};
+                            for(int i=0;i<13;i++)if(buttons&(1u<<i))names<<labels[i];
+                            out.write(QString("%1\\t%2\\t%3\\t%4\\n").arg(pilotTicks).arg(seed,16,16,QChar('0'))
+                                .arg(delta<0?QString("-"):QString::number(delta)).arg(names.join("+")).toUtf8());
+                        }
+                        last=seed;lastButtons=buttons;events++;
+                    }
+                }''')
+path.write_text(s,'utf8')

@@ -395,13 +395,13 @@ public sealed partial class Library {
    else{panel.WindowState=FormWindowState.Normal;panel.Activate();}
   }catch(Exception ex){MessageBox.Show(this,ex.Message);}
  }
- internal Process StartPlannedDs(string path,DateTime? clock){
+ internal Process StartPlannedDs(string path,DateTime? clock,int keys=0){
   if(Current!=path)return null;
   if(RunningPt)return ptGame==path&&!clock.HasValue?nds:null;
-  OpenPlatinum(6,clock);
+  OpenPlatinum(6,clock,keys);
   return RunningPt&&ptGame==path?nds:null;
  }
- void OpenPlatinum(int mode,DateTime? clock=null){
+ void OpenPlatinum(int mode,DateTime? clock=null,int keys=0){
   try{
    if(RunningPt&&ptGame!=Current){MessageBox.Show(this,UI.T("请新建实例启动另一款游戏。","Start a new instance."));return;}
    if(!RunningPt&&mode==0){
@@ -457,7 +457,14 @@ public sealed partial class Library {
      start.EnvironmentVariables["PRP_SHOT"]=Pilot.ShotKey();
      start.EnvironmentVariables["PRP_SHOT_PATH"]=Path.Combine(Path.GetDirectoryName(Current),Path.GetFileNameWithoutExtension(Current));
      if(UI.English)start.EnvironmentVariables["PRP_EN"]="1";
-     if(codes[Current].StartsWith("IR"))start.EnvironmentVariables["PRP_DS5"]="1";
+     start.EnvironmentVariables.Remove("PRP_FRAME_LOG");
+     start.EnvironmentVariables.Remove("PRP_BOOT_KEYS");
+     if(codes[Current].StartsWith("IR")){
+      start.EnvironmentVariables["PRP_DS5"]="1";
+      start.EnvironmentVariables["PRP_SEED_ADDR"]=new PartyReader(codes[Current]).SeedAddress(false).ToString();
+      start.EnvironmentVariables["PRP_BOOT_KEYS"]=keys.ToString();
+      if(Program.DebugMode)start.EnvironmentVariables["PRP_FRAME_LOG"]=channel+".frames.tsv";
+     }
      if(clock.HasValue)start.EnvironmentVariables["PRP_BOOT_CLOCK"]=clock.Value.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
      start.EnvironmentVariables.Remove("PRP_DS_MAC");
      var macFile=Path.Combine(PtDir,"mac.txt");
