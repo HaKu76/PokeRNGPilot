@@ -24,7 +24,7 @@ public partial class Pilot {
  }
  // A fixed TID is also the initial seed. Index reachable SIDs once, then
  // scan the starter frames directly so filters run before the display cap.
- static List<StarterPlan> PlansForTid(uint tid,int sid,int[] lo,int[] hi,int natureMask,int shiny,Cancel stop){
+ static List<StarterPlan> PlansForTid(uint tid,int sid,int[] lo,int[] hi,int natureMask,int shiny,Cancel stop,int required){
   var result=new List<StarterPlan>();
   var firstSid=new uint[65536];
   uint state=AdvanceSeed(tid,4000);
@@ -41,7 +41,7 @@ public partial class Pilot {
    uint a=NextSeed(seed),b=NextSeed(a),pid=(a>>16)|(b&0xffff0000);
    if(natureMask!=0&&(natureMask&(1<<(int)(pid%25)))==0)continue;
    ReadIVs(b,false,iv);
-   if(!MatchIVs(iv,lo,hi))continue;
+   if(!MatchIVs(iv,lo,hi)||!EnoughPerfect(iv,required))continue;
    for(uint xor=0;xor<8;xor++){
     uint value=tid^(pid&65535)^(pid>>16)^xor;
     if(sid>=0&&sid!=value)continue;
@@ -54,10 +54,10 @@ public partial class Pilot {
   }
   return result;
  }
- internal static List<StarterPlan> SearchStarterPlans(int[] lo,int[] hi,int natureMask,int shiny,Cancel stop,int tid=-1,int sid=-1){
-  if(tid>=0)return PlansForTid((uint)tid,sid,lo,hi,natureMask,shiny,stop);
+ internal static List<StarterPlan> SearchStarterPlans(int[] lo,int[] hi,int natureMask,int shiny,Cancel stop,int tid=-1,int sid=-1,int required=0){
+  if(tid>=0)return PlansForTid((uint)tid,sid,lo,hi,natureMask,shiny,stop,required);
   var plans=new List<StarterPlan>();
-  foreach(uint seed in StaticSeeds(lo,hi,false,0)){
+  foreach(uint seed in StaticSeeds(lo,hi,false,required)){
    stop.ThrowIfCancellationRequested();
    uint first=NextSeed(seed),second=NextSeed(first);
    uint pid=(first>>16)|(second&0xffff0000);
@@ -118,7 +118,7 @@ public partial class Pilot {
    var statusLabel=new Label{ForeColor=ink,TextAlign=ContentAlignment.MiddleLeft};
    f.Controls.AddRange(new Control[]{results,statusLabel});
    Control[] fields={mon,spread,nature,shiny};
-   string[] labels={UI.T("御三家","Starter"),UI.T("个体值预设","IV preset"),UI.T("性格","Nature"),UI.T("闪光","Shiny")};
+   string[] labels={UI.T("御三家","Starter"),IVPresetTitle,UI.T("性格","Nature"),UI.T("异色","Shiny")};
    int[] edges={20,193,402,551,698};
    for(int i=0;i<fields.Length;i++){
     var caption=new Label{Text=labels[i]};
@@ -126,7 +126,6 @@ public partial class Pilot {
     fields[i].SetBounds(edges[i],41,caption.Width,28);f.Controls.Add(fields[i]);
    }
    for(int i=3;i<6;i++)mon.Items.Add(encounters[i]);
-   spread.Items.AddRange(new[]{"6V","6U",UI.T("全部 30–31","All 30–31"),UI.T("5V  攻击不限","5V, any Atk"),UI.T("5V  特攻不限","5V, any SpA"),UI.T("不限","Any"),UI.T("自定义","Custom")});
    shiny.Items.AddRange(new[]{UI.T("星星/方块","Any shiny"),UI.T("星星","Star"),UI.T("方块","Square")});
    mon.SelectedIndex=shiny.SelectedIndex=0;
    var useTid=new CheckBox{Text=UI.T("表 ID","TID")};
@@ -144,7 +143,7 @@ public partial class Pilot {
    useCurrent.SetBounds(531,196,155,34);
    useCurrent.Enabled=loaded&&romCode=="BPEJ"&&HasTid;
    results.SetBounds(20,242,666,246);results.Font=new Font(f.Font.FontFamily,9);
-   string[] titles={UI.T("性格","Nature"),UI.T("闪光","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID","TID","SID",UI.T("目标帧","Advances")};
+   string[] titles={UI.T("性格","Nature"),UI.T("异色","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID","TID","SID",UI.T("目标帧","Advances")};
    int[] widths={66,61,36,41,41,41,41,41,83,58,58,76};
    for(int i=0;i<titles.Length;i++)results.Columns.Add(titles[i],widths[i]);
    ResultOrder.Enable(results,2,8,-1);
@@ -154,28 +153,16 @@ public partial class Pilot {
    results.SelectedIndexChanged+=(o,e)=>apply.Enabled=results.SelectedItems.Count==1;
    results.DoubleClick+=(o,e)=>apply.PerformClick();
    System.Threading.CancellationTokenSource pending=null;
-   bool filling=false;
+
    EventHandler refresh=(o,e)=>{
-    if(filling)return;
+
     if(pending!=null)pending.Cancel();
     debounce.Stop();ResultOrder.Reset(results);results.Items.Clear();apply.Enabled=false;
     statusLabel.Text=UI.T("正在搜索表里 ID…","Searching for trainer IDs…");debounce.Start();
    };
-   var bounds=IVFields(f,20,85,(o,e)=>{
-    if(filling)return;
-    spread.SelectedIndex=6;refresh(null,null);
-   });
-   spread.SelectedIndexChanged+=(o,e)=>{
-    int j=spread.SelectedIndex;
-    if(j==6)return;
-    filling=true;
-    for(int i=0;i<6;i++){
-     bool anyStat=j==5||j==3&&i==1||j==4&&i==3;
-     bounds[0,i].Value=anyStat?0:j==1||j==2?30:31;
-     bounds[1,i].Value=j==1?30:31;
-    }
-    filling=false;refresh(null,null);
-   };
+   var bounds=IVFields(f,20,85,refresh);
+   SetupIVPresets(spread,bounds);
+   spread.SelectedIndexChanged+=refresh;
    shiny.SelectedIndexChanged+=refresh;nature.Changed+=refresh;
    useTid.CheckedChanged+=(o,e)=>{tidInput.Enabled=useTid.Checked;refresh(o,e);};
    useSid.CheckedChanged+=(o,e)=>{sidInput.Enabled=useSid.Checked;refresh(o,e);};
@@ -188,11 +175,11 @@ public partial class Pilot {
      low[i]=(int)bounds[0,i].Value;high[i]=(int)bounds[1,i].Value;
      if(low[i]>high[i]){statusLabel.Text=UI.T("最低个体值不能超过最高值","Minimum exceeds maximum");return;}
     }
-    int mask=nature.Mask,kind=shiny.SelectedIndex;
+    int mask=nature.Mask,kind=shiny.SelectedIndex,required=IVRequirement(spread);
     int tid=useTid.Checked?(int)tidInput.Value:-1,sid=useSid.Checked?(int)sidInput.Value:-1;
     using(var task=pending=new System.Threading.CancellationTokenSource()){
      try{
-      var plans=await Task.Run(()=>SearchStarterPlans(low,high,mask,kind,task.Token,tid,sid));
+      var plans=await Task.Run(()=>SearchStarterPlans(low,high,mask,kind,task.Token,tid,sid,required));
       if(task.IsCancellationRequested||f.IsDisposed||!f.Visible)return;
       results.BeginUpdate();
       foreach(var item in plans){
@@ -209,7 +196,7 @@ public partial class Pilot {
      finally{if(pending==task)pending=null;}
     }
    };
-   f.Shown+=(o,e)=>spread.SelectedIndex=0;
+   f.Shown+=(o,e)=>spread.SelectedIndex=6;
    if(f.ShowDialog(owner)!=DialogResult.OK)return null;
    var chosen=(StarterPlan)results.SelectedItems[0].Tag;
    chosen.Starter=mon.SelectedIndex;

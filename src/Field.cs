@@ -225,11 +225,9 @@ public partial class Pilot {
    Input(power,UI.T("觉醒力量","Hidden Power"),192,135,165);
    Input(shiny,UI.T("异色","Shiny"),367,135,152);
    shiny.Items.AddRange(UI.T("任意|星星|方块|星星/方块|非异色","Any|Star|Square|Shiny|Non-shiny").Split('|'));shiny.SelectedIndex=0;
-   Input(perfect,Five&&DsStatic?UI.T("个体值条件","IV requirement"):UI.T("满个体值数量","Perfect IVs"),529,135,153);
-   perfect.Items.Add(UI.T("任意","Any"));for(int i=1;i<=6;i++)perfect.Items.Add("≥ "+i+(Five&&DsStatic?"V":""));
-   if(Five&&DsStatic)perfect.Items.AddRange(new[]{UI.T("5 项以上 30–31","5+ stats 30–31"),UI.T("全部 30–31","All 30–31")});
-   perfect.SelectedIndex=0;
+   Input(perfect,IVPresetTitle,529,135,153);
    bounds=IVFields(this,16,201,InvalidateRows);
+   SetupIVPresets(perfect,bounds);
    int y=306;
    if(egg){
     for(int j=0;j<2;j++,y+=32){
@@ -903,7 +901,10 @@ public partial class Pilot {
    if(DsStatic&&Five){
     Put(this,dates,286,112,396,56);
     Caption(dates,UI.T("开始日期","Start date"),0,0,188);
-    Caption(dates,UI.T("结束日期","End date"),198,0,198);
+    Caption(dates,UI.T("结束日期","End date"),198,0,90);
+    infiniteSearch=new CheckBox{Text=UI.T("无限搜索","Unlimited"),TextAlign=ContentAlignment.MiddleLeft};
+    Put(dates,infiniteSearch,297,0,99,24);
+    infiniteSearch.CheckedChanged+=(o,e)=>bootTo.Enabled=!infiniteSearch.Checked;
     Put(dates,bootFrom,0,25,188,29);Put(dates,bootTo,198,25,198,29);
    }else dates.Dispose();
    Action<bool> change=search=>{
@@ -990,7 +991,7 @@ public partial class Pilot {
    long combinations=1;
    for(int i=0;i<6;i++){
     if(q[14+i]>q[20+i]){summary.Text=UI.T("个体值下限不能超过上限","Invalid IV range");return false;}
-    if(perfect.SelectedIndex==6){
+    if(IVRequirement(perfect)==6){
      if(q[20+i]<31){summary.Text=UI.T("6V 与个体值上限冲突","6V conflicts with IV limits");return false;}
      q[14+i]=31;
     }
@@ -1081,7 +1082,7 @@ public partial class Pilot {
     q[40]=(uint)pickup.Value;q[41]=(uint)pickupCount.Value;q[42]=(uint)calibration.Value;q[43]=(uint)redraw.Value;q[13]=(uint)redrawMax.Value;
     if(existingEgg.Checked)q[42]=q[43]=q[13]=0;
     if((long)q[6]*(1+q[13]-q[43])>1000000){summary.Text=UI.T("请缩小查看图鉴次数或蛋生成帧范围","Reduce redraws or held frames");return;}
-    if(!existingEgg.Checked)q[3]=(uint)perfect.SelectedIndex;
+    if(!existingEgg.Checked&&IVRequirement(perfect)<=6)q[3]=(uint)IVRequirement(perfect);
    }
    if(reverse){if(!CheckWildRange(q))return;q[1]=3;q[5]=0;q[6]=100000;}
    int capacity=GbaEgg?100000:(int)(q[6]*(Spot?q[41]:1));
@@ -1089,7 +1090,7 @@ public partial class Pilot {
     Enabled=false;summary.Text=UI.T("正在生成","Generating");
     var chunk=(uint[])q.Clone();var buffer=new uint[1000000];var rows=new List<uint>();bool limited=false;
     try{
-     int mask=perfect.SelectedIndex;bool nonShiny=shiny.SelectedIndex==4;
+     int mask=IVRequirement(perfect);bool nonShiny=shiny.SelectedIndex==4;
      await System.Threading.Tasks.Task.Run(()=>{
       int batch=reverse?100000:30000;
       for(int pos=0;pos<capacity;pos+=batch){
@@ -1135,7 +1136,7 @@ public partial class Pilot {
    var matches=new List<int>(total);
    for(int i=0;i<total*10;i+=10){
     if(shiny.SelectedIndex==4&&(Cube?data[i+8]!=0:ShinyType(data[i+1],q[7])!=0))continue;
-    if(perfect.SelectedIndex!=0&&!EnoughPerfect(Values(data[i+5]),perfect.SelectedIndex))continue;
+    if(IVRequirement(perfect)!=0&&!EnoughPerfect(Values(data[i+5]),IVRequirement(perfect)))continue;
     if(GbaWild)data[i+8]=q[11];
     matches.Add(i);
    }

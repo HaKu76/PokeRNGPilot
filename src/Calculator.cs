@@ -152,7 +152,7 @@ public partial class Pilot {
   void Generate(){
    grid.RowCount=0;
    order=null;foreach(DataGridViewColumn c in grid.Columns)c.HeaderCell.SortGlyphDirection=SortOrder.None;
-   grid.Columns[3].HeaderText=wantedShiny==0?"TSV":UI.T("闪光","Shiny");
+   grid.Columns[3].HeaderText=wantedShiny==0?"TSV":UI.T("异色","Shiny");
    firstTid=(uint)input.Value;
    int count=(int)length.Value;
    rows=new uint[count*3];

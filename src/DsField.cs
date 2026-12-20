@@ -91,7 +91,7 @@ public partial class Pilot {
   uint? plannedTrainer;
   ulong[] bootSeeds;
   DateTime[] bootTimes;
-  CheckBox pidFirst;
+  CheckBox pidFirst,infiniteSearch;
   HashSet<uint> pfStarterSeeds;
   string pfCacheFile;
   // PokéFinder IVCacheSearcher writes Entralink, normal and roamer seed lists.
@@ -338,13 +338,22 @@ public partial class Pilot {
    int lang="EFDIJKS".IndexOf(code[3]);if(lang<0){summary.Text=UI.T("无法识别游戏语言","Unknown ROM language");return;}
    int size=(int)(q[6]*q[41]);
    var startDay=bootFrom.Value.Date;
-   int days=(bootTo.Value.Date-startDay).Days+1;
+   var upper=new int[6];
+   for(int i=0;i<6;i++){
+    if(q[14+i]>q[20+i]){summary.Text=UI.T("最低个体值不能超过最高值","Minimum exceeds maximum");return;}
+    upper[i]=(int)q[20+i];
+   }
+   if(!EnoughPerfect(upper,IVRequirement(perfect))){
+    summary.Text=UI.T("个体值预设与上限冲突","IV preset conflicts with limits");return;
+   }
+   bool unlimited=infiniteSearch.Checked;
+   int days=((unlimited?bootTo.MaxDate.Date:bootTo.Value.Date)-startDay).Days+1;
    if(days<=0){summary.Text=UI.T("结束日期不能早于开始日期","End date precedes start date");return;}
    if(cachedMac!=bootMac||cachedTimer!=bootTimer||cachedHardware!=bootHardware){
     daySeeds.Clear();starterIVs.Clear();dayOrder.Clear();cachedMac=bootMac;cachedTimer=bootTimer;cachedHardware=bootHardware;
    }
    var rows=new List<uint>();var used=new List<ulong>();var times=new List<DateTime>();
-   int mask=perfect.SelectedIndex;bool non=shiny.SelectedIndex==4;
+   int mask=IVRequirement(perfect);bool non=shiny.SelectedIndex==4;
    var locked=new List<Control>();
    foreach(Control c in Controls)if(c!=generate&&c.Enabled&&!(c is Label)){locked.Add(c);c.Enabled=false;}
    searchingBoot=true;cancelBoot=false;
@@ -387,6 +396,7 @@ public partial class Pilot {
         if(non&&buf[i+8]!=0||mask>0&&mask<=6&&!EnoughPerfect(Values(buf[i+5]),mask))continue;
         for(int j=0;j<11;j++)rows.Add(buf[i+j]);
         used.Add(seeds[k]);times.Add(date.AddSeconds(k));
+        if(unlimited)return;
        }
       }
      }
@@ -398,7 +408,15 @@ public partial class Pilot {
    if(IsDisposed)return;
    data=rows.ToArray();bootSeeds=used.ToArray();bootTimes=times.ToArray();order=new int[used.Count];
    for(int i=0;i<order.Length;i++)order[i]=i*11;
-   table.RowCount=order.Length;summary.Text=cancelBoot?UI.T("已取消，保留 ","Canceled, kept ")+order.Length:(order.Length==0?UI.T("没有结果，请扩大检索日期范围","No results. Extend the date range."):order.Length==100000?UI.T("显示前 100,000 条","First 100,000 results"):order.Length+UI.T(" 条"," results"));SelectTarget();
+   table.RowCount=order.Length;
+   if(cancelBoot)summary.Text=UI.T("已取消，保留 ","Canceled, kept ")+order.Length;
+   else if(unlimited&&order.Length==0)summary.Text=UI.T("已搜至 2099-12-31，未找到结果","No match through 2099-12-31");
+   else if(order.Length==0)summary.Text=UI.T("没有结果，请扩大检索日期范围","No results. Extend the date range.");
+   else if(unlimited){
+    table.CurrentCell=table[17,0];
+    summary.Text=UI.T("已找到目标  ","Found  ")+bootTimes[0].ToString("yyyy-MM-dd HH:mm:ss");
+   }else summary.Text=order.Length==100000?UI.T("显示前 100,000 条","First 100,000 results"):order.Length+UI.T(" 条"," results");
+   SelectTarget();
   }
   void DsInputs(){
    LoadProfile();
@@ -546,7 +564,7 @@ public partial class Pilot {
    }
    q[38]=(uint)leadValue;q[39]=(uint)Math.Max(0,stone.SelectedIndex);
    q[40]=(uint)pickup.Value;q[41]=(uint)pickupCount.Value;
-   if(Five&&DsStatic&&perfect.SelectedIndex>=7)q[45]|=(uint)(perfect.SelectedIndex-2)<<8;
+   if(Five&&DsStatic&&IVRequirement(perfect)==7)q[45]|=5u<<8;
    q[44]=international.Checked?1u:0;q[46]=(uint)Math.Max(0,method.SelectedIndex);
    if(q[6]>100000/q[41]){summary.Text=UI.T("两项搜索数量相乘不能超过 100,000","Combined search limit is 100,000.");return;}
    if(reverse&&Five){await SearchBootTimes(q);return;}
@@ -559,7 +577,7 @@ public partial class Pilot {
    var matches=new List<int>(total);
    for(int i=0;i<total*11;i+=11){
     if(shiny.SelectedIndex==4&&data[i+8]!=0)continue;
-    if(perfect.SelectedIndex>0&&perfect.SelectedIndex<=6&&!EnoughPerfect(Values(data[i+5]),perfect.SelectedIndex))continue;
+    if(IVRequirement(perfect)>0&&!EnoughPerfect(Values(data[i+5]),IVRequirement(perfect)))continue;
     matches.Add(i);
    }
    order=matches.ToArray();table.RowCount=order.Length;

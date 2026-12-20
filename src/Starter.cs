@@ -162,13 +162,49 @@ public partial class Pilot {
   return type*15/63;
  }
  static uint PrevSeed(uint seed){return unchecked((seed-0x6073u)*0xeeb9eb65u);}
+ static string IVPresetTitle{get{return UI.T("个体值预设","IV preset");}}
+ // 1..6 count perfect IVs, 7 counts any five stats >=30. Other presets use explicit ranges.
+ static int IVRequirement(ComboBox choice){
+  return choice.SelectedIndex>=1&&choice.SelectedIndex<=7?choice.SelectedIndex:0;
+ }
+ static void SetupIVPresets(ComboBox choice,NumericUpDown[,] limits){
+  choice.AccessibleName=IVPresetTitle;
+  choice.Items.Add(UI.T("任意","Any"));
+  for(int i=1;i<6;i++)choice.Items.Add(UI.T("至少 ","Min ")+i+"V");
+  choice.Items.AddRange(new[]{"6V",UI.T("至少 5 项 30–31","5+ stats 30–31"),UI.T("全部 30–31","All 30–31"),
+   "6U",UI.T("5V 攻击不限","5V, any Atk"),UI.T("5V 特攻不限","5V, any SpA"),UI.T("自定义","Custom")});
+  choice.SelectedIndex=0;
+  bool applying=false,wasRange=false;
+  choice.SelectedIndexChanged+=(o,e)=>{
+   int mode=choice.SelectedIndex;
+   if(mode==12){wasRange=false;return;}
+   bool range=mode>=8||mode==6;
+   if(!range&&!wasRange&&mode!=0)return;
+   applying=true;
+   try{
+    for(int i=0;i<6;i++){
+     bool any=!range||mode==10&&i==1||mode==11&&i==3;
+     limits[0,i].Value=any?0:mode==8||mode==9?30:31;
+     limits[1,i].Value=mode==9?30:31;
+    }
+    wasRange=range;
+   }finally{applying=false;}
+  };
+  foreach(NumericUpDown input in limits)input.ValueChanged+=(o,e)=>{
+   if(!applying&&(choice.SelectedIndex==0||wasRange))choice.SelectedIndex=12;
+  };
+ }
  // Index the two 15-bit IV rolls. Each matching low half has two possible top bits.
  static bool EnoughPerfect(int[] values,int required){
   if(required==0)return true;
-  for(int i=0;i<6;i++)if(values[i]==31&&--required==0)return true;
+  int minimum=required==7?30:31;
+  if(required==7)required=5;
+  for(int i=0;i<6;i++)if(values[i]>=minimum&&--required==0)return true;
   return false;
  }
  static IEnumerable<uint> StaticSeeds(int[] lo,int[] hi,bool fourth,int required){
+  int floor=required==7?30:31;
+  if(required==7)required=5;
   int[] head=new int[32768],next=new int[65536];
   for(uint i=0;i<65536;i++){
    uint state=NextSeed(i);
@@ -180,15 +216,16 @@ public partial class Pilot {
   for(int hp=lo[0];hp<=hi[0];hp++)
   for(int atk=lo[1];atk<=hi[1];atk++)
   for(int def=lo[2];def<=hi[2];def++){
-   int need=required-(hp==31?1:0)-(atk==31?1:0)-(def==31?1:0);
+   int need=required-(hp>=floor?1:0)-(atk>=floor?1:0)-(def>=floor?1:0);
    if(need>3)continue;
    uint first=(uint)(hp|(atk<<5)|(def<<10));
    int shift=(int)unchecked(first*mul)&32767;
-   // Force remaining IVs to 31 when every remaining slot is needed.
-   for(int spa=need==3?31:lo[3];spa<=hi[3];spa++)
-   for(int spd=need-(spa==31?1:0)==2?31:lo[4];spd<=hi[4];spd++){
-    int last=need-(spa==31?1:0)-(spd==31?1:0);
-    for(int spe=last==1?31:lo[5];spe<=hi[5];spe++){
+   // Enforce the preset minimum when every remaining slot is needed.
+   for(int spa=need==3?Math.Max(floor,lo[3]):lo[3];spa<=hi[3];spa++)
+   for(int spd=need-(spa>=floor?1:0)==2?Math.Max(floor,lo[4]):lo[4];spd<=hi[4];spd++){
+    int last=need-(spa>=floor?1:0)-(spd>=floor?1:0);
+    for(int spe=last==1?Math.Max(floor,lo[5]):lo[5];spe<=hi[5];spe++){
+     if(last>(spe>=floor?1:0))continue;
      int second=spe|(spa<<5)|(spd<<10);
      for(int j=head[(second-shift)&32767];j!=0;j=next[j-1]){
       uint roll=(first<<16)|(uint)(j-1);
@@ -250,7 +287,7 @@ public partial class Pilot {
   var nature=new MultiFilter(UI.T("全部性格","All natures"),natures);
   var find=new Button{Text=UI.T("搜索后续推进","Generate")};
   var grid=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom};
-  string[] names={UI.T("推进","Advances"),"PID",UI.T("性格","Nature"),UI.T("性别","Sex"),UI.T("闪光","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],UI.T("特性","Ability"),UI.T("觉醒力量","HP type")};
+  string[] names={UI.T("推进","Advances"),"PID",UI.T("性格","Nature"),UI.T("性别","Sex"),UI.T("异色","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],UI.T("特性","Ability"),UI.T("觉醒力量","HP type")};
   grid.Font=new Font(f.Font.FontFamily,9);
   int[] widths={84,84,71,52,62,42,46,46,46,46,46,94,95};
   for(int i=0;i<names.Length;i++)grid.Columns.Add(names[i],widths[i]);
@@ -336,7 +373,7 @@ public partial class Pilot {
    caption.SetBounds(field.Left,86,field.Width,24);f.Controls.Add(caption);
   };
   labelFor(nature,UI.T("性格","Nature"));labelFor(ability,UI.T("特性","Ability"));
-  labelFor(shiny,UI.T("闪光","Shiny"));labelFor(power,UI.T("觉醒力量","Hidden Power"));
+  labelFor(shiny,UI.T("异色","Shiny"));labelFor(power,UI.T("觉醒力量","Hidden Power"));
   powerLabel.SetBounds(174,258,55,28);minPower.SetBounds(232,258,68,28);
   dash.SetBounds(300,258,20,28);maxPower.SetBounds(320,258,68,28);
   f.Controls.AddRange(new Control[]{ability,power,powerLabel,minPower,dash,maxPower});
@@ -360,10 +397,8 @@ public partial class Pilot {
   category.SelectedIndex=0;
   var bounds=IVFields(f,16,148,invalidate);
   var ivPanel=bounds[0,0].Parent;
-  var perfect=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName=UI.T("满个体值数量","Perfect IVs")};
-  perfect.Items.Add(UI.T("V 数不限","Any IV count"));
-  for(int i=1;i<6;i++)perfect.Items.Add(UI.T("至少 ","Min ")+i+"V");
-  perfect.Items.Add("6V");perfect.SelectedIndex=0;
+  var perfect=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+  SetupIVPresets(perfect,bounds);
   perfect.SetBounds(16,258,148,32);f.Controls.Add(perfect);
   perfect.SelectedIndexChanged+=invalidate;
   var resetIV=new Button{Text=UI.T("重置个体值","Reset IVs")};
@@ -436,8 +471,8 @@ public partial class Pilot {
     low[j]=(int)bounds[0,j].Value;high[j]=(int)bounds[1,j].Value;
     if(low[j]>high[j]){note.Text=IVNames[j]+UI.T("的最低值不能超过最高值。"," minimum exceeds maximum.");bounds[0,j].Focus();return;}
    }
-   int required=perfect.SelectedIndex;
-   if(!EnoughPerfect(high,required)){note.Text=UI.T("满个体值数量超过当前上限","Too many perfect IVs for these limits");return;}
+   int required=IVRequirement(perfect);
+   if(!EnoughPerfect(high,required)){note.Text=UI.T("个体值预设与上限冲突","Too many perfect IVs for these limits");return;}
    int slot=ability.SelectedIndex-1,element=power.Mask;
    int minimum=(int)minPower.Value,maximum=(int)maxPower.Value;
    if(minimum>maximum){note.Text=UI.T("威力下限超过上限","Invalid power range");return;}
