@@ -153,12 +153,13 @@ local function daycare()
  local ready=emu:read8(base+(rs and 0x1230 or frlg and 0xf2c or 0x1280))&64~=0
  return ready,255-emu:read8(a-4),(rs or frlg) and emu:read16(a) or read(a)
 end
-local fieldKind,goalPid,goalIV
+local fieldKind,goalPid,goalIV,wildTrial
 local function eggMatches(pid)
  return pid==((rs or frlg) and goalPid&65535 or goalPid)
 end
 local function fieldStart(kind,goal,pid,iv,trainer,offset,button,specie)
  fieldKind,goalPid,goalIV=kind,pid,iv
+ wildTrial=kind==18 and {base=offset,value=offset,index=0} or nil
  local ready,steps,held=daycare()
  slot=emu:read8(countAddress)
  if not offset or offset<0 or offset>10000 or not button or not specie or specie<1 or specie>411 or
@@ -491,6 +492,35 @@ local function retryCapture(reason)
  left=c.measured
  finish(-1)
 end
+local function wildLog(event)
+ if not pilotDebug or not wildTrial then return end
+ local f=io.open(dir.."wild.tsv","a+")
+ if not f then return end
+ if f:seek("end")==0 then f:write("Event\tFrame\tSeed\tGoal\tPress\tOffset\tKey\tExpectedPID\tEnemyPID\n") end
+ f:write(string.format("%s\t%d\t%08X\t%08X\t%08X\t%d\t%d\t%08X\t%08X\n",event,emu:currentFrame(),seed(),target,press,wildTrial.value,key,goalPid,read(enemy)))
+ f:close()
+end
+local function retryWild()
+ local w=wildTrial
+ wildLog("miss")
+ while w.index<4 do
+  w.index=w.index+1
+  local v=w.base+({1,-1,2,-2})[w.index]
+  if v>=0 and v<=10000 then
+   local nextPress=beforeRoll(target,v)
+   local remaining=distance(origin,nextPress)
+   if remaining>0 and remaining<=1000000 then
+    if not emu:loadStateBuffer(start,0) then start=nil finish(-3) return end
+    emu:setKeys(0)
+    w.value,press,left,n,stage=v,nextPress,remaining,0,8
+    wildLog("retry")
+    return
+   end
+  end
+ end
+ wildLog("restore")
+ finish(-1)
+end
 local function battleStep()
  if fieldKind==21 then
   -- The VBA capture guide counts to the first shake value. Our offset
@@ -532,6 +562,7 @@ local function staticStep()
  if stage==8 then
   if fieldKind==21 and capture.probe then press=seed() end
   left=distance(seed(),press)
+  if wildTrial and left>1000000 then retryWild() return end
   if fieldKind==21 and left>1000000 then
    if capture.offset>0 then
     capture.measured=capture.measured or capture.offset
@@ -562,6 +593,10 @@ local function staticStep()
    if (fieldKind==21 or fieldKind==22) and (ids()~=owner or not battleValid() or read(enemy)~=goalPid or
       emu:read16(mons+128)~=battleHp or read(mons+164)&255~=battleStatus or
       (fieldKind==21 and battleSlot~=5 and emu:read16(selection)~=battleSlot)) then finish(-1) return end
+   if wildTrial then
+    if ids()~=owner or emu:read8(countAddress)~=slot then finish(-4) return end
+    wildLog("press")
+   end
    if fieldKind==21 then capture.previous=throwCommand() prevRoll=seed() captureLog(capture.probe and "probe" or "press") end
    if fieldKind==22 then
     local v=infection
@@ -582,7 +617,20 @@ local function staticStep()
    return
   end
   local pid,iv=encounter()
-  if pid and fieldKind then
+  if wildTrial then
+   if pid==goalPid and iv==goalIV then
+    left=wildTrial.value
+    wildLog("hit")
+    finish(11)
+   elseif n>600 then
+    local actual=read(enemy)
+    local xor=actual~read(enemy+4)
+    if actual~=previousPid and battleValid() and ((xor~(xor>>16))&65535)<8 then
+     wildLog("shiny-keep")
+     finish(18)
+    else retryWild() end
+   end
+  elseif pid and fieldKind then
    if pid==goalPid and iv==goalIV then finish(11)
    elseif n>600 then finish(-1) end
   elseif pid then finish(pid==personality(target) and iv==expectedIV(target) and 11 or -1)
@@ -640,7 +688,7 @@ local function member(addr,battle)
   (flags>>31)&1,a&65535,pp&255,(a>>16)&65535,(pp>>8)&255,
   b&65535,(pp>>16)&255,(b>>16)&65535,(pp>>24)&255).." "..item.." "..virus..
   string.format(" %d %d %d %d %d %d %d",pid%25,physical&255,(physical>>8)&255,
-   (physical>>16)&255,special&255,(special>>8)&255,(physical>>24)&255)
+   (physical>>16)&255,special&255,(special>>8)&255,(physical>>24)&255)..' '..read(addr+4)
 end
 -- Ironmon Tracker, MiscData.HealingItems. Negative values are eighths of max HP.
 local heals={[13]=20,[19]=-8,[20]=-8,[21]=200,[22]=50,[26]=50,[27]=60,[28]=80,
@@ -697,6 +745,7 @@ local function update()
    local k,a,b,c,d,offset,button,specie,job,alternate=f:read("*n","*n","*n","*n","*n","*n","*n","*n","*n","*n")
    f:close()
    if d and os.remove(dir.."request") then
+    if not start and k~=9 then wildTrial=nil end
     if stage==13 or stage==14 then
      if k==9 then stage=-2 end
     elseif k==9 then
@@ -869,6 +918,7 @@ local function update()
      elseif emu:read8(countAddress)<=battleSlot then f:write("pkrs "..battleSlot.." -1\n") end
     end
    end
+   if wildTrial and not start then f:write("wild-end "..(wildTrial.value or 0).."\n") end
    local ready,steps,pid=daycare()
    if ready~=nil then
     f:write(string.format((rs or frlg) and "egg %d %d %04X\n" or "egg %d %d %08X\n",ready and 1 or 0,steps,pid))

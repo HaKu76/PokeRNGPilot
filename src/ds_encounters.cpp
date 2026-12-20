@@ -2,6 +2,8 @@
 #include <Core/Enum/Game.hpp>
 #include <Core/Enum/Encounter.hpp>
 #include <Core/Enum/Lead.hpp>
+#include <Core/Gen4/Searchers/WildSearcher4.hpp>
+#include <thread>
 #include <Core/Enum/PassPower.hpp>
 #include <Core/Enum/Method.hpp>
 #include <Core/Enum/Language.hpp>
@@ -149,6 +151,22 @@ EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
    if(q[3]>=areas.size())return -1;
    auto& area=areas[q[3]];
    auto wf=makeFilter(area);
+   if(q[45]&4){
+    if(q[43]>q[40]||q[40]>65535)return -1;
+    auto method=q[0]<3?Method::MethodJ:Method::MethodK;
+    WildSearcher4 search(start,start+last,q[43],q[40],method,q[38]>=7&&q[38]<32?Lead::Synchronize:lead,q[13]&2,false,false,0,area,p4,wf);
+    search.startSearch(lo,hi,0);
+    while(search.isSearching())std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    for(const auto& s:search.getResults()){
+     if(n==capacity)return -2;
+     WildGenerator4 check(s.getAdvances(),0,0,method,lead,q[13]&2,false,false,0,area,p4,wf);
+     for(const auto& match:check.generate(s.getSeed(),0)){
+      if(!match.isValid()||match.getPID()!=s.getPID()||match.getSpecie()!=s.getSpecie())continue;
+      out[n++]=row(match,match.getSpecie(),match.getEncounterSlot(),s.getSeed());break;
+     }
+    }
+    return n;
+   }
    WildGenerator4 gen(start,last,0,q[0]<3?Method::MethodJ:Method::MethodK,lead,q[13]&2,false,false,0,area,p4,wf);
    for(auto& s:gen.generate(q[4],0))if(s.isValid())out[n++]=row(s,s.getSpecie(),s.getEncounterSlot());
   }else{

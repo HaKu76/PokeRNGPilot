@@ -195,11 +195,11 @@ public partial class Pilot {
    }else{seed.Text=ds.Seed.ToString("X8");first.Value=0;}
    GenerateDs();
   }
-  void GenerateDs(){
+  async void GenerateDs(){
    InvalidateRows(null,null);
    if(species.SelectedIndex<0||!Eggs&&!DsStatic&&place.SelectedIndex<0){summary.Text=UI.T("没有可用目标","No target");return;}
-   var q=query=DsQuery();ulong initial;
-   if(!ulong.TryParse(seed.Text,NumberStyles.HexNumber,null,out initial)||
+   var q=query=DsQuery();ulong initial=0;
+   if(!reverse&&!ulong.TryParse(seed.Text,NumberStyles.HexNumber,null,out initial)||
       !uint.TryParse(pickupSeed.Text,NumberStyles.HexNumber,null,out q[43])){
     summary.Text=UI.T("请输入初始种子","Enter the initial seed.");return;
    }
@@ -218,8 +218,11 @@ public partial class Pilot {
    q[40]=(uint)pickup.Value;q[41]=(uint)pickupCount.Value;
    q[44]=international.Checked?1u:0;q[46]=(uint)Math.Max(0,method.SelectedIndex);
    if(q[6]>100000/q[41]){summary.Text=UI.T("两项搜索数量相乘不能超过 100,000","Combined search limit is 100,000.");return;}
-   int capacity=(int)(q[6]*q[41]);data=new uint[capacity*11];
-   int total=dsGenerate(q,q.Length,data,capacity);
+   if(reverse){if(!CheckWildRange(q))return;q[45]|=4;q[43]=(uint)delayMin.Value;q[40]=(uint)delayMax.Value;}
+   int capacity=reverse?100000:(int)(q[6]*q[41]);data=new uint[capacity*11];
+   int total=reverse?await SearchWild(q,data,capacity):dsGenerate(q,q.Length,data,capacity);
+   if(IsDisposed)return;
+   if(total==-2){summary.Text=UI.T("结果过多，请缩小范围","Too many results");return;}
    if(total<0){summary.Text=UI.T("请检查个体值和帧范围","Check IVs and frames.");return;}
    var matches=new List<int>(total);
    for(int i=0;i<total*11;i+=11){
@@ -285,7 +288,7 @@ public partial class Pilot {
    run.Enabled=Working;live.Text=UI.T("等待训练家数据","Waiting for trainer data");
    if(!ds.Ready)return;
    live.Text=String.Format("TID {0:D5}    SID {1:D5}\nSeed  ",ds.Id&65535,ds.Id>>16)+ds.Seed.ToString(Five?"X16":"X8");
-   if(Selected<0||Working)return;
+   if(reverse||Selected<0||Working)return;
    if(identity!=ds.Id){live.Text+="\n"+UI.T("请重新生成","Regenerate results.");return;}
    uint left=Distance(DsGoal());
    run.Enabled=left<=1000000;

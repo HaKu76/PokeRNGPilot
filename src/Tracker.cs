@@ -110,6 +110,11 @@ public partial class Pilot {
   readonly List<string> seen=new List<string>();
   readonly HashSet<string> encountered=new HashSet<string>();
   int scroll;
+  bool IsShiny(long[] mon){
+   if(mon==null||mon.Length<30)return false;
+   long xor=mon[1]^mon[29];
+   return ((xor^(xor>>16))&65535)<(generation>=6?16:8);
+  }
   string Identity(long[] mon){return mon[0]+"-"+mon[1].ToString("X8");}
   string NoteFile(long[] mon){return Path.Combine(notesDir,mon[0]+".txt");}
   string ReadNote(long[] mon){
@@ -295,7 +300,7 @@ public partial class Pilot {
      if(slots[i]!=null)Sprite(g,(int)slots[i][0],i*33,0,32);
     }
     box(198,0,w-256,32,pick==6?"613B44":"232326");
-    label(UI.T("对手","Foe"),198+(w-256-24)/2,10,slots[6]==null?"858998":"FF9393");
+    label(IsShiny(slots[6])?UI.T("异色","★"):UI.T("对手","Foe"),198+(w-256-24)/2,10,slots[6]==null?"858998":IsShiny(slots[6])?gold:"FF9393");
     box(w-57,0,29,32,page==ViewPage.Menu||hover==15?"41414A":"232326");
     for(int i=0;i<3;i++)box(w-50,10+5*i,14,2,white);
     label("×",w-21,10,dim);
@@ -336,7 +341,8 @@ public partial class Pilot {
       var mon=slots[side==0?own:6];int col=10+side*w/2;
       if(mon==null){label("—",col,70,dim);continue;}
       int dex=int.Parse(stats[mon[0]-1].Split()[0]);
-      label(species[dex-1]+" Lv."+mon[2],col,68,white);
+      label(species[dex-1]+" Lv."+mon[2],col,68,IsShiny(mon)?gold:white);
+      if(IsShiny(mon))label(UI.T("异色","Shiny"),col+w/2-50,88,gold);
       label("HP "+mon[10]+"/"+mon[4],col,88,green);
       for(int i=0;i<4;i++){
        int m=(int)mon[12+2*i];if(m<=0||m>=moves.Length)continue;
@@ -356,7 +362,7 @@ public partial class Pilot {
        if(mon==null)continue;
        var data=stats[mon[0]-1].Split();
        Sprite(g,(int)mon[0],8,top,26);
-       label(species[int.Parse(data[0])-1],38,top+7,white);
+       label((IsShiny(mon)?"★ ":"")+species[int.Parse(data[0])-1],38,top+7,IsShiny(mon)?gold:white);
        label("Lv."+mon[2],w-157,top+7,dim);
        label(mon[10]+"/"+mon[4],w-107,top+7,white);
        int width=(int)(48*mon[10]/mon[4]);
@@ -412,7 +418,8 @@ public partial class Pilot {
     g.DrawLine(rule,split,34,split,134);
     g.DrawLine(rule,5,110,split,110);
     Sprite(g,(int)a[0],9,34,48);
-    label(species[meta[0]-1],63,38,white);
+    label(species[meta[0]-1],63,38,IsShiny(a)?gold:white);
+    if(IsShiny(a))label("★",8,38,gold);
     label("HP "+a[10]+"/"+a[4],63,52,a[10]*5<=a[4]?red:white);
     label("Lv."+a[2]+"  "+natures[nature],63,66,white);
     if(a.Length>20)label(Item(a[20]),63,80,gold);

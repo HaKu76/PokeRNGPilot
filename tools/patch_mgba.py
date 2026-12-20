@@ -67,12 +67,14 @@ bridge="""void CoreController::start() {
             if (!hasStarted()) return;
             bool begin = !m_pilotQuiet && QFile::exists(pending);
             int phase = 1;
+            bool wildDone = false;
             if (!begin) {
                 QFile state(frame);
                 if (state.open(QIODevice::ReadOnly)) {
                     auto fields = state.readLine(256).trimmed().split(' ');
                     if (fields.size() != 8) return;
                     phase = fields[5].toInt();
+                    wildDone = (phase == 11 || phase == 18 || phase < 0) && state.readAll().contains("wild-end ");
                 } else if (!m_pilotQuiet) return;
             }
             bool quiet = phase == 1 || phase == 5;
@@ -96,6 +98,8 @@ bridge="""void CoreController::start() {
             }
             // A completed TID remains in the report while the player advances
             // the dialogue. Pause once, after leaving quiet fast-forward.
+            if (wildDone && !property("pilotWildDone").toBool() && !isPaused()) setPaused(true);
+            setProperty("pilotWildDone", wildDone);
             if (phase == 2 && !property("pilotTidDone").toBool() && !isPaused()) setPaused(true);
             setProperty("pilotTidDone", phase == 2);
             int audio = (silence || phase == 2) && isPaused() ? 2 : (silence ? 1 : 0);

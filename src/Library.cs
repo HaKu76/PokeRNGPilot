@@ -121,7 +121,7 @@ public sealed partial class Library:Form {
  readonly ToolTip tip=new ToolTip();
  readonly string index=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","library.txt");
  readonly Pilot pilot;
- Button catch3,virus,wild,egg,newStarter,starter,remove,empty,play,ids,seedTime,pf,capture,tracker;
+ Button catch3,virus,wild,egg,newStarter,starter,remove,empty,play,ids,seedTime,capture,tracker;
  bool sessions;
  string active;
  List<IntPtr> windows=new List<IntPtr>();
@@ -520,7 +520,7 @@ public sealed partial class Library:Form {
   newStarter.Visible=Current!=null&&codes[Current]=="BPEJ";
   list.Visible=!blank&&list.Items.Count>0;
   version.Visible=!blank&&Current!=null;
-  if(blank)catch3.Visible=virus.Visible=wild.Visible=egg.Visible=tracker.Visible=play.Visible=remove.Visible=ids.Visible=starter.Visible=seedTime.Visible=pf.Visible=capture.Visible=false;
+  if(blank)catch3.Visible=virus.Visible=wild.Visible=egg.Visible=tracker.Visible=play.Visible=remove.Visible=ids.Visible=starter.Visible=seedTime.Visible=capture.Visible=false;
   AcceptButton=blank?empty:play;
   if(blank){Invalidate(true);return;}
 
@@ -539,11 +539,8 @@ public sealed partial class Library:Form {
   wild.Top=DsGame||spot?478:433;egg.Top=DsGame?523:478;
   starter.Visible=gba||gc||DsGame;starter.Width=gc&&!spot?654:318;
   virus.Visible=gba&&!GroupOf(Current).StartsWith("BPR")&&!GroupOf(Current).StartsWith("BPG");
-  pf.Left=gba&&GroupOf(Current)=="BPE"?290:626;
-  pf.Top=gba&&GroupOf(Current)=="BPE"?568:523;
   ids.Width=gba||DsGame?318:654;
   ids.Visible=gba||gc||DsGame;
-  pf.Visible=Current!=null&&Platform(GroupOf(Current))=="GBA"&&!GroupOf(Current).StartsWith("AX");
   tracker.Visible=Current!=null&&!gba&&!DsGame;
   tracker.Top=gc?523:433;
   capture.Text=UI.T("捕捉计算器与队伍","Capture & party");
@@ -725,8 +722,7 @@ public sealed partial class Library:Form {
   starter=Action(UI.T("定点乱数","Static Encounters"),290,478,318,45,Color.White,ink,()=>Launch(4),"starter");
   ids=Action(UI.T("表里 ID 乱数","Trainer IDs"),290,433,654,45,Color.White,ink,()=>Launch(1),UI.T("生成 TID 与 SID","Generate TID and SID"));
   seedTime=Action("Seed to Time",290,523,318,45,Color.White,ink,()=>new SeedTimeWindow().Show(this),"seed");
-  pf=Action(UI.T("离线 ID 计算器","Offline ID calculator"),290,523,318,45,Color.White,ink,()=>{if(active!=null&&active!=Current){Launch(1);return;}if(!pilot.NativeRunning)pilot.SetStaticRom(Current);pilot.Offline();},UI.T("离线检索 ID 和推进数","Find IDs and advances"));
-  newStarter=Action(UI.T("新档异色御三家","Shiny starter"),626,568,318,45,Color.White,ink,()=>{
+  newStarter=Action(UI.T("新档异色御三家","Shiny starter"),290,568,318,45,Color.White,ink,()=>{
    if(active!=null&&active!=Current){Launch(1);return;}
    if(!pilot.CanPlan){MessageBox.Show(this,UI.T("请先停止当前任务。","Stop the current task first."));return;}
    var item=pilot.ChooseStarter(this);

@@ -10,6 +10,8 @@
 #include <Core/Gen3/StaticTemplate3.hpp>
 #include <Core/RNG/LCRNG.hpp>
 #include <Core/Enum/Lead.hpp>
+#include <Core/Gen3/Searchers/WildSearcher3.hpp>
+#include <thread>
 #include <Core/Enum/Method.hpp>
 #include <Core/Gen3/EncounterArea3.hpp>
 #include <Core/Gen3/Encounters3.hpp>
@@ -131,7 +133,7 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
    out[n].slot=XDRNG(p[4],s.getAdvances()).getSeed();
    out[n++].inheritance=s.getShiny();
   }
- }else if(p[1]==0){
+ }else if(p[1]==0||p[1]==3){
   if(p[11]>=3||p[26]>=32)return -1;
   auto areas=Encounters3::getEncounters(terrain[p[2]],{p[13]!=0},game);
   if(p[3]>=areas.size())return -1;
@@ -140,6 +142,21 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   for(auto& slot:area.getPokemon())slots.push_back(!p[12]||slot.getSpecie()==p[12]);
   WildStateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power,slots);
   auto lead=p[26]<7?leads[p[26]]:static_cast<Lead>(p[26]-7);
+  if(p[1]==3){
+   WildSearcher3 search(wild[p[11]],p[26]>=7?Lead::Synchronize:lead,p[13]!=0,Item::None,area,profile,filter);
+   search.startSearch(lo,hi);
+   while(search.isSearching())std::this_thread::sleep_for(std::chrono::milliseconds(1));
+   for(const auto& s:search.getResults()){
+    if(n==capacity)return -2;
+    WildGenerator3 check(0,0,0,wild[p[11]],lead,p[13]!=0,Item::None,area,profile,filter);
+    for(const auto& match:check.generate(s.getSeed())){
+     if(match.getPID()!=s.getPID()||match.getSpecie()!=s.getSpecie())continue;
+     out[n]=row(match,match.getSpecie());out[n].slot=match.getEncounterSlot();
+     out[n++].pickup=s.getSeed();break;
+    }
+   }
+   return n;
+  }
   WildGenerator3 generator(p[5],p[6]-1,0,wild[p[11]],lead,p[13]!=0,Item::None,area,profile,filter);
   for(auto& s:generator.generate(p[4])){
    if(n==capacity)break;
