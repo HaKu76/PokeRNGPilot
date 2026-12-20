@@ -21,7 +21,9 @@ public partial class Pilot:Form {
  bool loaded,paused,busy;
  uint? lastGameTid;
  bool confirmedZero;
- bool HasTid {get{return data[1]!=0||data[3]!=0||confirmedZero;}}
+ bool rsIdsReady;
+ bool HasTrainerIds {get{return data[1]!=0||rsIdsReady;}}
+ bool HasTid {get{return HasTrainerIds||data[3]!=0||confirmedZero;}}
  readonly string sessionTag="  #"+System.Diagnostics.Process.GetCurrentProcess().Id;
  [DllImport("pilot_desktop.dll")] static extern uint candidate();
  [DllImport("pilot_desktop.dll")] static extern uint advances();

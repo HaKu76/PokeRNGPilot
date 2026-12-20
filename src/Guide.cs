@@ -76,7 +76,7 @@ public partial class Pilot {
  int romRevision;
  string staticPath,romCode="BPEJ",saveText="";
  uint? savedTrainer;
- uint? StaticTrainer{get{return loaded&&data[1]!=0?(uint?)data[1]:savedTrainer;}}
+ uint? StaticTrainer{get{return loaded&&HasTrainerIds?(uint?)data[1]:savedTrainer;}}
  Label liveLine,monLine;
  Form staticTools;
  Action renderStats;
@@ -128,7 +128,7 @@ public partial class Pilot {
    livePokemon=report;
    if(guidePage==2)renderStats();
   }
-  if(data[1]!=0)monLine.Text=String.Format("{0}    TID {1:D5}    SID {2:D5}",romCode,data[1]&65535,data[1]>>16);
+  if(HasTrainerIds)monLine.Text=String.Format("{0}    TID {1:D5}    SID {2:D5}",romCode,data[1]&65535,data[1]>>16);
  }
  static string GuideFile(string code,Encounter item){
   return Path.Combine(Resource(@"assets\guides"),code,item.Source+"-"+item.Species+".png");

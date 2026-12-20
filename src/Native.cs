@@ -51,7 +51,7 @@ public partial class Pilot {
    native=Process.Start(launch);
    gameWindow=IntPtr.Zero;
    lastReport=DateTime.MinValue;waitingReply=false;
-   loaded=busy=confirmedZero=false;Array.Clear(data,0,4);
+   loaded=busy=rsIdsReady=confirmedZero=false;Array.Clear(data,0,4);
    lastGameTid=null;
    bridgeTimer.Tick-=BridgeTick;bridgeTimer.Tick+=BridgeTick;bridgeTimer.Start();
    telemetry.Text=UI.T("正在连接 mGBA…","Connecting…");
@@ -198,7 +198,7 @@ public partial class Pilot {
   if(battle!=null&&!battle.IsDisposed)battle.Dispose();
   CloseTracker();
   plan=null;
-  StopWorkers();loaded=busy=confirmedZero=waitingReply=false;
+  StopWorkers();loaded=busy=rsIdsReady=confirmedZero=waitingReply=false;
   lastGameTid=null;selectedFrame=null;nativeFrame=0;lastReport=DateTime.MinValue;
   Array.Clear(data,0,data.Length);savedTrainer=null;
   if(field!=null&&!field.IsDisposed)field.RefreshGame();
@@ -231,7 +231,10 @@ public partial class Pilot {
    if(fields.Length!=8)return;
    var x=Array.ConvertAll(fields,long.Parse);
    lastReport=time;
-   nativeFrame=(uint)x[0];data[0]=(uint)x[2];data[3]=(uint)x[3];data[1]=(uint)x[4];
+   nativeFrame=(uint)x[0];data[0]=(uint)x[2];data[1]=(uint)x[4];
+   // RS reuses the temporary TID field for the trainer initialization flag.
+   rsIdsReady=RubySapphire&&x[3]==1;
+   data[3]=RubySapphire?0u:(uint)x[3];
    telemetry.Text=String.Format(UI.T("模拟帧 {0:N0}    RNG 推进 {1:N0}\n当前种子  {2:X8}","Frame {0:N0}    RNG {1:N0}\nSeed  {2:X8}"),nativeFrame,x[1],data[0]);
    if(team!=null&&!team.IsDisposed&&report.Length>=8)team.UpdateTeam(report);
    UpdateStaticLive(x[1],report.Length>1?report[1]:"");
@@ -272,7 +275,7 @@ public partial class Pilot {
     if(calculator!=null&&!calculator.IsDisposed&&calculator.Visible)calculator.ReadGame();
    }
    UpdateIdNavigation();
-   modeLabel.Text="mGBA    TID "+(HasTid?actualTid.ToString("D5"):"—")+"    SID "+(data[1]==0?"—":(data[1]>>16).ToString("D5"));
+   modeLabel.Text="mGBA    TID "+(HasTid?actualTid.ToString("D5"):"—")+"    SID "+(!HasTrainerIds?"—":(data[1]>>16).ToString("D5"));
   }catch(IOException){}catch(FormatException){}catch(OverflowException){}
  }
  void NativeSearch(int kind){

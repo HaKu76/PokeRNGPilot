@@ -413,7 +413,7 @@ public partial class Pilot {
    game.Enabled=!pilot.NativeRunning;read.Enabled=Connected&&!Working;
    game.Text=Connected?UI.T("运行中","Running"):UI.T("启动游戏","Start game");
    run.Text=Working?UI.T("停止并回退","Stop and restore"):UI.T("自动确认","Auto confirm");
-   run.Enabled=Working||Connected&&Selected>=0&&pilot.data[1]!=0&&identity==pilot.data[1];
+   run.Enabled=Working||Connected&&Selected>=0&&pilot.HasTrainerIds&&identity==pilot.data[1];
    live.Text=Connected?String.Format("TID {0:D5}    SID {1:D5}\nSeed  {2:X8}    "+UI.T("帧 ","Frame ")+"{3}",pilot.data[1]&65535,pilot.data[1]>>16,pilot.data[0],pilot.nativeFrame):pilot.NativeRunning?UI.T("等待 mGBA","Waiting for mGBA"):pilot.saveText;
    if(Connected&&Selected>=0&&identity!=pilot.data[1]&&!Working)status.Text=UI.T("训练家已变更，请重新生成","IDs changed. Generate again.");
   }

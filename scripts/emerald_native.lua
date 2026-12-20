@@ -31,6 +31,20 @@ local function ids()
  if a>=0x02000000 and a<0x0203fff2 then return emu:read16(a+10)+65536*emu:read16(a+12) end
  return 0
 end
+-- RS initializes trainer IDs before assigning the starting money and warping
+-- to InsideOfTruck (group 25, map 41). See pret/pokeruby, NewGameInitData.
+-- Read the current save blocks every time, including after a state restore.
+local function rsInTruck()
+ return rs and emu:read16(block1+4)==0x2919 and read(block1+0x490)==3000
+end
+local function trainerReady(pair)
+ if pair~=0 then return true end
+ if not rs then return false end
+ if rsInTruck() then return true end
+ -- A loaded double-zero save can be anywhere in Hoenn.
+ return emu:read16(block1+0x32)~=0 and
+  (emu:read16(block2+14)~=0 or emu:read16(block2+16)~=0 or emu:read8(block2+18)~=0)
+end
 local function distance(x,y)
  local n,p,m,b=0,1,0x41c64e6d,0x6073
  for _=1,32 do
@@ -63,7 +77,7 @@ local function finish(r)
  stage,start,trial=r,nil,nil
 end
 -- The monitor observes one manual trigger. It never injects keys or restores state.
-local origin,target,owner,press
+local origin,target,owner,press,rsOffset
 local function nextSeed(v) return (v*0x41c64e6d+0x6073)%4294967296 end
 local function personality(v)
  local a=nextSeed(v)
@@ -147,7 +161,7 @@ local function fieldStart(kind,goal,pid,iv,trainer,offset,button,specie)
  local ready,steps,held=daycare()
  slot=emu:read8(countAddress)
  if not offset or offset<0 or offset>10000 or not button or not specie or specie<1 or specie>411 or
-    trainer==0 or ids()~=trainer or slot>6 or
+    not trainerReady(trainer) or ids()~=trainer or slot>6 or
     (kind==20 and (ready~=false or steps~=1 or button==1)) or
     (kind==19 and (slot==6 or not ready or not eggMatches(held))) then stage=-4 return end
  origin,target,owner,n=seed(),goal,trainer,0
@@ -210,7 +224,7 @@ end
 local battleSlot,battleHp,battleStatus,prevRoll,sampleDelay
 local shakeFlag=rs and 0x02017810 or frlg and 0x020054c4 or 0x0200558c
 local function battleStart(kind,goal,pid,hp,trainer,offset,param,status)
- if not battleValid() or trainer==0 or ids()~=trainer or read(enemy)~=pid or not status or not offset or
+ if not battleValid() or not trainerReady(trainer) or ids()~=trainer or read(enemy)~=pid or not status or not offset or
     offset<0 or offset>10000 or emu:read16(mons+128)~=hp or read(mons+164)&255~=status then stage=-4 return end
  if kind==22 then
   local active,infected=virusMask()
@@ -381,9 +395,9 @@ local function update()
     elseif k==9 then if start then finish(-2) else stage=-2 end
     elseif rs and not start and k==16 then
      local one=nextSeed(c)
-     if ids()~=0 or (one>>16)~=b or (nextSeed(one)>>16)~=a or d<0 or d>10000 then stage=-4
+     if trainerReady(ids()) or (one>>16)~=b or (nextSeed(one)>>16)~=a or d<0 or d>10000 then stage=-4
      else
-      t,s,press,n=a,b,c,0
+      t,s,press,n,rsOffset=a,b,c,0,d
       for i=1,d do press=((press-0x6073)*0xeeb9eb65)&0xffffffff end
       left=distance(seed(),press)
       if left>1000000 then stage=-4
@@ -403,7 +417,7 @@ local function update()
      slot=emu:read8(countAddress)
      previousPid=nil
      if source==2 then previousPid=read(enemy) end
-     if ids()~=owner or owner==0 or (k==7 and (not offset or offset<0 or offset>1024 or distance(origin,target)>1000000 or distance(origin,target)<=offset)) or
+     if ids()~=owner or not trainerReady(owner) or (k==7 and (not offset or offset<0 or offset>1024 or distance(origin,target)>1000000 or distance(origin,target)<=offset)) or
         source<1 or source>3 or (method~=1 and method~=4) or
         (source==1 and slot>=6) or (source==3 and encounter()) then stage=-4
      elseif k==8 then
@@ -478,7 +492,8 @@ local function update()
   if n>=301 then
    local actual=ids()
    if rs then left=0 end
-   if rs and actual~=0 and actual~=t+s*65536 then
+   local generated=actual~=0 or rsInTruck()
+   if rs and generated and actual~=t+s*65536 then
     local v=press
     for i=0,10000 do
      local first=nextSeed(v)
@@ -486,14 +501,28 @@ local function update()
      v=first
     end
    end
-   finish(actual==t+s*65536 and actual~=0 and 4 or -1)
+   if rs and generated and actual~=t+s*65536 and rsOffset==0 and left>0 then
+    -- A zero offset probes the delay once. Replay from the original prompt.
+    rsOffset=left
+    local calibrated=press
+    for i=1,rsOffset do calibrated=((calibrated-0x6073)*0xeeb9eb65)&0xffffffff end
+    if not emu:loadStateBuffer(start,0) then finish(-3)
+    elseif distance(seed(),calibrated)>1000000 then finish(-1)
+    else press,n,left,stage=calibrated,0,distance(seed(),calibrated),3 end
+   else
+    if rs and generated and actual==t+s*65536 then left=rsOffset end
+    finish(generated and actual==t+s*65536 and 4 or (rs and not generated and -7 or -1))
+   end
   end
  end
  if (poll and now>=nextPoll) or (stage~=prior and (not start or stage>=7 or stage==6 or prior==0 or prior==2 or prior==4 or prior<0)) then
   nextPoll=now+0.06
   local f=io.open(dir.."frame","w")
   if f then
-   f:write(string.format("%d %d %d %d %d %d %d %d\n",emu:currentFrame(),advances(),seed(),tid(),ids(),stage,attempt,left))
+   -- Keep the eight-field mGBA header. RS has no separate temporary TID.
+   local pair=ids()
+   local preliminary=rs and (trainerReady(pair) and 1 or 0) or tid()
+   f:write(string.format("%d %d %d %d %d %d %d %d\n",emu:currentFrame(),advances(),seed(),preliminary,pair,stage,attempt,left))
    if stage==1 or stage==5 then f:close() return end
    local count=emu:read8(countAddress)
    local ours=count>0 and count<=6 and pokemon(party+100*(count-1)) or "-"

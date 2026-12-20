@@ -6,6 +6,7 @@ using System.Windows.Forms;
 public partial class Pilot {
  const int TrackerHeight=234;
  TeamPanel team;
+ Form trackerHost;
  bool HasTracker(Form form){return team!=null&&!team.IsDisposed&&team.Parent==form;}
  void RefreshTrackerLayout(){
   if(field!=null&&!field.IsDisposed)field.LayoutSteps();
@@ -14,12 +15,15 @@ public partial class Pilot {
  }
  void FollowTracker(Form form){
   if(team==null||team.IsDisposed)return;
-  form.Controls.Add(team);team.Dock=DockStyle.Bottom;team.BringToFront();
+  if(trackerHost!=null)trackerHost.Hide();
+  team.Dock=DockStyle.Bottom;team.Height=TrackerHeight;
+  form.Controls.Add(team);team.BringToFront();
   RefreshTrackerLayout();
  }
  void CloseTracker(){
   if(team==null)return;
   team.Dispose();team=null;
+  if(trackerHost!=null){var host=trackerHost;trackerHost=null;host.Dispose();}
   if(bridgeDir!=null)try{File.Delete(Path.Combine(bridgeDir,"team"));}catch(IOException){}
   RefreshTrackerLayout();
  }
@@ -29,9 +33,22 @@ public partial class Pilot {
    team.ClosePanel=CloseTracker;
    File.WriteAllText(Path.Combine(bridgeDir,"team"),"1");
   }
-  var form=battle!=null&&!battle.IsDisposed&&battle.Visible?battle.Steps:field!=null&&!field.IsDisposed&&field.Visible?field.Steps:staticTools!=null&&!staticTools.IsDisposed&&staticTools.Visible?staticTools:automation;
-  if(!form.Visible)form.Show();
-  FollowTracker(form);form.WindowState=FormWindowState.Normal;form.Activate();
+  foreach(var form in new[]{battle==null?null:battle.Steps,field==null?null:field.Steps,staticTools,
+                            pairs==null?null:pairs.Steps,automation}){
+   if(form==null||form.IsDisposed||!form.Visible)continue;
+   FollowTracker(form);form.WindowState=FormWindowState.Normal;form.Activate();return;
+  }
+  if(trackerHost==null||trackerHost.IsDisposed){
+   trackerHost=new Form{Text="Ironmon Tracker",Icon=Icon,ClientSize=new Size(328,TrackerHeight),
+     FormBorderStyle=FormBorderStyle.FixedSingle,MaximizeBox=false,BackColor=team.BackColor};
+   trackerHost.FormClosed+=(o,e)=>{
+    if(trackerHost==o){trackerHost=null;CloseTracker();}
+   };
+   Attach(trackerHost);
+  }
+  team.Dock=DockStyle.Fill;trackerHost.Controls.Add(team);
+  if(!trackerHost.Visible)trackerHost.Show();
+  trackerHost.WindowState=FormWindowState.Normal;DockVisible();trackerHost.Activate();
  }
  internal sealed class TeamPanel:Panel {
   public Action ClosePanel;

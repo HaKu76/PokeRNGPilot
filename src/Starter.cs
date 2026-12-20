@@ -361,7 +361,7 @@ public partial class Pilot {
    shiny.SelectedIndex=0;
    invalidate(o,e);
   };
-  if(loaded&&data[1]!=0)gen.Checked=true;
+  if(loaded&&HasTrainerIds)gen.Checked=true;
   else{all.Checked=true;find.Text=UI.T("搜索种子","Search seeds");grid.Columns[0].Text=UI.T("种子","Seed");shiny.SelectedIndex=0;}
   var pidMenu=new ContextMenuStrip();
   foreach(int type in new[]{2,1,3}){
@@ -479,7 +479,7 @@ public partial class Pilot {
    catch(IOException ex){note.Text=ex.Message;}
   };
   monitorButton.Click+=(o,e)=>{
-   if(!NativeRunning||!loaded||busy||starterActive||data[1]==0){note.Text=UI.T("请先进入游戏","Load your game first");return;}
+   if(!NativeRunning||!loaded||busy||starterActive||!HasTrainerIds){note.Text=UI.T("请先进入游戏","Load your game first");return;}
    try{
     string path=Path.Combine(bridgeDir,"request");
     File.WriteAllText(path+".tmp","8 0 "+data[1]+" "+((Encounter)species.SelectedItem).Species+" "+optionsFor(),Encoding.ASCII);
@@ -496,7 +496,7 @@ public partial class Pilot {
     else note.Text=UI.T("请选择目标","Select a target");
     return;
    }
-   if(!starterActive&&(!NativeRunning||!loaded||data[1]==0)){note.Text=UI.T("尚未读取游戏 ID","Waiting for trainer IDs");return;}
+   if(!starterActive&&(!NativeRunning||!loaded||!HasTrainerIds)){note.Text=UI.T("尚未读取游戏 ID","Waiting for trainer IDs");return;}
    if(!starterActive&&(busy||grid.SelectedItems.Count!=1||(known&&trainer!=data[1]))){note.Text=UI.T("请读取当前游戏并选择目标。","Read the game and select a target.");return;}
    try{
     int offset=0;
