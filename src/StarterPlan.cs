@@ -22,7 +22,40 @@ public partial class Pilot {
   if(relaxed==1||relaxed==3)lo[relaxed]=0;
   return SearchStarterPlans(lo,hi,0,0,Cancel.None);
  }
- internal static List<StarterPlan> SearchStarterPlans(int[] lo,int[] hi,int natureMask,int shiny,Cancel stop){
+ // A fixed TID is also the initial seed. Index reachable SIDs once, then
+ // scan the starter frames directly so filters run before the display cap.
+ static List<StarterPlan> PlansForTid(uint tid,int sid,int[] lo,int[] hi,int natureMask,int shiny,Cancel stop){
+  var result=new List<StarterPlan>();
+  var firstSid=new uint[65536];
+  uint state=AdvanceSeed(tid,4000);
+  for(uint i=4000;i<100000;i++){
+   state=NextSeed(state);
+   uint value=state>>16;
+   if(firstSid[value]==0)firstSid[value]=i;
+  }
+  if(sid>=0&&firstSid[sid]==0)return result;
+  var iv=new int[6];
+  uint seed=AdvanceSeed(tid,64001);
+  for(uint d=64001;d<=1000000;d++,seed=NextSeed(seed)){
+   if((d&4095)==0)stop.ThrowIfCancellationRequested();
+   uint a=NextSeed(seed),b=NextSeed(a),pid=(a>>16)|(b&0xffff0000);
+   if(natureMask!=0&&(natureMask&(1<<(int)(pid%25)))==0)continue;
+   ReadIVs(b,false,iv);
+   if(!MatchIVs(iv,lo,hi))continue;
+   for(uint xor=0;xor<8;xor++){
+    uint value=tid^(pid&65535)^(pid>>16)^xor;
+    if(sid>=0&&sid!=value)continue;
+    uint advance=firstSid[value];
+    int kind=xor==0?2:1;
+    if(advance==0||advance>=d-60000||shiny!=0&&kind!=shiny)continue;
+    result.Add(new StarterPlan{Tid=tid,Sid=value,Advance=advance,Distance=d,Seed=seed,Pid=pid,Kind=kind,IV=String.Join("/",iv)});
+    if(result.Count==1000)return result;
+   }
+  }
+  return result;
+ }
+ internal static List<StarterPlan> SearchStarterPlans(int[] lo,int[] hi,int natureMask,int shiny,Cancel stop,int tid=-1,int sid=-1){
+  if(tid>=0)return PlansForTid((uint)tid,sid,lo,hi,natureMask,shiny,stop);
   var plans=new List<StarterPlan>();
   foreach(uint seed in StaticSeeds(lo,hi,false,0)){
    stop.ThrowIfCancellationRequested();
@@ -31,6 +64,26 @@ public partial class Pilot {
    if(natureMask!=0&&(natureMask&(1<<(int)(pid%25)))==0)continue;
    int[] values=new int[6];ReadIVs(second,false,values);
    string iv=String.Join("/",values);
+   if(sid>=0){
+    // With SID fixed, each shiny XOR implies exactly one possible TID.
+    for(uint xor=0;xor<8;xor++){
+     int kind=xor==0?2:1;
+     if(shiny!=0&&kind!=shiny)continue;
+     uint candidate=(uint)sid^(pid&65535)^(pid>>16)^xor;
+     uint d=idDistance(candidate,seed);
+     if(d<64001||d>1000000)continue;
+     uint x=AdvanceSeed(candidate,4000);
+     for(uint i=4000;i<Math.Min(100000u,d-60000);i++){
+      x=NextSeed(x);
+      if((x>>16)!=sid)continue;
+      plans.Add(new StarterPlan{Tid=candidate,Sid=(uint)sid,Advance=i,Distance=d,Seed=seed,Pid=pid,Kind=kind,IV=iv});
+      break;
+     }
+     if(plans.Count>=1000)break;
+    }
+    if(plans.Count>=1000)break;
+    continue;
+   }
    uint v=seed;
    int found=0;
    for(uint distance=1;distance<=1000000&&found<2;distance++){
@@ -76,7 +129,21 @@ public partial class Pilot {
    spread.Items.AddRange(new[]{"6V","6U",UI.T("全部 30–31","All 30–31"),UI.T("5V  攻击不限","5V, any Atk"),UI.T("5V  特攻不限","5V, any SpA"),UI.T("不限","Any"),UI.T("自定义","Custom")});
    shiny.Items.AddRange(new[]{UI.T("全部异色","Any shiny"),UI.T("星星闪","Star"),UI.T("方块闪","Square")});
    mon.SelectedIndex=shiny.SelectedIndex=0;
-   results.SetBounds(20,199,666,289);results.Font=new Font(f.Font.FontFamily,9);
+   var useTid=new CheckBox{Text=UI.T("表 ID","TID")};
+   var useSid=new CheckBox{Text=UI.T("里 ID","SID")};
+   var tidInput=new NumericUpDown{Maximum=65535,Enabled=false,AccessibleName="TID"};
+   var sidInput=new NumericUpDown{Maximum=65535,Enabled=false,AccessibleName="SID"};
+   useTid.SetBounds(20,199,75,30);tidInput.SetBounds(98,199,128,30);
+   useSid.SetBounds(247,199,75,30);sidInput.SetBounds(325,199,128,30);
+   f.Controls.AddRange(new Control[]{useTid,tidInput,useSid,sidInput});
+   var useCurrent=ActionBtn(f,UI.T("读取游戏 ID","Read game IDs"),()=>{
+    if(!loaded||romCode!="BPEJ"||!HasTid)return;
+    tidInput.Value=actualTid;useTid.Checked=true;
+    sidInput.Value=data[1]>>16;useSid.Checked=HasTrainerIds;
+   });
+   useCurrent.SetBounds(531,196,155,34);
+   useCurrent.Enabled=loaded&&romCode=="BPEJ"&&HasTid;
+   results.SetBounds(20,242,666,246);results.Font=new Font(f.Font.FontFamily,9);
    string[] titles={UI.T("性格","Nature"),UI.T("闪光","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID","TID","SID",UI.T("目标帧","Advances")};
    int[] widths={66,61,36,41,41,41,41,41,83,58,58,76};
    for(int i=0;i<titles.Length;i++)results.Columns.Add(titles[i],widths[i]);
@@ -110,6 +177,9 @@ public partial class Pilot {
     filling=false;refresh(null,null);
    };
    shiny.SelectedIndexChanged+=refresh;nature.Changed+=refresh;
+   useTid.CheckedChanged+=(o,e)=>{tidInput.Enabled=useTid.Checked;refresh(o,e);};
+   useSid.CheckedChanged+=(o,e)=>{sidInput.Enabled=useSid.Checked;refresh(o,e);};
+   tidInput.ValueChanged+=refresh;sidInput.ValueChanged+=refresh;
    f.FormClosing+=(o,e)=>{debounce.Stop();if(pending!=null)pending.Cancel();};
    debounce.Tick+=async(o,e)=>{
     debounce.Stop();
@@ -119,9 +189,10 @@ public partial class Pilot {
      if(low[i]>high[i]){statusLabel.Text=UI.T("最低个体值不能超过最高值","Minimum exceeds maximum");return;}
     }
     int mask=nature.Mask,kind=shiny.SelectedIndex;
+    int tid=useTid.Checked?(int)tidInput.Value:-1,sid=useSid.Checked?(int)sidInput.Value:-1;
     using(var task=pending=new System.Threading.CancellationTokenSource()){
      try{
-      var plans=await Task.Run(()=>SearchStarterPlans(low,high,mask,kind,task.Token));
+      var plans=await Task.Run(()=>SearchStarterPlans(low,high,mask,kind,task.Token,tid,sid));
       if(task.IsCancellationRequested||f.IsDisposed||!f.Visible)return;
       results.BeginUpdate();
       foreach(var item in plans){
@@ -155,9 +226,12 @@ public partial class Pilot {
   any.Checked=false;t.Value=item.Tid;s.Value=item.Sid;
   plan=item;
   calculator.PlanIds(item);
-  SelectPage(false);
+  if(loaded&&HasTrainerIds&&item.Trainer==data[1]){
+   ContinueStarterPlan();return;
+  }
+  SelectPage(loaded&&HasTid&&!HasTrainerIds&&actualTid==item.Tid);
   progress.Text=UI.T("新档异色御三家","Shiny starter");
-  status.Text=UI.T("选择新游戏，输入名字。","Start a new game and enter your name.");
+  status.Text=idSteps.Index==1?UI.T("请停在博士的最后一句","Wait at the final prompt"):UI.T("选择新游戏，输入名字。","Start a new game and enter your name.");
  }
  void ContinueStarterPlan(){
   var item=plan;
