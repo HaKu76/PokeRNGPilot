@@ -195,8 +195,8 @@ public partial class Pilot {
     Input(lead,UI.T("队首特性","Lead"),16,72,188);
     Put(this,feebas,219,96,136,27);
     terrain.SelectedIndexChanged+=(o,e)=>Areas();
-    feebas.CheckedChanged+=(o,e)=>Areas();
-    place.SelectedIndexChanged+=(o,e)=>Species();
+    feebas.CheckedChanged+=(o,e)=>{if(!changingArea)UpdateFishing();};
+    place.SelectedIndexChanged+=(o,e)=>{if(!changingArea)UpdateFishing();};
     terrain.SelectedIndex=0;
    }else{
     for(int i=1;i<=386;i++){dex.Add((uint)i);species.Items.Add(names[i-1]);}
@@ -215,7 +215,7 @@ public partial class Pilot {
     Input(pickupCount,UI.T("领蛋数量","Pickup count"),503,72,179);
     count.Value=1000;
    }
-   method.SelectedIndex=0;
+   method.SelectedIndex=GbaWild&&emerald?1:0;
    }
    Input(nature,UI.T("性格","Nature"),16,135,166);
    Input(power,UI.T("觉醒力量","Hidden Power"),192,135,165);
@@ -348,7 +348,7 @@ public partial class Pilot {
   }
   void OpenRiver(){
    if(river==null||river.IsDisposed){
-    river=new RiverMap{Icon=Icon,Font=Font};
+    river=new RiverMap(GamePath){Icon=Icon,Font=Font};
     river.UpdatePosition(Connected?riverData:null);river.Show(this);
    }else{river.WindowState=FormWindowState.Normal;river.Activate();}
   }
@@ -358,18 +358,84 @@ public partial class Pilot {
     var v=line.Split(' ');return new Point(int.Parse(v[0])-7,int.Parse(v[1])-7);
    });
    readonly List<int> spots=new List<int>();
-   readonly Bitmap terrainMap=new Bitmap(40,140);
+   readonly Bitmap terrainMap;
+   readonly int scale;
    readonly Label info=new Label{AutoSize=false};
    int seed=-1,selected=-1;
    Point player=new Point(-8,-8),center=new Point(19,65);
    bool follow;
-   public RiverMap(){
+   // RSE MapLayout and Tileset structures. ROM pointers are GBA bus addresses.
+   static int Ptr(byte[] rom,int at){
+    int p=BitConverter.ToInt32(rom,at)-0x08000000;
+    if(p<0||p>rom.Length-24)throw new InvalidDataException();
+    return p;
+   }
+   static byte[] Tiles(byte[] rom,int set){
+    int p=Ptr(rom,set+4);
+    var result=new byte[16384];
+    if(rom[set]==0){Buffer.BlockCopy(rom,p,result,0,result.Length);return result;}
+    if(rom[p]!=16)throw new InvalidDataException();
+    int end=BitConverter.ToInt32(rom,p)>>8;p+=4;
+    if(end<=0||end>result.Length)throw new InvalidDataException();
+    for(int i=0;i<end;){
+     int flags=rom[p++];
+     for(int mask=128;mask!=0&&i<end;mask>>=1){
+      if((flags&mask)==0){result[i++]=rom[p++];continue;}
+      int pair=rom[p++]*256+rom[p++],distance=(pair&4095)+1;
+      for(int n=(pair>>12)+3;n>0&&i<end;n--){result[i]=result[i-distance];i++;}
+     }
+    }
+    return result;
+   }
+   Bitmap LoadRoute(string path){
+    byte[] rom=File.ReadAllBytes(path);
+    for(int layout=0;layout+24<=rom.Length;layout+=4){
+     if(rom[layout]!=40||BitConverter.ToInt32(rom,layout)!=40||BitConverter.ToInt32(rom,layout+4)!=140)continue;
+     int map=BitConverter.ToInt32(rom,layout+12)-0x08000000;
+     if(map<0||map>rom.Length-11200)continue;
+     int water=0;
+     foreach(Point t in tiles)if((BitConverter.ToUInt16(rom,map+2*(40*t.Y+t.X))&1023)==368)water++;
+     if(water<250)continue;
+     int primary=Ptr(rom,layout+16),secondary=Ptr(rom,layout+20);
+     var gfx=new[]{Tiles(rom,primary),Tiles(rom,secondary)};
+     int[] meta={Ptr(rom,primary+12),Ptr(rom,secondary+12)},colors=new int[256];
+     for(int i=0;i<208;i++){
+      int v=BitConverter.ToUInt16(rom,Ptr(rom,(i<96?primary:secondary)+8)+2*i);
+      colors[i]=Color.FromArgb((v&31)*255/31,(v>>5&31)*255/31,(v>>10&31)*255/31).ToArgb();
+     }
+     var pixels=new int[640*2240];
+     for(int k=0;k<5600;k++){
+      int id=BitConverter.ToUInt16(rom,map+2*k)&1023;
+      for(int q=0;q<8;q++){
+       int t=BitConverter.ToUInt16(rom,meta[id>>9]+16*(id&511)+2*q);
+       int origin=(k/40*16+(q&2)*4)*640+k%40*16+(q&1)*8;
+       for(int y=0;y<8;y++)for(int x=0;x<8;x++){
+        int u=(t&1024)!=0?7-x:x,v=(t&2048)!=0?7-y:y;
+        int index=(gfx[t>>9&1][(t&511)*32+v*4+u/2]>>((u&1)*4))&15;
+        if(index!=0||q<4)pixels[origin+y*640+x]=colors[(t>>12)*16+index];
+       }
+      }
+     }
+     var bitmap=new Bitmap(640,2240,System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+     var bits=bitmap.LockBits(new Rectangle(0,0,640,2240),System.Drawing.Imaging.ImageLockMode.WriteOnly,bitmap.PixelFormat);
+     try{Marshal.Copy(pixels,0,bits.Scan0,pixels.Length);}finally{bitmap.UnlockBits(bits);}
+     return bitmap;
+    }
+    return null;
+   }
+   public RiverMap(string path){
     Text=UI.T("119 号道路   丑丑鱼钓点","Route 119   Feebas tiles");
     BackColor=Color.White;DoubleBuffered=true;ClientSize=new Size(604,592);
     FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterParent;
-    for(int y=0;y<140;y++)for(int x=0;x<40;x++){
+    try{terrainMap=LoadRoute(path);}
+    catch(Exception ex){if(!(ex is IOException||ex is InvalidDataException||ex is IndexOutOfRangeException||ex is ArgumentException||ex is UnauthorizedAccessException))throw;System.Diagnostics.Debug.WriteLine(ex);}
+    scale=terrainMap==null?1:16;
+    if(terrainMap==null){
+     terrainMap=new Bitmap(40,140);Text+=UI.T("（示意图）"," (schematic)");
+     for(int y=0;y<140;y++)for(int x=0;x<40;x++){
      int rgb=new[]{0x276654,0x64b276,0xc8e5a0,0x9d977c,0x547a81,0x70b7d6,0x67c7e6}["Tglxrw~".IndexOf(land[y][x])];
      terrainMap.SetPixel(x,y,Color.FromArgb(rgb>>16,(rgb>>8)&255,rgb&255));
+    }
     }
     Put(this,info,192,14,400,42);
     for(int i=0;i<6;i++){
@@ -408,6 +474,12 @@ public partial class Pilot {
     info.Text=seed<0?UI.T("请先进入游戏并读取存档","Load your game first"):
      UI.T("钓点 ","Tiles ")+spots.Count+"     Seed "+seed.ToString("X4")+"\n"+
      (player.X<0?UI.T("进入 119 号道路后显示当前位置","Enter Route 119 to see your position"):UI.T("当前位置已标出","Position marked"));
+    for(int i=0;i<spots.Count&&player.X>=0;i++){
+     Point tile=tiles[spots[i]-1];int dx=tile.X-player.X,dy=tile.Y-player.Y;
+     if(Math.Abs(dx)+Math.Abs(dy)!=1)continue;
+     string arrow=dx==1?"→":dx==-1?"←":dy==1?"↓":"↑";
+     info.Text=info.Text.Split('\n')[0]+"\n"+UI.T("朝 "+arrow+" 抛竿，钓点 "+(i+1),"Cast "+arrow+" to tile "+(i+1));break;
+    }
     foreach(Control c in Controls)if(c.Top==62){
      int i=(c.Left-192)/66;c.Enabled=i<spots.Count;c.BackColor=i==selected?UI.Primary:Color.White;c.ForeColor=i==selected?Color.White:UI.Primary;
     }else if(c.Top==533)c.Enabled=player.X>=0;
@@ -417,9 +489,9 @@ public partial class Pilot {
     base.OnPaint(e);var g=e.Graphics;
     g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
     g.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
-    g.DrawImage(terrainMap,new Rectangle(16,16,160,560),0,0,40,140,GraphicsUnit.Pixel);
+    g.DrawImage(terrainMap,new Rectangle(16,16,160,560),0,0,terrainMap.Width,terrainMap.Height,GraphicsUnit.Pixel);
     int left=center.X-10,top=center.Y-10;
-    g.DrawImage(terrainMap,new Rectangle(192,112,399,399),left,top,21,21,GraphicsUnit.Pixel);
+    g.DrawImage(terrainMap,new Rectangle(192,112,399,399),left*scale,top*scale,21*scale,21*scale,GraphicsUnit.Pixel);
     using(var pen=new Pen(Color.FromArgb(75,Color.White)))for(int i=1;i<21;i++){
      g.DrawLine(pen,192+19*i,112,192+19*i,511);g.DrawLine(pen,192,112+19*i,591,112+19*i);
     }
@@ -458,8 +530,9 @@ public partial class Pilot {
      int[] v=(int[])list.SelectedItems[0].Tag;
      source.terrain.SelectedIndex=v[0];
      if(source.DS){source.period.SelectedIndex=v[2];source.swarm.Checked=v[3]==1;}
-     source.feebas.Checked=v[3]==(source.DS?2:1);
-     source.place.SelectedIndex=v[1];source.species.SelectedIndex=source.dex.IndexOf((uint)v[4]);dialog.Close();
+     source.place.SelectedIndex=v[1];source.feebas.Checked=v[3]==(source.DS?2:1);
+     if(source.DS)source.place.SelectedIndex=v[1];
+     source.species.SelectedIndex=source.dex.IndexOf((uint)v[4]);dialog.Close();
     };
     ButtonAt(dialog,use,UI.T("带入野生乱数","Use encounter"),373,404,201,apply);
     use.Visible=source!=null;list.DoubleClick+=(o,e)=>apply();
@@ -514,17 +587,35 @@ public partial class Pilot {
     dialog.ShowDialog(owner);
    }
   }
+  bool changingArea;
+  bool OnFishingTile{get{return GbaWild&&version<3&&terrain.SelectedIndex>=2&&terrain.SelectedIndex<=4&&
+   place.SelectedIndex>=0&&areas[place.SelectedIndex*14]==(emerald?33u:73u);}}
+  void UpdateFishing(){
+   changingArea=true;
+   try{
+    uint keep=species.SelectedIndex>=0&&species.SelectedIndex<dex.Count?dex[species.SelectedIndex]:0;
+    feebas.Enabled=OnFishingTile&&!Working;
+    if(!OnFishingTile)feebas.Checked=false;
+    Array.Clear(areas,0,areas.Length);
+    areaList(version,(uint)terrain.SelectedIndex,feebas.Checked?1u:0,areas,512);
+    Species();
+    if(keep!=0&&dex.Contains(keep))species.SelectedIndex=dex.IndexOf(keep);
+   }finally{changingArea=false;}
+  }
   void Areas(){
-   bool fishing=version<3&&terrain.SelectedIndex>=2&&terrain.SelectedIndex<=4;
-   feebas.Enabled=fishing;
-   if(!fishing)feebas.Checked=false;
-   place.Items.Clear();
-   int n=areaList(version,(uint)terrain.SelectedIndex,feebas.Checked?1u:0,areas,512);
-   for(int i=0;i<n;i++){
-    uint id=areas[i*14];string name;
-    place.Items.Add(places.TryGetValue(id,out name)?name:"#"+id);
-   }
-   if(n>0)place.SelectedIndex=0;else Species();
+   int previousIndex=place.SelectedIndex;
+   uint old=previousIndex<0?uint.MaxValue:areas[previousIndex*14];
+   changingArea=true;place.BeginUpdate();
+   try{
+    place.Items.Clear();
+    int n=areaList(version,(uint)terrain.SelectedIndex,0,areas,512),next=0;
+    for(int i=0;i<n;i++){
+     uint id=areas[i*14];string name;if(id==old)next=i;
+     place.Items.Add(places.TryGetValue(id,out name)?name:"#"+id);
+    }
+    if(n>0)place.SelectedIndex=next;
+   }finally{place.EndUpdate();changingArea=false;}
+   UpdateFishing();
   }
   void Species(){
    species.Items.Clear();dex.Clear();
@@ -582,6 +673,7 @@ public partial class Pilot {
    }
   }
   void SortRows(int c){
+   if(Working)return;
    if(c<0||order==null||order.Length<2)return;
    int keep=Selected;
    var header=table.Columns[c].HeaderCell;
@@ -596,17 +688,42 @@ public partial class Pilot {
    if(keep>=0)table.CurrentCell=table[table.CurrentCell.ColumnIndex,Array.IndexOf(order,keep)];
    table.Invalidate();SelectTarget();
   }
+  internal Label RunStatus{get{return status;}}
   void InvalidateRows(object sender,EventArgs args){
+   if(Working)return;
+   if(!Eggs&&!Cube&&!DsStatic&&order!=null&&order.Length>0){
+    summary.Text=order.Length.ToString("N0")+UI.T(" 条  上次结果"," previous results")+(GbaWild&&query!=null?"  "+method.Items[(int)query[11]]:"");
+    return;
+   }
+   ClearResults();
+  }
+  void ClearResults(){
    if(Working)return;
    table.RowCount=0;order=null;summary.Text="";
    foreach(DataGridViewColumn col in table.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
    SelectTarget();
   }
+  sealed class WildResults{
+   public uint[] rows,parameters;
+   public int[] indices;
+   public uint? trainer;
+   public int selected,scroll,column;
+   public SortOrder sort;
+   public string text;
+  }
+  readonly WildResults[] previousWild=new WildResults[2];
   bool reverse;
   readonly NumericUpDown delayMin=Number(65535,0),delayMax=Number(65535,65535);
+  sealed class ModeButton:Button{
+   protected override void OnPaint(PaintEventArgs e){
+    e.Graphics.Clear(BackColor);
+    TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,ForeColor,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+    if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,ClientRectangle,ForeColor,BackColor);
+   }
+  }
   void SetupWildModes(){
-   var forward=new Button{Text=UI.T("生成器","Generator")};
-   var back=new Button{Text=UI.T("搜索器","Searcher")};
+   var forward=new ModeButton{Text=UI.T("生成器","Generator")};
+   var back=new ModeButton{Text=UI.T("搜索器","Searcher")};
    var fill=new Button{Text=UI.T("带入生成器","Use in generator")};
    foreach(Control c in Controls)c.Top+=40;
    table.Height-=40;
@@ -619,7 +736,13 @@ public partial class Pilot {
    table.Columns[col].DisplayIndex=0;
    Action<bool> change=search=>{
     if(Working)return;
-    InvalidateRows(null,null);reverse=search;
+    if(reverse!=search){
+     var saved=new WildResults{rows=data,parameters=query,indices=order,trainer=identity,
+      selected=table.CurrentCell==null?-1:table.CurrentCell.RowIndex,scroll=table.FirstDisplayedScrollingRowIndex,column=-1,text=summary.Text};
+     foreach(DataGridViewColumn c in table.Columns)if(c.HeaderCell.SortGlyphDirection!=SortOrder.None){saved.column=c.Index;saved.sort=c.HeaderCell.SortGlyphDirection;}
+     previousWild[reverse?1:0]=saved;
+    }
+    ClearResults();reverse=search;
     foreach(var b in new[]{forward,back,fill}){
      b.FlatStyle=FlatStyle.Flat;b.Cursor=Cursors.Hand;
      b.FlatAppearance.BorderSize=0;
@@ -635,6 +758,16 @@ public partial class Pilot {
     delay.Visible=delayMin.Visible=delayMax.Visible=DS&&search;
     generate.Text=search?UI.T("搜索种子","Search"):UI.T("生成结果","Generate");
     read.Visible=!search;
+    var prior=previousWild[search?1:0];
+    previousWild[search?1:0]=null;
+    if(prior!=null&&prior.indices!=null){
+     data=prior.rows;query=prior.parameters;order=prior.indices;identity=prior.trainer;
+     table.RowCount=order.Length;
+     if(prior.selected>=0&&prior.selected<order.Length)table.CurrentCell=table[search?col:0,prior.selected];
+     if(prior.scroll>=0&&prior.scroll<order.Length)table.FirstDisplayedScrollingRowIndex=prior.scroll;
+     if(prior.column>=0)table.Columns[prior.column].HeaderCell.SortGlyphDirection=prior.sort;
+     summary.Text=prior.text;
+    }
     SelectTarget();
    };
    forward.Click+=(o,e)=>{if(reverse)change(false);};back.Click+=(o,e)=>{if(!reverse)change(true);};
@@ -708,7 +841,7 @@ public partial class Pilot {
   }
   async void Generate(){
    if(DS){GenerateDs();return;}
-   InvalidateRows(null,null);
+   ClearResults();
    if(species.SelectedIndex<0||!Cube&&!Eggs&&place.SelectedIndex<0){summary.Text=UI.T("此版本没有对应地点","No areas available");return;}
    identity=Cube?(uint?)cube.Id:pilot.StaticTrainer;
    if(!identity.HasValue&&shiny.SelectedIndex>0){summary.Text=UI.T("需要先读取训练家 ID","Read trainer IDs first");return;}
@@ -808,6 +941,7 @@ public partial class Pilot {
   }
   bool Connected{get{return DS?ds.Ready:Cube?cube.Ready:pilot.NativeRunning&&pilot.loaded&&pilot.staticPath==GamePath;}}
   void SelectTarget(){
+   if(Working)return;
    int j=Selected;
    target.Text=j<0?UI.T("请先选择目标","Select a result"):
     names[data[j+2]-1]+(DS?"    PID  ":"    "+natures[data[j+1]%25]+"\nPID  ")+data[j+1].ToString("X8")+"\n"+
@@ -851,7 +985,7 @@ public partial class Pilot {
     File.WriteAllText(file+".tmp","24 0 0 0 "+pilot.data[1]+" 0 "+key+" 1",System.Text.Encoding.ASCII);
     File.Move(file+".tmp",file);
     Working=true;status.Text=UI.T("正在监控遇敌偏移","Measuring encounter offset");
-    foreach(Control c in Controls)c.Enabled=false;
+    foreach(Control c in Controls)if(!(c is Label))c.Enabled=false;
     direction.Enabled=offset.Enabled=false;RefreshGame();
    }catch(IOException error){status.Text=error.Message;}
   }
@@ -892,6 +1026,10 @@ public partial class Pilot {
   }
   void Submit(){
    if(reverse)return;
+   if(!Working&&GbaWild&&Selected>=0&&(query[2]!=(uint)terrain.SelectedIndex||query[3]!=(uint)place.SelectedIndex||
+       query[13]!=(feebas.Checked?1u:0)||query[11]!=(uint)method.SelectedIndex||query[26]!=(uint)leadValue)){
+    status.Text=UI.T("遇敌条件已变，请重新生成","Encounter changed. Generate again.");return;
+   }
    if(DS){SubmitDs();return;}
    if(!Working&&(!Connected||pilot.busy||pilot.starterActive||pilot.PairBusy||Selected<0))return;
    if(Working&&GbaWild){StopWild();return;}
@@ -915,8 +1053,8 @@ public partial class Pilot {
     int key=new[]{1,64,128,32,16}[direction.SelectedIndex];
     string command=Working?"9 0 0 0 0":String.Format("{0} {1} {2} {3} {4} {5} {6} {7}",kind,goal,data[j+1],packed,identity,offset.Value,key,internalId[data[j+2]]);
     File.WriteAllText(file+".tmp",command,System.Text.Encoding.ASCII);File.Move(file+".tmp",file);
-    status.Text=UI.T("等待脚本","Waiting for script");Working=true;
-    foreach(Control input in Controls)input.Enabled=false;
+    status.Text=pilot.WaitForGame;Working=true;
+    foreach(Control input in Controls)if(!(input is Label))input.Enabled=false;
     held.Enabled=take.Enabled=direction.Enabled=offset.Enabled=false;RefreshGame();
    }catch(IOException e){status.Text=e.Message;}
   }
@@ -925,7 +1063,7 @@ public partial class Pilot {
    Working=false;
    foreach(Control input in Controls)input.Enabled=true;
    seed.Enabled=!(Eggs&&emerald);lead.Enabled=stone.Enabled=emerald;
-   feebas.Enabled=Cube||version<3&&terrain.SelectedIndex>=2&&terrain.SelectedIndex<=4;
+   if(GbaWild)feebas.Enabled=OnFishingTile;
    held.Enabled=take.Enabled=offset.Enabled=true;direction.Enabled=!collecting&&!Cube;
    status.Text=message;RefreshGame();
   }

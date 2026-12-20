@@ -19,6 +19,7 @@ public partial class Pilot {
  sealed class BattleWindow:Form {
   internal readonly bool Virus;
   internal readonly Form Steps;
+  internal Label RunStatus{get{return status;}}
   internal bool Working;
   readonly Pilot pilot;
   readonly string request,setting,flag;
@@ -250,7 +251,7 @@ public partial class Pilot {
     }
     File.WriteAllText(request+".tmp",line,System.Text.Encoding.ASCII);File.Move(request+".tmp",request);
     Working=true;find.Enabled=table.Enabled=offset.Enabled=start.Enabled=false;
-    status.Text=UI.T("等待脚本","Waiting for script");SelectTarget();
+    status.Text=pilot.WaitForGame;SelectTarget();
    }catch(IOException e){status.Text=e.Message;}
   }
   static long VirusPid(string[] report,int slot){

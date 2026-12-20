@@ -292,8 +292,11 @@ public partial class Pilot {
   bool fetching=false;
   EventHandler invalidate=(o,e)=>{
    cursor=null;
-   ResultOrder.Reset(grid);grid.Items.Clear();
    if(starterActive)return;
+   if(grid.Items.Count>0&&o!=gen&&o!=species&&o!=category){
+    note.Text=grid.Items.Count.ToString("N0")+UI.T(" 条  上次结果"," previous results");return;
+   }
+   ResultOrder.Reset(grid);grid.Items.Clear();
    note.Text="";
   };
   // Keep the seed shown alongside results fixed to that search, including later pages.

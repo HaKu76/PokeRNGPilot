@@ -196,7 +196,7 @@ public partial class Pilot {
    GenerateDs();
   }
   async void GenerateDs(){
-   InvalidateRows(null,null);
+   ClearResults();
    if(species.SelectedIndex<0||!Eggs&&!DsStatic&&place.SelectedIndex<0){summary.Text=UI.T("没有可用目标","No target");return;}
    var q=query=DsQuery();ulong initial=0;
    if(!reverse&&!ulong.TryParse(seed.Text,NumberStyles.HexNumber,null,out initial)||

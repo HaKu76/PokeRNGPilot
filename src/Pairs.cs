@@ -59,6 +59,7 @@ public partial class Pilot {
   uint current;
   string dir;
   DateTime last;
+  internal Label RunStatus{get{return status;}}
   internal bool Working;
   internal PairWindow(Pilot owner,string id,string path,Func<DateTime?,string> launch,Func<Process> child){
    pilot=owner;start=launch;process=child;code=id;PathName=path;gc=id.StartsWith("G");
@@ -244,7 +245,7 @@ public partial class Pilot {
     File.WriteAllText(file+".tmp",line,System.Text.Encoding.ASCII);File.Move(file+".tmp",file);
     sent=DateTime.UtcNow;
     Working=true;grid.Enabled=seed.Enabled=first.Enabled=count.Enabled=tid.Enabled=sid.Enabled=ft.Enabled=fs.Enabled=offset.Enabled=find.Enabled=dates.Enabled=read.Enabled=false;
-    run.Text=UI.T("停止并回退","Stop and restore");status.Text=UI.T("等待脚本","Waiting for script");
+    run.Text=UI.T("停止并回退","Stop and restore");status.Text=pilot.WaitForGame;
    }catch(IOException e){status.Text=e.Message;}
   }
   void Complete(string message){

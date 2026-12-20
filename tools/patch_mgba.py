@@ -65,6 +65,13 @@ bridge="""void CoreController::start() {
         // user's mute preference, manual fast-forward or non-ID video.
         connect(timer, &QTimer::timeout, this, [this, frame, pending, request, muted]() {
             if (!hasStarted()) return;
+            const bool pausedNow = isPaused();
+            if (pausedNow != property("pilotPaused").toBool()) {
+                QFile pausedFlag(frame + ".paused");
+                if (pausedNow) {
+                    if (pausedFlag.open(QIODevice::WriteOnly)) setProperty("pilotPaused", true);
+                } else if (!pausedFlag.exists() || pausedFlag.remove()) setProperty("pilotPaused", false);
+            }
             bool begin = !m_pilotQuiet && QFile::exists(pending);
             int phase = 1;
             bool wildDone = false;

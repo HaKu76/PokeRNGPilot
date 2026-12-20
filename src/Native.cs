@@ -256,6 +256,21 @@ public partial class Pilot {
   status.Text=telemetry.Text="";RefreshButtons();
  }
  // mGBA publishes this flag only after its audio callback has been silenced.
+ string ResumeHint{get{return String.Format(UI.T("游戏已暂停，按 {0} 继续","Paused. Press {0} to resume."),BindForm.DisplayKey(keys[11]));}}
+ string WaitForGame{get{return bridgeDir!=null&&File.Exists(Path.Combine(bridgeDir,"frame.paused"))?ResumeHint:UI.T("等待游戏响应","Waiting for game");}}
+ Label pauseTarget;
+ string beforePause;
+ void ShowPauseState(){
+  Label active=busy?status:starterActive?starterStatus:PairBusy?pairs.RunStatus:
+   battle!=null&&!battle.IsDisposed&&battle.Working?battle.RunStatus:
+   field!=null&&!field.IsDisposed&&field.Working?field.RunStatus:null;
+  if(active==null||!File.Exists(Path.Combine(bridgeDir,"frame.paused"))){
+   if(pauseTarget!=null&&!pauseTarget.IsDisposed&&pauseTarget.Text==ResumeHint)pauseTarget.Text=beforePause;
+   pauseTarget=null;return;
+  }
+  if(active!=pauseTarget||active.Text!=ResumeHint)beforePause=active.Text==ResumeHint?UI.T("运行中","Running"):active.Text;
+  pauseTarget=active;active.Text=ResumeHint;
+ }
  int nativeAudio,requestedId,sidRetries;
  bool showTidPause,tidWasPaused;
  void ReadSidCalibration(long report,bool verified){
@@ -344,6 +359,7 @@ public partial class Pilot {
     }
     UpdateIdRunStatus();
    }else nativeAudio=0;
+   ShowPauseState();
    var time=File.GetLastWriteTimeUtc(file);
    if(time==lastReport||!File.Exists(file))return;
    var report=File.ReadAllLines(file);
