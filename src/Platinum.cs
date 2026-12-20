@@ -322,12 +322,13 @@ public sealed partial class Library {
  Process nds;
  CapturePanel panel;
  Pilot.DsIds dsIds;
+ internal string DsChannel;
  void WatchDsMenu(Process game,string channel,string folder,string rom,FileStream guard){
   var watch=new System.Windows.Forms.Timer{Interval=120};
   watch.Tick+=(o,e)=>{
    if(game.HasExited||game!=nds||IsDisposed){
     watch.Dispose();guard.Dispose();
-    try{File.Delete(channel);}catch(IOException){}
+    try{File.Delete(channel);File.Delete(channel+".mac");File.Delete(channel+".boot");}catch(IOException){}
     return;
    }
    if(!File.Exists(channel))return;
@@ -458,7 +459,12 @@ public sealed partial class Library {
      if(UI.English)start.EnvironmentVariables["PRP_EN"]="1";
      if(codes[Current].StartsWith("IR"))start.EnvironmentVariables["PRP_DS5"]="1";
      if(clock.HasValue)start.EnvironmentVariables["PRP_BOOT_CLOCK"]=clock.Value.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
+     start.EnvironmentVariables.Remove("PRP_DS_MAC");
+     var macFile=Path.Combine(PtDir,"mac.txt");
+     if(codes[Current].StartsWith("IR")&&File.Exists(macFile))
+      start.EnvironmentVariables["PRP_DS_MAC"]=File.ReadAllText(macFile).Trim();
      nds=Process.Start(start);
+     DsChannel=channel;
      WatchDsMenu(nds,channel,PtSaveDir,Current,guard);
     }catch{guard.Dispose();throw;}
     active=ptGame=Current;ptCode=codes[Current];

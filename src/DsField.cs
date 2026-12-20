@@ -103,11 +103,18 @@ public partial class Pilot {
     if(!File.Exists(ProfileFile))return;
     var p=File.ReadAllLines(ProfileFile);uint id;
     if(p.Length>=4&&uint.TryParse(p[3],out id))plannedTrainer=id;
-    profileReady=p.Length>=3&&ulong.TryParse(p[0],out bootMac)&&uint.TryParse(p[1],out bootTimer)&&uint.TryParse(p[2],out bootHardware)&&bootMac<(1UL<<48)&&bootTimer<=65535&&bootHardware<=0xffffff;
+    profileReady=p.Length>=3&&ulong.TryParse(p[0],out bootMac)&&uint.TryParse(p[1],out bootTimer)&&uint.TryParse(p[2],out bootHardware)&&bootMac<(1UL<<48)&&bootTimer>0&&bootTimer<=65535&&bootHardware<=0xffffff&&ValidMac(bootMac.ToString("X12"));
+    if(Five&&File.Exists(MacFile)&&CleanMac(File.ReadAllText(MacFile))!=bootMac.ToString("X12"))profileReady=false;
    }catch(IOException){}
   }
+  string MacFile{get{return Path.Combine(Path.GetDirectoryName(ProfileFile),"mac.txt");}}
+  static string CleanMac(string value){return value.Trim().Replace(":","").Replace("-","").ToUpperInvariant();}
+  static bool ValidMac(string value){
+   ulong n;
+   return value.Length==12&&ulong.TryParse(value,NumberStyles.AllowHexSpecifier,null,out n)&&n!=0&&(n&(1UL<<40))==0;
+  }
   void EditDsProfile(){
-   using(var f=new Form{Text=UI.T("检索设置","Search settings"),Font=Font,Icon=Icon,BackColor=Color.White,ClientSize=new Size(420,Five?355:152),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+   using(var f=new Form{Text=UI.T("检索设置","Search settings"),Font=Font,Icon=Icon,BackColor=Color.White,ClientSize=new Size(420,Five?399:152),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
     var id=plannedTrainer??ds.Id;
     var use=new CheckBox{Text=UI.T("指定表里 ID","Use trainer IDs"),Checked=plannedTrainer.HasValue||ds.Ready};
     Put(f,use,16,41,135,30);
@@ -117,6 +124,21 @@ public partial class Pilot {
     var at=new DateTimePicker{Format=DateTimePickerFormat.Custom,CustomFormat="yyyy-MM-dd HH:mm:ss",MinDate=new DateTime(2000,1,1),MaxDate=new DateTime(2099,12,31,23,59,59),Value=searchStart};
     var span=Number(86400,searchSeconds,1);
     var fields=new TextBox[5];
+    var custom=new CheckBox{Text=UI.T("自定义 MAC","Custom MAC"),Checked=Five&&File.Exists(MacFile)};
+    string original=custom.Checked?CleanMac(File.ReadAllText(MacFile)):"";
+    Func<bool> saveMac=()=>{
+     string value=custom.Checked?CleanMac(fields[0].Text):"";
+     if(custom.Checked&&!ValidMac(value)){MessageBox.Show(f,UI.T("请输入有效的 12 位 MAC 地址","Enter a valid 12-digit MAC"));return false;}
+     if(value==original)return true;
+     if(ds.Child!=null&&!ds.Child.HasExited){MessageBox.Show(f,UI.T("请先关闭游戏再更换 MAC","Close the game before changing MAC"));return false;}
+     try{
+      Directory.CreateDirectory(Path.GetDirectoryName(ProfileFile));
+      if(custom.Checked)File.WriteAllText(MacFile,value);else File.Delete(MacFile);
+      original=value;profileReady=false;
+      File.WriteAllLines(ProfileFile,new[]{"","","",plannedTrainer.ToString()});
+      return true;
+     }catch(IOException ex){MessageBox.Show(f,ex.Message);return false;}
+    };
     if(Five){
      Caption(f,UI.T("开始时间","Start time"),16,90,228);Put(f,at,16,115,237,30);
      Caption(f,UI.T("时长（秒）","Seconds"),266,90,135);Put(f,span,266,115,135,30);
@@ -125,14 +147,60 @@ public partial class Pilot {
      for(int i=0;i<5;i++){
       int x=i==0?16:i==1?266:16+(i-2)*132,y=i<2?159:225,w=i==0?237:i==1?135:120;
       Caption(f,names[i]+" (Hex)",x,y,w);
-      fields[i]=new TextBox{Text=profileReady?values[i]:"",MaxLength=values[i].Length,CharacterCasing=CharacterCasing.Upper};
+      fields[i]=new TextBox{Text=profileReady?values[i]:"",MaxLength=i==0?17:values[i].Length,CharacterCasing=CharacterCasing.Upper};
       Put(f,fields[i],x,y+25,w,30);
      }
+     Put(f,custom,16,298,174,30);
+     if(custom.Checked)fields[0].Text=original;
+     fields[0].ReadOnly=!custom.Checked;
+     custom.CheckedChanged+=(o,e)=>{
+      fields[0].ReadOnly=!custom.Checked;
+      if(!custom.Checked)fields[0].Clear();else fields[0].Focus();
+      for(int i=1;i<5;i++)fields[i].Clear();
+     };
+     fields[0].TextChanged+=(o,e)=>{for(int i=1;i<5;i++)fields[i].Clear();};
+     var read=new Button();
+     var poll=new System.Windows.Forms.Timer{Interval=250};
+     f.FormClosed+=(o,e)=>poll.Dispose();
+     var until=DateTime.MinValue;
+     Action sample=()=>{
+      if(ds.Child==null||ds.Child.HasExited)return;
+      string file=pilot.Home.DsChannel;
+      try{
+       if(File.Exists(file+".mac")&&!custom.Checked)fields[0].Text=CleanMac(File.ReadAllText(file+".mac"));
+       if(!File.Exists(file+".boot"))return;
+       var parts=File.ReadAllLines(file+".boot");uint timer,hw;
+       if(parts.Length!=3||!uint.TryParse(parts[1],out timer)||!uint.TryParse(parts[2],out hw)||
+          CleanMac(parts[0])!=CleanMac(fields[0].Text))return;
+       fields[1].Text=timer.ToString("X4");
+       for(int i=0;i<3;i++)fields[i+2].Text=((hw>>(8*i))&255).ToString("X2");
+       poll.Stop();read.Enabled=true;read.Text=UI.T("已读取","Read complete");
+      }catch(IOException){}
+     };
+     poll.Tick+=(o,e)=>{
+      sample();
+      if(poll.Enabled&&(DateTime.UtcNow>until||ds.Child.HasExited)){
+       poll.Stop();read.Enabled=true;read.Text=UI.T("未读取到，重试","Retry");
+      }
+     };
+     ButtonAt(f,read,UI.T("读取启动参数","Read boot settings"),16,348,215,()=>{
+      if(!saveMac())return;
+      if(ds.Child==null){
+       var child=pilot.Home.StartPlannedDs(GamePath,null);
+       if(child==null)return;
+       BindSession(child);
+      }
+      for(int i=1;i<5;i++)fields[i].Clear();
+      until=DateTime.UtcNow.AddSeconds(25);read.Enabled=false;read.Text=UI.T("正在读取","Reading");poll.Start();sample();
+     });
+     sample();
     }
     var ok=new Button();ButtonAt(f,ok,UI.T("确定","OK"),278,f.ClientSize.Height-51,123,()=>{
      if(Five){
+      if(!saveMac())return;
+      if(!ValidMac(CleanMac(fields[0].Text))){MessageBox.Show(f,UI.T("请先读取启动参数","Read boot settings first"));return;}
       var v=new ulong[5];
-      for(int i=0;i<5;i++)if(!ulong.TryParse(fields[i].Text,NumberStyles.AllowHexSpecifier,null,out v[i])||i==0&&fields[i].Text.Length!=12){fields[i].Focus();fields[i].SelectAll();return;}
+      for(int i=0;i<5;i++)if(!ulong.TryParse(i==0?CleanMac(fields[i].Text):fields[i].Text,NumberStyles.AllowHexSpecifier,null,out v[i])||i==1&&v[i]==0){fields[i].Focus();fields[i].SelectAll();return;}
       if(at.Value.TimeOfDay.TotalSeconds+(int)span.Value>86400){MessageBox.Show(f,UI.T("请将检索范围设在同一天内","Keep the search within one day"));return;}
       bootMac=v[0];bootTimer=(uint)v[1];bootHardware=(uint)(v[2]|v[3]<<8|v[4]<<16);profileReady=true;
       searchStart=at.Value;searchSeconds=(int)span.Value;

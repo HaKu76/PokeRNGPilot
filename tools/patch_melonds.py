@@ -139,3 +139,70 @@ s = s.replace(anchor, anchor + '''
     const auto target = QDateTime::fromString(qEnvironmentVariable("PRP_BOOT_CLOCK"), Qt::ISODate);
     if (target.isValid()) time = target;''')
 path.write_text(s, "utf8")
+
+# Observe Gen 5's plain startup parameters while the game builds them.
+core = qt.parent.parent / 'NDS.cpp'
+c = core.read_text('utf8')
+anchor = 'u32 NDS::RunFrame()\n{\n#ifdef JIT_ENABLED'
+assert anchor in c
+c = c.replace('namespace melonDS\n{', '''namespace melonDS
+{
+void (*pilotSample)(const u8*, unsigned) = nullptr;
+static unsigned pilotFrames = 0;''',1)
+c = c.replace(anchor, '''u32 NDS::RunFrame()
+{
+    if (pilotSample && ++pilotFrames <= 900)
+        pilotSample(MainRAM, MainRAMMask + 1);
+#ifdef JIT_ENABLED''')
+c = c.replace('ARM9.Execute<cpuMode>();','''ARM9.Execute<cpuMode>();
+                    if (pilotSample && pilotFrames <= 900) {
+                        const u32 sp = ARM9.R[13];
+                        const bool dt = (sp & ~0x3fffu) == ARM9.DTCMBase;
+                        if (dt || (sp >> 24) == 2) {
+                            const unsigned size = dt ? 16384 : MainRAMMask + 1;
+                            const unsigned pos = sp & (size - 1);
+                            const unsigned begin = pos > 128 ? pos - 128 : 0;
+                            pilotSample((dt ? ARM9.DTCM : MainRAM) + begin,
+                                        std::min(size - begin, 1024u));
+                        }
+                    }''')
+assert 'void (*pilotSample)' in c
+core.write_text(c,'utf8')
+s = '#include <QSaveFile>\n' + s.replace('using namespace melonDS;', '''using namespace melonDS;
+namespace melonDS { extern void (*pilotSample)(const u8*, unsigned); }
+static QByteArray pilotMac;
+static void sampleBoot(const u8* data, unsigned size)
+{
+    auto mac = reinterpret_cast<const u8*>(pilotMac.constData());
+    for (unsigned i=0; i+52<=size; i+=4) {
+        const auto p = data+i;
+        if (p[26]!=mac[4] || p[27]!=mac[5] || p[29]!=mac[1] || p[30]!=mac[2]) continue;
+        if (p[23] || p[24] || p[25] || !p[22] || p[3]!=2 || p[7]!=2 ||
+            p[11]!=2 || p[15]!=2 || p[19]!=2 || p[35]>6 || !p[33] || p[33]>0x12 ||
+            !p[34] || p[34]>0x31 || p[37]>0x59 || p[38]>0x59 || p[39]) continue;
+        const unsigned timer = p[20] | (p[21]<<8);
+        if (!timer) continue;
+        const unsigned hw = p[22] | ((p[28]^mac[0])<<8) | ((p[31]^mac[3])<<16);
+        QSaveFile out(qEnvironmentVariable("PRP_DS_SESSION")+".boot");
+        auto record = pilotMac.toHex()+'\\n'+QByteArray::number(timer)+'\\n'+QByteArray::number(hw);
+        if (out.open(QIODevice::WriteOnly) && out.write(record)==record.size() && out.commit())
+            pilotSample = nullptr;
+        return;
+    }
+}''',1)
+anchor = '    firmware.UpdateChecksums();\n}'
+assert s.count(anchor)==1
+s = s.replace(anchor,'''    if (qEnvironmentVariableIsSet("PRP_DS5") && qEnvironmentVariableIsSet("PRP_DS_SESSION")) {
+        auto raw = qgetenv("PRP_DS_MAC").toLower();
+        auto custom = QByteArray::fromHex(raw);
+        if (custom.size()==6 && custom.toHex()==raw && !(custom.at(0)&1) && custom!=QByteArray(6,0)) {
+            memcpy(header.MacAddr.data(), custom.constData(), 6);
+            header.UpdateChecksum();
+        }
+        pilotMac = QByteArray(reinterpret_cast<const char*>(header.MacAddr.data()),6);
+        pilotSample = sampleBoot;
+        QSaveFile out(qEnvironmentVariable("PRP_DS_SESSION")+".mac");
+        if (out.open(QIODevice::WriteOnly) && out.write(pilotMac.toHex())==12) out.commit();
+    }
+''' + anchor)
+path.write_text(s,'utf8')
