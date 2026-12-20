@@ -474,6 +474,8 @@ public sealed partial class Library {
      var start=new ProcessStartInfo(exe,"\""+Current+"\""){WorkingDirectory=PtDir,UseShellExecute=false};
      var channel=Path.Combine(PtDir,"menu-"+Guid.NewGuid().ToString("N"));
      start.EnvironmentVariables["PRP_DS_SESSION"]=channel;
+     start.EnvironmentVariables["PRP_SHOT"]=Pilot.ShotKey();
+     start.EnvironmentVariables["PRP_SHOT_PATH"]=Path.Combine(Path.GetDirectoryName(Current),Path.GetFileNameWithoutExtension(Current));
      if(UI.English)start.EnvironmentVariables["PRP_EN"]="1";
      if(codes[Current].StartsWith("IR"))start.EnvironmentVariables["PRP_DS5"]="1";
      nds=Process.Start(start);

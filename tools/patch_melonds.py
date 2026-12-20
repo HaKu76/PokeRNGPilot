@@ -15,7 +15,7 @@ with tarfile.open(archive) as source:
     source.extractall(root / "ds-menu", members=[f for f in source if f.isfile()])
 qt = root / "ds-menu/melonDS-1.1/src/frontend/qt_sdl"
 path = qt / "Window.cpp"
-s = path.read_text("utf8").replace("#include <QMenuBar>", "#include <QMenuBar>\n#include <QSaveFile>")
+s = path.read_text("utf8").replace("#include <QMenuBar>", "#include <QMenuBar>\n#include <QSaveFile>\n#include <QDateTime>\n#include <QImage>")
 s = s.replace('QMenuBar * menubar = new QMenuBar();', '''QMenuBar * menubar = new QMenuBar();
         const QString channel = qEnvironmentVariable("PRP_DS_SESSION");
         const bool zh = !channel.isEmpty() && !qEnvironmentVariableIsSet("PRP_EN");
@@ -32,6 +32,25 @@ for en, cn in zip("File System View Config Help".split(), "文件 系统 显示 
     s = s.replace(f'menubar->addMenu("{en}")', f'menubar->addMenu(zh ? "{cn}" : "{en}")')
 s = s.replace('actImportSavefile =', '''if (!channel.isEmpty())
                 addPilot(menu, zh ? "电池存档" : "Battery save", "save");
+            if (!channel.isEmpty()) {
+                auto shot = menu->addAction(zh ? "保存截图" : "Save screenshot");
+                shot->setObjectName("PilotShot");
+                connect(shot, &QAction::triggered, this, [this,zh] {
+                    if (!emuThread->emuIsActive()) return;
+                    QImage image(256,384,QImage::Format_RGB32);
+                    {
+                        QMutexLocker render(&emuInstance->renderLock);
+                        auto nds = emuInstance->getNDS();
+                        if (!nds) return;
+                        QMutexLocker front(&emuThread->frontBufferLock);
+                        auto& screens = nds->GPU.Framebuffer[emuThread->frontBuffer];
+                        if (!screens[0] || !screens[1]) return;
+                        for (int i=0;i<2;i++) memcpy(image.scanLine(i*192),screens[i].get(),256*192*4);
+                    }
+                    const QString file=qEnvironmentVariable("PRP_SHOT_PATH")+"-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz")+".png";
+                    if (!image.save(file)) QMessageBox::warning(this,zh?"截图失败":"Screenshot failed",file);
+                });
+            }
             actImportSavefile =''', 1)
 marker = 'QMenu * menu = menubar->addMenu(zh ? "帮助" : "Help");'
 assert marker in s
@@ -73,6 +92,12 @@ labels = {
 }
 translations = ",\n".join(f'                {{"{key}", "{value}"}}' for key, value in labels.items())
 s = s.replace("setMenuBar(menubar);", """
+        if (auto shot = menubar->findChild<QAction*>("PilotShot")) {
+            QKeySequence key(qEnvironmentVariable("PRP_SHOT","F12"));
+            for (auto action : menubar->findChildren<QAction*>())
+                if (action->shortcut()==key) action->setShortcut(QKeySequence("Ctrl+"+key.toString()));
+            shot->setShortcut(key);
+        }
         if (zh) {
             const QMap<QString, QString> names = {
 """ + translations + """

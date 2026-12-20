@@ -699,7 +699,7 @@ public sealed partial class Library:Form {
   if(File.Exists(index))foreach(var f in File.ReadAllLines(index))if(File.Exists(f))Register(f);
   var titles=new[]{UI.T("游戏列表","Game list"),UI.T("运行实例","Sessions"),UI.T("按键设置","Controls"),
    UI.T("＋ 添加 ROM","+ Add ROM"),UI.T("新建实例","New instance"),UI.T("速查","Reference"),UI.T("语言","Language"),UI.T("关于","About")};
-  var handlers=new System.Action[]{()=>Populate(false),()=>Populate(true),pilot.Keyboard,AddGame,()=>pilot.Spawn(),ShowReference,()=>{},About};
+  var handlers=new System.Action[]{()=>Populate(false),()=>Populate(true),pilot.Keyboard,AddGame,()=>pilot.Spawn(),()=>{},()=>{},About};
   var buttons=new Button[titles.Length];
   using(var font=new Font("Microsoft YaHei UI",10.5f,FontStyle.Bold)){
    var widths=Array.ConvertAll(titles,t=>TextRenderer.MeasureText(t,font).Width);
@@ -711,6 +711,12 @@ public sealed partial class Library:Form {
     left+=width;spare-=width-widths[i];
    }
   }
+  buttons[5].Click+=(o,e)=>{
+   var menu=new ContextMenuStrip();
+   menu.Items.Add(UI.T("遇敌查询","Encounter Lookup"),null,(a,b)=>Pilot.FindWild(this,Current==null?"BPE":GroupOf(Current)));
+   menu.Items.Add(UI.T("偏移值与等待画面","Offsets and waiting screens"),null,(a,b)=>ShowReference());
+   menu.Closed+=(a,b)=>menu.Dispose();menu.Show(buttons[5],0,buttons[5].Height);
+  };
   var language=buttons[6];
   language.Click+=(o,e)=>{
    var menu=new ContextMenuStrip();

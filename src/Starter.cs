@@ -209,7 +209,7 @@ public partial class Pilot {
   }
  }
  static IEnumerable<uint> ForwardSeeds(uint seed){
-  for(int i=0;i<1000000;i++,seed=NextSeed(seed))yield return seed;
+  for(int i=0;i<10000000;i++,seed=NextSeed(seed))yield return seed;
  }
  // Local BPEJ rev 0 observations: one bag confirmation per starter.
  static string DefaultOffset(string code,int revision,int species,int options){
@@ -270,7 +270,6 @@ public partial class Pilot {
   var gen=new RadioButton{Text=UI.T("生成器","Generator"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
   var all=new RadioButton{Text=UI.T("搜索器","Searcher"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
   var pidButton=new Button{Text=UI.T("用 PID 查表里 ID","Find shiny IDs")};
-  var more=new Button{Text=UI.T("下一页","Next page"),Enabled=false};
   gen.SetBounds(16,6,113,38);all.SetBounds(129,6,113,38);
   foreach(var tab in new[]{gen,all}){
    tab.FlatStyle=FlatStyle.Flat;tab.FlatAppearance.BorderSize=0;tab.Cursor=Cursors.Hand;
@@ -281,18 +280,18 @@ public partial class Pilot {
    };
    tab.CheckedChanged+=(o,e)=>tab.Invalidate();
   }
-  more.SetBounds(372,10,128,34);pidButton.SetBounds(512,10,170,34);
-  f.Controls.AddRange(new Control[]{gen,all,more,pidButton});
-  refreshStaticMode=()=>{pidButton.Visible=true;more.Left=(int)(372*Math.Min(1.0,f.ClientSize.Width/700.0));};
-  foreach(var action in new[]{more,pidButton,find,run})action.Cursor=Cursors.Hand;
-  foreach(var action in new[]{more,pidButton}){
+  pidButton.SetBounds(512,10,170,34);
+  f.Controls.AddRange(new Control[]{gen,all,pidButton});
+  refreshStaticMode=()=>{pidButton.Visible=true;};
+  foreach(var action in new[]{pidButton,find,run})action.Cursor=Cursors.Hand;
+  foreach(var action in new[]{pidButton}){
    action.FlatStyle=FlatStyle.Flat;action.FlatAppearance.BorderColor=Color.LightGray;
   }
   f.Controls.Add(new Panel{BackColor=Color.Gainsboro,Left=16,Top=44,Width=666,Height=1});
   IEnumerator<uint> cursor=null;
   bool fetching=false;
   EventHandler invalidate=(o,e)=>{
-   cursor=null;more.Enabled=false;
+   cursor=null;
    ResultOrder.Reset(grid);grid.Items.Clear();
    if(starterActive)return;
    note.Text="";
@@ -375,7 +374,7 @@ public partial class Pilot {
   resetIV.SetBounds(398,256,104,34);f.Controls.Add(resetIV);
   resetIV.Click+=(o,e)=>{perfect.SelectedIndex=0;for(int i=0;i<6;i++){bounds[0,i].Value=0;bounds[1,i].Value=31;}};
   Action<bool> enableInputs=enabled=>{
-   fromGame.Enabled=seedBox.Enabled=gen.Enabled=all.Enabled=pidButton.Enabled=enabled;more.Enabled=enabled&&cursor!=null;
+   fromGame.Enabled=seedBox.Enabled=gen.Enabled=all.Enabled=pidButton.Enabled=enabled;
    ability.Enabled=power.Enabled=minPower.Enabled=maxPower.Enabled=enabled;
    monitorButton.Enabled=enabled&&NativeRunning;
    offsetField.Enabled=perfect.Enabled=resetIV.Enabled=ivPanel.Enabled=category.Enabled=enabled;
@@ -435,7 +434,7 @@ public partial class Pilot {
     note.Text=UI.T("游走宝可梦的攻击个体值最高为 7，除 HP 和攻击外均为 0。","Roamers have Atk 0–7 and zero Def, SpA, SpD and Spe.");return;
    }
    int filter=nature.Mask,shinyFilter=shiny.SelectedIndex;
-   if(o!=more){
+   {
     known=StaticTrainer.HasValue;trainer=StaticTrainer.GetValueOrDefault();
     if(!reverse){
      if(fromGame.Checked){
@@ -457,7 +456,7 @@ public partial class Pilot {
    var rows=new List<ListViewItem>();
    bool done=await Task.Run(()=>{
     var values=new int[6];
-    while(rows.Count<1000){
+    while(rows.Count<10001){
      if(!page.MoveNext())return true;
      uint seed=page.Current,a=NextSeed(seed),b=NextSeed(a);
      uint pid=(a>>16)|(b&0xffff0000);
@@ -477,14 +476,15 @@ public partial class Pilot {
     return false;
    });
    if(f.IsDisposed)return;
-   if(done)cursor=null;
+   if(!done)rows.RemoveAt(10000);
+   cursor=null;
    grid.BeginUpdate();ResultOrder.Reset(grid);grid.Items.Clear();grid.Items.AddRange(rows.ToArray());grid.EndUpdate();
    if(grid.Items.Count>0)grid.Items[0].Selected=true;
    fetching=false;enableInputs(true);run.Enabled=grid.SelectedItems.Count==1;
    note.Text=(reverse?(known?String.Format("TID {0:D5}    SID {1:D5}    ",trainer&65535,trainer>>16):UI.T("未指定 ID    ","No IDs    ")):"")+
-    rows.Count+UI.T(" 条"," results");
+    (done?rows.Count+UI.T(" 条"," results"):UI.T("仅显示前 10,000 条","First 10,000 only"));
   };
-  find.Click+=search;more.Click+=search;
+  find.Click+=search;
   grid.DoubleClick+=(o,e)=>{
    if(!all.Checked||grid.SelectedItems.Count!=1||fetching||starterActive)return;
    var row=(ListViewItem)grid.SelectedItems[0].Clone();
@@ -604,7 +604,7 @@ public partial class Pilot {
    trainer=item.Trainer;known=true;
    origin=item.Tid;showSeed(origin);
    trainerLabel.Text=String.Format("TID {0:D5}    SID {1:D5}",item.Tid,item.Sid);
-   cursor=null;more.Enabled=false;
+   cursor=null;
    int[] values=new int[6];ReadIVs(NextSeed(NextSeed(item.Seed)),false,values);
    int strength,hp=HiddenPower(values,out strength);
    ResultOrder.Reset(grid);grid.Items.Clear();

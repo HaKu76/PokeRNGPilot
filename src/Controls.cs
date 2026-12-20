@@ -118,7 +118,7 @@ public partial class Pilot {
  static readonly Keys[] preset1={Keys.J,Keys.K,Keys.Back,Keys.Enter,Keys.D,Keys.A,Keys.W,Keys.S,Keys.E,Keys.Q,Keys.U,Keys.I,Keys.Space,Keys.P};
  static readonly Keys[] preset2={Keys.X,Keys.Z,Keys.Back,Keys.Enter,Keys.Right,Keys.Left,Keys.Up,Keys.Down,Keys.S,Keys.A,Keys.U,Keys.I,Keys.Space,Keys.P};
  static string ShotFile{get{return Path.Combine(root,"screenshot.txt");}}
- static string ShotKey(){
+ internal static string ShotKey(){
   string key=File.Exists(ShotFile)?File.ReadAllText(ShotFile).Trim():"F12";
   return System.Text.RegularExpressions.Regex.IsMatch(key,@"^F([1-9]|1[0-2])$")?key:"F12";
  }

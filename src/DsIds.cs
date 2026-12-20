@@ -59,6 +59,11 @@ public partial class Pilot {
    internal ulong Seed,Input;
    internal DateTime When;
   }
+  readonly CheckBox planning=new CheckBox{Text=UI.T("先选 ID","Plan IDs"),Checked=true};
+  readonly NumericUpDown minDelay=Number(65535),maxDelay=Number(65535),planYear=Number(2099);
+  readonly Button times=new Button();
+  volatile bool cancelPlan;
+  bool searching;
   readonly Process game;
   readonly string code;
   readonly Keys key;
@@ -132,7 +137,24 @@ public partial class Pilot {
    offset.Value=five?0:id.StartsWith("IP")?181:43;count.Minimum=1;count.Value=five?500:30000;
    tid.Enabled=sid.Enabled=false;ft.CheckedChanged+=(o,e)=>tid.Enabled=ft.Checked;fs.CheckedChanged+=(o,e)=>sid.Enabled=fs.Checked;
    Style(search,UI.T("搜索","Search"));Add(search,426,y+22,98,36);
-   search.Click+=(o,e)=>FindIds();
+   if(!five){
+    Add(planning,16,y+72,105,29);planYear.Minimum=2000;planYear.Value=DateTime.Now.Year;
+    minDelay.Value=5000;maxDelay.Value=5500;
+    Caption(UI.T("年份","Year"),128,y+72,50);Add(planYear,180,y+72,87,27);
+    Caption(UI.T("延迟","Delay"),275,y+72,52);Add(minDelay,328,y+72,85,27);
+    Caption("–",417,y+72,16);Add(maxDelay,435,y+72,89,27);
+    y+=43;
+    count.Enabled=false;
+    planning.CheckedChanged+=(o,e)=>{
+     minDelay.Enabled=maxDelay.Enabled=planYear.Enabled=planning.Checked;
+     count.Enabled=!planning.Checked;ClearRows();
+    };
+    foreach(var box in new[]{minDelay,maxDelay,planYear})box.ValueChanged+=(o,e)=>ClearRows();
+    Style(times,"Seed to Time");Add(times,348,529,176,37);times.Anchor=AnchorStyles.Bottom|AnchorStyles.Right;
+    times.Click+=(o,e)=>ChooseTime();
+    grid.DoubleClick+=(o,e)=>ChooseTime();
+   }
+   search.Click+=(o,e)=>{if(searching)cancelPlan=true;else if(!five&&planning.Checked)PlanIds();else FindIds();};
    grid.Columns.Add(five?UI.T("帧数","Frame"):UI.T("延迟","Delay"),83);
    if(!five)grid.Columns.Add(UI.T("时间","Time"),84);
    grid.Columns.Add("TID",72);grid.Columns.Add("SID",72);grid.Columns.Add("TSV",66);
@@ -141,11 +163,7 @@ public partial class Pilot {
    Add(grid,16,y+71,508,491-y-71);grid.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
    if(!five){
     var menu=new ContextMenuStrip();
-    menu.Items.Add("Seed to Time",null,(s,e)=>{
-     if(grid.SelectedItems.Count==0)return;
-     var plan=(Plan)grid.SelectedItems[0].Tag;
-     new SeedTimeWindow((uint)plan.Seed,plan.When.Year).Show(this);
-    });
+    menu.Items.Add("Seed to Time",null,(s,e)=>ChooseTime());
     grid.ContextMenuStrip=menu;
    }
    grid.SelectedIndexChanged+=(o,e)=>{if(armed==null)Selected();};
@@ -156,17 +174,26 @@ public partial class Pilot {
     else c.TextChanged+=(o,e)=>ClearRows();
    }
    tools.Controls.Add(hint);hint.SetBounds(16,64,296,106);hint.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
-   grid.Height=ClientSize.Height-grid.Top-14;
+   grid.Height=ClientSize.Height-grid.Top-(five?14:66);
    MinimumSize=new Size(Width,425);
    Style(go,UI.T("自动确认","Confirm"));tools.Controls.Add(go);go.SetBounds(16,191,296,42);go.Enabled=false;
    go.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
    go.Click+=(o,e)=>Arm();
-   timer.Tick+=(o,e)=>TickGame();FormClosed+=(o,e)=>timer.Dispose();timer.Start();
+   timer.Tick+=(o,e)=>TickGame();FormClosed+=(o,e)=>{cancelPlan=true;timer.Dispose();};timer.Start();
    Selected();
   }
   void ClearRows(){if(armed==null){grid.Items.Clear();Selected();}}
   void Selected(){
    bool selected=grid.SelectedItems.Count>0;
+   times.Enabled=selected&&!searching;
+   if(!five&&planning.Checked){
+    var p=selected?(Plan)grid.SelectedItems[0].Tag:null;
+    bool ready=p!=null&&p.When!=DateTime.MinValue;
+    go.Enabled=ready;steps.Index=ready?1:0;
+    hint.Text=ready?Pair(p.Id)+"\n"+UI.T("目标时间  ","Target  ")+p.When.ToString("yyyy-MM-dd HH:mm:ss")+"\n"+UI.T("预计启动  ","Start ≈ ")+p.When.AddSeconds(-((double)p.Input+(double)offset.Value)/59.8261).ToString("yyyy-MM-dd HH:mm:ss")+"\n"+UI.T("请停在博士最后一句，然后点击自动确认","Wait at the last line and click Confirm"):
+     selected?UI.T("点击 Seed to Time\n选择目标日期和时间","Open Seed to Time and choose a date and time"):UI.T("搜索并选择一组表里 ID","Find and select a pair");
+    return;
+   }
    go.Enabled=selected;steps.Index=selected?1:0;
    hint.Text=selected?(five?UI.T("停在确认名字的选项，推进到目标后点击自动确认。","Advance to the target at name confirmation."):UI.T("请停在博士最后一句，先即时存档。\n然后点击自动确认。","Wait at the last line and click Confirm.")):
     UI.T("搜索并选择一组表里 ID。","Search and select a pair.");
@@ -189,6 +216,42 @@ public partial class Pilot {
   }
   DateTime At(ulong delay){
    return rtc.AddSeconds(Math.Floor((delay-(double)boundary)/59.8261));
+  }
+  void ChooseTime(){
+   if(five||armed!=null||searching||grid.SelectedItems.Count!=1)return;
+   var row=grid.SelectedItems[0];var plan=(Plan)row.Tag;
+   if(!planning.Checked){new SeedTimeWindow((uint)plan.Seed,plan.When.Year).Show(this);return;}
+   using(var win=new SeedTimeWindow((uint)plan.Seed,(int)planYear.Value,(at,delay)=>{
+    plan.When=at;plan.Input=delay-(uint)offset.Value;
+    row.Text=delay.ToString();row.SubItems[1].Text=at.ToString("HH:mm:ss");Selected();
+   }))win.ShowDialog(this);
+  }
+  async void PlanIds(){
+   int lo=(int)minDelay.Value,hi=(int)maxDelay.Value,year=(int)planYear.Value;
+   if(lo>hi||lo<=offset.Value||hi+year-2000>65535){hint.Text=UI.T("请检查延迟范围和偏移值","Check delays and offset");return;}
+   int t=ft.Checked?(int)tid.Value:-1,u=fs.Checked?(int)sid.Value:-1;
+   ClearRows();ResultOrder.Reset(grid);searching=true;cancelPlan=false;
+   Lock(true);search.Enabled=true;search.Text=UI.T("停止","Stop");go.Enabled=false;go.Text=UI.T("自动确认","Confirm");
+   var matches=new System.Collections.Generic.List<ListViewItem>();
+   hint.Text=UI.T("正在搜索表里 ID","Searching for IDs");
+   await System.Threading.Tasks.Task.Run(()=>{
+    for(int d=lo;d<=hi;d++)for(uint ab=0;ab<256;ab++){
+     if(cancelPlan)return;
+     for(uint hour=0;hour<24;hour++){
+      uint start=(ab<<24)|(hour<<16)|(uint)(d+year-2000);
+      uint pair=DsTrainer.Pair4(start);
+      if(t>=0&&(pair&65535)!=t||u>=0&&(pair>>16)!=u)continue;
+      matches.Add(new ListViewItem(new[]{d.ToString(),"—",(pair&65535).ToString("D5"),(pair>>16).ToString("D5"),(((pair&65535)^(pair>>16))>>3).ToString("D4"),start.ToString("X8")}){Tag=new Plan{Id=pair,Seed=start}});
+      if(matches.Count==1500)return;
+     }
+    }
+   });
+   if(IsDisposed)return;
+   searching=false;Lock(false);search.Text=UI.T("搜索","Search");
+   grid.Items.AddRange(matches.ToArray());Selected();
+   if(cancelPlan)hint.Text=UI.T("搜索已停止","Search stopped");
+   else if(matches.Count==0)hint.Text=UI.T("没有匹配结果，请扩大延迟范围","No matches. Widen the delay range.");
+   else if(matches.Count==1500)hint.Text=UI.T("显示前 1500 条，请选择一组表里 ID","First 1,500 matches. Select a pair.");
   }
   void FindIds(){
    ClearRows();ResultOrder.Reset(grid);
@@ -229,6 +292,8 @@ public partial class Pilot {
   }
   void Lock(bool busy){
    foreach(Control c in new Control[]{grid,search,ft,fs,count,offset,initial})c.Enabled=!busy;
+   planning.Enabled=!busy;times.Enabled=!busy&&grid.SelectedItems.Count==1;
+   if(!five){count.Enabled=!busy&&!planning.Checked;minDelay.Enabled=maxDelay.Enabled=planYear.Enabled=!busy&&planning.Checked;}
    tid.Enabled=ft.Checked&&!busy;sid.Enabled=fs.Checked&&!busy;seed.Enabled=initial.Checked&&!busy;
    go.Text=busy?UI.T("停止","Stop"):UI.T("自动确认","Confirm");
   }
@@ -242,6 +307,9 @@ public partial class Pilot {
    var plan=(Plan)grid.SelectedItems[0].Tag;
    if(five&&position!=plan.Input){
     hint.Text=UI.T("请先推进到种子 ","Advance to seed ")+plan.Input.ToString("X16");return;
+   }
+   if(!five&&planning.Checked&&boundary!=0&&At(plan.Input+(uint)offset.Value)!=plan.When){
+    hint.Text=UI.T("游戏时钟与目标时间不符\n请调整模拟器时间后重试","Clock mismatch. Adjust the emulator clock.");return;
    }
    if(!five&&(position>plan.Input||boundary==0)){
     hint.Text=UI.T("目标已过或时钟变化，请重新搜索。","Refresh the search.");return;
@@ -306,7 +374,7 @@ public partial class Pilot {
    if(!Sample()){
     if(!five)boundary=0;
     if(armed!=null)Stop(UI.T("游戏状态已变。","Game state changed."));
-    if(connected)ClearRows();
+    if(connected&&(five||!planning.Checked))ClearRows();
     connected=false;now.Text=UI.T("等待游戏数据","Waiting for game data");actual.Text="";return;
    }
    connected=true;
@@ -351,7 +419,7 @@ internal sealed class SeedTimeWindow:Form {
  void Put(Control c,int x,int y,int width,int height){
   c.SetBounds(x,y,width,height);Controls.Add(c);
  }
- internal SeedTimeWindow(uint? value=null,int y=0){
+ internal SeedTimeWindow(uint? value=null,int y=0,Action<DateTime,uint> choose=null){
   Text="Seed to Time";StartPosition=FormStartPosition.CenterParent;
   Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
   ClientSize=new Size(484,488);MinimumSize=Size;
@@ -366,6 +434,14 @@ internal sealed class SeedTimeWindow:Form {
   rows.Columns.Add(UI.T("延迟","Delay"),116);
   Put(rows,16,84,452,354);rows.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom;
   Put(count,16,450,452,28);count.Anchor=AnchorStyles.Bottom|AnchorStyles.Left;
+  if(choose!=null){
+   seed.ReadOnly=true;year.Enabled=false;rows.MultiSelect=false;count.Width=280;
+   var use=new Button{Text=UI.T("使用此时间","Use time")};UI.PrimaryButton(use);
+   Put(use,310,446,158,34);use.Anchor=AnchorStyles.Right|AnchorStyles.Bottom;
+   Action apply=()=>{if(rows.SelectedItems.Count!=1)return;var row=rows.SelectedItems[0];
+    choose((DateTime)row.Tag,uint.Parse(row.SubItems[2].Text));Close();};
+   use.Click+=(o,e)=>apply();rows.DoubleClick+=(o,e)=>apply();
+  }
   EventHandler clear=(o,e)=>{rows.Items.Clear();count.Text="";};
   seed.TextChanged+=clear;year.ValueChanged+=clear;second.ValueChanged+=clear;
   limit.CheckedChanged+=(o,e)=>{second.Enabled=limit.Checked;clear(o,e);};
@@ -389,7 +465,7 @@ internal sealed class SeedTimeWindow:Form {
      if(sec>59||limit.Checked&&sec!=second.Value)continue;
      var at=day.AddSeconds(h*3600+minute*60+sec);
      if(DsTrainer.Seed(at,(uint)delay)!=target)continue;
-     rows.Items.Add(new ListViewItem(new[]{at.ToString("yyyy-MM-dd"),at.ToString("HH:mm:ss"),delay.ToString()}));
+     rows.Items.Add(new ListViewItem(new[]{at.ToString("yyyy-MM-dd"),at.ToString("HH:mm:ss"),delay.ToString()}){Tag=at});
     }
    }
   }finally{rows.EndUpdate();}

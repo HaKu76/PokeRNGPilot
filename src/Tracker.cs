@@ -66,8 +66,7 @@ public partial class Pilot {
   ViewPage page;
   bool hoenn,kanto;
   int[] mapInfo;
-  static Point[] route119;
-  string MapTitle{get{return hoenn?UI.T("游走与丑丑鱼","Roamer and Feebas"):UI.T("游走位置","Roamer");}}
+  string MapTitle{get{return UI.T("游走位置","Roamer");}}
   void DrawMap(Action<string,int,int,string> label,int w){
    const string gold="FFE464",white="FFFFFF",green="7CF65A",dim="B9B9C0";
    if(mapInfo==null){label(UI.T("等待地图数据","Waiting for map"),12,48,dim);return;}
@@ -81,24 +80,6 @@ public partial class Pilot {
     label(species[id-1]+"   Lv."+m[3]+"    HP "+m[4],12,42,gold);
     label(location+(m[1]==m[2]?UI.T("   与你同处一地","   Here"):""),12,62,m[1]==m[2]?green:white);
    }
-   if(!hoenn||m[5]<0)return;
-   if(route119==null)route119=Array.ConvertAll(File.ReadAllLines(Resource(@"assets\gen3\route119.txt")),line=>{
-    var xy=line.Split(' ');return new Point(int.Parse(xy[0]),int.Parse(xy[1]));
-   });
-   label(UI.T("119号道路   丑丑鱼","Route 119   Feebas")+"    "+m[5].ToString("X4"),12,89,gold);
-   uint seed=(uint)m[5];int[] ids=new int[6];
-   for(int i=0;i<6;){
-    seed=unchecked(seed*0x41c64e6du+0x3039u);
-    int n=(int)(seed>>16)%447;if(n==0)n=447;
-    if(n>=4)ids[i++]=n;
-   }
-   Array.Sort(ids);
-   for(int i=0;i<6;i++){
-    var pos=route119[ids[i]-1];int dx=pos.X-m[6],dy=pos.Y-m[7];
-    string arrow=Math.Abs(dx)+Math.Abs(dy)!=1?"":dx==1?"→":dx==-1?"←":dy==1?"↓":"↑";
-    label("#"+ids[i]+"  ("+pos.X+","+pos.Y+") "+arrow,12+i%2*(w/2),113+i/2*22,arrow==""?white:green);
-   }
-   label(m[6]<0?UI.T("前往119号道路查看位置","Go to Route 119"):UI.T("当前位置  ","Position  ")+m[6]+", "+m[7],12,188,white);
   }
   readonly string[] pages=UI.English?new[]{"Summary","IVs and EVs","Defenses","Coverage","Party","Moves","Move history","Seen","Notes","Battle"}:
    new[]{"宝可梦资料","个体值与努力值","属性防御","招式打击面","队伍总览","返回招式","招式记录","遇见记录","笔记","战斗详情"};

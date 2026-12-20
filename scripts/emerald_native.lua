@@ -935,7 +935,7 @@ local function update()
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
    end
-   if tracking then
+   if tracking or not frlg then
     local info=overworld()
     if info then f:write(info.."\n") end
    end

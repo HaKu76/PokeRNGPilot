@@ -357,6 +357,7 @@ public partial class Pilot {
    rsIdsReady=RubySapphire&&x[3]==1;
    data[3]=RubySapphire?0u:(uint)x[3];
    telemetry.Text=String.Format(UI.T("模拟帧 {0:N0}    RNG 推进 {1:N0}\n当前种子  {2:X8}","Frame {0:N0}    RNG {1:N0}\nSeed  {2:X8}"),nativeFrame,x[1],data[0]);
+   if(field!=null&&!field.IsDisposed)field.UpdateRiver(report);
    if(team!=null&&!team.IsDisposed&&report.Length>=8)team.UpdateTeam(report);
    UpdateStaticLive(x[1],report.Length>1?report[1]:"");
    if(!loaded){loaded=true;if(calculator!=null&&!calculator.IsDisposed)calculator.SetConnected(true);progress.Text=UI.T("已连接 mGBA","Connected");status.Text=UI.T("在取名界面生成表 ID。","Generate TID at the name screen.");RefreshButtons();}
