@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 
 public partial class Pilot {
  [DllImport("pilot_pf3.dll",CallingConvention=CallingConvention.Cdecl)]
@@ -512,7 +513,7 @@ public partial class Pilot {
       var q=new uint[47];q[0]=version;q[2]=(uint)i;
       if(dsChoices(q,47,areas,512)>0){categories.Add((uint)i);terrain.Items.Add(cats[i]);}
      }
-     Input(species,UI.T("宝可梦","Pokémon"),194,8,280);
+     StaticSpecies(194,280);
      Input(lead,UI.T("队首特性","Lead"),484,8,198);
      species.SelectedIndexChanged+=(o,e)=>{if(direction.SelectedIndex>=0)LoadOffset();};
     }else{
@@ -538,9 +539,9 @@ public partial class Pilot {
     terrain.SelectedIndexChanged+=(o,e)=>DsChoices();
     if(terrain.Items.Count>0)terrain.SelectedIndex=0;
     if(Five){
-     int x=DsStatic?16:424;
-     Input(pickup,UI.T("个体值初始帧","IV start"),x,72,119);
-     Input(pickupCount,UI.T("个体值帧数","IV count"),x+129,72,129);
+     int x=DsStatic?351:424;
+     Input(pickup,UI.T("个体值初始帧","IV start"),x,72,DsStatic?158:119);
+     Input(pickupCount,UI.T("个体值帧数","IV count"),DsStatic?521:x+129,72,DsStatic?161:129);
     }
    }else{
     Input(species,UI.T("子代","Offspring"),16,8,200);
@@ -557,9 +558,9 @@ public partial class Pilot {
      method.Items.AddRange(UI.T("特性 1|特性 2|隐藏特性","Ability 1|Ability 2|Hidden").Split('|'));method.SelectedIndex=0;
     }
    }
-   if(version>=7){
-    Put(this,memory,DsStatic?317:408,Eggs||DsStatic?96:367,140,27);
-    Put(this,charm,DsStatic?476:548,Eggs||DsStatic?96:367,133,27);
+   if(version>=7&&Eggs){
+    Put(this,memory,408,96,140,27);
+    Put(this,charm,548,96,133,27);
    }
    foreach(CheckBox c in new[]{memory,charm,international,swarm})c.CheckedChanged+=InvalidateRows;
   }
@@ -575,10 +576,10 @@ public partial class Pilot {
    var q=DsQuery();Array.Clear(areas,0,areas.Length);
    int n=dsChoices(q,q.Length,areas,512);
    if(DsStatic){
-    templates.Clear();dex.Clear();species.Items.Clear();
+    templates.Clear();dex.Clear();levels.Clear();species.Items.Clear();
     for(int i=0;i<n;i++){
      uint id=areas[3*i+1];templates.Add(areas[3*i]);dex.Add(id);
-     species.Items.Add(names[id-1]+"   Lv."+areas[3*i+2]);
+     levels.Add(areas[3*i+2]);species.Items.Add(names[id-1]);
     }
     if(n>0)species.SelectedIndex=0;
    }else{
@@ -655,9 +656,103 @@ public partial class Pilot {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,int msg,IntPtr key,IntPtr data);
   [DllImport("user32.dll")] static extern uint MapVirtualKey(uint key,uint mode);
+  readonly CheckBox autoSave=new CheckBox{Text=UI.T("自动存档推进","Advance by saving")};
+  bool saving,stopSaving;
+  void CheckSaveWindow(){
+   if(IsDisposed||stopSaving||ds.Child.HasExited||GetForegroundWindow()!=dsWindow)
+    throw new OperationCanceledException();
+  }
+  async Task SaveTap(int index){
+   CheckSaveWindow();
+   Keys key=ds.Keys[index];
+   int scan=1|((int)MapVirtualKey((uint)key,0)<<16);
+   if(!PostMessage(dsWindow,0x100,(IntPtr)key,(IntPtr)scan))throw new OperationCanceledException();
+   try{await Task.Delay(65);}
+   finally{if(!ds.Child.HasExited)PostMessage(dsWindow,0x101,(IntPtr)key,new IntPtr(unchecked(scan|(int)0xc0000000)));}
+  }
+  async Task<byte[]> MenuSample(){
+   CheckSaveWindow();
+   string path=pilot.Home.DsChannel;
+   File.Delete(path+".screen");File.WriteAllText(path+".sample","");
+   for(int n=0;n<40;n++){
+    await Task.Delay(50);CheckSaveWindow();
+    if(!File.Exists(path+".screen"))continue;
+    var bytes=File.ReadAllBytes(path+".screen");
+    if(bytes.Length==256*192*4)return bytes;
+   }
+   throw new IOException(UI.T("无法读取下屏，已停止","Cannot read lower screen."));
+  }
+  static bool SameMenu(byte[] a,byte[] b){
+   int diff=0;
+   for(int i=0;i<a.Length;i+=4)
+    if((a[i]!=b[i]||a[i+1]!=b[i+1]||a[i+2]!=b[i+2])&&++diff>980)return false;
+   return true;
+  }
+  async void AdvanceBySaving(uint remaining){
+   var channel=pilot.Home.DsChannel;
+   if(String.IsNullOrEmpty(channel)||saving)return;
+   string sav=Path.Combine(Path.GetDirectoryName(channel),"Battery",Path.GetFileNameWithoutExtension(GamePath)+".sav");
+   if(!File.Exists(sav)){status.Text=UI.T("找不到电池存档，未发送按键","Battery save missing.");return;}
+   if(MessageBox.Show(Steps,UI.T("请打开游戏菜单，光标停在存档。\n将备份当前电池存档，然后在游戏内覆盖存档 ","Open the game menu and highlight Save.\nBack up the battery save and save in game ")+remaining+UI.T(" 次。继续吗？"," times?"),autoSave.Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
+   saving=true;stopSaving=false;LockDs(true);
+   string message=UI.T("已停止，请核对游戏画面","Stopped. Check the game.");
+   try{
+    dsWindow=ds.Child.MainWindowHandle;
+    if(!SetForegroundWindow(dsWindow))return;
+    await Task.Delay(300);CheckSaveWindow();
+    if(!ds.Read()||ds.Id!=identity||Distance(DsGoal())!=remaining)return;
+    var menu=await MenuSample();
+    bool varied=false;
+    for(int i=4;i<menu.Length;i+=4)if(menu[i]!=menu[0]||menu[i+1]!=menu[1]||menu[i+2]!=menu[2]){varied=true;break;}
+    if(!varied||!SameMenu(menu,await MenuSample()))return;
+    File.Copy(sav,sav+"."+DateTime.Now.ToString("yyyyMMddHHmmssfff")+".bak");
+    while(remaining>0){
+     if(!ds.Read()||ds.Id!=identity||Distance(DsGoal())!=remaining)return;
+     status.Text=UI.T("正在存档，剩余 ","Saving, remaining  ")+remaining;
+     DateTime stamp=File.GetLastWriteTimeUtc(sav);
+     await SaveTap(0);await Task.Delay(1300);
+     if(SameMenu(menu,await MenuSample()))return;
+     if(!ds.Read()||ds.Id!=identity)return;
+     if(Distance(DsGoal())==remaining&&File.GetLastWriteTimeUtc(sav)==stamp)await SaveTap(0);
+     bool written=false;
+     for(int i=0;i<100;i++){
+      await Task.Delay(200);CheckSaveWindow();
+      if(!ds.SampleSeed())continue;
+      uint left=Distance(DsGoal());
+      if(left!=remaining&&left!=remaining-1)return;
+      if(left==remaining-1&&File.GetLastWriteTimeUtc(sav)>stamp){written=true;break;}
+     }
+     if(!written){message=UI.T("未核实存档写入，已停止","Save not verified. Stopped.");return;}
+     remaining--;
+     await Task.Delay(1600);
+     if(!SameMenu(menu,await MenuSample())){
+      await SaveTap(1);await Task.Delay(800);
+      if(!SameMenu(menu,await MenuSample())&&remaining!=0){message=UI.T("请重新打开菜单，选中存档后继续","Highlight Save again to continue.");return;}
+     }
+    }
+    if(ds.Read()&&ds.Id==identity&&Distance(DsGoal())==0)
+     message=UI.T("已到目标帧，请关闭菜单","On target. Close the menu.");
+   }catch(OperationCanceledException){}catch(IOException e){message=e.Message;}catch(UnauthorizedAccessException e){message=e.Message;}
+   finally{saving=false;if(!IsDisposed){LockDs(false);status.Text=message;}}
+  }
+  readonly WaitingImage starterPicture=new WaitingImage{Visible=false};
   void SetupDs(){
+   if(DsStatic&&Five){
+    string image=Resource(@"assets\guides\"+code+@"\starter.png");
+    if(File.Exists(image)){
+     using(var source=Image.FromFile(image))starterPicture.Image=new Bitmap(source);
+     starterPicture.Disposed+=(o,e)=>starterPicture.Image.Dispose();
+     starterPicture.AccessibleName=UI.T("御三家确认画面","Starter confirmation");
+     Steps.Controls.Add(starterPicture);
+    }
+    var help=new ToolTip{AutoPopDelay=15000};Disposed+=(o,e)=>help.Dispose();
+    help.SetToolTip(first,UI.T("黑白御三家每存档一次推进 1 帧。填 0 从无需存档的结果开始。","In Black and White, each in-game save advances one PID frame. Start at 0 for no saves."));
+    help.SetToolTip(count,UI.T("从 PID 初始帧起检索多少帧。填 1 只查指定帧。","How many PID frames to check. Use 1 for exactly the starting advance."));
+   }
    cubeParty=new TeamPanel(code){Dock=DockStyle.Bottom};
    cubeParty.ClosePanel=()=>{cubeParty.Hide();LayoutSteps();};Steps.Controls.Add(cubeParty);
+   Session=()=>ds.Child;Link=dsFollow;Team=cubeParty;
+   SetTeam=visible=>{cubeParty.Visible=visible;LayoutSteps();RefreshDs();};
    game.Click+=(o,e)=>{
     if(ds.Child==null){
      if(reverse&&Five&&Selected>=0&&useBootResult!=null){
@@ -725,6 +820,8 @@ public partial class Pilot {
   void RefreshDs(){
    if(!dsReady)return;
    if(ds.Child==null){
+    if(BwStarter&&!reverse&&Selected>=0)
+     guide.Text=UI.T("请站在礼物盒前\n需要存档 ","Face the gift\nSaves needed  ")+data[Selected+4]+UI.T(" 次"," times");
     run.Text=UI.T("自动确认","Auto confirm");
     bool blocked=dsClock.HasValue&&pilot.Home.DsRunning;
     game.Enabled=!blocked;
@@ -767,11 +864,18 @@ public partial class Pilot {
     uint targetFrame=data[Selected];
     uint current=DistanceFrom(((ulong)query[42]<<32)|query[4],ds.Seed);
     live.Text+="\n"+UI.T("当前 PID 帧  ","Current PID  ")+(current==uint.MaxValue?"—":current.ToString())+UI.T("    目标  ","    Target  ")+targetFrame;
-    guide.Text=left==0?UI.T("请站在礼物盒前，点击自动确认\n打开后选择目标宝可梦","Face the gift and click Auto confirm.\nThen choose your starter."):
+    guide.Text=left==0?UI.T("无需再存档\n请站在礼物盒前\n点击自动确认\n选好御三家后选是","No more saves\nFace the gift\nClick Auto confirm\nChoose your starter"):
      left>1000000?UI.T("已错过目标，请读回之前的即时存档","Target passed. Load an earlier state."):
-     UI.T("请在游戏内存档，每次推进 1 帧\n还需推进 ","Save in-game to advance one frame.\nRemaining  ")+left+UI.T(" 帧"," frames");
+     UI.T("还需存档 ","Saves left  ")+left+UI.T(" 次\n每次推进 1 帧\n请在打开礼物前存档","\nOne frame per save\nSave before opening");
+    if(!starterPicture.Visible&&left<=1000000)guide.Text=left==0?UI.T("请站在礼物盒前，点击自动确认\n打开后选择御三家","Face the gift and click Auto confirm.\nChoose a starter."):UI.T("每次存档推进 1 帧\n还需存档 ","One frame per save\nSaves left  ")+left;
     if(left==0&&direction.SelectedIndex!=0)guide.Text=UI.T("请将触发按键改为 A","Set the trigger to A.");
-    run.Enabled=left==0&&direction.SelectedIndex==0;
+    bool advance=autoSave.Checked&&left>0&&left<=1000000;
+    if(advance){
+     run.Text=UI.T("开始存档推进","Start saving");
+     guide.Text=UI.T("还需存档 ","Saves left  ")+left+UI.T(" 次\n打开游戏菜单\n光标停在存档\n点击开始存档推进","\nOpen the menu\nHighlight Save\nClick Start saving");
+    }
+    if(advance&&!starterPicture.Visible)guide.Text=UI.T("请打开游戏菜单，光标停在存档\n还需存档 ","Highlight Save in the menu\nSaves left  ")+left;
+    run.Enabled=advance||left==0&&direction.SelectedIndex==0;
     return;
    }
    run.Enabled=left<=1000000;
@@ -793,8 +897,13 @@ public partial class Pilot {
   IntPtr dsWindow;
   uint previousLeft;
   void SubmitDs(){
+   if(saving){stopSaving=true;return;}
    if(Working){LockDs(false);status.Text=UI.T("已停止","Stopped.");return;}
    if(Selected<0||ds.Child==null||ds.Child.HasExited||expectedBoot.HasValue&&bootMatched!=true)return;
+   if(BwStarter&&autoSave.Checked){
+    uint remaining=Distance(DsGoal());
+    if(remaining>0&&remaining<=1000000){AdvanceBySaving(remaining);return;}
+   }
    ds.Child.Refresh();var window=ds.Child.MainWindowHandle;
    if(window==IntPtr.Zero||IsIconic(window)||!SetForegroundWindow(window)||!ds.Read()||
       ds.Id!=identity||Distance(DsGoal())>(BwStarter?0u:1000000u)||GetForegroundWindow()!=window){
@@ -839,6 +948,7 @@ public partial class Pilot {
    }
   }
   void PollDs(){
+   if(saving)return;
    if(ds.Child==null){if(Visible){if(waitingForExit!=(dsClock.HasValue&&pilot.Home.DsRunning))RefreshDs();group.Plan(this,Steps,dsFollow.Checked);}return;}
    if(ds.Child.HasExited){Working=false;Close();return;}
    if(!Visible)return;

@@ -57,7 +57,7 @@ public partial class Pilot {
   }
   void CubeInputs(){
    Input(terrain,UI.T("类型","Category"),16,8,198);
-   Input(species,UI.T("宝可梦","Pokémon"),224,8,458);
+   StaticSpecies(224,458);
    terrain.Items.AddRange(new[]{UI.T("定点与赠送","Static and gifts"),UI.T("暗影宝可梦","Shadow Pokémon")});
    feebas.Text=UI.T("第一只暗影宝可梦尚未生成","First shadow not generated");
    Put(this,feebas,16,91,342,32);
@@ -70,12 +70,12 @@ public partial class Pilot {
    terrain.SelectedIndexChanged+=(o,e)=>{
     var entries=new uint[512*4];
     int n=cubeList(version,(uint)terrain.SelectedIndex,entries,512);
-    species.Items.Clear();templates.Clear();dex.Clear();secondShadow.Clear();
+    species.Items.Clear();templates.Clear();dex.Clear();levels.Clear();secondShadow.Clear();
     for(int i=0;i<n*4;i+=4){
      uint id=entries[i+1];
      if(id==0||id>386)continue;
      dex.Add(id);templates.Add(entries[i]);secondShadow.Add(entries[i+3]!=0);
-     species.Items.Add(names[id-1]+"    Lv."+entries[i+2]+"    #"+(entries[i]+1));
+     levels.Add(entries[i+2]);species.Items.Add(names[id-1]+"    #"+(entries[i]+1));
     }
     if(templates.Count>0)species.SelectedIndex=0;
    };

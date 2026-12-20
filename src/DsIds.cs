@@ -233,6 +233,8 @@ public partial class Pilot {
    var reopen=new Button{Text=UI.T("队伍面板","Party"),Dock=DockStyle.Bottom,Height=34,Visible=false};
    tools.Controls.Add(reopen);tracker.ClosePanel=()=>{tracker.Hide();reopen.Show();};
    reopen.Click+=(o,e)=>{reopen.Hide();tracker.Show();};
+   Session=()=>game;Link=follow;Team=tracker;
+   SetTeam=visible=>{tracker.Visible=visible;reopen.Visible=!visible;};
    Disposed+=(o,e)=>ResetLua();
    Shown+=(o,e)=>tools.Show(this);
    tools.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;BeginInvoke(new Action(Close));}};

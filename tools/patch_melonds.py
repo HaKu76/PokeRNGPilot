@@ -73,7 +73,23 @@ s = s.replace(marker, marker + '''
                 addPilot(tools, zh ? "定点乱数" : "Static encounters", "static");
                 addPilot(tools, zh ? "野生乱数" : "Wild encounters", "wild");
                 addPilot(tools, zh ? "孵蛋乱数" : "Eggs", "egg");
-                addPilot(tools, zh ? "捕捉与队伍" : "Capture and party", "capture");
+                addPilot(tools, zh ? "捕捉乱数" : "Capture", "capture");
+                tools->addSeparator();
+                auto party = tools->addAction(zh ? "战斗面板" : "Battle panel");
+                auto dock = tools->addAction(zh ? "窗口吸附" : "Snap windows");
+                party->setCheckable(true);dock->setCheckable(true);
+                connect(tools,&QMenu::aboutToShow,this,[=]{
+                    QFile f(channel+".prefs");
+                    auto flags=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray("01");
+                    party->setChecked(flags.startsWith("1"));dock->setChecked(flags.endsWith("1"));
+                });
+                auto setting=[channel](QAction* item,const QByteArray& name){
+                    QObject::connect(item,&QAction::triggered,item,[channel,name](bool on){
+                        QSaveFile out(channel);
+                        if(out.open(QIODevice::WriteOnly)){out.write(name+(on?"1":"0"));out.commit();}
+                    });
+                };
+                setting(party,"party");setting(dock,"dock");
                 if (!qEnvironmentVariableIsSet("PRP_DS5")) {
                     tools->addSeparator();
                     addPilot(tools, "Seed to Time", "time");
@@ -222,6 +238,7 @@ path.write_text(s,'utf8')
 # Hold the planned DS keys until the game builds its initial PID seed.
 path = qt / "EmuThread.cpp"
 s = '#include <QFile>\n' + path.read_text('utf8')
+s="#include <QSaveFile>\n"+s
 anchor = 'emuInstance->nds->SetKeyMask(emuInstance->inputMask);'
 assert s.count(anchor)==1
 s=s.replace(anchor,'''static thread_local unsigned pilotHeld = qEnvironmentVariableIntValue("PRP_BOOT_KEYS") & 4095;
@@ -237,6 +254,19 @@ s=s.replace(anchor,anchor+'''
                 static thread_local const int addr = qEnvironmentVariableIntValue("PRP_SEED_ADDR");
                 static thread_local const QString logPath = qEnvironmentVariable("PRP_FRAME_LOG");
                 ++pilotTicks;
+                // The pilot requests a lower-screen sample only during a save sequence.
+                static thread_local const QString session=qEnvironmentVariable("PRP_DS_SESSION");
+                if (addr>0 && !session.isEmpty() && pilotTicks%8==0 && QFile::exists(session+".sample")) {
+                    auto& gpu=emuInstance->nds->GPU;
+                    auto pixels=gpu.Framebuffer[gpu.FrontBuffer][1].get();
+                    if (pixels && QFile::remove(session+".sample")) {
+                        QSaveFile file(session+".screen");
+                        if(file.open(QIODevice::WriteOnly)){
+                            file.write(reinterpret_cast<const char*>(pixels),256*192*4);
+                            file.commit();
+                        }
+                    }
+                }
                 if (addr > 0 && addr <= 0x3ffff8 && (pilotGuard || !logPath.isEmpty())) {
                     const auto ram=emuInstance->nds->MainRAM;
                     quint64 seed=0;

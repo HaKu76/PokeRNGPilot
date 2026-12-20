@@ -22,6 +22,7 @@
 #include <Core/Gen4/States/WildState4.hpp>
 #include <Core/Gen5/Generators/EggGenerator5.hpp>
 #include <Core/Gen5/Generators/StaticGenerator5.hpp>
+#include <Core/Util/Utilities.hpp>
 #include <Core/RNG/MT.hpp>
 #include <Core/Gen5/Generators/WildGenerator5.hpp>
 #include <Core/Gen5/Encounters5.hpp>
@@ -161,7 +162,12 @@ EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
    // Pilot's optional count of stats in the 30-31 range, before PID enumeration.
    filter.minimumHighIVs = (q[45] >> 8) & 7;
    StaticGenerator5 gen(start,last,0,Method::Method5,lead,PassPower::None,t,p5,filter);
-   for(auto& s:gen.generate(seed,q[40],q[41]-1))out[n++]=row(s,t.getSpecie(),0,s.getIVAdvances());
+   auto states=gen.generate(seed,q[40],q[41]-1);
+   if(!states.empty()){
+    const auto base=Utilities5::initialAdvances(seed,p5);
+    // Static rows have no encounter slot. Store relative PID advances there.
+    for(auto& s:states)out[n++]=row(s,t.getSpecie(),s.getAdvances()-base,s.getIVAdvances());
+   }
   }
  }else if(q[1]==1){
   auto makeFilter=[&](auto& area){

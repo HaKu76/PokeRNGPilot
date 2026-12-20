@@ -15,7 +15,7 @@ public partial class Pilot {
   public Encounter(string category,string name,int species,int ratio,int source,string first,string second){
    Abilities=new[]{"1  "+first,"2  "+second};
    Category=category;Name=name;Species=species;Ratio=ratio;Source=source;}
-  public override string ToString(){return Name;}
+  public override string ToString(){return Name.Split(new[]{" Lv."},StringSplitOptions.None)[0].TrimEnd();}
   public string Gender(uint pid){return Ratio==255?"—":Ratio==254||(pid&255)<Ratio?"♀":"♂";}
  }
  static readonly Encounter[] encounters={
@@ -294,7 +294,9 @@ public partial class Pilot {
   ResultOrder.Enable(grid,5,1,0);
   var note=starterStatus=new Label{Text="",Anchor=AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right};
   var run=starterRun=new Button{Text=UI.T("自动确认","Auto confirm"),Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
-  category.SetBounds(16,56,148,32);species.SetBounds(174,56,214,32);
+  category.SetBounds(16,56,148,32);species.SetBounds(174,56,135,32);species.DropDownWidth=214;
+  var level=new TextBox{ReadOnly=true,BackColor=Color.WhiteSmoke,TabStop=false,TextAlign=HorizontalAlignment.Center,AccessibleName=UI.T("等级","Level")};
+  level.SetBounds(317,56,71,32);f.Controls.Add(level);
   method.SetBounds(398,56,138,32);trigger.SetBounds(546,56,136,32);
   nature.SetBounds(16,97,148,32);shiny.SetBounds(398,98,138,32);find.SetBounds(512,256,170,34);
   foreach(var action in new[]{find,run}){
@@ -382,6 +384,7 @@ public partial class Pilot {
   minPower.ValueChanged+=invalidate;maxPower.ValueChanged+=invalidate;
   species.SelectedIndexChanged+=(o,e)=>{
    var selected=species.SelectedItem as Encounter;
+   level.Text=selected==null?"":UI.T("等级 ","Lv. ")+selected.Name.Substring(selected.Name.LastIndexOf("Lv.",StringComparison.Ordinal)+3);
    ability.Items.Clear();ability.Items.Add(UI.T("全部","Any"));
    if(selected!=null)ability.Items.AddRange(selected.Abilities);
    ability.SelectedIndex=0;

@@ -50,6 +50,10 @@ internal sealed class PlatinumRam {
  }
 }
 internal abstract class DsTool:Form {
+ internal Func<Process> Session;
+ internal CheckBox Link;
+ internal Pilot.TeamPanel Team;
+ internal Action<bool> SetTeam;
  protected Rectangle previous;
  protected readonly Pilot.ToolGroup group=new Pilot.ToolGroup();
  [DllImport("user32.dll")]protected static extern bool IsIconic(IntPtr h);
@@ -187,6 +191,7 @@ internal sealed class CapturePanel:DsTool {
   tools.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;BeginInvoke(new Action(Close));}};
   showTeam.Click+=(o,e)=>ToggleTeam(true);tracker.ClosePanel=()=>ToggleTeam(false);
   Resize+=(o,e)=>Reflow();
+  Session=()=>game;Team=tracker;Link=follow;SetTeam=ToggleTeam;
   Shown+=(o,e)=>ToggleTeam(true);
   tick.Tick+=(o,e)=>RefreshBattle();tick.Start();
   FormClosed+=(o,e)=>{tick.Dispose();endCapture();};
@@ -331,16 +336,70 @@ public sealed partial class Library {
  internal string DsChannel;
  void WatchDsMenu(Process game,string channel,string folder,string rom,FileStream guard){
   var watch=new System.Windows.Forms.Timer{Interval=120};
+  bool? show=null,snap=null;
+  string lastFlags=null;
+  DsTool current=null;
+  Form floating=null;
+  var standalone=new Pilot.ToolGroup();
+  var memory=new PlatinumRam(game,codes[rom]);
+  var party=new PartyReader(codes[rom]);
+  var buffer=new byte[0x400000];
+  Pilot.TeamPanel team=null;
+  DateTime refresh=DateTime.MinValue;
   watch.Tick+=(o,e)=>{
    if(game.HasExited||game!=nds||IsDisposed){
     watch.Dispose();guard.Dispose();
+    if(floating!=null)floating.Dispose();
+    try{foreach(string ext in new[]{".prefs",".sample",".screen"})File.Delete(channel+ext);}catch(IOException){}
     try{File.Delete(channel);File.Delete(channel+".mac");File.Delete(channel+".boot");}catch(IOException){}
     return;
    }
+   DsTool visible=null;
+   foreach(Form window in Application.OpenForms){
+    var tool=window as DsTool;
+    if(tool!=null&&tool.Visible&&tool.Session!=null&&tool.Session()==game){visible=tool;break;}
+   }
+   if(visible!=current){
+    current=visible;
+    if(current!=null){
+     if(floating!=null)floating.Hide();
+     if(show.HasValue)current.SetTeam(show.Value);
+     if(snap.HasValue)current.Link.Checked=snap.Value;
+    }
+   }
+   if(current!=null){
+    show=current.Team.Visible;snap=current.Link.Checked;
+   }else if(floating!=null&&floating.Visible){
+    standalone.Update(game.MainWindowHandle,floating,null,snap??true);
+    if(DateTime.UtcNow>=refresh){
+     refresh=DateTime.UtcNow.AddMilliseconds(450);
+     team.UpdateTeam(memory.Snapshot(buffer)?party.Nds(buffer):PartyReader.Empty());
+    }
+   }
+   string flags=((current!=null?current.Team.Visible:floating!=null&&floating.Visible)?"1":"0")+((snap??true)?"1":"0");
+   if(lastFlags!=flags)try{File.WriteAllText(channel+".prefs",flags,System.Text.Encoding.ASCII);lastFlags=flags;}catch(IOException){}
    if(!File.Exists(channel))return;
    string action;
    try{action=File.ReadAllText(channel);File.Delete(channel);}catch(IOException){return;}
    switch(action){
+    case "dock0":case "dock1":
+     snap=action=="dock1";if(current!=null)current.Link.Checked=snap.Value;
+     break;
+    case "party0":case "party1":
+     show=action=="party1";
+     if(current!=null)current.SetTeam(show.Value);
+     else if(!show.Value){if(floating!=null)floating.Hide();}
+     else{
+      if(floating==null||floating.IsDisposed){
+       floating=new Form{Text=UI.T("战斗面板","Battle panel"),Icon=Icon,ClientSize=new Size(328,234)};
+       team=new Pilot.TeamPanel(codes[rom]){Dock=DockStyle.Fill};
+       floating.Controls.Add(team);
+       team.ClosePanel=()=>{show=false;floating.Hide();};
+       floating.FormClosed+=(sender,args)=>show=false;
+      }
+      floating.Show();
+     }
+     break;
     case "ids":ShowDsIds();break;
     case "static":ShowDsField(4);break;
     case "wild":ShowDsField(18);break;

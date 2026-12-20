@@ -157,6 +157,16 @@ public partial class Pilot {
   static void Caption(Control panel,string text,int x,int y,int width){
    Put(panel,new Label{Text=text,TextAlign=ContentAlignment.MiddleLeft},x,y,width,24);
   }
+  readonly List<uint> levels=new List<uint>();
+  void StaticSpecies(int x,int width){
+   var level=new TextBox{ReadOnly=true,TabStop=false,TextAlign=HorizontalAlignment.Center,BackColor=Color.WhiteSmoke};
+   Input(species,UI.T("宝可梦","Pokémon"),x,8,width-83);
+   Input(level,UI.T("等级","Level"),x+width-73,8,73);
+   species.SelectedIndexChanged+=(o,e)=>{
+    int index=species.SelectedIndex;
+    level.Text=index>=0&&index<levels.Count?levels[index].ToString():"";
+   };
+  }
   void Input(Control c,string title,int x,int y,int width){
    c.AccessibleName=title;Caption(this,title,x,y,width);Put(this,c,x,y+25,width,29);
   }
@@ -236,8 +246,19 @@ public partial class Pilot {
     }
    }
    Input(seed,Spot?UI.T("投食种子","Food seed"):DS&&(Five||egg)?UI.T("初始种子","Initial seed"):egg?UI.T("Seed (生成)","Held seed"):GbaWild?UI.T("Seed","Initial seed"):"Seed",16,y,Five?202:138);seed.Enabled=!(egg&&emerald);
+   if(DsStatic&&Five){
+    var startTitle=new Label();Put(this,startTitle,16,72,155,24);
+    Put(this,first,16,97,155,29);
+    Input(count,UI.T("PID 帧数","PID count"),183,72,155);
+    Action updateStart=()=>{
+     bool save=version<=6&&terrain.SelectedIndex>=0&&categories[terrain.SelectedIndex]==0;
+     startTitle.Text=first.AccessibleName=save?UI.T("PID 起始存档次数","PID start (saves)"):UI.T("PID 初始帧","PID start");
+    };
+    terrain.SelectedIndexChanged+=(o,e)=>updateStart();updateStart();
+   }else{
    Input(first,Spot?UI.T("投食初始帧","Food start"):Five?UI.T("初始帧","Start"):egg?UI.T("蛋生成帧","Held frame"):UI.T("初始帧","Start"),Five?226:164,y,Five?85:145);
    Input(count,Spot?UI.T("投食数量","Food count"):egg?UI.T("最大帧数","Held count"):UI.T("最大帧数","Count"),319,y,130);
+   }
    ButtonAt(this,read,Spot?UI.T("读取投食","Read food"):UI.T("读取游戏","Read game"),459,y+19,106,ReadSeed);
    ButtonAt(this,generate,UI.T("生成","Generate"),575,y+19,107,Generate);p.Primary(generate);
    if(!egg&&!DS&&!Spot){Put(this,summary,GbaWild?524:364,89,GbaWild?158:318,35);summary.TextAlign=ContentAlignment.MiddleRight;}
@@ -278,6 +299,11 @@ public partial class Pilot {
    held.EnabledChanged+=PaintMode;take.EnabledChanged+=PaintMode;
    SetMode(false);
    if(GbaEgg)SetupEggFilters();
+   if(DS&&version>=7&&!Eggs){
+    foreach(Control c in Controls)if(c.Top>=130)c.Top+=32;
+    table.Height-=32;
+    Put(this,memory,16,133,157,26);Put(this,charm,183,133,155,26);
+   }
    if(DS)SetupDs();else if(Cube)SetupCube();
    rail.PinActions(run,game);
    Steps.ClientSizeChanged+=(o,e)=>{if(!Steps.IsDisposed&&Steps.WindowState!=FormWindowState.Minimized)LayoutSteps();};
@@ -296,7 +322,7 @@ public partial class Pilot {
     }
     if(GbaWild&&version<3)ButtonAt(this,new Button(),UI.T("丑丑鱼地图","Feebas map"),354,5,156,OpenRiver);
     if(Five)summary.Width=505;
-    ButtonAt(this,lookup,UI.T("遇敌查询","Find Pokémon"),Five?528:231,Five?362:5,Five?153:112,Lookup);
+    ButtonAt(this,lookup,UI.T("遇敌查询","Find Pokémon"),Five?528:231,Five?summary.Top:5,Five?153:112,Lookup);
    }
    table.SelectionChanged+=(o,e)=>SelectTarget();
    foreach(Control c in Controls){
@@ -322,8 +348,22 @@ public partial class Pilot {
     int y=rail.Bottom+4;
     if(DS){dsFollow.SetBounds(16,y,273,23);y+=26;}
     target.SetBounds(16,y,273,DS?45:63);y=target.Bottom+3;
-    guide.SetBounds(16,y,273,48);
+    if(DS&&starterPicture.Visible){
+     starterPicture.SetBounds(16,y,78,117);
+     guide.SetBounds(104,y,185,117);
+    }else guide.SetBounds(16,y,273,48);
     int start=guide.Bottom+(compact?14:36);
+    if(DS&&starterPicture.Visible&&compact){
+     direction.Top=buttonLabel.Top=offset.Top=offsetLabel.Top=start;
+     buttonLabel.SetBounds(16,start+2,42,26);direction.SetBounds(58,start,58,27);
+     offsetLabel.SetBounds(132,start+2,68,26);offset.SetBounds(201,start,88,27);
+     buttonLabel.Text=UI.T("按键","Key");rail.ParametersAt(start-7);
+     live.SetBounds(16,start+31,273,60);status.SetBounds(16,start+91,273,Math.Max(24,bottom-38-start-92));
+     return;
+    }
+    buttonLabel.Text=UI.T("触发按键","Trigger");buttonLabel.Width=122;
+    direction.Left=offset.Left=142;direction.Width=offset.Width=147;
+    offsetLabel.Left=16;offsetLabel.Width=122;
     rail.ParametersAt(start-8);
     direction.Top=start;buttonLabel.Top=start+2;
     offset.Top=start+34;offsetLabel.Top=start+36;
@@ -762,6 +802,7 @@ public partial class Pilot {
   }
   object Value(int j,int c){
    uint pid=data[j+1];
+   if(DsStatic&&Five&&c==19)return data[j+4];
    if(DsStatic&&reverse){
     if(!Five&&c==15)return data[j+6].ToString("X8");
     if(Five&&c==16)return bootSeeds[j/11].ToString("X16");
@@ -792,7 +833,7 @@ public partial class Pilot {
    bool asc=header.SortGlyphDirection!=SortOrder.Ascending;
    foreach(DataGridViewColumn col in table.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
    header.SortGlyphDirection=asc?SortOrder.Ascending:SortOrder.Descending;
-   if(c==0||c==10||c==1&&(Spot||Eggs!=Five)||c>=4&&c<10||c==14||c==15&&!Five&&!Spot&&!(DsStatic&&reverse)){
+   if(c==19||c==0||c==10||c==1&&(Spot||Eggs!=Five)||c>=4&&c<10||c==14||c==15&&!Five&&!Spot&&!(DsStatic&&reverse)){
     var keys=Array.ConvertAll(order,j=>c==10?data[j+1]:c==15&&Cube?data[j+4]:(uint)Value(j,c));
     Array.Sort(keys,order);
    }else Array.Sort(Array.ConvertAll(order,j=>(string)Value(j,c)),order);
@@ -899,7 +940,11 @@ public partial class Pilot {
      table.Columns[keyCol].SortMode=DataGridViewColumnSortMode.Programmatic;
      table.Columns[10].DisplayIndex=3;
      pidFirst=new CheckBox{Text=UI.T("先选 PID","Plan PID first"),Checked=!plannedTrainer.HasValue&&!ds.Ready};
-     Put(this,pidFirst,16,seed.Top,190,seed.Height);
+     Put(this,pidFirst,16,seed.Top,124,seed.Height);
+     int saves=table.Columns.Add("saves",UI.T("存档次数","Saves"));
+     table.Columns[saves].SortMode=DataGridViewColumnSortMode.Programmatic;
+     table.Columns[saves].Width=82;table.Columns[saves].DisplayIndex=1;
+     table.Columns[saves].Visible=false;
      pidFirst.BringToFront();
      terrain.SelectedIndexChanged+=(o,e)=>pidFirst.Enabled=terrain.SelectedIndex>=0&&categories[terrain.SelectedIndex]==0;
      pidFirst.CheckedChanged+=(o,e)=>{if(pidFirst.Checked&&shiny.SelectedIndex==4)shiny.SelectedIndex=3;};
@@ -921,7 +966,9 @@ public partial class Pilot {
    }
    var dates=new Panel();
    if(DsStatic&&Five){
-    Put(this,dates,286,112,396,56);
+    Put(this,dates,149,seed.Top-25,396,56);
+    Put(this,autoSave,228,seed.Top,220,seed.Height);
+    autoSave.CheckedChanged+=(o,e)=>RefreshDs();
     Caption(dates,UI.T("开始日期","Start date"),0,0,188);
     Caption(dates,UI.T("结束日期","End date"),198,0,90);
     infiniteSearch=new CheckBox{Text=UI.T("无限搜索","Unlimited"),TextAlign=ContentAlignment.MiddleLeft};
@@ -1209,6 +1256,12 @@ public partial class Pilot {
   void SelectTarget(){
    if(Working)return;
    int j=Selected;
+   if(DsStatic&&Five&&table.Columns.Count>19){
+    table.Columns[19].Visible=BwStarter;
+    autoSave.Visible=!reverse&&BwStarter;
+   }
+   int oldHeight=starterPicture.Visible?1:0;
+   if(DS&&dsReady){starterPicture.Visible=!reverse&&BwStarter&&starterPicture.Image!=null&&j>=0;if(oldHeight!=(starterPicture.Visible?1:0))LayoutSteps();}
    target.Text=j<0?UI.T("请先选择目标","Select a result"):
     names[data[j+2]-1]+(GbaWild?"  "+MethodName(data[j+8]):"")+(DS?"    PID  ":"    "+natures[data[j+1]%25]+"\nPID  ")+data[j+1].ToString("X8")+"\n"+
     (Spot?UI.T("投食帧 ","Food ")+data[j]+UI.T("    遇敌帧 ","    Encounter ")+data[j+6]:Five?UI.T("PID 帧 ","PID frame ")+data[j]+(Eggs?"":UI.T("    个体值帧 ","    IV frame ")+data[j+6]):Eggs?UI.T("生成蛋 ","Held ")+data[j]+UI.T("    领取蛋 ","    Pickup ")+data[j+6]:UI.T("目标帧 ","Frame ")+data[j]);
@@ -1225,7 +1278,7 @@ public partial class Pilot {
    if(reverse&&Five){
     if(j>=0&&ds.Child==null){dsClock=bootTimes[j/11];dsButtons=bootButtons[j/11];}
     else if(j<0)dsClock=null;
-    guide.Text=UI.T("双击结果带入启动时间和初始种子","Double-click to use the boot time and seed");
+    guide.Text=BwStarter?UI.T("游戏内每存档一次，PID 推进 1 帧\n双击结果带入生成器","Each save advances one PID frame.\nDouble-click to use the result."):UI.T("双击结果带入启动时间和初始种子","Double-click to use the boot time and seed");
     if(j>=0)target.Text=names[data[j+2]-1]+"    "+bootTimes[j/11].ToString("yyyy-MM-dd HH:mm:ss")+"\nSeed "+bootSeeds[j/11].ToString("X16");
    }else if(reverse&&DS&&j>=0)target.Text=names[data[j+2]-1]+"    Seed "+data[j+6].ToString("X8");
    else if(reverse&&j>=0)target.Text=names[data[j+2]-1]+"    Seed "+data[j+6].ToString("X8")+"\n"+UI.T("双击结果带入生成器","Double-click to use in generator");

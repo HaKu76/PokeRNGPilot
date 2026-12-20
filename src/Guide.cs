@@ -30,7 +30,7 @@ public partial class Pilot {
    int nameWidth=0,statWidth=0;
    foreach(string item in items)nameWidth=Math.Max(nameWidth,TextRenderer.MeasureText(item,panel.Font).Width+24);
    foreach(string stat in stats)statWidth=Math.Max(statWidth,TextRenderer.MeasureText("−"+stat,panel.Font).Width+2);
-   int rows=(items.Length+2)/2,w=nature?nameWidth+2*statWidth+10:130;
+   int rows=(items.Length+2)/2,w=nature?nameWidth+2*statWidth+10:Math.Max(74,nameWidth+14);
    panel.Size=new Size(2*w+16,rows*28+12);
    panel.Paint+=(o,e)=>{
     var r=panel.ClientRectangle;

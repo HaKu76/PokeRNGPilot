@@ -117,9 +117,10 @@ public partial class Pilot {
    var results=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,BorderStyle=BorderStyle.FixedSingle};
    var statusLabel=new Label{ForeColor=ink,TextAlign=ContentAlignment.MiddleLeft};
    f.Controls.AddRange(new Control[]{results,statusLabel});
-   Control[] fields={mon,spread,nature,shiny};
-   string[] labels={UI.T("御三家","Starter"),IVPresetTitle,UI.T("性格","Nature"),UI.T("异色","Shiny")};
-   int[] edges={20,193,402,551,698};
+   var level=new TextBox{ReadOnly=true,TabStop=false,Text="5",TextAlign=HorizontalAlignment.Center,BackColor=Color.WhiteSmoke};
+   Control[] fields={mon,level,spread,nature,shiny};
+   string[] labels={UI.T("御三家","Starter"),UI.T("等级","Level"),IVPresetTitle,UI.T("性格","Nature"),UI.T("异色","Shiny")};
+   int[] edges={20,155,218,402,551,698};
    for(int i=0;i<fields.Length;i++){
     var caption=new Label{Text=labels[i]};
     caption.SetBounds(edges[i],15,edges[i+1]-edges[i]-12,24);f.Controls.Add(caption);
