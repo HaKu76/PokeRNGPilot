@@ -37,7 +37,7 @@ public partial class Pilot {
    }
    bridgeDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","sessions",Guid.NewGuid().ToString("N"));
    Directory.CreateDirectory(bridgeDir);
-   var script="local pilotDir=[["+bridgeDir.Replace('\\','/')+"/]]\n"+File.ReadAllText(Resource(@"scripts\emerald_native.lua"));
+   var script=(Program.DebugMode?"local pilotDebug=true\n":"")+"local pilotDir=[["+bridgeDir.Replace('\\','/')+"/]]\n"+File.ReadAllText(Resource(@"scripts\emerald_native.lua"));
    File.WriteAllText(Path.Combine(bridgeDir,"Pilot.lua"),script,new UTF8Encoding(false));
    var launch=new ProcessStartInfo(exe,"\""+path+"\""){WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false};
    launch.EnvironmentVariables["PRP_SESSION"]=bridgeDir;

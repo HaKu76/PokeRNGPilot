@@ -8,6 +8,7 @@ work/
 roms/
 /assets/covers/*.jpg
 /dist/
+/PokeRNGPilot (Debug).lnk
 *.nds
 *.dsv
 *.prp

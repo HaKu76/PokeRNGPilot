@@ -417,13 +417,13 @@ public sealed partial class Library:Form {
     var rejected=new List<string>();
     foreach(string file in dialog.FileNames){
      if(Code(file)==null){rejected.Add(Path.GetFileName(file));continue;}
-     Text=UI.T("校验中  ","Checking  ")+Path.GetFileName(file);
+     Text=Program.Title+"   "+UI.T("校验中  ","Checking  ")+Path.GetFileName(file);
      if(await CheckImport(file)&&!IsDisposed)ChangeLibrary(file,true);
      if(IsDisposed)return;
     }
     if(rejected.Count>0)MessageBox.Show(this,UI.T("未识别的游戏文件","Unrecognized games")+"\n"+String.Join("\n",rejected));
    }catch(Exception e){if(!IsDisposed)MessageBox.Show(this,e.Message);}
-   finally{importing=false;if(!IsDisposed)Text="PokeRNGPilot";}
+   finally{importing=false;if(!IsDisposed)Text=Program.Title;}
   }
  }
  static int Generation(string group){
@@ -624,7 +624,7 @@ public sealed partial class Library:Form {
 
  }
  public Library(){
-  Text="PokeRNGPilot";StartPosition=FormStartPosition.CenterScreen;
+  Text=Program.Title;StartPosition=FormStartPosition.CenterScreen;
   Font=new Font("Microsoft YaHei UI",10);BackColor=paper;ClientSize=new Size(968,624);
   FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;DoubleBuffered=true;
   pilot=new Pilot();Icon=pilot.Icon;pilot.Home=this;
