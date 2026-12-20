@@ -242,6 +242,14 @@ local function battleText()
   emu:read16(selection),underwater and 1 or 0,factor,active,infected,table.concat(owned)}," ")
 end
 local battleSlot,battleHp,battleStatus,prevRoll,sampleDelay,capture
+-- BtlController_EmitBallThrowAnim writes [13, shakes] before any catch
+-- dialogue. Address displacement follows Ironmon's sBattleBuffersTransferData.
+local throwBuffer
+if not rs then throwBuffer=mons-(frlg and 0x1370 or 0x1374)
+elseif en then throwBuffer=0x03004040 end
+local function throwCommand()
+ return throwBuffer and emu:read16(throwBuffer) or -1
+end
 local shakeFlag=rs and 0x02017810 or frlg and 0x020054c4 or 0x0200558c
 local function virusLog(event)
  if not pilotDebug or not infection then return end
@@ -358,6 +366,10 @@ local function battleStart(kind,goal,pid,hp,trainer,offset,param,status,job,alte
  owner,press,n,key=trainer,goal,0,1
  press=beforeRoll(goal,offset)
  left=distance(seed(),press)
+ if kind==21 and offset==0 and left<=1000000 then
+  -- Throw immediately to measure. Preserve a successful probe.
+  capture.probe=true
+ end
  if left>1000000 then stage=-4 return end
  start=emu:saveStateBuffer(0)
  stage=start and 8 or -3
@@ -445,14 +457,16 @@ local function captureLog(event)
  if not pilotDebug or not capture then return end
  local f=io.open(dir.."capture.tsv","a+")
  if f then
-  if f:seek("end")==0 then f:write("Event\tGoal\tPress\tBall\tRetry\tOffset\tObserved\n") end
-  f:write(string.format("%s\t%08X\t%08X\t%d\t%d\t%d\t%d\n",event,capture.goal,press,battleSlot,capture.tries,capture.offset,sampleDelay or -1))
+  if f:seek("end")==0 then f:write("Event\tGoal\tPress\tBall\tRetry\tOffset\tObserved\tFrame\tElapsed\tCommand\tShakes\tOutcome\tJob\n") end
+  f:write(string.format("%s\t%08X\t%08X\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n",event,capture.goal,press,battleSlot,capture.tries,capture.offset,sampleDelay or -1,
+   emu:currentFrame(),distance(press,seed()),throwCommand(),capture.shakes or -1,emu:read8(outcome),attempt))
   f:close()
  end
 end
-local function retryCapture()
+local function retryCapture(reason)
  local c=capture
- captureLog("miss")
+ captureLog(reason)
+ c.probe=false
  c.measured=sampleDelay or c.measured
  if not c.measured then left=0 finish(-9) return end
  -- Adjacent frame boundaries can straddle the first shake call. Retry
@@ -466,7 +480,7 @@ local function retryCapture()
     press=beforeRoll(c.goal,value)
     left=distance(seed(),press)
     if left>0 and left<=1000000 then
-     c.offset,c.tries=value,c.tries+1
+     c.offset,c.tries,c.shakes=value,c.tries+1,nil
      sampleDelay,prevRoll,n,stage=nil,nil,0,8
      captureLog("retry")
      return
@@ -482,20 +496,32 @@ local function battleStep()
   -- The VBA capture guide counts to the first shake value. Our offset
   -- counts to the seed immediately BEFORE that first call.
   local now=seed()
-  if prevRoll and not sampleDelay and n<=200 and emu:read8(shakeFlag)==0x40 then
+  local cmd=throwCommand()
+  local thrown=cmd>=0 and (cmd&255)==13 and cmd~=capture.previous and (cmd>>8)<=4
+  capture.previous=cmd
+  if thrown then capture.shakes=cmd>>8 end
+  if prevRoll and not sampleDelay and n<=200 and (thrown or emu:read8(shakeFlag)==0x40) then
    local delta=distance(prevRoll,now)
    local elapsed=distance(press,now)
    if delta>=2 and delta<=6 and elapsed>(battleSlot==5 and 40 or 120) and elapsed<10000 then
     sampleDelay=elapsed+2-delta
     left=sampleDelay
+    captureLog("measured")
    end
   end
   prevRoll=now
-  if emu:read8(outcome)==7 then
-   captureLog("caught")
-   left=capture.offset>0 and capture.offset or sampleDelay or 0
+  if emu:read8(outcome)==7 or capture.shakes==4 then
+   captureLog("caught-keep")
+   left=sampleDelay or capture.offset or 0
    finish(11)
-  elseif emu:read8(outcome)~=0 or n>1000 then retryCapture() end
+  elseif thrown and capture.shakes<4 and n<=200 and sampleDelay then
+   retryCapture("breakout-restore")
+  elseif emu:read8(outcome)~=0 or n>=300 then
+   -- Never roll back an unconfirmed result. The game can wait indefinitely
+   -- for text input before setting B_OUTCOME_CAUGHT.
+   captureLog("unknown-keep")
+   finish(17)
+  end
  else
   virusStep()
  end
@@ -504,11 +530,12 @@ local function staticStep()
  n=n+1
  emu:setKeys(0)
  if stage==8 then
+  if fieldKind==21 and capture.probe then press=seed() end
   left=distance(seed(),press)
   if fieldKind==21 and left>1000000 then
    if capture.offset>0 then
     capture.measured=capture.measured or capture.offset
-    retryCapture()
+    retryCapture("skipped-before-press")
    else finish(-4) end
    return
   end
@@ -535,7 +562,7 @@ local function staticStep()
    if (fieldKind==21 or fieldKind==22) and (ids()~=owner or not battleValid() or read(enemy)~=goalPid or
       emu:read16(mons+128)~=battleHp or read(mons+164)&255~=battleStatus or
       (fieldKind==21 and battleSlot~=5 and emu:read16(selection)~=battleSlot)) then finish(-1) return end
-   if fieldKind==21 then prevRoll=seed() captureLog("press") end
+   if fieldKind==21 then capture.previous=throwCommand() prevRoll=seed() captureLog(capture.probe and "probe" or "press") end
    if fieldKind==22 then
     local v=infection
     local value,pid,ot=checkedVirus(battleSlot)
@@ -544,7 +571,7 @@ local function staticStep()
     left=v.offset
     virusLog(v.probe and "probe" or "press")
    end
-   emu:setKeys(key) stage,n=10,0
+   emu:setKeys(key) stage,n=fieldKind==21 and 16 or 10,0
   elseif left>1000000 or n>1001000 then finish(-1) end
  else
   if fieldKind==21 or fieldKind==22 then battleStep() return end
@@ -674,7 +701,8 @@ local function update()
      if k==9 then stage=-2 end
     elseif k==9 then
      if job then attempt=job end
-     if start then finish(-2) else stage=-2 end
+     if stage==16 then captureLog("stop-keep") finish(17)
+     elseif start then finish(-2) else stage=-2 end
     elseif rs and not start and k==16 then
      local one=nextSeed(c)
      if trainerReady(ids()) or (one>>16)~=b or (nextSeed(one)>>16)~=a or d<0 or d>10000 then stage=-4
@@ -734,7 +762,7 @@ local function update()
   end
  end
  if stage==13 or stage==14 then observe()
- elseif (stage==8 or stage==10) and stage==prior then staticStep()
+ elseif (stage==8 or stage==10 or stage==16) and stage==prior then staticStep()
  elseif stage==1 and replay then
   left=replay
   if replay==0 then replay=nil begin() else replay=replay-1 end

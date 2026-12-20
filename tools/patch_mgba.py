@@ -76,7 +76,7 @@ bridge="""void CoreController::start() {
                 } else if (!m_pilotQuiet) return;
             }
             bool quiet = phase == 1 || phase == 5;
-            bool boost = quiet || phase == 3 || phase == 8;
+            bool boost = quiet || phase == 3 || phase == 8 || phase == 16;
             bool silence = boost || phase == 6 || phase == 10;
             if (begin || property("pilotMuted").toBool() != silence ||
                     property("pilotSearchBoost").toBool() != boost || quiet != m_pilotQuiet) {

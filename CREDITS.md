@@ -38,6 +38,8 @@ https://github.com/DevonStudios/LuaScripts
 本地日版绿宝石盒封 BPEJ.jpg 源自 HaKu76/Haku76.github.io 的 project/public/images/games/GBA/Pokémon Emerald.jpg。图片版权归原权利人，本地封面不随开源代码发布。
 
 白金捕捉预测改自项目维护者提供的 G4G5_Capture_RNG.zip 及其测试。内存布局参考 [melonDS 1.1](https://github.com/melonDS-emu/melonDS/tree/1.1) 的 ARMJIT_Memory.h 与 MemConstants.h。
+第三世代投球判定参考 [pokeemerald](https://github.com/pret/pokeemerald/blob/master/src/battle_script_commands.c) 和 [战斗指令](https://github.com/pret/pokeemerald/blob/master/src/battle_controllers.c)。
+
 第四世代参考了 [Real96 的 DeSmuME 地址表](https://github.com/Real96/PokeLua)、[白金捕获处理](https://github.com/pret/pokeplatinum/blob/main/src/battle/battle_script.c)和[心金战斗结构](https://github.com/pret/pokeheartgold/blob/master/include/battle/battle.h)。第五世代参考了[捕获公式和取整说明](https://www.dragonflycave.com/mechanics/gen-v-capturing/)、[战斗个体结构](https://github.com/fuddlesworth/pokebw2/blob/main/include/battle/battle_pokemon_param.h)及[战斗设置结构](https://github.com/fuddlesworth/pokebw2/blob/main/include/system/battle/battle_setup.h)。基础捕获率来自 [PokeFinder 物种数据](https://github.com/Admiral-Fish/PokeFinder/tree/master/Core/Resources/Personal)。
 
 绿宝石定点乱数
