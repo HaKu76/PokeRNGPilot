@@ -660,7 +660,7 @@ local function update()
      end
     elseif not rs and not start and (k==1 or k==3) then
      start=emu:saveStateBuffer(0)
-     t,s,attempt,miss=a,b,0,0
+     t,s,attempt,miss,left=a,b,0,0,0
      hint,replay,resume=nil,nil,nil
      if start and k==1 and offset and offset>0 then
       local file=dir.."tid-"..offset
@@ -683,6 +683,7 @@ local function update()
  if stage==13 or stage==14 then observe()
  elseif (stage==8 or stage==10) and stage==prior then staticStep()
  elseif stage==1 and replay then
+  left=replay
   if replay==0 then replay=nil begin() else replay=replay-1 end
  elseif stage==1 and prior==1 then
   n=n+1

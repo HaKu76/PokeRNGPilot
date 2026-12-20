@@ -164,8 +164,9 @@ public partial class Pilot {
   if(File.Exists(file)){File.Delete(file);progress.Text=UI.T("脚本加载失败","Script failed");telemetry.Text=UI.T("请检查脚本目录","Check script folder");}
  }
  delegate int StopLane();
+ delegate void TidTrace(int frame,ulong cycles,int timer,int pcm,int sample,int actual,int latency);
  [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
- static extern int tidLane(byte[] rom,int length,byte[] initial,int size,int target,int lane,int stride,int limit,StopLane stop);
+ static extern int tidSearchLane(byte[] rom,int length,byte[] initial,int size,int target,int lane,int stride,int limit,StopLane stop,[MarshalAs(UnmanagedType.I1)] bool predict,TidTrace trace);
  System.Threading.CancellationTokenSource tidStop;
  int tidJob;
  void StopWorkers(){
@@ -183,11 +184,35 @@ public partial class Pilot {
    int workers=Math.Min(6,Math.Max(1,Environment.ProcessorCount/2-1));
    int winner=-1;
    StopLane stop=()=>cancel.IsCancellationRequested||System.Threading.Volatile.Read(ref winner)>=0?1:0;
-   var tasks=new Task[workers];
+   // The extra worker can skip unlikely frames. All original lanes still
+   // cover their complete ranges, even if the timer is unavailable.
+   var tasks=new Task[workers+1];
+   tasks[workers]=Task.Run(()=>{
+    StreamWriter log=null;
+    TidTrace trace=null;
+    bool failed=false;
+    if(Program.DebugMode){
+     try{
+      log=new StreamWriter(file+".tsv",false,Encoding.ASCII);
+      log.WriteLine("WaitFrames\tCycles\tTimer1\tPCM\tSample\tTID\tOffset\tLatency\tTarget");
+      trace=(wait,cycles,timer,pcm,sample,actual,latency)=>{
+       if(failed)return;
+       try{
+        log.WriteLine("{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}",wait,cycles,timer,pcm,sample,actual,(actual-timer)&65535,latency,target);
+        if(sample!=0||actual==target)log.Flush();
+       }catch(IOException){failed=true;}
+      };
+     }catch(IOException){}catch(UnauthorizedAccessException){}
+    }
+    try{
+     int frame=tidSearchLane(rom,rom.Length,state,state.Length,target,0,1,300000,stop,true,trace);
+     if(frame>=0)System.Threading.Interlocked.CompareExchange(ref winner,frame,-1);
+    }finally{if(log!=null)try{log.Dispose();}catch(IOException){}}
+   },cancel.Token);
    for(int i=0;i<workers;i++){
     int index=i;
     tasks[i]=Task.Run(()=>{
-     int frame=tidLane(rom,rom.Length,state,state.Length,target,index,workers,300000,stop);
+     int frame=tidSearchLane(rom,rom.Length,state,state.Length,target,index,workers,300000,stop,false,null);
      if(frame>=0)System.Threading.Interlocked.CompareExchange(ref winner,frame,-1);
     },cancel.Token);
    }
@@ -335,7 +360,8 @@ public partial class Pilot {
     if(requestedId==3&&(stage==3||stage==6||stage==-9||stage==-11))
      ReadSidCalibration(x[6],false);
     UpdateIdRunStatus();
-    if(stage==1||stage==5)ShowAttempts(x[6]);
+    if(stage==1&&x[7]>0)progress.Text=String.Format(UI.T("验证候选帧    剩余 {0:N0} 帧","Checking candidate    {0:N0} left"),x[7]);
+    else if(stage==1||stage==5)ShowAttempts(x[6]);
     else if(stage==3)progress.Text=UI.T("里 ID 剩余 ","SID in ")+x[7].ToString("N0")+UI.T(" 帧"," frames");
     else if(stage==6)progress.Text=sidDelay()==0?UI.T("正在测量偏移值","Measuring offset"):UI.T("正在核对里 ID","Checking SID");
     else if(stage!=0){

@@ -76,6 +76,8 @@ https://github.com/DevonStudios/LuaScripts
 
 三代捕捉参考 [Wi-Fi Labs 收录的 VBA 脚本](https://github.com/Wi-Fi-Labs/PokeRNG-LuaScripts/tree/main/GEN%203/VBA)、[pret 捕捉判定](https://github.com/pret/pokeemerald/blob/master/src/battle_script_commands.c) 和 [Ironmon 战斗地址](https://github.com/besteon/Ironmon-Tracker/tree/main/ironmon_tracker/GameAddresses)。捕获率表提取自 PokéFinder 的 personal_rsefrlg.bin。
 
+表 ID 候选帧预测参考 BZL 的[绿宝石计时器研究](https://blog.bzl-web.com/entry/2020/12/06/000000)和[实机操作记录](https://blog.bzl-web.com/entry/2020/03/12/230036)。
+
 里 ID 生成和新档判定参考 [火红叶绿](https://github.com/pret/pokefirered/blob/master/src/new_game.c#L51-L55) 和 [绿宝石](https://github.com/pret/pokeemerald/blob/master/src/new_game.c#L80-L84)。
 
 红蓝宝石开局状态参考 [pret/pokeruby](https://github.com/pret/pokeruby/blob/master/src/new_game.c#L152-L196) 和 [搬家车地图](https://github.com/pret/pokeruby/blob/master/data/maps/map_groups.json)。

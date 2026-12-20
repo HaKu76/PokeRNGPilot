@@ -2,6 +2,7 @@
 #include "main.cpp"
 #undef main
 #include <filesystem>
+#include <mgba/core/timing.h>
 #define API extern "C" __declspec(dllexport)
 static std::vector<char> imageData,checkpoint,trial;
 static unsigned targetT,targetS,left,count;
@@ -235,8 +236,12 @@ API int readTrainer(unsigned* info){
 }
 
 // Each worker runs a private ROM view with no battery file. Return a candidate frame, never a state.
-API int tidLane(const unsigned char* rom,int length,const char* initial,int size,
-                int target,int lane,int stride,int limit,int (*cancelled)()){
+// A speculative lane learns the gap between Timer 1 at the input frame and
+// the counter sampled by the game. See BZL's Emerald timing study (CREDITS).
+// Use fresh samples per snapshot. Never reject frames in the exhaustive lanes.
+using TidTrace = void (*)(int,uint64_t,int,int,int,int,int);
+API int tidSearchLane(const unsigned char* rom,int length,const char* initial,int size,
+                int target,int lane,int stride,int limit,int (*cancelled)(),bool predict,TidTrace trace){
     if(!rom || length!=16777216 || !initial ||
        size<=0 || target<0 || target>65535 || lane<0 || lane>=stride || stride>16 ||
        limit<1 || limit>300000 || !cancelled)return -1;
@@ -265,15 +270,57 @@ API int tidLane(const unsigned char* rom,int length,const char* initial,int size
         raw->reloadConfigOption(raw,nullptr,nullptr);
         std::vector<char> saved(bytes);
         auto frame=[raw](int key){raw->setKeys(raw,key);raw->runFrame(raw);};
+        if(predict && (lane!=0 || stride!=1))return -1;
+        // At most 128 * 193 bins can be marked, even after a long run.
+        std::vector<unsigned char> likely(predict?65536:0);
+        unsigned recent[128]={},samples=0;
         for(int i=0;i<lane;i++)frame(0);
         for(int i=lane;i<limit;i+=stride){
-            if(cancelled() || !raw->saveState(raw,saved.data()))return -1;
+            if(cancelled())return -1;
+            unsigned timer=0,delta=0;
+            uint64_t cycles=0;
+            int pcm=-1;
+            bool sample=false;
+            if(predict){
+                // Enabled, CPU clock, no cascade. busRead16 refreshes TM1CNT_L.
+                if((raw->busRead16(raw,0x04000106)&0x87)!=0x80)return -1;
+                timer=raw->busRead16(raw,0x04000104);
+                delta=(unsigned(target)-timer)&65535;
+                // Sample across the entire run, avoiding lockstep with the
+                // 1024-frame timer period. Candidate probes never bias training.
+                sample=i<64 || i%97==0;
+                if(!sample && !likely[delta]){frame(0);continue;}
+                if(trace){
+                    cycles=mTimingGlobalTime(raw->timing);
+                    // Optional MP2K mixer phase, not the music track position.
+                    unsigned sound=raw->busRead32(raw,0x03007ff0);
+                    if(((sound>=0x02000000 && sound<0x0203fffc) ||
+                        (sound>=0x03000000 && sound<0x03007ffc)) &&
+                        raw->busRead32(raw,sound)==0x68736d53)
+                        pcm=raw->busRead8(raw,sound+4);
+                }
+            }
+            if(!raw->saveState(raw,saved.data()))return -1;
             bool seen=false;
             for(int j=0;j<48;j++){
                 uint32_t before=raw->busRead32(raw,addr);
                 frame(j==0);
                 uint32_t value=raw->busRead32(raw,addr);
                 if(value==before || value>65535 || raw->busRead16(raw,0x02020000)!=value)continue;
+                if(predict){
+                    unsigned observed=(value-timer)&65535;
+                    if(sample){
+                        // Widen by a small cycle window for interrupt jitter.
+                        unsigned& oldest=recent[samples%128];
+                        for(int d=-96;d<=96;d++){
+                            if(samples>=128)--likely[(oldest+d)&65535];
+                            ++likely[(observed+d)&65535];
+                        }
+                        oldest=observed;
+                        ++samples;
+                    }
+                    if(trace)trace(i,cycles,timer,pcm,sample?1:0,value,j+1);
+                }
                 if(value==uint32_t(target))return i;
                 seen=true;
                 break;
