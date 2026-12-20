@@ -873,7 +873,7 @@ public partial class Pilot {
      table.Columns[time].Width=177;table.Columns[time].DisplayIndex=0;
      table.Columns[time].SortMode=DataGridViewColumnSortMode.Programmatic;
      table.Columns[col].Width=166;first.Value=0;count.Value=100;
-     bootFrom=BootDate();bootTo=BootDate();
+     SetupBootDates();
      table.Columns[10].DisplayIndex=2;
      pidFirst=new CheckBox{Text=UI.T("先选 PID","Plan PID first"),Checked=!plannedTrainer.HasValue&&!ds.Ready};
      Put(this,pidFirst,16,seed.Top,190,seed.Height);
@@ -881,7 +881,6 @@ public partial class Pilot {
      terrain.SelectedIndexChanged+=(o,e)=>pidFirst.Enabled=terrain.SelectedIndex>=0&&categories[terrain.SelectedIndex]==0;
      pidFirst.CheckedChanged+=(o,e)=>{if(pidFirst.Checked&&shiny.SelectedIndex==4)shiny.SelectedIndex=3;};
      shiny.SelectedIndexChanged+=(o,e)=>{if(shiny.SelectedIndex==4)pidFirst.Checked=false;};
-     bootFrom.ValueChanged+=(o,e)=>{if(bootTo.Value.Date<bootFrom.Value.Date)bootTo.Value=bootFrom.Value;};
      Disposed+=(o,e)=>cancelBoot=true;
     }
     ButtonAt(this,dsProfile,UI.T("检索设置","Settings"),224,5,116,EditDsProfile);

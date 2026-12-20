@@ -22,6 +22,10 @@ internal static class DsTrainer {
   }
  }
  internal static ulong Next(ulong s){return unchecked(0x5d588b656c078965UL*s+0x269ec3UL);}
+ internal static int Frame5(ulong origin,ulong current,int limit){
+  for(int i=0;i<=limit;i++,origin=Next(origin))if(origin==current)return i;
+  return -1;
+ }
  internal static uint Pair5(ulong s){return (uint)(((Next(s)>>32)*0xffffffffUL)>>32);}
  static uint Roll(ref ulong s,ref int n){
   n++;s=Next(s);return (uint)(((s>>32)*101)>>32);
@@ -57,6 +61,7 @@ public partial class Pilot {
   sealed class Plan {
    internal uint Id;
    internal ulong Seed,Input;
+   internal int PressFrame;
    internal DateTime When;
   }
   readonly CheckBox planning=new CheckBox{Text=UI.T("先选 ID","Plan IDs"),Checked=true};
@@ -82,7 +87,87 @@ public partial class Pilot {
   readonly CheckBox ft=new CheckBox{Text="TID"},fs=new CheckBox{Text="SID"},initial=new CheckBox();
   readonly TextBox seed=new TextBox{MaxLength=16,CharacterCasing=CharacterCasing.Upper};
   readonly ListView grid=new ListView{View=View.Details,FullRowSelect=true,HideSelection=false,MultiSelect=false};
-  ulong position;
+  readonly Label liveRng=new Label{TextAlign=ContentAlignment.MiddleLeft};
+  [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)] static extern IntPtr dsLuaOpen(byte[] src,int length,byte[] ram);
+  [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)] static extern int dsLuaSample(IntPtr vm,byte[] ram,ulong origin,int frame,int block,[Out]uint[] output);
+  [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)] static extern void dsLuaClose(IntPtr vm);
+  IntPtr luaVm;
+  readonly uint[] rngOutput=new uint[6];
+  ulong liveOrigin,livePosition;
+  int liveFrame=-1;
+  DateTime nextSync;
+  void ResetLua(){
+   if(luaVm!=IntPtr.Zero)dsLuaClose(luaVm);
+   luaVm=IntPtr.Zero;liveFrame=-1;liveRng.Text="";
+  }
+  void ReadRng(){
+   if(!ram.Snapshot(full)){ResetLua();return;}
+   int address=reader.SeedAddress(false);
+   if(address<0||BitConverter.ToUInt32(full,0x3ffe0c)!=BitConverter.ToUInt32(System.Text.Encoding.ASCII.GetBytes(code),0)){
+    ResetLua();return;
+   }
+   ulong current=BitConverter.ToUInt64(full,address);
+   int sync=-1,block=0;
+   if(liveFrame<0||DsTrainer.Frame5(livePosition,current,999)<0){
+    if(liveFrame<0&&DateTime.UtcNow<nextSync)return;
+    nextSync=DateTime.UtcNow.AddSeconds(1);
+    if(!reader.InitialSeed(full,out liveOrigin,out sync)){
+     ResetLua();liveRng.Text=UI.T("正在同步初始种子","Syncing initial seed");return;
+    }
+    if(!sequel&&BitConverter.ToUInt32(full,address-0xed0)!=(uint)(liveOrigin>>32))block=1;
+   }
+   if(luaVm==IntPtr.Zero){
+    try{
+     byte[] src=System.IO.File.ReadAllBytes(Resource(@"scripts\real96\"+(sequel?"B2W2":"BW")+"_RNG_DeSmuMe.lua"));
+     luaVm=dsLuaOpen(src,src.Length,full);
+    }catch(System.IO.IOException){}catch(UnauthorizedAccessException){}
+   }
+   if(luaVm==IntPtr.Zero||dsLuaSample(luaVm,full,liveOrigin,sync,block,rngOutput)==0||
+      (((ulong)rngOutput[0]<<32)|rngOutput[1])!=current){
+    ResetLua();liveRng.Text=UI.T("无法读取 Real96 Lua 数据","Real96 Lua unavailable");return;
+   }
+   livePosition=current;liveOrigin=((ulong)rngOutput[2]<<32)|rngOutput[3];
+   liveFrame=(int)rngOutput[4];int mt=(int)rngOutput[5];
+   liveRng.Text=UI.T("初始种子  ","Initial seed  ")+liveOrigin.ToString("X16")+
+    UI.T("    PID 帧  ","    PID  ")+liveFrame+UI.T("    MT 帧  ","    MT  ")+(mt<0?"—":mt.ToString());
+  }
+  ulong position,frameOrigin,lastPosition;
+  int currentFrame=-1;
+  bool hasOrigin;
+  readonly Label frameInfo=new Label{TextAlign=ContentAlignment.MiddleLeft};
+  void TrackFrame(){
+   if(!hasOrigin)return;
+   if(initial.Checked&&liveFrame>=0&&liveOrigin==frameOrigin&&livePosition==position){
+    currentFrame=liveFrame;lastPosition=position;return;
+   }
+   if(currentFrame>=0&&lastPosition==position)return;
+   int jump=currentFrame>=0?DsTrainer.Frame5(lastPosition,position,64):-1;
+   currentFrame=jump>=0?currentFrame+jump:DsTrainer.Frame5(frameOrigin,position,200000);
+   lastPosition=position;
+  }
+  void ShowProgress(){
+   if(!five||armed!=null)return;
+   TrackFrame();
+   if(!hasOrigin){frameInfo.Text=UI.T("当前帧  ","Frame  ")+(liveFrame<0?"—":liveFrame.ToString());return;}
+   string frame=currentFrame<0?"—":currentFrame.ToString();
+   frameInfo.Text=(initial.Checked?UI.T("当前帧  ","Frame  "):UI.T("相对帧  ","Relative  "))+frame;
+   if(grid.SelectedItems.Count!=1||steps.Index==2)return;
+   var plan=(Plan)grid.SelectedItems[0].Tag;
+   frameInfo.Text+=UI.T("     目标帧  ","     Target  ")+(plan.PressFrame+(int)offset.Value);
+   if(offset.Value!=0)frameInfo.Text+=UI.T("     按键帧  ","     Input  ")+plan.PressFrame;
+   go.Enabled=currentFrame==plan.PressFrame&&position==plan.Input;
+   if(currentFrame<0){
+    hint.Text=UI.T("当前种子与目标不符\n请核对启动时间和初始种子","Seed not aligned. Check boot time and initial seed.");return;
+   }
+   int left=plan.PressFrame-currentFrame;
+   if(left<0){
+    hint.Text=UI.T("已错过 ","Passed by ")+(-left)+UI.T(" 帧\n请读回确认名字前的即时存档，或按原时间重新启动"," frames. Load an earlier state or restart at the planned time.");return;
+   }
+   string no=code.EndsWith("J")?"いいえ":UI.T("否","No");
+   string yes=code.EndsWith("J")?"はい":UI.T("是","Yes");
+   hint.Text=left==0?UI.T("确认主角名字时，光标停在 ","At name confirmation, highlight ")+yes+UI.T("\n然后点击自动确认","\nThen click Confirm"):
+    UI.T("还差 ","Remaining  ")+left+UI.T(" 帧\n确认主角名字时选 "," frames\nAt name confirmation choose ")+no+UI.T("，重新提交名字，每次推进 1 帧"," and resubmit. Each repeat advances 1 frame.");
+  }
   DateTime rtc,lastClock,deadline,nextRead;
   uint boundary;
   string lastId,before;
@@ -111,6 +196,7 @@ public partial class Pilot {
    var reopen=new Button{Text=UI.T("队伍面板","Party"),Dock=DockStyle.Bottom,Height=34,Visible=false};
    tools.Controls.Add(reopen);tracker.ClosePanel=()=>{tracker.Hide();reopen.Show();};
    reopen.Click+=(o,e)=>{reopen.Hide();tracker.Show();};
+   Disposed+=(o,e)=>ResetLua();
    Shown+=(o,e)=>tools.Show(this);
    tools.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;BeginInvoke(new Action(Close));}};
    steps=new StepRail(tools,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
@@ -118,6 +204,7 @@ public partial class Pilot {
    follow.CheckedChanged+=(o,e)=>previous=Rectangle.Empty;Add(actual,16,40,508,25);
    int y=72;
    if(five){
+    Add(liveRng,16,y,508,25);y+=31;
     initial.Text=UI.T("用初始种子","Initial seed");Add(initial,16,y,147,27);Add(seed,166,y,225,28);
     seed.Enabled=false;initial.CheckedChanged+=(o,e)=>seed.Enabled=initial.Checked;
     var read=new Button{Text=UI.T("读取游戏","Read game"),FlatStyle=FlatStyle.Flat};
@@ -173,7 +260,8 @@ public partial class Pilot {
     else if(box!=null)box.CheckedChanged+=(o,e)=>ClearRows();
     else c.TextChanged+=(o,e)=>ClearRows();
    }
-   tools.Controls.Add(hint);hint.SetBounds(16,64,296,106);hint.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
+   if(five){tools.Controls.Add(frameInfo);frameInfo.SetBounds(16,50,296,28);frameInfo.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;}
+   tools.Controls.Add(hint);hint.SetBounds(16,five?81:64,296,five?103:106);hint.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
    grid.Height=ClientSize.Height-grid.Top-(five?14:66);
    MinimumSize=new Size(Width,425);
    Style(go,UI.T("自动确认","Confirm"));tools.Controls.Add(go);go.SetBounds(16,191,296,42);go.Enabled=false;
@@ -200,7 +288,7 @@ public partial class Pilot {
    Text+="   PID "+pid.ToString("X8");
    hint.Text=Pair(pair)+"\n"+date.ToString("yyyy-MM-dd HH:mm:ss");
   }
-  void ClearRows(){if(armed==null){grid.Items.Clear();Selected();}}
+  void ClearRows(){if(armed==null){hasOrigin=false;currentFrame=-1;frameInfo.Text="";grid.Items.Clear();Selected();}}
   void Selected(){
    bool selected=grid.SelectedItems.Count>0;
    times.Enabled=selected&&!searching;
@@ -213,7 +301,7 @@ public partial class Pilot {
     return;
    }
    go.Enabled=selected;steps.Index=selected?1:0;
-   hint.Text=selected?(five?UI.T("停在确认名字的选项，推进到目标后点击自动确认。","Advance to the target at name confirmation."):UI.T("请停在博士最后一句，先即时存档。\n然后点击自动确认。","Wait at the last line and click Confirm.")):
+   hint.Text=selected?(five?UI.T("请停在确认主角名字的画面。","Advance to the target at name confirmation."):UI.T("请停在博士最后一句，先即时存档。\n然后点击自动确认。","Wait at the last line and click Confirm.")):
     UI.T("搜索并选择一组表里 ID。","Search and select a pair.");
   }
   bool Sample(){
@@ -278,12 +366,14 @@ public partial class Pilot {
    int first=0;
    if(five&&initial.Checked){
     if(!ulong.TryParse(seed.Text.Trim(),NumberStyles.HexNumber,null,out state)){hint.Text=UI.T("请输入十六进制种子。","Enter a hex seed.");return;}
+    frameOrigin=state;
     first=DsTrainer.Intro(state,sequel);
     for(int i=0;i<first;i++)state=DsTrainer.Next(state);
    }else{
     if(!Sample()||!five&&boundary==0){hint.Text=UI.T("等待游戏时钟同步后再搜索。","Wait for clock sync.");return;}
     state=position;
    }
+   if(five){if(!initial.Checked)frameOrigin=state;hasOrigin=true;currentFrame=-1;}
    int skip=(int)offset.Value;
    ulong input=state;
    if(five)for(int i=0;i<skip;i++)state=DsTrainer.Next(state);
@@ -304,7 +394,7 @@ public partial class Pilot {
      row.SubItems.Add((id&65535).ToString("D5"));row.SubItems.Add((id>>16).ToString("D5"));
      row.SubItems.Add((((id&65535)^(id>>16))>>3).ToString("D4"));
      row.SubItems.Add(origin.ToString(five?"X16":"X8"));
-     row.Tag=new Plan{Id=id,Seed=origin,Input=target,When=at};grid.Items.Add(row);
+     row.Tag=new Plan{Id=id,Seed=origin,Input=target,PressFrame=first+i,When=at};grid.Items.Add(row);
     }
    }finally{grid.EndUpdate();}
    hint.Text=total==0?UI.T("没有符合条件的结果。","No matches."):total>1500?UI.T("显示前 1500 条，请选择目标。","First 1,500 matches. Select a pair."):UI.T("请选择目标。","Select a pair.");
@@ -325,7 +415,7 @@ public partial class Pilot {
    if(!Sample()){hint.Text=UI.T("等待游戏数据","Waiting for game data");return;}
    var plan=(Plan)grid.SelectedItems[0].Tag;
    if(five&&position!=plan.Input){
-    hint.Text=UI.T("请先推进到种子 ","Advance to seed ")+plan.Input.ToString("X16");return;
+    ShowProgress();return;
    }
    if(!five&&planning.Checked&&boundary!=0&&At(plan.Input+(uint)offset.Value)!=plan.When){
     hint.Text=UI.T("游戏时钟与目标时间不符\n请调整模拟器时间后重试","Clock mismatch. Adjust the emulator clock.");return;
@@ -399,13 +489,15 @@ public partial class Pilot {
    if(!Sample()){
     if(!five)boundary=0;
     if(armed!=null)Stop(UI.T("游戏状态已变。","Game state changed."));
-    if(connected&&(five||!planning.Checked))ClearRows();
+    if(connected&&!(five&&initial.Checked)&&(five||!planning.Checked))ClearRows();
+    if(five){frameInfo.Text="";ResetLua();go.Enabled=false;}
     connected=false;now.Text=UI.T("等待游戏数据","Waiting for game data");actual.Text="";return;
    }
    connected=true;
    now.Text=five?UI.T("当前种子  ","Current seed  ")+position.ToString("X16"):
     rtc.ToString("yyyy-MM-dd  HH:mm:ss")+UI.T("     延迟  ","     Delay  ")+position;
    if(armed==null){
+    if(five){ReadRng();ShowProgress();}
     if(DateTime.UtcNow>=nextRead){ReadIds();nextRead=DateTime.UtcNow.AddMilliseconds(500);}
     return;
    }

@@ -97,3 +97,5 @@ NDS 计算使用 [PokéFinder 第四世代](https://github.com/Admiral-Fish/Poke
 Dolphin 键位参考 [GCPadEmu](https://github.com/Real96/dolphin/blob/4f31abb82e/Source/Core/Core/HW/GCPadEmu.cpp) 和 [HotkeyManager](https://github.com/Real96/dolphin/blob/4f31abb82e/Source/Core/Core/HotkeyManager.cpp)。
 
 [melonDS 1.1 Windows x64](https://github.com/melonDS-emu/melonDS/releases/tag/1.1) 随附 [GPL-3.0](licenses/melonDS-GPL-3.0.txt)。[对应源码](https://github.com/melonDS-emu/melonDS/tree/1.1)。
+
+[Real96 PokeLua 五代 DeSmuME 脚本](https://github.com/Real96/PokeLua/tree/main/Gen%205/DeSmuMe) 由 scripts/real96 适配至 Lua 5.4，保留 RNG 读取，使用 Pilot 提供的内存快照与窗口，移除模拟器重置与绘图注册。许可见 scripts/real96/LICENSE。

@@ -44,3 +44,63 @@ int pilotRunScript(struct mCore* core,const char* script,size_t len){
     }
     return 1;
 }
+
+// Real96's Gen 5 scripts have a separate VM per window. The borrowed 4 MiB
+// DS snapshot is valid only inside the synchronous calls below.
+#include <lua.h>
+#include <lauxlib.h>
+#include <lualib.h>
+static int dsRead(lua_State* L){
+    unsigned addr=(unsigned)luaL_checkinteger(L,1);
+    unsigned width=(unsigned)lua_tointeger(L,lua_upvalueindex(1));
+    const unsigned char* ram=lua_touserdata(L,lua_upvalueindex(2));
+    if(addr<0x02000000 || addr>=0x03000000)return luaL_error(L,"Invalid DS RAM address");
+    unsigned value=0;
+    for(unsigned i=0;i<width;i++)value|=(unsigned)ram[(addr+i)&0x3fffff]<<(8*i);
+    lua_pushinteger(L,value);
+    return 1;
+}
+static void dsMemory(lua_State* L,unsigned char* ram){
+    const char* names[]={"readbyte","readword","readdwordunsigned"};
+    lua_newtable(L);
+    for(int i=0;i<3;i++){
+        lua_pushinteger(L,1<<i);
+        lua_pushlightuserdata(L,ram);
+        lua_pushcclosure(L,dsRead,2);
+        lua_setfield(L,-2,names[i]);
+    }
+    lua_setglobal(L,"memory");
+}
+__declspec(dllexport) lua_State* dsLuaOpen(const char* src,int length,unsigned char* ram){
+    lua_State* L=luaL_newstate();
+    if(!L)return NULL;
+    luaL_requiref(L,"_G",luaopen_base,1);
+    luaL_requiref(L,"math",luaopen_math,1);
+    luaL_requiref(L,"table",luaopen_table,1);
+    luaL_requiref(L,"string",luaopen_string,1);
+    lua_settop(L,0);
+    lua_pushnil(L);lua_setglobal(L,"dofile");
+    lua_pushnil(L);lua_setglobal(L,"loadfile");
+    dsMemory(L,ram);
+    if(luaL_loadbufferx(L,src,length,"PokeLua Gen5","t")||lua_pcall(L,0,0,0)){
+        lua_close(L);return NULL;
+    }
+    return L;
+}
+__declspec(dllexport) int dsLuaSample(lua_State* L,unsigned char* ram,uint64_t origin,int frame,int block,uint32_t* output){
+    // Refresh globals cached by the original script after managed array moves.
+    dsMemory(L,ram);
+    const char* names[]={"readbyte","readword","readdwordunsigned"};
+    const char* globals[]={"read8Bit","read16Bit","read32Bit"};
+    lua_getglobal(L,"memory");
+    for(int i=0;i<3;i++){lua_getfield(L,-1,names[i]);lua_setglobal(L,globals[i]);}
+    lua_pop(L,1);
+    lua_getglobal(L,"pilotSample");
+    lua_pushinteger(L,origin>>32);lua_pushinteger(L,(uint32_t)origin);
+    lua_pushinteger(L,frame);lua_pushinteger(L,block);
+    int rc=lua_pcall(L,4,6,0);
+    if(!rc)for(int i=0;i<6;i++)output[i]=(uint32_t)lua_tointeger(L,i+1);
+    lua_settop(L,0);
+    return rc==0;
+}
+__declspec(dllexport) void dsLuaClose(lua_State* L){if(L)lua_close(L);}

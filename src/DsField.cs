@@ -135,22 +135,27 @@ public partial class Pilot {
     seeds=new ulong[86400];
     if(lang<0||dsBootSeeds(version,(uint)lang,bootMac,bootTimer,bootHardware,(uint)(2451545+(date-new DateTime(2000,1,1)).Days),0,86400,seeds)!=86400)return;
    }
-   for(int second=0;second<seeds.Length;second++){
-    ulong boot=seeds[second],state=boot;
-    int intro=DsTrainer.Intro(boot,version>=7);
+   int best=100,chosen=-1;
+   uint match=0;
+   for(int second=0;second<seeds.Length&&best>0;second++){
+    ulong state=seeds[second];
+    int intro=DsTrainer.Intro(state,version>=7);
     for(int i=0;i<intro;i++)state=DsTrainer.Next(state);
-    for(int i=0;i<100;i++,state=DsTrainer.Next(state)){
+    for(int i=0;i<best;i++,state=DsTrainer.Next(state)){
      uint pair=DsTrainer.Pair5(state);
      int type=ShinyType(pid,pair);
      if(type==0||kind>0&&kind<3&&type!=kind)continue;
-     DateTime at=date.AddSeconds(second);
-     var ids=new DsIds(null,code,Icon,clock=>pilot.Home.StartPlannedDs(GamePath,clock??at));
-     ids.Show();ids.SetStarterPlan(pid,pair,boot,at);
-     plannedTrainer=pair;
-     pidFirst.Checked=false;
-     summary.Text="PID "+pid.ToString("X8")+"    TID "+(pair&65535).ToString("D5")+"    SID "+(pair>>16).ToString("D5");
-     return;
+     chosen=second;best=i;match=pair;break;
     }
+   }
+   if(chosen>=0){
+    DateTime at=date.AddSeconds(chosen);
+    var ids=new DsIds(null,code,Icon,clock=>pilot.Home.StartPlannedDs(GamePath,clock??at));
+    ids.Show();ids.SetStarterPlan(pid,match,seeds[chosen],at);
+    plannedTrainer=match;
+    pidFirst.Checked=false;
+    summary.Text="PID "+pid.ToString("X8")+"    TID "+(match&65535).ToString("D5")+"    SID "+(match>>16).ToString("D5");
+    return;
    }
    summary.Text=UI.T("当天未找到匹配的表里 ID","No matching IDs that day");
   }
@@ -175,7 +180,7 @@ public partial class Pilot {
   uint cachedTimer,cachedHardware;
   static DateTimePicker BootDate(){
    return new DateTimePicker{Format=DateTimePickerFormat.Custom,CustomFormat="yyyy-MM-dd",
-    MinDate=new DateTime(2000,1,1),MaxDate=new DateTime(2099,12,31),Value=DateTime.Today};
+    MinDate=new DateTime(2000,1,1),MaxDate=new DateTime(2099,12,31),Value=new DateTime(2000,1,1)};
   }
   ulong bootMac;
   uint bootTimer,bootHardware;
@@ -196,6 +201,29 @@ public partial class Pilot {
     profileReady=p.Length>=3&&ulong.TryParse(p[0],out bootMac)&&uint.TryParse(p[1],out bootTimer)&&uint.TryParse(p[2],out bootHardware)&&bootMac<(1UL<<48)&&bootTimer>0&&bootTimer<=65535&&bootHardware<=0xffffff&&ValidMac(bootMac.ToString("X12"));
     if(Five&&File.Exists(MacFile)&&CleanMac(File.ReadAllText(MacFile))!=bootMac.ToString("X12"))profileReady=false;
    }catch(IOException){}
+  }
+  void SetupBootDates(){
+   bootFrom=BootDate();bootTo=BootDate();
+   var file=Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(ProfileFile)),"static5-dates.txt");
+   try{
+    if(File.Exists(file)){
+     string[] dates=File.ReadAllLines(file);
+     var pickers=new[]{bootFrom,bootTo};
+     for(int i=0;i<2&&i<dates.Length;i++){
+      DateTime value;
+      if(DateTime.TryParseExact(dates[i],"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out value)
+         &&value>=pickers[i].MinDate&&value<=pickers[i].MaxDate)pickers[i].Value=value;
+     }
+    }
+   }catch(IOException){}catch(UnauthorizedAccessException){}
+   EventHandler save=(o,e)=>{
+    try{
+     Directory.CreateDirectory(Path.GetDirectoryName(file));
+     File.WriteAllLines(file,new[]{bootFrom.Value.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),
+       bootTo.Value.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)});
+    }catch(IOException){}catch(UnauthorizedAccessException){}
+   };
+   bootFrom.ValueChanged+=save;bootTo.ValueChanged+=save;
   }
   string MacFile{get{return Path.Combine(Path.GetDirectoryName(ProfileFile),"mac.txt");}}
   static string CleanMac(string value){return value.Trim().Replace(":","").Replace("-","").ToUpperInvariant();}
