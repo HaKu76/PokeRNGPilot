@@ -28,7 +28,18 @@ local original=io.open
 io.open=function(path,mode)
  if path=="mock/request" and request then return {read=function()return table.unpack(request) end,close=function()end} end
  if path=="mock/offsets.tsv" then return {write=function(_,v) logged=v end,close=function()end} end
- if path=="mock/frame" then return {write=function(_,s)if s:find("|",1,true) then return end report=tonumber(s:match("^%S+ %S+ %S+ %S+ %S+ (%S+)")) end,close=function()end} end
+ if path=="mock/frame" then
+  -- The first write is the eight-field status header. Later writes are payloads.
+  local header=true
+  return {write=function(_,s)
+   if not header then return end
+   header=false
+   local fields={}
+   for word in s:gmatch("%S+") do fields[#fields+1]=assert(tonumber(word),s) end
+   assert(#fields==8,s)
+   report=fields[6]
+  end,close=function()end}
+ end
  if not path:match("^mock/") then return original(path,mode) end
 end
 os.remove=function()request=nil return true end
