@@ -91,8 +91,30 @@ public partial class Pilot {
   uint? plannedTrainer;
   ulong[] bootSeeds;
   DateTime[] bootTimes;
-  DateTime searchStart=DateTime.Today;
-  int searchSeconds=3600;
+  DateTimePicker bootFrom,bootTo;
+  volatile bool cancelBoot;
+  bool searchingBoot;
+  readonly Dictionary<DateTime,ulong[]> daySeeds=new Dictionary<DateTime,ulong[]>();
+  readonly Dictionary<DateTime,uint[]> starterIVs=new Dictionary<DateTime,uint[]>();
+  [DllImport("pilot_pf3.dll",CallingConvention=CallingConvention.Cdecl)]
+  static extern int dsStarterIVs(uint version,ulong[] seeds,uint count,[Out]uint[] output);
+  static bool MatchStarterIVs(uint packed,uint[] q,int mask){
+   int high=0,perfectCount=0;
+   for(int i=0;i<6;i++,packed>>=5){
+    uint iv=packed&31;
+    if(iv<q[14+i]||iv>q[20+i])return false;
+    if(iv>=30)high++;
+    if(iv==31)perfectCount++;
+   }
+   return mask>=7?high>=mask-2:perfectCount>=mask;
+  }
+  readonly Queue<DateTime> dayOrder=new Queue<DateTime>();
+  ulong cachedMac;
+  uint cachedTimer,cachedHardware;
+  static DateTimePicker BootDate(){
+   return new DateTimePicker{Format=DateTimePickerFormat.Custom,CustomFormat="yyyy-MM-dd",
+    MinDate=new DateTime(2000,1,1),MaxDate=new DateTime(2099,12,31),Value=DateTime.Today};
+  }
   ulong bootMac;
   uint bootTimer,bootHardware;
   bool profileReady;
@@ -114,18 +136,13 @@ public partial class Pilot {
    return value.Length==12&&ulong.TryParse(value,NumberStyles.AllowHexSpecifier,null,out n)&&n!=0&&(n&(1UL<<40))==0;
   }
   void EditDsProfile(){
-   using(var f=new Form{Text=UI.T("检索设置","Search settings"),Font=Font,Icon=Icon,BackColor=Color.White,ClientSize=new Size(420,Five?365:152),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+   using(var f=new Form{Text=UI.T("检索设置","Search settings"),Font=Font,Icon=Icon,BackColor=Color.White,ClientSize=new Size(420,Five?296:152),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
     var id=plannedTrainer??ds.Id;
     var use=new CheckBox{Text=UI.T("指定表里 ID","Use trainer IDs"),Checked=plannedTrainer.HasValue||ds.Ready};
     Put(f,use,16,41,135,30);
     var t=Number(65535,(int)(id&65535));var s=Number(65535,(int)(id>>16));
     Caption(f,"TID",156,15,110);Caption(f,"SID",285,15,110);Put(f,t,156,42,116,29);Put(f,s,285,42,116,29);
     t.Enabled=s.Enabled=use.Checked;use.CheckedChanged+=(o,e)=>t.Enabled=s.Enabled=use.Checked;
-    var at=new DateTimePicker{Format=DateTimePickerFormat.Custom,CustomFormat="yyyy-MM-dd HH:mm:ss",MinDate=new DateTime(2000,1,1),MaxDate=new DateTime(2099,12,31,23,59,59),Value=searchStart};
-    var days=searchSeconds%86400==0;
-    var span=Number(days?31:86400,days?searchSeconds/86400:searchSeconds,1);
-    var unit=Combo();unit.Items.AddRange(UI.T("秒|天","sec|days").Split('|'));unit.SelectedIndex=days?1:0;
-    unit.SelectedIndexChanged+=(o,e)=>{span.Maximum=unit.SelectedIndex==1?31:86400;span.Value=unit.SelectedIndex==1?1:3600;};
     var fields=new TextBox[5];
     var custom=new CheckBox{Text=UI.T("自定义 MAC","Custom MAC"),Checked=Five&&File.Exists(MacFile)};
     string original=custom.Checked?CleanMac(File.ReadAllText(MacFile)):"";
@@ -143,17 +160,15 @@ public partial class Pilot {
      }catch(IOException ex){MessageBox.Show(f,ex.Message);return false;}
     };
     if(Five){
-     Caption(f,UI.T("开始时间","Start time"),16,90,228);Put(f,at,16,115,237,30);
-     Caption(f,UI.T("检索时长","Duration"),266,90,135);Put(f,span,266,115,71,30);Put(f,unit,341,115,60,30);
      string[] names={"MAC","Timer0","VCount","VFrame","GxStat"};
      string[] values={bootMac.ToString("X12"),bootTimer.ToString("X4"),(bootHardware&255).ToString("X2"),(bootHardware>>8&255).ToString("X2"),(bootHardware>>16).ToString("X2")};
      for(int i=0;i<5;i++){
-      int x=i==0?16:16+(i-1)*99,y=i==0?159:225,w=i==0?237:88;
+      int x=i==0?16:16+(i-1)*99,y=i==0?90:156,w=i==0?237:88;
       Caption(f,i==0?UI.T("MAC 地址","MAC address"):names[i],x,y,w);
       fields[i]=new TextBox{Text=profileReady?values[i]:"",MaxLength=i==0?17:values[i].Length,BackColor=Color.White,ForeColor=Color.Black,CharacterCasing=CharacterCasing.Upper};
       Put(f,fields[i],x,y+25,w,30);
      }
-     Put(f,custom,266,182,135,30);
+     Put(f,custom,266,113,135,30);
      if(custom.Checked)fields[0].Text=original;
      fields[0].ReadOnly=!custom.Checked;
      custom.CheckedChanged+=(o,e)=>{
@@ -194,7 +209,7 @@ public partial class Pilot {
        poll.Stop();read.Enabled=true;read.Text=UI.T("未读取到，重试","Retry");
       }
      };
-     ButtonAt(f,read,readLabel,16,314,195,()=>{
+     ButtonAt(f,read,readLabel,16,245,195,()=>{
       if(!saveMac())return;
       if(ds.Child==null){
        var child=pilot.Home.StartPlannedDs(GamePath,null);
@@ -212,10 +227,7 @@ public partial class Pilot {
       if(!ValidMac(CleanMac(fields[0].Text))){MessageBox.Show(f,UI.T("请先读取启动参数","Read boot settings first"));return;}
       var v=new ulong[5];
       for(int i=0;i<5;i++)if(!ulong.TryParse(i==0?CleanMac(fields[i].Text):fields[i].Text,NumberStyles.AllowHexSpecifier,null,out v[i])||i==1&&v[i]==0){fields[i].Focus();fields[i].SelectAll();return;}
-      int duration=(int)span.Value*(unit.SelectedIndex==1?86400:1);
-      if(at.Value.AddSeconds(duration-1).Year>2099){MessageBox.Show(f,UI.T("结束年份不能超过 2099","End year exceeds 2099"));return;}
       bootMac=v[0];bootTimer=(uint)v[1];bootHardware=(uint)(v[2]|v[3]<<8|v[4]<<16);profileReady=true;
-      searchStart=at.Value;searchSeconds=duration;
      }
      plannedTrainer=use.Checked?(uint?)((uint)t.Value|((uint)s.Value<<16)):null;
      try{
@@ -236,18 +248,47 @@ public partial class Pilot {
    }
    int lang="EFDIJKS".IndexOf(code[3]);if(lang<0){summary.Text=UI.T("无法识别游戏语言","Unknown ROM language");return;}
    int size=(int)(q[6]*q[41]);
-   if((long)size*searchSeconds>50000000&&!(size<=1000&&q[41]==1&&(perfect.SelectedIndex>=7||Array.TrueForAll(new[]{14,15,16,17,18,19},i=>q[i]>=30)))){summary.Text=UI.T("请缩短时间或帧范围","Reduce the time or frame range");return;}
-   var seeds=new ulong[Math.Min(86400,searchSeconds)];var rows=new List<uint>();var used=new List<ulong>();var times=new List<DateTime>();
+   var startDay=bootFrom.Value.Date;
+   int days=(bootTo.Value.Date-startDay).Days+1;
+   if(days<=0){summary.Text=UI.T("结束日期不能早于开始日期","End date precedes start date");return;}
+   if(cachedMac!=bootMac||cachedTimer!=bootTimer||cachedHardware!=bootHardware){
+    daySeeds.Clear();starterIVs.Clear();dayOrder.Clear();cachedMac=bootMac;cachedTimer=bootTimer;cachedHardware=bootHardware;
+   }
+   var rows=new List<uint>();var used=new List<ulong>();var times=new List<DateTime>();
    int mask=perfect.SelectedIndex;bool non=shiny.SelectedIndex==4;
-   Enabled=false;summary.Text=UI.T("正在检索启动时间","Searching boot times");
+   var locked=new List<Control>();
+   foreach(Control c in Controls)if(c!=generate&&c.Enabled&&!(c is Label)){locked.Add(c);c.Enabled=false;}
+   searchingBoot=true;cancelBoot=false;
+   generate.Text=UI.T("取消","Cancel");
+   summary.Text=UI.T("正在检索","Searching");
+   int progress=0;
+   var timer=new System.Windows.Forms.Timer{Interval=200};
+   timer.Tick+=(o,e)=>summary.Text=UI.T("正在检索  ","Searching  ")+startDay.AddDays(progress).ToString("yyyy-MM-dd")+"    "+(progress+1)+" / "+days;
+   timer.Start();
    try{
     await System.Threading.Tasks.Task.Run(()=>{
-     for(int offset=0;offset<searchSeconds&&used.Count<100000;){
-      var date=searchStart.AddSeconds(offset);int second=(int)date.TimeOfDay.TotalSeconds;
-      int n=dsBootSeeds(version,(uint)lang,bootMac,bootTimer,bootHardware,(uint)(2451545+(date.Date-new DateTime(2000,1,1)).Days),(uint)second,(uint)Math.Min(86400-second,searchSeconds-offset),seeds);
-      if(n<=0)throw new ArgumentException(UI.T("请检查检索设置","Check search settings"));
-      var buf=new uint[size*11];var args=(uint[])q.Clone();
-      for(int k=0;k<n&&used.Count<100000;k++){
+     var buf=new uint[size*11];var args=(uint[])q.Clone();
+     for(int day=0;day<days&&!cancelBoot&&used.Count<100000;day++){
+      progress=day;
+      var date=startDay.AddDays(day);
+      ulong[] seeds;
+      if(!daySeeds.TryGetValue(date,out seeds)){
+       seeds=new ulong[86400];
+       int n=dsBootSeeds(version,(uint)lang,bootMac,bootTimer,bootHardware,(uint)(2451545+(date-new DateTime(2000,1,1)).Days),0,86400,seeds);
+       if(n!=86400)throw new ArgumentException(UI.T("请检查检索设置","Check search settings"));
+       if(dayOrder.Count>=32){var oldest=dayOrder.Dequeue();daySeeds.Remove(oldest);starterIVs.Remove(oldest);}
+       daySeeds.Add(date,seeds);dayOrder.Enqueue(date);
+      }
+      uint[] spreads=null;
+      if(q[2]==0&&q[40]==0&&q[41]==1&&(mask>0||Array.Exists(new[]{14,15,16,17,18,19},i=>q[i]>0||q[i+6]<31))){
+       if(!starterIVs.TryGetValue(date,out spreads)){
+        spreads=new uint[seeds.Length];
+        if(dsStarterIVs(version,seeds,(uint)seeds.Length,spreads)!=seeds.Length)throw new InvalidOperationException(UI.T("无法计算个体值","IV calculation failed"));
+        starterIVs.Add(date,spreads);
+       }
+      }
+      for(int k=0;k<seeds.Length&&!cancelBoot&&used.Count<100000;k++){
+       if(spreads!=null&&!MatchStarterIVs(spreads[k],q,mask))continue;
        args[4]=(uint)seeds[k];args[42]=(uint)(seeds[k]>>32);
        int total=dsGenerate(args,47,buf,size);
        if(total<0)throw new ArgumentException(UI.T("请检查帧范围","Check frame range"));
@@ -257,14 +298,16 @@ public partial class Pilot {
         used.Add(seeds[k]);times.Add(date.AddSeconds(k));
        }
       }
-      offset+=n;
      }
     });
-   }catch(Exception e){summary.Text=e.Message;return;}finally{if(!IsDisposed)Enabled=true;}
+   }catch(Exception e){if(!IsDisposed)summary.Text=e.Message;return;}finally{
+    timer.Dispose();searchingBoot=false;
+    if(!IsDisposed){foreach(var c in locked)c.Enabled=true;generate.Text=UI.T("检索","Search");}
+   }
    if(IsDisposed)return;
    data=rows.ToArray();bootSeeds=used.ToArray();bootTimes=times.ToArray();order=new int[used.Count];
    for(int i=0;i<order.Length;i++)order[i]=i*11;
-   table.RowCount=order.Length;summary.Text=order.Length==0?UI.T("没有结果，请扩大检索日期范围","No results. Extend the date range."):order.Length==100000?UI.T("显示前 100,000 条","First 100,000 results"):order.Length+UI.T(" 条"," results");SelectTarget();
+   table.RowCount=order.Length;summary.Text=cancelBoot?UI.T("已取消，保留 ","Canceled, kept ")+order.Length:(order.Length==0?UI.T("没有结果，请扩大检索日期范围","No results. Extend the date range."):order.Length==100000?UI.T("显示前 100,000 条","First 100,000 results"):order.Length+UI.T(" 条"," results"));SelectTarget();
   }
   void DsInputs(){
    LoadProfile();
@@ -383,6 +426,7 @@ public partial class Pilot {
    GenerateDs();
   }
   async void GenerateDs(){
+   if(searchingBoot){cancelBoot=true;return;}
    ClearResults();
    if(species.SelectedIndex<0||!Eggs&&!DsStatic&&place.SelectedIndex<0){summary.Text=UI.T("没有可用目标","No target");return;}
    var q=query=DsQuery();ulong initial=0;

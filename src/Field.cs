@@ -874,7 +874,10 @@ public partial class Pilot {
      int time=table.Columns.Add("bootTime",UI.T("启动时间","Boot time"));
      table.Columns[time].Width=177;table.Columns[time].DisplayIndex=0;
      table.Columns[time].SortMode=DataGridViewColumnSortMode.Programmatic;
-     table.Columns[col].Width=166;first.Value=5;count.Value=50;
+     table.Columns[col].Width=166;first.Value=0;count.Value=100;
+     bootFrom=BootDate();bootTo=BootDate();
+     bootFrom.ValueChanged+=(o,e)=>{if(bootTo.Value.Date<bootFrom.Value.Date)bootTo.Value=bootFrom.Value;};
+     Disposed+=(o,e)=>cancelBoot=true;
     }
     ButtonAt(this,dsProfile,UI.T("检索设置","Settings"),224,5,116,EditDsProfile);
     if(!Five){
@@ -889,6 +892,13 @@ public partial class Pilot {
     table.Columns[m].Width=74;table.Columns[m].DisplayIndex=3;
     table.Columns[m].SortMode=DataGridViewColumnSortMode.Programmatic;
    }
+   var dates=new Panel();
+   if(DsStatic&&Five){
+    Put(this,dates,286,112,396,56);
+    Caption(dates,UI.T("开始日期","Start date"),0,0,188);
+    Caption(dates,UI.T("结束日期","End date"),198,0,198);
+    Put(dates,bootFrom,0,25,188,29);Put(dates,bootTo,198,25,198,29);
+   }else dates.Dispose();
    Action<bool> change=search=>{
     if(Working)return;
     if(reverse!=search){
@@ -913,7 +923,7 @@ public partial class Pilot {
     seed.Enabled=!search;first.Enabled=count.Enabled=DS||!search;
     lookup.Visible=!DS||!search;
     delay.Visible=delayMin.Visible=delayMax.Visible=DS&&!Five&&search;
-    if(DsStatic&&Five)table.Columns[17].Visible=search;
+    if(DsStatic&&Five)dates.Visible=table.Columns[17].Visible=search;
     generate.Text=search?UI.T("检索","Search"):UI.T("生成","Generate");
     read.Visible=!search;
     var prior=previousWild[search?1:0];

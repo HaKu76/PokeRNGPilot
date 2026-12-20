@@ -22,6 +22,7 @@
 #include <Core/Gen4/States/WildState4.hpp>
 #include <Core/Gen5/Generators/EggGenerator5.hpp>
 #include <Core/Gen5/Generators/StaticGenerator5.hpp>
+#include <Core/RNG/MT.hpp>
 #include <Core/Gen5/Generators/WildGenerator5.hpp>
 #include <Core/Gen5/Encounters5.hpp>
 #include <Core/Gen5/States/EggState5.hpp>
@@ -219,6 +220,19 @@ EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
 }catch(...){return -1;}
 
 // Standard DS boot with no keys held. One seed for each second of the selected day.
+// First IV spread for BW/BW2 starters, in StaticGenerator5 stat order.
+EXPORT int dsStarterIVs(u32 version,const u64* seeds,u32 count,u32* out){
+ if(version<5||version>8||!seeds||!out||count>86400)return -1;
+ const u32 skip=version>=7?2:0;
+ for(u32 i=0;i<count;i++){
+  MTFast rng(u32(seeds[i]>>32),skip,skip+9,true);
+  u32 packed=0;
+  for(int stat=0;stat<6;stat++)packed|=rng.next()<<(5*stat);
+  out[i]=packed;
+ }
+ return count;
+}
+
 EXPORT int dsBootSeeds(u32 version,u32 language,u64 mac,u32 timer,u32 hardware,u32 day,u32 start,u32 count,u64 *out) try{
  if(!out||version<5||version>8||language>6||mac>>48||timer>65535||start>=86400||count>86400-start||
     day<2451545||day>=2488070)return -1;
