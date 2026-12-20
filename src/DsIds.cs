@@ -146,6 +146,20 @@ public partial class Pilot {
    currentFrame=jump>=0?currentFrame+jump:DsTrainer.Frame5(frameOrigin,position,200000);
    lastPosition=position;
   }
+  // IRBJ consumes the ID roll when leaving the name editor, before the Yes/No prompt.
+  int NameAdvance { get { return code=="IRBJ"?1:0; } }
+  string IdOutcome(Plan plan,uint id,int through){
+   int target=plan.PressFrame-NameAdvance+(int)offset.Value;
+   ulong s=frameOrigin;
+   for(int i=0;i<=Math.Min(through,Math.Min(target+1024,200000));i++,s=DsTrainer.Next(s)){
+    if(DsTrainer.Pair5(s)!=id)continue;
+    int delta=i-target;
+    return (delta==0?UI.T("已命中","Matched"):UI.T("实际生成帧 ","Generated at ")+i+
+     (delta<0?UI.T("，早了 "," • early by "):UI.T("，晚了 "," • late by "))+Math.Abs(delta)+UI.T(" 帧"," frames"))+
+     "\n"+Pair(id)+(delta==0?"":UI.T("\n请读回确认名字前的即时存档","\nReload a state before name confirmation."));
+   }
+   return null;
+  }
   void ShowProgress(){
    if(!five||armed!=null)return;
    TrackFrame();
@@ -154,8 +168,8 @@ public partial class Pilot {
    frameInfo.Text=(initial.Checked?UI.T("当前帧  ","Frame  "):UI.T("相对帧  ","Relative  "))+frame;
    if(grid.SelectedItems.Count!=1||steps.Index==2)return;
    var plan=(Plan)grid.SelectedItems[0].Tag;
-   frameInfo.Text+=UI.T("     目标帧  ","     Target  ")+(plan.PressFrame+(int)offset.Value);
-   if(offset.Value!=0)frameInfo.Text+=UI.T("     按键帧  ","     Input  ")+plan.PressFrame;
+   frameInfo.Text+=UI.T("    生成帧 ","    ID ")+(plan.PressFrame-NameAdvance+(int)offset.Value);
+   if(NameAdvance!=0||offset.Value!=0)frameInfo.Text+=UI.T("    确认帧 ","    Confirm ")+plan.PressFrame;
    if(plannedBoot.HasValue&&(liveFrame<0||plannedBoot.Value!=liveOrigin)){
     go.Enabled=false;
     hint.Text=liveFrame<0?UI.T("正在核对初始种子","Checking initial seed"):UI.T("初始种子不符，请重新启动","Seed mismatch. Restart.");
@@ -166,6 +180,11 @@ public partial class Pilot {
     hint.Text=UI.T("当前种子与目标不符\n请核对启动时间和初始种子","Seed not aligned. Check boot time and initial seed.");return;
    }
    int left=plan.PressFrame-currentFrame;
+   uint written;
+   if(initial.Checked&&liveOrigin==frameOrigin&&currentFrame>0&&uint.TryParse(lastId,out written)&&written!=0){
+    string outcome=IdOutcome(plan,written,currentFrame-1);
+    if(outcome!=null&&currentFrame>plan.PressFrame){go.Enabled=false;hint.Text=outcome;return;}
+   }
    if(left<0){
     hint.Text=UI.T("已错过 ","Passed by ")+(-left)+UI.T(" 帧\n请读取更早的即时存档，或用原 PID 重新检索表里 ID"," frames. Load an earlier state or replan IDs for this PID.");return;
    }
@@ -196,6 +215,15 @@ public partial class Pilot {
    AutoScaleMode=AutoScaleMode.Dpi;ClientSize=new Size(540,584);MinimumSize=Size;StartPosition=FormStartPosition.CenterScreen;
    tools=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=icon,Font=Font,BackColor=Color.White,
     ClientSize=new Size(328,515),ShowInTaskbar=false,MinimizeBox=false,MaximizeBox=false};
+   string guide=Pilot.Resource(@"assets\guides\"+code+@"\tid.png");
+   int extra=five&&System.IO.File.Exists(guide)?140:0;
+   if(extra>0){
+    tools.ClientSize=new Size(328,515+extra);
+    var picture=Pilot.StepPicture(tools,()=>UI.T("确认主角名字","Confirm your name"));
+    picture.SetBounds(16,79,296,extra);picture.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
+    picture.Image=Image.FromFile(guide);
+    picture.Disposed+=(o,e)=>picture.Image.Dispose();
+   }
    tools.MinimumSize=tools.Size;
    tracker=new TeamPanel(id){Dock=DockStyle.Bottom};
    tools.Controls.Add(tracker);
@@ -267,10 +295,10 @@ public partial class Pilot {
     else c.TextChanged+=(o,e)=>ClearRows();
    }
    if(five){tools.Controls.Add(frameInfo);frameInfo.SetBounds(16,50,296,28);frameInfo.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;}
-   tools.Controls.Add(hint);hint.SetBounds(16,five?81:64,296,five?103:106);hint.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
+   tools.Controls.Add(hint);hint.SetBounds(16,five?81+extra:64,296,five?103:106);hint.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
    grid.Height=ClientSize.Height-grid.Top-(five?14:66);
    MinimumSize=new Size(Width,425);
-   Style(go,UI.T("自动确认","Confirm"));tools.Controls.Add(go);go.SetBounds(16,191,296,42);go.Enabled=false;
+   Style(go,UI.T("自动确认","Confirm"));tools.Controls.Add(go);go.SetBounds(16,191+extra,296,42);go.Enabled=false;
    go.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
    if(game==null&&five)initial.Checked=true;
    go.Click+=(o,e)=>{
@@ -401,7 +429,7 @@ public partial class Pilot {
      row.SubItems.Add((id&65535).ToString("D5"));row.SubItems.Add((id>>16).ToString("D5"));
      row.SubItems.Add((((id&65535)^(id>>16))>>3).ToString("D4"));
      row.SubItems.Add(origin.ToString(five?"X16":"X8"));
-     row.Tag=new Plan{Id=id,Seed=origin,Input=target,PressFrame=first+i,When=at};grid.Items.Add(row);
+     row.Tag=new Plan{Id=id,Seed=origin,Input=NameAdvance==0?target:DsTrainer.Next(target),PressFrame=first+i+NameAdvance,When=at};grid.Items.Add(row);
     }
    }finally{grid.EndUpdate();}
    hint.Text=total==0?UI.T("没有符合条件的结果。","No matches."):total>1500?UI.T("显示前 1500 条，请选择目标。","First 1,500 matches. Select a pair."):UI.T("请选择目标。","Select a pair.");
@@ -462,7 +490,7 @@ public partial class Pilot {
   }
   void VerifyPair(uint id){
    if(id==armed.Id){Stop(UI.T("已命中   ","Matched   ")+Pair(id));return;}
-   if(five){Stop(UI.T("未命中   ","Missed   ")+Pair(id));return;}
+   if(five){Stop((initial.Checked?IdOutcome(armed,id,200000):null)??(UI.T("未命中   ","Missed   ")+Pair(id)));return;}
    // Preserve the target seed and delay. Only adjust the time of the A press.
    int delta=0,seconds=0,hits=0;
    long target=(long)armed.Input+(int)offset.Value;
@@ -512,7 +540,7 @@ public partial class Pilot {
    if(DateTime.UtcNow>deadline){Stop(UI.T("等待超时，未能核对。","Timed out."));return;}
    if(sent){
     uint id;
-    if(ReadIds()&&before!=lastId&&uint.TryParse(lastId,out id)&&id!=0)
+    if(ReadIds()&&uint.TryParse(lastId,out id)&&id!=0&&(before!=lastId||NameAdvance!=0&&id==armed.Id))
      VerifyPair(id);
     return;
    }

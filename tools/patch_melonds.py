@@ -226,22 +226,25 @@ anchor = 'emuInstance->nds->SetKeyMask(emuInstance->inputMask);'
 assert s.count(anchor)==1
 s=s.replace(anchor,'''static thread_local unsigned pilotHeld = qEnvironmentVariableIntValue("PRP_BOOT_KEYS") & 4095;
             static thread_local unsigned pilotTicks = 0;
-            const unsigned pilotInput = emuInstance->inputMask & ~pilotHeld;
+            static thread_local bool pilotGuard = qEnvironmentVariableIsSet("PRP_DS5") && qEnvironmentVariableIsSet("PRP_BOOT_CLOCK") && qEnvironmentVariableIntValue("PRP_SEED_ADDR") > 0;
+            const bool pilotTouch = !pilotGuard && emuInstance->isTouching;
+            const unsigned pilotInput = pilotGuard ? (0xfffu & ~pilotHeld) : emuInstance->inputMask;
             emuInstance->nds->SetKeyMask(pilotInput);''')
+s=s.replace('if (emuInstance->isTouching)', 'if (pilotTouch)')
 anchor='nlines = emuInstance->nds->RunFrame();'
 assert s.count(anchor)==1
 s=s.replace(anchor,anchor+'''
                 static thread_local const int addr = qEnvironmentVariableIntValue("PRP_SEED_ADDR");
                 static thread_local const QString logPath = qEnvironmentVariable("PRP_FRAME_LOG");
                 ++pilotTicks;
-                if (addr > 0 && addr <= 0x3ffff8 && (pilotHeld || !logPath.isEmpty())) {
+                if (addr > 0 && addr <= 0x3ffff8 && (pilotGuard || !logPath.isEmpty())) {
                     const auto ram=emuInstance->nds->MainRAM;
                     quint64 seed=0;
                     memcpy(&seed,ram+addr,8);
-                    if (pilotTicks>=900 || (seed && !memcmp(ram+0x3ffe0c,"IR",2))) pilotHeld=0;
+                    if (pilotTicks>=900 || (seed && !memcmp(ram+0x3ffe0c,"IR",2))) { pilotGuard=false; pilotHeld=0; }
                     static thread_local quint64 last=0;
                     static thread_local unsigned lastButtons=0, events=0;
-                    const unsigned buttons=((~pilotInput)&4095)|(emuInstance->isTouching?4096:0);
+                    const unsigned buttons=((~pilotInput)&4095)|(pilotTouch?4096:0);
                     if (!logPath.isEmpty() && events<50000 && (seed!=last || buttons!=lastButtons)) {
                         int delta=-1;
                         if (last && seed) {
