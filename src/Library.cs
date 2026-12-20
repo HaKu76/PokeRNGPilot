@@ -796,7 +796,7 @@ public sealed partial class Library:Form {
   catch3=Action(UI.T("捕捉乱数","Capture RNG"),290,523,318,45,Color.White,ink,()=>Launch(21),"capture");
   virus=Action(UI.T("宝可病毒","Pokérus"),626,523,318,45,Color.White,ink,()=>Launch(22),"virus");
   wild=Action(UI.T("野生乱数","Wild encounters"),626,433,318,45,Color.White,ink,()=>Launch(18),"wild");
-  egg=Action(UI.T("孵蛋乱数","Eggs"),626,478,318,45,Color.White,ink,()=>Launch(19),"egg");
+  egg=Action(UI.T("孵化乱数","Eggs"),626,478,318,45,Color.White,ink,()=>Launch(19),"egg");
   starter=Action(UI.T("定点乱数","Static Encounters"),290,478,318,45,Color.White,ink,()=>Launch(4),"starter");
   ids=Action(UI.T("表里 ID 乱数","Trainer IDs"),290,433,654,45,Color.White,ink,()=>Launch(1),UI.T("生成 TID 与 SID","Generate TID and SID"));
   seedTime=Action("Seed to Time",290,523,318,45,Color.White,ink,()=>new SeedTimeWindow().Show(this),"seed");

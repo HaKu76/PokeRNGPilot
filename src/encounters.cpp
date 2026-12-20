@@ -168,15 +168,17 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   }
  }else{
   if(!p[12]||p[12]>386||p[11]>=7||(p[11]<3)!=(game==Game::Emerald)||p[38]>100||p[39]>25||
-     p[40]>1000000000||!p[41]||p[41]>100000/p[6]||p[42]>255||p[43]>255)return -1;
+     p[40]>1000000000||!p[41]||p[41]>100000||p[42]>255||p[43]>255)return -1;
   std::array<std::array<u8,6>,2> ivs;
   for(int i=0;i<12;i++){if(p[26+i]>31)return -1;ivs[i/6][i%6]=p[26+i];}
   Daycare parents(ivs,{0,0},{0,1},{0,u8(p[39]!=0)},{0,u8(p[39]?p[39]-1:0)},p[12],false,p[38]);
   StateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
   const bool emerald=game==Game::Emerald;
   const u32 last=p[13]?p[13]:p[43];
-  if(p[2]>2||last>255||last<p[43]||last-p[43]+1>100000/p[6]/p[41])return -1;
+  if(p[2]>2||last>255||last<p[43]||last-p[43]+1>1000000/p[6])return -1;
   EggGenerator3 generator(p[5],p[6]-1,0,p[40],p[41]-1,0,p[42],p[43],last,eggs[p[11]],parents,profile,filter);
+  generator.minimumPerfect=p[2]==0&&p[3]<=6?p[3]:0;
+  generator.resultLimit=capacity;
   std::vector<EggState3> results;
   if(p[2]==1){
    results=emerald?generator.generateEmeraldHeld():generator.generateRSFRLGHeld(p[4]);
@@ -191,7 +193,15 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
    }else{
     results=generator.generateRSFRLGPickup(p[44],{EggState3(0,u16(pid),gender,info)});
    }
+  }else if(emerald){
+   auto held=generator.generateEmeraldHeld();
+   std::erase_if(held,[&](const EggState3 &s){
+    return s.getAdvances()>1000000000||!filter.compareNature(s.getNature())||!filter.compareShiny(s.getShiny());
+   });
+   if(held.empty())return 0;
+   results=generator.generateEmeraldPickup(held);
   }else results=generator.generate(p[4],p[44]);
+  if(results.size()>capacity)return -2;
   for(auto& s:results){
    if(p[2]==1&&emerald&&(!filter.compareNature(s.getNature())||!filter.compareShiny(s.getShiny())))continue;
    if(s.getAdvances()>1000000000||n==capacity)continue;

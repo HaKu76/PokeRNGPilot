@@ -177,23 +177,23 @@ public partial class Pilot {
     if(national>0&&national<internalId.Length)internalId[national]=internalSlot;
    }
    names=LoadText("species");abilities=LoadText("abilities");
-   Text=Library.GameName(id)+(Spot?" Poké Spot":Cube||DsStatic?UI.T("定点乱数"," Static Encounters"):egg?UI.T("孵蛋乱数"," Egg RNG"):UI.T("野生乱数"," Wild RNG"));
+   Text=Library.GameName(id)+(Spot?" Poké Spot":Cube||DsStatic?UI.T("定点乱数"," Static Encounters"):egg?UI.T("孵化乱数"," Egg RNG"):UI.T("野生乱数"," Wild RNG"));
    Icon=p.Icon;Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
    ClientSize=new Size(698,650);MinimumSize=Size;
    if(DS)DsInputs();else if(Spot)SpotInputs();else if(Cube)CubeInputs();else{
    Input(species,egg?UI.T("子代","Offspring"):UI.T("宝可梦","Pokémon"),egg?16:396,8,egg?188:161);
-   Input(method,UI.T("方法","Method"),567,8,115);
+   Input(method,UI.T("生成方式","Method"),567,8,115);
    if(!egg){
     foreach(var line in LoadText(emerald?"e":version<2?"rs":"frlg")){
      var v=line.Split(new[]{','},2);uint index;
      if(v.Length==2&&uint.TryParse(v[0],out index))places[index]=v[1];
     }
-    Input(terrain,UI.T("遇敌方式","Encounter"),16,8,128);
+    Input(terrain,UI.T("遭遇类型","Encounter"),16,8,128);
     Input(place,UI.T("地点","Location"),154,8,232);
     terrain.Items.AddRange(UI.T("草丛|冲浪|破旧钓竿|好钓竿|厉害钓竿|碎岩","Grass|Surf|Old Rod|Good Rod|Super Rod|Rock Smash").Split('|'));
     method.Items.AddRange(new[]{"H1","H2","H4","H1 + H2","H1 + H4","H2 + H4","H1 + H2 + H4"});
     SetupLead();lead.Enabled=emerald;
-    Input(lead,UI.T("队首特性","Lead"),16,72,188);
+    Input(lead,UI.T("队首","Lead"),16,72,188);
     Put(this,feebas,219,96,136,27);
     Put(this,retryShiny,359,96,165,27);
     terrain.SelectedIndexChanged+=(o,e)=>Areas();
@@ -206,25 +206,25 @@ public partial class Pilot {
     method.Items.AddRange(UI.T("普通|分裂|交替","Normal|Split|Alternate").Split('|'));
     if(!emerald)method.Items.Add(UI.T("混合","Mixed"));
     compatibility.Items.AddRange(new[]{"20%","50%","70%"});compatibility.SelectedIndex=1;
-    Input(compatibility,UI.T("相性","Compatibility"),214,8,132);
+    Input(compatibility,UI.T("好感度","Compatibility"),214,8,132);
     stone.Items.Add(UI.T("不携带","None"));stone.Items.AddRange(natures);stone.SelectedIndex=0;
     Input(stone,UI.T("不变之石性格","Everstone nature"),356,8,201);stone.Enabled=emerald;
     if(emerald){
      Input(calibration,UI.T("校准值","Calibration"),16,72,148);
-     Input(redraw,UI.T("最少重绘","Min redraw"),174,72,67);
-     Input(redrawMax,UI.T("最多重绘","Max redraw"),245,72,69);
+     Caption(this,UI.T("查看图鉴","Redraws"),174,72,137);
+     Put(this,redraw,174,97,64,29);Put(this,redrawMax,246,97,64,29);
      redraw.ValueChanged+=(o,e)=>redrawMax.Minimum=redraw.Value;
-    }else Input(pickupSeed,UI.T("领蛋种子","Pickup seed"),16,72,152);
-    Input(pickup,UI.T("领蛋起始帧","Pickup frame"),318,72,175);
-    Input(pickupCount,UI.T("领蛋数量","Pickup count"),503,72,179);
+    }else Input(pickupSeed,UI.T("Seed (领取)","Pickup seed"),16,72,152);
+    Input(pickup,UI.T("蛋领取帧","Pickup frame"),318,72,175);
+    Input(pickupCount,UI.T("最大帧数","Pickup count"),503,72,179);
     count.Value=1000;
    }
    method.SelectedIndex=GbaWild&&emerald?1:0;
    }
    Input(nature,UI.T("性格","Nature"),16,135,166);
    Input(power,UI.T("觉醒力量","Hidden Power"),192,135,165);
-   Input(shiny,UI.T("闪光","Shiny"),367,135,152);
-   shiny.Items.AddRange(UI.T("任意|星星闪|方块闪|闪光|非闪光","Any|Star|Square|Shiny|Non-shiny").Split('|'));shiny.SelectedIndex=0;
+   Input(shiny,UI.T("异色","Shiny"),367,135,152);
+   shiny.Items.AddRange(UI.T("任意|星星闪|方块闪|异色|非异色","Any|Star|Square|Shiny|Non-shiny").Split('|'));shiny.SelectedIndex=0;
    Input(perfect,UI.T("满个体值数量","Perfect IVs"),529,135,153);
    perfect.Items.Add(UI.T("任意","Any"));for(int i=1;i<=6;i++)perfect.Items.Add("≥ "+i);perfect.SelectedIndex=0;
    bounds=IVFields(this,16,201,InvalidateRows);
@@ -235,11 +235,11 @@ public partial class Pilot {
      for(int i=0;i<6;i++)Put(this,parents[j,i]=Number(31,31),107+97*i,y,90,28);
     }
    }
-   Input(seed,Spot?UI.T("投食种子","Food seed"):DS&&(Five||egg)?UI.T("初始种子","Initial seed"):egg?UI.T("产蛋种子","Held seed"):GbaWild?UI.T("起始 Seed","Initial seed"):"Seed",16,y,Five?202:138);seed.Enabled=!(egg&&emerald);
-   Input(first,Spot?UI.T("投食起始帧","Food start"):Five?UI.T("起始帧","Start"):egg?UI.T("产蛋起始帧","Held frame"):UI.T("起始帧","Start"),Five?226:164,y,Five?85:145);
-   Input(count,Spot?UI.T("投食数量","Food count"):egg?UI.T("产蛋数量","Held count"):UI.T("搜索数量","Count"),319,y,130);
+   Input(seed,Spot?UI.T("投食种子","Food seed"):DS&&(Five||egg)?UI.T("初始种子","Initial seed"):egg?UI.T("Seed (生成)","Held seed"):GbaWild?UI.T("Seed","Initial seed"):"Seed",16,y,Five?202:138);seed.Enabled=!(egg&&emerald);
+   Input(first,Spot?UI.T("投食初始帧","Food start"):Five?UI.T("初始帧","Start"):egg?UI.T("蛋生成帧","Held frame"):UI.T("初始帧","Start"),Five?226:164,y,Five?85:145);
+   Input(count,Spot?UI.T("投食数量","Food count"):egg?UI.T("最大帧数","Held count"):UI.T("最大帧数","Count"),319,y,130);
    ButtonAt(this,read,Spot?UI.T("读取投食","Read food"):UI.T("读取游戏","Read game"),459,y+19,106,ReadSeed);
-   ButtonAt(this,generate,UI.T("生成结果","Generate"),575,y+19,107,Generate);p.Primary(generate);
+   ButtonAt(this,generate,UI.T("生成","Generate"),575,y+19,107,Generate);p.Primary(generate);
    if(!egg&&!DS&&!Spot){Put(this,summary,GbaWild?524:364,89,GbaWild?158:318,35);summary.TextAlign=ContentAlignment.MiddleRight;}
    else{Put(this,summary,16,y+60,666,24);y+=27;}
    Grid(y+68);
@@ -249,8 +249,8 @@ public partial class Pilot {
    rail.SetBounds(13,14,279,38);
    Put(Steps,target,16,70,273,89);target.Font=new Font(Font,FontStyle.Bold);
    if(egg&&!DS){
-    ButtonAt(Steps,held,UI.T("产蛋","Held"),16,166,132,()=>SetMode(false));
-    ButtonAt(Steps,take,UI.T("领蛋","Pickup"),157,166,132,()=>SetMode(true));
+    ButtonAt(Steps,held,UI.T("生成","Held"),16,166,132,()=>SetMode(false));
+    ButtonAt(Steps,take,UI.T("领取","Pickup"),157,166,132,()=>SetMode(true));
    }
    if(GbaWild){
     count.Maximum=10000000;
@@ -277,7 +277,7 @@ public partial class Pilot {
    ButtonAt(Steps,run,"",16,595,273,Submit);p.Primary(run);
    held.EnabledChanged+=PaintMode;take.EnabledChanged+=PaintMode;
    SetMode(false);
-   if(GbaEgg)SetupEggModes();
+   if(GbaEgg)SetupEggFilters();
    if(DS)SetupDs();else if(Cube)SetupCube();
    Steps.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!Working)HideBoth();}};
    FormClosing+=(o,e)=>{if(Working&&e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
@@ -604,7 +604,7 @@ public partial class Pilot {
     Put(dialog,game,16,34,182,30);Put(dialog,picker,210,34,224,30);
     var list=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,HeaderStyle=ColumnHeaderStyle.Nonclickable};
     Put(dialog,list,16,82,558,310);
-    list.Columns.Add(UI.T("地点","Location"),230);list.Columns.Add(UI.T("遇敌方式","Encounter type"),183);list.Columns.Add(UI.T("等级范围","Level range"),118);
+    list.Columns.Add(UI.T("地点","Location"),230);list.Columns.Add(UI.T("遭遇类型","Encounter type"),183);list.Columns.Add(UI.T("等级范围","Level range"),118);
     var note=new Label{TextAlign=ContentAlignment.MiddleLeft};Put(dialog,note,16,405,342,35);
     var use=new Button();
     Action apply=()=>{
@@ -717,8 +717,8 @@ public partial class Pilot {
    table.SelectionMode=DataGridViewSelectionMode.FullRowSelect;
    table.DefaultCellStyle.SelectionBackColor=pilot.blue;table.RowTemplate.Height=26;table.ColumnHeadersHeight=32;
    table.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
-   string[] titles={Spot?UI.T("投食帧","Food"):Five?UI.T("性格帧","PID frame"):Eggs?UI.T("产蛋帧","Held"):UI.T("帧","Frame"),Spot?UI.T("遇敌帧","Encounter"):Five&&!Eggs?UI.T("个体帧","IV frame"):Eggs&&!Five?UI.T("领蛋帧","Pickup"):UI.T("宝可梦","Pokémon"),
-    UI.T("性格","Nature"),UI.T("闪光","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID",
+   string[] titles={Spot?UI.T("投食帧","Food"):Five?UI.T("性格帧","PID frame"):Eggs?UI.T("蛋生成帧","Held"):UI.T("帧","Frame"),Spot?UI.T("遇敌帧","Encounter"):Five&&!Eggs?UI.T("个体帧","IV frame"):Eggs&&!Five?UI.T("蛋领取帧","Pickup"):UI.T("宝可梦","Pokémon"),
+    UI.T("性格","Nature"),UI.T("异色","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID",
     UI.T("特性","Ability"),UI.T("性别","Sex"),UI.T("觉醒力量","HP type"),UI.T("等级","Level"),Five||Spot?UI.T("宝可梦","Pokémon"):Cube?"Seed":UI.T("槽位","Slot")};
    int[] widths={84,Eggs?84:116,84,83,48,56,56,56,56,56,100,124,57,102,63,Cube?104:60};
    if(Five||Spot){widths[1]=99;widths[15]=123;}
@@ -746,7 +746,7 @@ public partial class Pilot {
     case 1:if(Spot||Eggs!=Five)return data[j+6];return names[data[j+2]-1];
     case 2:return natures[DS?data[j+10]:pid%25];
     case 3:return !identity.HasValue&&!Cube?"—":new[]{"—",UI.T("星星闪","Star"),UI.T("方块闪","Square")}[Cube||DS?(int)data[j+8]:ShinyType(pid,identity.Value)];
-    case 10:return pid.ToString(eggMode==1&&!emerald?"X4":"X8");
+    case 10:return pid.ToString("X8");
     case 11:return data[j+7]==0||data[j+7]>abilities.Length?"—":abilities[data[j+7]-1];
     case 12:return new[]{"♂","♀","—"}[data[j+9]];
     case 13:int v;return powerTypes[HiddenPower(Values(data[j+5]),out v)]+" "+v;
@@ -806,26 +806,24 @@ public partial class Pilot {
   }
   bool GbaEgg{get{return Eggs&&!DS&&!Cube;}}
   readonly NumericUpDown redrawMax=Number(255,0);
-  readonly Button[] eggTabs={new ModeButton(),new ModeButton(),new ModeButton()};
+  readonly CheckBox existingEgg=new CheckBox();
   readonly TextBox eggPid=new TextBox();
-  readonly Label pidTitle=new Label{TextAlign=ContentAlignment.MiddleRight};
-  int eggMode;
   internal string NurseryPid;
   internal uint? NurseryTimer;
-  void SetupEggModes(){
-   foreach(Control c in Controls)c.Top+=40;
-   table.Height-=40;
-   var labels=UI.T("生成器|产蛋检索|领蛋检索","Generator|Held search|Pickup search").Split('|');
-   for(int i=0;i<3;i++){
-    int mode=i;
-    ButtonAt(this,eggTabs[i],labels[i],16+i*116,5,116,()=>ChangeEggMode(mode));
-   }
-   pidTitle.Text=emerald?UI.T("产蛋 PID","Egg PID"):UI.T("PID 低 16 位","Low PID");
-   Put(this,pidTitle,372,6,154,32);Put(this,eggPid,535,9,147,28);
+  void SetupEggFilters(){
+   summary.SetBounds(310,430,372,26);
+   summary.TextAlign=ContentAlignment.MiddleRight;
+   existingEgg.Text=emerald?UI.T("使用已有蛋 PID","Use egg PID"):UI.T("使用 PID 低 16 位","Use low PID");
+   Put(this,existingEgg,16,428,165,28);Put(this,eggPid,185,428,118,28);
+   existingEgg.CheckedChanged+=(o,e)=>{
+    if(Working)return;
+    if(existingEgg.Checked&&NurseryPid!=null)eggPid.Text=NurseryPid;
+    SetMode(existingEgg.Checked);EnableEggFields();
+   };
    eggPid.MaxLength=emerald?8:4;eggPid.CharacterCasing=CharacterCasing.Upper;
    if(emerald){
-    int col=table.Columns.Add("redraw",UI.T("重绘","Redraw"));
-    table.Columns[col].DisplayIndex=1;table.Columns[col].Width=72;
+    int col=table.Columns.Add("redraw",UI.T("查看图鉴","Redraw"));
+    table.Columns[col].DisplayIndex=1;table.Columns[col].Width=94;
     table.Columns[col].SortMode=DataGridViewColumnSortMode.Programmatic;
    }
    table.CellFormatting+=(o,e)=>{
@@ -838,38 +836,18 @@ public partial class Pilot {
     uint source=data[order[e.RowIndex]+8]>>(2*(e.ColumnIndex-4))&3;
     e.ToolTipText=source==0?UI.T("随机","Random"):UI.T("遗传自亲本 ","Parent ")+source;
    };
-   ChangeEggMode(0);
-  }
-  void ChangeEggMode(int mode){
-   if(Working)return;
-   if(mode==2&&eggMode==1&&Selected>=0)eggPid.Text=data[Selected+1].ToString(emerald?"X8":"X4");
-   if(mode!=eggMode)ClearResults();
-   eggMode=mode;
-   for(int i=0;i<3;i++){
-    eggTabs[i].BackColor=i==mode?UI.Primary:Color.FromArgb(235,240,245);
-    eggTabs[i].ForeColor=i==mode?Color.White:Color.Black;
-   }
-   bool low=mode==1&&!emerald;
-   for(int i=0;i<table.Columns.Count;i++)
-    table.Columns[i].Visible=mode==0||(mode==2?i!=0&&i!=14:i==0||i==10||!low&&(i==2||i==3||i==11||i==12||i==14));
-   table.Columns[10].HeaderText=low?UI.T("PID 低 16 位","Low PID"):"PID";
-   generate.Text=mode==0?UI.T("生成结果","Generate"):UI.T("检索","Search");
-   SetMode(mode==2);EnableEggFields();
+   EnableEggFields();
   }
   void EnableEggFields(){
-   bool h=eggMode!=2,t=eggMode!=1;
-   eggPid.Visible=pidTitle.Visible=!h;
+   bool h=!existingEgg.Checked;
+   eggPid.Enabled=!h;
    first.Enabled=count.Enabled=compatibility.Enabled=h;seed.Enabled=h&&!emerald;
    calibration.Enabled=redraw.Enabled=redrawMax.Enabled=stone.Enabled=h&&emerald;
-   pickup.Enabled=pickupCount.Enabled=pickupSeed.Enabled=method.Enabled=perfect.Enabled=power.Enabled=t;
-   nature.Enabled=shiny.Enabled=t||emerald;
-   bounds[0,0].Parent.Enabled=t;
-   foreach(Control c in parents)c.Enabled=t;
-   held.Enabled=h;take.Enabled=t;
+   held.Enabled=h;take.Enabled=true;
   }
   void SetupWildModes(){
    var forward=new ModeButton{Text=UI.T("生成器","Generator")};
-   var back=new ModeButton{Text=UI.T("搜索器","Searcher")};
+   var back=new ModeButton{Text=UI.T("检索器","Searcher")};
    var fill=new Button{Text=UI.T("带入生成器","Use in generator")};
    foreach(Control c in Controls)c.Top+=40;
    table.Height-=40;
@@ -881,7 +859,7 @@ public partial class Pilot {
    table.Columns[col].Width=103;table.Columns[col].SortMode=DataGridViewColumnSortMode.Programmatic;
    table.Columns[col].DisplayIndex=0;
    if(GbaWild){
-    int m=table.Columns.Add("method",UI.T("方法","Method"));
+    int m=table.Columns.Add("method",UI.T("生成方式","Method"));
     table.Columns[m].Width=74;table.Columns[m].DisplayIndex=3;
     table.Columns[m].SortMode=DataGridViewColumnSortMode.Programmatic;
    }
@@ -908,7 +886,7 @@ public partial class Pilot {
     seed.Enabled=!search;first.Enabled=count.Enabled=DS||!search;
     lookup.Visible=!DS||!search;
     delay.Visible=delayMin.Visible=delayMax.Visible=DS&&search;
-    generate.Text=search?UI.T("搜索种子","Search"):UI.T("生成结果","Generate");
+    generate.Text=search?UI.T("检索","Search"):UI.T("生成","Generate");
     read.Visible=!search;
     var prior=previousWild[search?1:0];
     previousWild[search?1:0]=null;
@@ -977,7 +955,7 @@ public partial class Pilot {
      }
     }
     if(f>=1000000000){summary.Text=UI.T("无法定位初始种子 0 的帧","Seed is outside the range");return;}
-    if(eggMode!=2){
+    if(!existingEgg.Checked){
      first.Value=f;
      if(NurseryTimer.HasValue){
       long delta=(long)f-NurseryTimer.Value+1;
@@ -985,20 +963,20 @@ public partial class Pilot {
       calibration.Value=delta;
      }
     }
-    if(eggMode!=1)pickup.Value=eggMode==2?f:Math.Min(1000000000,f+5000);
+    pickup.Value=existingEgg.Checked?f:Math.Min(1000000000,f+5000);
    }else{
     seed.Text=LiveSeed.ToString("X8");first.Value=0;
     if(Spot)return;
-    if(Eggs){pickupSeed.Text=seed.Text;pickup.Value=eggMode==2?0:5000;}
+    if(Eggs){pickupSeed.Text=seed.Text;pickup.Value=existingEgg.Checked?0:5000;}
    }
-   if(GbaEgg&&eggMode==2){
+   if(GbaEgg&&existingEgg.Checked){
     if(String.IsNullOrEmpty(NurseryPid)){summary.Text=UI.T("培育屋还没有蛋","No egg at the daycare");return;}
     eggPid.Text=NurseryPid;
    }
    Generate();
   }
   async System.Threading.Tasks.Task<int> SearchWild(uint[] args,uint[] output,int size){
-   summary.Text=UI.T("正在反查种子","Searching seeds");
+   summary.Text=GbaEgg?UI.T("正在生成","Generating"):UI.T("正在反查种子","Searching seeds");
    Enabled=false;
    try{
     return await System.Threading.Tasks.Task.Run(()=>DS?dsGenerate(args,args.Length,output,size):GenerateEncounters(args,args.Length,output,size));
@@ -1009,7 +987,7 @@ public partial class Pilot {
    ClearResults();
    if(species.SelectedIndex<0||!Cube&&!Eggs&&place.SelectedIndex<0){summary.Text=UI.T("此版本没有对应地点","No areas available");return;}
    identity=Cube?(uint?)cube.Id:pilot.StaticTrainer;
-   if(!identity.HasValue&&shiny.SelectedIndex>0&&!(eggMode==1&&!emerald)){summary.Text=UI.T("需要先读取训练家 ID","Read trainer IDs first");return;}
+   if(!identity.HasValue&&shiny.SelectedIndex>0){summary.Text=UI.T("需要先读取训练家 ID","Read trainer IDs first");return;}
    var q=query=new uint[45];q[0]=version;q[1]=Eggs?1u:0;
    if(Spot){
     if(count.Value*pickupCount.Value>100000){summary.Text=UI.T("两项搜索数量相乘不能超过 100,000","Combined search limit is 100,000.");return;}
@@ -1017,7 +995,7 @@ public partial class Pilot {
    }else if(Cube){q[2]=(uint)terrain.SelectedIndex;q[3]=templates[species.SelectedIndex];}
    else if(!Eggs){q[2]=(uint)terrain.SelectedIndex;q[3]=(uint)place.SelectedIndex;q[26]=(uint)leadValue;}
    var hex=System.Globalization.NumberStyles.HexNumber;
-   if(!reverse&&eggMode!=2&&!uint.TryParse(seed.Text,hex,null,out q[4])||eggMode!=1&&!uint.TryParse(pickupSeed.Text,hex,null,out q[44])){
+   if(!reverse&&!existingEgg.Checked&&!uint.TryParse(seed.Text,hex,null,out q[4])||!uint.TryParse(pickupSeed.Text,hex,null,out q[44])){
     summary.Text=UI.T("请检查种子","Invalid seed");return;
    }
    q[5]=(uint)first.Value;q[6]=(uint)count.Value;q[7]=identity.GetValueOrDefault();
@@ -1025,24 +1003,20 @@ public partial class Pilot {
    q[11]=Cube?0:(uint)method.SelectedIndex+(Eggs&&!emerald?3u:0);q[12]=dex[species.SelectedIndex];q[13]=feebas.Checked?1u:0;
    for(int i=0;i<12;i++)q[14+i]=(uint)bounds[i/6,i%6].Value;
    if(Eggs){
-    q[2]=(uint)eggMode;
-    if(eggMode==2){
-     if(!uint.TryParse(eggPid.Text,hex,null,out q[3])){summary.Text=UI.T("请读取游戏或输入产蛋 PID","Read the game or enter the egg PID");return;}
+    q[2]=existingEgg.Checked?2u:0u;
+    if(existingEgg.Checked){
+     if(!uint.TryParse(eggPid.Text,hex,null,out q[3])){summary.Text=UI.T("请读取游戏或输入蛋 PID","Read the game or enter the egg PID");return;}
      q[5]=0;q[6]=1;
-    }
-    if(eggMode==1){
-     q[9]=0;if(!emerald)q[8]=q[10]=0;
-     for(int i=0;i<6;i++){q[14+i]=0;q[20+i]=31;}
     }
     for(int i=0;i<12;i++)q[26+i]=(uint)parents[i/6,i%6].Value;
     q[38]=new uint[]{20,50,70}[compatibility.SelectedIndex];q[39]=(uint)stone.SelectedIndex;
     q[40]=(uint)pickup.Value;q[41]=(uint)pickupCount.Value;q[42]=(uint)calibration.Value;q[43]=(uint)redraw.Value;q[13]=(uint)redrawMax.Value;
-    if(eggMode==1){q[40]=0;q[41]=1;}
-    if(eggMode==2)q[42]=q[43]=q[13]=0;
-    if((long)q[6]*q[41]*(1+q[13]-q[43])>100000){summary.Text=UI.T("组合超过 100,000，请缩小范围或分步检索","Over 100,000 combinations. Narrow the range or search separately.");return;}
+    if(existingEgg.Checked)q[42]=q[43]=q[13]=0;
+    if((long)q[6]*(1+q[13]-q[43])>1000000){summary.Text=UI.T("请缩小查看图鉴次数或蛋生成帧范围","Reduce redraws or held frames");return;}
+    if(!existingEgg.Checked)q[3]=(uint)perfect.SelectedIndex;
    }
    if(reverse){if(!CheckWildRange(q))return;q[1]=3;q[5]=0;q[6]=100000;}
-   int capacity=(int)(q[6]*(Eggs||Spot?q[41]:1)*(GbaEgg?1+q[13]-q[43]:1));
+   int capacity=GbaEgg?100000:(int)(q[6]*(Spot?q[41]:1));
    if(GbaWild&&(q[11]>=3||!reverse&&capacity>100000)){
     Enabled=false;summary.Text=UI.T("正在生成","Generating");
     var chunk=(uint[])q.Clone();var buffer=new uint[1000000];var rows=new List<uint>();bool limited=false;
@@ -1085,16 +1059,22 @@ public partial class Pilot {
     table.RowCount=order.Length;summary.Text=limited?UI.T("仅显示前 200,000 条","First 200,000 only"):order.Length.ToString("N0")+UI.T(" 条"," results");SelectTarget();return;
    }
    data=new uint[capacity*10];
-   int total=reverse?await SearchWild(q,data,capacity):GenerateEncounters(q,q.Length,data,capacity);
+   int total=reverse||GbaEgg?await SearchWild(q,data,capacity):GenerateEncounters(q,q.Length,data,capacity);
    if(IsDisposed)return;
+   if(GbaEgg&&total==-3){summary.Text=UI.T("请缩小帧范围或增加筛选条件","Narrow the range or add filters");return;}
    if(total==-2){summary.Text=UI.T("结果过多，请缩小范围","Too many results");return;}
    if(total<0){summary.Text=UI.T("请检查个体值上下限和帧范围","Check IV and frame ranges");return;}
    var matches=new List<int>(total);
    for(int i=0;i<total*10;i+=10){
-    if((eggMode!=1||emerald)&&shiny.SelectedIndex==4&&(Cube?data[i+8]!=0:ShinyType(data[i+1],q[7])!=0))continue;
-    if(eggMode!=1&&perfect.SelectedIndex!=0&&!EnoughPerfect(Values(data[i+5]),perfect.SelectedIndex))continue;
+    if(shiny.SelectedIndex==4&&(Cube?data[i+8]!=0:ShinyType(data[i+1],q[7])!=0))continue;
+    if(perfect.SelectedIndex!=0&&!EnoughPerfect(Values(data[i+5]),perfect.SelectedIndex))continue;
     if(GbaWild)data[i+8]=q[11];
     matches.Add(i);
+   }
+   if(GbaEgg){
+    SetMode(existingEgg.Checked);
+    table.Columns[0].Visible=!existingEgg.Checked;
+    if(emerald)table.Columns[14].Visible=!existingEgg.Checked;
    }
    order=matches.ToArray();table.RowCount=order.Length;
    summary.Text=order.Length.ToString("N0")+UI.T(" 条"," results");SelectTarget();
@@ -1110,8 +1090,8 @@ public partial class Pilot {
    collecting=pickupMode;PaintMode(null,null);
    direction.Enabled=!collecting;direction.SelectedIndex=Eggs&&!collecting?1:0;
    guide.Text=!Eggs?UI.T("请停在触发遇敌前\n选择按键，然后点击自动确认","Stop before the encounter.\nChoose a key and confirm."):
-    collecting?UI.T("请在领蛋确认前等待\n队伍中至少留一个空位","Wait at the egg prompt.\nLeave a free party slot."):
-    UI.T("还差一步产蛋时停下\n选好迈出下一步的方向","Stop one step before the roll.\nChoose a direction.");
+    collecting?UI.T("请停在确认领取蛋的画面\n队伍中至少留一个空位","Wait at the egg prompt.\nLeave a free party slot."):
+    UI.T("请停在最后一步前\n选好迈出下一步的方向","Stop one step before the roll.\nChoose a direction.");
    if(GbaEgg)SelectTarget();
    LoadOffset();RefreshGame();
   }
@@ -1140,14 +1120,14 @@ public partial class Pilot {
    int j=Selected;
    target.Text=j<0?UI.T("请先选择目标","Select a result"):
     names[data[j+2]-1]+(GbaWild?"  "+MethodName(data[j+8]):"")+(DS?"    PID  ":"    "+natures[data[j+1]%25]+"\nPID  ")+data[j+1].ToString("X8")+"\n"+
-    (Spot?UI.T("投食帧 ","Food ")+data[j]+UI.T("    遇敌帧 ","    Encounter ")+data[j+6]:Five?UI.T("性格帧 ","PID frame ")+data[j]+(Eggs?"":UI.T("    个体帧 ","    IV frame ")+data[j+6]):Eggs?UI.T("产蛋 ","Held ")+data[j]+UI.T("    领蛋 ","    Pickup ")+data[j+6]:UI.T("目标帧 ","Frame ")+data[j]);
+    (Spot?UI.T("投食帧 ","Food ")+data[j]+UI.T("    遇敌帧 ","    Encounter ")+data[j+6]:Five?UI.T("性格帧 ","PID frame ")+data[j]+(Eggs?"":UI.T("    个体帧 ","    IV frame ")+data[j+6]):Eggs?UI.T("生成蛋 ","Held ")+data[j]+UI.T("    领取蛋 ","    Pickup ")+data[j+6]:UI.T("目标帧 ","Frame ")+data[j]);
    if(GbaEgg&&j>=0){
-    string pid=data[j+1].ToString(eggMode==1&&!emerald?"X4":"X8");
-    target.Text=names[data[j+2]-1]+"    PID "+pid+"\n"+(collecting?UI.T("领蛋帧 ","Pickup ")+data[j+6]:
-     UI.T("产蛋帧 ","Held ")+data[j]+(emerald?UI.T("    重绘 ","    Redraws ")+data[j+3]:""));
+    string pid=data[j+1].ToString("X8");
+    target.Text=names[data[j+2]-1]+"    PID "+pid+"\n"+(collecting?UI.T("蛋领取帧 ","Pickup ")+data[j+6]:
+     UI.T("蛋生成帧 ","Held ")+data[j]+(emerald?UI.T("    查看图鉴 ","    Redraws ")+data[j+3]:""));
    }
    if(GbaEgg&&emerald&&!collecting&&j>=0){
-    guide.Text=data[j+3]==0?UI.T("还差一步产蛋时停下\n选择当前朝向，然后点击自动确认","Stop one step before the roll.\nChoose your facing direction."):
+    guide.Text=data[j+3]==0?UI.T("请停在最后一步前\n选择当前朝向，然后点击自动确认","Stop one step before the roll.\nChoose your facing direction."):
      UI.T("开关图鉴 ","Open and close the Pokédex ")+data[j+3]+UI.T(" 次\n选择当前朝向，然后点击自动确认"," times.\nChoose your facing direction.");
    }
    if(reverse)guide.Text=DS?UI.T("右键结果，用 Seed to Time 反查时间\n双击结果带入生成器","Right-click for Seed to Time.\nDouble-click to use in the generator."):UI.T("选择种子后带入生成器","Select a seed to use in the generator.");
@@ -1230,6 +1210,11 @@ public partial class Pilot {
   }
   void Submit(){
    if(reverse)return;
+   uint requestedPid;
+   if(!Working&&GbaEgg&&Selected>=0&&(existingEgg.Checked!=(query[2]==2)||species.SelectedIndex<0||query[12]!=dex[species.SelectedIndex]||
+     existingEgg.Checked&&(!uint.TryParse(eggPid.Text,System.Globalization.NumberStyles.HexNumber,null,out requestedPid)||requestedPid!=query[3]))){
+    status.Text=UI.T("请重新生成","Generate again");return;
+   }
    if(!Working&&GbaWild&&Selected>=0&&(query[2]!=(uint)terrain.SelectedIndex||query[3]!=(uint)place.SelectedIndex||
        query[13]!=(feebas.Checked?1u:0)||query[11]!=(uint)method.SelectedIndex||query[26]!=(uint)leadValue)){
     status.Text=UI.T("遇敌条件已变，请重新生成","Encounter changed. Generate again.");return;
@@ -1299,11 +1284,8 @@ public partial class Pilot {
    else if(x[5]==11){
     if(!Cube&&!DS&&!Eggs&&x[7]>=0&&x[7]<=offset.Maximum&&offset.Value!=x[7])offset.Value=x[7];
     if(Eggs&&!collecting){
-     if(eggMode==1){
-      Complete("");ChangeEggMode(2);status.Text=UI.T("已产蛋，到老人面前读取游戏","Egg ready. Read the game at the daycare man.");return;
-     }
      SetMode(true);
-     Complete(emerald?UI.T("产蛋 PID 一致","Held PID verified"):UI.T("产蛋 PID 低 16 位一致","Low PID verified"));
+     Complete(emerald?UI.T("蛋 PID 一致","Held PID verified"):UI.T("蛋 PID 低 16 位一致","Low PID verified"));
     }else{Complete(GbaWild&&Selected>=0&&lastMethod!=""?
       UI.T("目标 ","Target ")+MethodName(data[Selected+8])+UI.T("    实测 ","    Actual ")+lastMethod+"\n"+UI.T("PID 和个体值已核对","PID and IVs verified"):
       UI.T("PID 和个体值已核对","PID and IVs verified"));rail.Index=2;}

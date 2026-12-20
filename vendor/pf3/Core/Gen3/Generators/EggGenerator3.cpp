@@ -344,6 +344,11 @@ std::vector<EggState3> EggGenerator3::generateEmeraldPickup(const std::vector<Eg
         std::array<u8, 6> inheritance = { 0, 0, 0, 0, 0, 0 };
         setInheritance<true>(daycare, ivs, inheritance, inh, par);
 
+        // Inherited IVs depend only on the pickup roll and the parents.
+        if (!filter.compareIV(ivs) || std::count(ivs.begin(), ivs.end(), 31) < minimumPerfect)
+        {
+            continue;
+        }
         for (auto state : held)
         {
             const PersonalInfo *info = base;
@@ -357,6 +362,10 @@ std::vector<EggState3> EggGenerator3::generateEmeraldPickup(const std::vector<Eg
                 && filter.compareShiny(state.getShiny()) && filter.compareIV(state.getIVs()))
             {
                 states.emplace_back(state);
+                if (resultLimit && states.size() > resultLimit)
+                {
+                    return states;
+                }
             }
         }
     }
@@ -454,6 +463,11 @@ std::vector<EggState3> EggGenerator3::generateRSFRLGPickup(u32 seed, const std::
         std::array<u8, 6> inheritance = { 0, 0, 0, 0, 0, 0 };
         setInheritance<false>(daycare, ivs, inheritance, inh, par);
 
+        // Inherited IVs depend only on the pickup roll and the parents.
+        if (!filter.compareIV(ivs) || std::count(ivs.begin(), ivs.end(), 31) < minimumPerfect)
+        {
+            continue;
+        }
         for (auto state : held)
         {
             u32 pid = high | state.getPID();
@@ -468,6 +482,10 @@ std::vector<EggState3> EggGenerator3::generateRSFRLGPickup(u32 seed, const std::
                 && filter.compareShiny(state.getShiny()) && filter.compareIV(state.getIVs()))
             {
                 states.emplace_back(state);
+                if (resultLimit && states.size() > resultLimit)
+                {
+                    return states;
+                }
             }
         }
     }

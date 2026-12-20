@@ -156,6 +156,7 @@ def tool_menu(s):
             addTool(QStringLiteral("表里 ID 乱数"), "calculator");
         addTool(QStringLiteral("定点乱数"), "static");'''))
 def localize(s):
+    s=s.replace("孵蛋乱数", "孵化乱数")
     if '"tracker");' not in s:
         s=s.replace(', "static");', ', "static");\n        addTool(QStringLiteral("Ironmon Tracker"), "tracker");')
     if 'pilotSnap' not in s:
@@ -182,7 +183,7 @@ def localize(s):
     if '"wild");' not in s:
         marker='addTool(QStringLiteral("Ironmon Tracker"), "tracker");'
         s=s.replace(marker, """addTool(qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Wild encounters") : tr("野生乱数"), "wild");
-        addTool(qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Eggs") : tr("孵蛋乱数"), "egg");
+        addTool(qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Eggs") : tr("孵化乱数"), "egg");
         """ + marker)
     if '"pokerus");' not in s:
         marker='addTool(QStringLiteral("Ironmon Tracker"), "tracker");'

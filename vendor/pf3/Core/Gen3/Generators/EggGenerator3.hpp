@@ -75,6 +75,8 @@ private:
     u8 minRedraw;
 
 public: // Pilot can resume breeding from an egg already held by the daycare.
+    u8 minimumPerfect = 0;
+    u32 resultLimit = 0;
 
     /**
      * @brief Generates states for when the daycare man has the egg
