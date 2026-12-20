@@ -876,6 +876,13 @@ public partial class Pilot {
      table.Columns[time].SortMode=DataGridViewColumnSortMode.Programmatic;
      table.Columns[col].Width=166;first.Value=0;count.Value=100;
      bootFrom=BootDate();bootTo=BootDate();
+     table.Columns[10].DisplayIndex=2;
+     pidFirst=new CheckBox{Text=UI.T("先选 PID","Plan PID first"),Checked=!plannedTrainer.HasValue&&!ds.Ready};
+     Put(this,pidFirst,16,seed.Top,190,seed.Height);
+     pidFirst.BringToFront();
+     terrain.SelectedIndexChanged+=(o,e)=>pidFirst.Enabled=terrain.SelectedIndex>=0&&categories[terrain.SelectedIndex]==0;
+     pidFirst.CheckedChanged+=(o,e)=>{if(pidFirst.Checked&&shiny.SelectedIndex==4)shiny.SelectedIndex=3;};
+     shiny.SelectedIndexChanged+=(o,e)=>{if(shiny.SelectedIndex==4)pidFirst.Checked=false;};
      bootFrom.ValueChanged+=(o,e)=>{if(bootTo.Value.Date<bootFrom.Value.Date)bootTo.Value=bootFrom.Value;};
      Disposed+=(o,e)=>cancelBoot=true;
     }
@@ -923,7 +930,12 @@ public partial class Pilot {
     seed.Enabled=!search;first.Enabled=count.Enabled=DS||!search;
     lookup.Visible=!DS||!search;
     delay.Visible=delayMin.Visible=delayMax.Visible=DS&&!Five&&search;
-    if(DsStatic&&Five)dates.Visible=table.Columns[17].Visible=search;
+    if(DsStatic&&Five){
+     dates.Visible=table.Columns[17].Visible=search;
+     pidFirst.Visible=search;
+     seed.Visible=!search;
+     foreach(Control c in Controls)if(c is Label&&c.Text==seed.AccessibleName)c.Visible=!search;
+    }
     generate.Text=search?UI.T("检索","Search"):UI.T("生成","Generate");
     read.Visible=!search;
     var prior=previousWild[search?1:0];
@@ -950,6 +962,10 @@ public partial class Pilot {
       UseSearchResult(change);dsClock=at.AddSeconds(-Math.Ceiling(frames/59.8261));RefreshDs();
      }))win.ShowDialog(this);
     });
+    if(Five){
+     var ids=menu.Items.Add(UI.T("用 PID 检索表里 ID","Find IDs for PID"),null,(o,e)=>PlanStarterIds());
+     menu.Opening+=(o,e)=>ids.Visible=query!=null&&query[2]==0;
+    }
     menu.Items.Add(UI.T("带入生成器","Use in generator"),null,(o,e)=>UseSearchResult(change));
     menu.Opening+=(o,e)=>e.Cancel=!reverse||Selected<0;
     table.CellMouseDown+=(o,e)=>{if(reverse&&e.Button==MouseButtons.Right&&e.RowIndex>=0&&e.ColumnIndex>=0)table.CurrentCell=table[e.ColumnIndex,e.RowIndex];};

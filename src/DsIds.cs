@@ -192,6 +192,14 @@ public partial class Pilot {
    timer.Tick+=(o,e)=>TickGame();FormClosed+=(o,e)=>{cancelPlan=true;timer.Dispose();};timer.Start();
    Selected();
   }
+  internal void SetStarterPlan(uint pid,uint pair,ulong boot,DateTime date){
+   initial.Checked=true;seed.Text=boot.ToString("X16");
+   ft.Checked=fs.Checked=true;tid.Value=pair&65535;sid.Value=pair>>16;
+   FindIds();
+   if(grid.Items.Count>0)grid.Items[0].Selected=true;
+   Text+="   PID "+pid.ToString("X8");
+   hint.Text=Pair(pair)+"\n"+date.ToString("yyyy-MM-dd HH:mm:ss");
+  }
   void ClearRows(){if(armed==null){grid.Items.Clear();Selected();}}
   void Selected(){
    bool selected=grid.SelectedItems.Count>0;

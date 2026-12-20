@@ -91,7 +91,69 @@ public partial class Pilot {
   uint? plannedTrainer;
   ulong[] bootSeeds;
   DateTime[] bootTimes;
+  CheckBox pidFirst;
+  HashSet<uint> pfStarterSeeds;
+  string pfCacheFile;
+  // PokéFinder IVCacheSearcher writes Entralink, normal and roamer seed lists.
+  static HashSet<uint> ReadStarterCache(string path,bool sequel){
+   using(var reader=new BinaryReader(File.OpenRead(path))){
+    if(reader.ReadUInt32()!=0xd08cb7c0||reader.ReadUInt32()!=0)throw new InvalidDataException();
+    uint max=reader.ReadUInt32();
+    if(max>100000)throw new InvalidDataException();
+    int index=(int)max+5+(sequel?2:0);
+    long total=0,skip=0;uint count=0;
+    for(int i=0;i<3*max+11;i++){
+     uint length=reader.ReadUInt32();
+     if(i==index){skip=total;count=length;}
+     total+=length;
+    }
+    var stream=reader.BaseStream;
+    if(stream.Length-stream.Position!=total*4||count==0||count>2000000)throw new InvalidDataException();
+    stream.Position+=skip*4;
+    var result=new HashSet<uint>();
+    for(int i=0;i<count;i++)result.Add(reader.ReadUInt32());
+    return result;
+   }
+  }
+  static bool CoveredByPF(uint[] q,int mask){
+   return mask==6||mask==8||(q[14]>=30&&q[16]>=30&&q[18]>=30&&
+    (q[15]>=30||q[17]>=30)&&(q[19]>=30||q[25]<=1));
+  }
   DateTimePicker bootFrom,bootTo;
+  void PlanStarterIds(){
+   int row=Selected;
+   if(row<0||!reverse||query==null||query[2]!=0||searchingBoot)return;
+   if(ds.Child!=null&&!ds.Child.HasExited){summary.Text=UI.T("请先关闭游戏再规划新档","Close the game before planning new IDs");return;}
+   uint pid=data[row+1];int kind=(int)(query[45]>>16)&3;
+   if(cachedMac!=bootMac||cachedTimer!=bootTimer||cachedHardware!=bootHardware){
+    summary.Text=UI.T("启动参数已更改，请重新检索","Boot settings changed. Search again.");return;
+   }
+   var date=bootTimes[row/11].Date;
+   int lang="EFDIJKS".IndexOf(code[3]);
+   ulong[] seeds;
+   if(!daySeeds.TryGetValue(date,out seeds)){
+    seeds=new ulong[86400];
+    if(lang<0||dsBootSeeds(version,(uint)lang,bootMac,bootTimer,bootHardware,(uint)(2451545+(date-new DateTime(2000,1,1)).Days),0,86400,seeds)!=86400)return;
+   }
+   for(int second=0;second<seeds.Length;second++){
+    ulong boot=seeds[second],state=boot;
+    int intro=DsTrainer.Intro(boot,version>=7);
+    for(int i=0;i<intro;i++)state=DsTrainer.Next(state);
+    for(int i=0;i<100;i++,state=DsTrainer.Next(state)){
+     uint pair=DsTrainer.Pair5(state);
+     int type=ShinyType(pid,pair);
+     if(type==0||kind>0&&kind<3&&type!=kind)continue;
+     DateTime at=date.AddSeconds(second);
+     var ids=new DsIds(null,code,Icon,clock=>pilot.Home.StartPlannedDs(GamePath,clock??at));
+     ids.Show();ids.SetStarterPlan(pid,pair,boot,at);
+     plannedTrainer=pair;
+     pidFirst.Checked=false;
+     summary.Text="PID "+pid.ToString("X8")+"    TID "+(pair&65535).ToString("D5")+"    SID "+(pair>>16).ToString("D5");
+     return;
+    }
+   }
+   summary.Text=UI.T("当天未找到匹配的表里 ID","No matching IDs that day");
+  }
   volatile bool cancelBoot;
   bool searchingBoot;
   readonly Dictionary<DateTime,ulong[]> daySeeds=new Dictionary<DateTime,ulong[]>();
@@ -122,6 +184,12 @@ public partial class Pilot {
   [DllImport("pilot_pf3.dll")] static extern int dsBootSeeds(uint version,uint language,ulong mac,uint timer,uint hardware,uint day,uint start,uint count,[Out]ulong[] seeds);
   void LoadProfile(){
    try{
+    if(Five&&DsStatic&&File.Exists(ProfileFile+".ivpath")){
+     try{
+      var file=File.ReadAllText(ProfileFile+".ivpath");
+      pfStarterSeeds=ReadStarterCache(file,version>=7);pfCacheFile=file;
+     }catch(Exception){pfStarterSeeds=null;pfCacheFile=null;}
+    }
     if(!File.Exists(ProfileFile))return;
     var p=File.ReadAllLines(ProfileFile);uint id;
     if(p.Length>=4&&uint.TryParse(p[3],out id))plannedTrainer=id;
@@ -136,7 +204,8 @@ public partial class Pilot {
    return value.Length==12&&ulong.TryParse(value,NumberStyles.AllowHexSpecifier,null,out n)&&n!=0&&(n&(1UL<<40))==0;
   }
   void EditDsProfile(){
-   using(var f=new Form{Text=UI.T("检索设置","Search settings"),Font=Font,Icon=Icon,BackColor=Color.White,ClientSize=new Size(420,Five?296:152),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+   using(var f=new Form{Text=UI.T("检索设置","Search settings"),Font=Font,Icon=Icon,BackColor=Color.White,ClientSize=new Size(420,Five?350:152),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+    var cache=pfStarterSeeds;var path=pfCacheFile;
     var id=plannedTrainer??ds.Id;
     var use=new CheckBox{Text=UI.T("指定表里 ID","Use trainer IDs"),Checked=plannedTrainer.HasValue||ds.Ready};
     Put(f,use,16,41,135,30);
@@ -160,6 +229,20 @@ public partial class Pilot {
      }catch(IOException ex){MessageBox.Show(f,ex.Message);return false;}
     };
     if(Five){
+     var choose=new Button();
+     var fileName=new Label{Text=Path.GetFileName(path),AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft};
+     Put(f,fileName,167,243,232,35);
+     string add=UI.T("导入个体值缓存","Load IV cache"),remove=UI.T("移除缓存","Remove cache");
+     ButtonAt(f,choose,cache==null?add:remove,16,243,144,()=>{
+      if(cache!=null){cache=null;path=null;fileName.Text="";choose.Text=add;return;}
+      using(var open=new OpenFileDialog{Filter="PokéFinder (*.ivcache)|*.ivcache"}){
+       if(open.ShowDialog(f)!=DialogResult.OK)return;
+       try{
+        cache=ReadStarterCache(open.FileName,version>=7);path=open.FileName;
+        fileName.Text=Path.GetFileName(path);choose.Text=remove;
+       }catch(Exception){MessageBox.Show(f,UI.T("请选择包含初始帧 0 的有效 PokéFinder 个体值缓存","Select a valid PokéFinder IV cache starting at 0"));}
+      }
+     });
      string[] names={"MAC","Timer0","VCount","VFrame","GxStat"};
      string[] values={bootMac.ToString("X12"),bootTimer.ToString("X4"),(bootHardware&255).ToString("X2"),(bootHardware>>8&255).ToString("X2"),(bootHardware>>16).ToString("X2")};
      for(int i=0;i<5;i++){
@@ -209,7 +292,7 @@ public partial class Pilot {
        poll.Stop();read.Enabled=true;read.Text=UI.T("未读取到，重试","Retry");
       }
      };
-     ButtonAt(f,read,readLabel,16,245,195,()=>{
+     ButtonAt(f,read,readLabel,16,299,195,()=>{
       if(!saveMac())return;
       if(ds.Child==null){
        var child=pilot.Home.StartPlannedDs(GamePath,null);
@@ -232,8 +315,14 @@ public partial class Pilot {
      plannedTrainer=use.Checked?(uint?)((uint)t.Value|((uint)s.Value<<16)):null;
      try{
       Directory.CreateDirectory(Path.GetDirectoryName(ProfileFile));
+      if(Five){
+       if(path!=null)File.WriteAllText(ProfileFile+".ivpath",path);
+       else File.Delete(ProfileFile+".ivpath");
+      }
       File.WriteAllLines(ProfileFile,new[]{bootMac.ToString(),bootTimer.ToString(),bootHardware.ToString(),plannedTrainer.ToString()});
      }catch(IOException ex){MessageBox.Show(f,ex.Message);return;}
+     pfStarterSeeds=cache;pfCacheFile=path;
+     if(Five&&pidFirst!=null&&use.Checked)pidFirst.Checked=false;
      f.DialogResult=DialogResult.OK;
     });
     f.AcceptButton=ok;f.ShowDialog(this);
@@ -280,7 +369,8 @@ public partial class Pilot {
        daySeeds.Add(date,seeds);dayOrder.Enqueue(date);
       }
       uint[] spreads=null;
-      if(q[2]==0&&q[40]==0&&q[41]==1&&(mask>0||Array.Exists(new[]{14,15,16,17,18,19},i=>q[i]>0||q[i+6]<31))){
+      bool useFile=pfStarterSeeds!=null&&q[2]==0&&q[40]==0&&q[41]==1&&CoveredByPF(q,mask);
+      if(!useFile&&q[2]==0&&q[40]==0&&q[41]==1&&(mask>0||Array.Exists(new[]{14,15,16,17,18,19},i=>q[i]>0||q[i+6]<31))){
        if(!starterIVs.TryGetValue(date,out spreads)){
         spreads=new uint[seeds.Length];
         if(dsStarterIVs(version,seeds,(uint)seeds.Length,spreads)!=seeds.Length)throw new InvalidOperationException(UI.T("无法计算个体值","IV calculation failed"));
@@ -288,6 +378,7 @@ public partial class Pilot {
        }
       }
       for(int k=0;k<seeds.Length&&!cancelBoot&&used.Count<100000;k++){
+       if(useFile&&!pfStarterSeeds.Contains((uint)(seeds[k]>>32)))continue;
        if(spreads!=null&&!MatchStarterIVs(spreads[k],q,mask))continue;
        args[4]=(uint)seeds[k];args[42]=(uint)(seeds[k]>>32);
        int total=dsGenerate(args,47,buf,size);
@@ -438,10 +529,16 @@ public partial class Pilot {
    q[4]=(uint)initial;q[42]=(uint)(initial>>32);
    q[5]=(uint)first.Value;q[6]=(uint)count.Value;
    identity=ds.Read()?(uint?)ds.Id:plannedTrainer;
-   if(!identity.HasValue&&shiny.SelectedIndex!=0){
+   bool planPid=Five&&DsStatic&&q[2]==0&&(reverse?pidFirst.Checked||!identity.HasValue:!identity.HasValue)&&shiny.SelectedIndex!=4;
+   if(planPid){
+    identity=null;
+    if(reverse)pidFirst.Checked=true;
+   }
+   if(!planPid&&!identity.HasValue&&shiny.SelectedIndex!=0){
     summary.Text=DsStatic?UI.T("请在检索设置中填写表里 ID","Set trainer IDs in search settings"):UI.T("需要先读取训练家 ID","Read trainer IDs first.");return;
    }
    q[7]=identity.GetValueOrDefault();q[8]=(uint)nature.Mask;q[9]=(uint)power.Mask;q[10]=(uint)shiny.SelectedIndex%4;
+   if(planPid){q[45]|=q[10]<<16;q[10]=0;}
    q[12]=dex[species.SelectedIndex];
    for(int i=0;i<12;i++){
     q[14+i]=(uint)bounds[i/6,i%6].Value;
