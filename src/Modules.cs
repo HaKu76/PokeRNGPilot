@@ -256,7 +256,7 @@ public partial class Pilot {
   tid.Visible=!second&&!busy;sid.Visible=second&&!busy;
  }
  sealed class StepHint:Label {
-  readonly string[] accents={"つかう","自动投球","Auto throw","はい","おわる","自动确认","监控偏移值","生成表 ID","生成里 ID","Generate SID","Auto confirm","Monitor offset","Generate TID","Yes"};
+  readonly string[] accents={"あまいかおり","つかう","自动投球","Auto throw","はい","おわる","自动确认","监控偏移值","生成表 ID","生成里 ID","Generate SID","Auto confirm","Monitor offset","Generate TID","Yes"};
   public StepHint(){AutoSize=false;ForeColor=Color.FromArgb(38,53,63);BackColor=Color.White;}
   protected override void OnPaint(PaintEventArgs e){
    string[] lines=Text.Split('\n');

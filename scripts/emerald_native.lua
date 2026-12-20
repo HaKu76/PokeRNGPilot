@@ -103,8 +103,8 @@ local function encounter()
  local misc=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
  local mask=pid ~ read(addr+4)
  local species=(read(addr+32+growth*12) ~ mask)&65535
- if species~=speciesId then return end
- return pid,(read(addr+36+misc*12) ~ mask)&0x3fffffff
+ if speciesId~=0 and species~=speciesId then return end
+ return pid,(read(addr+36+misc*12) ~ mask)&0x3fffffff,species
 end
 local function expectedIV(v)
  local x=nextSeed(nextSeed(nextSeed(v)))
@@ -560,7 +560,7 @@ local function staticStep()
  n=n+1
  emu:setKeys(0)
  if stage==8 then
-  if fieldKind==21 and capture.probe then press=seed() end
+  if fieldKind==21 and capture.probe or wildTrial and wildTrial.probe then press=seed() end
   left=distance(seed(),press)
   if wildTrial and left>1000000 then retryWild() return end
   if fieldKind==21 and left>1000000 then
@@ -616,7 +616,19 @@ local function staticStep()
    elseif n>120 then finish(-1) end
    return
   end
-  local pid,iv=encounter()
+  local pid,iv,actualSpecies=encounter()
+  if wildTrial and wildTrial.probe then
+   if pid and actualSpecies>0 and actualSpecies<=411 and battleValid() then
+    local xor=pid~read(enemy+4)
+    if ((xor~(xor>>16))&65535)<8 then wildLog("shiny-keep") finish(18) return end
+    if n>60 and wildTrial.last==pid and wildTrial.iv==iv then
+     wildTrial.sample=string.format("wild-sample %u %u %u %d",press,pid,iv,actualSpecies)
+     wildLog("sample")
+     finish(-10)
+    else wildTrial.last,wildTrial.iv=pid,iv end
+   elseif n>600 then finish(-1) end
+   return
+  end
   if wildTrial then
    if pid==goalPid and iv==goalIV then
     left=wildTrial.value
@@ -767,6 +779,9 @@ local function update()
      end
     elseif not start and (k==21 or k==22) then
      battleStart(k,a,b,c,d,offset,button,specie,job,alternate)
+    elseif not start and k==24 then
+     fieldStart(18,seed(),0,0,d,0,button,1)
+     if stage==8 then wildTrial.probe=true speciesId=0 end
     elseif not start and (k==18 or k==19 or k==20) then
      fieldStart(k,a,b,c,d,offset,button,specie)
     elseif not start and (k==7 or k==8) then
@@ -918,6 +933,7 @@ local function update()
      elseif emu:read8(countAddress)<=battleSlot then f:write("pkrs "..battleSlot.." -1\n") end
     end
    end
+   if wildTrial and stage==-10 and wildTrial.sample then f:write(wildTrial.sample.."\n") end
    if wildTrial and not start then f:write("wild-end "..(wildTrial.value or 0).."\n") end
    local ready,steps,pid=daycare()
    if ready~=nil then

@@ -17,7 +17,7 @@ public partial class Pilot {
  internal string bridgeDir;
  readonly Timer bridgeTimer=new Timer{Interval=75};
  readonly Label telemetry=new Label{AutoSize=false};
- uint nativeFrame;
+ uint nativeFrame,nativeAdvances;
  bool waitingReply,nativeJapanese;
  DateTime lastReport;
  internal void NativeGame(string path,int mode){
@@ -329,7 +329,7 @@ public partial class Pilot {
    if(fields.Length!=8)return;
    var x=Array.ConvertAll(fields,long.Parse);
    lastReport=time;
-   nativeFrame=(uint)x[0];data[0]=(uint)x[2];data[1]=(uint)x[4];
+   nativeFrame=(uint)x[0];nativeAdvances=(uint)x[1];data[0]=(uint)x[2];data[1]=(uint)x[4];
    // RS reuses the temporary TID field for the trainer initialization flag.
    rsIdsReady=RubySapphire&&x[3]==1;
    data[3]=RubySapphire?0u:(uint)x[3];
@@ -344,7 +344,7 @@ public partial class Pilot {
      string[] parts=report[report.Length-1].Split();
      if(parts.Length==4)info=parts[1]=="1"?UI.T("已产蛋  PID ","Egg PID ")+parts[3]:UI.T("剩余步数 ","Steps left ")+parts[2];
     }
-    field.Report(x,info);
+    field.Report(x,info,Array.Find(report,line=>line.StartsWith("wild-sample ")));
    }
    if(FieldBusy)return;
    if(waitingReply&&(File.Exists(Path.Combine(bridgeDir,"tid-pending"))||File.Exists(Path.Combine(bridgeDir,"request"))||(starterActive&&x[5]==0)))return;

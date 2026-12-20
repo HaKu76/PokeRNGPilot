@@ -46,6 +46,14 @@ public partial class Pilot {
   internal readonly bool Eggs;
   internal readonly string GamePath;
   internal bool Working;
+  bool GbaWild{get{return !DS&&!Cube&&!Eggs;}}
+  readonly Button monitor=new Button(),page=new Button();
+  readonly PictureBox scent=new PictureBox{SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.FromArgb(239,244,247)};
+  bool syncedWild;
+  uint CurrentAdvance(){
+   uint fromZero=idDistance(0,LiveSeed);
+   return emerald&&fromZero<1000000000?fromZero:pilot.nativeAdvances;
+  }
   readonly Pilot pilot;
   readonly bool emerald;
   readonly uint version;
@@ -64,7 +72,7 @@ public partial class Pilot {
   readonly NumericUpDown[,] bounds,parents=new NumericUpDown[2,6];
   readonly TextBox seed=Hex(),pickupSeed=Hex();
   readonly Button generate=new Button(),read=new Button(),run=new Button(),game=new Button(),held=new Button(),take=new Button();
-  readonly Label summary=new Label(),target=new Label(),live=new Label(),status=new Label(),guide=new Label();
+  readonly Label summary=new Label(),target=new Label(),live=new Label(),status=new Label(),guide=new StepHint();
   readonly StepRail rail;
   readonly Control buttonLabel,offsetLabel;
   readonly DataGridView table=new DataGridView();
@@ -221,7 +229,7 @@ public partial class Pilot {
      for(int i=0;i<6;i++)Put(this,parents[j,i]=Number(31,31),107+97*i,y,90,28);
     }
    }
-   Input(seed,Spot?UI.T("投食种子","Food seed"):DS&&(Five||egg)?UI.T("初始种子","Initial seed"):egg?UI.T("产蛋种子","Held seed"):"Seed",16,y,Five?202:138);seed.Enabled=!(egg&&emerald);
+   Input(seed,Spot?UI.T("投食种子","Food seed"):DS&&(Five||egg)?UI.T("初始种子","Initial seed"):egg?UI.T("产蛋种子","Held seed"):GbaWild?UI.T("起始 Seed","Initial seed"):"Seed",16,y,Five?202:138);seed.Enabled=!(egg&&emerald);
    Input(first,Spot?UI.T("投食起始帧","Food start"):Five?UI.T("起始帧","Start"):egg?UI.T("产蛋起始帧","Held frame"):UI.T("起始帧","Start"),Five?226:164,y,Five?85:145);
    Input(count,Spot?UI.T("投食数量","Food count"):egg?UI.T("产蛋数量","Held count"):UI.T("搜索数量","Count"),319,y,130);
    ButtonAt(this,read,Spot?UI.T("读取投食","Read food"):UI.T("读取游戏","Read game"),459,y+19,106,ReadSeed);
@@ -237,6 +245,16 @@ public partial class Pilot {
    if(egg&&!DS){
     ButtonAt(Steps,held,UI.T("产蛋","Held"),16,166,132,()=>SetMode(false));
     ButtonAt(Steps,take,UI.T("领蛋","Pickup"),157,166,132,()=>SetMode(true));
+   }
+   if(GbaWild){
+    count.Maximum=1000000;
+    string file=Resource(@"assets\guides\"+code+@"\sweet-scent.png");
+    if(File.Exists(file)){
+     using(var image=Image.FromFile(file))scent.Image=new Bitmap(image);
+     scent.Disposed+=(o,e)=>scent.Image.Dispose();
+     Put(Steps,scent,16,120,273,88);
+    }
+    ButtonAt(Steps,monitor,UI.T("监控偏移值","Measure offset"),16,0,273,()=>SubmitWildProbe());
    }
    Put(Steps,guide,16,211,273,71);
    buttonLabel=new Label{Text=UI.T("触发按键","Trigger")};Put(Steps,buttonLabel,16,287,122,25);Put(Steps,direction,142,286,147,28);
@@ -262,6 +280,10 @@ public partial class Pilot {
    }
    feebas.CheckedChanged+=InvalidateRows;power.Changed+=InvalidateRows;nature.Changed+=InvalidateRows;
    terrain.SelectedIndexChanged+=(o,e)=>LoadOffset();
+   if(GbaWild){
+    terrain.SelectedIndexChanged+=(o,e)=>LayoutSteps();
+    direction.SelectedIndexChanged+=(o,e)=>LayoutSteps();
+   }
    SelectTarget();RefreshGame();
   }
   internal void LayoutSteps(){
@@ -277,6 +299,21 @@ public partial class Pilot {
    status.SetBounds(16,compact?337:463,273,compact?36:74);
    game.SetBounds(16,compact?373:548,compact?118:273,35);
    run.SetBounds(compact?141:16,compact?373:595,compact?148:273,35);
+   if(GbaWild){
+    bool show=!reverse&&scent.Image!=null&&direction.SelectedIndex==0&&terrain.SelectedIndex>=0&&terrain.SelectedIndex<2;
+    scent.Visible=show;
+    if(!reverse)guide.Text=show?UI.T("请停在此画面，光标停在 あまいかおり\n然后点击自动确认","Highlight Sweet Scent.\nClick Auto confirm."):UI.T("请停在触发遇敌前\n选择按键，然后点击自动确认","Wait before the encounter.\nChoose a key and confirm.");
+    if(compact){
+     target.SetBounds(16,43,show?153:273,68);scent.SetBounds(173,43,116,68);
+     guide.SetBounds(16,113,273,43);direction.Top=buttonLabel.Top=158;
+     offset.Top=offsetLabel.Top=190;monitor.SetBounds(16,223,273,32);
+     live.SetBounds(16,260,273,67);status.SetBounds(16,328,273,43);
+    }else{
+     target.SetBounds(16,56,273,65);scent.SetBounds(16,122,273,107);
+     guide.SetBounds(16,233,273,48);monitor.SetBounds(16,363,273,33);
+     live.Top=401;status.Top=485;status.Height=59;
+    }
+   }
   }
   void HideBoth(){Hide();Steps.Hide();}
   internal void Reveal(){
@@ -381,6 +418,10 @@ public partial class Pilot {
    foreach(Control c in Controls)c.Top+=40;
    table.Height-=40;
    Put(this,forward,16,6,102,32);Put(this,back,118,6,102,32);Put(this,fill,532,6,150,32);
+   if(GbaWild)ButtonAt(this,page,UI.T("下一页","Next page"),532,5,150,()=>{
+    if(first.Value+count.Value>first.Maximum)return;
+    first.Value+=count.Value;Generate();
+   });
    var delay=new Label{Text=UI.T("延迟范围","Delay range"),TextAlign=ContentAlignment.MiddleLeft};
    Put(this,delay,232,6,105,30);Put(this,delayMin,338,8,85,28);Put(this,delayMax,430,8,85,28);
    delayMin.ValueChanged+=InvalidateRows;delayMax.ValueChanged+=InvalidateRows;
@@ -398,6 +439,7 @@ public partial class Pilot {
     }
     if(!search)guide.Text=UI.T("请停在触发遇敌前\n选择按键，然后点击自动确认","Stop before the encounter.\nChoose a key and confirm.");
     fill.Visible=table.Columns[col].Visible=search;
+    if(GbaWild){page.Visible=!search;LayoutSteps();}
     table.Columns[0].Visible=DS||!search;
     seed.Enabled=!search;first.Enabled=count.Enabled=DS||!search;
     delay.Visible=delayMin.Visible=delayMax.Visible=DS&&search;
@@ -438,10 +480,18 @@ public partial class Pilot {
    }
    return true;
   }
+  void SyncWildSeed(){
+   syncedWild=true;
+   uint advances=CurrentAdvance();
+   if(advances>first.Maximum)advances=0;
+   seed.Text=AdvanceSeed(LiveSeed,unchecked(0u-advances)).ToString("X8");
+   first.Value=advances;
+  }
   void ReadSeed(){
    if(DS){ReadDsSeed();return;}
    if(!Connected)return;
-   if(Eggs&&emerald){
+   if(GbaWild)SyncWildSeed();
+   else if(Eggs&&emerald){
     var n=pilot.data[0];uint f=0;
     unchecked{
      uint m=0x41c64e6d,b=0x6073,x=0;
@@ -494,6 +544,29 @@ public partial class Pilot {
    }
    if(reverse){if(!CheckWildRange(q))return;q[1]=3;q[5]=0;q[6]=100000;}
    int capacity=(int)(q[6]*(Eggs||Spot?q[41]:1));
+   if(GbaWild&&!reverse&&capacity>100000){
+    Enabled=false;summary.Text=UI.T("正在生成","Generating");
+    var chunk=(uint[])q.Clone();var buffer=new uint[1000000];var rows=new List<uint>();
+    try{
+     int mask=perfect.SelectedIndex;bool nonShiny=shiny.SelectedIndex==4;
+     await System.Threading.Tasks.Task.Run(()=>{
+      for(int pos=0;pos<capacity;pos+=100000){
+       chunk[5]=q[5]+(uint)pos;chunk[6]=(uint)Math.Min(100000,capacity-pos);
+       int size=GenerateEncounters(chunk,chunk.Length,buffer,100000);
+       if(size<0)throw new ArgumentException(UI.T("请检查帧范围","Check frame range"));
+       for(int k=0;k<size*10;k+=10){
+        if(nonShiny&&ShinyType(buffer[k+1],q[7])!=0||mask!=0&&!EnoughPerfect(Values(buffer[k+5]),mask))continue;
+        for(int r=0;r<10;r++)rows.Add(buffer[k+r]);
+       }
+      }
+     });
+    }catch(Exception error){summary.Text=error.Message;return;}
+    finally{if(!IsDisposed)Enabled=true;}
+    if(IsDisposed)return;
+    data=rows.ToArray();order=new int[data.Length/10];
+    for(int i=0;i<order.Length;i++)order[i]=10*i;
+    table.RowCount=order.Length;summary.Text=order.Length.ToString("N0")+UI.T(" 条"," results");SelectTarget();return;
+   }
    data=new uint[capacity*10];
    int total=reverse?await SearchWild(q,data,capacity):GenerateEncounters(q,q.Length,data,capacity);
    if(IsDisposed)return;
@@ -563,12 +636,64 @@ public partial class Pilot {
    run.Text=Working?UI.T("停止并回退","Stop and restore"):UI.T("自动确认","Auto confirm");
    run.Enabled=Working||!reverse&&Connected&&Selected>=0&&pilot.HasTrainerIds&&identity==pilot.data[1];
    live.Text=Connected?String.Format("TID {0:D5}    SID {1:D5}\nSeed  {2:X8}    "+UI.T("帧 ","Frame ")+"{3}",pilot.data[1]&65535,pilot.data[1]>>16,pilot.data[0],pilot.nativeFrame):pilot.NativeRunning?UI.T("等待 mGBA","Waiting for mGBA"):pilot.saveText;
+   if(GbaWild){
+    monitor.Enabled=Connected&&!Working&&!reverse&&place.SelectedIndex>=0&&pilot.HasTrainerIds;
+    page.Enabled=!Working&&first.Value+count.Value<=first.Maximum;
+    if(Connected)live.Text=String.Format("TID {0:D5}    SID {1:D5}\n"+UI.T("当前 Seed ","Live seed ")+"{2:X8}\nRNG {3:N0}    "+UI.T("模拟帧 ","Frame ")+"{4:N0}",pilot.data[1]&65535,pilot.data[1]>>16,LiveSeed,CurrentAdvance(),pilot.nativeFrame);
+   }
    if(Connected&&Selected>=0&&identity!=pilot.data[1]&&!Working)status.Text=UI.T("训练家已变更，请重新生成","IDs changed. Generate again.");
+  }
+  void StopWild(){
+   string file=Path.Combine(pilot.bridgeDir,"request");
+   try{
+    File.WriteAllText(file+".tmp","9 0 0 0 0",System.Text.Encoding.ASCII);
+    if(File.Exists(file))File.Delete(file);
+    File.Move(file+".tmp",file);
+   }catch(IOException error){status.Text=error.Message;}
+  }
+  void SubmitWildProbe(){
+   if(!Connected||Working||reverse||pilot.busy||pilot.starterActive||pilot.PairBusy||!pilot.HasTrainerIds||place.SelectedIndex<0)return;
+   string file=Path.Combine(pilot.bridgeDir,"request");
+   if(File.Exists(file))return;
+   try{
+    int key=new[]{1,64,128,32,16}[direction.SelectedIndex];
+    File.WriteAllText(file+".tmp","24 0 0 0 "+pilot.data[1]+" 0 "+key+" 1",System.Text.Encoding.ASCII);
+    File.Move(file+".tmp",file);
+    Working=true;status.Text=UI.T("正在监控遇敌偏移","Measuring encounter offset");
+    foreach(Control c in Controls)c.Enabled=false;
+    direction.Enabled=offset.Enabled=false;RefreshGame();
+   }catch(IOException error){status.Text=error.Message;}
+  }
+  void ApplyWildSample(string sample){
+   string[] fields=(sample??"").Split(' ');
+   uint press,pid,iv,speciesId;
+   if(fields.Length!=5||!uint.TryParse(fields[1],out press)||!uint.TryParse(fields[2],out pid)||
+      !uint.TryParse(fields[3],out iv)||!uint.TryParse(fields[4],out speciesId)){
+    Complete(UI.T("未读到遇敌数据，已回退","Missing encounter. Restored."));return;
+   }
+   uint[] q=new uint[45],rows=new uint[100010];
+   q[0]=version;q[2]=(uint)terrain.SelectedIndex;q[3]=(uint)place.SelectedIndex;q[4]=press;
+   q[6]=10001;q[7]=pilot.data[1];q[11]=(uint)method.SelectedIndex;q[13]=feebas.Checked?1u:0;q[26]=(uint)leadValue;
+   for(int i=20;i<26;i++)q[i]=31;
+   int size=GenerateEncounters(q,q.Length,rows,10001),matches=0;
+   uint delay=0;
+   for(int j=0;j<size*10;j+=10){
+    if(rows[j+1]!=pid||internalId[rows[j+2]]!=speciesId)continue;
+    uint packed=0;
+    for(int i=0;i<6;i++)packed|=((rows[j+5]>>(5*powerOrder[i]))&31u)<<(5*i);
+    if(packed!=iv)continue;
+    matches++;delay=rows[j];
+   }
+   if(matches==1){
+    offset.Value=delay;SaveOffset(null,null);
+    Complete(UI.T("已回退，偏移值已更新为 ","Restored. Offset updated to ")+delay);
+   }else Complete(matches==0?UI.T("已回退，请核对地点和方法","Restored. Check area and method."):UI.T("匹配到多个偏移值，请换一帧重测","Multiple offsets. Try another frame."));
   }
   void Submit(){
    if(reverse)return;
    if(DS){SubmitDs();return;}
-   if(!Connected||pilot.busy||pilot.starterActive||pilot.PairBusy||Selected<0)return;
+   if(!Working&&(!Connected||pilot.busy||pilot.starterActive||pilot.PairBusy||Selected<0))return;
+   if(Working&&GbaWild){StopWild();return;}
    int j=Selected;
    string file=Path.Combine(Cube?cube.Directory:pilot.bridgeDir,"request");
    try{
@@ -577,6 +702,13 @@ public partial class Pilot {
     uint frame=collecting?data[j+6]:data[j];
     if(kind==20&&emerald)frame+=query[42]+3*query[43];
     uint goal=Cube?data[j+4]:AdvanceSeed(query[collecting?44:4],frame);
+    if(GbaWild&&!Working){
+     uint remaining=idDistance(LiveSeed,AdvanceSeed(goal,unchecked(0u-(uint)offset.Value)));
+     if(remaining>1000000){
+      status.Text=remaining>int.MaxValue?UI.T("按键时机已过，请读取游戏重新生成","Input frame passed. Read game again."):
+       UI.T("距离超过 100 万次推进，请稍后重试","Over 1M advances away. Try later.");return;
+     }
+    }
     int[] iv=Values(data[j+5]);uint packed=0;
     for(int i=0;i<6;i++)packed|=(uint)iv[powerOrder[i]]<<(i*5);
     int key=new[]{1,64,128,32,16}[direction.SelectedIndex];
@@ -595,11 +727,13 @@ public partial class Pilot {
    held.Enabled=take.Enabled=offset.Enabled=true;direction.Enabled=!collecting&&!Cube;
    status.Text=message;RefreshGame();
   }
-  internal void Report(long[] x,string daycare){
+  internal void Report(long[] x,string daycare,string sample=null){
    if(!Visible)return;
    RefreshGame();
+   if(GbaWild&&!syncedWild&&Connected&&!Working&&!reverse&&order==null)SyncWildSeed();
    if(Eggs&&daycare!=null)live.Text+="\n"+daycare;
    if(!Working||File.Exists(Path.Combine(Cube?cube.Directory:pilot.bridgeDir,"request")))return;
+   if(GbaWild&&x[5]==-10){ApplyWildSample(sample);return;}
    if(x[5]==18){Complete(UI.T("遇到其他异色，已保留现场","Unexpected shiny. Game kept."));return;}
    if(x[5]==8)status.Text=Cube||DS?UI.T("剩余推进 ","Remaining ")+x[7]:pilot.NativeWait(x[7]);
    else if(x[5]==10)status.Text=UI.T("正在核对","Verifying");
