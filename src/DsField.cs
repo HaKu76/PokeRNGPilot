@@ -127,9 +127,7 @@ public partial class Pilot {
      Put(this,swarm,307,96,109,27);swarm.CheckedChanged+=(o,e)=>DsChoices();
      if(version<3){Put(this,feebas,425,96,134,27);feebas.CheckedChanged+=(o,e)=>DsChoices();}
     }
-    lead.Items.AddRange(UI.T("无|静电|磁力|迷人之躯 ♀|迷人之躯 ♂|压迫感|吸盘","None|Static|Magnet Pull|Cute Charm ♀|Cute Charm ♂|Pressure|Suction Cups").Split('|'));
-    foreach(var n in natures)lead.Items.Add(UI.T("同步  ","Sync  ")+n);
-    lead.SelectedIndex=0;
+    SetupLead();
     terrain.SelectedIndexChanged+=(o,e)=>DsChoices();
     if(terrain.Items.Count>0)terrain.SelectedIndex=0;
     if(Five){
@@ -216,7 +214,7 @@ public partial class Pilot {
     q[14+i]=(uint)bounds[i/6,i%6].Value;
     if(Eggs)q[26+i]=(uint)parents[i/6,i%6].Value;
    }
-   q[38]=(uint)Math.Max(0,lead.SelectedIndex);q[39]=(uint)Math.Max(0,stone.SelectedIndex);
+   q[38]=(uint)leadValue;q[39]=(uint)Math.Max(0,stone.SelectedIndex);
    q[40]=(uint)pickup.Value;q[41]=(uint)pickupCount.Value;
    q[44]=international.Checked?1u:0;q[46]=(uint)Math.Max(0,method.SelectedIndex);
    if(q[6]>100000/q[41]){summary.Text=UI.T("两项搜索数量相乘不能超过 100,000","Combined search limit is 100,000.");return;}

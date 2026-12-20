@@ -103,9 +103,11 @@ EXPORT int dsChoices(const u32* q,int fields,u32* out,int capacity) try {
 
 EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
  if(!q||fields!=47||!out||!valid(q)||!q[6]||q[6]>100000||q[5]>1000000||q[40]>1000000||
-    !q[41]||q[41]>100000/q[6]||capacity<int(q[6]*q[41])||q[38]>=32||q[39]>25||q[46]>2)return -1;
+    !q[41]||q[41]>100000/q[6]||capacity<int(q[6]*q[41])||q[38]>=34||q[39]>25||q[46]>2)return -1;
  Game g=games[q[0]];
- auto lead=q[38]<7?leads[q[38]]:static_cast<Lead>(q[38]-7);
+ // Keep 7..31 reserved for Synchronize in nature order.
+ auto lead=q[38]==32?Lead::CompoundEyes:q[38]==33?Lead::ArenaTrap:
+           q[38]<7?leads[q[38]]:static_cast<Lead>(q[38]-7);
  auto nature=choices<25>(q[8]);auto power=choices<16>(q[9]);
  u8 shiny=q[10]?q[10]:255;
  std::array<u8,6> lo,hi;

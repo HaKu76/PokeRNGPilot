@@ -17,11 +17,6 @@ public partial class Pilot {
   }
   public int Mask {get;private set;}
   public event EventHandler Changed;
-  static string Effect(int index){
-   var stats=UI.T("攻击 防御 速度 特攻 特防","Atk Def Spe SpA SpD").Split(' ');
-   int up=index/5,down=index%5;
-   return up==down?UI.T("无修正","Neutral"):"+"+stats[up]+"  −"+stats[down];
-  }
   public MultiFilter(string name,string[] choices){
    items=choices;AccessibleName=name;
    FlatStyle=FlatStyle.Flat;
@@ -30,8 +25,13 @@ public partial class Pilot {
    Padding=new Padding(3,0,20,0);TextAlign=ContentAlignment.MiddleLeft;Cursor=Cursors.Hand;
    AccessibleRole=AccessibleRole.ComboBox;
    bool nature=choices==natures;
-   int rows=(items.Length+2)/2,w=nature?215:130;
-   var panel=new Panel{Size=new Size(2*w+16,rows*28+12),BackColor=Color.White,Font=new Font("Microsoft YaHei UI",9)};
+   var panel=new Panel{BackColor=Color.White,Font=new Font("Microsoft YaHei UI",9)};
+   var stats=UI.T("攻击 防御 速度 特攻 特防","Atk Def Spe SpA SpD").Split(' ');
+   int nameWidth=0,statWidth=0;
+   foreach(string item in items)nameWidth=Math.Max(nameWidth,TextRenderer.MeasureText(item,panel.Font).Width+24);
+   foreach(string stat in stats)statWidth=Math.Max(statWidth,TextRenderer.MeasureText("−"+stat,panel.Font).Width+2);
+   int rows=(items.Length+2)/2,w=nature?nameWidth+2*statWidth+10:130;
+   panel.Size=new Size(2*w+16,rows*28+12);
    panel.Paint+=(o,e)=>{
     var r=panel.ClientRectangle;
     using(var pen=new Pen(Color.FromArgb(110,122,134)))
@@ -47,11 +47,18 @@ public partial class Pilot {
     box.Click+=(o,e)=>SetMask(index<0?0:Mask^(1<<index));
     panel.Controls.Add(box);
     if(nature&&index>=0){
-     box.Width=95;
-     var effect=new Label{Text=Effect(index),TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.DimGray,Cursor=Cursors.Hand};
-     effect.SetBounds(x+95,y,w-105,28);
-     effect.Click+=(o,e)=>SetMask(Mask^(1<<index));
-     panel.Controls.Add(effect);
+     box.Width=nameWidth;
+     int up=index/5,down=index%5;
+     bool neutral=up==down;
+     box.AccessibleName=items[index]+" "+(neutral?UI.T("无修正","Neutral"):"+"+stats[up]+" −"+stats[down]);
+     for(int part=0;part<(neutral?1:2);part++){
+      var effect=new Label{Text=neutral?UI.T("无修正","Neutral"):part==0?"+"+stats[up]:"−"+stats[down],
+       TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.Hand,
+       ForeColor=neutral?Color.DimGray:part==0?Color.FromArgb(182,44,55):Color.FromArgb(34,87,178)};
+      effect.SetBounds(x+nameWidth+part*statWidth,y,neutral?statWidth*2:statWidth,28);
+      effect.Click+=(o,e)=>SetMask(Mask^(1<<index));
+      panel.Controls.Add(effect);
+     }
     }
    }
    menu.Items.Add(new ToolStripControlHost(panel){Margin=Padding.Empty,Padding=Padding.Empty,AutoSize=false,Size=panel.Size});

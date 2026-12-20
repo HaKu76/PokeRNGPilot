@@ -54,7 +54,7 @@ public partial class Pilot {
   readonly int[] internalId=new int[387];
   readonly Dictionary<uint,string> places=new Dictionary<uint,string>();
   readonly List<uint> dex=new List<uint>();
-  readonly ComboBox terrain=Combo(),place=Combo(),species=Combo(),method=Combo(),lead=Combo(),shiny=Combo(),perfect=Combo();
+  readonly ComboBox terrain=Combo(),place=Combo(),species=Combo(),method=Combo(),shiny=Combo(),perfect=Combo();
   readonly ComboBox compatibility=Combo(),stone=Combo(),direction=Combo();
   readonly CheckBox feebas=new CheckBox{Text=UI.T("丑丑鱼钓点","Feebas tile")};
   readonly MultiFilter nature=new MultiFilter(UI.T("性格","Nature"),natures),power=new MultiFilter(UI.T("觉醒力量","Hidden Power"),powerTypes);
@@ -74,6 +74,69 @@ public partial class Pilot {
   bool collecting,reloading,calibrated;
   uint? identity;
   string setting;
+  readonly Button lead=new Button{FlatStyle=FlatStyle.Flat,TextAlign=ContentAlignment.MiddleLeft,
+   Cursor=Cursors.Hand,BackColor=Color.White,Padding=new Padding(2,0,17,0)};
+  int leadValue;
+  void SetupLead(){
+   lead.FlatAppearance.BorderColor=SystemColors.ControlDark;
+   lead.Text=UI.T("无","None");
+   lead.Paint+=(o,e)=>{
+    int x=lead.Width-14,y=lead.Height/2;
+    using(var pen=new Pen(lead.Enabled?UI.Primary:SystemColors.GrayText))
+     e.Graphics.DrawLines(pen,new[]{new Point(x-4,y-2),new Point(x,y+2),new Point(x+4,y-2)});
+   };
+   var menu=new ContextMenuStrip{Font=Font};
+   lead.Disposed+=(o,e)=>menu.Dispose();
+   lead.Click+=(o,e)=>menu.Show(lead,new Point(0,lead.Height));
+   lead.KeyDown+=(o,e)=>{if(e.KeyCode==Keys.Down){e.SuppressKeyPress=true;lead.PerformClick();}};
+   ToolStripMenuItem selected=null;
+   Action<ToolStripItemCollection,string,int,string> add=(list,name,value,display)=>{
+    var option=new ToolStripMenuItem(name);
+    if(selected==null){selected=option;option.Checked=true;}
+    option.Click+=(o,e)=>{
+     if(selected==option)return;
+     selected.Checked=false;selected=option;option.Checked=true;
+     lead.Text=display??name;leadValue=value;InvalidateRows(null,null);
+    };
+    list.Add(option);
+   };
+   Func<string,ToolStripMenuItem> group=name=>{
+    var sub=new ToolStripMenuItem(name);
+    menu.Items.Add(sub);return sub;
+   };
+   add(menu.Items,lead.Text,0,null);
+   bool wild=!DS||!DsStatic;
+   if(wild&&DS)add(menu.Items,UI.T("复眼","Compound Eyes"),32,null);
+   var charm=group(UI.T("迷人之躯","Cute Charm"));
+   add(charm.DropDownItems,UI.T("雄性队首","Male lead"),4,charm.Text+" ♂");
+   add(charm.DropDownItems,UI.T("雌性队首","Female lead"),3,charm.Text+" ♀");
+   if(wild&&DS&&version>=3){
+    var rates=group(UI.T("遇敌率","Encounter Modifier")).DropDownItems;
+    if(!Five){
+     add(rates,UI.T("沙穴","Arena Trap"),33,null);
+     add(rates,UI.T("发光","Illuminate"),33,null);
+     add(rates,UI.T("无防守","No Guard"),33,null);
+    }
+    add(rates,UI.T("黏着","Sticky Hold"),6,null);
+    add(rates,UI.T("吸盘","Suction Cups"),6,null);
+   }
+   if(wild){
+    var levels=group(UI.T("等级修正","Level Modifier"));
+    add(levels.DropDownItems,UI.T("活力","Hustle"),5,null);
+    add(levels.DropDownItems,UI.T("压迫感","Pressure"),5,null);
+    add(levels.DropDownItems,UI.T("干劲","Vital Spirit"),5,null);
+    var slots=group(UI.T("遇敌槽位","Slot Modifier"));
+    add(slots.DropDownItems,UI.T("磁力","Magnet Pull"),2,null);
+    add(slots.DropDownItems,UI.T("静电","Static"),1,null);
+    if(DS&&!Five&&version>=3)terrain.SelectedIndexChanged+=(o,e)=>{
+     bool contest=terrain.SelectedIndex==6;
+     levels.Available=slots.Available=!contest;
+     if(contest&&(leadValue==5||leadValue==1||leadValue==2))menu.Items[0].PerformClick();
+    };
+   }
+   var sync=group(UI.T("同步","Synchronize"));
+   for(int i=0;i<natures.Length;i++)add(sync.DropDownItems,natures[i],7+i,UI.T("同步 ","Sync ")+natures[i]);
+  }
   static ComboBox Combo(){return new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,DropDownHeight=300};}
   static NumericUpDown Number(int max,int value,int min=0){return new NumericUpDown{Minimum=min,Maximum=max,Value=value};}
   static TextBox Hex(){return new TextBox{MaxLength=8,Text="00000000",CharacterCasing=CharacterCasing.Upper};}
@@ -118,9 +181,7 @@ public partial class Pilot {
     Input(place,UI.T("地点","Location"),154,8,232);
     terrain.Items.AddRange(UI.T("草丛|冲浪|破旧钓竿|好钓竿|厉害钓竿|碎岩","Grass|Surf|Old Rod|Good Rod|Super Rod|Rock Smash").Split('|'));
     method.Items.AddRange(new[]{"H1","H2","H4"});
-    lead.Items.AddRange(UI.T("无|静电|磁力|迷人之躯 ♀|迷人之躯 ♂|压迫感|吸盘","None|Static|Magnet Pull|Cute Charm ♀|Cute Charm ♂|Pressure|Suction Cups").Split('|'));
-    foreach(var n in natures)lead.Items.Add(UI.T("同步  ","Sync  ")+n);
-    lead.SelectedIndex=0;lead.Enabled=emerald;
+    SetupLead();lead.Enabled=emerald;
     Input(lead,UI.T("队首特性","Lead"),16,72,188);
     Put(this,feebas,219,96,136,27);
     terrain.SelectedIndexChanged+=(o,e)=>Areas();
@@ -341,7 +402,7 @@ public partial class Pilot {
     if(count.Value*pickupCount.Value>100000){summary.Text=UI.T("两项搜索数量相乘不能超过 100,000","Combined search limit is 100,000.");return;}
     q[1]=2;q[3]=(uint)place.SelectedIndex;q[40]=(uint)pickup.Value;q[41]=(uint)pickupCount.Value;
    }else if(Cube){q[2]=(uint)terrain.SelectedIndex;q[3]=templates[species.SelectedIndex];}
-   else if(!Eggs){q[2]=(uint)terrain.SelectedIndex;q[3]=(uint)place.SelectedIndex;q[26]=(uint)lead.SelectedIndex;}
+   else if(!Eggs){q[2]=(uint)terrain.SelectedIndex;q[3]=(uint)place.SelectedIndex;q[26]=(uint)leadValue;}
    var hex=System.Globalization.NumberStyles.HexNumber;
    if(!uint.TryParse(seed.Text,hex,null,out q[4])||!uint.TryParse(pickupSeed.Text,hex,null,out q[44])){
     summary.Text=UI.T("请检查种子","Invalid seed");return;
