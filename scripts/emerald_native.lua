@@ -105,7 +105,7 @@ local function personality(v)
 end
 -- Gen III party substructures, in PID order (PokeLua).
 local source,speciesId,method,key,slot,previousPid
-local function encounter()
+local function encounter(anySpecies)
  if source==3 then
   local base=(rs and block1 or read(block1))
   if base<0x02000000 or base>0x0203ce00 then return end
@@ -122,7 +122,7 @@ local function encounter()
  local misc=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
  local mask=pid ~ read(addr+4)
  local species=(read(addr+32+growth*12) ~ mask)&65535
- if speciesId~=0 and species~=speciesId then return end
+ if not anySpecies and speciesId~=0 and species~=speciesId then return end
  return pid,(read(addr+36+misc*12) ~ mask)&0x3fffffff,species
 end
 local function expectedIV(v)
@@ -515,9 +515,20 @@ local function wildLog(event)
  if not pilotDebug or not wildTrial then return end
  local f=io.open(dir.."wild.tsv","a+")
  if not f then return end
- if f:seek("end")==0 then f:write("Event\tFrame\tSeed\tGoal\tPress\tOffset\tKey\tExpectedPID\tEnemyPID\n") end
- f:write(string.format("%s\t%d\t%08X\t%08X\t%08X\t%d\t%d\t%08X\t%08X\n",event,emu:currentFrame(),seed(),target,press,wildTrial.value,key,goalPid,read(enemy)))
+ if f:seek("end")==0 then f:write("Event\tFrame\tSeed\tGoal\tPress\tOffset\tKey\tExpectedPID\tEnemyPID\tExpectedSpecies\tEnemySpecies\tExpectedIV\tEnemyIV\tMethod\tRod\tTile\n") end
+ local pid,iv,actual=encounter(true)
+ f:write(string.format("%s\t%d\t%08X\t%08X\t%08X\t%d\t%d\t%08X\t%08X\t%d\t%d\t%08X\t%08X\t%d\t%d\t%d\n",event,emu:currentFrame(),seed(),target,press,wildTrial.value,key,goalPid,read(enemy),speciesId,actual or 0,goalIV,iv or 0,wildTrial.method or -1,wildTrial.terrain or -1,wildTrial.tile or 0))
  f:close()
+end
+local function keepWild()
+ local w=wildTrial
+ if w.saved then
+  if not emu:loadStateBuffer(w.saved,0) then start=nil finish(-3) return end
+  w.result=w.savedResult
+  w.saved=nil
+  wildLog("shiny-restored")
+  finish(18)
+ else finish(-1) end
 end
 local function retryWild()
  local w=wildTrial
@@ -527,9 +538,12 @@ local function retryWild()
   local v=w.base+({1,-1,2,-2})[w.index]
   if v>=0 and v<=10000 then
    local nextPress=beforeRoll(target,v)
-   local remaining=distance(origin,nextPress)
+   local remaining=distance(w.anchor or origin,nextPress)
    if remaining>0 and remaining<=1000000 then
-    if not emu:loadStateBuffer(start,0) then start=nil finish(-3) return end
+    if not emu:loadStateBuffer(w.checkpoint or start,0) then
+     if w.saved then keepWild() else start=nil finish(-3) end
+     return
+    end
     emu:setKeys(0)
     w.value,press,left,n,stage=v,nextPress,remaining,0,8
     wildLog("retry")
@@ -538,7 +552,7 @@ local function retryWild()
   end
  end
  wildLog("restore")
- finish(-1)
+ keepWild()
 end
 local function battleStep()
  if fieldKind==21 then
@@ -582,6 +596,10 @@ local function staticStep()
   if fieldKind==21 and capture.probe or wildTrial and wildTrial.probe then press=seed() end
   left=distance(seed(),press)
   if wildTrial and left>1000000 then retryWild() return end
+  if wildTrial and not wildTrial.probe and not wildTrial.checkpoint and left<=256 and left>=16 then
+   wildTrial.checkpoint=emu:saveStateBuffer(0)
+   if wildTrial.checkpoint then wildTrial.anchor=seed() end
+  end
   if fieldKind==21 and left>1000000 then
    if capture.offset>0 then
     capture.measured=capture.measured or capture.offset
@@ -635,7 +653,7 @@ local function staticStep()
    elseif n>120 then finish(-1) end
    return
   end
-  local pid,iv,actualSpecies=encounter()
+  local pid,iv,actualSpecies=encounter(wildTrial~=nil)
   if wildTrial and wildTrial.probe then
    if pid and actualSpecies>0 and actualSpecies<=411 and battleValid() then
     local xor=pid~read(enemy+4)
@@ -649,7 +667,7 @@ local function staticStep()
    return
   end
   if wildTrial then
-   if pid==goalPid and iv==goalIV then
+   if pid==goalPid and iv==goalIV and actualSpecies==speciesId then
     left=wildTrial.value
     wildLog("hit")
     finish(11)
@@ -657,6 +675,16 @@ local function staticStep()
     local actual=read(enemy)
     local xor=actual~read(enemy+4)
     if actual~=previousPid and battleValid() and ((xor~(xor>>16))&65535)<8 then
+     local w=wildTrial
+     w.result=string.format("wild-result %d %u %u %d",actualSpecies or 0,actual,iv or 0,w.value)
+     if w.saved and w.index>=4 then keepWild() return end
+     if w.retryShiny and w.index<4 and pid and actualSpecies>0 and actualSpecies<=411 then
+      if not w.saved then
+       w.saved=emu:saveStateBuffer(0)
+       w.savedResult=w.result
+      end
+      if w.saved then wildLog("shiny-backup") retryWild() return end
+     end
      wildLog("shiny-keep")
      finish(18)
     else retryWild() end
@@ -782,6 +810,7 @@ local function update()
     elseif k==9 then
      if job then attempt=job end
      if stage==16 then captureLog("stop-keep") finish(17)
+     elseif start and wildTrial and wildTrial.saved then keepWild()
      elseif start then finish(-2) else stage=-2 end
     elseif rs and not start and k==16 then
      local one=nextSeed(c)
@@ -803,6 +832,12 @@ local function update()
      if stage==8 then wildTrial.probe=true speciesId=0 end
     elseif not start and (k==18 or k==19 or k==20) then
      fieldStart(k,a,b,c,d,offset,button,specie)
+     if wildTrial then
+      wildTrial.retryShiny=job==1
+      wildTrial.method=(alternate or 0)%10
+      wildTrial.terrain=((alternate or 0)//10)%10
+      wildTrial.tile=(alternate or 0)//100
+     end
     elseif not start and (k==7 or k==8) then
      fieldKind=nil
      origin,target,owner,n=seed(),a,b,0
@@ -956,6 +991,7 @@ local function update()
      elseif emu:read8(countAddress)<=battleSlot then f:write("pkrs "..battleSlot.." -1\n") end
     end
    end
+   if wildTrial and stage==18 and wildTrial.result then f:write(wildTrial.result.."\n") end
    if wildTrial and stage==-10 and wildTrial.sample then f:write(wildTrial.sample.."\n") end
    if wildTrial and not start then f:write("wild-end "..(wildTrial.value or 0).."\n") end
    local ready,steps,pid=daycare()

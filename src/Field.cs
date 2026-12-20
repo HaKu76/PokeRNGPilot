@@ -66,6 +66,7 @@ public partial class Pilot {
   readonly List<uint> dex=new List<uint>();
   readonly ComboBox terrain=Combo(),place=Combo(),species=Combo(),method=Combo(),shiny=Combo(),perfect=Combo();
   readonly ComboBox compatibility=Combo(),stone=Combo(),direction=Combo();
+  readonly CheckBox retryShiny=new CheckBox{Text=UI.T("其他异色也重试","Retry other shinies")};
   readonly CheckBox feebas=new CheckBox{Text=UI.T("丑丑鱼钓点","Feebas tile")};
   readonly MultiFilter nature=new MultiFilter(UI.T("性格","Nature"),natures),power=new MultiFilter(UI.T("觉醒力量","Hidden Power"),powerTypes);
   readonly NumericUpDown first=Number(1000000000,0),count=Number(100000,100000,1);
@@ -194,6 +195,7 @@ public partial class Pilot {
     SetupLead();lead.Enabled=emerald;
     Input(lead,UI.T("队首特性","Lead"),16,72,188);
     Put(this,feebas,219,96,136,27);
+    Put(this,retryShiny,359,96,165,27);
     terrain.SelectedIndexChanged+=(o,e)=>Areas();
     feebas.CheckedChanged+=(o,e)=>{if(!changingArea)UpdateFishing();};
     place.SelectedIndexChanged+=(o,e)=>{if(!changingArea)UpdateFishing();};
@@ -236,7 +238,7 @@ public partial class Pilot {
    Input(count,Spot?UI.T("投食数量","Food count"):egg?UI.T("产蛋数量","Held count"):UI.T("搜索数量","Count"),319,y,130);
    ButtonAt(this,read,Spot?UI.T("读取投食","Read food"):UI.T("读取游戏","Read game"),459,y+19,106,ReadSeed);
    ButtonAt(this,generate,UI.T("生成结果","Generate"),575,y+19,107,Generate);p.Primary(generate);
-   if(!egg&&!DS&&!Spot){Put(this,summary,364,89,318,35);summary.TextAlign=ContentAlignment.MiddleRight;}
+   if(!egg&&!DS&&!Spot){Put(this,summary,GbaWild?524:364,89,GbaWild?158:318,35);summary.TextAlign=ContentAlignment.MiddleRight;}
    else{Put(this,summary,16,y+60,666,24);y+=27;}
    Grid(y+68);
    Steps=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=Icon,Font=Font,BackColor=Color.White,ClientSize=new Size(305,650)};
@@ -1052,6 +1054,7 @@ public partial class Pilot {
     for(int i=0;i<6;i++)packed|=(uint)iv[powerOrder[i]]<<(i*5);
     int key=new[]{1,64,128,32,16}[direction.SelectedIndex];
     string command=Working?"9 0 0 0 0":String.Format("{0} {1} {2} {3} {4} {5} {6} {7}",kind,goal,data[j+1],packed,identity,offset.Value,key,internalId[data[j+2]]);
+    if(GbaWild&&!Working)command+=" "+(retryShiny.Checked?1:0)+" "+(query[11]+10*query[2]+100*query[13]);
     File.WriteAllText(file+".tmp",command,System.Text.Encoding.ASCII);File.Move(file+".tmp",file);
     status.Text=pilot.WaitForGame;Working=true;
     foreach(Control input in Controls)if(!(input is Label))input.Enabled=false;
@@ -1074,7 +1077,17 @@ public partial class Pilot {
    if(Eggs&&daycare!=null)live.Text+="\n"+daycare;
    if(!Working||File.Exists(Path.Combine(Cube?cube.Directory:pilot.bridgeDir,"request")))return;
    if(GbaWild&&x[5]==-10){ApplyWildSample(sample);return;}
-   if(x[5]==18){Complete(UI.T("遇到其他异色，已保留现场","Unexpected shiny. Game kept."));return;}
+   if(x[5]==18){
+    var fields=(sample??"").Split(' ');int raw;uint pid;
+    if(fields.Length==5&&fields[0]=="wild-result"&&int.TryParse(fields[1],out raw)&&uint.TryParse(fields[2],out pid)){
+     int id=Array.IndexOf(internalId,raw);
+     if(id>0&&id<=names.Length&&Selected>=0){
+      string reason=pid!=data[Selected+1]?UI.T("PID 不符","PID mismatch"):id!=data[Selected+2]?UI.T("PID 相同，种类不同","Same PID, wrong species"):UI.T("个体值不同","Different IVs");
+      Complete(UI.T("已保留异色","Kept shiny ")+names[id-1]+UI.T("  偏移 ","  Offset ")+fields[4]+"\n"+reason);return;
+     }
+    }
+    Complete(UI.T("遇到其他异色，已保留现场","Unexpected shiny. Game kept."));return;
+   }
    if(x[5]==8)status.Text=Cube||DS?UI.T("剩余推进 ","Remaining ")+x[7]:pilot.NativeWait(x[7]);
    else if(x[5]==10)status.Text=UI.T("正在核对","Verifying");
    else if(x[5]==11){
