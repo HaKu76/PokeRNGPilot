@@ -134,14 +134,13 @@ internal sealed class CapturePanel:DsTool {
  readonly Button showTeam=new Button{Text=UI.T("队伍","Party"),FlatStyle=FlatStyle.Flat};
  internal void ToggleTeam(bool visible){
   tracker.Visible=visible;showTeam.Visible=!visible;
-  MinimumSize=new Size(444,visible?574:340);
+  MinimumSize=new Size(444,visible?650:416);
   Reflow();previous=Rectangle.Empty;
  }
  readonly Process game;
  string last;
- bool docking=true,compact;
- readonly Label caption=new Label{Text=UI.T("偏移","Offset")};
- readonly Button[] balls=new Button[10];
+ bool docking=true;
+ readonly Label caption=new Label{Text=UI.T("偏移值","Offset")};
  readonly string[] names={UI.T("精灵球","Poké Ball"),UI.T("超级球","Great Ball"),UI.T("高级球","Ultra Ball"),UI.T("先机球","Quick Ball"),UI.T("计时球","Timer Ball"),UI.T("捕网球","Net Ball"),UI.T("巢穴球","Nest Ball"),UI.T("重复球","Repeat Ball"),UI.T("条件 3.5×","Bonus 3.5×"),UI.T("条件 3×","Bonus 3×")};
  int selection;
  readonly CheckBox follow=new CheckBox{Text=UI.T("跟随窗口","Follow window"),Checked=true,AutoSize=true};
@@ -168,7 +167,7 @@ internal sealed class CapturePanel:DsTool {
   confirm.Click+=(o,e)=>ConfirmThrow();
   var src=File.ReadAllBytes(Pilot.Resource(@"scripts\capture\capture.lua"));
   if(loadCapture(src,src.Length)==0)throw new InvalidDataException(UI.T("捕捉脚本加载失败。","Capture script failed"));
-  Text=Library.GameName(code.Substring(0,3))+UI.T("捕捉乱数  #"," Capture RNG #")+game.Id;Icon=icon;
+  Text=Library.GameName(code.Substring(0,3))+UI.T("捕捉乱数"," Capture RNG");Icon=icon;
   Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
   ForeColor=Color.FromArgb(22,48,65);ClientSize=new Size(442,709);
   MinimumSize=new Size(444,340);
@@ -190,9 +189,13 @@ internal sealed class CapturePanel:DsTool {
   table.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;
   table.SelectionMode=DataGridViewSelectionMode.FullRowSelect;
   table.DefaultCellStyle.SelectionBackColor=UI.Primary;
-  table.ColumnHeadersHeight=30;table.RowTemplate.Height=30;
+  table.EnableHeadersVisualStyles=false;
+  table.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(240,243,246);
+  table.ColumnHeadersDefaultCellStyle.SelectionBackColor=table.ColumnHeadersDefaultCellStyle.BackColor;
+  table.DefaultCellStyle.SelectionForeColor=Color.White;
+  table.ColumnHeadersHeight=32;table.RowTemplate.Height=30;
   table.Resize+=(o,e)=>{
-   int size=Math.Max(19,Math.Min(36,(table.Height-32)/10));
+   int size=Math.Max(Font.Height+10,Math.Min(36,(table.Height-32)/10));
    foreach(DataGridViewRow row in table.Rows)row.Height=size;
   };
   foreach(string s in new[]{UI.T("精灵球","Poké Ball"),UI.T("预测","Prediction"),UI.T("判定阈值","Threshold")})table.Columns.Add(s,s);
@@ -201,10 +204,6 @@ internal sealed class CapturePanel:DsTool {
   for(int i=0;i<10;i++){
    int n=i;
    table.Rows.Add(names[i],"—","—");table.Rows[i].Tag=i;
-   var ball=new Button{FlatStyle=FlatStyle.Flat,TextAlign=ContentAlignment.MiddleLeft,Font=new Font(Font.FontFamily,9)};
-   ball.FlatAppearance.BorderSize=0;
-   ball.Click+=(o,e)=>{selection=n;foreach(DataGridViewRow r in table.Rows)if((int)r.Tag==n)table.CurrentCell=r.Cells[0];last=null;};
-   balls[i]=ball;Controls.Add(ball);
   }
   table.SelectionChanged+=(o,e)=>{if(!writing&&table.CurrentCell!=null&&table.CurrentRow!=null&&table.CurrentRow.Tag!=null){selection=(int)table.CurrentRow.Tag;last=null;confirm.Enabled=false;}};
   detail.SetBounds(16,439,377,80);detail.Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
@@ -236,7 +235,7 @@ internal sealed class CapturePanel:DsTool {
  void Reflow(){
   int w=ClientSize.Width,h=ClientSize.Height;
   if(tracker.Visible){h-=234;tracker.SetBounds(0,h,w,234);}
-  follow.Location=new Point(w-122,11);title.SetBounds(14,10,w-139,26);
+  follow.Location=new Point(w-122,11);title.AutoEllipsis=true;title.SetBounds(14,10,w-139,26);
   seed.SetBounds(14,40,w-157,24);
   caption.SetBounds(w-139,40,56,24);offset.SetBounds(w-82,37,69,27);
   int y=70;
@@ -244,14 +243,9 @@ internal sealed class CapturePanel:DsTool {
    mode.SetBounds(14,y+2,119,24);option.SetBounds(134,y,74,27);trainer.SetBounds(217,y+2,w-225,24);
   }else trainer.SetBounds(14,y+2,w-25,24);
   if(showTeam.Visible){showTeam.SetBounds(w-196,7,70,28);title.Width-=75;}
-  compact=h<435;table.Visible=!compact;
-  detail.SetBounds(14,h-82,w-173,80);confirm.SetBounds(w-157,h-70,143,41);
-  int height=h-193;
-  if(compact){
-   int cell=(w-36)/2,row=Math.Max(21,height/5);
-   for(int i=0;i<10;i++)balls[i].SetBounds(14+i/5*(cell+8),105+i%5*row,cell,row-1);
-  }else table.SetBounds(14,105,w-28,height);
-  foreach(var button in balls)button.Visible=compact;
+  table.SetBounds(14,106,w-28,h-183);
+  detail.SetBounds(14,h-65,w-171,60);
+  confirm.SetBounds(w-151,h-59,137,42);
   last=null;
  }
  string Predict(){
@@ -327,13 +321,13 @@ internal sealed class CapturePanel:DsTool {
   bool valid=lines.Length==14||lines.Length==5&&lines[4].StartsWith("Safari|");
   safari=valid&&lines.Length==5;
   if(safari)selection=0;
-  title.Text=valid?lines[0]:result=="waiting"?UI.T("等待野生单打","Waiting for battle"):result=="busy"?UI.T("等待战斗指令","Waiting for command"):
+  title.Text=valid?lines[0]:result=="waiting"?UI.T("等待野生宝可梦出现","Waiting for wild encounter"):result=="busy"?UI.T("等待战斗指令","Waiting for command"):
    result=="bag"?UI.T("请在背包中选择精灵球","Select a ball in the bag"):
    result=="unsupported"?UI.T("当前战斗无法投球","Unsupported battle"):result=="connecting"?UI.T("等待游戏启动","Waiting for game"):UI.T("无法计算","Unavailable");
   seed.Text=valid?"Seed  "+lines[1]:result=="connecting"||members==null||members[0]==""?code:"Seed  "+members[0];
   if(valid&&!pending)verified=null;
   detail.Text=pending?UI.T("已按 A，等待核对队伍","A pressed. Checking party"):verified??(valid?Explain(lines[2])+"\n"+Explain(lines[3]):
-   result.StartsWith("Lua:")?result:result=="bag"?UI.T("停在使用精灵球前","Wait at Use"):UI.T("等待战斗指令","Waiting for battle commands"));
+   result.StartsWith("Lua:")?result:result=="bag"?UI.T("停在使用精灵球前","Wait at Use"):UI.T("进入战斗后，在背包中选好精灵球","Choose a ball in the Bag."));
   confirm.Enabled=false;
   writing=true;
   try{
@@ -349,9 +343,6 @@ internal sealed class CapturePanel:DsTool {
     }
     row.Cells[0].Value=safari?(i==0?UI.T("狩猎球","Safari Ball"):""):names[i];
     row.Cells[1].Value=Result(pred);
-    balls[i].Text=row.Cells[0].Value+"    "+row.Cells[1].Value;
-    balls[i].Visible=compact&&(!safari||i==0);
-    balls[i].BackColor=hit?Color.FromArgb(210,248,231):i==selection?Color.FromArgb(212,233,244):Color.FromArgb(242,246,248);
     row.Cells[2].Value=show?(object)int.Parse(parts[2]):"—";
     row.DefaultCellStyle.BackColor=hit?Color.FromArgb(210,248,231):Color.White;
     if(safari&&i==0&&table.CurrentRow!=row)table.CurrentCell=row.Cells[0];
@@ -372,6 +363,7 @@ public sealed partial class Library {
   menu.Items.Add(UI.T("野生乱数","Wild encounters"),null,(o,e)=>ShowDsField(18));
   menu.Items.Add(UI.T("孵蛋乱数","Eggs"),null,(o,e)=>ShowDsField(19));
   menu.Items.Add(UI.T("捕捉与队伍","Capture & party"),null,(o,e)=>ShowDsPanel());
+  if(!ptCode.StartsWith("IR"))menu.Items.Add("Seed to Time",null,(o,e)=>new SeedTimeWindow().Show(this));
   menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
   menu.Show(Cursor.Position);
  }
@@ -395,7 +387,8 @@ public sealed partial class Library {
  string PtSaveDir{get{return Path.Combine(PtDir,"Battery");}}
  void OpenSaves(){
   Directory.CreateDirectory(PtSaveDir);
-  Process.Start("explorer.exe","\""+PtSaveDir+"\"");
+  var sav=Path.Combine(PtSaveDir,Path.GetFileNameWithoutExtension(Current)+".sav");
+  Process.Start("explorer.exe",File.Exists(sav)?"/select,\""+sav+"\"":"\""+PtSaveDir+"\"");
  }
  void ShowDsPanel(){
   if(!RunningPt||!pilot.CloseDsField())return;
@@ -450,8 +443,6 @@ public sealed partial class Library {
      nds=Process.Start(new ProcessStartInfo(exe,"\""+Current+"\""){WorkingDirectory=PtDir,UseShellExecute=false});
     }
     active=ptGame=Current;ptCode=codes[Current];
-    string battery=PtSaveDir;
-    new EmulatorBar(nds,UI.T("自动驾驶","Autopilot"),DsToolsMenu,UI.T("电池存档","Battery saves"),()=>Process.Start("explorer.exe",battery));
     nds.SynchronizingObject=this;
     nds.Exited+=(o,e)=>{if(!IsDisposed&&o==nds){active=ptGame=null;if(sessions)Populate(true);else UpdateState();}};
     nds.EnableRaisingEvents=true;

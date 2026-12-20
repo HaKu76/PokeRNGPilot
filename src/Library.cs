@@ -121,7 +121,7 @@ public sealed partial class Library:Form {
  readonly ToolTip tip=new ToolTip();
  readonly string index=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","library.txt");
  readonly Pilot pilot;
- Button catch3,virus,wild,egg,newStarter,starter,remove,empty,play,ids,pf,capture,saves,tracker;
+ Button catch3,virus,wild,egg,newStarter,starter,remove,empty,play,ids,seedTime,pf,capture,tracker;
  bool sessions;
  string active;
  List<IntPtr> windows=new List<IntPtr>();
@@ -520,7 +520,7 @@ public sealed partial class Library:Form {
   newStarter.Visible=Current!=null&&codes[Current]=="BPEJ";
   list.Visible=!blank&&list.Items.Count>0;
   version.Visible=!blank&&Current!=null;
-  if(blank)catch3.Visible=virus.Visible=wild.Visible=egg.Visible=tracker.Visible=play.Visible=remove.Visible=ids.Visible=starter.Visible=pf.Visible=capture.Visible=saves.Visible=false;
+  if(blank)catch3.Visible=virus.Visible=wild.Visible=egg.Visible=tracker.Visible=play.Visible=remove.Visible=ids.Visible=starter.Visible=seedTime.Visible=pf.Visible=capture.Visible=false;
   AcceptButton=blank?empty:play;
   if(blank){Invalidate(true);return;}
 
@@ -547,8 +547,7 @@ public sealed partial class Library:Form {
   tracker.Visible=Current!=null&&!gba&&!DsGame;
   tracker.Top=gc?523:433;
   capture.Text=UI.T("捕捉计算器与队伍","Capture & party");
-  saves.Visible=DsGame;
-  saves.Top=523;saves.Width=318;
+  seedTime.Visible=DsGame&&Generation(GroupOf(Current))==4;
   capture.Visible=DsGame;
   remove.Visible=!sessions;
   if(DsGame&&RunningPt&&Current==ptGame)play.Text=UI.T("继续游戏","Continue");
@@ -679,6 +678,8 @@ public sealed partial class Library:Form {
    if(row<0)return;
    list.SelectedIndex=row;
    var menu=new ContextMenuStrip();
+   if(DsGame)menu.Items.Add(UI.T("打开存档位置","Show save in folder"),null,(sender,args)=>OpenSaves());
+   if(DsGame&&RunningPt&&Current==ptGame)menu.Items.Add(UI.T("自动驾驶","Autopilot"),null,(sender,args)=>DsToolsMenu());
    menu.Items.Add(UI.T("从游戏列表移除    Del","Remove from library    Del"),null,(sender,args)=>RemoveGame());
    menu.Closed+=(sender,args)=>BeginInvoke(new MethodInvoker(menu.Dispose));
    menu.Show(list,e.Location);
@@ -723,7 +724,8 @@ public sealed partial class Library:Form {
   egg=Action(UI.T("孵蛋乱数","Eggs"),626,478,318,45,Color.White,ink,()=>Launch(19),"egg");
   starter=Action(UI.T("定点乱数","Static Encounters"),290,478,318,45,Color.White,ink,()=>Launch(4),"starter");
   ids=Action(UI.T("表里 ID 乱数","Trainer IDs"),290,433,654,45,Color.White,ink,()=>Launch(1),UI.T("生成 TID 与 SID","Generate TID and SID"));
-  pf=Action("PokéFinder",290,523,318,45,Color.White,ink,()=>{if(active!=null&&active!=Current){Launch(1);return;}if(!pilot.NativeRunning)pilot.SetStaticRom(Current);pilot.Offline();},UI.T("离线检索 ID 和推进数","Find IDs and advances"));
+  seedTime=Action("Seed to Time",290,523,318,45,Color.White,ink,()=>new SeedTimeWindow().Show(this),"seed");
+  pf=Action(UI.T("离线 ID 计算器","Offline ID calculator"),290,523,318,45,Color.White,ink,()=>{if(active!=null&&active!=Current){Launch(1);return;}if(!pilot.NativeRunning)pilot.SetStaticRom(Current);pilot.Offline();},UI.T("离线检索 ID 和推进数","Find IDs and advances"));
   newStarter=Action(UI.T("新档异色御三家","Shiny starter"),626,568,318,45,Color.White,ink,()=>{
    if(active!=null&&active!=Current){Launch(1);return;}
    if(!pilot.CanPlan){MessageBox.Show(this,UI.T("请先停止当前任务。","Stop the current task first."));return;}
@@ -734,7 +736,6 @@ public sealed partial class Library:Form {
   },"plan");
   capture=Action(UI.T("捕捉计算器","Capture"),626,433,318,45,Color.White,ink,()=>Launch(5),UI.T("野生单打  各球种捕获预测","Wild singles"));
   tracker=Action(UI.T("队伍面板","Party tracker"),290,433,654,45,Color.White,ink,()=>Launch(5),"tracker");
-  saves=Action(UI.T("电池存档","Battery saves"),290,478,654,45,Color.White,ink,OpenSaves,UI.T("打开 melonDS 存档目录  .sav","Open saves"));
   remove=Action(UI.T("移除当前版本","Remove version"),16,554,234,44,Color.White,ink,RemoveGame);
   empty=Action(UI.T("请添加游戏 ROM","Add a game ROM"),374,324,220,48,Color.White,gameAccent,AddGame);
   Populate(false);ActiveControl=games.Count==0?empty:play;

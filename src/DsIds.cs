@@ -127,6 +127,15 @@ public partial class Pilot {
    grid.Columns.Add(UI.T("种子","Seed"),five?183:110);
    ResultOrder.Enable(grid,-1,-1,grid.Columns.Count-1);
    Add(grid,16,y+71,508,491-y-71);grid.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
+   if(!five){
+    var menu=new ContextMenuStrip();
+    menu.Items.Add("Seed to Time",null,(s,e)=>{
+     if(grid.SelectedItems.Count==0)return;
+     var plan=(Plan)grid.SelectedItems[0].Tag;
+     new SeedTimeWindow((uint)plan.Seed,plan.When.Year).Show(this);
+    });
+    grid.ContextMenuStrip=menu;
+   }
    grid.SelectedIndexChanged+=(o,e)=>{if(armed==null)Selected();};
    foreach(Control c in new Control[]{ft,fs,tid,sid,offset,count,initial,seed}){
     var n=c as NumericUpDown;var box=c as CheckBox;
@@ -289,5 +298,62 @@ public partial class Pilot {
    }
    Press();
   }
+ }
+}
+
+// PokéFinder Core/Gen4/Tools/SeedToTimeCalculator4.cpp
+internal sealed class SeedTimeWindow:Form {
+ readonly TextBox seed=new TextBox{MaxLength=8,CharacterCasing=CharacterCasing.Upper};
+ readonly NumericUpDown year=new NumericUpDown{Minimum=2000,Maximum=2099};
+ readonly NumericUpDown second=new NumericUpDown{Maximum=59,Enabled=false};
+ readonly CheckBox limit=new CheckBox{Text=UI.T("固定秒数","Second")};
+ readonly ListView rows=new ListView{View=View.Details,FullRowSelect=true,HideSelection=false};
+ readonly Label count=new Label();
+ void Put(Control c,int x,int y,int width,int height){
+  c.SetBounds(x,y,width,height);Controls.Add(c);
+ }
+ internal SeedTimeWindow(uint? value=null,int y=0){
+  Text="Seed to Time";StartPosition=FormStartPosition.CenterParent;
+  Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
+  ClientSize=new Size(484,488);MinimumSize=Size;
+  Put(new Label{Text="Seed"},16,12,118,24);
+  Put(new Label{Text=UI.T("年份","Year")},148,12,88,24);
+  Put(limit,250,9,106,26);
+  year.Value=y>=2000&&y<=2099?y:DateTime.Now.Year;
+  Put(seed,16,39,120,30);Put(year,148,39,90,30);Put(second,250,39,88,30);
+  var go=new Button{Text=UI.T("反查时间","Search")};UI.PrimaryButton(go);
+  Put(go,350,35,118,34);AcceptButton=go;
+  rows.Columns.Add(UI.T("日期","Date"),155);rows.Columns.Add(UI.T("时间","Time"),144);
+  rows.Columns.Add(UI.T("延迟","Delay"),116);
+  Put(rows,16,84,452,354);rows.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom;
+  Put(count,16,450,452,28);count.Anchor=AnchorStyles.Bottom|AnchorStyles.Left;
+  EventHandler clear=(o,e)=>{rows.Items.Clear();count.Text="";};
+  seed.TextChanged+=clear;year.ValueChanged+=clear;second.ValueChanged+=clear;
+  limit.CheckedChanged+=(o,e)=>{second.Enabled=limit.Checked;clear(o,e);};
+  go.Click+=(o,e)=>SearchTimes();
+  if(value.HasValue){seed.Text=value.Value.ToString("X8");SearchTimes();}
+ }
+ void SearchTimes(){
+  uint target;
+  rows.Items.Clear();
+  if(!uint.TryParse(seed.Text.Trim(),NumberStyles.HexNumber,CultureInfo.InvariantCulture,out target)){
+   count.Text=UI.T("请输入十六进制 Seed","Enter a hexadecimal seed.");return;
+  }
+  int y=(int)year.Value,cd=(int)(target>>16)&255,h=Math.Min(cd,23);
+  long delay=(target&65535)+(long)(cd-h)*65536+2000-y;
+  if(delay<0){count.Text=UI.T("延迟为负，请调低年份","Negative delay. Choose an earlier year.");return;}
+  rows.BeginUpdate();
+  try{
+   for(var day=new DateTime(y,1,1);day.Year==y;day=day.AddDays(1)){
+    for(int minute=0;minute<60;minute++){
+     int sec=((int)(target>>24)-day.Month*day.Day-minute)&255;
+     if(sec>59||limit.Checked&&sec!=second.Value)continue;
+     var at=day.AddSeconds(h*3600+minute*60+sec);
+     if(DsTrainer.Seed(at,(uint)delay)!=target)continue;
+     rows.Items.Add(new ListViewItem(new[]{at.ToString("yyyy-MM-dd"),at.ToString("HH:mm:ss"),delay.ToString()}));
+    }
+   }
+  }finally{rows.EndUpdate();}
+  count.Text=rows.Items.Count.ToString("N0")+UI.T(" 条"," matches");
  }
 }

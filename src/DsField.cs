@@ -81,6 +81,17 @@ public partial class Pilot {
   DateTime verifyBy;
   bool dsReady;
   void DsInputs(){
+   if(!Five){
+    var seedMenu=new ContextMenuStrip();
+    seedMenu.Items.Add("Seed to Time",null,(o,e)=>{
+     uint value;
+     if(uint.TryParse(seed.Text,NumberStyles.HexNumber,null,out value))new SeedTimeWindow(value).Show(this);
+     else new SeedTimeWindow().Show(this);
+    });
+    seedMenu.Items.Add(UI.T("复制","Copy"),null,(o,e)=>{seed.SelectAll();seed.Copy();});
+    seedMenu.Items.Add(UI.T("粘贴","Paste"),null,(o,e)=>seed.Paste());
+    seed.ContextMenuStrip=seedMenu;
+   }
    if(Five){seed.MaxLength=16;seed.Text="";count.Value=1000;}
    else if(Eggs){seed.Text="";count.Value=100;}
    first.Maximum=pickup.Maximum=1000000;pickupCount.Value=Eggs&&!Five?100:1;

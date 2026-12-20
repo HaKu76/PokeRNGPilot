@@ -18,6 +18,8 @@ for platform, titles in games.items():
         if not src.exists():
             src = folder / (title+'.jpg')
         dest = out / {'Emerald':'BPEJ.jpg','Platinum':'CPUJ.jpg'}.get(title,src.name)
+        if platform == 'NGC':
+            src = folder / ('Pokémon '+title+' - 副本.jpg')
         copyfile(src,dest)
         assert src.read_bytes()==dest.read_bytes()
     print(platform,len(titles.split('|')))
