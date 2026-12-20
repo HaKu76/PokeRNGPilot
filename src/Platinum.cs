@@ -395,9 +395,11 @@ public sealed partial class Library {
    else{panel.WindowState=FormWindowState.Normal;panel.Activate();}
   }catch(Exception ex){MessageBox.Show(this,ex.Message);}
  }
+ internal bool DsRunning {get{return RunningPt;}}
  internal Process StartPlannedDs(string path,DateTime? clock,int keys=0){
-  if(Current!=path)return null;
   if(RunningPt)return ptGame==path&&!clock.HasValue?nds:null;
+  if(!sessions&&Current!=path&&codes.ContainsKey(path))SelectRom(path);
+  if(Current!=path)return null;
   OpenPlatinum(6,clock,keys);
   return RunningPt&&ptGame==path?nds:null;
  }

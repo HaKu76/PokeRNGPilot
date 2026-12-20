@@ -221,7 +221,10 @@ public partial class Pilot {
     tools.ClientSize=new Size(328,515+extra);
     var picture=Pilot.StepPicture(tools,()=>UI.T("确认主角名字","Confirm your name"));
     picture.SetBounds(16,79,296,extra);picture.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
-    picture.Image=Image.FromFile(guide);
+    using(var source=new Bitmap(guide)){
+     // Native DS screenshots stack both 256 x 192 screens vertically.
+     picture.Image=source.Clone(new Rectangle(0,0,source.Width,source.Width==256&&source.Height==384?192:source.Height),source.PixelFormat);
+    }
     picture.Disposed+=(o,e)=>picture.Image.Dispose();
    }
    tools.MinimumSize=tools.Size;

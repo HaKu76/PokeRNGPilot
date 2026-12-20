@@ -669,7 +669,7 @@ public partial class Pilot {
       expectedBoot=((ulong)query[42]<<32)|query[4];bootMatched=null;
      }
      if(child!=null){BindSession(child);RefreshDs();}
-     else status.Text=UI.T("请先在游戏列表选中对应版本","Select the correct game version first");
+     else status.Text=pilot.Home.DsRunning?UI.T("请先保存游戏并关闭 melonDS","Save and close melonDS first"):UI.T("启动失败，请检查游戏版本和路径","Launch failed. Check the game version and path.");
     }else{cubeParty.Visible=!cubeParty.Visible;LayoutSteps();}
    };
    Put(Steps,dsFollow,16,166,220,30);
@@ -712,14 +712,22 @@ public partial class Pilot {
     return (Five?state:(uint)state)==goal?steps:uint.MaxValue;
    }
   }
+  bool waitingForExit;
   void RefreshDs(){
    if(!dsReady)return;
    if(ds.Child==null){
+    run.Text=UI.T("自动确认","Auto confirm");
+    bool blocked=dsClock.HasValue&&pilot.Home.DsRunning;
+    game.Enabled=!blocked;
+    if(blocked)status.Text=UI.T("请先在游戏内存档并关闭 melonDS\n再按所选时间启动","Save in-game and close melonDS.\nThen start at the target time.");
+    else if(waitingForExit)status.Text=UI.T("可以按所选时间启动了","Ready to start at the target time.");
+    waitingForExit=blocked;
     game.Text=dsClock.HasValue?UI.T("按所选时间启动","Start at target time"):UI.T("启动游戏","Start game");
     read.Enabled=run.Enabled=false;live.Text=dsClock.HasValue?dsClock.Value.ToString("yyyy-MM-dd HH:mm:ss")+
      (Five?UI.T("\n启动按键  ","\nBoot buttons  ")+BootKeyText(dsButtons):""):UI.T("游戏未启动","Game not started");
     return;
    }
+   game.Enabled=true;
    game.Text=cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party");
    read.Enabled=ds.Ready&&!Working;
    run.Text=Working?UI.T("停止","Stop"):UI.T("自动确认","Auto confirm");
@@ -802,7 +810,7 @@ public partial class Pilot {
    }
   }
   void PollDs(){
-   if(ds.Child==null){if(Visible)group.Plan(this,Steps,dsFollow.Checked);return;}
+   if(ds.Child==null){if(Visible){if(waitingForExit!=(dsClock.HasValue&&pilot.Home.DsRunning))RefreshDs();group.Plan(this,Steps,dsFollow.Checked);}return;}
    if(ds.Child.HasExited){Working=false;Close();return;}
    if(!Visible)return;
    if(!Working)Place(ds.Child,dsFollow,Steps);
