@@ -35,7 +35,7 @@ public partial class Pilot {
   int dex,ball,job,verifiedSlot=-1;
   long verifiedPid;
   bool fillingOffset;
-  int retry;
+  int retry,observedOffset;
   void FillOffset(long value,bool save){
    if(value<1||value>10000)return;
    fillingOffset=true;
@@ -112,10 +112,11 @@ public partial class Pilot {
     };
    }
    int v;
-   if(File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out v)&&v>=0&&v<=10000)offset.Value=v;
-   else if(!virus)status.Text=UI.T("偏移值待校准","Offset unverified");
+   if(virus&&File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out v)&&v>=0&&v<=10000)offset.Value=v;
+
    offset.ValueChanged+=(o,e)=>{
     if(fillingOffset)return;
+    if(!Virus){status.Text="";ClearRows();return;}
     try{Directory.CreateDirectory(Path.GetDirectoryName(setting));File.WriteAllText(setting,offset.Value.ToString());status.Text="";}
     catch(IOException ex){status.Text=ex.Message;}
    };
@@ -236,7 +237,7 @@ public partial class Pilot {
    if(!Working&&(t==null||state==null||!pilot.loaded||!pilot.NativeRunning||pilot.busy||pilot.starterActive||pilot.PairBusy))return;
    try{
     if(File.Exists(request)){if(!Working)return;File.Delete(request);}
-    if(!Working){retry=0;job=Guid.NewGuid().GetHashCode()&0x7fffffff;verifiedSlot=-1;}
+    if(!Working){retry=observedOffset=0;job=Guid.NewGuid().GetHashCode()&0x7fffffff;verifiedSlot=-1;}
     string line=Working?"9 0 0 0 0 0 0 0":String.Format("{0} {1} {2} {3} {4} {5} {6} {7}",Virus?22:21,
      t.Seed,state[0],state[2],pilot.data[1],offset.Value,t.Parameter,state[5]);
     line+=" "+job;
@@ -284,7 +285,7 @@ public partial class Pilot {
      if(command!=null){
       var timing=command.Split(' ');int delay,index;
       if(timing.Length==3&&int.TryParse(timing[1],out delay)&&int.TryParse(timing[2],out index)){
-       retry=index;FillOffset(delay,false);
+       retry=index;observedOffset=delay;
       }
      }
     }
@@ -293,13 +294,16 @@ public partial class Pilot {
     else if(x[5]==16){
      run.Text=UI.T("停止并保留现场","Stop and keep");
      status.Text=again+(pilot.nativeAudio==1?UI.T("已静音快进    ","Muted    "):"")+
-      (offset.Value==0?UI.T("测量投球偏移","Measuring offset"):UI.T("核对摇球结果","Checking throw"));
+      (offset.Value==0&&observedOffset==0?UI.T("测量投球偏移","Measuring offset"):UI.T("核对摇球结果","Checking throw"));
+     if(observedOffset>0)status.Text+="\n"+UI.T("本次偏移值 ","Throw offset ")+observedOffset;
     }
     else if(x[5]==17){
-     if(state!=null)closedFight=state[0];
+     // An unknown outcome must not blacklist the opponent. Read a fresh
+     // battle snapshot even when the player returns to the same ball.
+     closedFight=null;completed=false;
      Working=false;table.Enabled=offset.Enabled=start.Enabled=true;
-     state=null;snapshot=null;find.Enabled=false;run.Enabled=false;run.Text=UI.T("已停止","Stopped");
-     rail.Index=2;status.Text=UI.T("已保留游戏进度，请核对投球结果","Game kept. Check the throw result.");
+     state=null;snapshot=null;find.Enabled=false;ClearRows();
+     status.Text=UI.T("已保留进度，未确认捕捉结果\n未抓到时，选好球后重新搜索","Result unknown. Progress kept.\nIf missed, select a ball and search again.");
      return;
     }
     else if(x[5]==10)status.Text=Virus?(x[7]==0?UI.T("正在监控战斗结束时的偏移","Measuring the end of battle"):
@@ -317,9 +321,9 @@ public partial class Pilot {
       x[5]==-8?UI.T("战斗未结束，已回退\n请停在最后一条经验值提示","Battle still active. Restored.\nWait at the last EXP message."):
       x[5]==-9?UI.T("未测到偏移，已回退\n请换一个更晚的目标帧","No offset found. Restored.\nTry a later target."):
       x[5]==-3?UI.T("即时存读档失败","State error"):x[5]==-2?UI.T("已回退","Restored"):UI.T("未命中，已回退","Missed. Restored.");
-     if(x[5]==11)FillOffset(x[7],true);
+     if(Virus&&x[5]==11)FillOffset(x[7],true);
      if(x[5]==-1&&x[7]>0&&x[7]<=10000){
-      FillOffset(x[7],false);
+      if(Virus)FillOffset(x[7],false);
       status.Text+="\n"+UI.T("候选偏移值 ","Possible offset ")+x[7];
      }
      if(x[5]==11){if(!Virus&&state!=null)closedFight=state[0];completed=true;snapshot=null;state=null;find.Enabled=false;run.Text=UI.T("已完成","Completed");}
