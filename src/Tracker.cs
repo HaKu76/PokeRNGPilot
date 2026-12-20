@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Collections.Generic;
 using System.Windows.Forms;
 
 public partial class Pilot {
@@ -61,10 +62,10 @@ public partial class Pilot {
   readonly int generation;
   long[] bag;
   bool bagOpen,statsOpen;
-  enum ViewPage { Home, Menu, Profile, Defense, Coverage, Party }
+  enum ViewPage { Home, Menu, Profile, Defense, Coverage, Party, History, Seen, Notes, Battle }
   ViewPage page;
-  readonly string[] pages=UI.English?new[]{"Summary","IVs and EVs","Defenses","Coverage","Party","Moves"}:
-   new[]{"宝可梦资料","个体值与努力值","属性防御","招式打击面","队伍总览","返回招式"};
+  readonly string[] pages=UI.English?new[]{"Summary","IVs and EVs","Defenses","Coverage","Party","Moves","Move history","Seen","Notes","Battle"}:
+   new[]{"宝可梦资料","个体值与努力值","属性防御","招式打击面","队伍总览","返回招式","招式记录","遇见记录","笔记","战斗详情"};
   // PokeAPI type_efficacy, attack rows in National type order.
   static readonly string[] matchup={
    "11111h10h111111111","21hh12h021111h212h","12111h21h112h11111","111hhh1h0112111112","110212h1221h211111","1h21h121h211112111","1hhh111hhh1212112h","0111111211111211h1","11111211hhh1h12112","11111h212hh2112h11","1111221112hh111h11","11hh22h1hh2h111h11","11210111112hh11h11","12121111h1111h1101","11212111hhh211h211","11111111h111111210","1h11111211111211hh","121h1111hh11111221"
@@ -104,7 +105,45 @@ public partial class Pilot {
   readonly ToolTip tip=new ToolTip();
   int pick,mask,lead=-1,detail=-1,hover=-1;
   string last;
+  readonly string notesDir;
+  readonly Dictionary<string,List<string>> history=new Dictionary<string,List<string>>();
+  readonly List<string> seen=new List<string>();
+  readonly HashSet<string> encountered=new HashSet<string>();
+  int scroll;
+  string Identity(long[] mon){return mon[0]+"-"+mon[1].ToString("X8");}
+  string NoteFile(long[] mon){return Path.Combine(notesDir,mon[0]+".txt");}
+  string ReadNote(long[] mon){
+   try{var file=NoteFile(mon);return File.Exists(file)?File.ReadAllText(file):"";}
+   catch(IOException){return "";}catch(UnauthorizedAccessException){return "";}
+  }
+  string note="",noteKey;
+  void EditNote(long[] mon){
+   using(var editor=new Form{Text=pages[8]+"   "+species[int.Parse(stats[mon[0]-1].Split()[0])-1],
+     Font=Font,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(348,190)}){
+    var input=new TextBox{Multiline=true,MaxLength=256,ScrollBars=ScrollBars.Vertical,Text=ReadNote(mon),Dock=DockStyle.Fill};
+    var save=new Button{Text=UI.T("保存","Save"),Dock=DockStyle.Bottom,Height=36,DialogResult=DialogResult.OK};
+    UI.PrimaryButton(save);editor.Controls.Add(input);editor.Controls.Add(save);
+    if(editor.ShowDialog(this)!=DialogResult.OK)return;
+    try{Directory.CreateDirectory(notesDir);File.WriteAllText(NoteFile(mon),input.Text);noteKey=null;}
+    catch(IOException ex){MessageBox.Show(ex.Message);}
+    catch(UnauthorizedAccessException ex){MessageBox.Show(ex.Message);}
+   }
+  }
+  void Observe(long[] mon,bool foe){
+   string id=Identity(mon);
+   List<string> events;
+   if(!history.TryGetValue(id,out events))history[id]=events=new List<string>();
+   if(foe&&encountered.Add(id)){
+    int dex=int.Parse(stats[mon[0]-1].Split()[0]);
+    seen.Add("Lv."+mon[2]+"   "+species[dex-1]+"    "+mon[1].ToString("X8"));
+   }
+   for(int i=12;i<20;i+=2){
+    int m=(int)mon[i];if(m<=0||m>=moves.Length)continue;
+    if(!events.Exists(line=>line.EndsWith("  "+moves[m],StringComparison.Ordinal)))events.Add("Lv."+mon[2]+"    "+moves[m]);
+   }
+  }
   public TeamPanel(string code){
+   notesDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","notes",Path.GetFileName(code));
    string group=code.Substring(0,3);
    generation="EKJ EK2 ECR ECL".Contains(group)?6:"BND BNE A2A A2B".Contains(group)?7:group.StartsWith("IR")?5:"ADA APA CPU IPG IPK".Contains(group)?4:3;
    ds=generation!=3;
@@ -127,7 +166,7 @@ public partial class Pilot {
     int hit=Hit(e.X,e.Y);
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
-    string msg=hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<26?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    string msg=hit==40?UI.T("编辑笔记","Edit note"):hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -138,11 +177,14 @@ public partial class Pilot {
     if(e.Button!=MouseButtons.Left)return;
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
-    if(hit==15||hit==16||hit>=20&&hit<26){
+    if(hit==40){EditNote(slots[pick]);Invalidate();return;}
+    if(hit==41||hit==42){scroll=Math.Max(0,scroll+(hit==41?-6:6));Invalidate();return;}
+    scroll=0;
+    if(hit==15||hit==16||hit>=20&&hit<30){
      detail=-1;bagOpen=false;statsOpen=hit==21;
      if(hit==15)page=page==ViewPage.Menu?ViewPage.Home:ViewPage.Menu;
      else if(hit==16)page=ViewPage.Menu;
-     else page=new[]{ViewPage.Profile,ViewPage.Home,ViewPage.Defense,ViewPage.Coverage,ViewPage.Party,ViewPage.Home}[hit-20];
+     else page=new[]{ViewPage.Profile,ViewPage.Home,ViewPage.Defense,ViewPage.Coverage,ViewPage.Party,ViewPage.Home,ViewPage.History,ViewPage.Seen,ViewPage.Notes,ViewPage.Battle}[hit-20];
      Invalidate();return;
     }
     if(hit>=30){hit-=30;page=ViewPage.Home;statsOpen=false;}
@@ -169,8 +211,10 @@ public partial class Pilot {
    if(slots[pick]==null)return -1;
    if(page==ViewPage.Menu){
     int column=x<Width/2?0:1;
-    return y>=49&&y<217?20+((y-49)/56)*2+column:15;
+    return y>=39&&y<229?20+((y-39)/38)*2+column:15;
    }
+   if(page==ViewPage.Notes&&y>=65)return 40;
+   if((page==ViewPage.History||page==ViewPage.Seen)&&y>=201)return x<Width/2?41:42;
    if(page==ViewPage.Party&&y>=61&&y<229){
     int slot=(y-61)/28;
     if(slots[slot]!=null)return 30+slot;
@@ -209,7 +253,7 @@ public partial class Pilot {
     if(parts.Length<20||!Numbers(parts,out a))continue;
     if(a[0]<=0||a[0]>stats.Length||stats[a[0]-1]=="0"||a[4]<=0||a[10]>a[4]||a[1]<0||
        a[2]<1||a[2]>100||a[11]<0||a[11]>(ds?abilities.Length:1))continue;
-    slots[i]=a;
+    slots[i]=a;Observe(a,i==6);
    }
    if(active!=lead&&active>=0&&active<6&&slots[active]!=null){pick=active;detail=-1;}
    lead=active;last=key;
@@ -260,11 +304,45 @@ public partial class Pilot {
     var meta=Array.ConvertAll(stats[a[0]-1].Split(),int.Parse);
     int nature=a.Length>22&&a[22]>=0&&a[22]<25?(int)a[22]:(int)(a[1]%25);
     if(page==ViewPage.Menu){
-     for(int i=0;i<6;i++){
-      int x=6+i%2*(w/2),y=49+i/2*56;
-      box(x,y,w/2-12,49,hover==20+i?"41414A":"26262B");
-      label(pages[i],x+10,y+18,white);
-      label(">",x+w/2-28,y+18,gold);
+     for(int i=0;i<pages.Length;i++){
+      int x=6+i%2*(w/2),y=39+i/2*38;
+      box(x,y,w/2-12,34,hover==20+i?"41414A":"26262B");
+      label(pages[i],x+9,y+10,white);
+      label(">",x+w/2-25,y+10,gold);
+     }
+     return;
+    }
+    if(page==ViewPage.History||page==ViewPage.Seen){
+     bool movesPage=page==ViewPage.History;
+     var entries=movesPage?history[Identity(a)]:seen;
+     scroll=Math.Min(scroll,Math.Max(0,entries.Count-1)/6*6);
+     label((movesPage?species[meta[0]-1]+"   "+pages[6]:pages[7])+"    "+entries.Count,10,42,gold);
+     for(int i=0;i<6&&i+scroll<entries.Count;i++)label(entries[entries.Count-1-scroll-i],10,66+i*22,white);
+     if(entries.Count==0)label(UI.T("暂无记录","No records yet"),10,68,dim);
+     label(UI.T("< 上一页","< Previous"),10,210,scroll==0?dim:white);
+     label(UI.T("下一页 >","Next >"),w-76,210,scroll+6>=entries.Count?dim:white);return;
+    }
+    if(page==ViewPage.Notes){
+     if(noteKey!=Identity(a)){noteKey=Identity(a);note=ReadNote(a);}
+     label(species[meta[0]-1]+"   "+pages[8],10,42,gold);
+     box(7,64,w-14,162,hover==40?"313138":"232326");
+     g.DrawString(note,font,Brushes.White,new RectangleF(13,70,w-26,128));
+     label(UI.T("编辑笔记","Edit note"),12,205,green);return;
+    }
+    if(page==ViewPage.Battle){
+     label(pages[9],10,42,gold);
+     int own=lead>=0&&lead<6?lead:0;
+     for(int side=0;side<2;side++){
+      var mon=slots[side==0?own:6];int col=10+side*w/2;
+      if(mon==null){label("—",col,70,dim);continue;}
+      int dex=int.Parse(stats[mon[0]-1].Split()[0]);
+      label(species[dex-1]+" Lv."+mon[2],col,68,white);
+      label("HP "+mon[10]+"/"+mon[4],col,88,green);
+      for(int i=0;i<4;i++){
+       int m=(int)mon[12+2*i];if(m<=0||m>=moves.Length)continue;
+       int type=MoveType(m,mon);
+       label(moves[m]+" "+mon[13+2*i],col,115+i*25,type>=0&&type<colors.Length?colors[type]:dim);
+      }
      }
      return;
     }
