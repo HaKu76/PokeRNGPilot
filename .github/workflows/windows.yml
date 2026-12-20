@@ -56,12 +56,25 @@ jobs:
           windeployqt --release --no-translations --no-compiler-runtime dist/mGBA/mGBA.exe
       - name: Cache melonDS
         uses: actions/cache@v4
+        id: melon
         with:
-          path: work/melonDS-1.1-windows-x86_64.zip
-          key: melonds-1.1-9f3f8a244103
-      - name: Bundle melonDS
+          path: dist/melonDS
+          key: melon-1.1-${{ hashFiles('tools/patch_melonds.py', 'tools/bundle_melonds.ps1', '.github/workflows/windows.yml') }}
+      - uses: msys2/setup-msys2@v2
+        id: msys
+        if: steps.melon.outputs.cache-hit != 'true'
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-libgomp
+            mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-sdl2-compat
+            mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-qt6-multimedia mingw-w64-ucrt-x86_64-enet
+            mingw-w64-ucrt-x86_64-faad2 mingw-w64-ucrt-x86_64-libarchive mingw-w64-ucrt-x86_64-zstd
+      - name: Build melonDS
+        if: steps.melon.outputs.cache-hit != 'true'
         shell: pwsh
-        run: ./tools/bundle_melonds.ps1
+        run: ./tools/bundle_melonds.ps1 -Ucrt "${{ steps.msys.outputs.msys2-location }}/ucrt64"
       - name: Cache Real96 Dolphin
         id: dolphin
         uses: actions/cache@v4

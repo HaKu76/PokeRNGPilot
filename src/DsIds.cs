@@ -154,7 +154,7 @@ public partial class Pilot {
   void Selected(){
    bool selected=grid.SelectedItems.Count>0;
    go.Enabled=selected;steps.Index=selected?1:0;
-   hint.Text=selected?(five?UI.T("停在确认名字的选项，推进到目标后点击自动确认。","Advance to the target at name confirmation."):UI.T("停在博士最后一句，点击自动确认。","Wait at the last line and click Confirm.")):
+   hint.Text=selected?(five?UI.T("停在确认名字的选项，推进到目标后点击自动确认。","Advance to the target at name confirmation."):UI.T("请停在博士最后一句，先即时存档。\n然后点击自动确认。","Wait at the last line and click Confirm.")):
     UI.T("搜索并选择一组表里 ID。","Search and select a pair.");
   }
   bool Sample(){
@@ -261,6 +261,31 @@ public partial class Pilot {
     if(!game.HasExited)PostMessage(handle,0x101,(IntPtr)key,new IntPtr(unchecked(scan|(int)0xc0000000)));
    }
   }
+  void VerifyPair(uint id){
+   if(id==armed.Id){Stop(UI.T("已命中   ","Matched   ")+Pair(id));return;}
+   if(five){Stop(UI.T("未命中   ","Missed   ")+Pair(id));return;}
+   // Preserve the target seed and delay. Only adjust the time of the A press.
+   int delta=0,seconds=0,hits=0;
+   long target=(long)armed.Input+(int)offset.Value;
+   for(int t=-1;t<=1;t++){
+    var when=armed.When.AddSeconds(t);
+    for(int d=-300;d<=300;d++){
+     if(target+d<0||DsTrainer.Pair4(DsTrainer.Seed(when,(uint)(target+d)))!=id)continue;
+     hits++;delta=d;seconds=t;
+    }
+   }
+   int corrected=(int)offset.Value+delta;
+   if(hits!=1||seconds!=0||corrected<0||corrected>offset.Maximum||corrected>target){
+    Stop(hits==1&&seconds!=0?UI.T("命中时间相差 ","Time difference ")+seconds+UI.T(" 秒，请核对启动时间。"," s. Check the startup time."):
+     UI.T("无法确定偏移值，已保留目标。","Offset uncertain. Target retained."));return;
+   }
+   foreach(ListViewItem row in grid.Items){
+    var plan=(Plan)row.Tag;
+    plan.Input=(ulong)((long)plan.Input-delta);
+   }
+   offset.Value=corrected;
+   Stop(UI.T("偏移值已更新为 ","Offset updated to ")+corrected+UI.T("。请读取即时存档，再点击自动确认。",". Load the state and confirm again."));
+  }
   void TickGame(){
    if(game.HasExited){Close();return;}
    if(armed==null&&follow.Checked&&WindowState==FormWindowState.Normal)Place(game,follow);
@@ -281,7 +306,7 @@ public partial class Pilot {
    if(sent){
     uint id;
     if(ReadIds()&&before!=lastId&&uint.TryParse(lastId,out id)&&id!=0)
-     Stop((id==armed.Id?UI.T("命中目标   ","Matched   "):UI.T("未命中   ","Missed   "))+Pair(id));
+     VerifyPair(id);
     return;
    }
    if(GetForegroundWindow()!=handle||(!five&&boundary==0)){

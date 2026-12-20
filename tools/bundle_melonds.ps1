@@ -1,20 +1,48 @@
-param([string]$Archive = "$PSScriptRoot/../work/melonDS-1.1-windows-x86_64.zip")
+param([string]$Ucrt = 'C:\msys64\ucrt64')
 $ErrorActionPreference = 'Stop'
-$expected = '9F3F8A244103BE20B5B657AF5B0ED1B2A66BB20A7181476A6D294C9A53D4F8C8'
-if (!(Test-Path -LiteralPath $Archive -PathType Leaf)) {
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Archive) | Out-Null
-    Invoke-WebRequest -Uri 'https://github.com/melonDS-emu/melonDS/releases/download/1.1/melonDS-1.1-windows-x86_64.zip' -OutFile $Archive
-}
-if ((Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ne $expected) {
-    throw 'Unexpected melonDS 1.1 archive. Check the release checksum.'
-}
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$dir = New-Item -ItemType Directory -Force -Path "$PSScriptRoot/../dist/melonDS"
-$zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Archive).Path)
+Set-Location "$PSScriptRoot/.."
+$Ucrt = (Resolve-Path $Ucrt).Path
+$cmake = (Get-Command cmake.exe).Source
+$python = (Get-Command python.exe).Source
+$oldPath = $env:PATH
+$oldPkg = $env:PKG_CONFIG_PATH
 try {
-    $entry = $zip.GetEntry('melonDS.exe')
-    if (!$entry) { throw 'Missing melonDS.exe' }
-    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $dir.FullName 'melonDS.exe'), $true)
+$env:PATH = "$Ucrt\bin;$env:SystemRoot\System32;$env:SystemRoot"
+$env:PKG_CONFIG_PATH = "$Ucrt\lib\pkgconfig"
+& $python tools/patch_melonds.py
+if ($LASTEXITCODE) { throw 'melonDS patch failed' }
+& $cmake -G Ninja -S work/ds-menu/melonDS-1.1 -B work/ds-build "-DCMAKE_PREFIX_PATH=$Ucrt" -DCMAKE_BUILD_TYPE=Release -DENABLE_JIT=ON -DENABLE_LTO_RELEASE=OFF -DENABLE_GDBSTUB=OFF "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+if ($LASTEXITCODE) { throw 'melonDS configure failed' }
+& $cmake --build work/ds-build --target melonDS --parallel 6
+if ($LASTEXITCODE) { throw 'melonDS build failed' }
+$out = New-Item -Type Directory -Force dist/melonDS
+$seen = @{}
+function Copy-MelonBinary($file, $folder) {
+    $name = Split-Path $file -Leaf
+    if ($seen[$name]) { return }
+    $seen[$name] = $true
+    Copy-Item -LiteralPath $file -Destination $folder -Force
+    $imports = & objdump.exe -p $file | Select-String 'DLL Name:\s*(\S+)'
+    if ($LASTEXITCODE) { throw "Cannot inspect $file" }
+    foreach ($import in $imports) {
+        $lib = Join-Path "$Ucrt/bin" $import.Matches[0].Groups[1].Value
+        if (Test-Path -LiteralPath $lib) { Copy-MelonBinary $lib $out.FullName }
+        elseif ($import.Matches[0].Groups[1].Value -match '^(lib|Qt6|SDL)') { throw "Missing dependency $lib" }
+    }
+}
+Copy-MelonBinary work/ds-build/melonDS.exe $out.FullName
+Copy-MelonBinary "$Ucrt/bin/SDL3.dll" $out.FullName
+$plugins = (Get-ChildItem $Ucrt -Recurse -Filter qwindows.dll | Select-Object -First 1).Directory.Parent.FullName
+foreach ($group in 'platforms','imageformats','styles','multimedia','audio','tls','iconengines') {
+    if (!(Test-Path "$plugins/$group")) { continue }
+    $dest = New-Item -Type Directory -Force "$out/$group"
+    foreach ($file in Get-ChildItem "$plugins/$group/*.dll") {
+        if ($group -eq 'platforms' -and $file.Name -ne 'qwindows.dll') { continue }
+        Copy-MelonBinary $file.FullName $dest.FullName
+    }
+}
+if (!(Test-Path "$out/platforms/qwindows.dll")) { throw 'Qt Windows plugin missing' }
 } finally {
-    $zip.Dispose()
+    $env:PATH = $oldPath
+    $env:PKG_CONFIG_PATH = $oldPkg
 }

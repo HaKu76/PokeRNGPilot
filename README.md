@@ -35,6 +35,6 @@ cmake --build build --config Release --target portable --parallel
 ./tools/bundle_melonds.ps1
 ```
 
-本地构建还需准备 [mGBA Qt 前端](docs/mgba.md) 和 [Real96 Dolphin](.github/workflows/windows.yml)。运行 `dist\PokeRNGPilot.exe`，自行添加 ROM。
+melonDS 使用 MSYS2 UCRT64，[依赖列表](.github/workflows/windows.yml)与自动构建一致。本地构建还需准备 [mGBA Qt 前端](docs/mgba.md) 和 [Real96 Dolphin](.github/workflows/windows.yml)。运行 `dist\PokeRNGPilot.exe`，自行添加 ROM。
 
 [第三方项目与许可](CREDITS.md)

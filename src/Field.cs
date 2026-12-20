@@ -548,8 +548,9 @@ public partial class Pilot {
    target.Text=j<0?UI.T("请先选择目标","Select a result"):
     names[data[j+2]-1]+(DS?"    PID  ":"    "+natures[data[j+1]%25]+"\nPID  ")+data[j+1].ToString("X8")+"\n"+
     (Spot?UI.T("投食帧 ","Food ")+data[j]+UI.T("    遇敌帧 ","    Encounter ")+data[j+6]:Five?UI.T("性格帧 ","PID frame ")+data[j]+(Eggs?"":UI.T("    个体帧 ","    IV frame ")+data[j+6]):Eggs?UI.T("产蛋 ","Held ")+data[j]+UI.T("    领蛋 ","    Pickup ")+data[j+6]:UI.T("目标帧 ","Frame ")+data[j]);
-   if(reverse)guide.Text=UI.T("选择种子后带入生成器","Select a seed to use in the generator.");
-   if(reverse&&j>=0)target.Text=names[data[j+2]-1]+"    Seed "+data[j+6].ToString("X8")+"\n"+UI.T("双击结果带入生成器","Double-click to use in generator");
+   if(reverse)guide.Text=DS?UI.T("右键结果，用 Seed to Time 反查时间\n双击结果带入生成器","Right-click for Seed to Time.\nDouble-click to use in the generator."):UI.T("选择种子后带入生成器","Select a seed to use in the generator.");
+   if(reverse&&DS&&j>=0)target.Text=names[data[j+2]-1]+"    Seed "+data[j+6].ToString("X8");
+   else if(reverse&&j>=0)target.Text=names[data[j+2]-1]+"    Seed "+data[j+6].ToString("X8")+"\n"+UI.T("双击结果带入生成器","Double-click to use in generator");
    rail.Index=j<0||reverse?0:1;
    RefreshGame();
   }

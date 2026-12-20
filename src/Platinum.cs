@@ -355,6 +355,31 @@ public sealed partial class Library {
  Process nds;
  CapturePanel panel;
  Pilot.DsIds dsIds;
+ void WatchDsMenu(Process game,string channel,string folder,string rom,FileStream guard){
+  var watch=new System.Windows.Forms.Timer{Interval=120};
+  watch.Tick+=(o,e)=>{
+   if(game.HasExited||game!=nds||IsDisposed){
+    watch.Dispose();guard.Dispose();
+    try{File.Delete(channel);}catch(IOException){}
+    return;
+   }
+   if(!File.Exists(channel))return;
+   string action;
+   try{action=File.ReadAllText(channel);File.Delete(channel);}catch(IOException){return;}
+   switch(action){
+    case "ids":ShowDsIds();break;
+    case "static":ShowDsField(4);break;
+    case "wild":ShowDsField(18);break;
+    case "egg":ShowDsField(19);break;
+    case "capture":ShowDsPanel();break;
+    case "time":if(!ptCode.StartsWith("IR"))new SeedTimeWindow().Show(this);break;
+    case "save":
+     var sav=Path.Combine(folder,Path.GetFileNameWithoutExtension(rom)+".sav");
+     Process.Start("explorer.exe",File.Exists(sav)?"/select,\""+sav+"\"":"\""+folder+"\"");break;
+   }
+  };
+  watch.Start();
+ }
  void DsToolsMenu(){
   if(!RunningPt)return;
   var menu=new ContextMenuStrip{Font=Font,ShowImageMargin=false};
@@ -411,22 +436,15 @@ public sealed partial class Library {
     Directory.CreateDirectory(PtSaveDir);
     string exe=Path.Combine(PtDir,"melonDS.exe");
     string config=Path.Combine(PtDir,"melonDS.toml");
-    using(var guard=new FileStream(Path.Combine(PtDir,"launch.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+    var guard=new FileStream(Path.Combine(PtDir,"launch.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+    try{
      foreach(var proc in Process.GetProcessesByName("melonDS"))using(proc){
       if(!proc.HasExited&&String.Equals(proc.MainModule.FileName,exe,StringComparison.OrdinalIgnoreCase))
        throw new IOException(UI.T("该游戏正在另一个窗口运行，请先关闭该窗口，避免共用电池存档。","Another instance is using this save."));
      }
-     if(!File.Exists(exe)){
-      string shared=Path.Combine(Path.GetDirectoryName(PtDir),"CPUJ","melonDS.exe");
-      if(!File.Exists(shared))shared=Path.Combine(Pilot.Resource("melonDS"),"melonDS.exe");
-      if(File.Exists(shared))File.Copy(shared,exe,false);
-     }
-     if(!File.Exists(exe)){
-      using(var dialog=new OpenFileDialog{Title=UI.T("选择 melonDS 1.1 Windows x64 便携版","Select portable melonDS 1.1 x64"),Filter="melonDS|melonDS.exe",RestoreDirectory=true}){
-       if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-       File.Copy(dialog.FileName,exe,false);
-      }
-     }
+     string bundled=Path.Combine(Pilot.Resource("melonDS"),"melonDS.exe");
+     if(!File.Exists(bundled))throw new IOException(UI.T("请先构建随包版 melonDS","Build the bundled melonDS first."));
+     exe=bundled;
      string location="SaveFilePath = \""+PtSaveDir.Replace('\\','/')+"\"";
      if(!File.Exists(config))File.WriteAllText(config,"[Instance0]\n"+location+"\n\n[Instance0.Window0]\nScreenLayout = 0\n",new System.Text.UTF8Encoding(false));
      string content=File.ReadAllText(config);
@@ -440,8 +458,14 @@ public sealed partial class Library {
       File.Copy(sav,Path.Combine(dir,Path.GetFileNameWithoutExtension(sav)+"-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".sav"),false);
      }
      Pilot.ApplyKeyboard(config,true);
-     nds=Process.Start(new ProcessStartInfo(exe,"\""+Current+"\""){WorkingDirectory=PtDir,UseShellExecute=false});
-    }
+     var start=new ProcessStartInfo(exe,"\""+Current+"\""){WorkingDirectory=PtDir,UseShellExecute=false};
+     var channel=Path.Combine(PtDir,"menu-"+Guid.NewGuid().ToString("N"));
+     start.EnvironmentVariables["PRP_DS_SESSION"]=channel;
+     if(UI.English)start.EnvironmentVariables["PRP_EN"]="1";
+     if(codes[Current].StartsWith("IR"))start.EnvironmentVariables["PRP_DS5"]="1";
+     nds=Process.Start(start);
+     WatchDsMenu(nds,channel,PtSaveDir,Current,guard);
+    }catch{guard.Dispose();throw;}
     active=ptGame=Current;ptCode=codes[Current];
     nds.SynchronizingObject=this;
     nds.Exited+=(o,e)=>{if(!IsDisposed&&o==nds){active=ptGame=null;if(sessions)Populate(true);else UpdateState();}};

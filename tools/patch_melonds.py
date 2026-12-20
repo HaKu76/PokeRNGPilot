@@ -1,0 +1,94 @@
+"""Prepare a pinned melonDS tree with a native Pilot menu."""
+import hashlib
+from pathlib import Path
+import tarfile
+import urllib.request
+
+root = Path("work")
+root.mkdir(exist_ok=True)
+archive = root / "nds-full.tgz"
+if not archive.exists():
+    urllib.request.urlretrieve("https://codeload.github.com/melonDS-emu/melonDS/tar.gz/refs/tags/1.1", archive)
+if hashlib.sha256(archive.read_bytes()).hexdigest() != "61e339bcb18a68a17485973637d972ea628c5624d7e6b8adf6870f895d5e26fd":
+    raise RuntimeError("Unexpected melonDS source hash")
+with tarfile.open(archive) as source:
+    source.extractall(root / "ds-menu", members=[f for f in source if f.isfile()])
+qt = root / "ds-menu/melonDS-1.1/src/frontend/qt_sdl"
+path = qt / "Window.cpp"
+s = path.read_text("utf8").replace("#include <QMenuBar>", "#include <QMenuBar>\n#include <QSaveFile>")
+s = s.replace('QMenuBar * menubar = new QMenuBar();', '''QMenuBar * menubar = new QMenuBar();
+        const QString channel = qEnvironmentVariable("PRP_DS_SESSION");
+        const bool zh = !channel.isEmpty() && !qEnvironmentVariableIsSet("PRP_EN");
+        auto addPilot = [this, channel](QMenu* menu, const QString& text, QByteArray command) {
+            connect(menu->addAction(text), &QAction::triggered, this, [channel, command] {
+                QSaveFile out(channel);
+                if (out.open(QIODevice::WriteOnly) && out.write(command) == command.size())
+                    out.commit();
+            });
+        };
+        if (!channel.isEmpty())
+            menubar->setStyleSheet("QMenuBar::item { padding: 3px 4px; }");''')
+for en, cn in zip("File System View Config Help".split(), "文件 系统 显示 设置 帮助".split()):
+    s = s.replace(f'menubar->addMenu("{en}")', f'menubar->addMenu(zh ? "{cn}" : "{en}")')
+s = s.replace('actImportSavefile =', '''if (!channel.isEmpty())
+                addPilot(menu, zh ? "电池存档" : "Battery save", "save");
+            actImportSavefile =''', 1)
+marker = 'QMenu * menu = menubar->addMenu(zh ? "帮助" : "Help");'
+assert marker in s
+s = s.replace(marker, '''if (!channel.isEmpty()) {
+                auto tools = menubar->addMenu(zh ? "自动驾驶" : "Pilot");
+                addPilot(tools, zh ? "表里 ID 乱数" : "Trainer IDs", "ids");
+                addPilot(tools, zh ? "定点乱数" : "Static encounters", "static");
+                addPilot(tools, zh ? "野生乱数" : "Wild encounters", "wild");
+                addPilot(tools, zh ? "孵蛋乱数" : "Eggs", "egg");
+                addPilot(tools, zh ? "捕捉与队伍" : "Capture and party", "capture");
+                if (!qEnvironmentVariableIsSet("PRP_DS5")) {
+                    tools->addSeparator();
+                    addPilot(tools, "Seed to Time", "time");
+                }
+            }
+            ''' + marker)
+labels = {
+    "Open ROM...": "打开 ROM...", "Open recent": "最近打开", "Boot firmware": "启动固件",
+    "Insert cart...": "插入卡带...", "Eject cart": "弹出卡带", "Import savefile": "导入存档",
+    "Save state": "即时存档", "Load state": "即时读档", "File...": "文件...",
+    "Undo state load": "撤销读档", "Open melonDS directory": "打开模拟器目录", "Quit": "退出",
+    "Pause": "暂停", "Reset": "重启", "Stop": "停止", "Frame step": "逐帧",
+    "Power management": "电源管理", "Date and time": "日期和时间", "Enable cheats": "启用金手指",
+    "Setup cheat codes": "金手指设置", "ROM info": "ROM 信息", "RAM search": "内存搜索",
+    "Manage DSi titles": "管理 DSi 软件", "Multiplayer": "联机", "Launch new instance": "新建实例",
+    "Screen size": "画面大小", "Screen rotation": "画面旋转", "Screen gap": "双屏间距",
+    "Screen layout": "双屏布局", "Natural": "默认", "Vertical": "上下排列", "Horizontal": "左右排列",
+    "Hybrid": "混合排列", "Swap screens": "交换双屏", "Screen sizing": "双屏比例",
+    "Even": "等大", "Emphasize top": "放大上屏", "Emphasize bottom": "放大下屏",
+    "Top only": "仅上屏", "Bottom only": "仅下屏", "Auto": "自动",
+    "Force integer scaling": "强制整数缩放", "Aspect ratio": "宽高比", "Open new window": "新建窗口",
+    "Screen filtering": "画面滤镜", "Show OSD": "显示屏幕提示", "Emu settings": "模拟器设置",
+    "Preferences...": "偏好设置...", "Input and hotkeys": "按键设置", "Video settings": "视频设置",
+    "Camera settings": "相机设置", "Audio settings": "音频设置", "Multiplayer settings": "联机设置",
+    "Wifi settings": "无线网络设置", "Firmware settings": "固件设置", "Interface settings": "界面设置",
+    "Path settings": "路径设置", "Savestate settings": "即时存档设置", "Separate savefiles": "独立存档",
+    "Limit framerate": "限制帧率", "Audio sync": "音频同步", "About...": "关于...",
+}
+translations = ",\n".join(f'                {{"{key}", "{value}"}}' for key, value in labels.items())
+s = s.replace("setMenuBar(menubar);", """
+        if (zh) {
+            const QMap<QString, QString> names = {
+""" + translations + """
+            };
+            for (auto action : menubar->findChildren<QAction*>()) {
+                const auto name = names.constFind(action->text());
+                if (name != names.cend()) action->setText(name.value());
+            }
+        }
+        setMenuBar(menubar);""")
+path.write_text(s, "utf8")
+path = qt / "main.cpp"
+s = path.read_text("utf8").replace("void pathInit()\n{", '''void pathInit()
+{
+    if (qEnvironmentVariableIsSet("PRP_DS_SESSION")) {
+        emuDirectory = QDir::currentPath();
+        return;
+    }''')
+assert "PRP_DS_SESSION" in s
+path.write_text(s, "utf8")
