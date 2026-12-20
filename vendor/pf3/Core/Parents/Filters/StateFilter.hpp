@@ -38,6 +38,7 @@ class WildState8;
 class StateFilter
 {
 public:
+    u8 minimumHighIVs = 0;
     /**
      * @brief Construct a new StateFilter object
      *

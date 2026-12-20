@@ -224,9 +224,11 @@ public partial class Pilot {
    Input(nature,UI.T("性格","Nature"),16,135,166);
    Input(power,UI.T("觉醒力量","Hidden Power"),192,135,165);
    Input(shiny,UI.T("异色","Shiny"),367,135,152);
-   shiny.Items.AddRange(UI.T("任意|星星闪|方块闪|异色|非异色","Any|Star|Square|Shiny|Non-shiny").Split('|'));shiny.SelectedIndex=0;
-   Input(perfect,UI.T("满个体值数量","Perfect IVs"),529,135,153);
-   perfect.Items.Add(UI.T("任意","Any"));for(int i=1;i<=6;i++)perfect.Items.Add("≥ "+i);perfect.SelectedIndex=0;
+   shiny.Items.AddRange(UI.T("任意|星星|方块|星星/方块|非异色","Any|Star|Square|Shiny|Non-shiny").Split('|'));shiny.SelectedIndex=0;
+   Input(perfect,Five&&DsStatic?UI.T("个体值条件","IV requirement"):UI.T("满个体值数量","Perfect IVs"),529,135,153);
+   perfect.Items.Add(UI.T("任意","Any"));for(int i=1;i<=6;i++)perfect.Items.Add("≥ "+i+(Five&&DsStatic?"V":""));
+   if(Five&&DsStatic)perfect.Items.AddRange(new[]{UI.T("5 项以上 30–31","5+ stats 30–31"),UI.T("全部 30–31","All 30–31")});
+   perfect.SelectedIndex=0;
    bounds=IVFields(this,16,201,InvalidateRows);
    int y=306;
    if(egg){
@@ -721,7 +723,7 @@ public partial class Pilot {
    table.SelectionMode=DataGridViewSelectionMode.FullRowSelect;
    table.DefaultCellStyle.SelectionBackColor=pilot.blue;table.RowTemplate.Height=26;table.ColumnHeadersHeight=32;
    table.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
-   string[] titles={Spot?UI.T("投食帧","Food"):Five?UI.T("性格帧","PID frame"):Eggs?UI.T("蛋生成帧","Held"):UI.T("帧","Frame"),Spot?UI.T("遇敌帧","Encounter"):Five&&!Eggs?UI.T("个体帧","IV frame"):Eggs&&!Five?UI.T("蛋领取帧","Pickup"):UI.T("宝可梦","Pokémon"),
+   string[] titles={Spot?UI.T("投食帧","Food"):Five?UI.T("PID 帧","PID frame"):Eggs?UI.T("蛋生成帧","Held"):UI.T("帧","Frame"),Spot?UI.T("遇敌帧","Encounter"):Five&&!Eggs?UI.T("个体值帧","IV frame"):Eggs&&!Five?UI.T("蛋领取帧","Pickup"):UI.T("宝可梦","Pokémon"),
     UI.T("性格","Nature"),UI.T("异色","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID",
     UI.T("特性","Ability"),UI.T("性别","Sex"),UI.T("觉醒力量","HP type"),UI.T("等级","Level"),Five||Spot?UI.T("宝可梦","Pokémon"):Cube?"Seed":UI.T("槽位","Slot")};
    int[] widths={84,Eggs?84:116,84,83,48,56,56,56,56,56,100,124,57,102,63,Cube?104:60};
@@ -754,7 +756,7 @@ public partial class Pilot {
     case 0:return data[j];
     case 1:if(Spot||Eggs!=Five)return data[j+6];return names[data[j+2]-1];
     case 2:return natures[DS?data[j+10]:pid%25];
-    case 3:return !identity.HasValue&&!Cube?"—":new[]{"—",UI.T("星星闪","Star"),UI.T("方块闪","Square")}[Cube||DS?(int)data[j+8]:ShinyType(pid,identity.Value)];
+    case 3:return !identity.HasValue&&!Cube?"—":new[]{"—",UI.T("星星","Star"),UI.T("方块","Square")}[Cube||DS?(int)data[j+8]:ShinyType(pid,identity.Value)];
     case 10:return pid.ToString("X8");
     case 11:return data[j+7]==0||data[j+7]>abilities.Length?"—":abilities[data[j+7]-1];
     case 12:return new[]{"♂","♀","—"}[data[j+9]];
@@ -1160,7 +1162,7 @@ public partial class Pilot {
    int j=Selected;
    target.Text=j<0?UI.T("请先选择目标","Select a result"):
     names[data[j+2]-1]+(GbaWild?"  "+MethodName(data[j+8]):"")+(DS?"    PID  ":"    "+natures[data[j+1]%25]+"\nPID  ")+data[j+1].ToString("X8")+"\n"+
-    (Spot?UI.T("投食帧 ","Food ")+data[j]+UI.T("    遇敌帧 ","    Encounter ")+data[j+6]:Five?UI.T("性格帧 ","PID frame ")+data[j]+(Eggs?"":UI.T("    个体帧 ","    IV frame ")+data[j+6]):Eggs?UI.T("生成蛋 ","Held ")+data[j]+UI.T("    领取蛋 ","    Pickup ")+data[j+6]:UI.T("目标帧 ","Frame ")+data[j]);
+    (Spot?UI.T("投食帧 ","Food ")+data[j]+UI.T("    遇敌帧 ","    Encounter ")+data[j+6]:Five?UI.T("PID 帧 ","PID frame ")+data[j]+(Eggs?"":UI.T("    个体值帧 ","    IV frame ")+data[j+6]):Eggs?UI.T("生成蛋 ","Held ")+data[j]+UI.T("    领取蛋 ","    Pickup ")+data[j+6]:UI.T("目标帧 ","Frame ")+data[j]);
    if(GbaEgg&&j>=0){
     string pid=data[j+1].ToString("X8");
     target.Text=names[data[j+2]-1]+"    PID "+pid+"\n"+(collecting?UI.T("蛋领取帧 ","Pickup ")+data[j+6]:

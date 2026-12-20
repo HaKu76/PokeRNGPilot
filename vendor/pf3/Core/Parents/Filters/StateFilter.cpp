@@ -194,6 +194,12 @@ bool StateFilter::compareHiddenPower(const std::array<u8, 6> &ivs) const
 
 bool StateFilter::compareIV(const std::array<u8, 6> &ivs) const
 {
+    if (minimumHighIVs && !skip)
+    {
+        unsigned count = 0;
+        for (auto iv : ivs) count += iv >= 30;
+        if (count < minimumHighIVs) return false;
+    }
     if (skip)
     {
         return true;

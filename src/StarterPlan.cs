@@ -127,7 +127,7 @@ public partial class Pilot {
    }
    for(int i=3;i<6;i++)mon.Items.Add(encounters[i]);
    spread.Items.AddRange(new[]{"6V","6U",UI.T("全部 30–31","All 30–31"),UI.T("5V  攻击不限","5V, any Atk"),UI.T("5V  特攻不限","5V, any SpA"),UI.T("不限","Any"),UI.T("自定义","Custom")});
-   shiny.Items.AddRange(new[]{UI.T("全部异色","Any shiny"),UI.T("星星闪","Star"),UI.T("方块闪","Square")});
+   shiny.Items.AddRange(new[]{UI.T("星星/方块","Any shiny"),UI.T("星星","Star"),UI.T("方块","Square")});
    mon.SelectedIndex=shiny.SelectedIndex=0;
    var useTid=new CheckBox{Text=UI.T("表 ID","TID")};
    var useSid=new CheckBox{Text=UI.T("里 ID","SID")};
@@ -197,7 +197,7 @@ public partial class Pilot {
       results.BeginUpdate();
       foreach(var item in plans){
        var iv=item.IV.Split('/');
-       results.Items.Add(new ListViewItem(new[]{natures[item.Pid%25],item.Kind==2?UI.T("方块闪","Square"):UI.T("星星闪","Star"),
+       results.Items.Add(new ListViewItem(new[]{natures[item.Pid%25],item.Kind==2?UI.T("方块","Square"):UI.T("星星","Star"),
         iv[0],iv[1],iv[2],iv[3],iv[4],iv[5],item.Pid.ToString("X8"),item.Tid.ToString("D5"),item.Sid.ToString("D5"),item.Distance.ToString("N0")}){Tag=item});
       }
       results.EndUpdate();

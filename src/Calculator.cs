@@ -124,7 +124,7 @@ public partial class Pilot {
   bool planFilter;
   void SetPid(uint pid,int kind){
    targetPid=pid;wantedShiny=kind;
-   string shiny=kind==1?UI.T("星星闪","Star"):kind==2?UI.T("方块闪","Square"):UI.T("星星闪或方块闪","Any shiny");
+   string shiny=kind==1?UI.T("星星","Star"):kind==2?UI.T("方块","Square"):UI.T("星星/方块","Any shiny");
    pidLabel.Text=UI.T("目标 PID  ","Target PID  ")+pid.ToString("X8")+"    "+shiny;
    pidLabel.Visible=clearPid.Visible=true;Relayout();
   }
@@ -255,7 +255,7 @@ public partial class Pilot {
      case 0:e.Value=rows[j];break;
      case 1:e.Value=(rows[j+1]&65535).ToString("D5");break;
      case 2:e.Value=(rows[j+1]>>16).ToString("D5");break;
-     case 3:e.Value=wantedShiny==0?rows[j+2].ToString("D4"):ShinyType(targetPid,rows[j+1])==2?UI.T("方块闪","Square"):UI.T("星星闪","Star");break;
+     case 3:e.Value=wantedShiny==0?rows[j+2].ToString("D4"):ShinyType(targetPid,rows[j+1])==2?UI.T("方块","Square"):UI.T("星星","Star");break;
      default:e.Value=baseAdvance<0?"—":wait<0?UI.T("已过","Past"):(e.ColumnIndex==4?wait:atFrame+wait+1).ToString();break;
     }
    };

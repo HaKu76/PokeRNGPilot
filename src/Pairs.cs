@@ -108,7 +108,7 @@ public partial class Pilot {
     AddLabel(pidInputs,UI.T("异色","Shiny"),310,14,148);
     requestedTid.SetBounds(16,39,130,30);requestedPid.SetBounds(158,39,140,30);
     shinyFilter.SetBounds(310,39,148,30);
-    shinyFilter.Items.AddRange(UI.T("星星闪或方块闪|星星闪|方块闪","Star/Square|Star|Square").Split('|'));
+    shinyFilter.Items.AddRange(UI.T("星星/方块|星星|方块","Star/Square|Star|Square").Split('|'));
     pidInputs.Controls.AddRange(new Control[]{requestedTid,requestedPid,shinyFilter});
     var searchPid=new Button();
     Setup(pidInputs,searchPid,UI.T("检索","Search"),310,87,148,38,SearchPid);owner.Primary(searchPid);
@@ -127,7 +127,7 @@ public partial class Pilot {
      case 0:e.Value=rows[j];break;
      case 1:e.Value=(pair&65535).ToString("D5");break;
      case 2:e.Value=(pair>>16).ToString("D5");break;
-     case 3:e.Value=pidMode?((rows[j+3]>>16)==2?UI.T("方块闪","Square"):UI.T("星星闪","Star")):(((pair>>16)^(pair&65535))>>3).ToString("D4");break;
+     case 3:e.Value=pidMode?((rows[j+3]>>16)==2?UI.T("方块","Square"):UI.T("星星","Star")):(((pair>>16)^(pair&65535))>>3).ToString("D4");break;
      case 5:e.Value=rows[j+2].ToString("X4");break;
      case 4:e.Value=byDate?DateAt(j).ToString("MM-dd HH:mm"):rows[j+2].ToString("X8");break;
     }

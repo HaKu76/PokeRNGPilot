@@ -244,8 +244,8 @@ public partial class Pilot {
   trigger.Items.AddRange(new[]{UI.T("按 A","Press A"),UI.T("向上","Up"),UI.T("向下","Down"),UI.T("向左","Left"),UI.T("向右","Right")});trigger.SelectedIndex=0;
   int[] keys={1,64,128,32,16};
   var shiny=new ComboBox{Name="Shiny",AccessibleName=UI.T("闪光类型","Shiny"),DropDownStyle=ComboBoxStyle.DropDownList};
-  string[] labels={UI.T("非闪光","No"),UI.T("星星闪","Star"),UI.T("方块闪","Square")};
-  shiny.Items.AddRange(new[]{UI.T("任意","Any"),UI.T("星星闪","Star"),UI.T("方块闪","Square"),UI.T("星星闪或方块闪","Star/Square")});
+  string[] labels={UI.T("非闪光","No"),UI.T("星星","Star"),UI.T("方块","Square")};
+  shiny.Items.AddRange(new[]{UI.T("任意","Any"),UI.T("星星","Star"),UI.T("方块","Square"),UI.T("星星/方块","Star/Square")});
   shiny.SelectedIndex=0;
   var nature=new MultiFilter(UI.T("全部性格","All natures"),natures);
   var find=new Button{Text=UI.T("搜索后续推进","Generate")};
@@ -395,7 +395,7 @@ public partial class Pilot {
   pidMenu.Items.Add(lookup);
   foreach(int type in new[]{3,1,2}){
    int selectedType=type;
-   lookup.DropDownItems.Add(type==3?UI.T("星星闪或方块闪","Star/Square"):labels[type],null,(o,e)=>{
+   lookup.DropDownItems.Add(type==3?UI.T("星星/方块","Star/Square"):labels[type],null,(o,e)=>{
     if(grid.SelectedItems.Count!=1||busy||starterActive||fetching||PairBusy)return;
     uint requested=Convert.ToUInt32(grid.SelectedItems[0].SubItems[1].Text,16);
     if(RubySapphire){

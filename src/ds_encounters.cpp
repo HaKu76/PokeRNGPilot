@@ -157,6 +157,8 @@ EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
    if(q[3]>=u32(size))return -1;
    const auto& t=entries[q[3]];
    if((t.getVersion()&g)==Game::None)return -1;
+   // Pilot's optional count of stats in the 30-31 range, before PID enumeration.
+   filter.minimumHighIVs = (q[45] >> 8) & 7;
    StaticGenerator5 gen(start,last,0,Method::Method5,lead,PassPower::None,t,p5,filter);
    for(auto& s:gen.generate(seed,q[40],q[41]-1))out[n++]=row(s,t.getSpecie(),0,s.getIVAdvances());
   }
