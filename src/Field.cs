@@ -186,6 +186,7 @@ public partial class Pilot {
    Put(Steps,live,16,378,273,82);Put(Steps,status,16,463,273,74);
    ButtonAt(Steps,game,UI.T("启动游戏","Start game"),16,548,273,()=>{if(!Cube&&!DS)pilot.Home.LaunchStaticGame(GamePath);});
    ButtonAt(Steps,run,"",16,595,273,Submit);p.Primary(run);
+   held.EnabledChanged+=PaintMode;take.EnabledChanged+=PaintMode;
    SetMode(false);
    if(DS)SetupDs();else if(Cube)SetupCube();
    Steps.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!Working)HideBoth();}};
@@ -368,10 +369,15 @@ public partial class Pilot {
    order=matches.ToArray();table.RowCount=order.Length;
    summary.Text=order.Length.ToString("N0")+UI.T(" 条"," results");SelectTarget();
   }
+  void PaintMode(object sender,EventArgs args){
+   foreach(Button b in new[]{held,take}){
+    bool active=(b==take)==collecting;
+    b.BackColor=active?(b.Enabled?UI.Primary:Color.FromArgb(232,237,244)):Color.White;
+    b.ForeColor=active&&b.Enabled?Color.White:Color.Black;
+   }
+  }
   void SetMode(bool pickupMode){
-   collecting=pickupMode;
-   take.BackColor=collecting?pilot.blue:Color.White;held.BackColor=collecting?Color.White:pilot.blue;
-   take.ForeColor=collecting?Color.White:Color.Black;held.ForeColor=collecting?Color.Black:Color.White;
+   collecting=pickupMode;PaintMode(null,null);
    direction.Enabled=!collecting;direction.SelectedIndex=Eggs&&!collecting?1:0;
    guide.Text=!Eggs?UI.T("请停在触发遇敌前\n选择按键，然后点击自动确认","Stop before the encounter.\nChoose a key and confirm."):
     collecting?UI.T("请在领蛋确认前等待\n队伍中至少留一个空位","Wait at the egg prompt.\nLeave a free party slot."):

@@ -36,7 +36,7 @@ public partial class Pilot:Form {
   var l=Put(new Label(),x,y,w,30,text);l.Font=new Font("Microsoft YaHei UI",size,bold?FontStyle.Bold:FontStyle.Regular);
   l.ForeColor=bold?ink:muted;return l;
  }
- void Primary(Button b){b.BackColor=blue;b.ForeColor=Color.White;b.FlatAppearance.BorderColor=blue;}
+ void Primary(Button b){UI.PrimaryButton(b);}
  Button pause,open,tid,sid,stop;
  NumericUpDown t,s;
  Label status,stats;

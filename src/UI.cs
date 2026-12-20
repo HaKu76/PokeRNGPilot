@@ -3,6 +3,18 @@ using System.IO;
 using System.Windows.Forms;
 internal static class UI {
  internal static readonly System.Drawing.Color Primary=System.Drawing.Color.FromArgb(33,37,44);
+ internal static void PrimaryButton(Button b){
+  b.FlatStyle=FlatStyle.Flat;
+  b.EnabledChanged-=PaintPrimary;
+  b.EnabledChanged+=PaintPrimary;
+  PaintPrimary(b,EventArgs.Empty);
+ }
+ static void PaintPrimary(object sender,EventArgs args){
+  var b=(Button)sender;
+  b.BackColor=b.Enabled?Primary:System.Drawing.Color.FromArgb(232,237,244);
+  b.ForeColor=b.Enabled?System.Drawing.Color.White:System.Drawing.Color.FromArgb(79,91,108);
+  b.FlatAppearance.BorderColor=b.BackColor;
+ }
  internal static readonly System.Drawing.Color Highlight=System.Drawing.Color.FromArgb(73,67,177);
  static readonly string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","language.txt");
  internal static readonly bool English=File.Exists(file)&&File.ReadAllText(file).Trim()=="en";

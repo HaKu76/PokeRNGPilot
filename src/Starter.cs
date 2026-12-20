@@ -262,7 +262,7 @@ public partial class Pilot {
   nature.SetBounds(16,97,148,32);shiny.SetBounds(398,98,138,32);find.SetBounds(512,256,170,34);
   foreach(var action in new[]{find,run}){
    action.FlatStyle=FlatStyle.Flat;action.FlatAppearance.BorderSize=0;
-   action.BackColor=UI.Primary;action.ForeColor=Color.White;
+   UI.PrimaryButton(action);
   }
   grid.SetBounds(16,304,666,282);note.SetBounds(16,598,470,40);run.SetBounds(512,588,170,42);
   f.Controls.AddRange(new Control[]{category,species,method,trigger,nature,shiny,find,grid,note,run});
