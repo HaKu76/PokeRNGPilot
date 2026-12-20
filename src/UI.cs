@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Windows.Forms;
 internal static class UI {
+ internal static readonly System.Drawing.Color Primary=System.Drawing.Color.FromArgb(33,37,44);
+ internal static readonly System.Drawing.Color Highlight=System.Drawing.Color.FromArgb(73,67,177);
  static readonly string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","language.txt");
  internal static readonly bool English=File.Exists(file)&&File.ReadAllText(file).Trim()=="en";
  internal static void SelectLanguage(bool english){

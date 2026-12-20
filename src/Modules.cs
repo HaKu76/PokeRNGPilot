@@ -229,7 +229,7 @@ public partial class Pilot {
    g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
    using(var bold=new Font(Font,FontStyle.Bold))
    using(var line=new Pen(Color.FromArgb(193,207,219))){
-    var accent=Color.FromArgb(0,107,104);
+    var accent=UI.Primary;
     int x=0;
     int[] widths=Array.ConvertAll(labels,t=>TextRenderer.MeasureText(t,bold).Width+31);
     int gap=Width;
@@ -260,30 +260,30 @@ public partial class Pilot {
   public StepHint(){AutoSize=false;ForeColor=Color.FromArgb(38,53,63);BackColor=Color.White;}
   protected override void OnPaint(PaintEventArgs e){
    string[] lines=Text.Split('\n');
-   const TextFormatFlags flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter;
+   const TextFormatFlags flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|
+    TextFormatFlags.VerticalCenter|TextFormatFlags.PreserveGraphicsClipping;
    int h=Math.Min(Font.Height+4,Height/Math.Max(lines.Length,1)),y=(Height-h*lines.Length)/2;
-   using(var bold=new Font(Font,FontStyle.Bold)){
-    foreach(string line in lines){
-     int x=0,from=0;
-     while(from<line.Length){
-      int at=line.Length;string token="";
-      foreach(string word in accents){
-       int n=line.IndexOf(word,from,StringComparison.Ordinal);
-       if(n>=0&&n<at){at=n;token=word;}
-      }
-      bool mark=at==from;
-      string chunk=mark?token:line.Substring(from,at-from);
-      var font=mark?bold:Font;
-      TextRenderer.DrawText(e.Graphics,chunk,font,new Rectangle(x,y,Math.Max(0,Width-x),h),mark?Color.FromArgb(0,107,104):ForeColor,flags);
-      x+=TextRenderer.MeasureText(e.Graphics,chunk,font,Size.Empty,flags).Width;
-      from+=chunk.Length;
-     }
-     y+=h;
+   foreach(string line in lines){
+    // Keep kana and CJK on the same baseline. Repaint the very same glyph run
+    // through a clip so that emphasis never changes weight or positioning.
+    var bounds=new Rectangle(0,y,Width,h);
+    TextRenderer.DrawText(e.Graphics,line,Font,bounds,ForeColor,flags);
+    foreach(string word in accents){
+     int at=line.IndexOf(word,StringComparison.Ordinal);
+     if(at<0)continue;
+     int x=at==0?0:TextRenderer.MeasureText(e.Graphics,line.Substring(0,at),Font,Size.Empty,flags).Width;
+     int end=TextRenderer.MeasureText(e.Graphics,line.Substring(0,at+word.Length),Font,Size.Empty,flags).Width;
+     var clip=e.Graphics.Save();
+     e.Graphics.IntersectClip(new Rectangle(x,y,end-x,h));
+     TextRenderer.DrawText(e.Graphics,line,Font,bounds,UI.Highlight,flags);
+     e.Graphics.Restore(clip);
     }
+    y+=h;
    }
   }
  }
  sealed class WaitingImage:PictureBox {
+  public WaitingImage(){ResizeRedraw=true;}
   // PictureBox.Zoom ignores Padding on .NET Framework. Fit inside the border ourselves.
   protected override void OnPaint(PaintEventArgs e){
    if(Image==null)return;
@@ -364,7 +364,7 @@ public partial class Pilot {
   tidGuide=StepPicture(page1,()=>stepTitle.Text);
   sidGuide=StepPicture(page2,()=>stepTitle.Text);
   foreach(var box in new[]{tidGuide,sidGuide})box.Disposed+=(o,e)=>{if(box.Image!=null)box.Image.Dispose();};
-  var offsetLabel=new Label{Text=UI.T("偏移值","Offset"),ForeColor=muted};
+  var offsetLabel=new Label{Text=UI.T("偏移值 (0 自动)","Offset (0 auto)"),ForeColor=muted};
   page2.Controls.AddRange(new Control[]{offsetLabel,sidOffset});
   sidOffset.ValueChanged+=(o,e)=>{
    if(loadingOffset||busy||sidSetting==null)return;

@@ -71,11 +71,11 @@ local function advances()
  return distance(initial,v)
 end
 local stage,n,trial,start,attempt,old,t,s,left,miss,clock=0,0,nil,nil,0,0,0,0,0,0,0
-local infection
+local infection,virusGoal,sidRun
 local function finish(r)
  emu:setKeys(0)
  if r<0 and start and not emu:loadStateBuffer(start,0) then r=-3 end
- stage,start,trial,infection=r,nil,nil,nil
+ stage,start,trial,infection,sidRun=r,nil,nil,nil,nil
 end
 -- The monitor observes one manual trigger. It never injects keys or restores state.
 local origin,target,owner,press,rsOffset
@@ -259,7 +259,85 @@ local function beforeRoll(goal,offset)
  for i=1,offset do goal=((goal-0x6073)*0xeeb9eb65)&0xffffffff end
  return goal
 end
-local function battleStart(kind,goal,pid,hp,trainer,offset,param,status,job)
+-- PokéFinder's FRLGE advance is the state just before Random() supplies
+-- the upper half of the trainer ID. Measure in RNG calls, not video frames.
+local function advanceSeed(v,steps)
+ local mul,add=0x41c64e6d,0x6073
+ while steps>0 do
+  if steps&1~=0 then v=(v*mul+add)&0xffffffff end
+  add=((mul+1)*add)&0xffffffff
+  mul=(mul*mul)&0xffffffff
+  steps=steps>>1
+ end
+ return v
+end
+local function startingMoney()
+ local a=read(block1)
+ return a>=0x02000000 and a<0x0203fb70 and read(a+(frlg and 0x290 or 0x490))==3000
+end
+local function pressSid()
+ emu:setKeys(1)
+ stage,n=6,0
+end
+local function beginSid(frame,delay)
+ local remaining=frame-distance(t,seed())
+ if t~=tid() or ids()~=0 then finish(-8) return end
+ if delay<0 or delay>10000 or remaining<delay or remaining-delay>1000000 then finish(-9) return end
+ local goal=advanceSeed(seed(),remaining)
+ if nextSeed(goal)>>16~=s then finish(-10) return end
+ sidRun={goal=goal,frame=frame,delay=delay,retries=0,money=startingMoney()}
+ -- Probe at the current prompt when unknown. Never wait for the target twice.
+ press=delay==0 and seed() or beforeRoll(goal,delay)
+ stage,n,left=3,0,distance(seed(),press)
+end
+local function checkSid()
+ local r=sidRun
+ local pair=ids()
+ local generated=pair~=0 or (t==0 and not r.money and startingMoney())
+ if not generated and n<600 then return end
+ local actual=pair>>16
+ local elapsed=distance(press,seed())
+ local measured
+ if generated and pair&65535==t then
+  local v=press
+  -- The first frame showing the IDs bounds the possible roll. Reject
+  -- ambiguous matches instead of saving a guessed offset.
+  for i=0,math.min(10000,elapsed-1) do
+   v=nextSeed(v)
+   if v>>16==actual then
+    if measured then measured=nil break end
+    measured=i
+   end
+  end
+ end
+ local hit=measured and actual==s and advanceSeed(press,measured)==r.goal
+ if pilotDebug then
+  local f=io.open(dir.."sid.tsv","a+")
+  if f then
+   if f:seek("end")==0 then f:write("TID	TargetSID	Advance	Retry	PressSeed	Offset	ReadTID	ReadSID	Elapsed	Measured	Hit\n") end
+   f:write(string.format("%05d\t%05d\t%d\t%d\t%08X\t%d\t%d\t%d\t%d\t%d\t%d\n",
+    t,s,r.frame,r.retries,press,r.delay,generated and pair&65535 or -1,generated and actual or -1,elapsed,measured or -1,hit and 1 or 0))
+   f:close()
+  end
+ end
+ if not generated then finish(-7) return end
+ if pair&65535~=t then finish(-8) return end
+ if not measured then finish(-10) return end
+ -- Field 7 is the attempt counter for TID. For SID use the high word
+ -- for replays and the low word for offset + 1 (zero means unmeasured).
+ attempt=(r.retries<<16)|(measured+1)
+ if hit then finish(4) return end
+ if r.retries>=3 then finish(-11) return end
+ if not emu:loadStateBuffer(start,0) then finish(-3) return end
+ press=beforeRoll(r.goal,measured)
+ left=distance(seed(),press)
+ if left>1000000 then finish(-9) return end
+ r.delay,r.retries=measured,r.retries+1
+ attempt=(r.retries<<16)|(measured+1)
+ if left==0 then pressSid() else stage,n=3,0 end
+end
+local function battleStart(kind,goal,pid,hp,trainer,offset,param,status,job,alternate)
+ virusGoal=kind==22 and goal or nil
  attempt=job or 0
  infection=nil
  if not battleValid() or not trainerReady(trainer) or ids()~=trainer or read(enemy)~=pid or not status or not offset or
@@ -270,7 +348,8 @@ local function battleStart(kind,goal,pid,hp,trainer,offset,param,status,job)
   local value,personality,ot=checkedVirus(param)
   local roll=nextSeed(goal)>>16
   if value~=0 or (roll~=0x4000 and roll~=0x8000 and roll~=0xc000) then stage=-4 return end
-  infection={goal=goal,pid=personality,ot=ot,offset=offset,probe=offset==0,candidates={},seen={}}
+  infection={goal=goal,pid=personality,ot=ot,offset=offset,probe=offset==0,
+   candidates={},seen={},alternate=alternate,scanning=true}
  elseif hp==0 or param<1 or param>12 or (param~=5 and emu:read16(selection)~=param) then stage=-4 return end
  fieldKind,battleSlot,goalPid,battleHp,battleStatus=kind,param,pid,hp,status
  sampleDelay,left,prevRoll=nil,0,nil
@@ -288,42 +367,53 @@ local function recordBurst(v,now)
  local delta=distance(v.previous,now)
  local first=distance(press,v.previous)
  v.previous=now
- if delta<2 or delta>32 or first>10000 then return end
- local last=first+delta-2
+ -- Two ordinary VBlank advances per battle frame in Emerald. The
+ -- infection and spread calls add two more before returning to the map.
+ if not v.scanning or delta<3 or delta>32 or first>10000 then return end
+ local last=math.min(first+delta-2,10000)
  virusLog("candidate "..first.."-"..last)
- if not v.probe then
-  if not v.nearest or math.abs(delta-3)<v.nearest.rank then
-   v.nearest={first=first,last=last,rank=math.abs(delta-3)}
-  end
-  return
- end
- for i=first,math.min(first+delta-2,10000) do
-  if i>0 and i<=v.lead and not v.seen[i] then
+ for i=first,last do
+  if i>0 and i<=v.lead and not v.seen[i] and i~=v.offset then
    v.seen[i]=true
-   table.insert(v.candidates,{delay=i,rank=math.abs(delta-3)})
+   table.insert(v.candidates,{delay=i,rank=math.abs(delta-4)})
   end
  end
 end
 local function retryVirus(v)
- if v.probe then
+ if v.scanning then
   table.sort(v.candidates,function(a,b)
    if a.rank~=b.rank then return a.rank<b.rank end
    return a.delay<b.delay
   end)
-  v.probe=false
+  v.scanning,v.probe=false,false
+  v.best=v.candidates[1] and v.candidates[1].delay or 0
  end
  v.index=(v.index or 0)+1
  local entry=v.candidates[v.index]
  if not entry or v.index>12 then
-  left=0
+  -- Some frames advance twice, so a particular seed can be unreachable.
+  -- Only move to an opposite-parity roll for the same recipient.
+  if v.alternate and v.best>0 then
+   local remaining=distance(v.base,v.alternate)
+   if remaining>v.best and remaining<=1000000 then
+    v.goal,v.alternate,v.index=v.alternate,nil,1
+    entry=v.candidates[1]
+    v.rebase=true
+   else entry=nil end
+  else entry=nil end
+ end
+ if not entry then
+  left=v.best
   virusLog("unverified")
-  finish(v.index==1 and -9 or -1)
+  finish(v.best==0 and -9 or -1)
   return
  end
  if not emu:loadStateBuffer(v.checkpoint,0) then finish(-3) return end
+ virusGoal=v.goal
  v.offset=entry.delay
  press=beforeRoll(v.goal,v.offset)
  left,n,stage=distance(seed(),press),0,8
+ virusLog("retry")
 end
 local function virusStep()
  local v=infection
@@ -343,12 +433,7 @@ local function virusStep()
    end
   else v.stable=0 end
   if n-v.won>=90 and v.stable==0 then
-   if v.checkpoint then retryVirus(v)
-   else
-    virusLog("miss")
-    left=v.nearest and (v.nearest.first*65536+v.nearest.last) or 0
-    finish(-1)
-   end
+   retryVirus(v)
    return
   end
  else v.previous=now end
@@ -379,11 +464,24 @@ local function staticStep()
  emu:setKeys(0)
  if stage==8 then
   left=distance(seed(),press)
-  if fieldKind==22 and infection.probe and left<=512 then
-   infection.lead=left
-   infection.checkpoint=emu:saveStateBuffer(0)
-   if not infection.checkpoint then finish(-3) return end
-   press,left=seed(),0
+  if fieldKind==22 then
+   local v=infection
+   if left>1000000 then
+    if not v.checkpoint then finish(-4)
+    elseif not v.scanning then retryVirus(v)
+    elseif not emu:loadStateBuffer(v.checkpoint,0) then finish(-3)
+    else
+     v.offset,v.probe,v.checkpoint=0,true,nil
+     press,n,left=v.goal,0,v.lead
+    end
+    return
+   end
+   if (not v.checkpoint or v.rebase) and left<=512 then
+    v.lead,v.base,v.rebase=distance(seed(),v.goal),seed(),false
+    v.checkpoint=emu:saveStateBuffer(0)
+    if not v.checkpoint then finish(-3) return end
+    if v.probe then press,left=seed(),0 end
+   end
   end
   if left==0 then
    if (fieldKind==21 or fieldKind==22) and (ids()~=owner or not battleValid() or read(enemy)~=goalPid or
@@ -506,15 +604,17 @@ local function update()
     candidate:close()
     os.remove(hint..".hit")
     hint=nil
-    if wait and wait>=attempt and wait<300000 and emu:loadStateBuffer(start,0) then
-     replay,resume=wait,trial
+    -- Worker lanes count from frame zero. trial is our own pre-A snapshot
+    -- for attempt - 1. Only replay the gap, keeping it for a failed prediction.
+    if wait and wait>=attempt and wait<300000 and trial and emu:loadStateBuffer(trial,0) then
+     replay,resume=wait-(attempt-1),trial
      emu:setKeys(0)
     end
    end
   end
   local f=io.open(dir.."request","r")
   if f then
-   local k,a,b,c,d,offset,button,specie,job=f:read("*n","*n","*n","*n","*n","*n","*n","*n","*n")
+   local k,a,b,c,d,offset,button,specie,job,alternate=f:read("*n","*n","*n","*n","*n","*n","*n","*n","*n","*n")
    f:close()
    if d and os.remove(dir.."request") then
     if stage==13 or stage==14 then
@@ -536,7 +636,7 @@ local function update()
       end
      end
     elseif not start and (k==21 or k==22) then
-     battleStart(k,a,b,c,d,offset,button,specie,job)
+     battleStart(k,a,b,c,d,offset,button,specie,job,alternate)
     elseif not start and (k==18 or k==19 or k==20) then
      fieldStart(k,a,b,c,d,offset,button,specie)
     elseif not start and (k==7 or k==8) then
@@ -574,19 +674,7 @@ local function update()
      if not start then stage=-3
      elseif k==1 then stage=1 begin()
      else
-      left=c-distance(t,seed())-d
-      if t~=tid() or ids()~=0 or left<0 or left>1000000 then finish(-1)
-      else
-       press=seed()
-       local steps,mul,add=left,0x41c64e6d,0x6073
-       while steps>0 do
-        if steps&1~=0 then press=(press*mul+add)&0xffffffff end
-        add=((mul+1)*add)&0xffffffff
-        mul=(mul*mul)&0xffffffff
-        steps=steps>>1
-       end
-       stage=3
-      end
+      beginSid(c,d)
      end
     end
    end
@@ -613,16 +701,17 @@ local function update()
  elseif stage==3 then
   n=n+1
   left=distance(seed(),press)
-  if left==0 then emu:setKeys(1) stage,n=6,0
-  elseif left>1000000 or n>1001000 then finish(-1) end
+  if left==0 then pressSid()
+  elseif left>1000000 or n>1001000 then finish(sidRun and -9 or -1) end
  elseif stage==6 and prior==6 then
   emu:setKeys(0)
   n=n+1
-  if n>=301 then
+  if sidRun then checkSid()
+  elseif rs and n>=301 then
    local actual=ids()
-   if rs then left=0 end
+   left=0
    local generated=actual~=0 or rsInTruck()
-   if rs and generated and actual~=t+s*65536 then
+   if generated and actual~=t+s*65536 then
     local v=press
     for i=0,10000 do
      local first=nextSeed(v)
@@ -630,7 +719,7 @@ local function update()
      v=first
     end
    end
-   if rs and generated and actual~=t+s*65536 and rsOffset==0 and left>0 then
+   if generated and actual~=t+s*65536 and rsOffset==0 and left>0 then
     -- A zero offset probes the delay once. Replay from the original prompt.
     rsOffset=left
     local calibrated=press
@@ -639,12 +728,12 @@ local function update()
     elseif distance(seed(),calibrated)>1000000 then finish(-1)
     else press,n,left,stage=calibrated,0,distance(seed(),calibrated),3 end
    else
-    if rs and generated and actual==t+s*65536 then left=rsOffset end
-    finish(generated and actual==t+s*65536 and 4 or (rs and not generated and -7 or -1))
+    if generated and actual==t+s*65536 then left=rsOffset end
+    finish(generated and actual==t+s*65536 and 4 or (not generated and -7 or -1))
    end
   end
  end
- if (poll and now>=nextPoll) or (stage~=prior and (not start or stage>=7 or stage==6 or prior==0 or prior==2 or prior==4 or prior<0)) then
+ if (poll and now>=nextPoll) or (stage~=prior and (not start or stage>=7 or stage==6 or prior==6 or prior==0 or prior==2 or prior==4 or prior<0)) then
   nextPoll=now+0.06
   local f=io.open(dir.."frame","w")
   if f then
@@ -683,6 +772,10 @@ local function update()
    end
    if showBattle then
     f:write(battleText().."\n")
+    if virusGoal and fieldKind==22 then
+     f:write(string.format("virus-goal %d %d %d\n",virusGoal,infection and infection.offset or 0,
+      infection and infection.index or 0))
+    end
     if fieldKind==22 and stage==11 then
      local value,pid=checkedVirus(battleSlot)
      if value then

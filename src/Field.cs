@@ -451,7 +451,7 @@ public partial class Pilot {
    RefreshGame();
    if(Eggs&&daycare!=null)live.Text+="\n"+daycare;
    if(!Working||File.Exists(Path.Combine(Cube?cube.Directory:pilot.bridgeDir,"request")))return;
-   if(x[5]==8)status.Text=UI.T("剩余推进 ","Remaining ")+x[7];
+   if(x[5]==8)status.Text=Cube||DS?UI.T("剩余推进 ","Remaining ")+x[7]:pilot.NativeWait(x[7]);
    else if(x[5]==10)status.Text=UI.T("正在核对","Verifying");
    else if(x[5]==11){
     if(Eggs&&!collecting){

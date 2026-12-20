@@ -83,6 +83,16 @@ public partial class Pilot {
  Action<int> guideStep;
  int guidePage;
  string livePokemon="-|-";
+ void HideStaticSession(){
+  monitoring=starterActive=false;
+  if(starterWindow==null||starterWindow.IsDisposed)return;
+  starterWindow.Hide();
+  livePokemon="-|-";liveLine.Text=monLine.Text=starterStatus.Text="";
+  guideStep(0);
+ }
+ internal void CloseStaticWindow(){
+  if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Dispose();
+ }
  internal void SetStaticRom(string path){
   if(staticPath!=path&&field!=null&&!field.IsDisposed)field.Close();
   if(staticPath!=path&&starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Dispose();
@@ -122,6 +132,7 @@ public partial class Pilot {
   return Array.ConvertAll(new[]{0,5,10,20,25,15},shift=>(int)(packed>>shift)&31);
  }
  void UpdateStaticLive(long advance,string report){
+  if(refreshSeed!=null)refreshSeed();
   if(liveLine==null||liveLine.IsDisposed)return;
   liveLine.Text=UI.T("帧 ","Frame ")+nativeFrame.ToString("N0")+"     RNG "+advance.ToString("N0")+"\nSeed  "+data[0].ToString("X8");
   if(report!=livePokemon&&report.Contains("|")){
@@ -139,7 +150,7 @@ public partial class Pilot {
    StartPosition=FormStartPosition.Manual,MaximizeBox=false};
   tools.MinimumSize=tools.Size;
   Attach(tools);
-  var color=Color.FromArgb(0,107,104);
+  var color=UI.Primary;
   var muted=Color.FromArgb(76,88,99);
   Func<Control,string,int,int,int,int,Label> label=(parent,text,x,y,w,h)=>{
    var l=new Label{Text=text,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
@@ -160,7 +171,8 @@ public partial class Pilot {
    if(grid.SelectedItems.Count==0){target.Text=UI.T("请在左侧选择目标。","Select a result on the left.");return;}
    var cells=grid.SelectedItems[0].SubItems;
    target.Text="PID    "+cells[1].Text+"\n\n"+cells[2].Text+"    "+cells[3].Text+"    "+cells[4].Text+
-    "\n\nIV    "+cells[5].Text+"\n\n"+cells[6].Text+"    "+cells[7].Text;
+    "\n\n"+cells[11].Text+"    "+cells[12].Text;
+   for(int i=0;i<6;i++)target.Text+=(i%3==0?"\n":"    ")+IVNames[i]+" "+cells[5+i].Text;
   };
   grid.SelectedIndexChanged+=(o,e)=>refreshTarget();
   var reference=pages[1];

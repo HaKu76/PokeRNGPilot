@@ -58,52 +58,58 @@ bridge="""void CoreController::start() {
         const QString frame = dir + "frame";
         const QString pending = dir + "tid-pending";
         const QString request = dir + "request";
+        const QString muted = dir + "muted";
         QFile::remove(dir + "closed");
-        connect(timer, &QTimer::timeout, this, [this, frame, pending, request]() {
+        QFile::remove(muted);
+        // Only automatic tasks silence the PCM stream. Do not change the
+        // user's mute preference, manual fast-forward or non-ID video.
+        connect(timer, &QTimer::timeout, this, [this, frame, pending, request, muted]() {
             if (!hasStarted()) return;
-            if (!m_pilotQuiet && QFile::exists(pending)) {
-                // Publish the input only after the emulation thread is quiet.
-                Interrupter lock(this);
-                auto core = m_threadContext.core;
-                if (!QFile::rename(pending, request)) return;
-                auto sync = &m_threadContext.impl->sync;
-                mCoreSyncLockAudio(sync);
-                sync->pilotSilence = true;
-                mCoreSyncUnlockAudio(sync);
-                QFile::remove(frame);
-                setProperty("pilotSavedMute", core->opts.mute);
-                m_pilotQuiet = true;
-                core->opts.mute = true;
-                core->reloadConfigOption(core, nullptr, nullptr);
-                setProperty("pilotSearchBoost", true);
-                updateFastForward();
-                return;
+            bool begin = !m_pilotQuiet && QFile::exists(pending);
+            int phase = 1;
+            if (!begin) {
+                QFile state(frame);
+                if (state.open(QIODevice::ReadOnly)) {
+                    auto fields = state.readLine(256).trimmed().split(' ');
+                    if (fields.size() != 8) return;
+                    phase = fields[5].toInt();
+                } else if (!m_pilotQuiet) return;
             }
-            QFile state(frame);
-            if (!state.open(QIODevice::ReadOnly)) return;
-            auto fields = state.readLine(256).trimmed().split(' ');
-            if (fields.size() != 8) return;
-            const int phase = fields[5].toInt();
-            const bool boost = phase == 1 || phase == 5 || phase == 8 || (phase == 3 && fields[7].toInt() > 0);
-            if (m_pilotQuiet && phase != 1 && phase != 5 && !QFile::exists(request)) {
+            bool quiet = phase == 1 || phase == 5;
+            bool boost = quiet || phase == 3 || phase == 8;
+            bool silence = boost || phase == 6 || phase == 10;
+            if (begin || property("pilotMuted").toBool() != silence ||
+                    property("pilotSearchBoost").toBool() != boost || quiet != m_pilotQuiet) {
                 Interrupter lock(this);
+                if (begin) {
+                    if (!QFile::rename(pending, request)) return;
+                    QFile::remove(frame);
+                }
                 auto sync = &m_threadContext.impl->sync;
                 mCoreSyncLockAudio(sync);
-                sync->pilotSilence = false;
+                sync->pilotSilence = silence;
                 mCoreSyncUnlockAudio(sync);
-                m_pilotQuiet = false;
+                m_pilotQuiet = quiet;
+                setProperty("pilotMuted", silence);
                 setProperty("pilotSearchBoost", boost);
                 updateFastForward();
-                auto core = m_threadContext.core;
-                core->opts.mute = property("pilotSavedMute").toBool();
-                core->reloadConfigOption(core, nullptr, nullptr);
-            } else if (!m_pilotQuiet && boost != property("pilotSearchBoost").toBool()) {
-                setProperty("pilotSearchBoost", boost);
-                updateFastForward();
+            }
+            // A completed TID remains in the report while the player advances
+            // the dialogue. Pause once, after leaving quiet fast-forward.
+            if (phase == 2 && !property("pilotTidDone").toBool() && !isPaused()) setPaused(true);
+            setProperty("pilotTidDone", phase == 2);
+            int audio = (silence || phase == 2) && isPaused() ? 2 : (silence ? 1 : 0);
+            if (audio != property("pilotAudioState").toInt()) {
+                if (audio) {
+                    QFile flag(muted);
+                    if (!flag.open(QIODevice::WriteOnly) || flag.write(audio == 2 ? "2" : "1") != 1) return;
+                } else if (QFile::exists(muted) && !QFile::remove(muted)) return;
+                setProperty("pilotAudioState", audio);
             }
         });
         connect(this, &CoreController::stopping, timer, [=]() {
             timer->stop();
+            QFile::remove(muted);
             QFile::remove(frame);
             QFile::remove(pending);
             QFile::remove(request);

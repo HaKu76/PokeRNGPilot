@@ -73,7 +73,7 @@ public partial class Pilot {
   public Keys[] map;
   public readonly ComboBox shot=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
   Button[] buttons=new Button[14];int pending=-1;
-  static string DisplayKey(Keys k){
+  internal static string DisplayKey(Keys k){
    if(k>=Keys.Left&&k<=Keys.Down)return new[]{"←","↑","→","↓"}[(int)k-(int)Keys.Left];
    return k==Keys.Enter?"Enter":k==Keys.Back?"Backspace":k.ToString();
   }

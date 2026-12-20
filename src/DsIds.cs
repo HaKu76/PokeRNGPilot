@@ -88,7 +88,7 @@ public partial class Pilot {
   void Caption(string s,int x,int y,int w){Add(new Label{Text=s,TextAlign=ContentAlignment.MiddleLeft},x,y,w,23);}
   void Style(Button b,string s){
    b.Text=s;b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;
-   b.ForeColor=Color.White;b.BackColor=Color.FromArgb(0,110,106);
+   b.ForeColor=Color.White;b.BackColor=UI.Primary;
   }
   internal DsIds(Process child,string id,Icon icon){
    game=child;code=id;key=SharedMap()[0];five=id.StartsWith("IR");sequel=id.StartsWith("IRD")||id.StartsWith("IRE");

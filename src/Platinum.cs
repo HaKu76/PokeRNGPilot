@@ -189,7 +189,7 @@ internal sealed class CapturePanel:DsTool {
   table.GridColor=Color.FromArgb(228,235,238);
   table.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;
   table.SelectionMode=DataGridViewSelectionMode.FullRowSelect;
-  table.DefaultCellStyle.SelectionBackColor=Color.FromArgb(0,117,112);
+  table.DefaultCellStyle.SelectionBackColor=UI.Primary;
   table.ColumnHeadersHeight=30;table.RowTemplate.Height=30;
   table.Resize+=(o,e)=>{
    int size=Math.Max(19,Math.Min(36,(table.Height-32)/10));

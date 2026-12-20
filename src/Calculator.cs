@@ -86,6 +86,11 @@ public partial class Pilot {
   void ClearResults(){grid.RowCount=0;summary.Text="";}
   [DllImport("pilot_desktop.dll")] static extern int readTrainer([Out]uint[] values);
   public void OffsetChanged(){if(grid.RowCount>0)Generate();}
+  public void AdjustTiming(long delta){
+   if(baseAdvance<0)return;
+   baseAdvance+=delta;
+   grid.Invalidate();
+  }
   public void Disconnect(){
    baseAdvance=-1;atFrame=0;
    grid.Invalidate();

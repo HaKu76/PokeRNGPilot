@@ -739,7 +739,7 @@ public sealed partial class Library:Form {
   empty=Action(UI.T("请添加游戏 ROM","Add a game ROM"),374,324,220,48,Color.White,gameAccent,AddGame);
   Populate(false);ActiveControl=games.Count==0?empty:play;
   FormClosing+=(o,e)=>{if(active!=null&&pilot.Visible&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();pilot.Activate();}};
-  FormClosed+=(o,e)=>{foreach(var cover in covers.Values)if(cover!=null)cover.Dispose();tip.Dispose();pilot.Dispose();};
+  FormClosed+=(o,e)=>{foreach(var cover in covers.Values)if(cover!=null)cover.Dispose();tip.Dispose();pilot.CloseStaticWindow();pilot.Dispose();};
  }
  public void Return(){Populate(false);Show();Activate();}
  public void EndNative(){active=null;UpdateState();}

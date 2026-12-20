@@ -76,6 +76,8 @@ https://github.com/DevonStudios/LuaScripts
 
 三代捕捉参考 [Wi-Fi Labs 收录的 VBA 脚本](https://github.com/Wi-Fi-Labs/PokeRNG-LuaScripts/tree/main/GEN%203/VBA)、[pret 捕捉判定](https://github.com/pret/pokeemerald/blob/master/src/battle_script_commands.c) 和 [Ironmon 战斗地址](https://github.com/besteon/Ironmon-Tracker/tree/main/ironmon_tracker/GameAddresses)。捕获率表提取自 PokéFinder 的 personal_rsefrlg.bin。
 
+里 ID 生成和新档判定参考 [火红叶绿](https://github.com/pret/pokefirered/blob/master/src/new_game.c#L51-L55) 和 [绿宝石](https://github.com/pret/pokeemerald/blob/master/src/new_game.c#L80-L84)。
+
 红蓝宝石开局状态参考 [pret/pokeruby](https://github.com/pret/pokeruby/blob/master/src/new_game.c#L152-L196) 和 [搬家车地图](https://github.com/pret/pokeruby/blob/master/data/maps/map_groups.json)。
 
 宝可病毒参考 [绿宝石模拟器教程](https://www.pokemonrng.com/zh-emerald-pokerus-emu/)、[战斗结束流程](https://github.com/pret/pokeemerald/blob/master/src/battle_main.c#L4925-L4937)、[RainingChain 与 Real96 的脚本](https://github.com/RainingChain/pk_emu_scripts/blob/main/Gen3/pokerus.lua) 和 [pret 队伍感染判定](https://github.com/pret/pokeemerald/blob/master/src/pokemon.c#L5816-L5845)。

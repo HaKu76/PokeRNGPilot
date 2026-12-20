@@ -306,7 +306,7 @@ public partial class Pilot {
      }
      else if(phase<0)Complete(phase==-7?UI.T("未生成 ID，已回退\n请停在小田卷博士的最后一句","No IDs generated. Restored.\nWait at Birch’s last prompt."):phase==-4?UI.T("目标已过或游戏状态不符","Target passed or invalid state"):
       phase==-3?UI.T("即时存读档失败","State error"):UI.T("已回退","Restored")+(!gc&&left>0&&left<=10000?UI.T("    实测偏移 ","    Measured offset ")+left:""));
-     else if(phase==3)status.Text=UI.T("剩余推进 ","Remaining ")+left;
+     else if(phase==3)status.Text=gc?UI.T("剩余推进 ","Remaining ")+left:pilot.NativeWait(left);
      else if(phase==6)status.Text=UI.T("正在核对 ID","Checking IDs");
     }
     read.Enabled=!Working;run.Enabled=Working||!generated&&grid.CurrentCell!=null;

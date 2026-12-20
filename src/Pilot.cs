@@ -31,7 +31,7 @@ public partial class Pilot:Form {
  Label nameHint,dialogHint;
  Label live,progress,clockLabel,values,modeLabel;
  DateTime started;
- Color ink=Color.FromArgb(29,42,58), muted=Color.FromArgb(91,105,122),blue=Color.FromArgb(0,117,113);
+ Color ink=Color.FromArgb(29,42,58), muted=Color.FromArgb(91,105,122),blue=UI.Primary;
  Label TextAt(string text,int x,int y,int w,int size,bool bold){
   var l=Put(new Label(),x,y,w,30,text);l.Font=new Font("Microsoft YaHei UI",size,bold?FontStyle.Bold:FontStyle.Regular);
   l.ForeColor=bold?ink:muted;return l;
@@ -50,7 +50,7 @@ public partial class Pilot:Form {
  }
  void RefreshButtons(){
   slotButton.Enabled=saveButton.Enabled=loadButton.Enabled=loaded&&!busy;config.Enabled=!busy;open.Enabled=!loaded;pause.Enabled=loaded&&!busy;
-  tid.Enabled=sid.Enabled=loaded&&!busy;stop.Enabled=busy;
+  tid.Enabled=sid.Enabled=loaded&&!busy&&!(showTidPause&&tidWasPaused);stop.Enabled=busy;
   sidOffset.Enabled=any.Enabled=s.Enabled=!busy;foreach(var b in new[]{tid,sid,open}){
    if(b.Enabled)Primary(b);else{b.BackColor=Color.FromArgb(232,237,244);b.FlatAppearance.BorderColor=b.BackColor;}
   }
@@ -174,7 +174,7 @@ public partial class Pilot:Form {
    }else{
     busy=false;paused=true;
     if(r==4)lastGameTid=null;
-    if(r==2){confirmedZero=data[3]==0;t.Value=data[3];lastGameTid=null;}
+    if(r==2){confirmedZero=data[3]==0;t.Value=data[3];lastGameTid=null;SelectPage(true);}
     RefreshButtons();
     progress.Text=r==2?UI.T("表 ID 已生成   ","TID ")+data[3].ToString("D5"):r==4?UI.T("两项 ID 已验证","Both IDs verified"):UI.T("已回退","Restored");
     status.Text=r==2?UI.T("按 P 继续对话，在博士最后一句停下。","Press P to resume."):r==4?UI.T("游戏内读数与目标一致。按 P 继续。","IDs verified. Press P."):r==-2?UI.T("未检测到表 ID 生成。请把光标放在取名界面的确定键上。","Highlight Done first."):UI.T("本次未命中，请检查目标和对话位置。","Target missed");
