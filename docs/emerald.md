@@ -47,3 +47,11 @@
 绿宝石可先试 H2，红蓝宝石可先试 H1。若实际遇敌不符，使用 **监控偏移值** 核对方法和偏移。
 
 [野生乱数教程](https://www.pokemonrng.com/emulator-rs-wild/)　[119 号道路钓鱼判定](https://github.com/pret/pokeemerald/blob/master/src/wild_encounter.c)
+
+## 野生生成方式
+
+在 **方法** 中选择 H1、H2、H4 或任意组合。相同帧和 PID 可能对应不同个体值，选目标时看结果表里的方法列。
+
+**队首校准** 按游戏版本、地点、遇敌方式、队首特性设置和钓点条件显示记录。换队首后重新监控偏移值，可比较不同队首 PID 的实测结果。蓝色行表示同一物种和目标 PID 曾命中所选方法。音频时序也会影响结果，过去命中过的队首仍可能出现其他方法。
+
+[队首对野生生成方式的影响](https://www.pokemonrng.com/zh-gba-methods-lead-impact/)

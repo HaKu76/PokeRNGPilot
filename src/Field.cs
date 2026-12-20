@@ -191,7 +191,7 @@ public partial class Pilot {
     Input(terrain,UI.T("遇敌方式","Encounter"),16,8,128);
     Input(place,UI.T("地点","Location"),154,8,232);
     terrain.Items.AddRange(UI.T("草丛|冲浪|破旧钓竿|好钓竿|厉害钓竿|碎岩","Grass|Surf|Old Rod|Good Rod|Super Rod|Rock Smash").Split('|'));
-    method.Items.AddRange(new[]{"H1","H2","H4"});
+    method.Items.AddRange(new[]{"H1","H2","H4","H1 + H2","H1 + H4","H2 + H4","H1 + H2 + H4"});
     SetupLead();lead.Enabled=emerald;
     Input(lead,UI.T("队首特性","Lead"),16,72,188);
     Put(this,feebas,219,96,136,27);
@@ -281,6 +281,10 @@ public partial class Pilot {
    Disposed+=(o,e)=>Steps.Dispose();
    if(!Cube&&!Eggs&&!DsStatic){
     if(!Five)SetupWildModes();
+    if(GbaWild){
+     ButtonAt(this,leadHistory,UI.T("队首校准","Lead history"),532,5,150,ShowLeadHistory);
+     leadHistory.Visible=!reverse;
+    }
     if(GbaWild&&version<3)ButtonAt(this,new Button(),UI.T("丑丑鱼地图","Feebas map"),354,5,156,OpenRiver);
     if(Five)summary.Width=505;
     ButtonAt(this,lookup,UI.T("遇敌查询","Find Pokémon"),Five?528:231,Five?362:5,Five?153:112,Lookup);
@@ -510,6 +514,79 @@ public partial class Pilot {
     }
    }
   }
+  string lastMethod="";
+  bool probing;
+  string LeadFile{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","wild-leads",code+"-"+pilot.romRevision+".tsv");}}
+  string ContextKey(){
+   return terrain.SelectedIndex+"-"+(place.SelectedIndex<0?0:areas[place.SelectedIndex*14])+"-"+leadValue+"-"+(feebas.Checked?1:0);
+  }
+  static string Identify(uint press,uint pid,uint iv){
+   var found=new List<string>();
+   uint low=NextSeed(press);
+   for(int i=0;i<12000;i++){
+    uint high=NextSeed(low);
+    if(((low>>16)|(high&0xffff0000u))==pid){
+     uint a=NextSeed(high),b=NextSeed(a),c=NextSeed(b);
+     uint[] first={a,b,a},second={b,c,c};
+     for(uint m=0;m<3;m++)if((((first[m]>>16)&32767)|(((second[m]>>16)&32767)<<15))==iv&&!found.Contains(MethodName(m)))found.Add(MethodName(m));
+    }
+    low=high;
+   }
+   return found.Count==0?"?":String.Join(" / ",found);
+  }
+  internal void ObserveWild(string[] report){
+   if(!GbaWild)return;
+   string chosen=probing||Selected<0?"—":MethodName(data[Selected+8]);
+   string outcome=Array.Find(report,r=>r.StartsWith("wild-result "));
+   foreach(var line in report){
+    if(!line.StartsWith("wild-observed "))continue;
+    string[] f=line.Split(' ');uint press,pid,iv,leadPid;int raw,head;
+    if(f.Length!=8||!uint.TryParse(f[1],out press)||!uint.TryParse(f[2],out pid)||!uint.TryParse(f[3],out iv)||
+       !int.TryParse(f[4],out raw)||!uint.TryParse(f[5],out leadPid)||!int.TryParse(f[6],out head))continue;
+    string actual=Identify(press,pid,iv);
+    if(outcome==null||outcome=="wild-result "+f[4]+" "+f[2]+" "+f[3]+" "+f[7])lastMethod=actual;
+    string record=String.Join("\t",DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),ContextKey(),head.ToString(),leadPid.ToString("X8"),
+     raw.ToString(),pid.ToString("X8"),chosen,actual,f[7],press.ToString("X8"),iv.ToString("X8"));
+    try{Directory.CreateDirectory(Path.GetDirectoryName(LeadFile));File.AppendAllText(LeadFile,record+"\n");}
+    catch(IOException){}catch(UnauthorizedAccessException){}
+   }
+  }
+  string WildName(string raw){
+   int n;if(!int.TryParse(raw,out n))return "—";
+   int i=Array.IndexOf(internalId,n);
+   return i>0&&i<=names.Length?names[i-1]:"—";
+  }
+  void ShowLeadHistory(){
+   using(var dialog=new Form{Text=UI.T("队首校准","Lead history"),Icon=Icon,Font=Font,BackColor=Color.White,
+    StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(780,405)}){
+    var advice=new Label{TextAlign=ContentAlignment.MiddleLeft};Put(dialog,advice,16,8,748,54);
+    var list=new ListView{View=View.Details,FullRowSelect=true,HeaderStyle=ColumnHeaderStyle.Nonclickable};
+    Put(dialog,list,16,69,748,318);list.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
+    var titles=UI.T("队首|队首 PID|遇到|实际 PID|目标|实测|偏移|时间","Lead|Lead PID|Species|Actual PID|Target|Actual|Offset|Time").Split('|');
+    int[] widths={90,95,92,95,57,102,56,152};
+    for(int i=0;i<titles.Length;i++)list.Columns.Add(titles[i],widths[i]);
+    string key=ContextKey(),recommend=null;
+    int j=Selected;
+    try{
+     var lines=File.Exists(LeadFile)?File.ReadAllLines(LeadFile):new string[0];
+     for(int i=lines.Length-1;i>=0;i--){
+      var f=lines[i].Split('\t');if(f.Length!=11||f[1]!=key)continue;
+      var item=list.Items.Add(new ListViewItem(new[]{WildName(f[2]),f[3],WildName(f[4]),f[5],f[6],f[7],f[8],f[0]}));
+      if(j>=0&&f[5]==data[j+1].ToString("X8")&&f[4]==internalId[data[j+2]].ToString()&&f[7]==MethodName(data[j+8])){
+       item.BackColor=Color.FromArgb(225,236,255);
+       if(recommend==null)recommend=WildName(f[2])+"  "+f[3];
+      }
+     }
+    }catch(IOException ex){MessageBox.Show(this,ex.Message);return;}
+    advice.Text=place.Text+"    "+terrain.Text+(j<0?"":"    "+names[data[j+2]-1]+"  "+data[j+1].ToString("X8")+"  "+MethodName(data[j+8]))+"\n"+
+     (recommend!=null?UI.T("曾命中该组合的队首  ","Previously matched lead  ")+recommend:
+      UI.T("更换队首后，点击监控偏移值记录实际方法。","Change the lead, then measure the offset to record the method."));
+    dialog.ShowDialog(this);
+   }
+  }
+  readonly Button leadHistory=new Button();
+  static readonly uint[][] methodSets={new uint[]{0},new uint[]{1},new uint[]{2},new uint[]{0,1},new uint[]{0,2},new uint[]{1,2},new uint[]{0,1,2}};
+  static string MethodName(uint m){return m==0?"H1":m==1?"H2":"H4";}
   readonly Button lookup=new Button();
   void Lookup(){FindWild(this,code.Substring(0,3),this);}
   internal static void FindWild(Form owner,string initial,FieldWindow source){
@@ -660,6 +737,7 @@ public partial class Pilot {
   object Value(int j,int c){
    uint pid=data[j+1];
    switch(c){
+    case 17:return MethodName(data[j+8]);
     case 16:return data[j+6].ToString("X8");
     case 0:return data[j];
     case 1:if(Spot||Eggs!=Five)return data[j+6];return names[data[j+2]-1];
@@ -736,6 +814,11 @@ public partial class Pilot {
    int col=table.Columns.Add("origin","Seed");
    table.Columns[col].Width=103;table.Columns[col].SortMode=DataGridViewColumnSortMode.Programmatic;
    table.Columns[col].DisplayIndex=0;
+   if(GbaWild){
+    int m=table.Columns.Add("method",UI.T("方法","Method"));
+    table.Columns[m].Width=74;table.Columns[m].DisplayIndex=3;
+    table.Columns[m].SortMode=DataGridViewColumnSortMode.Programmatic;
+   }
    Action<bool> change=search=>{
     if(Working)return;
     if(reverse!=search){
@@ -752,6 +835,7 @@ public partial class Pilot {
      b.BackColor=on?UI.Primary:Color.FromArgb(236,240,244);b.ForeColor=on?Color.White:UI.Primary;
     }
     if(!search)guide.Text=UI.T("请停在触发遇敌前\n选择按键，然后点击自动确认","Stop before the encounter.\nChoose a key and confirm.");
+    leadHistory.Visible=GbaWild&&!search;
     fill.Visible=table.Columns[col].Visible=search;
     if(GbaWild)LayoutSteps();
     table.Columns[0].Visible=DS||!search;
@@ -787,6 +871,7 @@ public partial class Pilot {
   void UseSearchResult(Action<bool> change){
    int j=Selected;if(j<0||!reverse)return;
    uint origin=data[j+6],frame=data[j];
+   if(GbaWild)method.SelectedIndex=(int)data[j+8];
    change(false);seed.Text=origin.ToString("X8");first.Value=frame;count.Value=1;Generate();
   }
   bool CheckWildRange(uint[] q){
@@ -869,21 +954,38 @@ public partial class Pilot {
    }
    if(reverse){if(!CheckWildRange(q))return;q[1]=3;q[5]=0;q[6]=100000;}
    int capacity=(int)(q[6]*(Eggs||Spot?q[41]:1));
-   if(GbaWild&&!reverse&&capacity>100000){
+   if(GbaWild&&(q[11]>=3||!reverse&&capacity>100000)){
     Enabled=false;summary.Text=UI.T("正在生成","Generating");
     var chunk=(uint[])q.Clone();var buffer=new uint[1000000];var rows=new List<uint>();bool limited=false;
     try{
      int mask=perfect.SelectedIndex;bool nonShiny=shiny.SelectedIndex==4;
      await System.Threading.Tasks.Task.Run(()=>{
-      for(int pos=0;pos<capacity;pos+=100000){
-       chunk[5]=q[5]+(uint)pos;chunk[6]=(uint)Math.Min(100000,capacity-pos);
-       int size=GenerateEncounters(chunk,chunk.Length,buffer,100000);
-       if(size<0)throw new ArgumentException(UI.T("请检查帧范围","Check frame range"));
-       for(int k=0;k<size*10;k+=10){
-        if(nonShiny&&ShinyType(buffer[k+1],q[7])!=0||mask!=0&&!EnoughPerfect(Values(buffer[k+5]),mask))continue;
-        if(rows.Count>=2000000){limited=true;return;}
-        for(int r=0;r<10;r++)rows.Add(buffer[k+r]);
+      int batch=reverse?100000:30000;
+      for(int pos=0;pos<capacity;pos+=batch){
+       chunk[5]=q[5]+(uint)pos;chunk[6]=(uint)Math.Min(batch,capacity-pos);
+       int begin=rows.Count;
+       foreach(uint m in methodSets[q[11]]){
+        chunk[11]=m;
+        int size=GenerateEncounters(chunk,chunk.Length,buffer,100000);
+        if(size<0)throw new ArgumentException(size==-2?UI.T("结果过多，请缩小范围","Too many results"):UI.T("请检查帧范围","Check frame range"));
+        for(int k=0;k<size*10;k+=10){
+         if(nonShiny&&ShinyType(buffer[k+1],q[7])!=0||mask!=0&&!EnoughPerfect(Values(buffer[k+5]),mask))continue;
+         buffer[k+8]=m;
+         for(int r=0;r<10;r++)rows.Add(buffer[k+r]);
+        }
        }
+       if(q[11]>=3){
+        int[] sorted=new int[(rows.Count-begin)/10];
+        for(int k=0;k<sorted.Length;k++)sorted[k]=begin+10*k;
+        Array.Sort(sorted,(a,b)=>{
+         int cmp=rows[a+(reverse?6:0)].CompareTo(rows[b+(reverse?6:0)]);
+         return cmp==0?rows[a+8].CompareTo(rows[b+8]):cmp;
+        });
+        var merged=new uint[rows.Count-begin];
+        for(int k=0;k<sorted.Length;k++)rows.CopyTo(sorted[k],merged,k*10,10);
+        rows.RemoveRange(begin,merged.Length);rows.AddRange(merged);
+       }
+       if(rows.Count>2000000){rows.RemoveRange(2000000,rows.Count-2000000);limited=true;break;}
       }
      });
     }catch(Exception error){summary.Text=error.Message;return;}
@@ -902,6 +1004,7 @@ public partial class Pilot {
    for(int i=0;i<total*10;i+=10){
     if(shiny.SelectedIndex==4&&(Cube?data[i+8]!=0:ShinyType(data[i+1],q[7])!=0))continue;
     if(perfect.SelectedIndex!=0&&!EnoughPerfect(Values(data[i+5]),perfect.SelectedIndex))continue;
+    if(GbaWild)data[i+8]=q[11];
     matches.Add(i);
    }
    order=matches.ToArray();table.RowCount=order.Length;
@@ -946,7 +1049,7 @@ public partial class Pilot {
    if(Working)return;
    int j=Selected;
    target.Text=j<0?UI.T("请先选择目标","Select a result"):
-    names[data[j+2]-1]+(DS?"    PID  ":"    "+natures[data[j+1]%25]+"\nPID  ")+data[j+1].ToString("X8")+"\n"+
+    names[data[j+2]-1]+(GbaWild?"  "+MethodName(data[j+8]):"")+(DS?"    PID  ":"    "+natures[data[j+1]%25]+"\nPID  ")+data[j+1].ToString("X8")+"\n"+
     (Spot?UI.T("投食帧 ","Food ")+data[j]+UI.T("    遇敌帧 ","    Encounter ")+data[j+6]:Five?UI.T("性格帧 ","PID frame ")+data[j]+(Eggs?"":UI.T("    个体帧 ","    IV frame ")+data[j+6]):Eggs?UI.T("产蛋 ","Held ")+data[j]+UI.T("    领蛋 ","    Pickup ")+data[j+6]:UI.T("目标帧 ","Frame ")+data[j]);
    if(reverse)guide.Text=DS?UI.T("右键结果，用 Seed to Time 反查时间\n双击结果带入生成器","Right-click for Seed to Time.\nDouble-click to use in the generator."):UI.T("选择种子后带入生成器","Select a seed to use in the generator.");
    if(reverse&&DS&&j>=0)target.Text=names[data[j+2]-1]+"    Seed "+data[j+6].ToString("X8");
@@ -986,7 +1089,7 @@ public partial class Pilot {
     int key=new[]{1,64,128,32,16}[direction.SelectedIndex];
     File.WriteAllText(file+".tmp","24 0 0 0 "+pilot.data[1]+" 0 "+key+" 1",System.Text.Encoding.ASCII);
     File.Move(file+".tmp",file);
-    Working=true;status.Text=UI.T("正在监控遇敌偏移","Measuring encounter offset");
+    probing=true;lastMethod="";Working=true;status.Text=UI.T("正在监控遇敌偏移","Measuring encounter offset");
     foreach(Control c in Controls)if(!(c is Label))c.Enabled=false;
     direction.Enabled=offset.Enabled=false;RefreshGame();
    }catch(IOException error){status.Text=error.Message;}
@@ -1054,7 +1157,8 @@ public partial class Pilot {
     for(int i=0;i<6;i++)packed|=(uint)iv[powerOrder[i]]<<(i*5);
     int key=new[]{1,64,128,32,16}[direction.SelectedIndex];
     string command=Working?"9 0 0 0 0":String.Format("{0} {1} {2} {3} {4} {5} {6} {7}",kind,goal,data[j+1],packed,identity,offset.Value,key,internalId[data[j+2]]);
-    if(GbaWild&&!Working)command+=" "+(retryShiny.Checked?1:0)+" "+(query[11]+10*query[2]+100*query[13]);
+    if(GbaWild&&!Working){probing=false;lastMethod="";}
+    if(GbaWild&&!Working)command+=" "+(retryShiny.Checked?1:0)+" "+(data[j+8]+10*query[2]+100*query[13]);
     File.WriteAllText(file+".tmp",command,System.Text.Encoding.ASCII);File.Move(file+".tmp",file);
     status.Text=pilot.WaitForGame;Working=true;
     foreach(Control input in Controls)if(!(input is Label))input.Enabled=false;
@@ -1083,6 +1187,8 @@ public partial class Pilot {
      int id=Array.IndexOf(internalId,raw);
      if(id>0&&id<=names.Length&&Selected>=0){
       string reason=pid!=data[Selected+1]?UI.T("PID 不符","PID mismatch"):id!=data[Selected+2]?UI.T("PID 相同，种类不同","Same PID, wrong species"):UI.T("个体值不同","Different IVs");
+      if(pid==data[Selected+1]&&id==data[Selected+2]&&lastMethod!="")
+       reason=UI.T("目标 ","Target ")+MethodName(data[Selected+8])+UI.T("    实测 ","    Actual ")+lastMethod;
       Complete(UI.T("已保留异色","Kept shiny ")+names[id-1]+UI.T("  偏移 ","  Offset ")+fields[4]+"\n"+reason);return;
      }
     }
@@ -1095,9 +1201,11 @@ public partial class Pilot {
     if(Eggs&&!collecting){
      SetMode(true);
      Complete(emerald?UI.T("产蛋 PID 一致","Held PID verified"):UI.T("产蛋 PID 低 16 位一致","Low PID verified"));
-    }else{Complete(UI.T("PID 和个体值已核对","PID and IVs verified"));rail.Index=2;}
+    }else{Complete(GbaWild&&Selected>=0&&lastMethod!=""?
+      UI.T("目标 ","Target ")+MethodName(data[Selected+8])+UI.T("    实测 ","    Actual ")+lastMethod+"\n"+UI.T("PID 和个体值已核对","PID and IVs verified"):
+      UI.T("PID 和个体值已核对","PID and IVs verified"));rail.Index=2;}
    }else if(x[5]<0)Complete(x[5]==-4?UI.T("目标已过或游戏状态不符","Target passed or wrong state"):
-    x[5]==-3?UI.T("即时存读档失败","State error"):x[5]==-2?UI.T("已回退","Restored"):UI.T("未命中，已回退","Missed. Restored."));
+    x[5]==-3?UI.T("即时存读档失败","State error"):x[5]==-2?UI.T("已回退","Restored"):UI.T("未命中，已回退","Missed. Restored.")+(GbaWild&&lastMethod!=""?UI.T("  实测 ","  Actual ")+lastMethod:""));
   }
  }
 }

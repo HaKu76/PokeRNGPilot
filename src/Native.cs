@@ -384,6 +384,7 @@ public partial class Pilot {
      string[] parts=report[report.Length-1].Split();
      if(parts.Length==4)info=parts[1]=="1"?UI.T("已产蛋  PID ","Egg PID ")+parts[3]:UI.T("剩余步数 ","Steps left ")+parts[2];
     }
+    if(field.Working)field.ObserveWild(report);
     field.Report(x,info,Array.Find(report,line=>line.StartsWith("wild-sample ")||line.StartsWith("wild-result ")));
    }
    if(FieldBusy)return;

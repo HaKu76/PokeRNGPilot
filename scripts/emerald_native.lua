@@ -520,6 +520,15 @@ local function wildLog(event)
  f:write(string.format("%s\t%d\t%08X\t%08X\t%08X\t%d\t%d\t%08X\t%08X\t%d\t%d\t%08X\t%08X\t%d\t%d\t%d\n",event,emu:currentFrame(),seed(),target,press,wildTrial.value,key,goalPid,read(enemy),speciesId,actual or 0,goalIV,iv or 0,wildTrial.method or -1,wildTrial.terrain or -1,wildTrial.tile or 0))
  f:close()
 end
+local function observeWild(pid,iv,species)
+ if not pid or not species or species<1 or species>411 then return end
+ local w=wildTrial
+ local lead=read(party)
+ local order=lead%24
+ local growth=order<6 and 0 or ({1,1,2,3,2,3})[order%6+1]
+ local leadId=(read(party+32+growth*12) ~ lead ~ read(party+4))&65535
+ w.observed=(w.observed or "")..string.format("wild-observed %u %u %u %u %u %u %u\n",press,pid,iv,species,lead,leadId,w.value)
+end
 local function keepWild()
  local w=wildTrial
  if w.saved then
@@ -657,9 +666,10 @@ local function staticStep()
   if wildTrial and wildTrial.probe then
    if pid and actualSpecies>0 and actualSpecies<=411 and battleValid() then
     local xor=pid~read(enemy+4)
-    if ((xor~(xor>>16))&65535)<8 then wildLog("shiny-keep") finish(18) return end
+    if ((xor~(xor>>16))&65535)<8 then observeWild(pid,iv,actualSpecies) wildLog("shiny-keep") finish(18) return end
     if n>60 and wildTrial.last==pid and wildTrial.iv==iv then
      wildTrial.sample=string.format("wild-sample %u %u %u %d",press,pid,iv,actualSpecies)
+     observeWild(pid,iv,actualSpecies)
      wildLog("sample")
      finish(-10)
     else wildTrial.last,wildTrial.iv=pid,iv end
@@ -669,10 +679,12 @@ local function staticStep()
   if wildTrial then
    if pid==goalPid and iv==goalIV and actualSpecies==speciesId then
     left=wildTrial.value
+    observeWild(pid,iv,actualSpecies)
     wildLog("hit")
     finish(11)
    elseif n>600 then
     local actual=read(enemy)
+    if battleValid() then observeWild(pid,iv,actualSpecies) end
     local xor=actual~read(enemy+4)
     if actual~=previousPid and battleValid() and ((xor~(xor>>16))&65535)<8 then
      local w=wildTrial
@@ -992,6 +1004,7 @@ local function update()
     end
    end
    if wildTrial and stage==18 and wildTrial.result then f:write(wildTrial.result.."\n") end
+   if wildTrial and not start and wildTrial.observed then f:write(wildTrial.observed) end
    if wildTrial and stage==-10 and wildTrial.sample then f:write(wildTrial.sample.."\n") end
    if wildTrial and not start then f:write("wild-end "..(wildTrial.value or 0).."\n") end
    local ready,steps,pid=daycare()

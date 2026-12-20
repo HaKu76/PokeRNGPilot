@@ -88,3 +88,12 @@ foreach($species in 277,280,283){
 }
 $ivs=$pilotType.GetMethod('PokemonIVs',$flags).Invoke($null,@([uint32]4570957))
 if(($ivs -join ',') -ne '13,26,15,4,0,11'){throw 'Incorrect live IV order'}
+
+# Route 119, same PID across three IV call patterns. Raw order is HP/Atk/Def/Spe/SpA/SpD.
+$identify=$assembly.GetType('Pilot+FieldWindow').GetMethod('Identify',[Reflection.BindingFlags]'NonPublic,Static')
+foreach($pattern in @(@('H1',4,15,6,4,12,5),@('H2',4,12,5,4,24,8),@('H4',4,15,6,4,24,8))){
+    $packed=0
+    for($i=1;$i -le 6;$i++){$packed=$packed -bor ($pattern[$i] -shl (5*($i-1)))}
+    $actual=$identify.Invoke($null,@([uint32]0x7F9D1504,[uint32]0x3D04218D,[uint32]$packed))
+    if($actual -ne $pattern[0]){throw "Expected $($pattern[0]), got $actual"}
+}
