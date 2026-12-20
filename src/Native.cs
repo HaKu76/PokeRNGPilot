@@ -138,11 +138,34 @@ public partial class Pilot {
    }
   }finally{SetThreadDpiAwarenessContext(dpi);}
  }
+ [DllImport("user32.dll",EntryPoint="GetForegroundWindow")]
+ static extern IntPtr ActiveGameWindow();
+ [DllImport("user32.dll",EntryPoint="ShowWindowAsync")]
+ static extern bool RevealTool(IntPtr hwnd,int mode);
+ internal static void SyncFocus(IntPtr game,ref bool active,params Form[] tools){
+  bool front=game!=IntPtr.Zero&&ActiveGameWindow()==game;
+  if(front&&!active)foreach(var tool in tools){
+   if(tool==null||tool.IsDisposed||!tool.Visible)continue;
+   if(IsIconic(tool.Handle))RevealTool(tool.Handle,4);
+   SetWindowPos(tool.Handle,IntPtr.Zero,0,0,0,0,0x13);
+  }
+  active=front;
+ }
+ bool frontGame;
+ internal static void JoinEdges(IntPtr h,Form first,Form next){
+  var dpi=SetThreadDpiAwarenessContext(new IntPtr(-4));
+  try{
+   var frame=BoundsOf(h,true);if(frame.IsEmpty)return;
+   MoveVisible(first.Handle,frame.Right,frame.Top);
+   if(next!=null)MoveVisible(next.Handle,BoundsOf(first.Handle,true).Right,frame.Top);
+  }finally{SetThreadDpiAwarenessContext(dpi);}
+ }
  void NativeEvents(){
   string file=Path.Combine(bridgeDir,"window");
   long handle;
   if(gameWindow==IntPtr.Zero&&File.Exists(file)&&long.TryParse(File.ReadAllText(file),out handle))gameWindow=new IntPtr(handle);
   linked.Checked=!File.Exists(Path.Combine(bridgeDir,"detached"));
+  if(linked.Checked)SyncFocus(gameWindow,ref frontGame,this,calculator,automation,starterWindow,staticTools,pairs,pairs==null?null:pairs.Steps,field,field==null?null:field.Steps,battle,battle==null?null:battle.Steps,trackerHost);
   file=Path.Combine(bridgeDir,"tracker");
   if(File.Exists(file)){
    File.Delete(file);

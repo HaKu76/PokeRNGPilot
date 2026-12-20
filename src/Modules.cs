@@ -216,7 +216,7 @@ public partial class Pilot {
  readonly CheckBox searchFast=new CheckBox{Text=UI.T("加速搜索","Fast search"),AutoSize=false,TabStop=false};
  Action layoutIds,layoutStatic;
  // PSPCN web-patcher's numbered progress rail. Only the footer changes steps.
- sealed class StepRail:Control{
+ internal sealed class StepRail:Control{
   readonly string[] labels;
   int current;
   public int Index{get{return current;}set{current=value;AccessibleName=labels[value];Invalidate();}}
@@ -283,44 +283,45 @@ public partial class Pilot {
   }
  }
  sealed class WaitingImage:PictureBox {
-  public WaitingImage(){ResizeRedraw=true;}
-  // PictureBox.Zoom ignores Padding on .NET Framework. Fit inside the border ourselves.
+  bool hover;
+  public WaitingImage(){
+   ResizeRedraw=true;Cursor=Cursors.Hand;BackColor=Color.White;
+   MouseEnter+=(o,e)=>{hover=true;Invalidate();};
+   MouseLeave+=(o,e)=>{hover=false;Invalidate();};
+  }
   protected override void OnPaint(PaintEventArgs e){
    if(Image==null)return;
-   int w=Width-Padding.Horizontal,h=Height-Padding.Vertical;
-   if(w<1||h<1)return;
-   double scale=Math.Min((double)w/Image.Width,(double)h/Image.Height);
-   int dw=(int)Math.Round(Image.Width*scale),dh=(int)Math.Round(Image.Height*scale);
-   e.Graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
-   e.Graphics.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
-   e.Graphics.DrawImage(Image,new Rectangle((Width-dw)/2,(Height-dh)/2,dw,dh));
+   int dw=Math.Min(Width,Height*Image.Width/Image.Height);
+   int dh=dw*Image.Height/Image.Width;
+   if(dw<1||dh<1)return;
+   int x=(Width-dw)/2,y=(Height-dh)/2;
+   var g=e.Graphics;
+   g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+   g.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
+   g.DrawImage(Image,new Rectangle(x,y,dw,dh));
+   int cx=x+dw-13,cy=y+13;
+   g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+   using(var fill=new SolidBrush(Color.FromArgb(hover?245:175,25,31,43)))
+   using(var pen=new Pen(Color.White,1.6f)){
+    g.FillEllipse(fill,cx-10,cy-10,20,20);
+    g.DrawLine(pen,cx-5,cy,cx+5,cy);g.DrawLine(pen,cx,cy-5,cx,cy+5);
+   }
   }
-  protected override void OnPaintBackground(PaintEventArgs e){
-   e.Graphics.Clear(Color.White);
+  protected override void OnClick(EventArgs e){
    if(Image==null)return;
-   using(var path=new System.Drawing.Drawing2D.GraphicsPath())
-   using(var paper=new SolidBrush(Color.FromArgb(237,245,248)))
-   using(var border=new Pen(Color.FromArgb(180,204,213))){
-    path.AddArc(1,1,20,20,180,90);path.AddArc(Width-22,1,20,20,270,90);
-    path.AddArc(Width-22,Height-22,20,20,0,90);path.AddArc(1,Height-22,20,20,90,90);
-    path.CloseFigure();border.DashStyle=System.Drawing.Drawing2D.DashStyle.Dash;
-    e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-    e.Graphics.FillPath(paper,path);e.Graphics.DrawPath(border,path);
-    e.Graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+   var owner=FindForm();
+   using(var popup=new Form{Text=AccessibleName??owner.Text,Icon=owner.Icon,ClientSize=new Size(720,480),StartPosition=FormStartPosition.CenterParent,KeyPreview=true}){
+    var view=new PictureBox{Image=Image,Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,Cursor=Cursors.Hand};
+    view.Click+=(o,args)=>popup.Close();
+    popup.KeyDown+=(o,args)=>{if(args.KeyCode==Keys.Escape)popup.Close();};
+    popup.Controls.Add(view);popup.ShowDialog(owner);
    }
   }
  }
- static PictureBox StepPicture(Control parent,Func<string> title){
-  var box=new WaitingImage{Padding=new Padding(7),SizeMode=PictureBoxSizeMode.Normal,Cursor=Cursors.Hand};
-  parent.Controls.Add(box);
-  box.Click+=(o,e)=>{
-   if(box.Image==null)return;
-   using(var popup=new Form{Text=title(),Icon=parent.FindForm().Icon,ClientSize=new Size(480,320),StartPosition=FormStartPosition.CenterParent}){
-    popup.Controls.Add(new PictureBox{Image=box.Image,Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom});
-    popup.ShowDialog(parent.FindForm());
-   }
-  };
-  return box;
+ internal static PictureBox StepPicture(Control parent,Func<string> title){
+  var box=new WaitingImage();
+  box.MouseDown+=(o,e)=>box.AccessibleName=title();
+  parent.Controls.Add(box);return box;
  }
  readonly NumericUpDown sidOffset=new NumericUpDown{Maximum=10000,Font=new Font("Consolas",16)};
  PictureBox tidGuide,sidGuide;

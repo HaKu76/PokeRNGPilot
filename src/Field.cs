@@ -48,7 +48,8 @@ public partial class Pilot {
   internal bool Working;
   bool GbaWild{get{return !DS&&!Cube&&!Eggs;}}
   readonly Button monitor=new Button(),page=new Button();
-  readonly PictureBox scent=new PictureBox{SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.FromArgb(239,244,247)};
+  readonly PictureBox scent=new WaitingImage();
+  Image grassGuide,fishGuide;
   bool syncedWild;
   uint CurrentAdvance(){
    uint fromZero=idDistance(0,LiveSeed);
@@ -250,8 +251,10 @@ public partial class Pilot {
     count.Maximum=1000000;
     string file=Resource(@"assets\guides\"+code+@"\sweet-scent.png");
     if(File.Exists(file)){
-     using(var image=Image.FromFile(file))scent.Image=new Bitmap(image);
-     scent.Disposed+=(o,e)=>scent.Image.Dispose();
+     using(var image=Image.FromFile(file))grassGuide=new Bitmap(image);
+     string fishing=Path.Combine(Path.GetDirectoryName(file),"fishing.png");
+     if(File.Exists(fishing))using(var image=Image.FromFile(fishing))fishGuide=new Bitmap(image);
+     scent.Disposed+=(o,e)=>{grassGuide.Dispose();if(fishGuide!=null)fishGuide.Dispose();};
      Put(Steps,scent,16,120,273,88);
     }
     ButtonAt(Steps,monitor,UI.T("监控偏移值","Measure offset"),16,0,273,()=>SubmitWildProbe());
@@ -263,6 +266,8 @@ public partial class Pilot {
    offsetLabel=new Label{Text=UI.T("偏移值","Offset")};Put(Steps,offsetLabel,16,328,122,25);Put(Steps,offset,142,327,147,29);
    offset.ValueChanged+=SaveOffset;
    Put(Steps,live,16,378,273,82);Put(Steps,status,16,463,273,74);
+   status.TextChanged+=(o,e)=>statusTip.SetToolTip(status,status.Text);
+   Disposed+=(o,e)=>statusTip.Dispose();
    ButtonAt(Steps,game,UI.T("启动游戏","Start game"),16,548,273,()=>{if(!Cube&&!DS)pilot.Home.LaunchStaticGame(GamePath);});
    ButtonAt(Steps,run,"",16,595,273,Submit);p.Primary(run);
    held.EnabledChanged+=PaintMode;take.EnabledChanged+=PaintMode;
@@ -271,7 +276,11 @@ public partial class Pilot {
    Steps.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!Working)HideBoth();}};
    FormClosing+=(o,e)=>{if(Working&&e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
    Disposed+=(o,e)=>Steps.Dispose();
-   if(!Cube&&!Eggs&&!DsStatic&&!Five)SetupWildModes();
+   if(!Cube&&!Eggs&&!DsStatic){
+    if(!Five)SetupWildModes();
+    if(Five)summary.Width=505;
+    ButtonAt(this,lookup,UI.T("遇敌查询","Find Pokémon"),Five?528:231,Five?362:5,Five?153:112,Lookup);
+   }
    table.SelectionChanged+=(o,e)=>SelectTarget();
    foreach(Control c in Controls){
     if(c is ComboBox)((ComboBox)c).SelectedIndexChanged+=InvalidateRows;
@@ -288,9 +297,9 @@ public partial class Pilot {
   }
   internal void LayoutSteps(){
    bool compact=Cube||DS?cubeParty.Visible:pilot.HasTracker(Steps);
-   if(DS){dsFollow.SetBounds(16,compact?45:166,260,26);target.Height=compact?47:89;target.Top=compact?71:70;}
    rail.Top=compact?4:14;
    target.SetBounds(16,compact?44:70,273,compact?70:89);
+   if(DS){dsFollow.SetBounds(16,compact?45:166,260,26);target.Height=compact?47:89;target.Top=compact?71:70;}
    held.Top=take.Top=compact?114:166;
    guide.SetBounds(16,compact?(Eggs&&!DS?151:114):211,273,compact?51:71);
    direction.Top=compact?205:286;buttonLabel.Top=direction.Top+1;
@@ -300,9 +309,11 @@ public partial class Pilot {
    game.SetBounds(16,compact?373:548,compact?118:273,35);
    run.SetBounds(compact?141:16,compact?373:595,compact?148:273,35);
    if(GbaWild){
-    bool show=!reverse&&scent.Image!=null&&direction.SelectedIndex==0&&terrain.SelectedIndex>=0&&terrain.SelectedIndex<2;
+    bool fishing=terrain.SelectedIndex>=2&&terrain.SelectedIndex<=4;
+    scent.Image=fishing?fishGuide:terrain.SelectedIndex<2?grassGuide:null;
+    bool show=!reverse&&scent.Image!=null&&direction.SelectedIndex==0&&terrain.SelectedIndex>=0;
     scent.Visible=show;
-    if(!reverse)guide.Text=show?UI.T("请停在此画面，光标停在 あまいかおり\n然后点击自动确认","Highlight Sweet Scent.\nClick Auto confirm."):UI.T("请停在触发遇敌前\n选择按键，然后点击自动确认","Wait before the encounter.\nChoose a key and confirm.");
+    if(!reverse)guide.Text=show&&fishing?UI.T("请停在钓到宝可梦的提示画面\n然后点击自动确认","Wait at the hooked Pokémon message.\nClick Auto confirm."):show?UI.T("请停在此画面，光标停在 あまいかおり\n然后点击自动确认","Highlight Sweet Scent.\nClick Auto confirm."):UI.T("请停在触发遇敌前\n选择按键，然后点击自动确认","Wait before the encounter.\nChoose a key and confirm.");
     if(compact){
      target.SetBounds(16,43,show?153:273,68);scent.SetBounds(173,43,116,68);
      guide.SetBounds(16,113,273,43);direction.Top=buttonLabel.Top=158;
@@ -321,6 +332,65 @@ public partial class Pilot {
    if(!Cube&&!DS)pilot.FollowTracker(Steps);LayoutSteps();
    WindowState=Steps.WindowState=FormWindowState.Normal;RefreshGame();if(!DS)pilot.DockVisible();else previous=Rectangle.Empty;Activate();
   }
+  readonly Button lookup=new Button();
+  void Lookup(){
+   using(var dialog=new Form{Text=Library.GameName(code.Substring(0,3))+UI.T("遇敌查询"," Encounter lookup"),Icon=Icon,
+    BackColor=Color.White,Font=Font,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(560,448),MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog}){
+    var picker=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown,AutoCompleteMode=AutoCompleteMode.SuggestAppend,AutoCompleteSource=AutoCompleteSource.ListItems};
+    Put(dialog,picker,16,16,320,30);
+    var list=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false};
+    Put(dialog,list,16,62,528,366);
+    list.Columns.Add(UI.T("地点","Location"),190);list.Columns.Add(UI.T("遇敌方式","Encounter"),135);
+    list.Columns.Add(UI.T("等级","Levels"),76);list.Columns.Add(UI.T("条件","Conditions"),103);
+    var index=new SortedDictionary<int,List<ListViewItem>>();
+    var slots=new uint[512*14];
+    for(int type=0;type<terrain.Items.Count;type++)
+    for(int time=0;time<(DS?period.Items.Count:1);time++)
+    for(int flag=0;flag<=(DS?(!Five&&version<3&&type>=2?2:1):version<3&&type>=2&&type<=4?1:0);flag++){
+     uint[] args=DS?DsQuery():null;
+     if(DS){args[2]=(uint)type;args[11]=(uint)time;args[13]=(uint)flag;}
+     int n=DS?dsChoices(args,args.Length,slots,512):areaList(version,(uint)type,(uint)flag,slots,512);
+     for(int i=0;i<n;i++){
+      string area;if(!places.TryGetValue(slots[i*14],out area))area="#"+slots[i*14];
+      var levels=new Dictionary<int,int[]>();
+      for(int j=1;j<=13;j++){
+       uint raw=slots[i*14+j];int id=(int)(raw&65535),lo=(int)((raw>>16)&255),hi=(int)(raw>>24);
+       if(id==0||id>names.Length)continue;
+       int[] range;if(!levels.TryGetValue(id,out range))levels[id]=range=new[]{lo,hi};
+       range[0]=Math.Min(range[0],lo);range[1]=Math.Max(range[1],hi);
+      }
+      foreach(var pair in levels){
+       int id=pair.Key;var r=pair.Value;
+       if(flag!=0&&(!DS||flag==2)&&id!=349)continue;
+       List<ListViewItem> matches;if(!index.TryGetValue(id,out matches))index[id]=matches=new List<ListViewItem>();
+       if(DS&&flag==1&&matches.Exists(row=>{var v=(int[])row.Tag;return v[0]==type&&v[1]==i&&v[2]==time&&v[3]==0;}))continue;
+       string info=DS?period.Items[time].ToString():"";
+       if(flag!=0)info+=(DS&&flag==1?UI.T(" 大量出现"," Swarm"):UI.T(" 钓点"," Feebas"));
+       matches.Add(new ListViewItem(new[]{area,terrain.Items[type].ToString(),r[0]==r[1]?r[0].ToString():r[0]+"–"+r[1],info}){Tag=new[]{type,i,time,flag,id}});
+      }
+     }
+    }
+    var ids=new List<int>(index.Keys);
+    foreach(int id in ids)picker.Items.Add(names[id-1]+"   #"+id.ToString("D3"));
+    picker.SelectedIndexChanged+=(o,e)=>{
+     list.Items.Clear();if(picker.SelectedIndex<0)return;
+     list.Items.AddRange(index[ids[picker.SelectedIndex]].ToArray());
+     if(list.Items.Count>0)list.Items[0].Selected=true;
+    };
+    Action apply=()=>{
+     if(list.SelectedItems.Count==0)return;
+     int[] v=(int[])list.SelectedItems[0].Tag;
+     terrain.SelectedIndex=v[0];
+     if(DS){period.SelectedIndex=v[2];swarm.Checked=v[3]==1;}
+     feebas.Checked=v[3]==(DS?2:1);
+     place.SelectedIndex=v[1];species.SelectedIndex=dex.IndexOf((uint)v[4]);dialog.Close();
+    };
+    ButtonAt(dialog,new Button(),UI.T("带入野生乱数","Use encounter"),348,13,196,apply);
+    list.DoubleClick+=(o,e)=>apply();
+    if(ids.Count!=0)picker.SelectedIndex=Math.Max(0,ids.IndexOf(species.SelectedIndex>=0?(int)dex[species.SelectedIndex]:0));
+    dialog.ShowDialog(this);
+   }
+  }
   void Areas(){
    bool fishing=version<3&&terrain.SelectedIndex>=2&&terrain.SelectedIndex<=4;
    feebas.Enabled=fishing;
@@ -337,7 +407,7 @@ public partial class Pilot {
    species.Items.Clear();dex.Clear();
    species.Items.Add(UI.T("全部","All"));dex.Add(0);
    if(place.SelectedIndex>=0)for(int i=1;i<=13;i++){
-    uint id=areas[place.SelectedIndex*14+i];
+    uint id=areas[place.SelectedIndex*14+i]&65535;
     if(id>0&&id<=names.Length&&!dex.Contains(id)){dex.Add(id);species.Items.Add(names[id-1]);}
    }
    species.SelectedIndex=0;
@@ -442,6 +512,7 @@ public partial class Pilot {
     if(GbaWild){page.Visible=!search;LayoutSteps();}
     table.Columns[0].Visible=DS||!search;
     seed.Enabled=!search;first.Enabled=count.Enabled=DS||!search;
+    lookup.Visible=!DS||!search;
     delay.Visible=delayMin.Visible=delayMax.Visible=DS&&search;
     generate.Text=search?UI.T("搜索种子","Search"):UI.T("生成结果","Generate");
     read.Visible=!search;
@@ -675,19 +746,29 @@ public partial class Pilot {
    q[0]=version;q[2]=(uint)terrain.SelectedIndex;q[3]=(uint)place.SelectedIndex;q[4]=press;
    q[6]=10001;q[7]=pilot.data[1];q[11]=(uint)method.SelectedIndex;q[13]=feebas.Checked?1u:0;q[26]=(uint)leadValue;
    for(int i=20;i<26;i++)q[i]=31;
-   int size=GenerateEncounters(q,q.Length,rows,10001),matches=0;
+   var result=new List<string>();var delays=new HashSet<uint>();
    uint delay=0;
-   for(int j=0;j<size*10;j+=10){
-    if(rows[j+1]!=pid||internalId[rows[j+2]]!=speciesId)continue;
-    uint packed=0;
-    for(int i=0;i<6;i++)packed|=((rows[j+5]>>(5*powerOrder[i]))&31u)<<(5*i);
-    if(packed!=iv)continue;
-    matches++;delay=rows[j];
+   for(int m=0;m<3;m++){
+    q[11]=(uint)m;
+    int size=GenerateEncounters(q,q.Length,rows,10001);
+    var hits=new List<uint>();
+    for(int j=0;j<size*10;j+=10){
+     if(rows[j+1]!=pid||internalId[rows[j+2]]!=speciesId)continue;
+     uint packed=0;
+     for(int i=0;i<6;i++)packed|=((rows[j+5]>>(5*powerOrder[i]))&31u)<<(5*i);
+     if(packed!=iv)continue;
+     delay=rows[j];delays.Add(delay);hits.Add(delay);
+    }
+    if(hits.Count!=0)result.Add(method.Items[m]+"  "+String.Join(", ",hits));
    }
-   if(matches==1){
-    offset.Value=delay;SaveOffset(null,null);
-    Complete(UI.T("已回退，偏移值已更新为 ","Restored. Offset updated to ")+delay);
-   }else Complete(matches==0?UI.T("已回退，请核对地点和方法","Restored. Check area and method."):UI.T("匹配到多个偏移值，请换一帧重测","Multiple offsets. Try another frame."));
+   string details=String.Join("    ",result);
+   if(Program.DebugMode)try{
+    File.AppendAllText(Path.Combine(pilot.bridgeDir,"wild-methods.tsv"),
+     DateTime.Now.ToString("s")+"\t"+press.ToString("X8")+"\t"+pid.ToString("X8")+"\t"+place.Text+"\t"+details+"\n");
+   }catch(IOException){}
+   if(delays.Count==1){offset.Value=delay;SaveOffset(null,null);}
+   Complete(delays.Count==0?UI.T("H1、H2、H4 均未匹配，请核对地点","No H1/H2/H4 match. Check area."):
+    details+"\n"+(delays.Count==1?UI.T("偏移值已回填","Offset updated"):UI.T("多个候选，请换一帧重测","Multiple matches. Retry on a different frame.")));
   }
   void Submit(){
    if(reverse)return;
@@ -719,6 +800,7 @@ public partial class Pilot {
     held.Enabled=take.Enabled=direction.Enabled=offset.Enabled=false;RefreshGame();
    }catch(IOException e){status.Text=e.Message;}
   }
+  readonly ToolTip statusTip=new ToolTip{AutoPopDelay=20000};
   void Complete(string message){
    Working=false;
    foreach(Control input in Controls)input.Enabled=true;

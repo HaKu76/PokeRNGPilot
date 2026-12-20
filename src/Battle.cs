@@ -90,7 +90,7 @@ public partial class Pilot {
    if(hasGuide&&!virus)guide.Text=UI.T("请停在此画面，光标停在 つかう\n然后点击自动投球","Highlight Use.\nClick Auto throw.");
    if(virus&&!hasGuide)guide.Text=UI.T("请停在获得经验值的画面\n然后点击自动确认","Wait at the EXP message.\nClick Auto confirm.");
    if(hasGuide){
-    var pic=new PictureBox{SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.FromArgb(239,244,247)};
+    var pic=new WaitingImage();
     using(var bitmap=Image.FromFile(image))pic.Image=new Bitmap(bitmap);
     pic.Disposed+=(o,e)=>pic.Image.Dispose();
     Put(Steps,pic,16,50,294,108);
@@ -105,11 +105,7 @@ public partial class Pilot {
     title.Width=276;
     var log=new Button{Text=UI.T("偏移记录","Offset log")};
     Put(this,log,304,12,119,33);
-    log.Click+=(o,e)=>{
-     string path=Path.Combine(pilot.bridgeDir,virus?"pokerus.tsv":"capture.tsv");
-     if(File.Exists(path))System.Diagnostics.Process.Start("explorer.exe","/select,\""+path+"\"");
-     else status.Text=UI.T("首次按 A 后开始记录","Logging starts at the first press");
-    };
+    log.Click+=(o,e)=>Library.ShowOffsetLog(this,virus?"pokerus.tsv":"capture.tsv",pilot.bridgeDir);
    }
    int v;
    if(virus&&File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out v)&&v>=0&&v<=10000)offset.Value=v;

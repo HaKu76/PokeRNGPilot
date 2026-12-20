@@ -106,7 +106,7 @@ public partial class Pilot {
    Steps.MinimumSize=Steps.Size;
    rail=new StepRail(Steps,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
    rail.SetBounds(14,13,298,36);
-   var pic=new PictureBox{SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.FromArgb(239,244,247)};
+   var pic=new WaitingImage();
    string image=Resource(@"assets\guides\"+code+(gc?@"\tid.png":@"\birch.png"));
    if(File.Exists(image)){using(var original=Image.FromFile(image))pic.Image=new Bitmap(original);pic.Disposed+=(o,e)=>pic.Image.Dispose();}
    int y=62;

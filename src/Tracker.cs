@@ -62,8 +62,44 @@ public partial class Pilot {
   readonly int generation;
   long[] bag;
   bool bagOpen,statsOpen;
-  enum ViewPage { Home, Menu, Profile, Defense, Coverage, Party, History, Seen, Notes, Battle }
+  enum ViewPage { Home, Menu, Profile, Defense, Coverage, Party, History, Seen, Notes, Battle, Map }
   ViewPage page;
+  bool hoenn,kanto;
+  int[] mapInfo;
+  static Point[] route119;
+  string MapTitle{get{return hoenn?UI.T("游走与丑丑鱼","Roamer and Feebas"):UI.T("游走位置","Roamer");}}
+  void DrawMap(Action<string,int,int,string> label,int w){
+   const string gold="FFE464",white="FFFFFF",green="7CF65A",dim="B9B9C0";
+   if(mapInfo==null){label(UI.T("等待地图数据","Waiting for map"),12,48,dim);return;}
+   int[] m=mapInfo;
+   int id=Array.IndexOf(icons,m[0]);
+   if(m[0]<=0||id<=0||id>species.Length)label(UI.T("暂无游走宝可梦","No active roamer"),12,44,dim);
+   else{
+    int route=(m[1]>>8)+(hoenn?85:-18);
+    string location=(m[1]&255)==0&&route>=(hoenn?101:1)&&route<=(hoenn?134:25)?
+     UI.T(route+"号道路","Route "+route):UI.T("地图 ","Map ")+m[1].ToString("X4");
+    label(species[id-1]+"   Lv."+m[3]+"    HP "+m[4],12,42,gold);
+    label(location+(m[1]==m[2]?UI.T("   与你同处一地","   Here"):""),12,62,m[1]==m[2]?green:white);
+   }
+   if(!hoenn||m[5]<0)return;
+   if(route119==null)route119=Array.ConvertAll(File.ReadAllLines(Resource(@"assets\gen3\route119.txt")),line=>{
+    var xy=line.Split(' ');return new Point(int.Parse(xy[0]),int.Parse(xy[1]));
+   });
+   label(UI.T("119号道路   丑丑鱼","Route 119   Feebas")+"    "+m[5].ToString("X4"),12,89,gold);
+   uint seed=(uint)m[5];int[] ids=new int[6];
+   for(int i=0;i<6;){
+    seed=unchecked(seed*0x41c64e6du+0x3039u);
+    int n=(int)(seed>>16)%447;if(n==0)n=447;
+    if(n>=4)ids[i++]=n;
+   }
+   Array.Sort(ids);
+   for(int i=0;i<6;i++){
+    var pos=route119[ids[i]-1];int dx=pos.X-m[6],dy=pos.Y-m[7];
+    string arrow=Math.Abs(dx)+Math.Abs(dy)!=1?"":dx==1?"→":dx==-1?"←":dy==1?"↓":"↑";
+    label("#"+ids[i]+"  ("+pos.X+","+pos.Y+") "+arrow,12+i%2*(w/2),113+i/2*22,arrow==""?white:green);
+   }
+   label(m[6]<0?UI.T("前往119号道路查看位置","Go to Route 119"):UI.T("当前位置  ","Position  ")+m[6]+", "+m[7],12,188,white);
+  }
   readonly string[] pages=UI.English?new[]{"Summary","IVs and EVs","Defenses","Coverage","Party","Moves","Move history","Seen","Notes","Battle"}:
    new[]{"宝可梦资料","个体值与努力值","属性防御","招式打击面","队伍总览","返回招式","招式记录","遇见记录","笔记","战斗详情"};
   // PokeAPI type_efficacy, attack rows in National type order.
@@ -150,6 +186,7 @@ public partial class Pilot {
   public TeamPanel(string code){
    notesDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","notes",Path.GetFileName(code));
    string group=code.Substring(0,3);
+   hoenn=group=="BPE"||group=="AXV"||group=="AXP";kanto=group=="BPR"||group=="BPG";
    generation="EKJ EK2 ECR ECL".Contains(group)?6:"BND BNE A2A A2B".Contains(group)?7:group.StartsWith("IR")?5:"ADA APA CPU IPG IPK".Contains(group)?4:3;
    ds=generation!=3;
    string suffix=ds?generation.ToString():"";
@@ -171,7 +208,7 @@ public partial class Pilot {
     int hit=Hit(e.X,e.Y);
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
-    string msg=hit==40?UI.T("编辑笔记","Edit note"):hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    string msg=hit==43?MapTitle:hit==40?UI.T("编辑笔记","Edit note"):hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -182,6 +219,7 @@ public partial class Pilot {
     if(e.Button!=MouseButtons.Left)return;
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
+    if(hit==43){page=ViewPage.Map;Invalidate();return;}
     if(hit==40){EditNote(slots[pick]);Invalidate();return;}
     if(hit==41||hit==42){scroll=Math.Max(0,scroll+(hit==41?-6:6));Invalidate();return;}
     scroll=0;
@@ -216,6 +254,7 @@ public partial class Pilot {
    if(slots[pick]==null)return -1;
    if(page==ViewPage.Menu){
     int column=x<Width/2?0:1;
+    if(hoenn||kanto)return y>=198?43:y>=38?20+((y-38)/32)*2+column:15;
     return y>=39&&y<229?20+((y-39)/38)*2+column:15;
    }
    if(page==ViewPage.Notes&&y>=65)return 40;
@@ -244,7 +283,13 @@ public partial class Pilot {
   }
   public void UpdateTeam(string[] data){
    if(data.Length<10)return;
-   string key=String.Join("|",data,2,8);if(last==key)return;
+   var loc=Array.Find(data,line=>line.StartsWith("map "));
+   string key=String.Join("|",data,2,8)+loc;if(last==key)return;
+   mapInfo=null;
+   if(loc!=null){
+    long[] map;
+    if(Numbers(loc.Substring(4).Split(' '),out map)&&map.Length==8)mapInfo=Array.ConvertAll(map,v=>(int)v);
+   }
    var flags=data[9].Split(' ');
    long[] dataFlags;
    if(!Numbers(flags,out dataFlags)||flags.Length<2||dataFlags[0]<-1||dataFlags[0]>5)return;
@@ -308,10 +353,14 @@ public partial class Pilot {
     if(a==null){label(UI.T("等待队伍数据","Waiting for party"),w/2-50,110,dim);return;}
     var meta=Array.ConvertAll(stats[a[0]-1].Split(),int.Parse);
     int nature=a.Length>22&&a[22]>=0&&a[22]<25?(int)a[22]:(int)(a[1]%25);
+    if(page==ViewPage.Map){DrawMap(label,w);return;}
     if(page==ViewPage.Menu){
+     if(hoenn||kanto){
+      box(6,198,w-12,28,hover==43?"41414A":"26262B");label(MapTitle,15,205,gold);
+     }
      for(int i=0;i<pages.Length;i++){
-      int x=6+i%2*(w/2),y=39+i/2*38;
-      box(x,y,w/2-12,34,hover==20+i?"41414A":"26262B");
+      int x=6+i%2*(w/2),y=38+i/2*((hoenn||kanto)?32:38);
+      box(x,y,w/2-12,(hoenn||kanto)?29:34,hover==20+i?"41414A":"26262B");
       label(pages[i],x+9,y+10,white);
       label(">",x+w/2-25,y+10,gold);
      }

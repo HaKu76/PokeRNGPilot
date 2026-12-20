@@ -66,7 +66,9 @@ API int areaList(u32 version,u32 type,u32 feebas,u32 *out,int capacity) try{
  for(const auto& area:list){
   if(n==capacity)return -1;
   *out++=area.getLocation();
-  for(auto& slot:area.getPokemon())*out++=slot.getSpecie();
+  // Packed UI slot: species, minimum level, maximum level.
+  for(const auto& slot:area.getPokemon())
+   *out++=u32(slot.getSpecie())|(u32(slot.getMinLevel())<<16)|(u32(slot.getMaxLevel())<<24);
   n++;
  }
  return n;

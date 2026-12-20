@@ -27,7 +27,7 @@ s = s.replace('QMenuBar * menubar = new QMenuBar();', '''QMenuBar * menubar = ne
             });
         };
         if (!channel.isEmpty())
-            menubar->setStyleSheet("QMenuBar::item { padding: 3px 4px; }");''')
+            menubar->setStyleSheet("QMenuBar { background: white; spacing: 0; } QMenuBar::item { background: transparent; padding: 4px 5px; color: #202731; } QMenuBar::item:selected { background: #e5ecf3; border-radius: 4px; }");''')
 for en, cn in zip("File System View Config Help".split(), "文件 系统 显示 设置 帮助".split()):
     s = s.replace(f'menubar->addMenu("{en}")', f'menubar->addMenu(zh ? "{cn}" : "{en}")')
 s = s.replace('actImportSavefile =', '''if (!channel.isEmpty())
@@ -35,7 +35,8 @@ s = s.replace('actImportSavefile =', '''if (!channel.isEmpty())
             actImportSavefile =''', 1)
 marker = 'QMenu * menu = menubar->addMenu(zh ? "帮助" : "Help");'
 assert marker in s
-s = s.replace(marker, '''if (!channel.isEmpty()) {
+s = s.replace(marker, marker + '''
+            if (!channel.isEmpty()) {
                 auto tools = menubar->addMenu(zh ? "自动驾驶" : "Pilot");
                 addPilot(tools, zh ? "表里 ID 乱数" : "Trainer IDs", "ids");
                 addPilot(tools, zh ? "定点乱数" : "Static encounters", "static");
@@ -47,7 +48,7 @@ s = s.replace(marker, '''if (!channel.isEmpty()) {
                     addPilot(tools, "Seed to Time", "time");
                 }
             }
-            ''' + marker)
+            ''')
 labels = {
     "Open ROM...": "打开 ROM...", "Open recent": "最近打开", "Boot firmware": "启动固件",
     "Insert cart...": "插入卡带...", "Eject cart": "弹出卡带", "Import savefile": "导入存档",

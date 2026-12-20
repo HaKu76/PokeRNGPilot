@@ -68,6 +68,8 @@ public partial class Pilot {
   readonly StepRail steps;
   readonly Timer timer=new Timer{Interval=100};
   readonly byte[] full=new byte[0x400000],value=new byte[8],clock=new byte[7],rev=new byte[1];
+  readonly Form tools;
+  readonly TeamPanel tracker;
   readonly Label now=new Label(),actual=new Label(),hint=new Label();
   readonly Button search=new Button(),go=new Button();
   readonly NumericUpDown tid=Number(65535),sid=Number(65535),offset=Number(999),count=Number(100000);
@@ -93,13 +95,23 @@ public partial class Pilot {
   internal DsIds(Process child,string id,Icon icon){
    game=child;code=id;key=SharedMap()[0];five=id.StartsWith("IR");sequel=id.StartsWith("IRD")||id.StartsWith("IRE");
    ram=new PlatinumRam(child,id);reader=new PartyReader(id);
-   Text=UI.T("表里 ID 乱数  ","Trainer IDs  ")+id;Icon=icon;
+   Text=Library.GameName(id.Substring(0,3))+UI.T("表里 ID 乱数"," Trainer IDs");Icon=icon;
    Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;ForeColor=Color.FromArgb(29,41,55);
    AutoScaleMode=AutoScaleMode.Dpi;ClientSize=new Size(540,584);MinimumSize=Size;StartPosition=FormStartPosition.CenterScreen;
-   steps=new StepRail(this,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
-   steps.SetBounds(16,10,508,34);Add(now,16,52,380,24);Add(follow,410,50,115,27);
-   follow.CheckedChanged+=(o,e)=>previous=Rectangle.Empty;Add(actual,16,79,508,25);
-   int y=110;
+   tools=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=icon,Font=Font,BackColor=Color.White,
+    ClientSize=new Size(328,515),ShowInTaskbar=false,MinimizeBox=false,MaximizeBox=false};
+   tools.MinimumSize=tools.Size;
+   tracker=new TeamPanel(id){Dock=DockStyle.Bottom};
+   tools.Controls.Add(tracker);
+   var reopen=new Button{Text=UI.T("队伍面板","Party"),Dock=DockStyle.Bottom,Height=34,Visible=false};
+   tools.Controls.Add(reopen);tracker.ClosePanel=()=>{tracker.Hide();reopen.Show();};
+   reopen.Click+=(o,e)=>{reopen.Hide();tracker.Show();};
+   Shown+=(o,e)=>tools.Show(this);
+   tools.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;BeginInvoke(new Action(Close));}};
+   steps=new StepRail(tools,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
+   steps.SetBounds(12,10,304,34);Add(now,16,12,380,24);Add(follow,410,10,115,27);
+   follow.CheckedChanged+=(o,e)=>previous=Rectangle.Empty;Add(actual,16,40,508,25);
+   int y=72;
    if(five){
     initial.Text=UI.T("用初始种子","Initial seed");Add(initial,16,y,147,27);Add(seed,166,y,225,28);
     seed.Enabled=false;initial.CheckedChanged+=(o,e)=>seed.Enabled=initial.Checked;
@@ -143,9 +155,11 @@ public partial class Pilot {
     else if(box!=null)box.CheckedChanged+=(o,e)=>ClearRows();
     else c.TextChanged+=(o,e)=>ClearRows();
    }
-   Add(hint,16,505,351,70);hint.Anchor=AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right;
-   Style(go,UI.T("自动确认","Confirm"));Add(go,376,516,148,42);go.Enabled=false;
-   go.Anchor=AnchorStyles.Right|AnchorStyles.Bottom;
+   tools.Controls.Add(hint);hint.SetBounds(16,64,296,106);hint.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
+   grid.Height=ClientSize.Height-grid.Top-14;
+   MinimumSize=new Size(Width,425);
+   Style(go,UI.T("自动确认","Confirm"));tools.Controls.Add(go);go.SetBounds(16,191,296,42);go.Enabled=false;
+   go.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
    go.Click+=(o,e)=>Arm();
    timer.Tick+=(o,e)=>TickGame();FormClosed+=(o,e)=>timer.Dispose();timer.Start();
    Selected();
@@ -243,7 +257,7 @@ public partial class Pilot {
   }
   bool ReadIds(){
    if(!ram.Snapshot(full))return false;
-   lastId=reader.Nds(full)[1];
+   var members=reader.Nds(full);tracker.UpdateTeam(members);lastId=members[1];
    uint id;
    actual.Text=uint.TryParse(lastId,out id)&&id!=0?Pair(id):"TID —     SID —";
    return true;
@@ -288,7 +302,7 @@ public partial class Pilot {
   }
   void TickGame(){
    if(game.HasExited){Close();return;}
-   if(armed==null&&follow.Checked&&WindowState==FormWindowState.Normal)Place(game,follow);
+   if(armed==null&&follow.Checked)Place(game,follow,tools);
    if(!Sample()){
     if(!five)boundary=0;
     if(armed!=null)Stop(UI.T("游戏状态已变。","Game state changed."));

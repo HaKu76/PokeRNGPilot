@@ -24,6 +24,25 @@ else
  rngAddress=jp and 0x03005ae0 or 0x03005d80
  block1,block2,roamer=rngAddress+12,rngAddress+16,0x31dc
 end
+-- Real96 PokeLua roamer positions and RSE Feebas Tiles Checker.
+local function overworld()
+ local base=rs and block1 or read(block1)
+ if base<0x02000000 or base>0x0203c000 then return end
+ local addr=base+roamer
+ local active=emu:read8(addr+0x13)==1
+ local map=rs and (jp and 0x2038ffa or 0x2039302) or frlg and (jp and 0x203f322 or 0x203f3ae) or (jp and 0x203b952 or 0x203bc86)
+ local fish,x,y=-1,-1,-1
+ if not frlg then
+  fish=emu:read16(base+(rs and 0x2dd6 or 0x2e6a))
+  local loc=rs and (jp and 0x2029a84 or 0x2029d24) or (jp and 0x20324b4 or 0x2032814)
+  if emu:read8(loc)==0x16 then
+   local pos=rs and (jp and 0x30047e4 or en and 0x30048b4 or 0x30048c4) or (jp and 0x2037004 or 0x2037360)
+   x,y=emu:read8(pos),emu:read8(pos+((rs or jp) and -2 or 2))
+  end
+ end
+ return string.format("map %d %d %d %d %d %d %d %d",active and emu:read16(addr+8) or 0,
+  emu:read16(map),emu:read16(base+4),emu:read8(addr+12),emu:read16(addr+10),fish,x,y)
+end
 local function seed() return read(rngAddress) end
 local function tid() return rs and 0 or emu:read16(0x02020000) end
 local function ids()
@@ -915,6 +934,10 @@ local function update()
      bag=inventory(save)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
+   end
+   if tracking then
+    local info=overworld()
+    if info then f:write(info.."\n") end
    end
    if showBattle then
     f:write(battleText().."\n")

@@ -52,6 +52,7 @@ internal sealed class PlatinumRam {
 internal abstract class DsTool:Form {
  protected Rectangle previous;
  int settle=4;
+ bool activeGame;
  [StructLayout(LayoutKind.Sequential)]struct Rect{public int l,t,r,b;}
  [DllImport("user32.dll")]protected static extern bool IsIconic(IntPtr h);
  [DllImport("user32.dll")]static extern bool IsZoomed(IntPtr h);
@@ -66,6 +67,8 @@ internal abstract class DsTool:Form {
  protected void Place(Process game,CheckBox follow,Form companion=null){
   game.Refresh();var h=game.MainWindowHandle;
   if(h==IntPtr.Zero||IsIconic(h)||IsZoomed(h))return;
+  Pilot.SyncFocus(h,ref activeGame,this,companion);
+  if(WindowState!=FormWindowState.Normal)return;
   var a=Frame(h);var b=Frame(Handle);Rect r;
   if(a.IsEmpty||b.IsEmpty||!GetWindowRect(h,out r)||(a==previous&&settle<=0))return;
   if(a!=previous)settle=3;else settle--;
@@ -73,15 +76,17 @@ internal abstract class DsTool:Form {
   var area=Screen.FromRectangle(a).WorkingArea;
   int edgeX=Left-b.Left,edgeY=Top-b.Top;
   int dw=Width-b.Width,dh=Height-b.Height;
-  int top=Math.Max(area.Top,Math.Min(a.Top,area.Bottom-Math.Max(a.Height,MinimumSize.Height-dh)));
+  int top=Math.Max(area.Top,Math.Min(a.Top,area.Bottom-Math.Max(a.Height,Math.Max(MinimumSize.Height,companion==null?0:companion.MinimumSize.Height)-dh)));
   int extra=companion==null?0:companion.Width-dw;
   int rightWidth=Math.Max(MinimumSize.Width-dw,Math.Min(442,area.Width-a.Width))+extra;
   if(a.Width+rightWidth<=area.Width){
    int x=Math.Max(area.Left,Math.Min(a.Left,area.Right-rightWidth-a.Width));
    if(x!=a.Left||top!=a.Top)SetWindowPos(h,IntPtr.Zero,r.l+x-a.Left,r.t+top-a.Top,0,0,0x15);
    a=Frame(h);
-   SetBounds(a.Right+edgeX,a.Top+edgeY,rightWidth-extra+dw,a.Height+dh);
+   int height=Math.Max(a.Height+dh,Math.Max(MinimumSize.Height,companion==null?0:companion.MinimumSize.Height));
+   SetBounds(a.Right+edgeX,a.Top+edgeY,rightWidth-extra+dw,height);
    if(companion!=null)companion.SetBounds(Left+Width-dw,Top,companion.Width,Height);
+   Pilot.JoinEdges(h,this,companion);
   }else if(companion==null&&a.Height+MinimumSize.Height-dh<=area.Height){
    // Wide dual screens leave more room below than beside them.
    int y=Math.Min(top,area.Bottom-a.Height-MinimumSize.Height+dh);
@@ -131,10 +136,12 @@ internal sealed class CapturePanel:DsTool {
  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code,uint type);
+ readonly Form tools;
+ readonly Pilot.StepRail steps;
  readonly Button showTeam=new Button{Text=UI.T("队伍","Party"),FlatStyle=FlatStyle.Flat};
  internal void ToggleTeam(bool visible){
   tracker.Visible=visible;showTeam.Visible=!visible;
-  MinimumSize=new Size(444,visible?650:416);
+  MinimumSize=new Size(444,440);
   Reflow();previous=Rectangle.Empty;
  }
  readonly Process game;
@@ -206,10 +213,18 @@ internal sealed class CapturePanel:DsTool {
    table.Rows.Add(names[i],"—","—");table.Rows[i].Tag=i;
   }
   table.SelectionChanged+=(o,e)=>{if(!writing&&table.CurrentCell!=null&&table.CurrentRow!=null&&table.CurrentRow.Tag!=null){selection=(int)table.CurrentRow.Tag;last=null;confirm.Enabled=false;}};
-  detail.SetBounds(16,439,377,80);detail.Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
-  Controls.AddRange(new Control[]{title,seed,caption,offset,table,detail});
-  Controls.AddRange(new Control[]{tracker,showTeam,option,mode,trainer,confirm});
-  showTeam.SetBounds(207,10,76,30);
+  Controls.AddRange(new Control[]{title,seed,caption,offset,table,option,mode,trainer});
+  tools=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=Icon,Font=Font,BackColor=Color.White,ShowInTaskbar=false,ClientSize=new Size(328,500)};
+  tools.MinimumSize=tools.Size;
+  steps=new Pilot.StepRail(tools,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
+  steps.SetBounds(14,10,300,37);
+  tools.Controls.AddRange(new Control[]{detail,confirm,tracker,showTeam});
+  detail.SetBounds(16,61,296,113);detail.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
+  confirm.SetBounds(16,190,296,42);confirm.Anchor=detail.Anchor;
+  tracker.Dock=DockStyle.Bottom;tracker.Height=234;
+  showTeam.SetBounds(16,251,120,32);
+  Shown+=(o,e)=>tools.Show(this);
+  tools.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;BeginInvoke(new Action(Close));}};
   showTeam.Click+=(o,e)=>ToggleTeam(true);tracker.ClosePanel=()=>ToggleTeam(false);
   Resize+=(o,e)=>Reflow();
   Shown+=(o,e)=>ToggleTeam(true);
@@ -234,7 +249,7 @@ internal sealed class CapturePanel:DsTool {
  }
  void Reflow(){
   int w=ClientSize.Width,h=ClientSize.Height;
-  if(tracker.Visible){h-=234;tracker.SetBounds(0,h,w,234);}
+
   follow.Location=new Point(w-122,11);title.AutoEllipsis=true;title.SetBounds(14,10,w-139,26);
   seed.SetBounds(14,40,w-157,24);
   caption.SetBounds(w-139,40,56,24);offset.SetBounds(w-82,37,69,27);
@@ -242,10 +257,7 @@ internal sealed class CapturePanel:DsTool {
   if(dp||gen5){
    mode.SetBounds(14,y+2,119,24);option.SetBounds(134,y,74,27);trainer.SetBounds(217,y+2,w-225,24);
   }else trainer.SetBounds(14,y+2,w-25,24);
-  if(showTeam.Visible){showTeam.SetBounds(w-196,7,70,28);title.Width-=75;}
-  table.SetBounds(14,106,w-28,h-183);
-  detail.SetBounds(14,h-65,w-171,60);
-  confirm.SetBounds(w-151,h-59,137,42);
+  table.SetBounds(14,106,w-28,h-120);
   last=null;
  }
  string Predict(){
@@ -296,7 +308,7 @@ internal sealed class CapturePanel:DsTool {
  }
  void RefreshBattle(){
   if(game.HasExited){Close();return;}
-  if(docking&&WindowState==FormWindowState.Normal)Place(game,follow);
+  if(docking)Place(game,follow,tools);
   string result="connecting";
   if(reader.Snapshot(ram)){
    tick.Interval=125;
@@ -326,6 +338,7 @@ internal sealed class CapturePanel:DsTool {
    result=="unsupported"?UI.T("当前战斗无法投球","Unsupported battle"):result=="connecting"?UI.T("等待游戏启动","Waiting for game"):UI.T("无法计算","Unavailable");
   seed.Text=valid?"Seed  "+lines[1]:result=="connecting"||members==null||members[0]==""?code:"Seed  "+members[0];
   if(valid&&!pending)verified=null;
+  steps.Index=pending||verified!=null?2:valid?1:0;
   detail.Text=pending?UI.T("已按 A，等待核对队伍","A pressed. Checking party"):verified??(valid?Explain(lines[2])+"\n"+Explain(lines[3]):
    result.StartsWith("Lua:")?result:result=="bag"?UI.T("停在使用精灵球前","Wait at Use"):UI.T("进入战斗后，在背包中选好精灵球","Choose a ball in the Bag."));
   confirm.Enabled=false;

@@ -196,15 +196,87 @@ public sealed partial class Library:Form {
   using(var f=new Font("Microsoft YaHei UI",size,bold?FontStyle.Bold:FontStyle.Regular))
   TextRenderer.DrawText(g,text,f,new Rectangle(x,y,w,h),c,TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|(center?TextFormatFlags.HorizontalCenter:0));
  }
+ static string DataRoot(string name){
+  return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot",name);
+ }
+ internal static void ShowOffsetLog(Form owner,string file,string session){
+  using(var d=new Form{Text=UI.T("偏移记录","Offset log"),Icon=owner.Icon,Font=owner.Font,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(720,370)}){
+   var pick=new ComboBox{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
+   var view=new TextBox{Multiline=true,ReadOnly=true,WordWrap=false,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,BackColor=Color.White,Font=new Font("Consolas",10)};
+   d.Controls.Add(view);d.Controls.Add(pick);
+   var paths=new List<string>();string root=DataRoot("sessions");
+   if(Directory.Exists(root))foreach(string path in Directory.GetFiles(root,file,SearchOption.AllDirectories)){
+    if(file=="*.tsv"&&!Array.Exists(new[]{"capture.tsv","pokerus.tsv","wild.tsv","wild-methods.tsv"},n=>n==Path.GetFileName(path)))continue;
+    paths.Add(path);
+   }
+   paths.Sort((x,y)=>File.GetLastWriteTime(y).CompareTo(File.GetLastWriteTime(x)));
+   foreach(string path in paths)pick.Items.Add(File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm:ss")+"    "+Path.GetFileName(path)+(Path.GetDirectoryName(path)==session?UI.T("    本次","    Current"):""));
+   pick.SelectedIndexChanged+=(o,e)=>{
+    try{view.Lines=File.ReadAllLines(paths[pick.SelectedIndex]);view.SelectionStart=view.TextLength;view.ScrollToCaret();}
+    catch(IOException ex){view.Text=ex.Message;}
+   };
+   int current=paths.FindIndex(path=>Path.GetDirectoryName(path)==session);
+   if(paths.Count>0)pick.SelectedIndex=Math.Max(0,current);
+   else{pick.Hide();view.Text=UI.T("暂无记录。请在 Debug 模式下测量偏移值。","No records. Measure an offset in Debug mode.");}
+   d.ShowDialog(owner);
+  }
+ }
+ void ShowReference(){
+  string root=Pilot.Resource(@"assets\guides"),local=DataRoot("offsets");
+  var memo=new Dictionary<string,Dictionary<string,string>>();
+  foreach(string line in File.ReadAllLines(Pilot.Resource(@"assets\gen3\offsets.txt"))){
+   var f=line.Split('|');if(f.Length!=4)continue;
+   if(!memo.ContainsKey(f[0]))memo[f[0]]=new Dictionary<string,string>();
+   memo[f[0]][f[2]]=f[1]+"|"+f[3];
+  }
+  foreach(var dir in Directory.GetDirectories(root)){
+   var id=Path.GetFileName(dir);if(!memo.ContainsKey(id))memo[id]=new Dictionary<string,string>();
+  }
+  using(var d=new Form{Text=UI.T("偏移值与等待画面","Offsets and waiting screens"),Icon=Icon,Font=Font,BackColor=Color.White,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,ClientSize=new Size(720,400)}){
+   var pick=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};pick.SetBounds(16,15,330,32);
+   var logs=new Button{Text=UI.T("偏移记录","Offset log")};logs.SetBounds(564,12,140,34);
+   logs.Click+=(o,e)=>ShowOffsetLog(d,"*.tsv",null);
+   var rows=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,HeaderStyle=ColumnHeaderStyle.Nonclickable};
+   rows.SetBounds(16,58,340,325);rows.Columns.Add(UI.T("项目","Action"),152);rows.Columns.Add(UI.T("备忘录","Notes"),80);rows.Columns.Add(UI.T("修订版 → 值","Rev → Value"),112);rows.Columns[0].Width=120;rows.ShowItemToolTips=true;
+   var empty=new Label{Text=UI.T("暂无等待画面","No screenshot"),TextAlign=ContentAlignment.MiddleCenter};
+   empty.SetBounds(368,105,336,224);d.Controls.AddRange(new Control[]{pick,logs,rows,empty});
+   var pic=Pilot.StepPicture(d,()=>d.Text);pic.Bounds=empty.Bounds;pic.BringToFront();
+   Action clear=()=>{var old=pic.Image;pic.Image=null;if(old!=null)old.Dispose();};
+   rows.SelectedIndexChanged+=(o,e)=>{
+    clear();pic.Hide();if(rows.SelectedItems.Count==0)return;
+    string path=(string)rows.SelectedItems[0].Tag;
+    if(path!=null&&File.Exists(path)){pic.Image=Image.FromFile(path);pic.Show();}
+   };
+   var ids=new List<string>(memo.Keys);ids.Sort();
+   foreach(var id in ids)pick.Items.Add(GameName(id.Substring(0,3))+"    "+id);
+   pick.SelectedIndexChanged+=(o,e)=>{
+    rows.Items.Clear();string id=ids[pick.SelectedIndex];var notes=memo[id];
+    var used=new HashSet<string>();
+    foreach(string item in new[]{"tid|表 ID|TID|","sid|里 ID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","capture|捕捉|Capture|","pokerus|宝可病毒|Pokérus|pokerus","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
+     var f=item.Split('|');var path=Path.Combine(root,id,f[0]+".png");
+     string key=f[0].StartsWith("1-")?"Starters":f[2];string value="—";
+     if(f[3]!=""&&Directory.Exists(local))foreach(var file in Directory.GetFiles(local,id+"-*-"+f[3]+".txt")){
+      int n;if(Int32.TryParse(File.ReadAllText(file),out n)){
+       string rev=Path.GetFileName(file).Split('-')[1];
+       value=(value=="—"?"":value+", ")+rev+" → "+n;
+      }
+     }
+     if(!File.Exists(path)&&value=="—")continue;
+     used.Add(key);rows.Items.Add(new ListViewItem(new[]{f[UI.English?2:1],notes.ContainsKey(key)?notes[key].Split('|')[1]:"—",value}){Tag=path,ToolTipText=value});
+    }
+    foreach(var n in notes)if(!used.Contains(n.Key))rows.Items.Add(new ListViewItem(new[]{UI.English?n.Key:n.Value.Split('|')[0],n.Value.Split('|')[1],"—"}));
+    if(rows.Items.Count>0)rows.Items[0].Selected=true;
+   };
+   d.Shown+=(o,e)=>pick.SelectedIndex=Math.Max(0,ids.IndexOf(Code(Current)));
+   d.ShowDialog(this);clear();
+  }
+ }
  internal static void PaintSwitch(Graphics g,Control b,bool first,bool selected){
   var ink=Color.FromArgb(33,37,44);
-  var rail=Color.FromArgb(237,241,244);
   bool hover=b.ClientRectangle.Contains(b.PointToClient(Cursor.Position));
   g.Clear(Color.White);
   g.SmoothingMode=SmoothingMode.AntiAlias;
-  var r=new Rectangle(first?0:-12,3,b.Width+12,b.Height-6);
-  Fill(g,rail,r,11);
-  if(selected||hover)Fill(g,selected?ink:Color.FromArgb(221,228,234),new Rectangle(3,6,b.Width-6,b.Height-12),8);
+  if(selected||hover)Fill(g,selected?ink:Color.FromArgb(237,241,244),new Rectangle(2,5,b.Width-4,b.Height-10),16);
   Draw(g,b.Text,2,0,b.Width-4,b.Height,10.5f,selected?Color.White:ink,selected,true);
  }
  Button Action(string label,int x,int y,int width,int height,Color bg,Color fg,System.Action click,string detail=""){
@@ -626,8 +698,8 @@ public sealed partial class Library:Form {
   pilot=new Pilot();Icon=pilot.Icon;pilot.Home=this;
   if(File.Exists(index))foreach(var f in File.ReadAllLines(index))if(File.Exists(f))Register(f);
   var titles=new[]{UI.T("游戏列表","Game list"),UI.T("运行实例","Sessions"),UI.T("按键设置","Controls"),
-   UI.T("＋ 添加 ROM","+ Add ROM"),UI.T("新建实例","New instance"),UI.T("语言","Language"),UI.T("关于","About")};
-  var handlers=new System.Action[]{()=>Populate(false),()=>Populate(true),pilot.Keyboard,AddGame,()=>pilot.Spawn(),()=>{},About};
+   UI.T("＋ 添加 ROM","+ Add ROM"),UI.T("新建实例","New instance"),UI.T("速查","Reference"),UI.T("语言","Language"),UI.T("关于","About")};
+  var handlers=new System.Action[]{()=>Populate(false),()=>Populate(true),pilot.Keyboard,AddGame,()=>pilot.Spawn(),ShowReference,()=>{},About};
   var buttons=new Button[titles.Length];
   using(var font=new Font("Microsoft YaHei UI",10.5f,FontStyle.Bold)){
    var widths=Array.ConvertAll(titles,t=>TextRenderer.MeasureText(t,font).Width);
@@ -639,7 +711,7 @@ public sealed partial class Library:Form {
     left+=width;spare-=width-widths[i];
    }
   }
-  var language=buttons[5];
+  var language=buttons[6];
   language.Click+=(o,e)=>{
    var menu=new ContextMenuStrip();
    foreach(string name in new[]{"简体中文","English"}){

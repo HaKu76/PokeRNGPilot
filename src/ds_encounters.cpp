@@ -74,7 +74,9 @@ template<class T> int listAreas(const T& areas,u32* out,int capacity){
  if(areas.size()>size_t(capacity))return -1;
  for(auto& area:areas){
   *out++=area.getLocation();
-  for(auto& slot:area.getPokemon())*out++=slot.getSpecie();
+  // Packed UI slot: species, minimum level, maximum level.
+  for(const auto& slot:area.getPokemon())
+   *out++=u32(slot.getSpecie())|(u32(slot.getMinLevel())<<16)|(u32(slot.getMaxLevel())<<24);
  }
  return int(areas.size());
 }

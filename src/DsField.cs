@@ -358,7 +358,7 @@ public partial class Pilot {
   void PollDs(){
    if(ds.Child.HasExited){Working=false;Close();return;}
    if(!Visible)return;
-   if(dsFollow.Checked&&!Working&&WindowState==FormWindowState.Normal)Place(ds.Child,dsFollow,Steps);
+   if(dsFollow.Checked&&!Working)Place(ds.Child,dsFollow,Steps);
    if(Working&&waiting){
     if(!ds.SampleSeed()){LockDs(false);status.Text=UI.T("游戏状态已变，未按键","Game changed. No input sent.");return;}
     WaitDs();return;

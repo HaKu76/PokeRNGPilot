@@ -24,7 +24,7 @@ public partial class Pilot:Form {
  bool rsIdsReady;
  bool HasTrainerIds {get{return data[1]!=0||rsIdsReady;}}
  bool HasTid {get{return HasTrainerIds||data[3]!=0||confirmedZero;}}
- readonly string sessionTag="  #"+System.Diagnostics.Process.GetCurrentProcess().Id;
+ readonly string sessionTag="";
  [DllImport("pilot_desktop.dll")] static extern uint candidate();
  [DllImport("pilot_desktop.dll")] static extern uint advances();
  CheckBox any;
