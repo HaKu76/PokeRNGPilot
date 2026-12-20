@@ -235,7 +235,7 @@ public partial class Pilot {
      }
      label(UI.T("背包回复 ","Heals ")+(int)heal+"% ("+count+")",10,116,green);
     }else label("PID "+a[1].ToString("X8"),10,116,dim);
-    if(a.Length>21&&a[21]>0)label("PKRS",split-34,116,red);
+    if(a.Length>21&&a[21]>0)label((a[21]&15)>0?"PKRS":UI.T("痊愈","Cured"),split-38,116,(a[21]&15)>0?red:dim);
     var names=UI.English?"HP ATK DEF SPA SPD SPE BST".Split():"HP 攻击 防御 特攻 特防 速度 总和".Split();
     int up=nature/5,down=nature%5;
     int[] order={-1,0,1,3,4,2,-1},shifts={0,5,10,20,25,15};

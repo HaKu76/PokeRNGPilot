@@ -71,10 +71,11 @@ local function advances()
  return distance(initial,v)
 end
 local stage,n,trial,start,attempt,old,t,s,left,miss,clock=0,0,nil,nil,0,0,0,0,0,0,0
+local infection
 local function finish(r)
  emu:setKeys(0)
  if r<0 and start and not emu:loadStateBuffer(start,0) then r=-3 end
- stage,start,trial=r,nil,nil
+ stage,start,trial,infection=r,nil,nil,nil
 end
 -- The monitor observes one manual trigger. It never injects keys or restores state.
 local origin,target,owner,press,rsOffset
@@ -199,6 +200,25 @@ local function virusMask()
  end
  return active,infected
 end
+-- A frame may interrupt GetMonData while the party data is decrypted.
+-- Validate all four substructures before using the status byte.
+local function checkedVirus(i)
+ local count=emu:read8(countAddress)
+ if i<0 or i>=count or count>6 then return end
+ local a=party+100*i
+ local pid,ot=read(a),read(a+4)
+ local mask,sum=pid~ot,0
+ for j=32,76,4 do
+  local v=read(a+j)~mask
+  sum=sum+(v&65535)+(v>>16)
+ end
+ if (sum&65535)~=emu:read16(a+28) then return end
+ local order=pid%24
+ local off=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
+ local base=a+32+12*off
+ if ((read(base+4)~mask)&0x40000000)~=0 then return end
+ return (read(base)~mask)&255,pid,ot
+end
 local function battleValid()
  return emu:read8(mons-24)==2 and emu:read8(outcome)==0 and read(flagsAddr)&0xb==0
 end
@@ -223,21 +243,116 @@ local function battleText()
 end
 local battleSlot,battleHp,battleStatus,prevRoll,sampleDelay
 local shakeFlag=rs and 0x02017810 or frlg and 0x020054c4 or 0x0200558c
-local function battleStart(kind,goal,pid,hp,trainer,offset,param,status)
+local function virusLog(event)
+ if not pilotDebug or not infection then return end
+ local f=io.open(dir.."pokerus.tsv","a")
+ if not f then return end
+ if f:seek("end")==0 then
+  f:write("job\tevent\tframe\tseed\tpress\ttarget\tadvances\toffset\tslot\tpid\toutcome\n")
+ end
+ f:write(string.format("%d\t%s\t%d\t%08X\t%08X\t%08X\t%d\t%d\t%d\t%08X\t%d\n",
+  attempt,event,emu:currentFrame(),seed(),press,infection.goal,distance(press,seed()),
+  infection.offset,battleSlot+1,infection.pid,emu:read8(outcome)))
+ f:close()
+end
+local function beforeRoll(goal,offset)
+ for i=1,offset do goal=((goal-0x6073)*0xeeb9eb65)&0xffffffff end
+ return goal
+end
+local function battleStart(kind,goal,pid,hp,trainer,offset,param,status,job)
+ attempt=job or 0
+ infection=nil
  if not battleValid() or not trainerReady(trainer) or ids()~=trainer or read(enemy)~=pid or not status or not offset or
     offset<0 or offset>10000 or emu:read16(mons+128)~=hp or read(mons+164)&255~=status then stage=-4 return end
  if kind==22 then
   local active,infected=virusMask()
   if frlg or hp~=0 or param>5 or param<0 or (active&~infected)&(1<<param)==0 then stage=-4 return end
+  local value,personality,ot=checkedVirus(param)
+  local roll=nextSeed(goal)>>16
+  if value~=0 or (roll~=0x4000 and roll~=0x8000 and roll~=0xc000) then stage=-4 return end
+  infection={goal=goal,pid=personality,ot=ot,offset=offset,probe=offset==0,candidates={},seen={}}
  elseif hp==0 or param<1 or param>12 or (param~=5 and emu:read16(selection)~=param) then stage=-4 return end
  fieldKind,battleSlot,goalPid,battleHp,battleStatus=kind,param,pid,hp,status
  sampleDelay,left,prevRoll=nil,0,nil
  owner,press,n,key=trainer,goal,0,1
- for i=1,offset do press=((press-0x6073)*0xeeb9eb65)&0xffffffff end
+ press=beforeRoll(goal,offset)
  left=distance(seed(),press)
  if left>1000000 then stage=-4 return end
  start=emu:saveStateBuffer(0)
  stage=start and 8 or -3
+end
+-- ReturnFromBattleToOverworld calls RandomlyGivePartyPokerus and then
+-- PartySpreadPokerus (pret/pokeemerald). A burst is a candidate, not proof.
+-- Probe once near the target, then replay the same prompt at candidate offsets.
+local function recordBurst(v,now)
+ local delta=distance(v.previous,now)
+ local first=distance(press,v.previous)
+ v.previous=now
+ if delta<2 or delta>32 or first>10000 then return end
+ local last=first+delta-2
+ virusLog("candidate "..first.."-"..last)
+ if not v.probe then
+  if not v.nearest or math.abs(delta-3)<v.nearest.rank then
+   v.nearest={first=first,last=last,rank=math.abs(delta-3)}
+  end
+  return
+ end
+ for i=first,math.min(first+delta-2,10000) do
+  if i>0 and i<=v.lead and not v.seen[i] then
+   v.seen[i]=true
+   table.insert(v.candidates,{delay=i,rank=math.abs(delta-3)})
+  end
+ end
+end
+local function retryVirus(v)
+ if v.probe then
+  table.sort(v.candidates,function(a,b)
+   if a.rank~=b.rank then return a.rank<b.rank end
+   return a.delay<b.delay
+  end)
+  v.probe=false
+ end
+ v.index=(v.index or 0)+1
+ local entry=v.candidates[v.index]
+ if not entry or v.index>12 then
+  left=0
+  virusLog("unverified")
+  finish(v.index==1 and -9 or -1)
+  return
+ end
+ if not emu:loadStateBuffer(v.checkpoint,0) then finish(-3) return end
+ v.offset=entry.delay
+ press=beforeRoll(v.goal,v.offset)
+ left,n,stage=distance(seed(),press),0,8
+end
+local function virusStep()
+ local v=infection
+ local now=seed()
+ if emu:read8(outcome)==1 then
+  v.won=v.won or n
+  recordBurst(v,now)
+  local value,pid,ot=checkedVirus(battleSlot)
+  if value and pid==v.pid and ot==v.ot and value>=16 and (value&15)>=1 and (value&15)<=4 then
+   v.stable=(value==v.value and v.stable or 0)+1
+   v.value=value
+   if v.stable>=8 then
+    left=v.probe and 0 or v.offset
+    virusLog(v.probe and "infected-during-probe" or "infected")
+    finish(11)
+    return
+   end
+  else v.stable=0 end
+  if n-v.won>=90 and v.stable==0 then
+   if v.checkpoint then retryVirus(v)
+   else
+    virusLog("miss")
+    left=v.nearest and (v.nearest.first*65536+v.nearest.last) or 0
+    finish(-1)
+   end
+   return
+  end
+ else v.previous=now end
+ if n>600 then virusLog("timeout") finish(-8) end
 end
 local function battleStep()
  if fieldKind==21 then
@@ -256,9 +371,7 @@ local function battleStep()
   if emu:read8(outcome)==7 then finish(11)
   elseif emu:read8(outcome)~=0 or n>1000 then finish(-1) end
  else
-  local _,infected=virusMask()
-  if infected&(1<<battleSlot)~=0 then finish(11)
-  elseif n>600 then finish(-1) end
+  virusStep()
  end
 end
 local function staticStep()
@@ -266,11 +379,25 @@ local function staticStep()
  emu:setKeys(0)
  if stage==8 then
   left=distance(seed(),press)
+  if fieldKind==22 and infection.probe and left<=512 then
+   infection.lead=left
+   infection.checkpoint=emu:saveStateBuffer(0)
+   if not infection.checkpoint then finish(-3) return end
+   press,left=seed(),0
+  end
   if left==0 then
    if (fieldKind==21 or fieldKind==22) and (ids()~=owner or not battleValid() or read(enemy)~=goalPid or
       emu:read16(mons+128)~=battleHp or read(mons+164)&255~=battleStatus or
       (fieldKind==21 and battleSlot~=5 and emu:read16(selection)~=battleSlot)) then finish(-1) return end
    if fieldKind==21 then prevRoll=seed() end
+   if fieldKind==22 then
+    local v=infection
+    local value,pid,ot=checkedVirus(battleSlot)
+    if value~=0 or pid~=v.pid or ot~=v.ot then finish(-4) return end
+    v.previous,v.won,v.stable,v.value=press,nil,0,nil
+    left=v.offset
+    virusLog(v.probe and "probe" or "press")
+   end
    emu:setKeys(key) stage,n=10,0
   elseif left>1000000 or n>1001000 then finish(-1) end
  else
@@ -387,12 +514,14 @@ local function update()
   end
   local f=io.open(dir.."request","r")
   if f then
-   local k,a,b,c,d,offset,button,specie=f:read("*n","*n","*n","*n","*n","*n","*n","*n")
+   local k,a,b,c,d,offset,button,specie,job=f:read("*n","*n","*n","*n","*n","*n","*n","*n","*n")
    f:close()
    if d and os.remove(dir.."request") then
     if stage==13 or stage==14 then
      if k==9 then stage=-2 end
-    elseif k==9 then if start then finish(-2) else stage=-2 end
+    elseif k==9 then
+     if job then attempt=job end
+     if start then finish(-2) else stage=-2 end
     elseif rs and not start and k==16 then
      local one=nextSeed(c)
      if trainerReady(ids()) or (one>>16)~=b or (nextSeed(one)>>16)~=a or d<0 or d>10000 then stage=-4
@@ -407,7 +536,7 @@ local function update()
       end
      end
     elseif not start and (k==21 or k==22) then
-     battleStart(k,a,b,c,d,offset,button,specie)
+     battleStart(k,a,b,c,d,offset,button,specie,job)
     elseif not start and (k==18 or k==19 or k==20) then
      fieldStart(k,a,b,c,d,offset,button,specie)
     elseif not start and (k==7 or k==8) then
@@ -552,7 +681,16 @@ local function update()
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
    end
-   if showBattle then f:write(battleText().."\n") end
+   if showBattle then
+    f:write(battleText().."\n")
+    if fieldKind==22 and stage==11 then
+     local value,pid=checkedVirus(battleSlot)
+     if value then
+      local active=value>=16 and (value&15)>=1 and (value&15)<=4
+      f:write("pkrs "..battleSlot.." "..(active and pid or -1).."\n")
+     elseif emu:read8(countAddress)<=battleSlot then f:write("pkrs "..battleSlot.." -1\n") end
+    end
+   end
    local ready,steps,pid=daycare()
    if ready~=nil then
     f:write(string.format((rs or frlg) and "egg %d %d %04X\n" or "egg %d %d %08X\n",ready and 1 or 0,steps,pid))
