@@ -21,6 +21,7 @@ public partial class Pilot {
  internal void OpenDsField(Process process,string code,string path,int mode){
   int kind=mode==4?0:mode==18?1:2;
   if(dsField!=null&&!dsField.IsDisposed&&dsField.GamePath==path&&dsField.DsMode==kind&&!dsField.DsExited){
+   if(process!=null)dsField.BindDs(process);
    dsField.Reveal();return;
   }
   if(!CloseDsField())return;
@@ -29,13 +30,13 @@ public partial class Pilot {
   dsField.Reveal();
  }
  sealed class DsSession {
-  internal readonly Process Child;
+  internal Process Child;
   internal readonly string Path,Code;
   internal readonly uint Version;
   internal readonly int Mode,Revision;
   internal readonly Keys[] Keys;
   internal readonly PartyReader Reader;
-  internal readonly PlatinumRam Ram;
+  internal PlatinumRam Ram;
   internal readonly byte[] Bytes=new byte[0x400000];
   internal string[] Members=PartyReader.Empty();
   internal ulong Seed;
@@ -56,7 +57,7 @@ public partial class Pilot {
   readonly byte[] probe=new byte[8];
   internal bool Read(){
    Ready=false;
-   if(!Ram.Snapshot(Bytes))return false;
+   if(Child==null||Child.HasExited||!Ram.Snapshot(Bytes))return false;
    Members=Reader.Nds(Bytes);
    Ready=ulong.TryParse(Members[0],NumberStyles.HexNumber,null,out Seed)&&uint.TryParse(Members[1],out Id)&&Id!=0;
    return Ready;
@@ -69,7 +70,13 @@ public partial class Pilot {
   bool DsStatic{get{return DS&&ds.Mode==0;}}
   bool Five{get{return DS&&version>=5;}}
   internal int DsMode{get{return ds.Mode;}}
-  internal bool DsExited{get{return ds.Child.HasExited;}}
+  internal bool DsExited{get{return ds.Child!=null&&ds.Child.HasExited;}}
+  void BindSession(Process child){
+   ds.Child=child;ds.Ram=new PlatinumRam(child,code);previous=Rectangle.Empty;
+  }
+  internal void BindDs(Process child){if(ds.Child==null)BindSession(child);}
+  DateTime? dsClock;
+  Action useBootResult;
   readonly Timer dsTimer=new Timer{Interval=150};
   readonly CheckBox dsFollow=new CheckBox{Text=UI.T("跟随窗口","Follow"),Checked=true};
   readonly CheckBox swarm=new CheckBox{Text=UI.T("大量出现","Swarm")};
@@ -80,7 +87,103 @@ public partial class Pilot {
   readonly HashSet<string> oldMembers=new HashSet<string>();
   DateTime verifyBy;
   bool dsReady;
+  readonly Button dsProfile=new Button();
+  uint? plannedTrainer;
+  ulong[] bootSeeds;
+  DateTime[] bootTimes;
+  DateTime searchStart=DateTime.Today;
+  int searchSeconds=3600;
+  ulong bootMac;
+  uint bootTimer,bootHardware;
+  bool profileReady;
+  string ProfileFile{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",code,"boot-profile.txt");}}
+  [DllImport("pilot_pf3.dll")] static extern int dsBootSeeds(uint version,uint language,ulong mac,uint timer,uint hardware,uint day,uint start,uint count,[Out]ulong[] seeds);
+  void LoadProfile(){
+   try{
+    if(!File.Exists(ProfileFile))return;
+    var p=File.ReadAllLines(ProfileFile);uint id;
+    if(p.Length>=4&&uint.TryParse(p[3],out id))plannedTrainer=id;
+    profileReady=p.Length>=3&&ulong.TryParse(p[0],out bootMac)&&uint.TryParse(p[1],out bootTimer)&&uint.TryParse(p[2],out bootHardware)&&bootMac<(1UL<<48)&&bootTimer<=65535&&bootHardware<=0xffffff;
+   }catch(IOException){}
+  }
+  void EditDsProfile(){
+   using(var f=new Form{Text=UI.T("检索设置","Search settings"),Font=Font,Icon=Icon,BackColor=Color.White,ClientSize=new Size(420,Five?355:152),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+    var id=plannedTrainer??ds.Id;
+    var use=new CheckBox{Text=UI.T("指定表里 ID","Use trainer IDs"),Checked=plannedTrainer.HasValue||ds.Ready};
+    Put(f,use,16,41,135,30);
+    var t=Number(65535,(int)(id&65535));var s=Number(65535,(int)(id>>16));
+    Caption(f,"TID",156,15,110);Caption(f,"SID",285,15,110);Put(f,t,156,42,116,29);Put(f,s,285,42,116,29);
+    t.Enabled=s.Enabled=use.Checked;use.CheckedChanged+=(o,e)=>t.Enabled=s.Enabled=use.Checked;
+    var at=new DateTimePicker{Format=DateTimePickerFormat.Custom,CustomFormat="yyyy-MM-dd HH:mm:ss",MinDate=new DateTime(2000,1,1),MaxDate=new DateTime(2099,12,31,23,59,59),Value=searchStart};
+    var span=Number(86400,searchSeconds,1);
+    var fields=new TextBox[5];
+    if(Five){
+     Caption(f,UI.T("开始时间","Start time"),16,90,228);Put(f,at,16,115,237,30);
+     Caption(f,UI.T("时长（秒）","Seconds"),266,90,135);Put(f,span,266,115,135,30);
+     string[] names={"MAC","Timer0","VCount","VFrame","GxStat"};
+     string[] values={bootMac.ToString("X12"),bootTimer.ToString("X4"),(bootHardware&255).ToString("X2"),(bootHardware>>8&255).ToString("X2"),(bootHardware>>16).ToString("X2")};
+     for(int i=0;i<5;i++){
+      int x=i==0?16:i==1?266:16+(i-2)*132,y=i<2?159:225,w=i==0?237:i==1?135:120;
+      Caption(f,names[i]+" (Hex)",x,y,w);
+      fields[i]=new TextBox{Text=profileReady?values[i]:"",MaxLength=values[i].Length,CharacterCasing=CharacterCasing.Upper};
+      Put(f,fields[i],x,y+25,w,30);
+     }
+    }
+    var ok=new Button();ButtonAt(f,ok,UI.T("确定","OK"),278,f.ClientSize.Height-51,123,()=>{
+     if(Five){
+      var v=new ulong[5];
+      for(int i=0;i<5;i++)if(!ulong.TryParse(fields[i].Text,NumberStyles.AllowHexSpecifier,null,out v[i])||i==0&&fields[i].Text.Length!=12){fields[i].Focus();fields[i].SelectAll();return;}
+      if(at.Value.TimeOfDay.TotalSeconds+(int)span.Value>86400){MessageBox.Show(f,UI.T("请将检索范围设在同一天内","Keep the search within one day"));return;}
+      bootMac=v[0];bootTimer=(uint)v[1];bootHardware=(uint)(v[2]|v[3]<<8|v[4]<<16);profileReady=true;
+      searchStart=at.Value;searchSeconds=(int)span.Value;
+     }
+     plannedTrainer=use.Checked?(uint?)((uint)t.Value|((uint)s.Value<<16)):null;
+     try{
+      Directory.CreateDirectory(Path.GetDirectoryName(ProfileFile));
+      File.WriteAllLines(ProfileFile,new[]{bootMac.ToString(),bootTimer.ToString(),bootHardware.ToString(),plannedTrainer.ToString()});
+     }catch(IOException ex){MessageBox.Show(f,ex.Message);return;}
+     f.DialogResult=DialogResult.OK;
+    });
+    f.AcceptButton=ok;f.ShowDialog(this);
+   }
+  }
+  async System.Threading.Tasks.Task SearchBootTimes(uint[] q){
+   if(!profileReady){
+    summary.Text=UI.T("请先填写检索设置","Set up the DS profile first");
+    EditDsProfile();
+    if(profileReady&&!IsDisposed)GenerateDs();
+    return;
+   }
+   int lang="EFDIJKS".IndexOf(code[3]);if(lang<0){summary.Text=UI.T("无法识别游戏语言","Unknown ROM language");return;}
+   int size=(int)(q[6]*q[41]);
+   if((long)size*searchSeconds>50000000){summary.Text=UI.T("请缩短时间或帧范围","Reduce the time or frame range");return;}
+   var seeds=new ulong[searchSeconds];var rows=new List<uint>();var used=new List<ulong>();var times=new List<DateTime>();
+   int mask=perfect.SelectedIndex;bool non=shiny.SelectedIndex==4;
+   Enabled=false;summary.Text=UI.T("正在检索启动时间","Searching boot times");
+   try{
+    await System.Threading.Tasks.Task.Run(()=>{
+     int n=dsBootSeeds(version,(uint)lang,bootMac,bootTimer,bootHardware,(uint)(2451545+(searchStart.Date-new DateTime(2000,1,1)).Days),(uint)searchStart.TimeOfDay.TotalSeconds,(uint)searchSeconds,seeds);
+     if(n<0)throw new ArgumentException(UI.T("请检查检索设置","Check search settings"));
+     var buf=new uint[size*11];var args=(uint[])q.Clone();
+     for(int k=0;k<n&&used.Count<100000;k++){
+      args[4]=(uint)seeds[k];args[42]=(uint)(seeds[k]>>32);
+      int total=dsGenerate(args,47,buf,size);
+      if(total<0)throw new ArgumentException(UI.T("请检查帧范围","Check frame range"));
+      for(int i=0;i<total*11&&used.Count<100000;i+=11){
+       if(non&&buf[i+8]!=0||mask>0&&!EnoughPerfect(Values(buf[i+5]),mask))continue;
+       for(int j=0;j<11;j++)rows.Add(buf[i+j]);
+       used.Add(seeds[k]);times.Add(searchStart.AddSeconds(k));
+      }
+     }
+    });
+   }catch(Exception e){summary.Text=e.Message;return;}finally{if(!IsDisposed)Enabled=true;}
+   if(IsDisposed)return;
+   data=rows.ToArray();bootSeeds=used.ToArray();bootTimes=times.ToArray();order=new int[used.Count];
+   for(int i=0;i<order.Length;i++)order[i]=i*11;
+   table.RowCount=order.Length;summary.Text=order.Length==100000?UI.T("显示前 100,000 条","First 100,000 results"):order.Length+UI.T(" 条"," results");SelectTarget();
+  }
   void DsInputs(){
+   LoadProfile();
    if(!Five){
     var seedMenu=new ContextMenuStrip();
     seedMenu.Items.Add("Seed to Time",null,(o,e)=>{
@@ -206,8 +309,10 @@ public partial class Pilot {
    q[3]=DsStatic?templates[species.SelectedIndex]:(uint)Math.Max(0,place.SelectedIndex);
    q[4]=(uint)initial;q[42]=(uint)(initial>>32);
    q[5]=(uint)first.Value;q[6]=(uint)count.Value;
-   identity=ds.Read()?(uint?)ds.Id:null;
-   if(!identity.HasValue&&shiny.SelectedIndex!=0){summary.Text=UI.T("需要先读取训练家 ID","Read trainer IDs first.");return;}
+   identity=ds.Read()?(uint?)ds.Id:plannedTrainer;
+   if(!identity.HasValue&&shiny.SelectedIndex!=0){
+    summary.Text=DsStatic?UI.T("请在检索设置中填写表里 ID","Set trainer IDs in search settings"):UI.T("需要先读取训练家 ID","Read trainer IDs first.");return;
+   }
    q[7]=identity.GetValueOrDefault();q[8]=(uint)nature.Mask;q[9]=(uint)power.Mask;q[10]=(uint)shiny.SelectedIndex%4;
    q[12]=dex[species.SelectedIndex];
    for(int i=0;i<12;i++){
@@ -218,6 +323,7 @@ public partial class Pilot {
    q[40]=(uint)pickup.Value;q[41]=(uint)pickupCount.Value;
    q[44]=international.Checked?1u:0;q[46]=(uint)Math.Max(0,method.SelectedIndex);
    if(q[6]>100000/q[41]){summary.Text=UI.T("两项搜索数量相乘不能超过 100,000","Combined search limit is 100,000.");return;}
+   if(reverse&&Five){await SearchBootTimes(q);return;}
    if(reverse){if(!CheckWildRange(q))return;q[45]|=4;q[43]=(uint)delayMin.Value;q[40]=(uint)delayMax.Value;}
    int capacity=reverse?100000:(int)(q[6]*q[41]);data=new uint[capacity*11];
    int total=reverse?await SearchWild(q,data,capacity):dsGenerate(q,q.Length,data,capacity);
@@ -240,8 +346,19 @@ public partial class Pilot {
   void SetupDs(){
    cubeParty=new TeamPanel(code){Dock=DockStyle.Bottom};
    cubeParty.ClosePanel=()=>{cubeParty.Hide();LayoutSteps();};Steps.Controls.Add(cubeParty);
-   game.Click+=(o,e)=>{cubeParty.Visible=!cubeParty.Visible;LayoutSteps();};
+   game.Click+=(o,e)=>{
+    if(ds.Child==null){
+     if(reverse&&Five&&Selected>=0&&useBootResult!=null){
+      useBootResult();
+      if(Selected<0)return;
+     }
+     var child=pilot.Home.StartPlannedDs(GamePath,dsClock);
+     if(child!=null){BindSession(child);RefreshDs();}
+     else status.Text=UI.T("请先在游戏列表选中对应版本","Select the correct game version first");
+    }else{cubeParty.Visible=!cubeParty.Visible;LayoutSteps();}
+   };
    Put(Steps,dsFollow,16,166,220,30);
+   Steps.ShowInTaskbar=false;
    dsFollow.CheckedChanged+=(o,e)=>previous=Rectangle.Empty;
 
    guide.Text=Eggs?UI.T("请停在领蛋确认前\n队伍中至少留一个空位","Wait before receiving the egg.\nKeep a party slot free."):
@@ -282,6 +399,11 @@ public partial class Pilot {
   }
   void RefreshDs(){
    if(!dsReady)return;
+   if(ds.Child==null){
+    game.Text=dsClock.HasValue?UI.T("按所选时间启动","Start at target time"):UI.T("启动游戏","Start game");
+    read.Enabled=run.Enabled=false;live.Text=dsClock.HasValue?dsClock.Value.ToString("yyyy-MM-dd HH:mm:ss"):UI.T("游戏未启动","Game not started");
+    return;
+   }
    game.Text=cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party");
    read.Enabled=ds.Ready&&!Working;
    run.Text=Working?UI.T("停止","Stop"):UI.T("自动确认","Auto confirm");
@@ -311,7 +433,7 @@ public partial class Pilot {
   uint previousLeft;
   void SubmitDs(){
    if(Working){LockDs(false);status.Text=UI.T("已停止","Stopped.");return;}
-   if(Selected<0||ds.Child.HasExited)return;
+   if(Selected<0||ds.Child==null||ds.Child.HasExited)return;
    ds.Child.Refresh();var window=ds.Child.MainWindowHandle;
    if(window==IntPtr.Zero||IsIconic(window)||!SetForegroundWindow(window)||!ds.Read()||
       ds.Id!=identity||Distance(DsGoal())>1000000||GetForegroundWindow()!=window){
@@ -356,9 +478,10 @@ public partial class Pilot {
    }
   }
   void PollDs(){
+   if(ds.Child==null){if(Visible)group.Plan(this,Steps,dsFollow.Checked);return;}
    if(ds.Child.HasExited){Working=false;Close();return;}
    if(!Visible)return;
-   if(dsFollow.Checked&&!Working)Place(ds.Child,dsFollow,Steps);
+   if(!Working)Place(ds.Child,dsFollow,Steps);
    if(Working&&waiting){
     if(!ds.SampleSeed()){LockDs(false);status.Text=UI.T("游戏状态已变，未按键","Game changed. No input sent.");return;}
     WaitDs();return;

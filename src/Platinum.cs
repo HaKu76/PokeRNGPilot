@@ -51,58 +51,12 @@ internal sealed class PlatinumRam {
 }
 internal abstract class DsTool:Form {
  protected Rectangle previous;
- int settle=4;
- bool activeGame;
- [StructLayout(LayoutKind.Sequential)]struct Rect{public int l,t,r,b;}
+ protected readonly Pilot.ToolGroup group=new Pilot.ToolGroup();
  [DllImport("user32.dll")]protected static extern bool IsIconic(IntPtr h);
- [DllImport("user32.dll")]static extern bool IsZoomed(IntPtr h);
- [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr h,IntPtr z,int x,int y,int w,int height,uint flags);
- [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out Rect r);
- static Rectangle Frame(IntPtr h){
-  Rect r;
-  if(!GetWindowRect(h,out r))return Rectangle.Empty;
-  int edge=SystemInformation.FrameBorderSize.Width+3;
-  return Rectangle.FromLTRB(r.l+edge,r.t,r.r-edge,r.b-edge);
- }
  protected void Place(Process game,CheckBox follow,Form companion=null){
-  game.Refresh();var h=game.MainWindowHandle;
-  if(h==IntPtr.Zero||IsIconic(h)||IsZoomed(h))return;
-  Pilot.SyncFocus(h,ref activeGame,this,companion);
-  if(WindowState!=FormWindowState.Normal)return;
-  var a=Frame(h);var b=Frame(Handle);Rect r;
-  if(a.IsEmpty||b.IsEmpty||!GetWindowRect(h,out r)||(a==previous&&settle<=0))return;
-  if(a!=previous)settle=3;else settle--;
-
-  var area=Screen.FromRectangle(a).WorkingArea;
-  int edgeX=Left-b.Left,edgeY=Top-b.Top;
-  int dw=Width-b.Width,dh=Height-b.Height;
-  int top=Math.Max(area.Top,Math.Min(a.Top,area.Bottom-Math.Max(a.Height,Math.Max(MinimumSize.Height,companion==null?0:companion.MinimumSize.Height)-dh)));
-  int extra=companion==null?0:companion.Width-dw;
-  int rightWidth=Math.Max(MinimumSize.Width-dw,Math.Min(442,area.Width-a.Width))+extra;
-  if(a.Width+rightWidth<=area.Width){
-   int x=Math.Max(area.Left,Math.Min(a.Left,area.Right-rightWidth-a.Width));
-   if(x!=a.Left||top!=a.Top)SetWindowPos(h,IntPtr.Zero,r.l+x-a.Left,r.t+top-a.Top,0,0,0x15);
-   a=Frame(h);
-   int height=Math.Max(a.Height+dh,Math.Max(MinimumSize.Height,companion==null?0:companion.MinimumSize.Height));
-   SetBounds(a.Right+edgeX,a.Top+edgeY,rightWidth-extra+dw,height);
-   if(companion!=null)companion.SetBounds(Left+Width-dw,Top,companion.Width,Height);
-   Pilot.JoinEdges(h,this,companion);
-  }else if(companion==null&&a.Height+MinimumSize.Height-dh<=area.Height){
-   // Wide dual screens leave more room below than beside them.
-   int y=Math.Min(top,area.Bottom-a.Height-MinimumSize.Height+dh);
-   if(y!=a.Top)SetWindowPos(h,IntPtr.Zero,r.l,r.t+y-a.Top,0,0,0x15);
-   a=Frame(h);
-   SetBounds(a.Left+edgeX,a.Bottom+edgeY,a.Width+dw,Math.Min(560,area.Bottom-a.Bottom+dh));
-  }else{
-   // No usable strip on this display. Keep the game unobstructed.
-   follow.Checked=false;
-   if(companion!=null){
-    int width=Width+extra;
-    Left=Math.Max(area.Left,area.Right-width);Top=area.Top;
-    companion.Location=new Point(Left+Width-dw,Top);
-   }else SendToBack();
-  }
-  previous=a;
+  if(game==null||game.HasExited)return;
+  game.Refresh();
+  group.Update(game.MainWindowHandle,this,companion,follow.Checked);
  }
 }
 
@@ -440,12 +394,37 @@ public sealed partial class Library {
    else{panel.WindowState=FormWindowState.Normal;panel.Activate();}
   }catch(Exception ex){MessageBox.Show(this,ex.Message);}
  }
- void OpenPlatinum(int mode){
+ internal Process StartPlannedDs(string path,DateTime? clock){
+  if(Current!=path)return null;
+  if(RunningPt)return ptGame==path&&!clock.HasValue?nds:null;
+  OpenPlatinum(6,clock);
+  return RunningPt&&ptGame==path?nds:null;
+ }
+ void OpenPlatinum(int mode,DateTime? clock=null){
   try{
    if(RunningPt&&ptGame!=Current){MessageBox.Show(this,UI.T("请新建实例启动另一款游戏。","Start a new instance."));return;}
+   if(!RunningPt&&mode==0){
+    var menu=new ContextMenuStrip{Font=Font,ShowImageMargin=false};
+    string[] names=UI.T("表里 ID 乱数|定点乱数|野生乱数|孵化乱数|捕捉与队伍","Trainer IDs|Static encounters|Wild encounters|Eggs|Capture and party").Split('|');
+    for(int i=0;i<names.Length;i++){
+     int selected=new[]{1,4,18,19,5}[i];
+     menu.Items.Add(names[i],null,(o,e)=>OpenPlatinum(selected));
+    }
+    menu.Items.Add(new ToolStripSeparator());
+    menu.Items.Add(UI.T("直接启动游戏","Play without tools"),null,(o,e)=>OpenPlatinum(6));
+    menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));menu.Show(Cursor.Position);return;
+   }
+   if(!RunningPt&&(mode==1||mode==4||mode==18||mode==19)){
+    if(dsIds!=null&&!dsIds.IsDisposed)dsIds.Close();
+    if(mode==1){
+     if(!pilot.CloseDsField())return;
+     var path=Current;
+     dsIds=new Pilot.DsIds(null,codes[path],Icon,at=>StartPlannedDs(path,at));dsIds.Show();
+    }else pilot.OpenDsField(null,codes[Current],Current,mode);
+    return;
+   }
    if(!RunningPt){
     if(panel!=null&&!panel.IsDisposed)panel.Close();
-    if(dsIds!=null&&!dsIds.IsDisposed)dsIds.Close();
     Directory.CreateDirectory(PtSaveDir);
     string exe=Path.Combine(PtDir,"melonDS.exe");
     string config=Path.Combine(PtDir,"melonDS.toml");
@@ -478,6 +457,7 @@ public sealed partial class Library {
      start.EnvironmentVariables["PRP_SHOT_PATH"]=Path.Combine(Path.GetDirectoryName(Current),Path.GetFileNameWithoutExtension(Current));
      if(UI.English)start.EnvironmentVariables["PRP_EN"]="1";
      if(codes[Current].StartsWith("IR"))start.EnvironmentVariables["PRP_DS5"]="1";
+     if(clock.HasValue)start.EnvironmentVariables["PRP_BOOT_CLOCK"]=clock.Value.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
      nds=Process.Start(start);
      WatchDsMenu(nds,channel,PtSaveDir,Current,guard);
     }catch{guard.Dispose();throw;}

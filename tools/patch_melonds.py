@@ -118,3 +118,24 @@ s = path.read_text("utf8").replace("void pathInit()\n{", '''void pathInit()
     }''')
 assert "PRP_DS_SESSION" in s
 path.write_text(s, "utf8")
+
+# Use the same Windows taskbar group as Pilot and mGBA.
+s = '#include <QLibrary>\n' + s.replace('int main(int argc, char** argv)\n{', '''int main(int argc, char** argv)
+{
+#ifdef Q_OS_WIN
+    if (qEnvironmentVariableIsSet("PRP_DS_SESSION")) {
+        using SetId = long (__stdcall *)(const wchar_t*);
+        auto setId = reinterpret_cast<SetId>(QLibrary::resolve("shell32", "SetCurrentProcessExplicitAppUserModelID"));
+        if (setId) setId(L"HaKu76.PokeRNGPilot");
+    }
+#endif''')
+assert "SetCurrentProcessExplicitAppUserModelID" in s
+path.write_text(s, "utf8")
+path = qt / "EmuInstance.cpp"
+s = path.read_text("utf8")
+anchor = 'QDateTime time = hosttime.addSecs(localCfg.GetInt64("RTC.Offset"));'
+assert anchor in s
+s = s.replace(anchor, anchor + '''
+    const auto target = QDateTime::fromString(qEnvironmentVariable("PRP_BOOT_CLOCK"), Qt::ISODate);
+    if (target.isValid()) time = target;''')
+path.write_text(s, "utf8")

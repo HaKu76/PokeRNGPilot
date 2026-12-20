@@ -3,6 +3,9 @@
 #include <Core/Enum/Encounter.hpp>
 #include <Core/Enum/Lead.hpp>
 #include <Core/Gen4/Searchers/WildSearcher4.hpp>
+#include <Core/Gen4/Searchers/StaticSearcher4.hpp>
+#include <Core/RNG/SHA1.hpp>
+#include <Core/Util/DateTime.hpp>
 #include <thread>
 #include <Core/Enum/PassPower.hpp>
 #include <Core/Enum/Method.hpp>
@@ -132,6 +135,21 @@ EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
    if(q[3]>=u32(size))return -1;
    const auto& t=entries[q[3]];
    if((t.getVersion()&g)==Game::None)return -1;
+   if(q[45]&4){
+    if(q[43]>q[40]||q[40]>65535)return -1;
+    StaticSearcher4 search(start,start+last,q[43],q[40],t.getMethod(),q[38]>=7&&q[38]<32?Lead::Synchronize:lead,p4,filter);
+    search.startSearch(lo,hi,&t);
+    while(search.isSearching())std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    for(const auto& s:search.getResults()){
+     StaticGenerator4 check(s.getAdvances(),0,0,t.getMethod(),lead,t,p4,filter);
+     for(const auto& match:check.generate(s.getSeed())){
+      if(match.getPID()!=s.getPID())continue;
+      if(n>=capacity)return -2;
+      out[n++]=row(match,t.getSpecie(),0,s.getSeed());break;
+     }
+    }
+    return n;
+   }
    StaticGenerator4 gen(start,last,0,t.getMethod(),lead,t,p4,filter);
    for(auto& s:gen.generate(q[4]))out[n++]=row(s,t.getSpecie());
   }else{
@@ -196,4 +214,20 @@ EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
   }
  }
  return n;
+}catch(...){return -1;}
+
+// Standard DS boot with no keys held. One seed for each second of the selected day.
+EXPORT int dsBootSeeds(u32 version,u32 language,u64 mac,u32 timer,u32 hardware,u32 day,u32 start,u32 count,u64 *out) try{
+ if(!out||version<5||version>8||language>6||mac>>48||timer>65535||start>=86400||count>86400-start||
+    day<2451545||day>=2488070)return -1;
+ SHA1 hash(games[version],Language(language),DSType::DS,mac,(hardware>>8)&255,(hardware>>16)&255);
+ hash.setTimer0(timer,hardware&255);
+ hash.setDate(Date(day));
+ auto beta=hash.precompute();
+ hash.setButton(0xff2f0000);
+ for(u32 i=0;i<count;i++){
+  hash.setTime(start+i,DSType::DS);
+  out[i]=hash.hashSeed(beta);
+ }
+ return count;
 }catch(...){return -1;}

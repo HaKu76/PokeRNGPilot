@@ -108,14 +108,7 @@ public partial class Pilot {
     if(!Visible)return;
     var h=cube.Child.MainWindowHandle;
     if(h==IntPtr.Zero){cube.Child.Refresh();h=cube.Child.MainWindowHandle;}
-    if(h!=IntPtr.Zero&&pilot.linked.Checked&&!IsZoomed(h)&&!IsIconic(h)){
-     Rectangle a=BoundsOf(h,true),b=BoundsOf(Handle,true),c=BoundsOf(Steps.Handle,true);
-     var area=Screen.FromHandle(h).WorkingArea;
-     if(a.Width+b.Width+c.Width<=area.Width&&!a.IsEmpty){
-      int x=Math.Max(area.Left,Math.Min(a.Left,area.Right-a.Width-b.Width-c.Width));
-      MoveVisible(h,x,a.Top);MoveVisible(Handle,x+a.Width,a.Top);MoveVisible(Steps.Handle,x+a.Width+b.Width,a.Top);
-     }
-    }
+    group.Update(h,this,Steps,pilot.linked.Checked);
     var path=Path.Combine(cube.Directory,"frame");
     if(!File.Exists(path)){cube.Ready=false;cubeParty.UpdateTeam(PartyReader.Empty());RefreshGame();return;}
     var stamp=File.GetLastWriteTimeUtc(path);

@@ -34,6 +34,7 @@ public partial class Pilot {
   pairs.Hide();pairs.Steps.Hide();
  }
  sealed class PairWindow:Form {
+  readonly ToolGroup group=new ToolGroup();
   readonly Pilot pilot;
   readonly Func<DateTime?,string> start;
   readonly Func<Process> process;
@@ -343,15 +344,7 @@ public partial class Pilot {
     if(!running)dir=null;
     return;
    }
-   if(gc&&pilot.linked.Checked&&child.MainWindowHandle!=IntPtr.Zero){
-    var h=child.MainWindowHandle;
-    if(!IsIconic(h)&&!IsZoomed(h)){
-     var a=BoundsOf(h,true);var b=BoundsOf(Handle,true);var d=BoundsOf(Steps.Handle,true);
-     if(!a.IsEmpty&&a.Right+b.Width+d.Width<=Screen.FromHandle(h).WorkingArea.Right){
-      MoveVisible(Handle,a.Right,a.Top);MoveVisible(Steps.Handle,a.Right+b.Width,a.Top);
-     }
-    }
-   }
+   if(gc)group.Update(child.MainWindowHandle,this,Steps,pilot.linked.Checked);
    string file=Path.Combine(dir,"frame");
    try{
     if(!File.Exists(file)){

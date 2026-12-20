@@ -64,11 +64,11 @@ public partial class Pilot {
   readonly Button times=new Button();
   volatile bool cancelPlan;
   bool searching;
-  readonly Process game;
+  Process game;
   readonly string code;
   readonly Keys key;
   readonly bool five,sequel;
-  readonly PlatinumRam ram;
+  PlatinumRam ram;
   readonly PartyReader reader;
   readonly StepRail steps;
   readonly Timer timer=new Timer{Interval=100};
@@ -97,7 +97,7 @@ public partial class Pilot {
    b.Text=s;b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;
    UI.PrimaryButton(b);
   }
-  internal DsIds(Process child,string id,Icon icon){
+  internal DsIds(Process child,string id,Icon icon,Func<DateTime?,Process> launch=null){
    game=child;code=id;key=SharedMap()[0];five=id.StartsWith("IR");sequel=id.StartsWith("IRD")||id.StartsWith("IRE");
    ram=new PlatinumRam(child,id);reader=new PartyReader(id);
    Text=Library.GameName(id.Substring(0,3))+UI.T("表里 ID 乱数"," Trainer IDs");Icon=icon;
@@ -124,7 +124,7 @@ public partial class Pilot {
     Add(read,402,y-2,122,32);read.Click+=(o,e)=>{
      if(armed!=null)return;
      ulong start;int frame;
-     if(!ram.Snapshot(full)||!reader.InitialSeed(full,out start,out frame)){
+     if(game==null||!ram.Snapshot(full)||!reader.InitialSeed(full,out start,out frame)){
       initial.Checked=true;ClearRows();hint.Text=UI.T("未识别初始种子，请手动输入。","Enter the initial seed.");return;
      }
      initial.Checked=true;seed.Text=start.ToString("X16");FindIds();
@@ -178,7 +178,17 @@ public partial class Pilot {
    MinimumSize=new Size(Width,425);
    Style(go,UI.T("自动确认","Confirm"));tools.Controls.Add(go);go.SetBounds(16,191,296,42);go.Enabled=false;
    go.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
-   go.Click+=(o,e)=>Arm();
+   if(game==null&&five)initial.Checked=true;
+   go.Click+=(o,e)=>{
+    if(game!=null){Arm();return;}
+    DateTime? clock=null;
+    if(!five&&planning.Checked&&grid.SelectedItems.Count>0){
+     var plan=(Plan)grid.SelectedItems[0].Tag;
+     clock=plan.When.AddSeconds(-((double)plan.Input+(double)offset.Value)/59.8261);
+    }
+    if(launch!=null)game=launch(clock);
+    if(game!=null){ram=new PlatinumRam(game,code);go.Text=UI.T("自动确认","Confirm");Selected();}
+   };
    timer.Tick+=(o,e)=>TickGame();FormClosed+=(o,e)=>{cancelPlan=true;timer.Dispose();};timer.Start();
    Selected();
   }
@@ -199,6 +209,7 @@ public partial class Pilot {
     UI.T("搜索并选择一组表里 ID。","Search and select a pair.");
   }
   bool Sample(){
+   if(game==null||game.HasExited)return false;
    if(!ram.Ready()||!ram.Read(0x3ffe6c,rev))return false;
    int addr=reader.SeedAddress((code=="ADAJ"||code=="APAJ")&&(rev[0]&15)==12);
    if(addr<0)return false;
@@ -369,8 +380,14 @@ public partial class Pilot {
    Stop(UI.T("偏移值已更新为 ","Offset updated to ")+corrected+UI.T("。请读取即时存档，再点击自动确认。",". Load the state and confirm again."));
   }
   void TickGame(){
+   if(game==null){
+    group.Plan(this,tools,follow.Checked);
+    go.Text=UI.T("启动游戏","Start game");now.Text=UI.T("游戏未启动","Game not started");
+    go.Enabled=!searching&&(!planning.Checked||five||grid.SelectedItems.Count>0&&((Plan)grid.SelectedItems[0].Tag).When!=DateTime.MinValue);
+    return;
+   }
    if(game.HasExited){Close();return;}
-   if(armed==null&&follow.Checked)Place(game,follow,tools);
+   if(armed==null)Place(game,follow,tools);
    if(!Sample()){
     if(!five)boundary=0;
     if(armed!=null)Stop(UI.T("游戏状态已变。","Game state changed."));

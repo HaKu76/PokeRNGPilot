@@ -143,13 +143,83 @@ public partial class Pilot {
  [DllImport("user32.dll",EntryPoint="ShowWindowAsync")]
  static extern bool RevealTool(IntPtr hwnd,int mode);
  internal static void SyncFocus(IntPtr game,ref bool active,params Form[] tools){
-  bool front=game!=IntPtr.Zero&&ActiveGameWindow()==game;
+  var current=ActiveGameWindow();
+  bool front=game!=IntPtr.Zero&&current==game;
+  if(!front&&game!=IntPtr.Zero)foreach(var tool in tools){
+   if(tool==null||tool.IsDisposed||!tool.Visible||tool.Handle!=current)continue;
+   front=true;
+   if(!active){
+    if(IsIconic(game))RevealTool(game,4);
+    SetWindowPos(game,IntPtr.Zero,0,0,0,0,0x13);
+   }
+   break;
+  }
   if(front&&!active)foreach(var tool in tools){
    if(tool==null||tool.IsDisposed||!tool.Visible)continue;
+   if(tool.Handle==current)continue;
    if(IsIconic(tool.Handle))RevealTool(tool.Handle,4);
    SetWindowPos(tool.Handle,IntPtr.Zero,0,0,0,0,0x13);
   }
   active=front;
+ }
+ internal sealed class ToolGroup {
+  bool active,minimized;
+  Rectangle gameRect,calcRect,toolRect;
+  public void Plan(Form calc,Form tools,bool linked){
+   if(!linked||!calc.Visible||!tools.Visible||calc.WindowState!=FormWindowState.Normal||tools.WindowState!=FormWindowState.Normal)return;
+   var old=SetThreadDpiAwarenessContext(new IntPtr(-4));
+   try{
+    var b=BoundsOf(calc.Handle,true);var c=BoundsOf(tools.Handle,true);
+    if(b.IsEmpty||c.IsEmpty||b==calcRect&&c==toolRect)return;
+    var area=Screen.FromHandle(calc.Handle).WorkingArea;
+    int left=b.Left,top=b.Top;
+    if(b==calcRect&&!toolRect.IsEmpty){left=c.Left-b.Width;top=c.Top;}
+    left=Math.Max(area.Left,Math.Min(left,area.Right-b.Width-c.Width));
+    top=Math.Max(area.Top,Math.Min(top,area.Bottom-Math.Max(b.Height,c.Height)));
+    MoveVisible(calc.Handle,left,top);MoveVisible(tools.Handle,left+b.Width,top);
+    calcRect=BoundsOf(calc.Handle,true);toolRect=BoundsOf(tools.Handle,true);
+   }finally{SetThreadDpiAwarenessContext(old);}
+  }
+  public void Update(IntPtr h,Form calc,Form tools,bool linked){
+   if(h==IntPtr.Zero||!calc.Visible)return;
+   if(!linked){gameRect=Rectangle.Empty;active=false;return;}
+   if(IsIconic(h)){
+    if(minimized&&(calc.ContainsFocus||tools!=null&&tools.ContainsFocus)){
+     RevealTool(h,4);minimized=false;return;
+    }
+    if(!minimized){RevealTool(calc.Handle,6);minimized=true;}
+    active=false;return;
+   }
+   if(minimized){RevealTool(calc.Handle,4);minimized=false;}
+   SyncFocus(h,ref active,calc,tools);
+   if(IsZoomed(h)||calc.WindowState!=FormWindowState.Normal)return;
+   var old=SetThreadDpiAwarenessContext(new IntPtr(-4));
+   try{
+    var a=BoundsOf(h,true);var b=BoundsOf(calc.Handle,true);
+    var c=tools==null||!tools.Visible?Rectangle.Empty:BoundsOf(tools.Handle,true);
+    if(a.IsEmpty||b.IsEmpty||a==gameRect&&b==calcRect&&c==toolRect)return;
+    var area=Screen.FromHandle(h).WorkingArea;
+    int x=a.Left,y=a.Top;
+    if(a==gameRect&&b.Size==calcRect.Size&&c.Size==toolRect.Size){
+     var now=b!=calcRect?b:c;var before=b!=calcRect?calcRect:toolRect;
+     x+=now.Left-before.Left;y+=now.Top-before.Top;
+    }
+    int width=a.Width+b.Width+c.Width;
+    int height=Math.Max(a.Height,Math.Max(b.Height,c.Height));
+    bool wrap=width>area.Width&&a.Height+Math.Max(b.Height,c.Height)<=area.Height;
+    if(wrap){width=Math.Max(a.Width,b.Width+c.Width);height=a.Height+Math.Max(b.Height,c.Height);}
+    if(width<=area.Width)x=Math.Max(area.Left,Math.Min(x,area.Right-width));
+    else if(gameRect.IsEmpty)x=area.Left;
+    y=Math.Max(area.Top,Math.Min(y,area.Bottom-height));
+    MoveVisible(h,x,y);
+    var anchor=BoundsOf(h,true);
+    int top=wrap?anchor.Bottom:anchor.Top;
+    MoveVisible(calc.Handle,wrap?anchor.Left:anchor.Right,top);
+    if(!c.IsEmpty)MoveVisible(tools.Handle,BoundsOf(calc.Handle,true).Right,top);
+    gameRect=anchor;calcRect=BoundsOf(calc.Handle,true);
+    toolRect=c.IsEmpty?c:BoundsOf(tools.Handle,true);
+   }finally{SetThreadDpiAwarenessContext(old);}
+  }
  }
  bool frontGame;
  internal static void JoinEdges(IntPtr h,Form first,Form next){

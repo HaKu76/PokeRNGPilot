@@ -282,6 +282,10 @@ public partial class Pilot {
    Steps.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!Working)HideBoth();}};
    FormClosing+=(o,e)=>{if(Working&&e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
    Disposed+=(o,e)=>Steps.Dispose();
+   if(DsStatic){
+    SetupWildModes();
+    seed.TextChanged+=(o,e)=>{if(!reverse)dsClock=null;};
+   }
    if(!Cube&&!Eggs&&!DsStatic){
     if(!Five)SetupWildModes();
     if(GbaWild){
@@ -739,6 +743,11 @@ public partial class Pilot {
   }
   object Value(int j,int c){
    uint pid=data[j+1];
+   if(DsStatic&&reverse){
+    if(!Five&&c==15)return data[j+6].ToString("X8");
+    if(Five&&c==16)return bootSeeds[j/11].ToString("X16");
+    if(Five&&c==17)return bootTimes[j/11].ToString("yyyy-MM-dd HH:mm:ss");
+   }
    switch(c){
     case 17:return MethodName(data[j+8]);
     case 16:return data[j+6].ToString("X8");
@@ -763,7 +772,7 @@ public partial class Pilot {
    bool asc=header.SortGlyphDirection!=SortOrder.Ascending;
    foreach(DataGridViewColumn col in table.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
    header.SortGlyphDirection=asc?SortOrder.Ascending:SortOrder.Descending;
-   if(c==0||c==10||c==1&&(Spot||Eggs!=Five)||c>=4&&c<10||c==14||c==15&&!Five&&!Spot){
+   if(c==0||c==10||c==1&&(Spot||Eggs!=Five)||c>=4&&c<10||c==14||c==15&&!Five&&!Spot&&!(DsStatic&&reverse)){
     var keys=Array.ConvertAll(order,j=>c==10?data[j+1]:c==15&&Cube?data[j+4]:(uint)Value(j,c));
     Array.Sort(keys,order);
    }else Array.Sort(Array.ConvertAll(order,j=>(string)Value(j,c)),order);
@@ -774,7 +783,7 @@ public partial class Pilot {
   internal Label RunStatus{get{return status;}}
   void InvalidateRows(object sender,EventArgs args){
    if(Working)return;
-   if((GbaEgg||!Eggs&&!Cube&&!DsStatic)&&order!=null&&order.Length>0){
+   if((GbaEgg||!Eggs&&!Cube)&&order!=null&&order.Length>0){
     summary.Text=order.Length.ToString("N0")+UI.T(" 条  上次结果"," previous results")+(GbaWild&&query!=null?"  "+method.Items[(int)query[11]]:"");
     return;
    }
@@ -858,6 +867,21 @@ public partial class Pilot {
    int col=table.Columns.Add("origin","Seed");
    table.Columns[col].Width=103;table.Columns[col].SortMode=DataGridViewColumnSortMode.Programmatic;
    table.Columns[col].DisplayIndex=0;
+   if(DsStatic){
+    if(Five){
+     int time=table.Columns.Add("bootTime",UI.T("启动时间","Boot time"));
+     table.Columns[time].Width=177;table.Columns[time].DisplayIndex=0;
+     table.Columns[time].SortMode=DataGridViewColumnSortMode.Programmatic;
+     table.Columns[col].Width=166;first.Value=5;count.Value=50;
+    }
+    ButtonAt(this,dsProfile,UI.T("检索设置","Settings"),224,5,116,EditDsProfile);
+    if(!Five){
+     count.Value=1000;
+     dsProfile.SetBounds(228,6,104,32);
+     delay.Text=UI.T("延迟","Delay");delay.Left=339;delay.Width=48;
+     delayMin.Left=387;delayMin.Width=66;delayMax.Left=459;delayMax.Width=66;
+    }
+   }
    if(GbaWild){
     int m=table.Columns.Add("method",UI.T("生成方式","Method"));
     table.Columns[m].Width=74;table.Columns[m].DisplayIndex=3;
@@ -872,20 +896,22 @@ public partial class Pilot {
      previousWild[reverse?1:0]=saved;
     }
     ClearResults();reverse=search;
+    if(DS&&search)dsClock=null;
     foreach(var b in new[]{forward,back,fill}){
      b.FlatStyle=FlatStyle.Flat;b.Cursor=Cursors.Hand;
      b.FlatAppearance.BorderSize=0;
      bool on=b==(reverse?back:forward);
      b.BackColor=on?UI.Primary:Color.FromArgb(236,240,244);b.ForeColor=on?Color.White:UI.Primary;
     }
-    if(!search)guide.Text=UI.T("请停在触发遇敌前\n选择按键，然后点击自动确认","Stop before the encounter.\nChoose a key and confirm.");
+    if(!search)guide.Text=DsStatic?UI.T("请停在领取或战斗前\n选好目标后点击自动确认","Wait before the gift or battle.\nSelect a target and confirm."):UI.T("请停在触发遇敌前\n选择按键，然后点击自动确认","Stop before the encounter.\nChoose a key and confirm.");
     leadHistory.Visible=GbaWild&&!search;
     fill.Visible=table.Columns[col].Visible=search;
     if(GbaWild)LayoutSteps();
     table.Columns[0].Visible=DS||!search;
     seed.Enabled=!search;first.Enabled=count.Enabled=DS||!search;
     lookup.Visible=!DS||!search;
-    delay.Visible=delayMin.Visible=delayMax.Visible=DS&&search;
+    delay.Visible=delayMin.Visible=delayMax.Visible=DS&&!Five&&search;
+    if(DsStatic&&Five)table.Columns[17].Visible=search;
     generate.Text=search?UI.T("检索","Search"):UI.T("生成","Generate");
     read.Visible=!search;
     var prior=previousWild[search?1:0];
@@ -904,16 +930,30 @@ public partial class Pilot {
    fill.Click+=(o,e)=>UseSearchResult(change);
    table.CellDoubleClick+=(o,e)=>{if(reverse&&e.RowIndex>=0)UseSearchResult(change);};
    if(DS){
+    if(Five)useBootResult=()=>UseSearchResult(change);
     var menu=new ContextMenuStrip();
-    menu.Items.Add("Seed to Time",null,(o,e)=>{if(reverse&&Selected>=0)new SeedTimeWindow(data[Selected+6]).Show(this);});
+    if(!Five)menu.Items.Add("Seed to Time",null,(o,e)=>{
+     if(!reverse||Selected<0)return;
+     using(var win=new SeedTimeWindow(data[Selected+6],DateTime.Now.Year,(at,frames)=>{
+      UseSearchResult(change);dsClock=at.AddSeconds(-Math.Ceiling(frames/59.8261));RefreshDs();
+     }))win.ShowDialog(this);
+    });
+    menu.Items.Add(UI.T("带入生成器","Use in generator"),null,(o,e)=>UseSearchResult(change));
     menu.Opening+=(o,e)=>e.Cancel=!reverse||Selected<0;
     table.CellMouseDown+=(o,e)=>{if(reverse&&e.Button==MouseButtons.Right&&e.RowIndex>=0&&e.ColumnIndex>=0)table.CurrentCell=table[e.ColumnIndex,e.RowIndex];};
     table.ContextMenuStrip=menu;
    }
-   change(false);
+   change(DsStatic&&ds.Child==null);
   }
   void UseSearchResult(Action<bool> change){
    int j=Selected;if(j<0||!reverse)return;
+   if(DsStatic&&Five){
+    ulong boot=bootSeeds[j/11];var when=bootTimes[j/11];
+    uint pidStart=query[5],pidCount=query[6],iv=data[j+6],pid=data[j+1],advance=data[j];
+    change(false);seed.Text=boot.ToString("X16");dsClock=when;first.Value=pidStart;count.Value=pidCount;pickup.Value=iv;pickupCount.Value=1;Generate();
+    if(order!=null)for(int i=0;i<order.Length;i++)if(data[order[i]]==advance&&data[order[i]+1]==pid){table.CurrentCell=table[0,i];break;}
+    return;
+   }
    uint origin=data[j+6],frame=data[j];
    if(GbaWild)method.SelectedIndex=(int)data[j+8];
    change(false);seed.Text=origin.ToString("X8");first.Value=frame;count.Value=1;Generate();
@@ -1131,7 +1171,12 @@ public partial class Pilot {
      UI.T("开关图鉴 ","Open and close the Pokédex ")+data[j+3]+UI.T(" 次\n选择当前朝向，然后点击自动确认"," times.\nChoose your facing direction.");
    }
    if(reverse)guide.Text=DS?UI.T("右键结果，用 Seed to Time 反查时间\n双击结果带入生成器","Right-click for Seed to Time.\nDouble-click to use in the generator."):UI.T("选择种子后带入生成器","Select a seed to use in the generator.");
-   if(reverse&&DS&&j>=0)target.Text=names[data[j+2]-1]+"    Seed "+data[j+6].ToString("X8");
+   if(reverse&&Five){
+    if(j>=0&&ds.Child==null)dsClock=bootTimes[j/11];
+    else if(j<0)dsClock=null;
+    guide.Text=UI.T("双击结果带入启动时间和初始种子","Double-click to use the boot time and seed");
+    if(j>=0)target.Text=names[data[j+2]-1]+"    "+bootTimes[j/11].ToString("yyyy-MM-dd HH:mm:ss")+"\nSeed "+bootSeeds[j/11].ToString("X16");
+   }else if(reverse&&DS&&j>=0)target.Text=names[data[j+2]-1]+"    Seed "+data[j+6].ToString("X8");
    else if(reverse&&j>=0)target.Text=names[data[j+2]-1]+"    Seed "+data[j+6].ToString("X8")+"\n"+UI.T("双击结果带入生成器","Double-click to use in generator");
    rail.Index=j<0||reverse?0:1;
    RefreshGame();
