@@ -144,6 +144,35 @@ function gui.clearImageCache() emit(7,240,0,0,0) end
 function Drawing.drawImage(...) if Drawing.allowCachedImages then gui.drawImage(...) end end
 function Drawing.drawImageRegion(...) if Drawing.allowCachedImages then gui.drawImageRegion(...) end end
 Drawing.clearImageCache=gui.clearImageCache
+PokemonData={Types={EMPTY=""}}
+for name in ("normal fighting flying poison ground rock bug ghost steel fire water grass electric psychic ice dragon dark fairy unknown"):gmatch("%a+") do
+ PokemonData.Types[name:upper()]=name
+end
+MiscData={StatusType={None=0,Sleep=1,Poison=2,Burn=3,Freeze=4,Paralyze=5,Toxic=6,Confusion=30,Faint=50,All=100},
+ StatusCodeMap={[0]="","SLP","PSN","BRN","FRZ","PAR","PSN",[50]="FNT"}}
+function Drawing.getImagePath(kind,value)
+ if type(value)~="string" or value=="" then return end
+ if kind=="PokemonType" then
+  local name=value:lower()
+  local base=name:gsub("_empty$","")
+  if not PokemonData.Types[base:upper()] or base=="empty" then return end
+  if base~=name and (base=="fairy" or base=="unknown") then return end
+  return "ironmon_tracker/images/types/"..name..".png"
+ elseif kind=="PokemonStatus" then
+  for _,code in pairs(MiscData.StatusCodeMap) do
+   if code==value:upper() then return "ironmon_tracker/images/status/"..code..".png" end
+  end
+ end
+end
+function Drawing.drawTypeIcon(name,x,y)
+ Drawing.drawImage(Drawing.getImagePath("PokemonType",name),x,y,30,12)
+end
+function Drawing.drawStatusIcon(status,x,y)
+ Drawing.drawImage(Drawing.getImagePath("PokemonStatus",status),x,y,16,8)
+end
+function Drawing.drawBackgroundAndMargins(x,y,w,h,c)
+ gui.drawRectangle(x or 240,y or 0,w or 390,h or 160,0,ink(c or "Main background"))
+end
 function gui.drawRectangle(x,y,w,h,border,fill) emit(1,x,y,w,h,border,fill) end
 function gui.drawLine(x,y,r,b,color) emit(2,x,y,r-240,b,color or 0xffffffff) end
 function gui.drawPixel(x,y,color) emit(1,x,y,1,1,0,color) end

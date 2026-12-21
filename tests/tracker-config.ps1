@@ -261,7 +261,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $tile=New-Object Drawing.Bitmap 2,1
    $tile.SetPixel(0,0,[Drawing.Color]::Blue);$tile.SetPixel(1,0,[Drawing.Color]::Lime)
    $tile.Save("$tmp/tile.png",[Drawing.Imaging.ImageFormat]::Png);$tile.Dispose()
-   $draw=[Text.Encoding]::UTF8.GetBytes("return {afterRedraw=function() local x=Constants.SCREEN.WIDTH gui.drawRectangle(x,0,150,64,0,0xff111111) Drawing.drawPercentageBar(x+4,5,40,8,.25,{0xffff0000,0xff00ff00},true) Drawing.drawHeader(x+4,20,'HP',0xffffffff) Drawing.drawPokemonIcon(25,x+64,6,32,32) Drawing.clearImageCache() Drawing.drawImage('tile.png',x+100,2) Drawing.drawImageRegion('tile.png',1,0,1,1,x+105,2,8,8) Drawing.drawImage('missing.png',x+115,2) Drawing.drawImageAsPixels({{1,1,0,2}},x+5,50,{'Positive text','Negative text'}) Drawing.drawMoveEffectiveness(x+20,46,4) Drawing.drawMoveEffectiveness(x+30,46,.25) Drawing.drawSelectionIndicators(x+44,49,14,10,0xff00ffff,1,4,1) Drawing.drawUnderline({box={x+80,48,12,6}},0xffff0000) Drawing.drawRightJustifiedNumber(x+99,48,3,3) end}")
+   $draw=[Text.Encoding]::UTF8.GetBytes("return {afterRedraw=function() local x=Constants.SCREEN.WIDTH gui.drawRectangle(x,0,150,64,0,0xff111111) Drawing.drawPercentageBar(x+4,5,40,8,.25,{0xffff0000,0xff00ff00},true) Drawing.drawHeader(x+4,20,'HP',0xffffffff) Drawing.drawPokemonIcon(25,x+64,6,32,32) Drawing.clearImageCache() Drawing.drawImage('tile.png',x+100,2) Drawing.drawImageRegion('tile.png',1,0,1,1,x+105,2,8,8) Drawing.drawImage('missing.png',x+115,2) Drawing.drawImageAsPixels({{1,1,0,2}},x+5,50,{'Positive text','Negative text'}) Drawing.drawMoveEffectiveness(x+20,46,4) Drawing.drawMoveEffectiveness(x+30,46,.25) Drawing.drawSelectionIndicators(x+44,49,14,10,0xff00ffff,1,4,1) Drawing.drawUnderline({box={x+80,48,12,6}},0xffff0000) Drawing.drawRightJustifiedNumber(x+99,48,3,3) Drawing.drawTypeIcon(PokemonData.Types.PSYCHIC,x+100,12) Drawing.drawStatusIcon(MiscData.StatusCodeMap[MiscData.StatusType.Toxic],x+132,12) gui.drawImage('ironmon_tracker/images/types/FIRE_empty.png',x+100,27) Drawing.drawTypeIcon(PokemonData.Types.EMPTY,x+130,32) assert(not Drawing.getImagePath('PokemonType','../bad')) end}")
    $plugin=[Activator]::CreateInstance($extType,$ef,$null,@(,$draw),$null)
    $extType.GetField('imageRoot',$ef).SetValue($plugin,[IO.Path]::GetFullPath($tmp))
    $canvas=New-Object Drawing.Bitmap 160,64
@@ -269,6 +269,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    try{
     $extType.GetMethod('Paint',$ef).Invoke($plugin,@($p,$graphics))
     if($canvas.GetPixel(100,2).B -ne 255 -or $canvas.GetPixel(101,2).G -ne 255 -or $canvas.GetPixel(112,9).G -ne 255 -or $canvas.GetPixel(113,9).G -ne 17){throw "$code image crop"}
+    foreach($sample in @(@("types/psychic",100,12),@("status/PSN",132,12),@("types/fire_empty",100,27))){
+     $icon=New-Object Drawing.Bitmap "$PWD/assets/ironmon/$($sample[0]).png"
+     try{
+      $opaque=0
+      for($iy=0;$iy -lt $icon.Height;$iy++){for($ix=0;$ix -lt $icon.Width;$ix++){
+       $pixel=$icon.GetPixel($ix,$iy)
+       if($pixel.A -ne 255){continue}
+       $opaque++
+       if($canvas.GetPixel(($sample[1]+$ix),($sample[2]+$iy)).ToArgb() -ne $pixel.ToArgb()){throw "$code icon $sample $ix $iy"}
+      }}
+      if(!$opaque){throw "Empty asset $sample"}
+     }finally{$icon.Dispose()}
+    }
     $colors=$t.GetField('palette',$f).GetValue($p)
     $green=$t.GetMethod('PanelColor',$f).Invoke($p,@('7CF65A'))
     $red=$t.GetMethod('PanelColor',$f).Invoke($p,@('FF6161'))

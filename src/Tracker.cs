@@ -665,7 +665,17 @@ public partial class Pilot {
    return (punishment?Math.Min(200,60+20*boosts):20+20*boosts).ToString();
   }
   static readonly string[] statusIcons={"","PAR","SLP","FRZ","BRN","PSN","FNT"};
-  readonly Image[] conditions=new Image[7];
+  readonly Image[] conditions=new Image[7],typeIcons=new Image[19];
+  bool DrawTypeIcon(Graphics g,int type,int x,int y){
+   if(!UI.English||generation>5)return false;
+   if(typeIcons[type]==null){
+    var path=Asset("types/"+typeNames[type].ToLowerInvariant()+".png");
+    if(!File.Exists(path))return false;
+    typeIcons[type]=Image.FromFile(path);
+   }
+   g.DrawImageUnscaled(typeIcons[type],x,y);
+   return true;
+  }
   int Status(long[] mon){
    if(mon==null)return 0;
    if(mon[10]==0)return 6;
@@ -1121,7 +1131,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){footerTimer.Dispose();portraitTimer.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();fonts.Dispose();}
+   if(disposing){footerTimer.Dispose();portraitTimer.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   public void UpdateTeam(string[] data,uint? trainer=null){
@@ -1445,6 +1455,7 @@ public partial class Pilot {
     if(ability>0&&ability<=abilities.Length)label(abilities[ability-1],63,94,gold);
     for(int i=0;i<(meta[2]==meta[3]?1:2);i++){
      int type=meta[2+i],y=81+14*i;
+     if(DrawTypeIcon(g,type,19,y))continue;
      box(8,y,52,13,colors[type]);string name=typeNames[type];
      label(name,34-name.Length*(UI.English?3:6),y,"121212");
     }

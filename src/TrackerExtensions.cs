@@ -35,6 +35,16 @@ public partial class Pilot {
    Bitmap ImageFor(string file){
     try{
      if(String.IsNullOrWhiteSpace(file)||file.StartsWith(@"\\")||file.StartsWith("//"))return null;
+     const string prefix="ironmon_tracker/images/";
+     string relative=file.Replace('\\','/');
+     if(relative.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)){
+      string[] parts=relative.Substring(prefix.Length).Split('/');
+      if(parts.Length!=2||(parts[0]!="types"&&parts[0]!="status"))return null;
+      if(!parts[1].EndsWith(".png",StringComparison.OrdinalIgnoreCase))return null;
+      string name=Path.GetFileNameWithoutExtension(parts[1]);
+      if(name.Length==0||name.Length>24||Array.Exists(name.ToCharArray(),c=>c!='_'&&!Char.IsLetter(c)))return null;
+      file=Asset(parts[0]+"/"+(parts[0]=="types"?name.ToLowerInvariant():name.ToUpperInvariant())+".png");
+     }
      string path=Path.GetFullPath(Path.Combine(imageRoot,file));
      string assets=Pilot.Resource("assets");
      string root=path.StartsWith(imageRoot+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)?imageRoot:assets;
