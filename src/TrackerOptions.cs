@@ -203,7 +203,14 @@ public partial class Pilot {
   void SavePanelOptions(){
    Atomic(SettingsFile,System.Text.Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,ExportOptions())));
   }
-  void ApplyExtensionOptions(int flags){
+  readonly Dictionary<string,string> savedThemes=new Dictionary<string,string>();
+  static bool ValidTheme(string name,string code){
+   return name.Length>0&&name.Trim()==name&&name!="Active Theme (Custom)"&&
+    System.Text.Encoding.UTF8.GetByteCount(name)<=128&&
+    !System.Text.RegularExpressions.Regex.IsMatch(name,@"[|\p{C}\p{Zl}\p{Zp}]")&&
+    System.Text.RegularExpressions.Regex.IsMatch(code,@"\A([0-9A-F]{6} ){11}[01] [01]\z");
+  }
+  void ApplyExtensionOptions(int flags,string theme,Dictionary<string,string> additions){
    int speed=(flags>>10)&7;
    if(editingOptions||speed<1||speed>5)return;
    var before=ExportOptions();
@@ -212,6 +219,8 @@ public partial class Pilot {
    showExperience=(flags&64)!=0;showCatchRate=(flags&128)!=0;pedometer=(flags&256)!=0;
    displayGender=(flags&8192)!=0;showCategory=(flags&16384)!=0;natureNumbers=(flags&32768)!=0;
    stoppedSpeed=speed;rotation=(flags&512)!=0?speed:0;
+   if(theme!=null)UseTheme(theme);
+   if(additions!=null)foreach(var pair in additions)savedThemes[pair.Key]=pair.Value;
    try{SavePanelOptions();}
    catch{LoadOptions(before);throw;}
    RefreshOptions();
@@ -234,6 +243,7 @@ public partial class Pilot {
    string[] names="follow hide lock effect fast hp pp iv ev item bag pid align exp".Split();
    bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience};
    for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
+   foreach(var pair in savedThemes)rows.Add("preset="+pair.Key+"|"+pair.Value);
    rows.Add("typeInk="+(typeInk?1:0));rows.Add("themeShadow="+(themeShadow?1:0));
    foreach(string key in themeKeys)rows.Add("color"+key+"="+(PanelColor(key).ToArgb()&0xffffff).ToString("X6"));
    for(int i=0;i<shortcuts.Length;i++)rows.Add("key"+i+"="+(int)shortcuts[i]);
@@ -241,7 +251,13 @@ public partial class Pilot {
   }
   void LoadOptions(string[] rows){
    var values=new Dictionary<string,string>();
+   savedThemes.Clear();
    foreach(string line in rows){
+    if(line.StartsWith("preset=")){
+     var parts=line.Substring(7).Split('|');
+     if(parts.Length==2&&savedThemes.Count<128&&ValidTheme(parts[0],parts[1]))savedThemes[parts[0]]=parts[1];
+     continue;
+    }
     int i=line.IndexOf('=');
     if(i>0)values[line.Substring(0,i)]=line.Substring(i+1);
    }
@@ -666,6 +682,11 @@ public partial class Pilot {
       string[] parts=line.Split('|');
       if(parts.Length!=2||!System.Text.RegularExpressions.Regex.IsMatch(parts[1],@"^([0-9A-F]{6} ){11}[01] [01]$"))continue;
       presets.Add(parts[0]);codes.Add(parts[1]);
+     }
+     foreach(var pair in savedThemes){
+      int existing=pair.Key=="Default Theme"?1:presets.FindIndex(2,item=>item==pair.Key);
+      if(existing>=0)codes[existing]=pair.Value;
+      else{presets.Add(pair.Key);codes.Add(pair.Value);}
      }
      var custom=new Dictionary<string,Color>(palette);
      bool customInk=typeInk,customShadow=themeShadow;

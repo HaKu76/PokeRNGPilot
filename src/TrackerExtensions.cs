@@ -15,7 +15,38 @@ public partial class Pilot {
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern IntPtr takeTrackerSettings(IntPtr vm,out int size);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
-   static extern int tickTrackerPanel(IntPtr vm,byte[] name,int[] party,[Out]byte[] result,int capacity,ref int options);
+   static extern int tickTrackerPanelTheme(IntPtr vm,byte[] name,int[] party,[Out]byte[] result,int capacity,ref int options,ThemeAccess access);
+   [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+   delegate int ThemeAccess(IntPtr name,int length,int save,IntPtr code,IntPtr result);
+   ThemeAccess accessTheme;
+   Dictionary<string,string> stagedThemes;
+   string stagedTheme;
+   int AccessTheme(IntPtr name,int length,int save,IntPtr code,IntPtr result){
+    try{
+     var raw=new byte[length];
+     Marshal.Copy(name,raw,0,length);
+     string title=new UTF8Encoding(false,true).GetString(raw),value;
+     if(code==IntPtr.Zero){
+      if((stagedThemes==null||!stagedThemes.TryGetValue(title,out value))&&!owner.savedThemes.TryGetValue(title,out value))return 0;
+      Marshal.Copy(Encoding.ASCII.GetBytes(value),0,result,80);
+      return 1;
+     }
+     value=Marshal.PtrToStringAnsi(code,80);
+     if(title.Length==0)title=Guid.NewGuid().ToString("N");
+     if(!ValidTheme(title,value))return 0;
+     if(save!=0){
+      if(stagedThemes==null)stagedThemes=new Dictionary<string,string>();
+      if(!owner.savedThemes.ContainsKey(title)&&!stagedThemes.ContainsKey(title)){
+       int count=owner.savedThemes.Count;
+       foreach(string key in stagedThemes.Keys)if(!owner.savedThemes.ContainsKey(key))count++;
+       if(count>=128)return 0;
+      }
+      stagedThemes[title]=value;
+     }
+     stagedTheme=value;
+     return 1;
+    }catch(Exception){return 0;}
+   }
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern void closeTrackerExtension(IntPtr vm);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
@@ -186,6 +217,7 @@ public partial class Pilot {
    internal TrackerExtension(byte[] source,string settingsFile):this(source,settingsFile,null){}
    internal TrackerExtension(byte[] source,string settingsFile,TeamPanel panel){
     owner=panel;
+    if(owner!=null)accessTheme=AccessTheme;
     settingsPath=settingsFile;
     try{
      byte[] saved=new byte[0];
@@ -221,9 +253,20 @@ public partial class Pilot {
    string Call(string name,int[] data){
     if(!live)return "";
     int before=owner==null?-1:owner.ExtensionOptions(),options=before;
-    int rc=tickTrackerPanel(vm,Encoding.UTF8.GetBytes(name+"\0"),data,buffer,buffer.Length,ref options);
-    if(rc==0&&options!=before){
-     try{owner.ApplyExtensionOptions(options);settingsError="";}
+    stagedTheme=null;stagedThemes=null;
+    int rc=tickTrackerPanelTheme(vm,Encoding.UTF8.GetBytes(name+"\0"),data,buffer,buffer.Length,ref options,accessTheme);
+    if(stagedTheme!=null){
+     Array.Clear(palette,0,palette.Length);
+     if(stagedTheme==owner.ThemeCode())stagedTheme=null;
+    }
+    if(stagedThemes!=null){
+     string saved;
+     bool changed=false;
+     foreach(var pair in stagedThemes)if(!owner.savedThemes.TryGetValue(pair.Key,out saved)||saved!=pair.Value){changed=true;break;}
+     if(!changed)stagedThemes=null;
+    }
+    if(rc==0&&(options!=before||stagedTheme!=null||stagedThemes!=null)){
+     try{owner.ApplyExtensionOptions(options,stagedTheme,stagedThemes);settingsError="";}
      catch(IOException ex){settingsError=ex.Message;}
      catch(UnauthorizedAccessException ex){settingsError=ex.Message;}
     }

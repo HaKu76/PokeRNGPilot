@@ -73,11 +73,13 @@ struct DrawOp {
     int kind,x,y,w,h,ink,fill;
     char text[384];
 };
+using ThemeAccess=int (*)(const char*,int,int,const char*,char*);
 struct ExtensionState { lua_State* L; size_t used; int count; DrawOp ops[128];
     lua_Integer serial;
     ExtensionState* next;
     int pendingSize;
     int options;
+    ThemeAccess theme;
     char pendingSettings[32768];
 };
 // Extensions are owned and dispatched by the panel UI thread. Cached Lua
@@ -127,8 +129,23 @@ int panelOptions(lua_State* L){
     lua_pushinteger(L,ext->options);
     return 1;
 }
+int panelTheme(lua_State* L){
+    void* context=nullptr;
+    lua_getallocf(L,&context);
+    auto ext=static_cast<ExtensionState*>(context);
+    if(!ext->theme||ext->options<0)return 0;
+    size_t length=0,bytes=0;
+    auto name=luaL_checklstring(L,1,&length);
+    if(length>128)return 0;
+    auto code=lua_isnoneornil(L,2)?nullptr:luaL_checklstring(L,2,&bytes);
+    if(code&&(bytes!=80||(ext->options&0x10000)))return 0;
+    char result[80]={};
+    if(!ext->theme(name,int(length),lua_toboolean(L,3),code,result))return 0;
+    lua_pushlstring(L,code?code:result,80);
+    return 1;
+}
 constexpr char drawingAPI[]=R"lua(
-local emit,storeSettings,panelOptions = ...
+local emit,storeSettings,panelOptions,panelTheme = ...
 Constants={SCREEN={WIDTH=240,HEIGHT=160,RIGHT_GAP=150,MARGIN=5,LINESPACING=11,BOTTOM_AREA=70},Font={SIZE=9,HEADERSIZE=15}}
 Constants.ButtonTypes={FULL_BORDER=1,NO_BORDER=2,CHECKBOX=3,COLORPICKER=4,IMAGE=5,PIXELIMAGE=6,
  POKEMON_ICON=7,STAT_STAGE=8,CIRCLE=9,ICON_BORDER=10,CHEVRON=11}
@@ -250,8 +267,28 @@ function Theme.exportThemeToText()
 end
 function TrackerAPI.getTheme(name)
  if not name or name=="Active Theme (Custom)" then return Theme.exportThemeToText() end
+ if type(name)~="string" then return "" end
+ local custom=panelTheme(name)
+ if custom then return custom end
  if name=="Default Theme" then return "FFFFFF FFFFFF 00FF00 FF0000 FFFF00 FFFFFF AAAAAA 222222 AAAAAA 222222 000000 1 1" end
  return Constants.PreloadedThemes[name] or ""
+end
+function TrackerAPI.setTheme(code,name,save)
+ if not code and not name then return false end
+ if name and type(name)~="string" then return false end
+ code=code or TrackerAPI.getTheme(name)
+ if type(code)~="string" or #code>256 then return false end
+ local fields={}
+ for token in code:gmatch("%S+") do fields[#fields+1]=token:upper() end
+ if #fields==11 and fields[11]:match("^[01]$") then table.insert(fields,1,fields[1]) end
+ if #fields==12 then fields[13]="1" end
+ if #fields~=13 then return false end
+ for i=1,11 do if #fields[i]~=6 or fields[i]:find("[^%x]") then return false end end
+ for i=12,13 do if not fields[i]:match("^[01]$") then return false end end
+ if not panelTheme(save and (name or "") or "",table.concat(fields," "),not not save) then return false end
+ for i,key in ipairs(Constants.OrderedLists.THEMECOLORS) do Theme.COLORS[key]=0xff000000|tonumber(fields[i],16) end
+ Theme.MOVE_TYPES_ENABLED,Theme.DRAW_TEXT_SHADOWS=fields[12]=="1",fields[13]=="1"
+ return true
 end
 local function ink(c)
  return type(c)=="number" and c or Theme.COLORS[c] or Theme.COLORS["Default text"]
@@ -1256,8 +1293,9 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size,const char
     lua_pushcfunction(L,queueDrawing);
     lua_pushcfunction(L,saveTrackerSettings);
     lua_pushcfunction(L,panelOptions);
+    lua_pushcfunction(L,panelTheme);
     ext->options=-1;
-    if(lua_pcall(L,3,0,0)){closeTrackerExtension(ext);return nullptr;}
+    if(lua_pcall(L,4,0,0)){closeTrackerExtension(ext);return nullptr;}
     if(settings&&length>0&&length<=32768){
         lua_getglobal(L,"PilotRestoreSettings");
         lua_pushlstring(L,settings,length);
@@ -1285,9 +1323,11 @@ CAPTURE int tickTrackerExtension(ExtensionState* ext,const char* event,const int
     return rc;
 }
 
-CAPTURE int tickTrackerPanel(ExtensionState* ext,const char* event,const int* party,char* result,int capacity,int* options){
+CAPTURE int tickTrackerPanelTheme(ExtensionState* ext,const char* event,const int* party,char* result,int capacity,int* options,ThemeAccess theme){
+    ext->theme=theme;
     ext->options=*options;
     int rc=tickTrackerExtension(ext,event,party,result,capacity);
+    ext->theme=nullptr;
     if(!rc)*options=ext->options;
     ext->options=-1;
     return rc;

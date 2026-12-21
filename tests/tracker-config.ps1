@@ -414,6 +414,13 @@ local api=TrackerAPI
 local e={}
 function e.startup()
  assert(api.getOption("Show nicknames")==false)
+ assert(not api.setTheme() and not api.setTheme("bad") and not api.setTheme(nil,"missing"))
+ assert(api.setTheme(nil,"Leaf Green"))
+ assert(api.getTheme()==api.getTheme("Leaf Green"))
+ local fire=api.getTheme("Fire Red")
+ assert(not api.setTheme(fire,"Invalid|Name",true))
+ assert(api.setTheme(fire:lower(),"Sample",true))
+ assert(api.getTheme()==fire and api.getTheme("Sample")==fire)
  assert(api.setOption("Show nicknames",true))
  assert(api.setOption("Display gender",true))
  assert(api.setOption("Show physical special icons",false))
@@ -427,6 +434,7 @@ function e.startup()
 end
 function e.configureOptions()
  assert(api.getOption("Show nicknames")==false)
+ assert(not api.setTheme(nil,"Leaf Green"))
  assert(not api.setOption("Display pedometer",true))
  e.status="protected"
 end
@@ -438,6 +446,13 @@ try{
  if(!$t.GetField('showNickname',$f).GetValue($optPanel)){throw "Option write $($extType.GetField('error',$ef).GetValue($probe))"}
  $reopened=[Activator]::CreateInstance($t,@('BPEJ'))
  try{
+  $fire=(Get-Content assets/ironmon/themes.txt -First 1).Split('|')[1]
+  if($t.GetMethod('ThemeCode',$f).Invoke($reopened,@()) -ne $fire -or $t.GetField('savedThemes',$f).GetValue($reopened)['Sample'] -ne $fire){throw 'Theme reload'}
+  $t.GetMethod('ShowOptions',$f).Invoke($reopened,@(2))
+  $themePane=$t.GetField('optionsPanel',$f).GetValue($reopened)
+  $themeList=@($themePane.Controls[0].Controls | Where-Object {$_ -is [Windows.Forms.ComboBox]})[0]
+  if(!$themeList.Items.Contains('Sample')){throw 'Missing saved theme'}
+  $themePane.Dispose()
   if(!$t.GetField('displayGender',$f).GetValue($reopened) -or $t.GetField('showCategory',$f).GetValue($reopened) -or $t.GetField('natureNumbers',$f).GetValue($reopened)){throw 'Battle display settings'}
   if(!$t.GetField('showNickname',$f).GetValue($reopened) -or $t.GetField('rotation',$f).GetValue($reopened) -ne 0 -or $t.GetField('stoppedSpeed',$f).GetValue($reopened) -ne 4){throw 'Option reload'}
  }finally{$reopened.Dispose()}
@@ -447,11 +462,27 @@ try{
  $extType.GetMethod('Configure',$ef).Invoke($probe,@())
  if($extType.GetField('status',$ef).GetValue($probe) -ne 'protected'){throw 'Option editor guard'}
  $editor.Dispose()
- $failedSource=[Text.Encoding]::UTF8.GetBytes("return {startup=function() assert(TrackerAPI.setOption('Display pedometer',true)) error('rollback') end}")
+ $failedSource=[Text.Encoding]::UTF8.GetBytes("return {startup=function() assert(TrackerAPI.setOption('Display pedometer',true)) assert(TrackerAPI.setTheme(TrackerAPI.getTheme('Leaf Green'),'rollback',true)) error('rollback') end}")
  $failed=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('failed.lua',$failedSource))
  try{
+  if($t.GetMethod('ThemeCode',$f).Invoke($optPanel,@()) -ne $fire -or $t.GetField('savedThemes',$f).GetValue($optPanel).ContainsKey('rollback')){throw 'Failed theme rollback'}
   if($extType.GetField('error',$ef).GetValue($failed) -notmatch 'rollback' -or $t.GetField('pedometer',$f).GetValue($optPanel)){throw 'Failed callback changed panel'}
  }finally{$failed.Dispose()}
+ $secondSource=[Text.Encoding]::UTF8.GetBytes(@"
+return {startup=function()
+ local api=TrackerAPI
+ assert(api.getTheme('Sample')==api.getTheme('Fire Red'))
+ assert(api.setTheme(api.getTheme('GameCube'),'Sample',true))
+ assert(api.setTheme(nil,'Sample'))
+ assert(api.getTheme()==api.getTheme('GameCube'))
+end}
+"@)
+ $second=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('second.lua',$secondSource))
+ try{
+  $themes=$t.GetField('savedThemes',$f).GetValue($optPanel)
+  $cube=(Get-Content assets/ironmon/themes.txt | Where-Object { $_.StartsWith('GameCube|') }).Split('|')[1]
+  if($themes.Count -ne 1 -or $themes['Sample'] -ne $cube -or $t.GetMethod('ThemeCode',$f).Invoke($optPanel,@()) -ne $cube){throw 'Cross-extension theme update'}
+ }finally{$second.Dispose()}
 }finally{
  $probe.Dispose()
  $optPanel.Dispose()
