@@ -33,7 +33,7 @@ Windows 版宝可梦乱数工具。读取模拟器的当前 Seed，计算目标�
 | 目录 | 用途 |
 | --- | --- |
 | roms | 游戏文件 |
-| screenshots | 截图，按平台和游戏代码分目录 |
+| screenshots | 截图，只分 GBA、NDS、GC 和 3DS 四个目录 |
 | saves/GBA、saves/NDS | 游戏内保存的进度（.sav） |
 | states/GBA、states/NDS | 模拟器即时存档（.ss0、.ml0 等） |
 

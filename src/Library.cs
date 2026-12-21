@@ -468,7 +468,7 @@ public sealed partial class Library:Form {
   }catch(Exception e){MessageBox.Show(this,e.Message);}
  }
  internal static string ShotFolder(string code){
-  string dir=GameFolder("screenshots",code);
+  string dir=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"screenshots",Platform(code.Substring(0,3)));
   Directory.CreateDirectory(dir);
   return dir;
  }
