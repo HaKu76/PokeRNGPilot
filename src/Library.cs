@@ -220,17 +220,54 @@ public sealed partial class Library:Form {
   version.Invalidate();
   UpdateState();
  }
- void VersionMenu(){
-  if(variants.Count<1)return;
-  var menu=new ContextMenuStrip{ShowImageMargin=false,ShowCheckMargin=true,Font=Font};
+ void DrawVariant(Graphics g,string path,int width,int height,bool selected,bool arrow){
+  var muted=Color.FromArgb(201,218,238);
+  string[] values={RegionName(path),codes[path],Revision(path)};
+  if(values[2].Contains(" #"))values[2]=values[2].Replace("Rev ","R");
+  int[] edges={6,70,120,width-27};
+  for(int i=0;i<values.Length;i++){
+   var rect=new Rectangle(edges[i],0,edges[i+1]-edges[i],height);
+   using(var font=new Font("Microsoft YaHei UI",i==0?9.5f:9f,i==0?FontStyle.Bold:FontStyle.Regular)){
+    TextRenderer.DrawText(g,values[i],font,rect,i==0?Color.White:muted,TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+   }
+  }
+  int x=width-17,y=height/2;
+  g.SmoothingMode=SmoothingMode.AntiAlias;
+  using(var pen=new Pen(arrow?muted:Color.FromArgb(255,205,72),1.8f)){
+   if(arrow)g.DrawLines(pen,new[]{new Point(x-5,y-2),new Point(x,y+3),new Point(x+5,y-2)});
+   else if(selected)g.DrawLines(pen,new[]{new Point(x-5,y),new Point(x-2,y+3),new Point(x+5,y-4)});
+  }
+ }
+ sealed class VariantItem:ToolStripMenuItem{
+  readonly Library library;
+  readonly string path;
+  public VariantItem(Library owner,string file):base(owner.VariantLabel(file)){
+   library=owner;path=file;
+   AutoSize=false;Margin=Padding.Empty;Size=new Size(owner.version.Width,34);
+   AccessibleDescription=Path.GetFileName(file);
+  }
+  protected override void OnPaint(PaintEventArgs e){
+   e.Graphics.Clear(Selected?Color.FromArgb(64,83,104):Checked?Color.FromArgb(47,66,87):night);
+   e.Graphics.DrawRectangle(Pens.SlateGray,0,-1,Width-1,Height+1);
+   library.DrawVariant(e.Graphics,path,library.version.Width,Height,Checked,false);
+  }
+ }
+ ContextMenuStrip CreateVersionMenu(){
+  var menu=new ContextMenuStrip{ShowImageMargin=false,ShowCheckMargin=false,ShowItemToolTips=false,Font=Font,
+   Padding=new Padding(1),BackColor=night,MinimumSize=new Size(version.Width,0),MaximumSize=new Size(version.Width,0)};
   for(int i=0;i<variants.Count;i++){
    int index=i;
-   var item=new ToolStripMenuItem(VariantLabel(variants[i])){Checked=i==variantIndex,ToolTipText=Path.GetFileName(variants[i]),AutoSize=false,Width=playWidth,Height=32};
+   var item=new VariantItem(this,variants[i]){Checked=i==variantIndex};
    item.Click+=(o,e)=>ChooseVariant(index);
    menu.Items.Add(item);
   }
+  return menu;
+ }
+ void VersionMenu(){
+  if(variants.Count<1)return;
+  var menu=CreateVersionMenu();
   menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
-  menu.Show(version,0,version.Height);
+  menu.Show(version,0,version.Height+3);
  }
  void SelectGroup(){
   variantIndex=-1;variants.Clear();
@@ -1109,10 +1146,7 @@ public sealed partial class Library:Form {
    if(Current==null)return;
    bool hot=version.ClientRectangle.Contains(version.PointToClient(Cursor.Position))||version.Focused;
    Fill(g,hot?Color.FromArgb(64,83,104):Color.FromArgb(42,57,77),version.ClientRectangle,8);
-   Draw(g,RegionName(Current),8,0,58,38,9.5f,Color.White,true);
-   Draw(g,codes[Current],66,0,52,38,9.5f,Color.FromArgb(201,218,238));
-   Draw(g,Revision(Current),118,0,65,38,9,Color.FromArgb(201,218,238));
-   using(var pen=new Pen(Color.White,1.5f))g.DrawLines(pen,new[]{new Point(185,17),new Point(190,22),new Point(195,17)});
+   DrawVariant(g,Current,version.Width,version.Height,false,true);
   };
   version.Click+=(o,e)=>VersionMenu();
   version.PreviewKeyDown+=(o,e)=>{if(e.KeyCode==Keys.Down||e.KeyCode==Keys.Up)e.IsInputKey=true;};
