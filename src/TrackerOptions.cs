@@ -165,6 +165,7 @@ public partial class Pilot {
   }
   string[] ExportOptions(){
    var rows=new List<string>();
+   if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
    rows.Add("nicknames="+(showNickname?1:0));
    rows.Add("showCatchRate="+(showCatchRate?1:0));
    rows.Add("rotateField="+(rotateField?1:0));
@@ -192,6 +193,7 @@ public partial class Pilot {
     int n;string s;
     return values.TryGetValue(name,out s)&&int.TryParse(s,out n)&&n>=0&&n<=max?n:fallback;
    };
+   hideUnbeaten=(hoenn||kanto)&&get("hideUnbeaten",0,1)>0;
    showNickname=get("nicknames",0,1)>0;
    showCatchRate=get("showCatchRate",0,1)>0;
    rotateField=get("rotateField",1,1)>0;
@@ -589,6 +591,7 @@ public partial class Pilot {
      toggle(UI.T("遇敌时切换到对手","Switch to new opponent"),followEnemy,b=>followEnemy=b);
      toggle(UI.T("换队员时继续查看对手","Keep opponent selected"),lockEnemy,b=>lockEnemy=b);
      toggle(UI.T("隐藏对手个体值和努力值","Hide opponent IVs and EVs"),hideValues,b=>{hideValues=b;SyncCoverage(false);});
+     if(hoenn||kanto)toggle(UI.T("隐藏未击败训练家的队员","Hide unbeaten trainers’ teams"),hideUnbeaten,b=>hideUnbeaten=b);
      toggle(UI.T("显示对手剩余 PP","Show remaining enemy PP"),actualPP,b=>actualPP=b);
      if(hoenn||kanto)toggle(UI.T("底栏显示精灵球捕获率","Poké Ball catch rate"),showCatchRate,b=>showCatchRate=b);
      toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);

@@ -970,6 +970,38 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.UpdateTeam($walking,$null)
    $summary=$t.GetField('routeSummary',$f)
    if($summary.GetValue($p) -notmatch ' 0/'){throw "empty flags $code"}
+   $hide=$t.GetField('hideUnbeaten',$f)
+   $hide.SetValue($p,$true)
+   $savedOptions=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
+   $hide.SetValue($p,$false)
+   $t.GetMethod('LoadOptions',$f).Invoke($p,(,$savedOptions))
+   if(!$hide.GetValue($p)){throw "Trainer visibility options $code"}
+   $leaderId=if($fr){414}else{265}
+   $leaderRoute=$routes | Where-Object {
+    $rows=$_.GetType().GetField('entries',$f).GetValue($_)
+    @($rows | Where-Object {$_[0] -eq 'T' -and $_[2] -eq "$leaderId"}).Count -gt 0
+   } | Select-Object -First 1
+   $memberName=$t.GetField('species',$f).GetValue($p)[$teams[$leaderId][1][1]-1]
+   $matcher=$t.GetMethod('RouteMatches',$f)
+   $open.Invoke($p,@('T',$leaderId))
+   $hiddenHost=$t.GetField('dexPanel',$f).GetValue($p)
+   $hiddenBody=$hiddenHost.Controls | Where-Object {$_.AutoScroll} | Select-Object -First 1
+   if($hiddenBody.Controls['TeamSpecies'] -or $hiddenBody.Controls['TeamMove0'] -or $matcher.Invoke($p,@($leaderRoute.PSObject.BaseObject,$memberName))){throw "Team leaked $code"}
+   $hiddenPic=New-Object Drawing.Bitmap 328,234
+   try{
+    $p.DrawToBitmap($hiddenPic,$p.ClientRectangle)
+    if($env:PRP_PREVIEW_DIR){$hiddenPic.Save((Join-Path $env:PRP_PREVIEW_DIR "hidden-$code.png"))}
+   }finally{$hiddenPic.Dispose()}
+   $bits[$leaderId -shr 3]=1 -shl ($leaderId%8)
+   $walking[11]='trainers '+[BitConverter]::ToString($bits).Replace('-','')
+   $p.UpdateTeam($walking,$null)
+   if(!$hiddenBody.Controls['TeamSpecies'] -or !$matcher.Invoke($p,@($leaderRoute.PSObject.BaseObject,$memberName))){throw "Team not revealed $code"}
+   $walking[11]='trainers FZ'
+   $p.UpdateTeam($walking,$null)
+   if($hiddenBody.Controls['TeamSpecies']){throw "Stale reveal $code"}
+   $hiddenHost.Dispose()
+   $hide.SetValue($p,$false)
+   $bits[$leaderId -shr 3]=0
    if($fr){$bits[40]=64}else{$bits[82]=1}
    $walking[11]='trainers '+[BitConverter]::ToString($bits).Replace('-','')
    $p.UpdateTeam($walking,$null)

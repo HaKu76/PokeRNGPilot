@@ -1702,7 +1702,11 @@ public partial class Pilot {
    ReadField(fieldStatus,sideStatus,effects,delayed);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
    for(int i=0;i<6;i++)nicknames[i]=words.Length==7?DecodeName(words[i+1]):"";
-   if(hoenn||kanto)SetRoute(layout,wins);
+   if(hoenn||kanto){
+    bool flagsChanged=lastFlags!=wins||lastLayout!=layout;
+    SetRoute(layout,wins);
+    if(flagsChanged&&refreshTrainerView!=null)refreshTrainerView();
+   }
    else if(ds&&HasRoamers)NdsLocation(location);
    if(generation>=4&&HasRoamers)ReadRoamers(roamLine);
    mapInfo=null;

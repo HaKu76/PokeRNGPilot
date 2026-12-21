@@ -77,14 +77,20 @@ public partial class Pilot {
      trainerTeams[mon[0]].Add(mon);
     }
    }
-   foreach(var route in routes){
-    foreach(var entry in route.entries){
-     if(entry[0]!="D"&&entry[0]!="T")continue;
-     List<int[]> team;
-     if(trainerTeams.TryGetValue(int.Parse(entry[2]),out team))
-      foreach(var mon in team)route.search+=" "+species[mon[1]-1];
-    }
+  }
+  bool hideUnbeaten;
+  Action refreshTrainerView;
+  bool RouteMatches(RoutePage route,string needle){
+   if(route.search.IndexOf(needle,StringComparison.OrdinalIgnoreCase)>=0)return true;
+   foreach(var entry in route.entries){
+    if(entry[0]!="D"&&entry[0]!="T")continue;
+    if(entry[0]=="T"&&(!CountTrainer(entry)||(hideUnbeaten&&!Defeated(entry))))continue;
+    List<int[]> team;
+    if(!trainerTeams.TryGetValue(int.Parse(entry[2]),out team))continue;
+    foreach(var mon in team)
+     if(species[mon[1]-1].IndexOf(needle,StringComparison.OrdinalIgnoreCase)>=0)return true;
    }
+   return false;
   }
   void ReadRoutes(){
    if(routes.Count!=0||generation>5||gameGroup=="GC6"||gameGroup=="GXX")return;
@@ -288,7 +294,7 @@ public partial class Pilot {
    bool showRanks=false;
    var host=dexPanel=new Panel{Dock=DockStyle.Fill,BackColor=BackColor,ForeColor=Color.White};
    var pixel=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);host.Font=pixel;
-   host.Disposed+=(o,e)=>{pixel.Dispose();dexPanel=null;};
+   host.Disposed+=(o,e)=>{refreshTrainerView=null;pixel.Dispose();dexPanel=null;};
    Controls.Add(host);host.BringToFront();
    var active=Color.FromArgb(63,66,78);
    var normal=Color.FromArgb(36,36,40);
@@ -365,7 +371,7 @@ public partial class Pilot {
        string text=i.ToString("000")+"   "+name(k,i);
        if(routeList){
         var route=routes[i-1];
-        if(route.search.IndexOf(needle,StringComparison.OrdinalIgnoreCase)<0)continue;
+        if(!RouteMatches(route,needle))continue;
         text=route.title;
         if(ds&&route.entries.Count!=0)
          text=(route.entries[0][0]=="D"?UI.T("训练家  ","Trainer  "):UI.T("遇敌    ","Wild  "))+text;
@@ -456,11 +462,13 @@ public partial class Pilot {
       }
      }
      int[] profile;
+     bool concealed=hideUnbeaten;
      string heading=UI.T("训练家","Trainer")+"  #"+id;
      foreach(var group in routes){
       var entry=group.entries.Find(a=>a[0]=="T"&&int.Parse(a[2])==id&&a[7]=="1");
       if(entry==null)continue;
       heading=(UI.English?entry[3].Replace('-',' '):entry[6])+"  #"+id+"    "+group.title;
+      if(Defeated(entry))concealed=false;
       if(trainerBits!=null)heading+=Defeated(entry)?UI.T("  已击败","  Won"):UI.T("  未击败","  Unbeaten");
       break;
      }
@@ -487,8 +495,15 @@ public partial class Pilot {
      for(int i=0;i<team.Count;i++){
       int target=i;
       var mon=team[i];
-      var member=button(body,"Lv."+mon[2],6+i*cellWidth,y,cellWidth-2,()=>{trainerPicks[id]=target;render("T",id);});
+      var member=button(body,"Lv."+mon[2],6+i*cellWidth,y,cellWidth-2,()=>{if(!concealed){trainerPicks[id]=target;render("T",id);}});
       member.Height=46;member.Name="Member"+i;member.TextAlign=ContentAlignment.BottomCenter;
+      if(concealed){
+       member.AccessibleName=member.Text;member.TabStop=false;member.Cursor=Cursors.Default;
+       var ball=Image.FromFile(Asset("pokeball_large_off.png"));
+       member.Image=ball;member.ImageAlign=ContentAlignment.TopCenter;
+       member.Disposed+=(sender,args)=>ball.Dispose();
+       continue;
+      }
       member.AccessibleName=species[mon[1]-1]+"  "+member.Text;
       if(i==selectedSlot){member.BackColor=active;member.ForeColor=gold;}
       member.Paint+=(sender,args)=>{
@@ -497,6 +512,11 @@ public partial class Pilot {
       };
      }
      y+=48;
+     if(concealed){
+      row(trainerBits==null?UI.T("未读取到训练家记录，队员已隐藏","Trainer record unavailable. Team hidden."):
+       UI.T("击败这位训练家后可查看队员","Defeat this trainer to reveal the team."),muted);
+      body.ResumeLayout();return;
+     }
      var current=team[selectedSlot];
      var details=button(body,species[current[1]-1]+"  ›",6,y,width/2-1,()=>go("P",current[1]));
      details.ForeColor=link;details.Name="TeamSpecies";
@@ -717,6 +737,9 @@ public partial class Pilot {
     }
     body.ResumeLayout();
     if(scrollTo>=0)body.AutoScrollPosition=new Point(0,scrollTo);
+   };
+   if(hoenn||kanto)refreshTrainerView=()=>{
+    if(hideUnbeaten&&(kind=="T"||kind=="R"))render(kind,selected);
    };
    render(kind,selected);
    jumpToEvolution=false;
