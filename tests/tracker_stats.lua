@@ -36,6 +36,8 @@ for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,fals
  local function bagRead(a)
   if a==0x03000010 then return sb end
   if a==save+(case[2] and 0x310 or 0x560) then return ((key~1)<<16)|96 end
+  if a==save+(case[2] and 0x314 or 0x564) then return ((key~2)<<16)|14 end
+  if a==save+(case[2] and 0x318 or 0x568) then return ((key~1)<<16)|34 end
   if a==save+pocket then return ((key~23)<<16)|4 end
   return 0
  end
@@ -46,7 +48,7 @@ for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,fals
  local bag=assert(load(bagBody.."return inventory","inventory","t",ctx))()
  local items,balls,stones=bag(save)
  assert(stones==8)
- assert(items==" 0" and balls=="balls 0 0 0 23 0 0 0 0 0 0 0 0")
+ assert(items==" 2 14 2 0 34 1 0" and balls=="balls 0 0 0 23 0 0 0 0 0 0 0 0")
  local mask=case[1] and 0 or 0x97812345
  local ram={[0x03000010]=sb,[sb+case[4]]=mask}
  for i=0,38 do ram[save+case[3]+4*i]=i~mask end

@@ -481,6 +481,30 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $sample=New-Object long[] 32
    $sample[0]=133;$sample[2]=20;$sample[4]=50;$sample[10]=50;$sample[30]=230
    $coverageSlots[0]=$sample
+   $bagField=$t.GetField('bag',$f)
+   $bagField.SetValue($p,[long[]]@(0,0,7,17,2,20,18,1,0,38,3,0,158,1,-2,23,1,-8,41,2,0,154,5,0))
+   $bagRows=$t.GetField('bagRows',$f).GetValue($p)
+   $bagPage=$t.GetField('bagPage',$f)
+   $bagOpen=$t.GetField('bagOpen',$f)
+   & $pressPanel 18 118
+   if(!$bagOpen.GetValue($p) -or $bagRows.Count -ne 7){throw 'Open bag'}
+   $preview=New-Object Drawing.Bitmap 328,234
+   try{
+    $p.DrawToBitmap($preview,$p.ClientRectangle)
+    if($env:PRP_PREVIEW_DIR){$preview.Save((Join-Path $env:PRP_PREVIEW_DIR 'bag-home.png'))}
+   }finally{$preview.Dispose()}
+   & $pressPanel 140 207
+   & $pressPanel 145 100
+   if($bagPage.GetValue($p) -ne 1){throw 'Bag paging'}
+   & $pressPanel 20 207
+   if($bagPage.GetValue($p) -ne 0){throw 'Bag previous'}
+   foreach($choice in @(@(90,3),@(180,2),@(260,3))){
+    & $pressPanel $choice[0] 48
+    if($bagRows.Count -ne $choice[1]){throw 'Bag filter'}
+   }
+   & $pressPanel 295 207
+   if($bagOpen.GetValue($p)){throw 'Bag back'}
+   $bagField.SetValue($p,$null)
    $progress=$t.GetMethod('FriendshipProgress',$f)
    if($progress.Invoke($p,@(427,110)) -ne 50 -or $progress.Invoke($p,@(113,180)) -ne 50 -or $progress.Invoke($p,@(433,145)) -ne 50 -or $progress.Invoke($p,@(133,230)) -ne 100){throw 'Friendship thresholds'}
    if($t.GetMethod('LevelTooltip',$f).Invoke($p,@()) -notmatch '230 / 220'){throw 'Home friendship tooltip'}

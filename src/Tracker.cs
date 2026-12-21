@@ -934,7 +934,47 @@ public partial class Pilot {
    for(int i=23;i<29;i++)total+=(int)a[i];
    return total;
   }
-  int bagPage;
+  int bagPage,bagFilter;
+  readonly List<int> bagRows=new List<int>();
+  string BagTab(int index){return UI.T("全部|HP|状态|PP","All|HP|Status|PP").Split('|')[index];}
+  int PPKind(long id){
+   int first=ds?38:34;
+   if(id==(ds?154:138))return 1;
+   return id>=first&&id<first+4?(int)id-first+1:0;
+  }
+  void FilterBag(int filter){
+   bagFilter=filter;
+   bagRows.Clear();
+   if(bag!=null)for(int at=3;at<bag.Length;at+=3){
+    int kind=bag[at+2]!=0?1:PPKind(bag[at])!=0?3:2;
+    if(filter==0||filter==kind||(filter==2&&bag[at]==(ds?23:19)))bagRows.Add(at);
+   }
+   bagPage=Math.Min(bagPage,Math.Max(0,(bagRows.Count-1)/6));
+  }
+  string BagEffect(int at){
+   long v=bag[at+2],id=bag[at];
+   if(v>0)return v+" HP";
+   if(v<0)return id==(ds?23:19)?UI.T("全满＋解状态","Full + cure"):(-v*12.5)+"%";
+   switch(PPKind(id)){
+    case 1:return "PP +10";
+    case 2:return "PP MAX";
+    case 3:return UI.T("全 PP +10","All +10");
+    case 4:return UI.T("全 PP 满","All PP");
+   }
+   int drug=(int)id-(ds?18:14),berry=(int)id-(ds?149:133);
+   if(drug>=0&&drug<5)return UI.T("解毒|治灼伤|解冻|唤醒|解麻痹","Poison|Burn|Freeze|Sleep|Paralysis").Split('|')[drug];
+   if(berry>=0&&berry<5)return UI.T("解麻痹|唤醒|解毒|治灼伤|解冻","Paralysis|Sleep|Poison|Burn|Freeze").Split('|')[berry];
+   if(berry==7)return UI.T("解混乱","Confusion");
+   return UI.T("解状态","Status");
+  }
+  string BagHint(){
+   var lines=new List<string>();
+   for(int at=3;at<bag.Length;at+=3){
+    if(lines.Count==8){lines.Add(UI.T("点击查看全部","Click for all items"));break;}
+    lines.Add(Item(bag[at])+" × "+bag[at+1]+"    "+BagEffect(at));
+   }
+   return String.Join(Environment.NewLine,lines);
+  }
   const int MovesY=150,Footer=214;
   readonly System.Drawing.Text.PrivateFontCollection fonts=new System.Drawing.Text.PrivateFontCollection();
   readonly System.Collections.Generic.Dictionary<int,Image> sprites=new System.Collections.Generic.Dictionary<int,Image>();
@@ -1231,6 +1271,11 @@ public partial class Pilot {
    SetupExtensions();
    MouseLeave+=(o,e)=>{hover=-1;Invalidate();};
    MouseWheel+=(o,e)=>{
+    if(bagOpen){
+     if(e.Delta>0&&bagPage>0)bagPage--;
+     if(e.Delta<0&&(bagPage+1)*6<bagRows.Count)bagPage++;
+     Invalidate();return;
+    }
     if(page!=ViewPage.Coverage||!coverageList)return;
     if(e.Delta>0&&coverageStart>0)CoverageClick(134);
     if(e.Delta<0&&coverageStart+RowCount<coverageGroups[coverageGroup].Count)CoverageClick(135);
@@ -1277,6 +1322,8 @@ public partial class Pilot {
      }
     }
     if(page==ViewPage.Coverage&&hit>=100)msg=CoverageTip(hit);
+    if(hit==7)msg=BagHint();
+    if(hit>=80&&hit<=86)msg=hit<=83?BagTab(hit-80):hit==84?UI.T("上一页","Previous"):hit==85?UI.T("下一页","Next"):UI.T("返回","Back");
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -1284,7 +1331,7 @@ public partial class Pilot {
     int hit=Hit(e.X,e.Y);
     if(e.Button==MouseButtons.Right){
      var pos=BodyPoint(e.X,e.Y);
-     if(slots[pick]!=null&&page==ViewPage.Home&&pos.X>=Width-122&&pos.Y>=36&&pos.Y<120){
+     if(!bagOpen&&slots[pick]!=null&&page==ViewPage.Home&&pos.X>=Width-122&&pos.Y>=36&&pos.Y<120){
       ChangeMark((int)slots[pick][0],(pos.Y-36)/14);
       Invalidate();return;
      }
@@ -1300,6 +1347,13 @@ public partial class Pilot {
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
     if(hit>=60&&hit<65){if(hideValues&&pick>=6)return;hit=9;}
+    if(bagOpen&&hit>=80&&hit<=86){
+     if(hit<=83){bagPage=0;FilterBag(hit-80);}
+     else if(hit==84)bagPage--;
+     else if(hit==85)bagPage++;
+     else bagOpen=false;
+     Invalidate();return;
+    }
     if(hit==56){OpenDex("R",currentRoute);return;}
     if(hit>=70&&hit<=74){
      if(hit==70){page=ViewPage.Catch;hpAdjust=0;}
@@ -1356,9 +1410,7 @@ public partial class Pilot {
     }
     if(hit>=30){hit-=30;page=ViewPage.Home;statsOpen=false;}
     if(hit==7){
-     if(!bagOpen)bagPage=0;
-     else if((bagPage+1)*6<bag[2]){bagPage++;Invalidate();return;}
-     bagOpen=!bagOpen;
+     bagPage=0;FilterBag(0);bagOpen=true;
     }
     else if(hit==9){statsOpen=!statsOpen;detail=-1;}
     else if(hit==14)statsOpen=false;
@@ -1404,7 +1456,15 @@ public partial class Pilot {
    if(page==ViewPage.Battle&&weatherCaption!=null&&x>=Width-132&&y>=33&&y<65)return 76;
    if(page==ViewPage.Profile&&x>=Width-106&&x<Width-6&&y>=83&&y<107)return 50;
    if(page!=ViewPage.Home)return 16;
-   if(bagOpen)return 7;
+   if(bagOpen){
+    if(y>=37&&y<60&&x>=6&&x<Width-6)return 80+(x-6)*4/(Width-12);
+    if(y>=197&&y<225){
+     if(x<72&&bagPage>0)return 84;
+     if(x>=122&&x<194&&(bagPage+1)*6<bagRows.Count)return 85;
+     if(x>=Width-64)return 86;
+    }
+    return -1;
+   }
    if(pick<6&&x>=61&&x<Width-(ds?142:122)&&y>=(ds?51:65)&&y<(ds?65:81)&&slots[pick].Length>=32)return 50;
    if(ds&&x>=Width-142&&x<Width-122&&y>=35&&y<71)return y<53?52:53;
    if(x<61&&y<110)return y>=81?22:20;
@@ -1480,7 +1540,8 @@ public partial class Pilot {
    int active=(int)dataFlags[0];
    mask=(int)dataFlags[1];
    bag=flags.Length>=3&&dataFlags[2]>=0&&dataFlags[2]<=100&&flags.Length==3+3*dataFlags[2]?dataFlags:null;
-   if(bag==null||bagPage*6>=bag[2])bagOpen=false;
+   if(bag==null||bag[2]==0)bagOpen=false;
+   else if(bagOpen)FilterBag(bagFilter);
    liveBattlers.Clear();
    var previousFoe=slots[6];
    var previousRight=slots[7];
@@ -1742,18 +1803,23 @@ public partial class Pilot {
      return;
     }
     if(bagOpen){
-     label(UI.T("回复道具","Healing items"),12,44,green);
-     for(int i=0;i<6&&bagPage*6+i<bag[2];i++){
-      int at=3+(bagPage*6+i)*3,y=69+i*21;
-      label(Item(bag[at]),12,y,white);
-      long v=bag[at+2];
-      long id=bag[at];
-      string effect=v>0?v+" HP":v<0?(-v*12.5)+"%":
-       id==38||id==154?"PP +10":id==39?"PP MAX":id==40?UI.T("全 PP +10","All +10"):id==41?UI.T("全 PP 满","All PP"):UI.T("解状态","Status");
-      label(effect,w-140,y,green);
-      label("× "+bag[at+1],w-64,y,white);
+     for(int i=0;i<4;i++){
+      int x=6+(w-12)*i/4;
+      box(x,37,(w-12)/4-2,23,bagFilter==i?"41414A":hover==80+i?"303036":"212123");
+      label(BagTab(i),x+10,42,bagFilter==i?gold:white);
      }
-     label((bagPage+1)*6<bag[2]?UI.T("下一页","Next"):UI.T("返回","Back"),w-58,210,gold);
+     if(bagRows.Count==0)label(UI.T("暂无此类道具","No items in this category"),12,82,dim);
+     for(int i=0;i<6&&bagPage*6+i<bagRows.Count;i++){
+      int at=bagRows[bagPage*6+i],y=69+i*21;
+      label(Item(bag[at]),12,y,white);
+      label(BagEffect(at),w-148,y,green);
+      label("× "+bag[at+1],w-60,y,white);
+     }
+     box(6,193,w-12,1,"41414A");
+     label(UI.T("上一页","Prev"),12,203,bagPage>0?gold:dim);
+     label((bagPage+1)+" / "+Math.Max(1,(bagRows.Count+5)/6),74,203,white);
+     label(UI.T("下一页","Next"),132,203,(bagPage+1)*6<bagRows.Count?gold:dim);
+     label(UI.T("返回","Back"),w-52,203,gold);
      return;
     }
     var badgeState=g.Save();
