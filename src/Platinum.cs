@@ -528,7 +528,7 @@ internal sealed class CapturePanel:DsTool {
    tick.Interval=125;
    members=party.Nds(ram);
    battleRows=party.NdsPanel(ram,members);
-   if(tracker.Visible)tracker.UpdateTeam(battleRows);
+   if(tracker.Visible)tracker.UpdateNdsTeam(battleRows,game);
    uint ids;
    trainer.Text=uint.TryParse(members[1],out ids)&&ids!=0?String.Format("TID {0:D5}   SID {1:D5}",ids&65535,ids>>16):code;
    result=Predict();
@@ -542,7 +542,7 @@ internal sealed class CapturePanel:DsTool {
      verified=found?UI.T("捕捉成功，已核对队伍 PID","Party PID verified"):UI.T("未能核对队伍，请检查游戏结果","Check the outcome in game");
     }
    }
-  }else{tick.Interval=900;tracker.UpdateTeam(PartyReader.Empty());trainer.Text=code;pending=false;verified=null;}
+  }else{tick.Interval=900;tracker.UpdateNdsTeam(PartyReader.Empty(),game);trainer.Text=code;pending=false;verified=null;}
   if(last==result&&!pending)return;
   last=result;
   string[] lines=result.Split('\n');
@@ -654,7 +654,7 @@ public sealed partial class Library {
     standalone.Update(game.MainWindowHandle,floating,null,snap??true);
     if(DateTime.UtcNow>=refresh){
      refresh=DateTime.UtcNow.AddMilliseconds(450);
-     team.UpdateTeam(memory.Snapshot(buffer)?party.NdsPanel(buffer):PartyReader.Empty());
+     team.UpdateNdsTeam(memory.Snapshot(buffer)?party.NdsPanel(buffer):PartyReader.Empty(),game);
     }
    }
    string flags=((current!=null?current.Team.Visible:floating!=null&&floating.Visible)?"1":"0")+((snap??true)?"1":"0");

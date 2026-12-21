@@ -226,7 +226,7 @@ path.write_text(s,'utf8')
 # Hold the planned DS keys until the game builds its initial PID seed.
 path = qt / "EmuThread.cpp"
 s = '#include <QFile>\n' + path.read_text('utf8')
-s="#include <QSaveFile>\n"+s
+s="#include <QSaveFile>\n#include <QSharedMemory>\n#include <QCoreApplication>\n#include <atomic>\n#include <new>\n"+s
 anchor = 'emuInstance->nds->SetKeyMask(emuInstance->inputMask);'
 assert s.count(anchor)==1
 s=s.replace(anchor,'''static thread_local unsigned pilotHeld = qEnvironmentVariableIntValue("PRP_BOOT_KEYS") & 4095;
@@ -244,6 +244,21 @@ s=s.replace(anchor,anchor+'''
                 ++pilotTicks;
                 // The pilot requests a lower-screen sample only during a save sequence.
                 static thread_local const QString session=qEnvironmentVariable("PRP_DS_SESSION");
+                // A single aligned sample, including frames restored from savestates.
+                if (!session.isEmpty()) {
+                    static thread_local QSharedMemory block;
+                    static thread_local std::atomic<quint64>* sample=nullptr;
+                    if (pilotTicks==1) {
+                        block.setNativeKey(QStringLiteral("PokeRNGPilot.NDS.%1").arg(QCoreApplication::applicationPid()));
+                        if (block.create(8))
+                            sample=new(block.data()) std::atomic<quint64>(0);
+                    }
+                    if (sample) {
+                        const quint64 keys=((~pilotInput)&4095)|(pilotTouch?4096:0);
+                        sample->store((quint64(0x4453)<<48)|(keys<<32)|emuInstance->nds->NumFrames,
+                                      std::memory_order_release);
+                    }
+                }
                 if (addr>0 && !session.isEmpty() && pilotTicks%8==0 && QFile::exists(session+".sample")) {
                     auto& gpu=emuInstance->nds->GPU;
                     auto pixels=gpu.Framebuffer[gpu.FrontBuffer][1].get();

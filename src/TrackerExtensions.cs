@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.MemoryMappedFiles;
 using System.Drawing;
 using System.Text;
 using System.Collections.Generic;
@@ -340,6 +341,28 @@ public partial class Pilot {
     if(!ext.live){ResolveActive();break;}
    }
   }
+  uint? ndsSampleFrame;
+  int ndsSamplePid;
+  internal void UpdateNdsTeam(string[] rows,System.Diagnostics.Process game){
+   int pid=game==null||game.HasExited?0:game.Id;
+   if(pid!=ndsSamplePid){extensionFrame=null;ndsSamplePid=pid;}
+   ndsSampleFrame=null;
+   palKeys=0;
+   if(pid!=0&&running.Count!=0&&!String.IsNullOrEmpty(rows[0])){
+    try{
+     using(var shared=MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+pid,MemoryMappedFileRights.Read))
+     using(var view=shared.CreateViewAccessor(0,8,MemoryMappedFileAccess.Read)){
+      ulong sample=view.ReadUInt64(0);
+      if((sample>>48)==0x4453){
+       ndsSampleFrame=unchecked((uint)sample);
+       palKeys=(int)((sample>>32)&8191);
+       if(palKeys!=0)lastInput=Environment.TickCount;
+      }
+     }
+    }catch(IOException){}catch(UnauthorizedAccessException){}
+   }
+   UpdateTeam(rows);
+  }
   uint? extensionFrame;
   int extensionTime;
   void AdvanceExtensions(string header,int now){
@@ -347,32 +370,43 @@ public partial class Pilot {
    var fields=(header??"").Split(' ');
    uint frame;
    int column=fields.Length==8?0:fields.Length==6?1:-1;
-   if(column<0||!uint.TryParse(fields[column],out frame)){extensionFrame=null;return;}
+   if(generation==4||generation==5){
+    if(!ndsSampleFrame.HasValue){
+     if(extensionFrame.HasValue)foreach(var ext in running)ext.Dispatch("frames:0:0:0");
+     extensionFrame=null;return;
+    }
+    frame=ndsSampleFrame.Value;
+   }else if(column<0||!uint.TryParse(fields[column],out frame)){extensionFrame=null;return;}
    uint delta=extensionFrame.HasValue&&frame>extensionFrame.Value?frame-extensionFrame.Value:0;
    int ms=unchecked(now-extensionTime);
    extensionFrame=frame;extensionTime=now;
    // A rewind or large discontinuity starts a new sample, never replay a whole save.
    if(delta>3600)delta=0;
+   var party=ExtensionParty();
    do{
     int chunk=(int)Math.Min(delta,60u);
     int duration=delta==0?0:(int)((long)Math.Max(0,ms)*chunk/delta);
     string evt="frames:"+chunk+":"+duration+":"+palKeys;
     foreach(var ext in running){
-     ext.Dispatch(evt);
+     ext.Tick(evt,party);
      if(!ext.live){ResolveActive();return;}
     }
     delta-=(uint)chunk;ms-=duration;
    }while(delta>0);
    Invalidate();
   }
-  void UpdateExtensions(){
-   if(extensions.Count==0)return;
+  int[] ExtensionParty(){
    int[] data=new int[45];
    for(int i=0;i<9;i++){
     var s=slots[i];if(s==null)continue;
     data[i*5]=int.Parse(stats[s[0]-1].Split()[0]);data[i*5+1]=(int)s[2];
     data[i*5+2]=(int)s[10];data[i*5+3]=(int)s[4];data[i*5+4]=unchecked((int)s[1]);
    }
+   return data;
+  }
+  void UpdateExtensions(){
+   if(extensions.Count==0)return;
+   var data=ExtensionParty();
    foreach(var ext in running){
     if(!ext.live){ResolveActive();break;}
     bool battle=slots[6]!=null;

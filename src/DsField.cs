@@ -958,7 +958,7 @@ public partial class Pilot {
     WaitDs();return;
    }
    bool ready=ds.Read();
-   cubeParty.UpdateTeam(ready?ds.Reader.NdsPanel(ds.Bytes,ds.Members):PartyReader.Empty());RefreshDs();
+   cubeParty.UpdateNdsTeam(ready?ds.Reader.NdsPanel(ds.Bytes,ds.Members):PartyReader.Empty(),ds.Child);RefreshDs();
    if(!Working)return;
    if(!ready||DateTime.UtcNow>verifyBy||ds.Id!=identity){
     LockDs(false);status.Text=UI.T("未能核对结果","Could not verify.");return;

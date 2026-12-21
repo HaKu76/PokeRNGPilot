@@ -321,6 +321,37 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
  $p=[Activator]::CreateInstance($t,@($code))
  try{
   $t.GetField('recordRoot',$f).SetValue($p,"$tmp/$code")
+  if($code -in 'CPUJ','IREJ'){
+   $ndsClock=[Text.Encoding]::UTF8.GetBytes(@"
+local ext={status=''}
+function ext.startup()
+ Program.addFrameCounter('nds',3,function()
+  local keys=joypad.get()
+  assert(keys.X and not keys.Y and keys.Touch and keys.Start)
+  ext.status=ext.status..'tick'
+ end)
+end
+return ext
+"@)
+   $probe=[Activator]::CreateInstance($extType,$ef,$null,@(,$ndsClock),$null)
+   $running=$t.GetField('running',$f).GetValue($p)
+   $running.Add($probe)
+   $session=[Diagnostics.Process]::GetCurrentProcess()
+   $map=[IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew("PokeRNGPilot.NDS.$PID",8)
+   $writer=$map.CreateViewAccessor()
+   try{
+    $rows=[string[]]@('DEADBEEF','','-','-','-','-','-','-','-','-1 -1')
+    $updateDs=$t.GetMethod('UpdateNdsTeam',$f)
+    foreach($n in 90,90,91,92,93,93,70,72){
+     $writer.Write([long]0,([long]0x4453140800000000+$n))
+     $updateDs.Invoke($p,@($rows.PSObject.BaseObject,$session))
+    }
+    if($extType.GetField('status',$ef).GetValue($probe) -ne 'tick'){throw "NDS frame and button sample $code"}
+    $writer.Write([long]0,[long]0)
+    $updateDs.Invoke($p,@($rows.PSObject.BaseObject,$session))
+    if($t.GetField('extensionFrame',$f).GetValue($p) -ne $null -or $t.GetField('palKeys',$f).GetValue($p)){throw "Stale NDS sample $code"}
+   }finally{$writer.Dispose();$map.Dispose();$session.Dispose();[void]$running.Remove($probe);$probe.Dispose()}
+  }
   if($code -in 'BPEJ','CPUJ'){
    if($code -eq 'BPEJ'){
     $timerSource=[Text.Encoding]::UTF8.GetBytes(@"

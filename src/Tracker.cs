@@ -1795,8 +1795,8 @@ public partial class Pilot {
    }
    if(active!=lead||!StageView)battleStat=-1;
    lead=active;last=key;
-   UpdateExtensions();
    AdvanceExtensions(data[0],Environment.TickCount);
+   UpdateExtensions();
    if(refreshChart!=null)refreshChart();
    if(slots[pick]==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
    SyncCoverage(false);

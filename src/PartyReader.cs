@@ -549,9 +549,9 @@ public partial class Pilot {
     if(rows==null){
      state.Text=platform=="3DS"?UI.T("请启用 Azahar RPC","Enable Azahar RPC"):
       platform=="GC"?UI.T("等待 Dolphin 脚本","Waiting for Dolphin Lua"):UI.T("等待 melonDS","Waiting for melonDS");
-     ids.Text="";tracker.UpdateTeam(PartyReader.Empty());return;
+     ids.Text="";if(platform=="NDS")tracker.UpdateNdsTeam(PartyReader.Empty(),Game);else tracker.UpdateTeam(PartyReader.Empty());return;
     }
-    tracker.UpdateTeam(rows);
+    if(platform=="NDS")tracker.UpdateNdsTeam(rows,Game);else tracker.UpdateTeam(rows);
     string[] header=rows[0].Split();
     state.Text=header[0]==""?code:"Seed  "+header[0];
     uint owner;

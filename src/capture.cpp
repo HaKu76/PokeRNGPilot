@@ -197,7 +197,7 @@ local mask=0
 joypad={}
 function joypad.get()
  local state={}
- for i,k in ipairs{"A","B","Select","Start","Right","Left","Up","Down","R","L"} do
+ for i,k in ipairs{"A","B","Select","Start","Right","Left","Up","Down","R","L","X","Y","Touch"} do
   state[k]=(mask & (1<<(i-1)))~=0
  end
  return state
