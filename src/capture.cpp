@@ -145,7 +145,86 @@ end
 function gui.clearImageCache() emit(7,240,0,0,0) end
 function Drawing.drawImage(...) if Drawing.allowCachedImages then gui.drawImage(...) end end
 function Drawing.drawImageRegion(...) if Drawing.allowCachedImages then gui.drawImageRegion(...) end end
-Drawing.clearImageCache=gui.clearImageCache
+Program={Frames={Others={}},clientFpsMultiplier=1}
+local function step(self)
+ if self.paused or self.finished then return end
+ self.framesElapsed=self.framesElapsed+(self.scaled and 1/Program.clientFpsMultiplier or 1)
+ if self.framesElapsed+1e-9<self.maxFrames then return end
+ self.framesElapsed=0
+ if type(self.callFunc)=="function" then
+  self.timesExecuted=self.timesExecuted+1
+  if self.maxExecutions and self.timesExecuted>=self.maxExecutions then self.finished=true end
+  self.callFunc()
+ end
+end
+function Program.addFrameCounter(label,frames,fn,limit,scaled)
+ if label==nil or (frames or 0)<=0 then return end
+ local t={framesElapsed=0,maxFrames=frames,callFunc=fn,timesExecuted=0,maxExecutions=limit,
+  finished=false,paused=false,scaled=scaled,step=step,
+  pause=function(self) self.paused=true end,unpause=function(self) self.paused=false end}
+ Program.Frames.Others[label]=t
+ return t
+end
+function Program.removeFrameCounter(label)
+ if label~=nil then Program.Frames.Others[label]=nil end
+end
+-- NDS Tracker counters are driven by their owner, unlike Program timers.
+function FrameCounter(frames,callback,params,sync)
+ local counter={}
+ local remaining,paused=frames,false
+ function counter.reset()
+  remaining=sync and math.floor(frames*math.max(1,Program.clientFpsMultiplier)) or frames
+ end
+ function counter.pause() paused=true end
+ function counter.resume() paused=false end
+ function counter.setFrames(n) frames=n counter.reset() end
+ function counter.decrement()
+  remaining=remaining-1
+  if remaining<=0 then
+   counter.reset()
+   if not paused then callback(params) end
+  end
+ end
+ return counter
+end
+local clearPending=false
+function Drawing.clearImageCache(frames,scaled)
+ if type(frames)=="number" and frames>0 then
+  Program.addFrameCounter("ClearImageCache",frames,function() clearPending=true end,1,scaled)
+ else gui.clearImageCache() end
+end
+local mask=0
+joypad={}
+function joypad.get()
+ local state={}
+ for i,k in ipairs{"A","B","Select","Start","Right","Left","Up","Down","R","L"} do
+  state[k]=(mask & (1<<(i-1)))~=0
+ end
+ return state
+end
+joypad.getimmediate=joypad.get
+function PilotAdvance(count,ms,keys)
+ mask=keys
+ if count==0 then return end
+ Program.clientFpsMultiplier=ms>0 and count*1000/(60*ms) or 1
+ local timers=Program.Frames.Others
+ for i=1,count do
+  if next(timers)==nil then break end
+  local pending={}
+  for key,t in pairs(timers) do if not t.paused then pending[key]=t end end
+  for key,t in pairs(pending) do
+   if timers[key]==t then
+    t:step()
+    if t.finished and timers[key]==t then timers[key]=nil end
+   end
+  end
+ end
+end
+function PilotResetTimers()
+ Program.Frames.Others={}
+ clearPending=false
+ mask=0
+end
 PokemonData={Types={EMPTY=""}}
 for name in ("normal fighting flying poison ground rock bug ghost steel fire water grass electric psychic ice dragon dark fairy unknown"):gmatch("%a+") do
  PokemonData.Types[name:upper()]=name
@@ -326,7 +405,10 @@ function gui.drawEllipse(x,y,w,h,border,fill) emit(8,x,y,w,h,border,fill) end
 Constants.STAT_STATES={[0]={text=" ",textColor="Default text"},{text="+",textColor="Positive text"},
  {text="--",textColor="Negative text"},{text="=",textColor="Default text"}}
 local buttons={}
-function PilotClearButtons() buttons={} end
+function PilotClearButtons()
+ buttons={}
+ if clearPending then clearPending=false gui.clearImageCache() end
+end
 Input={}
 function Input.isMouseInArea(mx,my,x,y,w,h)
  return mx>=x and mx<=x+w and my>=y and my<=y+h
@@ -473,6 +555,14 @@ int extensionEvent(lua_State* L){
         lua_rawseti(L,-2,i+1);
     }
     lua_setglobal(L,"Party");
+    int elapsed=0,ms=0,keysHeld=0;
+    if(sscanf(event,"frames:%d:%d:%d",&elapsed,&ms,&keysHeld)==3){
+        lua_getglobal(L,"PilotAdvance");
+        lua_pushinteger(L,elapsed);
+        lua_pushinteger(L,ms);
+        lua_pushinteger(L,keysHeld);
+        lua_call(L,3,0);
+    }
     int id=0,x=0,y=0,left=0,top=0,w=1,h=1,type=2,icon=0,selected=0,mx=0,my=0;
     char page[32]={};
     int fields=sscanf(event,"onButtonClicked:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%31[^:]",
@@ -496,6 +586,10 @@ int extensionEvent(lua_State* L){
         lua_call(L,click?1:0,0);
     }else lua_pop(L,1);
     lua_pushvalue(L,1);
+    if(!strcmp(event,"unload")){
+        lua_getglobal(L,"PilotResetTimers");
+        lua_call(L,0,0);
+    }
     lua_getfield(L,1,"status");
     return 2;
 }

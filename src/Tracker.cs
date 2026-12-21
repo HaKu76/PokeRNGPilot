@@ -1733,7 +1733,8 @@ public partial class Pilot {
    string activePrefix="active"+generation+" ";
    var battlers=generation>=3&&generation<=5?Array.FindAll(data,line=>line.StartsWith(activePrefix)):new string[0];
    var trainerParty=Array.Find(data,line=>line.StartsWith("trainer-party "));
-   string key=String.Join("|",battlers)+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty;if(last==key)return;
+   string key=String.Join("|",battlers)+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty;
+   if(last==key){AdvanceExtensions(data[0],Environment.TickCount);return;}
    ReadField(fieldStatus,sideStatus,effects,delayed);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
    for(int i=0;i<6;i++)nicknames[i]=words.Length==7?DecodeName(words[i+1]):"";
@@ -1795,6 +1796,7 @@ public partial class Pilot {
    if(active!=lead||!StageView)battleStat=-1;
    lead=active;last=key;
    UpdateExtensions();
+   AdvanceExtensions(data[0],Environment.TickCount);
    if(refreshChart!=null)refreshChart();
    if(slots[pick]==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
    SyncCoverage(false);

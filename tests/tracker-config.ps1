@@ -322,6 +322,44 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
  try{
   $t.GetField('recordRoot',$f).SetValue($p,"$tmp/$code")
   if($code -in 'BPEJ','CPUJ'){
+   if($code -eq 'BPEJ'){
+    $timerSource=[Text.Encoding]::UTF8.GetBytes(@"
+local ext={status=''}
+local function append(k) ext.status=ext.status..k end
+function ext.startup()
+ local n=0
+ local ds=FrameCounter(2,function(value) n=n+value end,5)
+ ds.pause() ds.decrement() ds.decrement() assert(n==0)
+ ds.resume() ds.decrement() ds.reset() ds.decrement() assert(n==0)
+ ds.decrement() ds.setFrames(1) ds.decrement() assert(n==10)
+ local t=Program.addFrameCounter('held',2,function() append('H') end,2)
+ t:pause()
+ Program.addFrameCounter('once',3,function()
+  assert(joypad.get().A and joypad.getimmediate().L and not joypad.get().B)
+  append('A') t:unpause()
+  Program.addFrameCounter('once',1,function() append('B') end,1)
+ end,1)
+ Program.addFrameCounter('scaled',3,function() append('S') end,1,true)
+ Program.addFrameCounter('cancel',1,function() append('X') end)
+ Program.removeFrameCounter('cancel')
+end
+return ext
+"@)
+    $timerPlugin=[Activator]::CreateInstance($extType,$ef,$null,@(,$timerSource),$null)
+    $running=$t.GetField('running',$f).GetValue($p)
+    $running.Add($timerPlugin)
+    try{
+     $t.GetField('palKeys',$f).SetValue($p,513)
+     $advance=$t.GetMethod('AdvanceExtensions',$f)
+     foreach($pair in @(@(100,1000),@(100,1200),@(103,1225),@(95,1240),@(95,1300))){
+      $advance.Invoke($p,@("$($pair[0]) 0 0 0 0 0 0 0",$pair[1]))
+     }
+     $statusField=$extType.GetField('status',$ef)
+     if($statusField.GetValue($timerPlugin) -ne 'A'){throw "Frame counter pause or rewind $($timerPlugin.error)"}
+     $advance.Invoke($p,@('101 0 0 0 0 0 0 0',1350))
+     if($statusField.GetValue($timerPlugin) -notmatch '^AB(HS|SH)H$'){throw "Frame counter scaling $($statusField.GetValue($timerPlugin))"}
+    }finally{[void]$running.Remove($timerPlugin);$timerPlugin.Dispose();$t.GetField('palKeys',$f).SetValue($p,0)}
+   }
    $previewSource=[Text.Encoding]::UTF8.GetBytes(@"
 local ext={status=''}
 function ext.afterRedraw()

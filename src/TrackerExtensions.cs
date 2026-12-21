@@ -340,6 +340,31 @@ public partial class Pilot {
     if(!ext.live){ResolveActive();break;}
    }
   }
+  uint? extensionFrame;
+  int extensionTime;
+  void AdvanceExtensions(string header,int now){
+   if(running.Count==0){extensionFrame=null;return;}
+   var fields=(header??"").Split(' ');
+   uint frame;
+   int column=fields.Length==8?0:fields.Length==6?1:-1;
+   if(column<0||!uint.TryParse(fields[column],out frame)){extensionFrame=null;return;}
+   uint delta=extensionFrame.HasValue&&frame>extensionFrame.Value?frame-extensionFrame.Value:0;
+   int ms=unchecked(now-extensionTime);
+   extensionFrame=frame;extensionTime=now;
+   // A rewind or large discontinuity starts a new sample, never replay a whole save.
+   if(delta>3600)delta=0;
+   do{
+    int chunk=(int)Math.Min(delta,60u);
+    int duration=delta==0?0:(int)((long)Math.Max(0,ms)*chunk/delta);
+    string evt="frames:"+chunk+":"+duration+":"+palKeys;
+    foreach(var ext in running){
+     ext.Dispatch(evt);
+     if(!ext.live){ResolveActive();return;}
+    }
+    delta-=(uint)chunk;ms-=duration;
+   }while(delta>0);
+   Invalidate();
+  }
   void UpdateExtensions(){
    if(extensions.Count==0)return;
    int[] data=new int[45];
