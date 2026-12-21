@@ -12,7 +12,7 @@ public partial class Pilot {
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern IntPtr openTrackerExtension(byte[] src,int size);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
-   static extern int tickTrackerExtension(IntPtr vm,string name,int[] party,[Out]byte[] result,int capacity);
+   static extern int tickTrackerExtension(IntPtr vm,byte[] name,int[] party,[Out]byte[] result,int capacity);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern void closeTrackerExtension(IntPtr vm);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
@@ -178,7 +178,7 @@ public partial class Pilot {
    }
    string Call(string name,int[] data){
     if(!live)return "";
-    int rc=tickTrackerExtension(vm,name,data,buffer,buffer.Length);
+    int rc=tickTrackerExtension(vm,Encoding.UTF8.GetBytes(name+"\0"),data,buffer,buffer.Length);
     string value=Encoding.UTF8.GetString(buffer,0,Array.IndexOf(buffer,(byte)0));
     if(rc==0)return value;
     error=value.Length>0?value:UI.T("扩展执行失败","Extension failed");
@@ -261,6 +261,40 @@ public partial class Pilot {
    while(bottom<Height&&sameRow(bottom))bottom++;
    return Rectangle.FromLTRB(left+240,top,right+240,bottom);
   }
+  string ExtensionText(int hit){
+   if(hit==45)return UI.T("查询图鉴","Look up");
+   if(hit==16||hit==74)return UI.T("返回","Back");
+   if(page==ViewPage.Menu){
+    if(hit>=20&&hit<20+pages.Length)return pages[hit-20];
+    if(hit==43)return MapTitle;
+    if(hit==44)return UI.T("记录与设置","Logs and settings");
+   }
+   if(page==ViewPage.Coverage){
+    if(hit>=100&&hit<118)return typeNames[hit-100];
+    if(hit>=120&&hit<126)return coverageFactors[hit-120]+"×";
+    if(hit==131)return UI.T("当前招式","Moves");
+    if(hit==132)return UI.T("最终进化","Final only");
+    if(hit==136)return expandedRows?UI.T("收起","Less"):UI.T("展开","More");
+    if(hit>=133&&hit<=135)return CoverageTip(hit);
+    if(hit>=140&&coverageStart+hit-140<coverageGroups[coverageGroup].Count){
+     int key=coverageGroups[coverageGroup][coverageStart+hit-140];
+     return species[coverageData[key][0]-1]+FormSuffix(key);
+    }
+   }
+   var mon=slots[pick];
+   if(page==ViewPage.Home&&mon!=null){
+    if(hit==46)return species[MemberData(mon)[0]-1];
+    if(hit==47){
+     int skill=ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
+     if(skill>0&&skill<=abilities.Length)return abilities[skill-1];
+    }
+    if(hit>=10&&hit<=13){
+     int move=(int)mon[12+2*(hit-10)];
+     if(move>0&&move<moves.Length)return moves[move];
+    }
+   }
+   return "";
+  }
   string ExtensionButton(int hit,int x,int y){
    var point=BodyPoint(x,y);
    var box=ExtensionBounds(hit,x,y);
@@ -268,8 +302,9 @@ public partial class Pilot {
     page==ViewPage.Home&&hit==20?pick:-1;
    int icon=slot>=0&&slots[slot]!=null?(int)slots[slot][0]:0;
    int type=icon>0?7:hit>=60&&hit<65?8:hit==15||hit==44||hit==52||hit==53?6:2;
+   string caption=ExtensionText(hit);
    return String.Format("onButtonClicked:{0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}:{9}:{10}:{11}:{12}",
-    hit,point.X,point.Y,box.X,box.Y,box.Width,box.Height,type,icon,slot==pick?1:0,x+240,y,page);
+    hit,point.X,point.Y,box.X,box.Y,box.Width,box.Height,type,icon,slot==pick?1:0,x+240,y,page)+(caption.Length==0?"":":"+caption);
   }
   void ExtensionInput(int hit,int x,int y){
    string input=null;

@@ -214,7 +214,7 @@ foreach($sample in 'BattleHP','loop','bad','memory'){
   if($extType.GetField('status',$ef).GetValue($ext) -match ' HP'){throw 'Extension battle reset'}
  }finally{$ext.Dispose()}
 }
-$callbackSource=[Text.Encoding]::UTF8.GetBytes("local x={} function x.onButtonClicked(b) if b.id==0 then assert(b:isVisible() and b.isHighlighted and b.type==Constants.ButtonTypes.POKEMON_ICON and b:getIconId()==1 and b.box[1]==240 and b.clickableArea[3]==33 and b.mouseX==252 and b.page=='Home') end x.status=b.id..'/'..b.x..'/'..b.y end function x.afterRedraw() x.status=x.status..'!' end return x")
+$callbackSource=[Text.Encoding]::UTF8.GetBytes("local x={} function x.onButtonClicked(b) if b.id==45 then assert(b.page=='Menu' and b.text==b:getText()) x.status=b:getText() return end if b.id==0 then assert(b:isVisible() and b.isHighlighted and b.type==Constants.ButtonTypes.POKEMON_ICON and b:getIconId()==1 and b.box[1]==240 and b.clickableArea[3]==33 and b.mouseX==252 and b.page=='Home') end x.status=b.id..'/'..b.x..'/'..b.y end function x.afterRedraw() x.status=x.status..'!' end return x")
 $callbacks=[Activator]::CreateInstance($extType,$ef,$null,@(,$callbackSource),$null)
 try{
  $dispatch=$extType.GetMethod('Dispatch',$ef)
@@ -223,6 +223,9 @@ try{
  if($extType.GetField('status',$ef).GetValue($callbacks) -ne '15/275/10!'){throw 'Extension click and redraw'}
  $dispatch.Invoke($callbacks,@('onButtonClicked:0:12:9:240:0:33:33:7:1:1:252:9:Home'))
  if($extType.GetField('status',$ef).GetValue($callbacks) -ne '0/12/9'){throw 'Extension button metadata'}
+ $caption=([string][char]0x56fe)+([char]0x9274)+': Look up'
+ $dispatch.Invoke($callbacks,@("onButtonClicked:45:12:9:240:0:33:33:2:0:0:252:9:Menu:$caption"))
+ if($extType.GetField('status',$ef).GetValue($callbacks) -ne $caption){throw 'Extension UTF8 button text'}
 }finally{$callbacks.Dispose()}
 $resolve=$a.GetType('Pilot+TeamPanel').GetMethod('ResolveExtensions',$flags)
 $registry=[Activator]::CreateInstance($resolve.GetParameters()[0].ParameterType)
@@ -371,6 +374,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $touch=$t.GetMethod('OnMouseDown',$f)
   $pressPanel={param($x,$y) $touch.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,$x,$y,0)))}
   & $pressPanel ($p.Width-40) 15
+  $buttonEvent=$t.GetMethod('ExtensionButton',$f).Invoke($p,@(23,215,88))
+  $pageLabel=$t.GetField('pages',$f).GetValue($p)[3]
+  if(!$buttonEvent.EndsWith(":Menu:$pageLabel")){throw "Coverage button label $code"}
   & $pressPanel 215 88
   if($t.GetField('page',$f).GetValue($p).ToString() -ne 'Coverage'){throw "Coverage entry $code"}
   if(!$t.GetField('coverageList',$f).GetValue($p)){& $pressPanel 12 42}
