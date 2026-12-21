@@ -1148,6 +1148,19 @@ public partial class Pilot {
   // Item ids are shared by the DS and 3DS games. Type indices use the panel order.
   static readonly int[] plateTypes={9,10,12,11,14,1,3,4,2,13,6,5,7,15,16,8};
   static readonly int[] driveTypes={10,12,9,14};
+  bool SameTypeBonus(int move,long[] mon){
+   if(move<1||move>info.Length||mon==null||generation!=3&&slots[6]==null)return false;
+   // Fixed damage, OHKO, recoil-only and typeless attacks ignore STAB.
+   switch(move){
+    case 12:case 32:case 49:case 68:case 69:case 82:case 90:case 101:case 117:
+    case 149:case 162:case 165:case 243:case 283:case 329:case 368:case 515:case 717:return false;
+    case 248:case 251:case 353:if(generation<5)return false;break;
+   }
+   int type=MoveType(move,mon);
+   if(type<0||type>=18)return false;
+   var data=MemberData(mon);
+   return type==data[2]||type==data[3];
+  }
   int MoveElement(int id,long[] mon,string baseType){
    long item=mon.Length>20?mon[20]:0;
    if(id==449&&generation>=4){
@@ -1561,7 +1574,9 @@ public partial class Pilot {
     if(hit>=10&&hit<=13&&slots[pick]!=null){
      if(detail<0)msg=DexHint("M",(int)slots[pick][12+2*(hit-10)],msg);
      else msg=UI.T("返回招式","Back to moves");
-     string range=TripleRange((int)slots[pick][12+2*(hit-10)]);
+     int hoveredMove=(int)slots[pick][12+2*(hit-10)];
+     if(detail<0&&SameTypeBonus(hoveredMove,slots[pick]))msg=UI.T("本系加成 · 威力栏显示基础或当前威力，未计入加成","STAB applies · Listed power excludes this bonus")+Environment.NewLine+msg;
+     string range=TripleRange(hoveredMove);
      if(range!="")msg=UI.T("三打射程 · ","Triple range · ")+range+Environment.NewLine+msg;
     }
     if(hit==46||hit>=0&&hit<6){
@@ -2308,12 +2323,13 @@ public partial class Pilot {
      if(m<1||m>info.Length||m>=moves.Length){if(detail==i)detail=-1;continue;}
      var move=info[m-1].Split();
      string powerText=MovePower(m,a,i,move[1]);
+     bool stab=SameTypeBonus(m,a);
      int type=MoveElement(m,a,move[0]);
      if(type<0)type=types.Length-1;
      string color=typeInk&&!drawingPartyTheme?colors[type]:"lowerText";
      if(detail==i){
       box(6,MovesY+1,w-12,63,"lowerBox");
-      label(moves[m]+"  ›",9,157,color);label(typeNames[type],w-100,157,color);
+      label(moves[m]+"  ›",9,157,color);label(typeNames[type]+(stab?UI.T(" · 本系"," · STAB"):""),w-110,157,stab?green:color);
       label("PP "+(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString())+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,"lowerText");
       label(TripleRange(m),w-100,176,gold);
       label(UI.T("威力 ","Power ")+powerText+"    "+UI.T("命中 ","Accuracy ")+(move[3]=="0"?"-":move[3]),9,195,dim);
@@ -2347,7 +2363,7 @@ public partial class Pilot {
        if(target>=0)DrawEffect(label,m,target,w-163-13*(targets-1-j),y);
       }
      }
-     label(powerText,w-(powerText.Length>7?115:powerText.Length>3?104:92),y,"lowerText");
+     label(powerText,w-(powerText.Length>7?115:powerText.Length>3?104:92),y,stab?green:"lowerText");
      label(move[3]=="0"?"-":move[3],w-41,y,"lowerText");
     }
     g.Restore(badgeState);bodyFrame=Rectangle.Empty;

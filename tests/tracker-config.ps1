@@ -2158,9 +2158,12 @@ return {afterRedraw=function()
     $currentMeta=$t.GetMethod('MemberData',$f)
     $readActiveWeight=$t.GetMethod('Weight',$f)
     if($currentMeta.Invoke($p,(,$activeSlots[1]))[2] -ne 12 -or $readActiveWeight.Invoke($p,(,$activeSlots[6])) -ne 91){throw "Battle types/weight $code"}
+    $bonus=$t.GetMethod('SameTypeBonus',$f)
+    if(!$bonus.Invoke($p,@(85,$activeSlots[1].PSObject.BaseObject)) -or $bonus.Invoke($p,@(86,$activeSlots[1].PSObject.BaseObject))){throw "Current type STAB $code"}
     $battleRam[$rootAt+12]=11
     $p.UpdateTeam([string[]](& $read4),$null)
     if($currentMeta.Invoke($p,(,$activeSlots[1]))[2] -ne 10){throw "Changed type $code"}
+    if(!$bonus.Invoke($p,@(55,$activeSlots[1].PSObject.BaseObject)) -or $bonus.Invoke($p,@(85,$activeSlots[1].PSObject.BaseObject))){throw "Updated STAB $code"}
     $battleRam[$rootAt-24]=2
     $battleRam[$rootAt+192+92]=1
     $switched=[string[]](& $read4)
