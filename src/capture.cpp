@@ -184,6 +184,44 @@ function Drawing.drawText(x,y,text,color,shadow,size)
  if shadow and Theme.DRAW_TEXT_SHADOWS then gui.drawText(x+1,y+1,text,ink(shadow),nil,size) end
  gui.drawText(x,y,text,ink(color),nil,size)
 end
+function Drawing.drawTransparentTextbox(x,y,text,color,bg,shadow)
+ if text==nil or text=="" then return end
+ local base=ink(bg or "Upper box background")
+ -- Let the host measure the actual glyphs, including double-width text.
+ gui.drawText(x,y,text,0,math.max(0,base-0x40000000),Constants.Font.SIZE)
+ Drawing.drawText(x,y,text,color,shadow or 0x80000000)
+end
+function Drawing.drawTrackerThemePreview(x,y,colors,bars)
+ local function c(k) return ink(colors and colors[k] or k) end
+ local function box(dx,dy,w,h,edge,fill)
+  gui.drawRectangle(x+dx,y+dy,w,h,c(edge),fill and c(fill) or 0)
+ end
+ local function line(dx,dy,w,k)
+  gui.drawLine(x+dx,y+dy,x+dx+w-1,y+dy,c(k))
+ end
+ box(-2,-2,54,54,"Main background","Main background")
+ box(0,0,50,23,"Upper box border","Upper box background")
+ box(0,0,36,23,"Upper box border")
+ box(0,17,36,6,"Upper box border")
+ box(0,28,50,22,"Lower box border","Lower box background")
+ box(0,46,50,4,"Lower box border")
+ for i=0,6 do
+  local k=i==1 and "Positive text" or i==4 and "Negative text" or "Default text"
+  line(37,2+i*3,5,k) line(45,2+i*3,3,k)
+ end
+ for i,w in ipairs{21,11,11,16,21} do
+  line(10,2+(i-1)*3,w,i>3 and "Intermediate text" or "Default text")
+ end
+ line(2,19,14,"Default text")
+ line(1,25,47,"Header text")
+ for i=0,3 do
+  local dy=30+4*i
+  if bars then gui.drawRectangle(x+2,y+dy-1,2,3,0,c("Intermediate text")) end
+  line(5,dy,16,"Lower box text")
+  for j=0,2 do line(27+j*8,dy,5,"Lower box text") end
+ end
+ for i=0,7 do line(2+i*6,48,3,"Lower box text") end
+end
 function Drawing.drawHeader(x,y,text,color,shadow,size) Drawing.drawText(x,y,text,color,shadow,size or 15) end
 function Drawing.drawNumber(x,y,n,spacing,color,shadow,size) Drawing.drawText(x,y,n,color,shadow,size) end
 function Drawing.drawRightJustifiedNumber(x,y,n,spacing,...)
@@ -266,6 +304,24 @@ function Drawing.drawPercentageBar(x,y,w,h,p,c,rtl)
  if fill>0 then gui.drawRectangle(x+(rtl and w-fill or 0),y,fill,h,0,ink(c[1])) end
 end
 function Drawing.drawPokemonIcon(id,x,y,w,h) emit(4,x,y,w or 32,h or w or 32,id) end
+function Drawing.drawSpriteIcon(x,y,id)
+ if type(id)=="number" and id>0 then Drawing.drawPokemonIcon(id,x,y,32,32) end
+end
+Constants.PixelImages={BACK_ARROW={}}
+for y=1,11 do
+ local row={}
+ for x=1,16 do
+  local tip=4+math.abs(y-6)
+  row[x]=((y>=3 and y<=9 and (x==tip or x==tip+1 and x<=7))
+   or (y==6 and x>=4 and x<=11) or (x==12 and y>=3 and y<=5)) and 1 or 0
+ end
+ Constants.PixelImages.BACK_ARROW[y]=row
+end
+function Drawing.createUIElementBackButton(fn,color)
+ local x,y=Constants.SCREEN.WIDTH+Constants.SCREEN.MARGIN+124,Constants.SCREEN.MARGIN+137
+ return {type=Constants.ButtonTypes.PIXELIMAGE,image=Constants.PixelImages.BACK_ARROW,
+  textColor=color,box={x,y,12,12},clickableArea={x-2,y,16,12},onClick=fn}
+end
 function gui.drawEllipse(x,y,w,h,border,fill) emit(8,x,y,w,h,border,fill) end
 Constants.STAT_STATES={[0]={text=" ",textColor="Default text"},{text="+",textColor="Positive text"},
  {text="--",textColor="Negative text"},{text="=",textColor="Default text"}}

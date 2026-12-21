@@ -322,6 +322,25 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
  try{
   $t.GetField('recordRoot',$f).SetValue($p,"$tmp/$code")
   if($code -in 'BPEJ','CPUJ'){
+   $previewSource=[Text.Encoding]::UTF8.GetBytes(@"
+local ext={status=''}
+function ext.afterRedraw()
+ Drawing.drawTrackerThemePreview(244,4,{['Positive text']=0xff00ff00,['Negative text']=0xffff0000,['Intermediate text']=0xff0000ff},true)
+ Drawing.drawTransparentTextbox(300,2,'test',0,0xffabcdef)
+ Drawing.drawSpriteIcon(305,26,25)
+ Drawing.drawButton(Drawing.createUIElementBackButton(function() ext.status='back' end,0xffff0000))
+end
+return ext
+"@)
+   $previewPlugin=[Activator]::CreateInstance($extType,$ef,$null,@(,$previewSource),$null)
+   $surface=New-Object Drawing.Bitmap 150,160
+   $context=[Drawing.Graphics]::FromImage($surface)
+   try{
+    $extType.GetMethod('Paint',$ef).Invoke($previewPlugin,@($p,$context))
+    if($surface.GetPixel(42,9).G -ne 255 -or $surface.GetPixel(42,18).R -ne 255 -or $surface.GetPixel(6,34).B -ne 255){throw "Theme preview $code"}
+    if($surface.GetPixel(61,3).A -ne 191 -or $surface.GetPixel(132,147).R -ne 255){throw "Overlay textbox or arrow $code"}
+    if($pointer.Invoke($previewPlugin,@(366,143)) -or !$pointer.Invoke($previewPlugin,@(367,143))){throw "Back hit area $code"}
+   }finally{$context.Dispose();$surface.Dispose();$previewPlugin.Dispose()}
    $tile=New-Object Drawing.Bitmap 2,1
    $tile.SetPixel(0,0,[Drawing.Color]::Blue);$tile.SetPixel(1,0,[Drawing.Color]::Lime)
    $tile.Save("$tmp/tile.png",[Drawing.Imaging.ImageFormat]::Png);$tile.Dispose()
