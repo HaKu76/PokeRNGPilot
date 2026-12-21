@@ -154,6 +154,11 @@ public partial class Pilot {
    internal bool live{get{return vm!=IntPtr.Zero;}}
    internal bool fighting,started;
    string directory;
+   internal bool referenceLoaded;
+   internal void SetReference(string reference){
+    Call(reference,snapshot);
+    referenceLoaded=true;
+   }
    internal void SetDirectory(string catalog){
     if(directory==catalog)return;
     Call(catalog,snapshot);
@@ -564,6 +569,31 @@ public partial class Pilot {
    return data;
   }
   string extensionDirectory,directoryBranch,rivalName,directoryRival;
+  string referenceData;
+  string ExtensionReference(){
+   if(referenceData!=null)return referenceData;
+   var text=new StringBuilder("@reference:");
+   string path=Asset("api3.gz");
+   if(File.Exists(path)){
+    using(var zip=new System.IO.Compression.GZipStream(File.OpenRead(path),System.IO.Compression.CompressionMode.Decompress))
+    using(var reader=new StreamReader(zip))text.Append(reader.ReadToEnd());
+    if(!UI.English){
+     if(book==null)book=new DexBook(dexVersion,stats);
+     foreach(var pair in book.slot)
+      text.Append("LP").Append(pair.Value).Append(' ').Append(species[pair.Key-1]).Append('\n');
+     foreach(string kind in new[]{"M","A"}){
+      int count=kind=="M"?354:77;
+      for(int id=1;id<=count;id++){
+       string description;
+       text.Append("L").Append(kind).Append(id).Append(' ').Append(kind=="M"?moves[id]:abilities[id-1]);
+       if(book.text.TryGetValue(kind+id,out description))text.Append('\t').Append(description);
+       text.Append('\n');
+      }
+     }
+    }
+   }
+   return referenceData=text.ToString();
+  }
   string TrainerDirectory(){
    if(extensionDirectory!=null&&directoryBranch==rivalBranch&&directoryRival==rivalName)return extensionDirectory;
    ReadRoutes();ReadMachines();
@@ -613,7 +643,10 @@ public partial class Pilot {
    foreach(var ext in running){
     if(!ext.live){ResolveActive();break;}
     bool battle=slots[6]!=null;
-    if(hoenn||kanto)ext.SetDirectory(TrainerDirectory());
+    if(hoenn||kanto){
+     if(!ext.referenceLoaded)ext.SetReference(ExtensionReference());
+     ext.SetDirectory(TrainerDirectory());
+    }
     ext.Tick("afterProgramDataUpdate",data);
     if(ext.fighting!=battle)ext.Tick(battle?"afterBattleBegins":"afterBattleEnds",data);
     if(battle)ext.Tick("afterBattleDataUpdate",data);

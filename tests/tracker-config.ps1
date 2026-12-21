@@ -414,6 +414,17 @@ function ext.afterProgramDataUpdate()
   return
  end
  assert(api.getBattleOutcome()==0 and api.hasGameStarted())
+ local info=api.getPokemonInfo(1)
+ assert(info.pokemonID==1 and info.bst==318 and info.abilities[1]==65 and info.types[2]=='poison')
+ assert(info.friendshipBase==70 and info.catchRate==45 and info.expYield==64 and info.evolution=='16')
+ info.movelvls[1][1]=999
+ assert(api.getPokemonInfo(1).movelvls[1][1]==4 and api.getPokemonInfo(25).evolution.evoItemIds[1]==96)
+ assert(api.getPokemonInfo(277).bst==310 and api.getPokemonInfo(277).types[2]=='')
+ local move=api.getMoveInfo(1)
+ assert(move.id=='1' and move.power=='40' and move.iscontact and move.category=='Physical' and #move.summary>0)
+ local ability=api.getAbilityInfo(1)
+ assert(ability.id==1 and #ability.description>0 and #ability.descriptionEmerald>0)
+ assert(not api.getPokemonInfo(412) and not api.getMoveInfo(0) and not api.getAbilityInfo(78))
  local rewards=api.getGymTMs()
  assert(#rewards==8 and rewards[1]==39 and api.getGymTMs(2)==($tidProbe==656 and 8 or 3))
  rewards[1]=0

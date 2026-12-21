@@ -324,6 +324,45 @@ local active,enemy,viewed,trainer,badgeMask={},{},1,0,0
 local statKeys={"hp","atk","def","spa","spd","spe"}
 local shifts={0,5,10,20,25,15}
 local mapId,bag,outcome=0,{},nil
+)lua" R"lua(
+local reference={}
+function PilotReference(data)
+ reference={}
+ for key,row in data:gmatch("([LAMP]+%d+) ([^\n]+)\n") do reference[key]=row end
+end
+local function lookup(kind,id)
+ if math.type(id)~="integer" or id<=0 then return nil end
+ local key=kind..id
+ local row=reference[key]
+ if not row then return nil end
+ local nextToken=row:gmatch("([^\t]+)")
+ local function read(depth)
+  if depth>10 then error("Invalid reference nesting") end
+  local token=nextToken()
+  local tag,value=token:sub(1,1),token:sub(2)
+  if tag=="n" then return tonumber(value) end
+  if tag=="s" then return value end
+  if tag=="b" then return value=="1" end
+  if tag~="t" then error("Invalid reference field") end
+  local fields={}
+  for i=1,tonumber(value) do
+   local k=read(depth+1)
+   fields[k]=read(depth+1)
+  end
+  return fields
+ end
+ local info=read(0)
+ local translated=reference["L"..key]
+ if translated then
+  local name,description=translated:match("^([^\t]+)\t?(.*)$")
+  info.name=name or info.name
+  if description and description~="" then info[kind=="M" and "summary" or "description"]=description end
+ end
+ return info
+end
+function TrackerAPI.getPokemonInfo(id) return lookup("P",id) end
+function TrackerAPI.getMoveInfo(id) return lookup("M",id) end
+function TrackerAPI.getAbilityInfo(id) return lookup("A",id) end
 local directory,wins="",""
 function PilotDirectory(data) directory="\n"..data end
 local function numbers(s)
@@ -770,9 +809,10 @@ int extensionEvent(lua_State* L){
         lua_replace(L,1);
     }
     const auto event=static_cast<const char*>(lua_touserdata(L,2));
-    if(!strncmp(event,"@catalog:",9)){
-        lua_getglobal(L,"PilotDirectory");
-        lua_pushstring(L,event+9);
+    bool reference=!strncmp(event,"@reference:",11);
+    if(reference||!strncmp(event,"@catalog:",9)){
+        lua_getglobal(L,reference?"PilotReference":"PilotDirectory");
+        lua_pushstring(L,event+(reference?11:9));
         lua_call(L,1,0);
         lua_pushvalue(L,1);lua_pushnil(L);
         return 2;
