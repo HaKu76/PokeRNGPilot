@@ -195,14 +195,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $book=$t.GetField('book',$f).GetValue($p)
   $dex=$book.GetType().GetField('pokemon',$f).GetValue($book)
   $slots=$book.GetType().GetField('slot',$f).GetValue($book)
-  if($code -in 'BPEJ','ADAJ','IRBJ'){
+  if($code -in 'BPEJ','ADAJ','IPKJ','IRBJ'){
    $import=$t.GetMethod('LoadBaseStats',$f)
    $file="$tmp/$code.log"
-   $gameName=if($code -eq 'IRBJ'){'Black'}elseif($code -eq 'ADAJ'){'Diamond'}else{'Emerald'}
+   $gameName=if($code -eq 'IRBJ'){'Black'}elseif($code -eq 'ADAJ'){'Diamond'}elseif($code -eq 'IPKJ'){'HeartGold'}else{'Emerald'}
    $lines=@('--Pokemon Base Stats & Types--','NUM|NAME|TYPE|HP|ATK|DEF|SPA|SPD|SPE')
    $abilityCols=if($code -eq 'IRBJ'){'SpeedBoost|Static|Drizzle|None'}else{'Speed Boost|-------|Leftovers'}
    $lines+=foreach($n in $dex.Keys){"$n|test$n|FIRE / ICE|12|15|16|23|25|31|$abilityCols"}
    $routesBefore=$t.GetField('routes',$f).GetValue($p).Count
+   $lines+=@('--Wild Pokemon--','Set #1 - Test Lake Fishing (rate=20)')
+   $slotsInSet=if($code -eq 'BPEJ'){10}else{5}
+   if($code -in 'ADAJ','IPKJ'){$lines[-1]='Set #1 - Test Lake Old Rod (rate=20)'}
+   $lines+=@('test1 Lvs 2-5','test2 Lv6','test1 Lv8','test3 Lv7','test4 Lv10')
+   if($slotsInSet -eq 10){$lines+=@('test1 Lv20','test1 Lv25','test2 Lv30','test3 Lv30','test4 Lv40')}
    $lines+=@('--Trainers Pokemon--','#59 (Old => Test Leader) - test1 @ Leftovers Lv12, test4 Lv18','#9999 (Other) - Special Form Lv5')
    $lines+=@('--Randomized Evolutions--','test1 -> test4, test5 and test6','test7 -> test4')
    $lines+=@('--Pokemon Movesets--','001 Test -> Other','Learned upon evolution: Pound','Level 1: Test Punch','Level 10 : Double Slap','Egg Moves:','Level 12: Pound','--Move Data--','NUM|NAME|TYPE|POWER|ACC|PP','2|Test Punch|WATER|85|95|15')
@@ -224,12 +229,21 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $open.Invoke($p,@('P',1))
    $t.GetField('dexPanel',$f).GetValue($p).Dispose()
    $trainerPages=$t.GetField('routes',$f).GetValue($p)
-   if($trainerPages.Count -ne $routesBefore+2){throw 'trainer index'}
-   foreach($routeNo in ($routesBefore+1),($routesBefore+2)){
+   $wildPage=$trainerPages[$routesBefore]
+   $encounters=$wildPage.GetType().GetField('entries',$f).GetValue($wildPage)
+   $expectedRate=if($code -eq 'BPEJ'){70}elseif($code -eq 'ADAJ'){65}else{55}
+   if([int]$encounters[0][6] -ne $expectedRate){throw "Wild rate $code"}
+   if($code -eq 'BPEJ'){
+    if($encounters[5][2] -ne 'Super Rod' -or $encounters[5][6] -ne '80' -or $encounters[5][5] -ne '25'){throw 'Rod split'}
+   }elseif($encounters[0][4] -ne '2' -or $encounters[0][5] -ne '8'){throw 'Merged levels'}
+   $open.Invoke($p,@('R',[int]($routesBefore+1)))
+   $t.GetField('dexPanel',$f).GetValue($p).Dispose()
+   if($trainerPages.Count -ne $routesBefore+3){throw 'trainer index'}
+   foreach($routeNo in ($routesBefore+2),($routesBefore+3)){
     $open.Invoke($p,@('R',[int]$routeNo))
     $page=$t.GetField('dexPanel',$f).GetValue($p)
     $body=$page.Controls|Where-Object {$_ -is [Windows.Forms.Panel]}|Select-Object -First 1
-    if($routeNo -eq $routesBefore+1){
+    if($routeNo -eq $routesBefore+2){
      if(!($body.Controls|Where-Object Text -like '*Leftovers*')){throw 'trainer item'}
      $member=$body.Controls|Where-Object Text -like 'Lv.12 *'
      $member.PerformClick()

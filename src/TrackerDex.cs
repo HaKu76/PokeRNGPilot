@@ -12,7 +12,7 @@ public partial class Pilot {
   sealed class RoutePage {
    internal int layout,trainer;
    internal string region="",regionTitle="";
-   internal string title;
+   internal string title,original;
    internal string search;
    internal readonly List<string[]> entries=new List<string[]>();
   }
@@ -29,7 +29,7 @@ public partial class Pilot {
     while((line=reader.ReadLine())!=null){
      var a=line.Split('\t');
      if(a[0]=="R"){
-      route=new RoutePage{layout=int.Parse(a[1]),title=UI.English||a[3]==""?a[2]:a[3],search=a[2]+" "+a[3]};
+      route=new RoutePage{layout=int.Parse(a[1]),original=a[2],title=UI.English||a[3]==""?a[2]:a[3],search=a[2]+" "+a[3]};
       if(a.Length>=6&&a[4]!=""){
        route.region=a[4];route.regionTitle=UI.English||a[5]==""?a[4]:a[5];
        route.search+=" "+a[4]+" "+a[5];
@@ -319,7 +319,85 @@ public partial class Pilot {
     next.pokemon[set.Key][5]=String.Join(",",set.Value);
    }
   }
+  static readonly int[] landRates={20,20,10,10,10,10,5,5,4,4,1,1},waterRates={60,30,5,4,1};
+  List<RoutePage> ReadWildSets(string file,Dictionary<string,int> names){
+   var result=new List<RoutePage>();
+   bool reading=false;
+   string title=null;
+   var slots=new List<int[]>();
+   Action flush=()=>{
+    if(title==null)return;
+    if(slots.Count==0)throw new InvalidDataException(UI.T("遇敌表为空 ","Empty encounter table ")+title);
+    string area=title,method="";
+    foreach(string key in new[]{"Grass/Cave","Doubles Grass","Shaking Grass","Grass","Surfing","Surf","Rock Smash","Fishing","Old Rod","Good Rod","Super Rod","Headbutt","Bug Catching"}){
+     int at=title.LastIndexOf(" "+key,StringComparison.OrdinalIgnoreCase);
+     if(at<0)continue;
+     area=title.Substring(0,at).Trim();method=title.Substring(at+1).Trim();
+     if(method=="Grass/Cave")method="Walking";
+     if(method=="Rock Smash")method="RockSmash";
+     break;
+    }
+    var page=new RoutePage{layout=-1,original=area,title=area,search=title};
+    Action<int,string,int[]> group=(start,label,weights)=>{
+     var sums=new Dictionary<int,int[]>();
+     int count=weights==null?slots.Count:weights.Length;
+     for(int i=0;i<count;i++){
+      var slot=slots[start+i];int id=slot[0];
+      int[] value;
+      if(!sums.TryGetValue(id,out value))sums[id]=value=new[]{101,0,0};
+      value[0]=Math.Min(value[0],slot[1]);value[1]=Math.Max(value[1],slot[2]);
+      if(weights!=null)value[2]+=weights[i];
+     }
+     page.search+=" "+EncounterName(label);
+     foreach(var pair in sums){
+      var v=pair.Value;
+      page.entries.Add(new[]{"W","",label,pair.Key.ToString(),v[0].ToString(),v[1].ToString(),weights==null?"":v[2].ToString()});
+      page.search+=" "+species[pair.Key-1];
+     }
+    };
+    if(generation==3&&method=="Fishing"&&slots.Count==10){
+     group(0,"Old Rod",new[]{70,30});group(2,"Good Rod",new[]{60,20,20});group(5,"Super Rod",new[]{40,40,15,4,1});
+    }else if(method=="Headbutt"&&slots.Count==12){
+     var rates=new[]{50,15,15,10,5,5};
+     group(0,UI.T("头锤（常见）","Headbutt (C)"),rates);group(6,UI.T("头锤（稀有）","Headbutt (R)"),rates);
+    }else{
+     int[] rates=null;
+     if(slots.Count==12&&(method.Contains("Grass")||method=="Walking"||method.Contains("Cave")))rates=landRates;
+     if(slots.Count==5&&(method.Contains("Surf")||method=="RockSmash"||method=="Old Rod"))rates=waterRates;
+     if(slots.Count==5&&(method=="Good Rod"||method=="Super Rod"||generation==5&&method.Contains("Fishing")))rates=new[]{40,40,15,4,1};
+     if(gameGroup=="IPK"||gameGroup=="IPG"){
+      if(slots.Count==5&&method.EndsWith(" Rod"))rates=new[]{40,30,15,10,5};
+      if(slots.Count==2&&method=="RockSmash")rates=new[]{80,20};
+      if(slots.Count==6&&method=="Headbutt")rates=new[]{50,15,15,10,5,5};
+     }
+     if(slots.Count==10&&method.Contains("Bug Catching"))rates=new[]{20,20,10,10,10,10,5,5,5,5};
+     group(0,method==""?title:method,rates);
+    }
+    result.Add(page);slots.Clear();title=null;
+   };
+   foreach(string raw in File.ReadLines(file)){
+    string line=raw.Trim().Replace("Pokémon","Pokemon");
+    if(line=="--Wild Pokemon--"){reading=true;continue;}
+    if(!reading)continue;
+    if(line.StartsWith("--")||line.StartsWith("Randomization of "))break;
+    if(line.StartsWith("Set #")){
+     flush();
+     int start=line.IndexOf(" - ",StringComparison.Ordinal),end=line.LastIndexOf(" (",StringComparison.Ordinal);
+     if(start<0)throw new InvalidDataException(line);
+     title=line.Substring(start+3,(end>start?end:line.Length)-start-3).Trim();
+    }else if(line!=""){
+     var match=System.Text.RegularExpressions.Regex.Match(line,@"^(.+?)\s+Lvs?\.?\s*(\d+)(?:-(\d+))?(?:\s|$)");
+     int id,low,high;
+     if(title==null||!match.Success||!names.TryGetValue(SpeciesKey(match.Groups[1].Value),out id)||id<=0||
+        !int.TryParse(match.Groups[2].Value,out low)||!int.TryParse(match.Groups[3].Success?match.Groups[3].Value:match.Groups[2].Value,out high)||low<1||high>100||low>high)
+      throw new InvalidDataException(UI.T("遇敌记录错误 ","Invalid encounter ")+line);
+     slots.Add(new[]{id,low,high});
+    }
+   }
+   flush();return result;
+  }
   void LoadBaseStats(string file){
+   var wildPages=new List<RoutePage>();
    var defaults=File.ReadAllLines(Asset("species"+(ds?generation.ToString():"")+".txt"));
    var next=new DexBook(dexVersion,defaults);
    var details=File.ReadAllLines(Asset("moves"+(ds?generation.ToString():"")+".txt"));
@@ -369,12 +447,26 @@ public partial class Pilot {
     }
     if(found.Count!=next.pokemon.Count)
      throw new InvalidDataException(UI.T("种族值资料不完整 ","Incomplete base stats ")+found.Count+" / "+next.pokemon.Count);
+    wildPages=ReadWildSets(file,names);
     ReadLogTrainers(file,next,names);
     ReadEvolutions(file,next,names);
     ReadLogMoves(file,next,details);
    }
-   ReadRoutes();
-   routes.RemoveAll(page=>page.trainer!=0);
+   routes.Clear();ReadRoutes();
+   if(wildPages.Count>0){
+    foreach(var route in routes){
+     route.entries.RemoveAll(e=>e[0]=="W");
+     if(route.original!=null){
+      route.search=route.title+" "+route.original+" "+route.region+" "+route.regionTitle;
+      foreach(var item in route.entries)if(item[0]=="T")route.search+=" "+item[2]+" "+item[6]+" "+item[3].Replace('-',' ');
+     }
+    }
+    foreach(var page in wildPages){
+     var target=routes.Find(route=>route.original!=null&&LogKey(route.original)==LogKey(page.original));
+     if(target==null)routes.Add(page);
+     else{target.entries.AddRange(page.entries);target.search+=" "+page.search;}
+    }
+   }
    foreach(var pair in next.trainers){
     var team=pair.Value;
     routes.Add(new RoutePage{trainer=pair.Key,layout=-1,title=team.title,search=team.search});
@@ -611,7 +703,7 @@ public partial class Pilot {
      foreach(var a in route.entries)if(a[0]=="W"){
       if(area!=a[2]){area=a[2];row(EncounterName(area),gold);}
       string rate=a[6].EndsWith(".0")?a[6].Substring(0,a[6].Length-2):a[6];
-      jump("P",int.Parse(a[3]),"Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5])+"   "+rate+"%   ");
+      jump("P",int.Parse(a[3]),"Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5])+(rate==""?"   ":"   "+rate+"%   "));
      }
      if(route.trainer==0&&route.entries.Count==0)row(UI.T("暂无训练家或遇敌资料","No encounter data"),muted);
     }else if(k=="P"){
