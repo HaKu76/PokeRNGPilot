@@ -958,6 +958,31 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $trio=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$null))
     if($trio[11] -notmatch '^triple 2 1 26 '){throw "triple slot snapshot $code"}
     $p.UpdateTeam($trio,$null)
+    $multiRam=$ram.Clone()
+    foreach($pos in 0..5){
+     $multiRam[$rootAt+24+28*$pos]=1
+     $addr=0x300000+$pos*512
+     [BitConverter]::GetBytes((0x2000000+$addr)).CopyTo($multiRam,($rootAt+28*$pos))
+     $multiRam[$addr+12]=1
+     $multiRam[$addr+0xf8]=10
+     $multiRam[$addr+0xf9]=15
+     $multiRam[$addr+0x30]=5
+    }
+    $multiRows=$panelRead.Invoke($reader,@($multiRam.PSObject.BaseObject,$null))
+    if($multiRows[10] -notmatch '^double -1 1 24 ' -or $multiRows[11] -notmatch '^triple -1 1 26 '){throw "Multi foes $code"}
+    $p.UpdateTeam($multiRows,$null)
+    $team5=$t.GetField('slots',$f).GetValue($p)
+    if($team5[8][1] -ne 26 -or $team5[7][1] -ne 24 -or $t.GetField('partner',$f).GetValue($p) -ne -1){throw "NPC partner $code"}
+    $liveMeta=$t.GetMethod('MemberData',$f)
+    if($liveMeta.Invoke($p,(,$team5[8]))[3] -ne 15 -or $team5[8][39] -ne 5){throw "Live gen5 status $code"}
+    $multiRam[$rootAt+24+28*4]=0
+    $multiRam[0x300200+0x30]=0
+    $multiRam[0x300200+0x24]=2
+    $multiRam[0x300600+12]=2
+    $multiRows=$panelRead.Invoke($reader,@($multiRam.PSObject.BaseObject,$null))
+    $p.UpdateTeam($multiRows,$null)
+    if($null -ne $team5[8] -or $team5[6][39] -ne 2 -or $team5[7][39] -ne 4 -or $liveMeta.Invoke($p,(,$team5[7]))[2] -ne 11){throw "Multi switch $code"}
+    $p.UpdateTeam($trio,$null)
     $range=$t.GetMethod('TripleRange',$f)
     $near=$range.Invoke($p,@(33))
     if(!$near -or $near -eq $range.Invoke($p,@(16)) -or $near -eq $range.Invoke($p,@(89))){throw "Triple range $code"}

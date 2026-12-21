@@ -293,17 +293,22 @@ internal sealed class PartyReader {
   int root=enemy-(four?(hg?0x523c:code.StartsWith("CPU")?0x488c:0x47f0):(bw?0x1a1c:0x14c8));
   if(root<0)return rows;
   int stride=4,active=2;
+  bool multi=false;int trainerCount=0;
   if(!four){
    int mode=enemy+(bw?0x3b0a4:0x3c530);
    if(mode>=ram.Length||ram[mode]>3)return rows;
    active=Math.Min(3,1+ram[mode]);
-   if(U32(ram,root+0x50)!=0){stride=0x38;active=2;}
+   // Gen V has one 0x1c block per trainer, alternating sides.
+   while(trainerCount<6&&U32(ram,root+0x18+trainerCount*0x1c)!=0)trainerCount++;
+   if(trainerCount>2){multi=true;stride=0x38;active=trainerCount/2;}
   }
   var result=(string[])rows.Clone();
   var battlers=new List<string>();
   int first=-1,second=-1,third=-1;
   for(int position=0;position<active*2;position++){
    bool opponent=(position&1)!=0;
+   // A separate trainer's active member is not a slot in our party.
+   if(multi&&!opponent&&position!=0)continue;
    int stage,member=-1,live=-1;
    if(four){
     stage=root+position*0xc0;
@@ -360,13 +365,25 @@ internal sealed class PartyReader {
     string liveData=Battle4(ram,stage,fields,opponent?6+position/2:slot-2,out condition);
     if(liveData!=null)battlers.Add(liveData);
    }
+   // capture.lua uses the species field as its base, 12 bytes past live.
+   // Ignore incomplete swaps and the disguised opponent's underlying data.
+   else if(U16(ram,live+12)==int.Parse(fields[0])&&(!opponent||U32(ram,live+4)==0)){
+    int t1=ram[live+0xf8],t2=ram[live+0xf9];
+    if(t1<=16&&t2<=16){
+     int status=0;
+     for(int j=0;j<5;j++)if((ram[live+0x20+4*j]&7)!=0){status=j+1;break;}
+     string saved=Condition(ram,member);
+     condition=status+saved.Substring(saved.IndexOf(' '));
+     battlers.Add("active5 "+(opponent?6+position/2:slot-2)+" "+fields[1]+" "+t1+" "+t2+" 0");
+    }
+   }
    mon=String.Join(" ",fields)+" "+String.Join(" ",Array.ConvertAll(offsets,n=>ram[stage+n].ToString()))+" "+(condition??Condition(ram,member));
    if(!opponent){
     if(position==0)first=slot-2;else if(position==2)second=slot-2;else third=slot-2;
     result[slot]=mon;
    }else if(position==1)result[8]=mon;
-   else if(position==3&&second>=0){Array.Resize(ref result,11);result[10]="double "+second+" "+mon;}
-   else if(position==5&&third>=0&&result.Length==11){Array.Resize(ref result,12);result[11]="triple "+third+" "+mon;}
+   else if(position==3&&(second>=0||multi)){Array.Resize(ref result,11);result[10]="double "+second+" "+mon;}
+   else if(position==5&&(third>=0||multi)&&result.Length==11){Array.Resize(ref result,12);result[11]="triple "+third+" "+mon;}
   }
   if(first<0||result[8]==rows[8])return rows;
   result[9]=first+rows[9].Substring(rows[9].IndexOf(' '));

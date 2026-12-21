@@ -707,7 +707,7 @@ public partial class Pilot {
    int dex=int.Parse(stats[mon[0]-1].Split()[0]);
    if(dex<=0||dex>speciesWeights.Length)return 0;
    long[] battle;
-   if(liveBattlers.TryGetValue(mon,out battle))return (int)battle[4];
+   if(liveBattlers.TryGetValue(mon,out battle)&&battle[4]>0)return (int)battle[4];
    int weight=speciesWeights[dex-1];
    if(generation>=4&&(mon.Length==34||mon.Length==41)){
     long form=mon[mon.Length-1];
@@ -738,7 +738,7 @@ public partial class Pilot {
   }
   static readonly byte[] ranges5=File.ReadAllBytes(Asset("range5.bin"));
   string TripleRange(int move){
-   if(generation!=5||thirdPartner<0||move<=0||move>=ranges5.Length)return "";
+   if(generation!=5||slots[8]==null||move<=0||move>=ranges5.Length)return "";
    switch(ranges5[move]){
     case 22:return UI.T("可跨位","Long range");
     case 9:return UI.T("周围全体","Nearby");
@@ -1342,7 +1342,7 @@ public partial class Pilot {
    var sideStatus=Array.Find(data,line=>line.StartsWith("side-status "));
    var effects=Array.Find(data,line=>line.StartsWith("volatile "));
    var delayed=Array.Find(data,line=>line.StartsWith("delayed "));
-   var battlers=generation==4?Array.FindAll(data,line=>line.StartsWith("active4 ")):new string[0];
+   var battlers=generation==4||generation==5?Array.FindAll(data,line=>line.StartsWith(generation==4?"active4 ":"active5 ")):new string[0];
    string key=String.Join("|",battlers)+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
    ReadField(fieldStatus,sideStatus,effects,delayed);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
@@ -1367,9 +1367,10 @@ public partial class Pilot {
    var extra=pair==null?new string[0]:pair.Split(new[]{' '},3);
    if(extra.Length!=3||!int.TryParse(extra[1],out partner)||partner<0||partner>=6||partner==active)partner=-1;
    var lastPair=triple==null?new string[0]:triple.Split(new[]{' '},3);
+   bool multiTriple=extra.Length==3&&extra[1]=="-1"&&lastPair.Length==3&&lastPair[1]=="-1";
    if(partner<0||lastPair.Length!=3||!int.TryParse(lastPair[1],out thirdPartner)||thirdPartner<0||thirdPartner>=6||thirdPartner==partner||thirdPartner==active)thirdPartner=-1;
    for(int i=0;i<slots.Length;i++){
-    var parts=(i<7?data[2+i]:i==8?(thirdPartner>=0?lastPair[2]:"-"):extra.Length==3?extra[2]:"-").Split(' ');slots[i]=null;
+    var parts=(i<7?data[2+i]:i==8?(thirdPartner>=0||multiTriple?lastPair[2]:"-"):extra.Length==3?extra[2]:"-").Split(' ');slots[i]=null;
     long[] a;
     if(parts.Length<20||!Numbers(parts,out a))continue;
     if(a[0]<=0||a[0]>stats.Length||stats[a[0]-1]=="0"||a[4]<=0||a[10]>a[4]||a[1]<0||
@@ -1377,7 +1378,7 @@ public partial class Pilot {
     if(a.Length==41)foreach(string row in battlers){
      long[] live;
      if(Numbers(row.Substring(8).Split(),out live)&&live.Length==5&&live[0]==i&&live[1]==a[1]&&
-        live[2]>=0&&live[2]<17&&live[3]>=0&&live[3]<17&&live[4]>0&&live[4]<=10000){
+        live[2]>=0&&live[2]<17&&live[3]>=0&&live[3]<17&&(generation==5?live[4]==0:live[4]>0&&live[4]<=10000)){
       liveBattlers[a]=live;
       break;
      }
