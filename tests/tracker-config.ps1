@@ -402,7 +402,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   if($groups[3].Count -lt 13){throw "Coverage neutral list $code"}
   & $pressPanel 290 220
   $sync.Invoke($p,@($false))
-  if($t.GetField('coverageStart',$f).GetValue($p) -ne 12){throw "Coverage next $code"}
+  $ndsRows=$code -match '^(AD|AP|CP|IP|IR)'
+  $offset=if($ndsRows){3}else{12}
+  if($t.GetField('coverageStart',$f).GetValue($p) -ne $offset){throw "Coverage next $code"}
   $screen=New-Object Drawing.Bitmap 328,234
   try{
    $p.DrawToBitmap($screen,$p.ClientRectangle)
@@ -413,8 +415,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($statsMap[$id][1] -gt $lastBst){throw "Coverage sort $code"}
     $lastBst=$statsMap[$id][1]
    }
-   if(!$t.GetMethod('CoverageTip',$f).Invoke($p,@(140)).Contains([string]$statsMap[$groups[3][12]][1])){throw "Coverage tooltip $code"}
+   if(!$t.GetMethod('CoverageTip',$f).Invoke($p,@(140)).Contains([string]$statsMap[$groups[3][$offset]][1])){throw "Coverage tooltip $code"}
   }finally{$screen.Dispose()}
+  if($ndsRows){
+   & $pressPanel 160 220
+   & $pressPanel 290 220
+   if($t.GetField('coverageStart',$f).GetValue($p) -ne 10 -or $t.GetMethod('CoverageHit',$f).Invoke($p,@(15,60)) -ne 140){throw "Expanded list $code"}
+   if($env:PRP_PREVIEW_DIR){
+    $full=New-Object Drawing.Bitmap 328,234
+    try{$p.DrawToBitmap($full,$p.ClientRectangle);$full.Save((Join-Path $env:PRP_PREVIEW_DIR "expanded-$code.png"))}finally{$full.Dispose()}
+   }
+   & $pressPanel 15 42
+  }
   & $pressPanel 90 42
   if(!$groups[0].Contains(74) -and !$groups[0].Contains(76)){throw "Coverage reset $code"}
   & $pressPanel ($p.Width-20) 42

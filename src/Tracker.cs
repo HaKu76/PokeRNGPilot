@@ -535,6 +535,9 @@ public partial class Pilot {
   readonly HashSet<int> coverageParents=new HashSet<int>();
   bool coverageList,finalOnly,manualCoverage;
   int coverageGroup,coverageStart;
+  bool expandedRows;
+  bool NdsRows{get{return generation==4||generation==5;}}
+  int RowCount{get{return NdsRows?(expandedRows?10:3):12;}}
   void BuildCoverage(){
    if(book==null)book=new DexBook(dexVersion,stats);
    if(coverageData.Count==0){
@@ -598,6 +601,7 @@ public partial class Pilot {
   int CoverageHit(int x,int y){
    if(y<59){
     if(x>=Width-50)return 16;
+    if(expandedRows)return 136;
     if(x<80)return 130;
     if(!coverageList)return -1;
     return x<Width-142?131:132;
@@ -605,18 +609,20 @@ public partial class Pilot {
    if(!coverageList)return y>=207?130:-1;
    if(x<4||x>=Width-4)return -1;
    int col=(x-4)*6/(Width-8);
-   if(y<116){
+   if(!expandedRows&&y<116){
     int type=(y-59)/19*6+col;
     return type<(generation>=6?18:17)?100+type:133;
    }
-   if(y<149)return 120+col;
+   if(!expandedRows&&y<149)return 120+col;
    int count=coverageGroups[coverageGroup].Count;
    if(y<211){
-    int index=(y-149)/31*6+col;
+    int index=NdsRows?(expandedRows?(y-59)/15:(y-149)/20):(y-149)/31*6+col;
+    if(index>=RowCount)return -1;
     return coverageStart+index<count?140+index:-1;
    }
+   if(NdsRows&&x>=Width/3&&x<Width*2/3)return 136;
    if(x<Width/3&&coverageStart>0)return 134;
-   if(x>=Width*2/3&&coverageStart+12<count)return 135;
+   if(x>=Width*2/3&&coverageStart+RowCount<count)return 135;
    return -1;
   }
   void CoverageClick(int hit){
@@ -626,7 +632,8 @@ public partial class Pilot {
     try{OpenDex("P",coverageData[key][0]);}finally{jumpToForm=0;}
     return;
    }
-   if(hit>=134)coverageStart+=hit==134?-12:12;
+   if(hit==136){expandedRows=!expandedRows;coverageStart=coverageStart/RowCount*RowCount;}
+   else if(hit>=134)coverageStart+=hit==134?-RowCount:RowCount;
    else if(hit==133){customTypes.Clear();manualCoverage=true;BuildCoverage();}
    else if(hit==132){finalOnly=!finalOnly;BuildCoverage();}
    else if(hit==131)CurrentCoverage();
@@ -640,6 +647,7 @@ public partial class Pilot {
    Invalidate();
   }
   string CoverageTip(int hit){
+   if(hit==136)return expandedRows?UI.T("显示筛选","Show filters"):UI.T("展开列表","Expand list");
    if(hit>=140){
     int id=coverageGroups[coverageGroup][coverageStart+hit-140];
     var m=coverageData[id];
@@ -653,33 +661,56 @@ public partial class Pilot {
   void DrawCoverage(Graphics g,Action<string,int,int,string> label,Action<int,int,int,int,string> box){
    const string white="FFFFFF",gold="FFE464",dim="B9B9C0";
    int w=Width;
-   label(UI.T("属性表","Types")+" ›",8,39,gold);
-   label(UI.T("当前招式","Moves"),81,39,manualCoverage?dim:gold);
-   label((finalOnly?"☑ ":"☐ ")+UI.T("最终进化","Final only"),w-140,39,finalOnly?gold:white);
-   label(UI.T("返回","Back"),w-44,39,gold);
-   for(int i=0;i<18;i++){
-    int col=i%6,x=4+((w-8)*col+5)/6,y=59+i/6*19,cw=4+((w-8)*(col+1)+5)/6-x;
-    bool clear=i==17&&generation<6,selected=!clear&&customTypes.Contains(i);
-    box(x,y,cw-2,17,selected?colors[i]:hover==(clear?133:100+i)?"41414A":"212123");
-    string name=clear?UI.T("清空","Clear"):typeNames[i];
-    if(!clear&&UI.English&&generation<=5){
-     if(!selected){
-      if(emptyTypes[i]==null)emptyTypes[i]=Image.FromFile(Asset("types/"+name.ToLowerInvariant()+"_empty.png"));
-      g.DrawImageUnscaled(emptyTypes[i],x+(cw-32)/2,y+2);
-     }else DrawTypeIcon(g,i,x+(cw-32)/2,y+2);
-    }else label(name,x+Math.Max(0,(cw-2-name.Length*(UI.English?6:12))/2),y+1,selected?"111113":clear?gold:dim);
-   }
-   string[] names={"0×","¼×","½×","1×","2×","4×"};
-   for(int i=0;i<6;i++){
-    int x=4+((w-8)*i+5)/6,cw=4+((w-8)*(i+1)+5)/6-x;
-    box(x,116,cw-2,32,coverageGroup==i?"41414A":"212123");
-    string count=coverageGroups[i].Count.ToString();
-    label(names[i],x+cw/2-7,116,i<3?"FF6161":i>3?"7CF65A":white);
-    label(count,x+cw/2-1-count.Length*3,131,coverageGroup==i?gold:white);
-    if(coverageGroup==i)box(x,146,cw-2,2,gold);
+   if(expandedRows){
+    label(UI.T("‹ 筛选","‹ Filters")+"   "+coverageFactors[coverageGroup]+"×   "+coverageGroups[coverageGroup].Count,8,39,gold);
+    label(UI.T("返回","Back"),w-44,39,gold);
+   }else{
+    label(UI.T("属性表","Types")+" ›",8,39,gold);
+    label(UI.T("当前招式","Moves"),81,39,manualCoverage?dim:gold);
+    label((finalOnly?"☑ ":"☐ ")+UI.T("最终进化","Final only"),w-140,39,finalOnly?gold:white);
+    label(UI.T("返回","Back"),w-44,39,gold);
+    for(int i=0;i<18;i++){
+     int col=i%6,x=4+((w-8)*col+5)/6,y=59+i/6*19,cw=4+((w-8)*(col+1)+5)/6-x;
+     bool clear=i==17&&generation<6,selected=!clear&&customTypes.Contains(i);
+     box(x,y,cw-2,17,selected?colors[i]:hover==(clear?133:100+i)?"41414A":"212123");
+     string name=clear?UI.T("清空","Clear"):typeNames[i];
+     if(!clear&&UI.English&&generation<=5){
+      if(!selected){
+       if(emptyTypes[i]==null)emptyTypes[i]=Image.FromFile(Asset("types/"+name.ToLowerInvariant()+"_empty.png"));
+       g.DrawImageUnscaled(emptyTypes[i],x+(cw-32)/2,y+2);
+      }else DrawTypeIcon(g,i,x+(cw-32)/2,y+2);
+     }else label(name,x+Math.Max(0,(cw-2-name.Length*(UI.English?6:12))/2),y+1,selected?"111113":clear?gold:dim);
+    }
+    string[] names={"0×","¼×","½×","1×","2×","4×"};
+    for(int i=0;i<6;i++){
+     int x=4+((w-8)*i+5)/6,cw=4+((w-8)*(i+1)+5)/6-x;
+     box(x,116,cw-2,32,coverageGroup==i?"41414A":"212123");
+     string count=coverageGroups[i].Count.ToString();
+     label(names[i],x+cw/2-7,116,i<3?"FF6161":i>3?"7CF65A":white);
+     label(count,x+cw/2-1-count.Length*3,131,coverageGroup==i?gold:white);
+     if(coverageGroup==i)box(x,146,cw-2,2,gold);
+    }
    }
    var rows=coverageGroups[coverageGroup];
-   for(int i=0;i<12&&coverageStart+i<rows.Count;i++){
+   if(NdsRows){
+    int step=expandedRows?15:20;
+    for(int i=0;i<RowCount&&coverageStart+i<rows.Count;i++){
+     int y=(expandedRows?59:149)+step*i,key=rows[coverageStart+i];
+     var data=coverageData[key];
+     box(4,y,w-8,step,hover==140+i?"41414A":i%2==0?"29292F":"212123");
+     string title=species[data[0]-1]+FormSuffix(key);
+     int limit=Math.Max(5,(w-138)/(UI.English?7:13));
+     if(title.Length>limit)title=title.Substring(0,limit-1)+"…";
+     label(title,9,y+(step-15)/2,white);
+     for(int j=0;j<2;j++){
+      int type=data[2+j],x=w-129+j*45;
+      if(j==0&&type==data[3])continue;
+      if(UI.English)DrawTypeIcon(g,type,x,y+(step-12)/2);
+      else label(typeNames[type],x,y+(step-15)/2,colors[type]);
+     }
+     label(data[1].ToString(),w-33,y+(step-15)/2,dim);
+    }
+   }else for(int i=0;i<12&&coverageStart+i<rows.Count;i++){
     int x=4+(w-8)*(i%6)/6,y=149+i/6*31;
     if(hover==140+i)box(x,y,(w-8)/6-2,31,"41414A");
     int key=rows[coverageStart+i];
@@ -687,8 +718,8 @@ public partial class Pilot {
    }
    if(rows.Count==0)label(customTypes.Count==0?UI.T("请选择攻击属性","Select attack types"):UI.T("该倍率下没有宝可梦","No matches at this multiplier"),12,169,dim);
    if(coverageStart>0)label(UI.T("‹ 上一页","‹ Prev"),9,214,gold);
-   if(rows.Count>0)label((coverageStart/12+1)+" / "+((rows.Count+11)/12),w/2-20,214,white);
-   if(coverageStart+12<rows.Count)label(UI.T("下一页 ›","Next ›"),w-63,214,gold);
+   if(rows.Count>0)label((NdsRows?(expandedRows?UI.T("收起 ","Less "):UI.T("展开 ","More ")):"")+(coverageStart/RowCount+1)+" / "+((rows.Count+RowCount-1)/RowCount),w/2-(NdsRows?36:20),214,white);
+   if(coverageStart+RowCount<rows.Count)label(UI.T("下一页 ›","Next ›"),w-63,214,gold);
   }
   readonly Image[] emptyTypes=new Image[17];
   static readonly int[][] growth=Array.ConvertAll(File.ReadAllLines(Asset("growth.txt")),s=>Array.ConvertAll(s.Split(),int.Parse));
@@ -1139,7 +1170,7 @@ public partial class Pilot {
    MouseWheel+=(o,e)=>{
     if(page!=ViewPage.Coverage||!coverageList)return;
     if(e.Delta>0&&coverageStart>0)CoverageClick(134);
-    if(e.Delta<0&&coverageStart+12<coverageGroups[coverageGroup].Count)CoverageClick(135);
+    if(e.Delta<0&&coverageStart+RowCount<coverageGroups[coverageGroup].Count)CoverageClick(135);
    };
    MouseMove+=(o,e)=>{
     int hit=Hit(e.X,e.Y);
@@ -1252,7 +1283,7 @@ public partial class Pilot {
      if(hit==15)page=page==ViewPage.Menu?ViewPage.Home:ViewPage.Menu;
      else if(hit==16)page=ViewPage.Menu;
      else page=new[]{ViewPage.Profile,ViewPage.Home,ViewPage.Defense,ViewPage.Coverage,ViewPage.Party,ViewPage.Home,ViewPage.History,ViewPage.Seen,ViewPage.Home,ViewPage.Battle}[hit-20];
-     if(page==ViewPage.Coverage){coverageList=ds;coverageGroup=0;CurrentCoverage();}
+     if(page==ViewPage.Coverage){expandedRows=false;coverageList=ds;coverageGroup=0;CurrentCoverage();}
      Invalidate();return;
     }
     if(hit>=30){hit-=30;page=ViewPage.Home;statsOpen=false;}
