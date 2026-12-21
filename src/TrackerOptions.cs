@@ -127,6 +127,9 @@ public partial class Pilot {
    return Color.FromArgb((a.R*f+b.R*percent)/100,(a.G*f+b.G*percent)/100,(a.B*f+b.B*percent)/100);
   }
   readonly Dictionary<string,Color> palette=new Dictionary<string,Color>();
+  bool showFirstFight=true,firstFightStarted,firstFightComplete;
+  bool HideFirstFight{get{return gameGroup=="CPU"&&!showFirstFight&&!firstFightComplete;}}
+  bool HidePartyBody{get{return HideFirstFight&&pick<6&&page==ViewPage.Home&&slots[pick]!=null;}}
   bool doublesMode;
   void CycleBattler(int direction){
    int[] order=pick>=6?new[]{6,7,8}:slots[6]!=null?new[]{lead,partner,thirdPartner}:doublesMode?new[]{0,1}:new[]{0,1,2,3,4,5};
@@ -334,6 +337,7 @@ public partial class Pilot {
   string[] ExportOptions(){
    var rows=new List<string>();
    if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
+   if(gameGroup=="CPU")rows.Add("showFirstFight="+(showFirstFight?1:0));
    rows.Add("doublesMode="+(doublesMode?1:0));
    rows.Add("variablePower="+(variablePower?1:0));
    rows.Add("gender="+(displayGender?1:0));rows.Add("category="+(showCategory?1:0));rows.Add("natureNumbers="+(natureNumbers?1:0));
@@ -379,6 +383,7 @@ public partial class Pilot {
     return values.TryGetValue(name,out s)&&int.TryParse(s,out n)&&n>=0&&n<=max?n:fallback;
    };
    hideUnbeaten=(hoenn||kanto)&&get("hideUnbeaten",0,1)>0;
+   showFirstFight=get("showFirstFight",1,1)>0;
    doublesMode=get("doublesMode",0,1)>0;
    variablePower=get("variablePower",1,1)>0;
    displayGender=get("gender",0,1)>0;showCategory=get("category",1,1)>0;natureNumbers=get("natureNumbers",1,1)>0;
@@ -793,6 +798,7 @@ public partial class Pilot {
      toggle(UI.T("用 HP 显示回复量","Show healing as HP"),showHealHP,b=>showHealHP=b);
      toggle(UI.T("没有背包数据时显示 PID","Show PID without bag data"),showPid,b=>showPid=b);
     }else if(index==1){
+     if(gameGroup=="CPU")toggle(UI.T("首战结束前显示我方数据","Show party stats before first battle ends"),showFirstFight,b=>showFirstFight=b);
      if(generation==4||generation==5)toggle(UI.T("双打模式（战斗外只轮换前两位）","Cycle first two outside battle"),doublesMode,b=>doublesMode=b);
      toggle(UI.T("遇敌时切换到对手","Switch to new opponent"),followEnemy,b=>followEnemy=b);
      toggle(UI.T("换队员时继续查看对手","Keep opponent selected"),lockEnemy,b=>lockEnemy=b);

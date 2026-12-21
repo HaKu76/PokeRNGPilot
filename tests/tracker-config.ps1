@@ -387,6 +387,27 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
   $t.GetField('displayGender',$f).SetValue($previewPanel,$true)
   $sampleRows=[string[]]@('10 0 0 0 0 0 0 0','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','-','-1 0')
   $previewPanel.UpdateTeam($sampleRows,$null)
+  if($sampleCode -in 'CPUJ','ADAJ','IREJ'){
+   $hideBody=$t.GetProperty('HidePartyBody',$f)
+   $firstOption=$t.GetField('showFirstFight',$f)
+   if($hideBody.GetValue($previewPanel,$null)){throw 'First battle hidden by default'}
+   $firstOption.SetValue($previewPanel,$false)
+   if($hideBody.GetValue($previewPanel,$null) -ne ($sampleCode -eq 'CPUJ')){throw 'First battle version gate'}
+   if($sampleCode -eq 'CPUJ'){
+    $fightRows=$sampleRows.Clone()
+    $fightRows[8]=$fightRows[2]
+    $fightRows[9]='0 0'
+    $previewPanel.UpdateTeam($fightRows,$null)
+    $pickField=$t.GetField('pick',$f)
+    $pickField.SetValue($previewPanel,6)
+    if($hideBody.GetValue($previewPanel,$null) -or $t.GetMethod('TargetSlot',$f).Invoke($previewPanel,@(0)) -ne -1){throw 'Platinum opponent visibility'}
+    $pickField.SetValue($previewPanel,0)
+    if(!$hideBody.GetValue($previewPanel,$null)){throw 'Platinum first fight'}
+    $previewPanel.UpdateTeam($sampleRows,$null)
+    if($hideBody.GetValue($previewPanel,$null)){throw 'Platinum first fight end'}
+   }
+   $firstOption.SetValue($previewPanel,$true)
+  }
   if($sampleCode -in 'EKJJ','A2AJ'){
    foreach($sex in 254,0,255){
     $packet=$sampleRows

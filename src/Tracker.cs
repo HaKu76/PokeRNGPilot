@@ -1090,6 +1090,7 @@ public partial class Pilot {
    }
   }
   int TargetSlot(int index){
+   if(pick>=6&&HideFirstFight)return -1;
    return pick<6?6+index:index==0?lead:index==1?partner:thirdPartner;
   }
   int TargetCount{
@@ -1351,6 +1352,7 @@ public partial class Pilot {
   void SwitchLog(string key){
    string file=Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
+   firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
    stepsBase=0;footerPage=1;recordFile=file;last=null;scroll=0;
@@ -1603,7 +1605,7 @@ public partial class Pilot {
     int hit=Hit(e.X,e.Y);
     if(e.Button==MouseButtons.Right){
      var pos=BodyPoint(e.X,e.Y);
-     if(!bagOpen&&slots[pick]!=null&&page==ViewPage.Home&&pos.X>=Width-122&&pos.Y>=36&&pos.Y<120){
+     if(!HidePartyBody&&!bagOpen&&slots[pick]!=null&&page==ViewPage.Home&&pos.X>=Width-122&&pos.Y>=36&&pos.Y<120){
       ChangeMark((int)slots[pick][0],(pos.Y-36)/14);
       Invalidate();return;
      }
@@ -1713,7 +1715,7 @@ public partial class Pilot {
     int n=x<198?x/33:6;
     return slots[n]!=null?n:-1;
    }
-   if(slots[pick]==null)return y>=135&&y<167?45:-1;
+   if(HidePartyBody||slots[pick]==null)return y>=135&&y<167?45:-1;
    if(page==ViewPage.Coverage)return CoverageHit(x,y);
    if(page==ViewPage.Menu){
     int column=x<Width/2?0:1;
@@ -1880,6 +1882,10 @@ public partial class Pilot {
     }
     slots[i]=a;Observe(a,i>=6);
    }
+   if(gameGroup=="CPU"&&!firstFightComplete&&slots[0]!=null){
+    if(active>=0&&slots[6]!=null)firstFightStarted=true;
+    else if(firstFightStarted&&active<0&&slots[6]==null&&slots[7]==null)firstFightComplete=true;
+   }
    if(!(lockEnemy&&pick>=6&&slots[pick]!=null)&&active!=lead&&active>=0&&active<6&&slots[active]!=null){pick=active;detail=-1;}
    if(followEnemy&&slots[6]!=null&&(previousFoe==null||previousFoe[1]!=slots[6][1])){pick=6;detail=-1;statsOpen=false;bagOpen=false;page=ViewPage.Home;}
    else if(followEnemy&&slots[7]!=null&&(previousRight==null||previousRight[1]!=slots[7][1])){pick=7;detail=-1;statsOpen=bagOpen=false;page=ViewPage.Home;}
@@ -1990,7 +1996,10 @@ public partial class Pilot {
     for(int i=0;i<3;i++)box(w-50,10+5*i,14,2,white);
     label("×",w-21,10,dim);
     var a=slots[pick];
-    if(a==null){label(UI.T("等待队伍数据","Waiting for party"),w/2-50,100,dim);box(8,135,w-16,32,hover==45?"41414A":"26262B");label(UI.T("查询图鉴","Look up"),w/2-26,145,gold);return;}
+    if(a==null||HidePartyBody){
+     if(HidePartyBody)label(UI.T("首战结束后显示我方数据","Party stats after first battle"),w/2-(UI.English?96:66),100,dim);
+     else label(UI.T("等待队伍数据","Waiting for party"),w/2-50,100,dim);
+     box(8,135,w-16,32,hover==45?"41414A":"26262B");label(UI.T("查询图鉴","Look up"),w/2-26,145,gold);return;}
     var meta=MemberData(a);
     int nature=a.Length>22&&a[22]>=0&&a[22]<25?(int)a[22]:(int)(a[1]%25);
     if(page==ViewPage.Catch&&catchState!=null){DrawCatch(label,box,w);return;}
