@@ -58,7 +58,7 @@ public sealed partial class Library:Form {
  bool overCover;
  void HoverCover(Point point){
   bool over=!sessions&&Current!=null&&coverBounds.Contains(point);
-  if(overCover!=over)Cursor=over?Cursors.Hand:Cursors.Default;
+
   goalX=over?2f*(point.X-coverBounds.X)/coverBounds.Width-1:0;
   goalY=over?2f*(point.Y-coverBounds.Y)/coverBounds.Height-1:0;
   if(over||overCover!=over)hoverTimer.Start();
@@ -87,35 +87,29 @@ public sealed partial class Library:Form {
   covers[id]=image;
   return image;
  }
- void ViewCover(){
-  var image=Cover();
-  if(image==null)return;
-  var screen=Screen.FromControl(this).WorkingArea;
-  double scale=Math.Min(screen.Width*.82/image.Width,screen.Height*.80/image.Height);
-  using(var viewer=new Form{Text=GameName(GroupOf(Current)),StartPosition=FormStartPosition.CenterParent,
-   ShowInTaskbar=false,MinimizeBox=false,KeyPreview=true,BackColor=Color.FromArgb(23,26,32),
-   ClientSize=new Size((int)(image.Width*scale),(int)(image.Height*scale))}){
-   var picture=new PictureBox{Image=image,SizeMode=PictureBoxSizeMode.Zoom,Dock=DockStyle.Fill,Cursor=Cursors.Hand};
-   picture.Click+=(o,e)=>viewer.Close();
-   viewer.KeyDown+=(o,e)=>{if(e.KeyCode==Keys.Escape)viewer.Close();};
-   viewer.Controls.Add(picture);
-   viewer.ShowDialog(this);
-  }
- }
+ static readonly Color night=Color.FromArgb(25,37,54);
  void Hero(Graphics g,Rectangle r){
   var state=g.Save();
   try{DrawExhibit(g,r,Cover(),gameAccent);}finally{g.Restore(state);}
  }
  void DrawExhibit(Graphics g,Rectangle r,Image cover,Color accent){
   g.SmoothingMode=SmoothingMode.AntiAlias;
-  using(var mask=Round(r,16)){
-   using(var brush=new LinearGradientBrush(r,Color.FromArgb(10,accent),Color.FromArgb(48,accent),12f))g.FillPath(brush,mask);
+  using(var mask=Round(r,18)){
+   using(var bg=new SolidBrush(night))g.FillPath(bg,mask);
    var saved=g.Save();
    g.SetClip(mask,CombineMode.Intersect);
-   int cx=r.Right-200,cy=r.Y+r.Height/2;
-   using(var ring=new Pen(Color.FromArgb(18,accent),16)){
-    g.DrawEllipse(ring,cx-162,cy-162,324,324);
-    g.DrawLine(ring,cx-162,cy,cx+162,cy);
+   int cx=r.Right-201,cy=r.Y+r.Height/2;
+   using(var brush=new LinearGradientBrush(new Rectangle(r.X+240,r.Y,418,r.Height),night,accent,0f)){
+
+    g.FillRectangle(brush,r.X+240,r.Y,r.Width-240,r.Height);
+   }
+   using(var dot=new SolidBrush(Color.FromArgb(28,Color.White)))
+    for(int x=r.X+253;x<r.Right;x+=9)for(int y=r.Y+3;y<r.Bottom;y+=9)g.FillEllipse(dot,x,y,2,2);
+   using(var ring=new Pen(Color.FromArgb(36,Color.White),13)){
+    g.DrawEllipse(ring,cx-165,cy-165,330,330);
+    g.DrawLine(ring,cx-165,cy,cx-48,cy);
+    g.DrawLine(ring,cx+48,cy,cx+165,cy);
+    g.DrawEllipse(ring,cx-48,cy-48,96,96);
    }
    g.Restore(saved);
   }
@@ -124,15 +118,12 @@ public sealed partial class Library:Form {
   int w=(int)Math.Round(cover.Width*scale),h=(int)Math.Round(cover.Height*scale);
   var dest=new Rectangle(r.Right-200-w/2,r.Y+(r.Height-h)/2,w,h);
   coverBounds=dest;
-  for(int n=10;n>=1;n--){
-   var shadow=Rectangle.Inflate(dest,n,n);
-   shadow.Offset(0,4-(int)(lift*3));
-   Fill(g,Color.FromArgb(3,ink),shadow,n);
-  }
-  float dx=tiltX*4,dy=tiltY*3;
-  float left=dest.Left-5*lift+dx,top=dest.Top-8*lift+dy;
-  float right=dest.Right+5*lift+dx,bottom=dest.Bottom+dy;
+  float dx=tiltX*2,dy=tiltY*2;
+  float left=dest.Left-2*lift,top=dest.Top-2*lift;
+  float right=dest.Right+2*lift,bottom=dest.Bottom+2*lift;
   var corners=new[]{new PointF(left+dy,top-dx),new PointF(right+dy,top+dx),new PointF(left-dy,bottom-dx)};
+  var quad=new[]{corners[0],corners[1],new PointF(right-dy,bottom+dx),corners[2]};
+  using(var border=new Pen(Color.FromArgb(126,Color.White),3))g.DrawPolygon(border,quad);
   if(lift==0&&!overCover){
    g.InterpolationMode=InterpolationMode.HighQualityBicubic;
    using(var edges=new System.Drawing.Imaging.ImageAttributes()){
@@ -144,13 +135,13 @@ public sealed partial class Library:Form {
   g.InterpolationMode=InterpolationMode.HighQualityBilinear;
   g.PixelOffsetMode=PixelOffsetMode.Half;
   g.DrawImage(cover,corners);
-  if(overCover){
-   int x=dest.Right-20,y=dest.Top+18;
-   Fill(g,Color.FromArgb(220,ink),new Rectangle(x-13,y-13,26,26),13);
-   using(var pen=new Pen(Color.White,1.7f)){
-    g.DrawEllipse(pen,x-7,y-7,11,11);g.DrawLine(pen,x+3,y+3,x+7,y+7);
-    g.DrawLine(pen,x-4,y-2,x+1,y-2);g.DrawLine(pen,x-2,y-4,x-2,y+1);
-   }
+  using(var foil=new LinearGradientBrush(dest,Color.Transparent,Color.Transparent,28f)){
+   float center=.5f+.25f*tiltX+.12f*tiltY;
+   int alpha=(int)(62*lift);
+   foil.InterpolationColors=new ColorBlend{
+    Positions=new[]{0f,center-.12f,center-.05f,center,center+.06f,center+.12f,1f},
+    Colors=new[]{Color.Transparent,Color.Transparent,Color.FromArgb(alpha,130,230,255),Color.FromArgb(alpha,255,255,220),Color.FromArgb(alpha,255,168,226),Color.Transparent,Color.Transparent}};
+   g.FillPolygon(foil,quad);
   }
  }
  readonly Dictionary<string,string> codes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -327,6 +318,36 @@ public sealed partial class Library:Form {
   if(selected||hover)Fill(g,selected?ink:Color.FromArgb(237,241,244),new Rectangle(2,5,b.Width-4,b.Height-10),16);
   Draw(g,b.Text,2,0,b.Width-4,b.Height,10.5f,selected?Color.White:ink,selected,true);
  }
+ void DrawTool(Graphics g,Button b,Color accent){
+  var state=g.Save();g.TranslateTransform(13,13);
+  using(var pen=new Pen(accent,1.7f)){
+   pen.StartCap=pen.EndCap=LineCap.Round;
+   if(b==ids){
+    g.DrawRectangle(pen,0,2,20,15);g.DrawEllipse(pen,3,5,5,5);g.DrawArc(pen,2,11,7,5,190,160);
+    g.DrawLine(pen,12,7,17,7);g.DrawLine(pen,12,11,16,11);
+   }else if(b==wild){
+    g.DrawBezier(pen,3,16,0,4,12,6,18,1);g.DrawBezier(pen,18,1,18,13,13,19,3,16);g.DrawLine(pen,1,19,12,9);
+   }else if(b==egg){
+    g.DrawBezier(pen,10,1,2,1,-3,19,10,19);g.DrawBezier(pen,10,1,18,1,23,19,10,19);
+    g.DrawEllipse(pen,6,6,4,4);g.DrawEllipse(pen,11,12,3,3);
+   }else if(b==starter){
+    g.DrawEllipse(pen,2,2,16,16);g.DrawEllipse(pen,8,8,4,4);
+    for(int i=0;i<4;i++){g.DrawLine(pen,10,0,10,5);g.TranslateTransform(10,10);g.RotateTransform(90);g.TranslateTransform(-10,-10);}
+   }else if(b==newStarter){
+    g.DrawPolygon(pen,new[]{new Point(9,1),new Point(11,8),new Point(18,10),new Point(11,12),new Point(9,19),new Point(7,12),new Point(0,10),new Point(7,8)});
+    g.DrawLine(pen,17,0,17,5);g.DrawLine(pen,15,3,19,3);
+   }else if(b==tracker){
+    g.DrawEllipse(pen,6,0,8,8);g.DrawArc(pen,2,10,16,16,180,180);
+   }else if(b==virus){
+    for(int i=0;i<3;i++){g.DrawEllipse(pen,6,0,8,20);g.TranslateTransform(10,10);g.RotateTransform(60);g.TranslateTransform(-10,-10);}
+   }else if(b==seedTime){
+    g.DrawEllipse(pen,1,1,18,18);g.DrawLine(pen,10,5,10,10);g.DrawLine(pen,10,10,14,12);
+   }else{
+    g.DrawEllipse(pen,1,1,18,18);g.DrawEllipse(pen,7,7,6,6);g.DrawLine(pen,1,10,7,10);g.DrawLine(pen,13,10,19,10);
+   }
+  }
+  g.Restore(state);
+ }
  Button Action(string label,int x,int y,int width,int height,Color bg,Color fg,System.Action click,string detail=""){
   var b=new Button{Text=label,AccessibleName=label,FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,BackColor=paper};
   b.SetBounds(x,y,width,height);b.FlatAppearance.BorderSize=0;
@@ -343,10 +364,19 @@ public sealed partial class Library:Form {
     if(b.Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(6,8,b.Width-12,b.Height-16));
     return;
    }
-   if(detail=="")Draw(g,b.Text,0,0,b.Width,b.Height-2,10.5f,primary?Color.White:b==remove?muted:ink,activeTab||primary,true);
+   if(b==play&&!sessions){
+    g.Clear(night);
+    Fill(g,hover?Color.FromArgb(255,224,124):Color.FromArgb(255,206,70),new Rectangle(0,0,b.Width,b.Height),12);
+    using(var arrow=new SolidBrush(night))g.FillPolygon(arrow,new[]{new Point(21,20),new Point(21,33),new Point(32,26)});
+    Draw(g,b.Text,24,0,b.Width-32,b.Height,11,night,true,true);
+   }
+   else if(detail=="")Draw(g,b.Text,0,0,b.Width,b.Height-2,10.5f,primary?Color.White:b==remove?muted:ink,activeTab||primary,true);
    else{
-    g.DrawLine(Pens.Gainsboro,0,0,b.Width,0);
-    Draw(g,b.Text,4,0,b.Width-38,b.Height,11,ink,true);
+    g.Clear(paper);
+    var accent=gameAccent;
+    Fill(g,Color.FromArgb(hover?31:12,accent),new Rectangle(0,2,b.Width,b.Height-4),10);
+    DrawTool(g,b,accent);
+    Draw(g,b.Text,44,0,b.Width-70,b.Height,10.5f,hover?accent:ink,true);
 
     using(var pen=new Pen(hover?ink:muted,1.5f)){
      int end=b.Width-16,mid=b.Height/2;
@@ -790,6 +820,7 @@ public sealed partial class Library:Form {
   }
  }
  void Populate(bool running){
+  HoverCover(new Point(-1,-1));
   list.SelectedIndex=-1;sessions=running;list.Items.Clear();windows.Clear();
   if(!running)LibraryRows();
   else{
@@ -844,6 +875,8 @@ public sealed partial class Library:Form {
   bool spot=gc&&GroupOf(Current)=="GXX";
   catch3.Visible=gba;
   ConfigureFieldActions(wild,egg,gba,DsGame,spot);
+  bool lastRow=DsGame&&Generation(GroupOf(Current))==5;
+  egg.Left=lastRow?290:626;egg.Width=lastRow?654:318;
   starter.Visible=gba||gc||DsGame;starter.Width=gc&&!spot?654:318;
   virus.Visible=gba&&!GroupOf(Current).StartsWith("BPR")&&!GroupOf(Current).StartsWith("BPG");
   ids.Width=gba||DsGame?318:654;
@@ -916,14 +949,17 @@ public sealed partial class Library:Form {
   if(Current==null)return;
   var area=new Rectangle(290,98,654,268);
   Hero(g,area);
-  Draw(g,Platform(GroupOf(Current)),311,125,242,26,10,gameAccent,true);
+  Fill(g,Color.FromArgb(72,91,112),new Rectangle(314,123,60,24),12);
+  Draw(g,Platform(GroupOf(Current)),314,122,60,26,9,Color.White,true,true);
+  int gen=Generation(GroupOf(Current));
+  Draw(g,UI.T("第"+"三四五六七"[gen-3]+"世代","GEN "+gen),384,122,145,26,10,Color.FromArgb(193,212,230),true);
   string title=GameName(GroupOf(Current));
-  Draw(g,title,306,154,242,62,title.Length>9?17:title.Length>5?22:28,ink,true);
+  Draw(g,title,306,154,242,62,title.Length>9?17:title.Length>5?22:28,Color.White,true);
 
 
 
 
-  Draw(g,starter.Visible?UI.T("自动驾驶","Autopilot"):UI.T("工具","Tools"),290,380,245,40,11,muted,true);
+  Draw(g,starter.Visible?UI.T("自动驾驶","Autopilot"):UI.T("工具","Tools"),290,384,245,40,13,ink,true);
 
  }
  public Library(){
@@ -1027,7 +1063,7 @@ public sealed partial class Library:Form {
   version.MaxDropDownItems=12;version.IntegralHeight=false;version.DropDownHeight=314;
   version.SetBounds(314,219,playWidth,32);
   hoverTimer.Tick+=(o,e)=>AnimateCover();
-  MouseClick+=(o,e)=>{if(e.Button==MouseButtons.Left&&!sessions&&Current!=null&&coverBounds.Contains(e.Location))ViewCover();};
+
   MouseMove+=(o,e)=>HoverCover(e.Location);
   MouseLeave+=(o,e)=>HoverCover(new Point(-1,-1));
   FormClosed+=(o,e)=>{hoverTimer.Dispose();foreach(var image in portraits.Values)image.Dispose();};
@@ -1045,7 +1081,7 @@ public sealed partial class Library:Form {
   starter=Action(UI.T("定点乱数","Static Encounters"),290,478,318,45,Color.White,ink,()=>Launch(4),"starter");
   ids=Action(UI.T("表里 ID 乱数","Trainer IDs"),290,433,654,45,Color.White,ink,()=>Launch(1),UI.T("生成 TID 与 SID","Generate TID and SID"));
   seedTime=Action("Seed to Time",290,523,318,45,Color.White,ink,()=>new SeedTimeWindow().Show(this),"seed");
-  newStarter=Action(UI.T("新档异色御三家","Shiny starter"),290,568,318,45,Color.White,ink,()=>{
+  newStarter=Action(UI.T("新档异色御三家","Shiny starter"),290,568,654,45,Color.White,ink,()=>{
    if(active!=null&&active!=Current){Launch(1);return;}
    if(!pilot.CanPlan){MessageBox.Show(this,UI.T("请先停止当前任务。","Stop the current task first."));return;}
    var item=pilot.ChooseStarter(this);
