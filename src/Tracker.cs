@@ -162,7 +162,7 @@ public partial class Pilot {
   readonly Dictionary<string,long[]> records=new Dictionary<string,long[]>();
   readonly Dictionary<string,char[]> marks=new Dictionary<string,char[]>();
   readonly System.Diagnostics.Stopwatch stopwatch=System.Diagnostics.Stopwatch.StartNew();
-  bool followEnemy,hideValues,blueTheme;
+  bool followEnemy,hideValues;
   string recordFile;
   bool loadingLog;
   readonly HashSet<string> logged=new HashSet<string>();
@@ -259,13 +259,10 @@ public partial class Pilot {
    menu.Items.Add((stopwatch.IsRunning?UI.T("暂停计时  ","Pause timer  "):UI.T("继续计时  ","Resume timer  "))+stopwatch.Elapsed.ToString(@"hh\:mm\:ss"),null,(o,e)=>{if(stopwatch.IsRunning)stopwatch.Stop();else stopwatch.Start();});
    menu.Items.Add(UI.T("重新计时","Restart timer"),null,(o,e)=>stopwatch.Restart());
    menu.Items.Add(new ToolStripSeparator());
-   Action<string,bool,Action> option=(title,enabled,toggle)=>{
-    var item=new ToolStripMenuItem(title){Checked=enabled};
-    item.Click+=(o,e)=>{toggle();Invalidate();};menu.Items.Add(item);
-   };
-   option(UI.T("遇敌时切换到对手","Show new opponents"),followEnemy,()=>followEnemy=!followEnemy);
-   option(UI.T("隐藏对手个体值和努力值","Hide opponent IVs and EVs"),hideValues,()=>hideValues=!hideValues);
-   option(UI.T("深蓝主题","Navy theme"),blueTheme,()=>{blueTheme=!blueTheme;BackColor=blueTheme?Color.FromArgb(13,25,43):Color.FromArgb(17,17,19);});
+   menu.Items.Add(UI.T("外观与显示","Appearance"),null,(o,e)=>ShowOptions(0));
+   menu.Items.Add(UI.T("战斗设置","Battle options"),null,(o,e)=>ShowOptions(1));
+   menu.Items.Add(UI.T("主题配色","Colors"),null,(o,e)=>ShowOptions(2));
+   menu.Items.Add(UI.T("快捷键","Shortcuts"),null,(o,e)=>ShowOptions(3));
    menu.Items.Add(UI.T("操作说明","Controls"),null,(o,e)=>MessageBox.Show(this,UI.T("点击头像切换队员，点击招式查看详情。\n右键能力名称可标记加减，右键其他区域返回首页。\n对战记录自动保存，计时随面板关闭而结束。","Click a portrait or move for details.\nRight-click a stat to mark it, or elsewhere to return home.\nLogs persist. The timer ends when the panel closes.")));
    menu.Show(this,new Point(Width/2,198));
   }
@@ -304,6 +301,7 @@ public partial class Pilot {
    DoubleBuffered=true;BackColor=Color.FromArgb(17,17,19);
    Size=new Size(328,TrackerHeight);
    for(int i=0;i<16;i++)badges[i]=Image.FromFile(Asset(set+"_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
+   SetupOptions();
    MouseLeave+=(o,e)=>{hover=-1;Invalidate();};
    MouseMove+=(o,e)=>{
     int hit=Hit(e.X,e.Y);
@@ -313,6 +311,7 @@ public partial class Pilot {
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
+    Focus();
     int hit=Hit(e.X,e.Y);
     if(e.Button==MouseButtons.Right){
      if(slots[pick]!=null&&page==ViewPage.Home&&e.X>=Width-122&&e.Y>=36&&e.Y<120){
@@ -365,7 +364,7 @@ public partial class Pilot {
    if(y<33){
     if(x>=Width-26)return 8;
     if(x<0)return -1;
-    if(x>=Width-57)return slots[pick]!=null?15:45;
+    if(x>=Width-57)return slots[pick]!=null?15:44;
     int n=x<198?x/33:6;
     return slots[n]!=null?n:-1;
    }
@@ -389,7 +388,7 @@ public partial class Pilot {
    if(detail>=0&&!statsOpen&&y>=MovesY&&y<Footer&&x<Width-65)return 48;
    if(y>=Footer)return 24;
    if(x>=Width-122&&y<134)return hideValues&&pick==6?-1:9;
-   if(y>=111&&y<134&&bag!=null&&bag[2]>0&&pick!=6)return 7;
+   if(y>=111&&y<134&&showBag&&bag!=null&&bag[2]>0&&pick!=6)return 7;
    if(y>=MovesY&&y<Footer){
     if(statsOpen)return 14;
     int i=(y-MovesY)/16;
@@ -399,7 +398,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();fonts.Dispose();}
+   if(disposing){portraitTimer.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   public void UpdateTeam(string[] data,uint? trainer=null){
@@ -431,7 +430,7 @@ public partial class Pilot {
        a[2]<1||a[2]>100||a[11]<0||a[11]>(ds?abilities.Length:1))continue;
     slots[i]=a;Observe(a,i==6);
    }
-   if(active!=lead&&active>=0&&active<6&&slots[active]!=null){pick=active;detail=-1;}
+   if(!(lockEnemy&&pick==6&&slots[6]!=null)&&active!=lead&&active>=0&&active<6&&slots[active]!=null){pick=active;detail=-1;}
    if(followEnemy&&slots[6]!=null&&(previousFoe==null||previousFoe[1]!=slots[6][1])){pick=6;detail=-1;statsOpen=false;bagOpen=false;page=ViewPage.Home;}
    lead=active;last=key;
    if(slots[pick]==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
@@ -442,7 +441,8 @@ public partial class Pilot {
    for(int i=0;i<fields.Length;i++)if(!long.TryParse(fields[i],out values[i]))return false;
    return true;
   }
-  void Sprite(Graphics g,int id,int x,int y,int size){
+  void Sprite(Graphics g,int id,int x,int y,int size,bool shiny=false){
+   if(iconSet!=0&&DrawPortrait(g,id,x,y,size,shiny))return;
    Image icon;
    if(!sprites.TryGetValue(id,out icon)){
     int local=ds?icons[id]:id;
@@ -462,14 +462,14 @@ public partial class Pilot {
    g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
    g.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
    using(var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel))
-   using(var rule=new Pen(Color.FromArgb(151,151,156))){
-    Action<int,int,int,int,string> box=(x,y,width,h,c)=>{using(var b=new SolidBrush(ColorTranslator.FromHtml("#"+c)))g.FillRectangle(b,x,y,width,h);};
-    Action<string,int,int,string> label=(s,x,y,c)=>{using(var b=new SolidBrush(ColorTranslator.FromHtml("#"+c)))g.DrawString(s,font,b,x,y,StringFormat.GenericTypographic);};
+   using(var rule=new Pen(PanelColor("97979C"))){
+    Action<int,int,int,int,string> box=(x,y,width,h,c)=>{using(var b=new SolidBrush(PanelColor(c)))g.FillRectangle(b,x,y,width,h);};
+    Action<string,int,int,string> label=(s,x,y,c)=>{using(var b=new SolidBrush(PanelColor(c)))g.DrawString(s,font,b,x,y,StringFormat.GenericTypographic);};
     const string white="FFFFFF",dim="B9B9C0",green="7CF65A",gold="FFE464",red="FF6161";
     int w=Width,split=w-122;
     for(int i=0;i<6;i++){
      box(i*33,0,32,32,pick==i?"41414A":"232326");
-     if(slots[i]!=null)Sprite(g,(int)slots[i][0],i*33,0,32);
+     if(slots[i]!=null)Sprite(g,(int)slots[i][0],i*33,0,32,IsShiny(slots[i]));
     }
     box(198,0,w-256,32,pick==6?"613B44":"232326");
     label(IsShiny(slots[6])?UI.T("异色","★"):UI.T("对手","Foe"),198+(w-256-24)/2,10,slots[6]==null?"858998":IsShiny(slots[6])?gold:"FF9393");
@@ -517,9 +517,9 @@ public partial class Pilot {
       if(IsShiny(mon))label(UI.T("异色","Shiny"),col+w/2-50,88,gold);
       label("HP "+mon[10]+"/"+mon[4],col,88,green);
       for(int i=0;i<4;i++){
-       int m=(int)mon[12+2*i];if(m<=0||m>=moves.Length)continue;
+       int m=(int)mon[12+2*i];if(m<=0||m>=moves.Length||m>info.Length)continue;
        int type=MoveType(m,mon);
-       label(moves[m]+" "+mon[13+2*i],col,115+i*25,type>=0&&type<colors.Length?colors[type]:dim);
+       label(moves[m]+" "+(side==1&&!actualPP?info[m-1].Split()[2]:mon[13+2*i].ToString()),col,115+i*25,type>=0&&type<colors.Length?colors[type]:dim);
       }
      }
      return;
@@ -533,7 +533,7 @@ public partial class Pilot {
        box(5,top,w-10,27,pick==i||hover==30+i?"34343A":"212123");
        if(mon==null)continue;
        var data=stats[mon[0]-1].Split();
-       Sprite(g,(int)mon[0],8,top,26);
+       Sprite(g,(int)mon[0],8,top,26,IsShiny(mon));
        label((IsShiny(mon)?"★ ":"")+species[int.Parse(data[0])-1],38,top+7,IsShiny(mon)?gold:white);
        label("Lv."+mon[2],w-157,top+7,dim);
        label(mon[10]+"/"+mon[4],w-107,top+7,white);
@@ -542,7 +542,7 @@ public partial class Pilot {
        if(width>0)box(w-61,top+11,width,5,width<10?red:width<24?gold:green);
       }
      }else if(page==ViewPage.Profile){
-      Sprite(g,(int)a[0],10,60,52);
+      Sprite(g,(int)a[0],10,60,52,IsShiny(a));
       label("No."+meta[0].ToString("D3")+"   Lv."+a[2]+"   "+natures[nature],68,67,white);
       label("PID  "+a[1].ToString("X8"),68,88,dim);
       int skill=ds?(int)a[11]:meta[4+a[11]];
@@ -554,6 +554,7 @@ public partial class Pilot {
       string[] captions=UI.T("特性 携带道具 觉醒力量 种族值总和 努力值合计","Ability Item HiddenPower BST EVs").Split();
       string[] values={skill>0&&skill<=abilities.Length?abilities[skill-1]:"-",a.Length>20?Item(a[20]):"-",
        typeNames[1+bits*15/63]+"  "+(generation>=6?60:30+strength*40/63),meta[1].ToString(),a.Length>=29?Effort(a)+" / 510":"-"};
+      if(pick==6&&hideValues){values[2]="—";values[4]="—";}
       for(int i=0;i<5;i++){label(captions[i],12,118+i*22,dim);label(values[i],110,118+i*22,white);}
      }else{
       bool defense=page==ViewPage.Defense;
@@ -588,16 +589,16 @@ public partial class Pilot {
      label((bagPage+1)*6<bag[2]?UI.T("下一页","Next"):UI.T("返回","Back"),w-58,210,gold);
      return;
     }
-    box(5,34,w-10,100,blueTheme?"192F49":"212123");
+    box(5,34,w-10,100,"212123");
     g.DrawRectangle(rule,5,34,w-11,100);
     g.DrawLine(rule,split,34,split,134);
     g.DrawLine(rule,5,110,split,110);
-    Sprite(g,(int)a[0],9,34,48);
+    Sprite(g,(int)a[0],9,34,48,IsShiny(a));
     label(species[meta[0]-1],63,38,IsShiny(a)?gold:white);
     if(IsShiny(a))label("★",8,38,gold);
     label("HP "+a[10]+"/"+a[4],63,52,a[10]*5<=a[4]?red:white);
     label("Lv."+a[2]+"  "+natures[nature],63,66,white);
-    if(a.Length>20)label(Item(a[20]),63,80,gold);
+    if(showItem&&a.Length>20)label(Item(a[20]),63,80,gold);
     int ability=ds?(int)a[11]:meta[4+a[11]];
     if(ability>0&&ability<=abilities.Length)label(abilities[ability-1],63,94,gold);
     for(int i=0;i<(meta[2]==meta[3]?1:2);i++){
@@ -605,14 +606,14 @@ public partial class Pilot {
      box(8,y,52,13,colors[type]);string name=typeNames[type];
      label(name,34-name.Length*(UI.English?3:6),y,"121212");
     }
-    if(bag!=null&&pick!=6){
+    if(showBag&&bag!=null&&pick!=6){
      double heal=0;long count=0;
      for(int i=3;i<bag.Length;i+=3){
       long value=bag[i+2];count+=bag[i+1];
       heal+=bag[i+1]*(value<0?-value*12.5:Math.Min(100.0,value*100.0/a[4]));
      }
-     label(UI.T("背包回复 ","Heals ")+(int)heal+"% ("+count+")",10,116,green);
-    }else label("PID "+a[1].ToString("X8"),10,116,dim);
+     label(UI.T("背包回复 ","Heals ")+(showHealHP?Math.Round(heal*a[4]/100)+" HP":(int)heal+"%")+" ("+count+")",10,116,green);
+    }else if(showPid)label("PID "+a[1].ToString("X8"),10,116,dim);
     if(a.Length>21&&a[21]>0)label((a[21]&15)>0?UI.T("宝可病毒","Pokérus"):UI.T("已痊愈","Cured"),split-54,116,(a[21]&15)>0?red:dim);
     var names=UI.English?"HP ATK DEF SPA SPD SPE BST".Split():"HP 攻击 防御 特攻 特防 速度 总和".Split();
     int up=nature/5,down=nature%5;
@@ -624,12 +625,12 @@ public partial class Pilot {
      string mark=i<6&&marks.TryGetValue(Identity(a),out marked)&&marked[i]!=0?marked[i].ToString():"";
      label(names[i]+mark,split+5,y,c);
      string value=i==6?meta[1].ToString():a[4+i].ToString();
-     label(value,split+58-6*value.Length,y,c);
+     label(value,alignRight?split+58-6*value.Length:split+40,y,c);
      string iv=i==6?"IV":((a[3]>>shifts[i])&31).ToString();
      string ev=i==6?"EV":a.Length>=29?a[23+i].ToString():"-";
      if(hideValues&&pick==6)continue;
-     label(iv,split+85-6*iv.Length,y,dim);
-     label(ev,split+110-6*ev.Length,y,gold);
+     if(showIV)label(iv,alignRight?split+85-6*iv.Length:split+73,y,dim);
+     if(showEV)label(ev,alignRight?split+110-6*ev.Length:split+98,y,gold);
     }
     if(statsOpen&&!(hideValues&&pick==6)){
      label(UI.T("能力值","Stats"),9,137,white);
@@ -660,17 +661,25 @@ public partial class Pilot {
      if(detail==i){
       box(6,MovesY+1,w-12,63,"212123");
       label(moves[m]+"  ›",9,157,color);label(typeNames[type],w-100,157,color);
-      label("PP "+a[13+2*i]+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,white);
+      label("PP "+(pick==6&&!actualPP?move[2]:a[13+2*i].ToString())+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,white);
       label(UI.T("威力 ","Power ")+move[1]+"    "+UI.T("命中 ","Accuracy ")+(move[3]=="0"?"-":move[3]),9,195,dim);
       label(UI.T("返回","Back"),w-49,195,green);break;
      }
      label(moves[m],9,y,color);
-     label(a[13+2*i].ToString(),w-143,y,white);
+     label(pick==6&&!actualPP?move[2]:a[13+2*i].ToString(),w-143,y,white);
+     if(showEffect)DrawEffect(label,m,w-165,y);
      label(move[1]=="0"?"-":move[1],w-92,y,white);
      label(move[3]=="0"?"-":move[3],w-41,y,white);
     }
-    if(mask>=0)for(int i=0;i<8;i++)g.DrawImage(badges[i+(((mask>>i)&1)*8)],(w-232)/2+i*29,215,18,18);
-    else label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
+    if(showClock)label(stopwatch.Elapsed.ToString(@"hh\:mm\:ss"),8,217,gold);
+    if(mask>=0&&badgeStyle!=2){
+     int gap=showClock?Math.Min(28,(w-72)/8):29;
+     for(int i=0;i<8;i++){
+      int earned=mask>>i&1;
+      if(badgeStyle==1&&earned==0)continue;
+      g.DrawImage(badges[i+earned*8],(showClock?w-gap*8:(w-gap*8)/2)+gap*i,215,18,18);
+     }
+    }else if(!showClock&&showIV&&!(hideValues&&pick==6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
    }
   }
  }

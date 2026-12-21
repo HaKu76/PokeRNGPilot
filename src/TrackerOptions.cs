@@ -1,0 +1,253 @@
+using System;
+using System.IO;
+using System.Drawing;
+using System.Collections.Generic;
+using System.Windows.Forms;
+
+public partial class Pilot {
+ internal sealed partial class TeamPanel {
+  readonly Timer portraitTimer=new Timer();
+  int iconSet,badgeStyle,direction,animation;
+  bool lockEnemy,showEffect,showClock,fastIcons,showHealHP;
+  bool actualPP=true,showIV=true,showEV=true,showItem=true,showBag=true,showPid=true,alignRight=true;
+  static readonly string[] themeKeys={"111113","212123","97979C","FFFFFF","B9B9C0","FFE464","7CF65A","FF6161"};
+  readonly Dictionary<string,Color> palette=new Dictionary<string,Color>();
+  readonly Keys[] shortcuts={Keys.D1,Keys.D2,Keys.D3,Keys.D4,Keys.D5,Keys.D6,Keys.D0,Keys.M,Keys.D,Keys.B,Keys.T};
+  readonly Dictionary<int,int[]> portraitIndex=new Dictionary<int,int[]>();
+  string SettingsFile{get{return Path.Combine(Pilot.root,"tracker",gameGroup+".ini");}}
+  Color PanelColor(string key){
+   Color result;
+   return palette.TryGetValue(key,out result)?result:ColorTranslator.FromHtml("#"+key);
+  }
+  bool DrawPortrait(Graphics g,int id,int x,int y,int size,bool shiny){
+   int dex=int.Parse(stats[id-1].Split()[0]);
+   int style=iconSet;
+   if(style==6&&dex>386)style=1;
+   if(!ds&&style>=2&&style<=4)style+=5;
+   int key=style*1000+dex;
+   string file=Asset("portraits.bin");
+   if(portraitIndex.Count==0){
+    if(!File.Exists(file))return false;
+    using(var r=new BinaryReader(File.OpenRead(file))){
+     int count=r.ReadInt32();
+     for(int i=0;i<count;i++)portraitIndex.Add(r.ReadInt32(),new[]{r.ReadInt32(),r.ReadInt32()});
+    }
+   }
+   if(shiny&&style==5&&portraitIndex.ContainsKey(key+10000))key+=10000;
+   int[] entry;
+   if(!portraitIndex.TryGetValue(key,out entry))return false;
+   Image image;
+   if(!sprites.TryGetValue(key,out image)){
+    using(var f=File.OpenRead(file)){
+     f.Position=entry[0];
+     using(var r=new BinaryReader(f))
+     using(var ms=new MemoryStream(r.ReadBytes(entry[1])))
+     using(var decoded=Image.FromStream(ms))sprites[key]=image=new Bitmap(decoded);
+    }
+   }
+   if(style==5){
+    int side=image.Width/4;
+    g.DrawImage(image,new Rectangle(x,y,size,size),new Rectangle((animation%4)*side,direction*side,side,side),GraphicsUnit.Pixel);
+   }else g.DrawImage(image,x,y,size,size);
+   return true;
+  }
+  void DrawEffect(Action<string,int,int,string> label,int move,int x,int y){
+   int attack=MoveType(move,slots[pick]);
+   int target=pick!=6?6:lead>=0&&lead<6?lead:0;
+   long[] other=slots[target];
+   if(attack<0||other==null)return;
+   var data=Array.ConvertAll(stats[other[0]-1].Split(),int.Parse);
+   double factor=Factor(attack,data[2])*(data[2]==data[3]?1:Factor(attack,data[3]));
+   int skill=ds?(int)other[11]:data[4+other[11]];
+   factor=DefenseMultiplier(attack,skill,factor);
+   if(factor!=1)label(factor==0?"×":factor>1?"↑":"↓",x,y,factor>1?"7CF65A":"FF6161");
+  }
+  void SetupOptions(){
+   SetStyle(ControlStyles.Selectable,true);TabStop=true;
+   if(File.Exists(SettingsFile)){
+    try{LoadOptions(File.ReadAllLines(SettingsFile));}
+    catch(IOException ex){logError=ex.Message;}
+    catch(UnauthorizedAccessException ex){logError=ex.Message;}
+   }
+   portraitTimer.Tick+=(o,e)=>{
+    animation=(animation+1)%4;
+    if(iconSet==5)Invalidate();
+    else Invalidate(new Rectangle(0,214,Width,20));
+   };
+   VisibleChanged+=(o,e)=>RefreshOptions();
+   RefreshOptions();
+  }
+  void RefreshOptions(){
+   BackColor=PanelColor("111113");
+   portraitTimer.Interval=iconSet==5?(fastIcons?133:167):1000;
+   portraitTimer.Enabled=Visible&&(iconSet==5||showClock);
+   Invalidate();
+  }
+  string[] ExportOptions(){
+   var rows=new List<string>();
+   rows.Add("icon="+iconSet);rows.Add("badges="+badgeStyle);rows.Add("direction="+direction);
+   string[] names="follow hide lock effect clock fast hp pp iv ev item bag pid align".Split();
+   bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,showClock,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight};
+   for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
+   foreach(string key in themeKeys)rows.Add("color"+key+"="+(PanelColor(key).ToArgb()&0xffffff).ToString("X6"));
+   for(int i=0;i<shortcuts.Length;i++)rows.Add("key"+i+"="+(int)shortcuts[i]);
+   return rows.ToArray();
+  }
+  void LoadOptions(string[] rows){
+   var values=new Dictionary<string,string>();
+   foreach(string line in rows){
+    int i=line.IndexOf('=');
+    if(i>0)values[line.Substring(0,i)]=line.Substring(i+1);
+   }
+   Func<string,int,int,int> get=(name,fallback,max)=>{
+    int n;string s;
+    return values.TryGetValue(name,out s)&&int.TryParse(s,out n)&&n>=0&&n<=max?n:fallback;
+   };
+   iconSet=get("icon",0,6);badgeStyle=get("badges",0,2);direction=get("direction",0,3);
+   followEnemy=get("follow",0,1)>0;hideValues=get("hide",0,1)>0;lockEnemy=get("lock",0,1)>0;
+   showEffect=get("effect",0,1)>0;showClock=get("clock",0,1)>0;fastIcons=get("fast",0,1)>0;
+   showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
+   showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;
+   palette.Clear();
+   foreach(string key in themeKeys){
+    string hex;int number;
+    if(values.TryGetValue("color"+key,out hex)&&hex.Length==6&&int.TryParse(hex,System.Globalization.NumberStyles.HexNumber,null,out number))
+     palette[key]=Color.FromArgb(255,Color.FromArgb(number));
+   }
+   for(int i=0;i<shortcuts.Length;i++)shortcuts[i]=(Keys)get("key"+i,(int)shortcuts[i],0x7ffff);
+  }
+  protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
+   if(dexPanel!=null||optionsPanel!=null)return base.ProcessCmdKey(ref msg,keyData);
+   if(slots[pick]==null&&keyData==shortcuts[7]){Extras();return true;}
+   if(keyData==Keys.Escape){page=ViewPage.Home;bagOpen=statsOpen=false;detail=-1;Invalidate();return true;}
+   int which=Array.IndexOf(shortcuts,keyData);
+   if(which<0)return base.ProcessCmdKey(ref msg,keyData);
+   if(which<7){
+    if(slots[which]==null)return true;
+    pick=which;page=ViewPage.Home;
+   }else if(which==8){OpenDex("P",0);return true;}
+   else if(which==10){if(stopwatch.IsRunning)stopwatch.Stop();else stopwatch.Start();}
+   else page=which==7?ViewPage.Menu:ViewPage.Battle;
+   bagOpen=statsOpen=false;detail=-1;Invalidate();return true;
+  }
+  Panel optionsPanel;
+  void ShowOptions(int tab){
+   if(optionsPanel!=null)return;
+   var before=ExportOptions();
+   var panel=optionsPanel=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(24,24,27),ForeColor=Color.White};
+   var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);
+   panel.Font=font;panel.Disposed+=(o,e)=>{optionsPanel=null;font.Dispose();};
+   Controls.Add(panel);panel.BringToFront();
+   var area=new Panel{AutoScroll=true};
+   panel.Controls.Add(area);
+   Func<Control,string,Action,Button> button=(owner,title,action)=>{
+    var b=new Button{Text=title,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(48,48,54),ForeColor=Color.White,Cursor=Cursors.Hand};
+    b.FlatAppearance.BorderSize=0;b.Click+=(o,e)=>action();owner.Controls.Add(b);return b;
+   };
+   var cancel=button(panel,UI.T("取消","Cancel"),()=>{LoadOptions(before);RefreshOptions();panel.Dispose();});
+   var apply=button(panel,UI.T("保存","Save"),()=>{
+    try{Atomic(SettingsFile,System.Text.Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,ExportOptions())));}
+    catch(Exception ex){MessageBox.Show(this,ex.Message);return;}
+    bagOpen=statsOpen=false;panel.Dispose();RefreshOptions();
+   });
+   apply.ForeColor=Color.Gold;
+   var tabs=new Button[4];
+   Action layout=()=>{
+    int w=panel.Width,h=panel.Height;
+    for(int i=0;i<4;i++)tabs[i].SetBounds(i*w/4,0,w/4-1,27);
+    area.SetBounds(5,32,w-10,Math.Max(30,h-67));
+    cancel.SetBounds(5,h-30,w/2-7,26);apply.SetBounds(w/2+2,h-30,w/2-7,26);
+   };
+   Action<int> draw=null;
+   draw=index=>{
+    area.SuspendLayout();area.AutoScrollPosition=Point.Empty;
+    while(area.Controls.Count>0)area.Controls[0].Dispose();
+    for(int i=0;i<4;i++)tabs[i].ForeColor=index==i?Color.Gold:Color.White;
+    int y=0,w=area.Width-21;
+    Action<string,bool,Action<bool>> toggle=(text,value,change)=>{
+     var check=new CheckBox{Text=text,Checked=value,Cursor=Cursors.Hand};
+     check.SetBounds(6,y,w-6,24);y+=25;
+     check.CheckedChanged+=(o,e)=>{change(check.Checked);RefreshOptions();};area.Controls.Add(check);
+    };
+    Action<string,string[],int,Action<int>> combo=(text,items,value,change)=>{
+     var title=new Label{Text=text,TextAlign=ContentAlignment.MiddleLeft};
+     title.SetBounds(6,y,83,25);area.Controls.Add(title);
+     var list=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,BackColor=Color.FromArgb(48,48,54),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
+     list.Items.AddRange(items);list.SelectedIndex=value;list.SetBounds(91,y,w-92,25);y+=30;
+     list.SelectedIndexChanged+=(o,e)=>{change(list.SelectedIndex);RefreshOptions();};area.Controls.Add(list);
+    };
+    if(index==0){
+     var preview=new Panel{BackColor=PanelColor("212123")};
+     preview.SetBounds(6,0,w-8,42);
+     preview.Paint+=(o,e)=>{
+      e.Graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+      e.Graphics.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
+      for(int i=0;i<6;i++){
+       var mon=slots[i];
+       Sprite(e.Graphics,mon!=null?(int)mon[0]:1+i,(preview.Width*i)/6,0,40,IsShiny(mon));
+      }
+     };
+     EventHandler previewFrame=(o,e)=>{if(iconSet==5&&!preview.IsDisposed)preview.Invalidate();};
+     portraitTimer.Tick+=previewFrame;
+     preview.Disposed+=(o,e)=>portraitTimer.Tick-=previewFrame;
+     area.Controls.Add(preview);y=47;
+     combo(UI.T("头像","Portrait"),UI.T("默认|NDS|竞技场|探险队|新版|心金魂银 · 动态|电子宠物","Default|NDS|Stadium|Explorers|Updated|HGSS animated|V-Pet").Split('|'),iconSet,n=>{iconSet=n;preview.Invalidate();});
+     combo(UI.T("头像朝向","Direction"),UI.T("正面|向左|向右|背面","Front|Left|Right|Back").Split('|'),direction,n=>{direction=n;preview.Invalidate();});
+     combo(UI.T("徽章","Badges"),UI.T("全部|已获得|隐藏","All|Earned|Hide").Split('|'),badgeStyle,n=>badgeStyle=n);
+     toggle(UI.T("加快头像动作","Faster animation"),fastIcons,b=>fastIcons=b);
+     toggle(UI.T("显示计时器","Timer"),showClock,b=>showClock=b);
+     toggle(UI.T("能力数值右对齐","Right-align stats"),alignRight,b=>alignRight=b);
+     toggle(UI.T("个体值","IVs"),showIV,b=>showIV=b);
+     toggle(UI.T("努力值","EVs"),showEV,b=>showEV=b);
+     toggle(UI.T("携带道具","Held item"),showItem,b=>showItem=b);
+     toggle(UI.T("背包回复","Bag heals"),showBag,b=>showBag=b);
+     toggle(UI.T("用 HP 显示回复量","Show healing as HP"),showHealHP,b=>showHealHP=b);
+     toggle(UI.T("没有背包数据时显示 PID","Show PID without bag data"),showPid,b=>showPid=b);
+    }else if(index==1){
+     toggle(UI.T("遇敌时切换到对手","Switch to new opponent"),followEnemy,b=>followEnemy=b);
+     toggle(UI.T("换队员时继续查看对手","Keep opponent selected"),lockEnemy,b=>lockEnemy=b);
+     toggle(UI.T("隐藏对手个体值和努力值","Hide opponent IVs and EVs"),hideValues,b=>hideValues=b);
+     toggle(UI.T("显示对手剩余 PP","Show remaining enemy PP"),actualPP,b=>actualPP=b);
+     toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);
+    }else if(index==2){
+     var labels=UI.T("背景|信息框|边线|正文|辅助文字|强调|提升|降低","Background|Panel|Border|Text|Secondary|Accent|Boost|Drop").Split('|');
+     for(int i=0;i<themeKeys.Length;i++){
+      string key=themeKeys[i];
+      Button swatch=null;
+      Action repaint=()=>{swatch.BackColor=PanelColor(key);swatch.ForeColor=swatch.BackColor.GetBrightness()>.53?Color.Black:Color.White;};
+      swatch=button(area,labels[i],()=>{
+       using(var picker=new ColorDialog{Color=PanelColor(key),FullOpen=true}){
+        if(picker.ShowDialog(this)!=DialogResult.OK)return;
+        palette[key]=picker.Color;repaint();RefreshOptions();
+       }
+      });
+      swatch.SetBounds(i%2*(w/2),i/2*30,w/2-3,27);repaint();
+     }
+     button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();RefreshOptions();draw(2);}).SetBounds(0,120,w-3,26);
+    }else{
+     var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情|暂停计时","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle|Timer").Split('|');
+     for(int i=0;i<names.Length;i++){
+      int n=i;
+      var title=new Label{Text=names[i],TextAlign=ContentAlignment.MiddleLeft};title.SetBounds(6,y,102,25);area.Controls.Add(title);
+      var b=button(area,shortcuts[n].ToString(),()=>{});
+      b.SetBounds(110,y,w-110,25);y+=29;
+      b.Click+=(o,e)=>{b.Text=UI.T("请按键","Press a key");b.Focus();};
+      b.Leave+=(o,e)=>b.Text=shortcuts[n].ToString();
+      b.KeyDown+=(o,e)=>{
+       e.SuppressKeyPress=true;
+       if(e.KeyCode==Keys.Escape){b.Text=shortcuts[n].ToString();return;}
+       if(e.KeyCode==Keys.ControlKey||e.KeyCode==Keys.ShiftKey||e.KeyCode==Keys.Menu)return;
+       int old=Array.IndexOf(shortcuts,e.KeyData);
+       if(old!=-1&&old!=n){b.Text=UI.T("已占用","In use");return;}
+       shortcuts[n]=e.KeyData;b.Text=e.KeyData.ToString();
+      };
+     }
+    }
+    area.ResumeLayout(true);
+   };
+   string[] labelsTop=UI.T("外观|战斗|配色|快捷键","Display|Battle|Colors|Keys").Split('|');
+   for(int i=0;i<4;i++){int n=i;tabs[i]=button(panel,labelsTop[i],()=>draw(n));}
+   panel.Resize+=(o,e)=>layout();layout();draw(tab);
+  }
+ }
+}

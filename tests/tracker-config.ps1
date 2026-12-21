@@ -60,6 +60,33 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $t.GetField('dexPanel',$f).GetValue($p).Dispose()
    }
   }
+  $show=$t.GetMethod('ShowOptions',$f)
+  $click=[Windows.Forms.Control].GetMethod('OnClick',$f)
+  foreach($tab in 0,1,2,3){
+   $show.Invoke($p,@([int]$tab))
+   $pane=$t.GetField('optionsPanel',$f).GetValue($p)
+   if(!$pane -or $pane.Controls.Count -ne 7){throw "$code options layout"}
+   $t.GetField('iconSet',$f).SetValue($p,5)
+   $click.Invoke($pane.Controls[1],@([EventArgs]::Empty))
+   if($t.GetField('iconSet',$f).GetValue($p) -ne 0){throw 'Cancel did not restore settings'}
+  }
+  $show.Invoke($p,@(0))
+  $pane=$t.GetField('optionsPanel',$f).GetValue($p)
+  $t.GetField('iconSet',$f).SetValue($p,5)
+  $click.Invoke($pane.Controls[2],@([EventArgs]::Empty))
+  $other=[Activator]::CreateInstance($t,@($code))
+  try{
+   if($t.GetField('iconSet',$f).GetValue($other) -ne 5){throw 'settings missing'}
+  }finally{$other.Dispose()}
+  $image=New-Object Drawing.Bitmap(64,64)
+  $graphics=[Drawing.Graphics]::FromImage($image)
+  try{
+   foreach($style in 1,2,3,4,5,6){
+    $t.GetField('iconSet',$f).SetValue($p,[int]$style)
+    if(!$t.GetMethod('DrawPortrait',$f).Invoke($p,@($graphics,1,0,0,40,$true))){throw "portrait $style"}
+   }
+   if($code -eq 'A2AJ' -and $t.GetMethod('DrawPortrait',$f).Invoke($p,@($graphics,807,0,0,40,$false))){throw 'unexpected portrait'}
+  }finally{$graphics.Dispose();$image.Dispose()}
   "$code OK"
  }finally{$p.Dispose()}
 }
