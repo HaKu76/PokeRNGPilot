@@ -192,6 +192,28 @@ foreach($sample in 'BattleHP','loop','bad','memory'){
   if($extType.GetField('status',$ef).GetValue($ext) -match ' HP'){throw 'Extension battle reset'}
  }finally{$ext.Dispose()}
 }
+$resolve=$a.GetType('Pilot+TeamPanel').GetMethod('ResolveExtensions',$flags)
+$registry=[Activator]::CreateInstance($resolve.GetParameters()[0].ParameterType)
+$created=@()
+try{
+ foreach($spec in 'Child:Middle','Middle:Base','LoopA:LoopB','LoopB:LoopA','Base:'){
+  $name,$required=$spec.Split(':')
+  $lua="local x={requiredExtKeys={'$required'}} function x.startup() x.status='ready' end return x"
+  $scriptBytes=[Text.Encoding]::UTF8.GetBytes($lua)
+  $entry=[Activator]::CreateInstance($extType,$ef,$null,@(,$scriptBytes),$null)
+  $created+=$entry
+  $registry.Add("$name.lua",$entry)
+ }
+ $order=$resolve.Invoke($null,@(,$registry))
+ if($order.Count -ne 3 -or $order[0] -ne $created[4] -or $order[1] -ne $created[1] -or $order[2] -ne $created[0]){throw 'Extension startup order'}
+ if($extType.GetField('error',$ef).GetValue($created[2]) -notmatch 'LoopB'){throw 'Extension cycle'}
+ [void]$registry.Remove('Base.lua')
+ $order=$resolve.Invoke($null,@(,$registry))
+ if($order.Count -or $extType.GetField('started',$ef).GetValue($created[0])){throw 'Dependency disable'}
+ $registry.Add('Base.lua',$created[4])
+ $order=$resolve.Invoke($null,@(,$registry))
+ if($order.Count -ne 3 -or $extType.GetField('status',$ef).GetValue($created[0]) -ne 'ready'){throw 'Dependency recovery'}
+}finally{foreach($entry in $created){$entry.Dispose()}}
 'Tracker extensions OK'
 $t=$a.GetType('Pilot+TeamPanel')
 $f=[Reflection.BindingFlags]'Instance,Public,NonPublic'

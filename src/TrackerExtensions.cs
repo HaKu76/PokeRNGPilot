@@ -26,16 +26,28 @@ public partial class Pilot {
     return String.IsNullOrWhiteSpace(local)?Call("@"+name,snapshot):local;
    }
    internal bool live{get{return vm!=IntPtr.Zero;}}
-   internal bool fighting;
+   internal bool fighting,started;
+   internal string[] requires=new string[0];
+   internal void Start(){
+    if(started||!live)return;
+    error="";
+    Tick("beforeGameDataLoad",snapshot);
+    Tick("startup",snapshot);
+    started=live;
+   }
+   internal void Stop(){
+    if(started&&live)Tick("unload",snapshot);
+    started=fighting=false;
+   }
    internal TrackerExtension(byte[] source){
     try{
      vm=openTrackerExtension(source,source.Length);
      if(!live){error=UI.T("无法载入 Lua 脚本","Cannot load Lua source");return;}
-     Tick("beforeGameDataLoad",new int[45]);
-     Tick("startup",new int[45]);
+     requires=Call("@requiredExtKeys",snapshot).Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries);
      title=LocalField("name");author=Call("@author",snapshot);
      version=Call("@version",snapshot);description=LocalField("description");
      configurable=Call("@configureOptions",snapshot)=="enabled";
+     if(requires.Length==0)Start();
     }catch(Exception ex){error=ex.Message;Dispose();}
    }
    internal void Tick(string name,int[] data){
@@ -49,16 +61,43 @@ public partial class Pilot {
     string value=Encoding.UTF8.GetString(buffer,0,Array.IndexOf(buffer,(byte)0));
     if(rc==0)return value;
     error=value.Length>0?value:UI.T("扩展执行失败","Extension failed");
-    closeTrackerExtension(vm);vm=IntPtr.Zero;return "";
+    closeTrackerExtension(vm);vm=IntPtr.Zero;started=false;return "";
    }
    public void Dispose(){
     if(!live)return;
-    Tick("unload",new int[45]);
+    Stop();
     if(live)closeTrackerExtension(vm);
     vm=IntPtr.Zero;
    }
   }
   readonly Dictionary<string,TrackerExtension> extensions=new Dictionary<string,TrackerExtension>();
+  readonly List<TrackerExtension> running=new List<TrackerExtension>();
+  internal static List<TrackerExtension> ResolveExtensions(Dictionary<string,TrackerExtension> registry){
+   var ordered=new List<TrackerExtension>();
+   var ready=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+   bool progress;
+   do{
+    progress=false;
+    foreach(var pair in registry){
+     var ext=pair.Value;
+     string key=Path.GetFileNameWithoutExtension(pair.Key);
+     if(!ext.live||ready.Contains(key)||!Array.TrueForAll(ext.requires,ready.Contains))continue;
+     ext.Start();
+     if(ext.started){ready.Add(key);ordered.Add(ext);progress=true;}
+    }
+   }while(progress);
+   foreach(var ext in registry.Values){
+    if(!ext.live||ordered.Contains(ext))continue;
+    ext.Stop();
+    if(ext.live)ext.error=UI.T("依赖未启动，请检查是否启用或存在循环依赖。","Dependencies unavailable. Check enabled scripts and cycles.")+
+     Environment.NewLine+String.Join(", ",Array.FindAll(ext.requires,key=>!ready.Contains(key)));
+   }
+   return ordered;
+  }
+  void ResolveActive(){
+   running.Clear();
+   running.AddRange(ResolveExtensions(extensions));
+  }
   string ExtensionConfig{get{return SettingsFile+".extensions";}}
   string ExtensionDir{get{return Pilot.Resource(@"scripts\extensions");}}
   static string Fingerprint(byte[] bytes){
@@ -66,7 +105,7 @@ public partial class Pilot {
   }
   readonly List<string> allowedExtensions=new List<string>();
   void SetupExtensions(){
-   Disposed+=(o,e)=>{foreach(var ext in extensions.Values)ext.Dispose();extensions.Clear();};
+   Disposed+=(o,e)=>{for(int i=running.Count-1;i>=0;i--)running[i].Dispose();running.Clear();foreach(var ext in extensions.Values)ext.Dispose();extensions.Clear();};
    try{
     if(!File.Exists(ExtensionConfig)||!Directory.Exists(ExtensionDir))return;
     allowedExtensions.AddRange(File.ReadAllLines(ExtensionConfig));
@@ -76,6 +115,7 @@ public partial class Pilot {
      if(allowedExtensions.Contains(Path.GetFileName(path)+" "+Fingerprint(src)))extensions[path]=new TrackerExtension(src);
     }
    }catch(IOException){}catch(UnauthorizedAccessException){}
+   ResolveActive();
   }
   void UpdateExtensions(){
    if(extensions.Count==0)return;
@@ -85,13 +125,14 @@ public partial class Pilot {
     data[i*5]=int.Parse(stats[s[0]-1].Split()[0]);data[i*5+1]=(int)s[2];
     data[i*5+2]=(int)s[10];data[i*5+3]=(int)s[4];data[i*5+4]=unchecked((int)s[1]);
    }
-   foreach(var ext in extensions.Values){
-    if(!ext.live)continue;
+   foreach(var ext in running){
+    if(!ext.live){ResolveActive();break;}
     bool battle=slots[6]!=null;
     ext.Tick("afterProgramDataUpdate",data);
     if(ext.fighting!=battle)ext.Tick(battle?"afterBattleBegins":"afterBattleEnds",data);
     if(battle)ext.Tick("afterBattleDataUpdate",data);
     ext.fighting=battle;
+    if(!ext.live){ResolveActive();break;}
    }
   }
   void ShowExtensions(){
@@ -115,11 +156,12 @@ public partial class Pilot {
      toggle.Enabled=file!=null;
      TrackerExtension ext;
      extensions.TryGetValue(Path.Combine(ExtensionDir,file??""),out ext);
-     options.Visible=ext!=null&&ext.live&&ext.configurable;
+     options.Visible=ext!=null&&ext.started&&ext.configurable;
      credits.Text=ext==null?file:UI.T("作者  ","By  ")+(String.IsNullOrEmpty(ext.author)?"—":ext.author)+"       "+UI.T("版本  ","Version  ")+(String.IsNullOrEmpty(ext.version)?"—":ext.version);
-     header.Text=(ext!=null&&!String.IsNullOrWhiteSpace(ext.title)?ext.title:file=="BattleHP.lua"?UI.T("双方 HP 变化","HP history"):Path.GetFileNameWithoutExtension(file))+"   "+(ext==null?UI.T("未启用","Disabled"):ext.live?UI.T("运行中","Active"):UI.T("已停止","Stopped"));
+     header.Text=(ext!=null&&!String.IsNullOrWhiteSpace(ext.title)?ext.title:file=="BattleHP.lua"?UI.T("双方 HP 变化","HP history"):Path.GetFileNameWithoutExtension(file))+"   "+(ext==null?UI.T("未启用","Disabled"):ext.started?UI.T("运行中","Active"):UI.T("已停止","Stopped"));
      toggle.Text=ext==null?UI.T("启用","Enable"):UI.T("停用","Disable");
-     string message=ext==null?UI.T("仅启用可信的 Lua 文件。脚本更新后需重新启用。","Enable only trusted Lua files. Re-enable after updates."):ext.live?ext.status:ext.error;
+     string message=ext==null?UI.T("仅启用可信的 Lua 文件。脚本更新后需重新启用。","Enable only trusted Lua files. Re-enable after updates."):ext.started?ext.status:ext.error;
+     if(ext!=null&&ext.requires.Length>0)message=UI.T("依赖  ","Requires  ")+String.Join(", ",ext.requires)+"\n\n"+message;
      if(ext!=null&&!String.IsNullOrEmpty(ext.description))message=ext.description+"\n\n"+message;
      message=message.Replace("\r","").Replace("\n",Environment.NewLine);
      if(output.Text!=message)output.Text=message;
@@ -143,8 +185,11 @@ public partial class Pilot {
       }
       Atomic(ExtensionConfig,Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,next)));
       allowedExtensions.Clear();allowedExtensions.AddRange(next);
-      if(old!=null){old.Dispose();extensions.Remove(path);}
-      else{extensions[path]=new TrackerExtension(source);UpdateExtensions();}
+      if(old!=null)extensions.Remove(path);
+      else extensions[path]=new TrackerExtension(source);
+      ResolveActive();
+      if(old!=null)old.Dispose();
+      UpdateExtensions();
       render();
      }catch(Exception ex){MessageBox.Show(form,ex.Message);}
     };

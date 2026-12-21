@@ -85,16 +85,33 @@ int extensionEvent(lua_State* L){
         lua_pushvalue(L,1);lua_call(L,0,1);
         if(lua_isfunction(L,-1))lua_call(L,0,1);
         luaL_checktype(L,-1,LUA_TTABLE);
-        lua_getfield(L,-1,"requiredExtKeys");
-        if(lua_istable(L,-1)&&lua_rawlen(L,-1))return luaL_error(L,"Dependencies not supported");
-        lua_pop(L,1);
         lua_replace(L,1);
     }
     const auto event=static_cast<const char*>(lua_touserdata(L,2));
     if(event[0]=='@'){
         lua_pushvalue(L,1);
         lua_getfield(L,1,event+1);
-        if(lua_isfunction(L,-1)){lua_pop(L,1);lua_pushliteral(L,"enabled");}
+        if(!strcmp(event,"@requiredExtKeys") && !lua_isnil(L,-1)){
+            luaL_checktype(L,-1,LUA_TTABLE);
+            char keys[2048]={};
+            size_t used=0;
+            lua_pushnil(L);
+            while(lua_next(L,-2)){
+                size_t len=0;
+                const char* key=luaL_checklstring(L,-1,&len);
+                if(len){
+                    if(len>=sizeof(keys)-used || memchr(key,'\n',len) || memchr(key,0,len))
+                        return luaL_error(L,"Invalid extension dependency list");
+                    memcpy(keys+used,key,len);
+                    used+=len;
+                    keys[used++]='\n';
+                }
+                lua_pop(L,1);
+            }
+            lua_pop(L,1);
+            lua_pushlstring(L,keys,used?used-1:0);
+        }
+        else if(lua_isfunction(L,-1)){lua_pop(L,1);lua_pushliteral(L,"enabled");}
         else if(lua_isnumber(L,-1))lua_tolstring(L,-1,nullptr);
         return 2;
     }
