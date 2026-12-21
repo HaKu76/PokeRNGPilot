@@ -95,6 +95,7 @@ int queueDrawing(lua_State* L){
 constexpr char drawingAPI[]=R"lua(
 local emit = ...
 Constants={SCREEN={WIDTH=240,HEIGHT=160,RIGHT_GAP=150,MARGIN=5,LINESPACING=11,BOTTOM_AREA=70},Font={SIZE=9,HEADERSIZE=15}}
+CustomCode={ExtensionLibrary={},EnabledExtensions={}}
 gui={}
 Drawing={allowCachedImages=true}
 function gui.drawImage(file,x,y,w,h)
@@ -207,6 +208,76 @@ int extensionEvent(lua_State* L){
     lua_getfield(L,1,"status");
     return 2;
 }
+// Copy only plain data between isolated states. The caller owns both Lua
+// stacks, and restores them even if the recipient runs out of memory.
+bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget){
+    switch(lua_type(src,index)){
+    case LUA_TBOOLEAN: lua_pushboolean(dst,lua_toboolean(src,index));return true;
+    case LUA_TNUMBER:
+        if(lua_isinteger(src,index))lua_pushinteger(dst,lua_tointeger(src,index));
+        else lua_pushnumber(dst,lua_tonumber(src,index));
+        return true;
+    case LUA_TSTRING:{
+        size_t len=0;
+        auto s=lua_tolstring(src,index,&len);
+        if(len>16384)return false;
+        lua_pushlstring(dst,s,len);return true;
+    }
+    case LUA_TTABLE:{
+        if(depth>=5)return false;
+        index=lua_absindex(src,index);
+        lua_newtable(dst);
+        lua_pushnil(src);
+        while(lua_next(src,index)){
+            if(--budget<0){lua_pop(src,2);break;}
+            if(!lua_istable(src,-2)&&copyValue(src,dst,-2,depth+1,budget)){
+                if(copyValue(src,dst,-1,depth+1,budget))lua_rawset(dst,-3);
+                else lua_pop(dst,1);
+            }
+            lua_pop(src,1);
+        }
+        return true;
+    }
+    default:return false;
+    }
+}
+int importDependency(lua_State* L){
+    auto src=static_cast<lua_State*>(lua_touserdata(L,1));
+    auto key=static_cast<const char*>(lua_touserdata(L,2));
+    luaL_checkstack(L,32,"dependency");
+    lua_getglobal(L,"CustomCode");
+    luaL_checktype(L,-1,LUA_TTABLE);
+    lua_getfield(L,-1,"ExtensionLibrary");
+    luaL_checktype(L,-1,LUA_TTABLE);
+    lua_getfield(L,-2,"EnabledExtensions");
+    luaL_checktype(L,-1,LUA_TTABLE);
+    lua_getfield(L,-2,key);
+    bool fresh=!lua_istable(L,-1);
+    if(fresh){lua_pop(L,1);lua_newtable(L);}
+    lua_pushstring(L,key);lua_setfield(L,-2,"key");
+    lua_pushboolean(L,1);lua_setfield(L,-2,"isEnabled");
+    lua_pushboolean(L,1);lua_setfield(L,-2,"isLoaded");
+    int budget=512;
+    if(!copyValue(src,L,1,0,budget))return luaL_error(L,"Missing dependency data");
+    lua_setfield(L,-2,"selfObject");
+    if(fresh){
+        lua_pushvalue(L,-1);lua_rawseti(L,-3,lua_rawlen(L,-3)+1);
+        lua_setfield(L,-3,key);
+    }
+    return 0;
+}
+}
+CAPTURE int syncTrackerDependency(ExtensionState* ext,ExtensionState* base,const char* key){
+    if(!ext||!base||ext==base||!key||!lua_checkstack(base->L,32))return 0;
+    auto dst=ext->L;
+    int top=lua_gettop(base->L);
+    lua_pushcfunction(dst,importDependency);
+    lua_pushlightuserdata(dst,base->L);
+    lua_pushlightuserdata(dst,const_cast<char*>(key));
+    int rc=lua_pcall(dst,2,0,0);
+    lua_settop(base->L,top);
+    if(rc)lua_pop(dst,1);
+    return rc==0;
 }
 CAPTURE void closeTrackerExtension(ExtensionState* ext){
     if(ext){if(ext->L)lua_close(ext->L);delete ext;}

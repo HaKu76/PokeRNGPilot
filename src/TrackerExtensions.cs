@@ -17,6 +17,13 @@ public partial class Pilot {
    static extern void closeTrackerExtension(IntPtr vm);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern IntPtr trackerDrawOps(IntPtr vm,out int count);
+   [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
+   static extern int syncTrackerDependency(IntPtr vm,IntPtr source,byte[] key);
+   readonly Dictionary<string,TrackerExtension> dependencies=new Dictionary<string,TrackerExtension>();
+   internal void Bind(Dictionary<string,TrackerExtension> ready){
+    dependencies.Clear();
+    foreach(string key in requires)dependencies[key]=ready[key];
+   }
    IntPtr vm;
    readonly Dictionary<string,Bitmap> images=new Dictionary<string,Bitmap>(StringComparer.OrdinalIgnoreCase);
    internal string imageRoot=Pilot.Resource(@"scripts\extensions");
@@ -127,7 +134,7 @@ public partial class Pilot {
    }
    internal void Stop(){
     if(started&&live)Tick("unload",snapshot);
-    started=fighting=false;
+    dependencies.Clear();started=fighting=false;
    }
    internal TrackerExtension(byte[] source){
     try{
@@ -144,6 +151,11 @@ public partial class Pilot {
    }
    internal void Tick(string name,int[] data){
     if(!live||data.Length!=45)return;
+    if(name!="unload")foreach(var dep in dependencies){
+     if(dep.Value.started&&syncTrackerDependency(vm,dep.Value.vm,Encoding.UTF8.GetBytes(dep.Key+"\0"))!=0)continue;
+     error=UI.T("读取依赖失败  ","Dependency unavailable  ")+dep.Key;
+     ClearImages();closeTrackerExtension(vm);vm=IntPtr.Zero;started=false;return;
+    }
     if(data!=snapshot)Array.Copy(data,snapshot,45);
     status=Call(name,data);
    }
@@ -167,23 +179,24 @@ public partial class Pilot {
   readonly List<TrackerExtension> running=new List<TrackerExtension>();
   internal static List<TrackerExtension> ResolveExtensions(Dictionary<string,TrackerExtension> registry){
    var ordered=new List<TrackerExtension>();
-   var ready=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+   var ready=new Dictionary<string,TrackerExtension>(StringComparer.OrdinalIgnoreCase);
    bool progress;
    do{
     progress=false;
     foreach(var pair in registry){
      var ext=pair.Value;
      string key=Path.GetFileNameWithoutExtension(pair.Key);
-     if(!ext.live||ready.Contains(key)||!Array.TrueForAll(ext.requires,ready.Contains))continue;
+     if(!ext.live||ready.ContainsKey(key)||!Array.TrueForAll(ext.requires,ready.ContainsKey))continue;
+     ext.Bind(ready);
      ext.Start();
-     if(ext.started){ready.Add(key);ordered.Add(ext);progress=true;}
+     if(ext.started){ready.Add(key,ext);ordered.Add(ext);progress=true;}
     }
    }while(progress);
    foreach(var ext in registry.Values){
     if(!ext.live||ordered.Contains(ext))continue;
     ext.Stop();
     if(ext.live)ext.error=UI.T("依赖未启动，请检查是否启用或存在循环依赖。","Dependencies unavailable. Check enabled scripts and cycles.")+
-     Environment.NewLine+String.Join(", ",Array.FindAll(ext.requires,key=>!ready.Contains(key)));
+     Environment.NewLine+String.Join(", ",Array.FindAll(ext.requires,key=>!ready.ContainsKey(key)));
    }
    return ordered;
   }
