@@ -100,9 +100,26 @@ def ds_teams(f, game, ids):
     arm, _, _, length = unpack_from("<4I",header,32)
     f.seek(arm)
     offset = 40 if fifth else 28
-    machines(game, decompress(f.read(length)), {
-        dex:int.from_bytes(personal[dex][offset:offset+13],"little")
-        for dex in range(1,650 if fifth else 494)})
+    def compatibility(index):
+        return int.from_bytes(personal[index][offset:offset+13],"little")
+    masks = {dex:compatibility(dex) for dex in range(1,650 if fifth else 494)}
+    profile = {"CPU":"pt","ADA":"d","APA":"d","IPK":"hgss","IPG":"hgss",
+               "IRB":"bw","IRA":"bw","IRE":"b2w2","IRD":"b2w2"}[game]
+    fixed = {386:496,413:499,487:501,492:502,479:503}
+    for line in (assets/"forms/nds.txt").read_text(encoding="utf8").splitlines():
+        fields = line.split()
+        if fields[0] != profile:
+            continue
+        dex, form = int(fields[4]), int(fields[1])
+        start = unpack_from("<H",personal[dex],28)[0] if fifth else fixed[dex]
+        index = start+form-1
+        ability = 24 if fifth else 22
+        a,b = personal[index][ability:ability+2]
+        assert [a,b or a] == list(map(int,fields[8:10])), (game,dex,form,a,b)
+        mask = compatibility(index)
+        if mask != masks[dex]:
+            masks[dex*32+form] = mask
+    machines(game, decompress(f.read(length)), masks)
     if game.startswith("IR"):
         learn = archive("a/0/1/8")
         n = 2 if game in ("IRA","IRB") else 1

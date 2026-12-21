@@ -37,6 +37,7 @@ for game, size in [("d",44), ("pt",44), ("hgss",44), ("bw",60), ("b2w2",76)]:
             types = [t-int(gen==4 and t>9) for t in data[6:8]]
             portrait = f"{dex}-{slug}.png"
             shutil.copyfile(tracker/"images/pokemonIconSets/defaultIconSet"/portrait,out/portrait)
+            ability = 22 if gen == 4 else 24
             rows.append(" ".join(map(str,[game,form,zh,slug,dex,sum(data[:6]),*types,
-                data[22],data[23] or data[22],*(data[j] for j in (0,1,2,4,5,3))])))
+                data[ability],data[ability+1] or data[ability],*(data[j] for j in (0,1,2,4,5,3))])))
 (out/"nds.txt").write_text(chr(10).join(rows)+chr(10),encoding="utf-8")

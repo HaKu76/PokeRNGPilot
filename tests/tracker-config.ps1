@@ -789,6 +789,26 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $table[$mt.GetField('code',$f).GetValue($machine)]=$mt.GetField('move',$f).GetValue($machine)
    }
    if($table.HM01 -ne 15 -or ($code -match '^IP' -and $table.HM05 -ne 250) -or ($code -match '^IR' -and $table.TM95 -ne 555)){throw "Machine order $code"}
+   if($expectedMachines -ge 100){
+    $open.Invoke($p,@('P',413))
+    $formHost=$t.GetField('dexPanel',$f).GetValue($p)
+    $formBody=$formHost.Controls | Where-Object {$_.AutoScroll} | Select-Object -First 1
+    $tapGym.Invoke($formBody.Controls['FormMachines13217'],@([EventArgs]::Empty))
+    if(!$formBody.Controls['TM26'] -or $formBody.Controls['TM74']){throw "Sandy Cloak $code"}
+    $tapGym.Invoke($formBody.Controls['MachineForm0'],@([EventArgs]::Empty))
+    if($formBody.Controls['TM26'] -or $formBody.Controls['TM74']){throw "Plant Cloak $code"}
+    $tapGym.Invoke($formBody.Controls['MachineForm2'],@([EventArgs]::Empty))
+    if(!$formBody.Controls['TM74'] -or $formBody.Controls['TM26']){throw "Trash Cloak $code"}
+    if($env:PRP_PREVIEW_DIR){
+     $cloak=New-Object Drawing.Bitmap 328,234
+     try{$p.DrawToBitmap($cloak,$p.ClientRectangle);$cloak.Save((Join-Path $env:PRP_PREVIEW_DIR "cloak-$code.png"))}finally{$cloak.Dispose()}
+    }
+    $tapGym.Invoke($formBody.Controls['TM74'],@([EventArgs]::Empty))
+    $rows413=@($formBody.Controls['LearnersTM74'].Items | Where-Object {$_ -like '413 *'})
+    $cloakName=$t.GetField('formNames',$f).GetValue($p)[13218]
+    if($rows413.Count -ne 1 -or !$rows413[0].Contains($cloakName)){throw "Reverse cloak $code"}
+    $formHost.Dispose()
+   }
    foreach($dexId in 151,132,1){
     $open.Invoke($p,@('P',$dexId))
     $machineHost=$t.GetField('dexPanel',$f).GetValue($p)

@@ -61,6 +61,11 @@ public partial class Pilot {
    internal bool Accepts(int dex){return Array.BinarySearch(learners,dex)>=0;}
   }
   readonly List<Machine> machineList=new List<Machine>();
+  readonly HashSet<int> uniqueMachineForms=new HashSet<int>();
+  string MachineSpecies(int key){
+   if(uniqueMachineForms.Contains(key))return species[key/32-1]+" · "+formNames[key];
+   return species[key-1]+(key==413?UI.T(" · 草木蓑衣"," · Plant"):"");
+  }
   void ReadMachines(){
    string path=Asset("machines"+gameGroup+".gz");
    if(!File.Exists(path)||machineList.Count!=0)return;
@@ -71,6 +76,7 @@ public partial class Pilot {
      var parts=line.Split(' ');
      var learners=new int[parts.Length-2];
      for(int i=0;i<learners.Length;i++)learners[i]=int.Parse(parts[i+2]);
+     foreach(int learner in learners)if(formNames.ContainsKey(learner))uniqueMachineForms.Add(learner);
      machineList.Add(new Machine{code=parts[0],move=int.Parse(parts[1]),learners=learners});
     }
    }
@@ -484,7 +490,17 @@ public partial class Pilot {
      (gym?rewards:all).BackColor=active;(gym?rewards:all).ForeColor=gold;
      y=32;
      var available=machineList.FindAll(m=>m.Accepts(id));
-     row(species[id-1]+"    "+UI.T("可学 ","Compatible ")+available.Count+" / "+machineList.Count,link);
+     int dexId=uniqueMachineForms.Contains(id)?id/32:id;
+     if(uniqueMachineForms.Contains(dexId*32+1)){
+      for(int i=0;i<3;i++){
+       int choice=i==0?dexId:dexId*32+i;
+       var option=button(body,i==0?UI.T("草木蓑衣","Plant"):formNames[choice],6+i*(width/3),y,width/3-2,()=>render(k,choice));
+       option.Name="MachineForm"+i;
+       if(choice==id){option.BackColor=active;option.ForeColor=gold;}
+      }
+      y+=31;
+     }
+     row(species[dexId-1]+"    "+UI.T("可学 ","Compatible ")+available.Count+" / "+machineList.Count,link);
      if(gym){
       var gymData=GymMachines();
       for(int i=0;i<gymData.GetLength(0);i++){
@@ -831,6 +847,10 @@ public partial class Pilot {
        cell.SetBounds(45+cellWidth*column,y+18*(stat/3),cellWidth,18);body.Controls.Add(cell);
       }
       y+=41;
+      if(uniqueMachineForms.Contains(formId)){
+       var variantTM=button(body,formNames[formId]+UI.T(" · 招式学习器 ›"," · TM / HM ›"),6,y,width,()=>go("L",formId));
+       variantTM.Name="FormMachines"+formId;variantTM.ForeColor=link;y+=31;
+      }
      }
      var skills=p[6].Split(',');
      for(int i=0;i<skills.Length;i++)if(skills[i]!="")
@@ -883,8 +903,16 @@ public partial class Pilot {
       row(machine.code+"   "+UI.T("可学宝可梦","Compatible Pokémon")+"   "+machine.learners.Length,gold);
       var learners=new ListBox{Name="Learners"+machine.code,IntegralHeight=false,BorderStyle=BorderStyle.None,ForeColor=link,BackColor=normal};
       learners.SetBounds(6,y,width,Math.Min(100,machine.learners.Length*learners.ItemHeight+3));
-      foreach(int dex in machine.learners)learners.Items.Add(dex.ToString("000")+"   "+name("P",dex));
-      learners.MouseClick+=(o,e)=>{int idx=learners.IndexFromPoint(e.Location);if(idx>=0)go("P",machine.learners[idx]);};
+      var keysByDex=new List<int>(machine.learners);
+      keysByDex.Sort((a,b)=>(uniqueMachineForms.Contains(a)?a:a*32).CompareTo(uniqueMachineForms.Contains(b)?b:b*32));
+      foreach(int key in keysByDex)learners.Items.Add((uniqueMachineForms.Contains(key)?key/32:key).ToString("000")+"   "+MachineSpecies(key));
+      learners.MouseClick+=(o,e)=>{
+       int idx=learners.IndexFromPoint(e.Location);
+       if(idx>=0){
+        int key=keysByDex[idx];
+        go(uniqueMachineForms.Contains(key)?"L":"P",key);
+       }
+      };
       body.Controls.Add(learners);y+=learners.Height+5;
      }
      if(matches.Count>0){
