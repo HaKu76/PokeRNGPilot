@@ -86,6 +86,22 @@ public partial class Pilot {
    internal readonly Dictionary<string,string> text=new Dictionary<string,string>();
    internal readonly Dictionary<string,string> english=new Dictionary<string,string>();
    internal readonly Dictionary<int,int> slot=new Dictionary<int,int>();
+   readonly Dictionary<int,int[]> ranks=new Dictionary<int,int[]>();
+   internal int[] StatRanks(int speciesId){
+    if(ranks.Count==0){
+     var values=new Dictionary<int,int[]>();
+     foreach(var entry in pokemon){
+      values.Add(entry.Key,Array.ConvertAll(entry.Value[4].Split(),int.Parse));
+      ranks.Add(entry.Key,new int[6]);
+     }
+     var order=new List<int>(values.Keys);
+     for(int i=0;i<6;i++){
+      order.Sort((a,b)=>values[a][i]==values[b][i]?a.CompareTo(b):values[b][i].CompareTo(values[a][i]));
+      for(int j=0;j<order.Count;j++)ranks[order[j]][i]=j+1;
+     }
+    }
+    return ranks[speciesId];
+   }
    internal DexBook(int version,string[] stats){
     for(int i=0;i<stats.Length;i++)if(stats[i]!="0")slot[int.Parse(stats[i].Split()[0])]=i+1;
     using(var stream=File.OpenRead(Asset("dex"+version+".gz")))
@@ -136,6 +152,7 @@ public partial class Pilot {
    ReadRoutes();
    if(book==null)book=new DexBook(dexVersion,stats);
    if(selected<1||(kind=="R"?selected>routes.Count:kind=="P"?!book.pokemon.ContainsKey(selected):!book.text.ContainsKey(kind+selected)))selected=0;
+   bool showRanks=false;
    var host=dexPanel=new Panel{Dock=DockStyle.Fill,BackColor=BackColor,ForeColor=Color.White};
    var pixel=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);host.Font=pixel;
    host.Disposed+=(o,e)=>{pixel.Dispose();dexPanel=null;};
@@ -304,15 +321,28 @@ public partial class Pilot {
      row("        "+UI.T("基础捕获率 ","Catch rate ")+p[2]+"    BST "+bst,muted);
      y=Math.Max(y,82);
      var vals=p[4].Split();
+     var cells=new Label[6];
+     Button toggle=null;
+     Action updateStats=()=>{
+      var ranks=showRanks?book.StatRanks(id):null;
+      toggle.Text=showRanks?UI.T("单项排名","Rank")+"  / "+book.pokemon.Count+"   ⇄":UI.T("种族值   ⇄   查看排名","Base stats   ⇄   Show ranks");
+      for(int i=0;i<6;i++){
+       cells[i].Text=IVNames[i]+"  "+(showRanks?"#"+ranks[i]:vals[i]);
+       cells[i].ForeColor=showRanks?gold:Color.White;
+      }
+     };
+     toggle=button(body,"",6,y,width,()=>{showRanks=!showRanks;updateStats();});
+     toggle.Name="StatRankToggle";toggle.ForeColor=link;y+=30;
      for(int j=0;j<2;j++){
       for(int i=0;i<3;i++){
        int at=i+j*3;
-       var cell=new Label{Text=IVNames[at]+"  "+vals[at],BackColor=normal,TextAlign=ContentAlignment.MiddleCenter};
+       var cell=cells[at]=new Label{Name="StatCell"+at,BackColor=normal,TextAlign=ContentAlignment.MiddleCenter};
        cell.SetBounds(6+i*(width/3),y,width/3-1,21);body.Controls.Add(cell);
       }
       y+=22;
      }
      y+=4;
+     updateStats();
      var skills=p[6].Split(',');
      for(int i=0;i<skills.Length;i++)if(skills[i]!="")
       jump("A",int.Parse(skills[i]),i==2?UI.T("隐藏特性   ","Hidden   "):UI.T("特性   ","Ability   "));

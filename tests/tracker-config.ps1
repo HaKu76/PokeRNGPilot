@@ -180,12 +180,29 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $open.Invoke($p,@($kind,$id))
     $hostPanel=$t.GetField('dexPanel',$f).GetValue($p)
     if($hostPanel.Controls.Count -lt 5){throw 'dex navigation missing'}
+    if($kind -eq 'P' -and $id -eq 1){
+     $toggle=$hostPanel.Controls.Find('StatRankToggle',$true)[0]
+     $cell=$hostPanel.Controls.Find('StatCell0',$true)[0]
+     $original=$cell.Text
+     $toggle.PerformClick()
+     if($cell.Text -notmatch '#[1-9]'){throw "Rank toggle $code"}
+     $toggle.PerformClick()
+     if($original -ne $cell.Text){throw "Restore stats $code"}
+    }
     $hostPanel.Dispose()
    }
   }
   $book=$t.GetField('book',$f).GetValue($p)
   $dex=$book.GetType().GetField('pokemon',$f).GetValue($book)
   $slots=$book.GetType().GetField('slot',$f).GetValue($book)
+  $rankMethod=$book.GetType().GetMethod('StatRanks',$f)
+  $ranks=$rankMethod.Invoke($book,@(1))
+  foreach($i in 0..5){
+   $value=[int]$dex[1][4].Split()[$i]
+   $expected=1
+   foreach($entry in $dex.Values){if([int]$entry[4].Split()[$i] -gt $value){$expected++}}
+   if($ranks[$i] -ne $expected){throw "Rank $code $i"}
+  }
   foreach($num in $dex.Keys){
    if(!$slots.ContainsKey($num) -or !$dex[$num][5]){throw "$code missing dex entry $num"}
   }
