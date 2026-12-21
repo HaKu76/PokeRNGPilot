@@ -872,6 +872,7 @@ public partial class Pilot {
    menu.Items.Add(UI.T("外观与显示","Appearance"),null,(o,e)=>ShowOptions(0));
    menu.Items.Add(UI.T("战斗设置","Battle options"),null,(o,e)=>ShowOptions(1));
    menu.Items.Add(UI.T("主题配色","Colors"),null,(o,e)=>ShowOptions(2));
+   menu.Items.Add(UI.T("扩展管理","Extensions"),null,(o,e)=>ShowExtensions());
    menu.Items.Add(UI.T("快捷键","Shortcuts"),null,(o,e)=>ShowOptions(3));
    menu.Items.Add(UI.T("操作说明","Controls"),null,(o,e)=>MessageBox.Show(this,UI.T("点击头像切换队员，点击招式查看详情。\n右键能力名称可标记加减，右键其他区域返回首页。\n对战记录自动保存。","Click a portrait or move for details.\nRight-click a stat to mark it, or elsewhere to return home.\nLogs persist.")));
    menu.Show(this,new Point(Width/2,198));
@@ -922,6 +923,7 @@ public partial class Pilot {
     footerPage=(shown+1)%3;if(CurrentFooter!=shown)Invalidate();
    };
    SetupOptions();
+   SetupExtensions();
    MouseLeave+=(o,e)=>{hover=-1;Invalidate();};
    MouseMove+=(o,e)=>{
     int hit=Hit(e.X,e.Y);
@@ -1177,6 +1179,7 @@ public partial class Pilot {
    }
    if(active!=lead||!StageView)battleStat=-1;
    lead=active;last=key;
+   UpdateExtensions();
    if(refreshChart!=null)refreshChart();
    if(slots[pick]==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
    Invalidate();

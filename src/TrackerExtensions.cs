@@ -1,0 +1,131 @@
+using System;
+using System.IO;
+using System.Drawing;
+using System.Text;
+using System.Collections.Generic;
+using System.Windows.Forms;
+using System.Runtime.InteropServices;
+
+public partial class Pilot {
+ internal sealed partial class TeamPanel {
+  internal sealed class TrackerExtension:IDisposable {
+   [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
+   static extern IntPtr openTrackerExtension(byte[] src,int size);
+   [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
+   static extern int tickTrackerExtension(IntPtr vm,string name,int[] party,[Out]byte[] result,int capacity);
+   [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
+   static extern void closeTrackerExtension(IntPtr vm);
+   IntPtr vm;
+   readonly byte[] buffer=new byte[2048];
+   internal string status="",error="";
+   internal bool live{get{return vm!=IntPtr.Zero;}}
+   internal bool fighting;
+   internal TrackerExtension(byte[] source){
+    try{
+     vm=openTrackerExtension(source,source.Length);
+     if(!live){error=UI.T("无法载入 Lua 脚本","Cannot load Lua source");return;}
+     Tick("beforeGameDataLoad",new int[45]);
+     Tick("startup",new int[45]);
+    }catch(Exception ex){error=ex.Message;Dispose();}
+   }
+   internal void Tick(string name,int[] data){
+    if(!live||data.Length!=45)return;
+    int rc=tickTrackerExtension(vm,name,data,buffer,buffer.Length);
+    string value=Encoding.UTF8.GetString(buffer,0,Array.IndexOf(buffer,(byte)0));
+    if(rc==0){status=value;return;}
+    error=value.Length>0?value:UI.T("扩展执行失败","Extension failed");
+    closeTrackerExtension(vm);vm=IntPtr.Zero;
+   }
+   public void Dispose(){
+    if(!live)return;
+    Tick("unload",new int[45]);
+    if(live)closeTrackerExtension(vm);
+    vm=IntPtr.Zero;
+   }
+  }
+  readonly Dictionary<string,TrackerExtension> extensions=new Dictionary<string,TrackerExtension>();
+  string ExtensionConfig{get{return SettingsFile+".extensions";}}
+  string ExtensionDir{get{return Pilot.Resource(@"scripts\extensions");}}
+  static string Fingerprint(byte[] bytes){
+   using(var hash=System.Security.Cryptography.SHA256.Create())return Convert.ToBase64String(hash.ComputeHash(bytes));
+  }
+  readonly List<string> allowedExtensions=new List<string>();
+  void SetupExtensions(){
+   Disposed+=(o,e)=>{foreach(var ext in extensions.Values)ext.Dispose();extensions.Clear();};
+   try{
+    if(!File.Exists(ExtensionConfig)||!Directory.Exists(ExtensionDir))return;
+    allowedExtensions.AddRange(File.ReadAllLines(ExtensionConfig));
+    foreach(var path in Directory.GetFiles(ExtensionDir,"*.lua")){
+     if(new FileInfo(path).Length>262144)continue;
+     var src=File.ReadAllBytes(path);
+     if(allowedExtensions.Contains(Path.GetFileName(path)+" "+Fingerprint(src)))extensions[path]=new TrackerExtension(src);
+    }
+   }catch(IOException){}catch(UnauthorizedAccessException){}
+  }
+  void UpdateExtensions(){
+   if(extensions.Count==0)return;
+   int[] data=new int[45];
+   for(int i=0;i<9;i++){
+    var s=slots[i];if(s==null)continue;
+    data[i*5]=int.Parse(stats[s[0]-1].Split()[0]);data[i*5+1]=(int)s[2];
+    data[i*5+2]=(int)s[10];data[i*5+3]=(int)s[4];data[i*5+4]=unchecked((int)s[1]);
+   }
+   foreach(var ext in extensions.Values){
+    if(!ext.live)continue;
+    bool battle=slots[6]!=null;
+    ext.Tick("afterProgramDataUpdate",data);
+    if(ext.fighting!=battle)ext.Tick(battle?"afterBattleBegins":"afterBattleEnds",data);
+    if(battle)ext.Tick("afterBattleDataUpdate",data);
+    ext.fighting=battle;
+   }
+  }
+  void ShowExtensions(){
+   using(var form=new Form{Text=UI.T("战斗面板扩展","Tracker extensions"),StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(530,350),BackColor=BackColor,ForeColor=PanelColor("FFFFFF"),MinimizeBox=false,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog})
+   using(var timer=new Timer{Interval=250}){
+    var list=new ListBox{BackColor=PanelColor("212123"),ForeColor=form.ForeColor,BorderStyle=BorderStyle.None,IntegralHeight=false};
+    var header=new Label{ForeColor=PanelColor("FFE464"),AutoEllipsis=true};
+    var output=new TextBox{Multiline=true,ReadOnly=true,BackColor=form.BackColor,ForeColor=form.ForeColor,BorderStyle=BorderStyle.None,ScrollBars=ScrollBars.Vertical};
+    var toggle=new Button{FlatStyle=FlatStyle.Flat};
+    var folder=new Button{Text=UI.T("打开扩展目录","Open folder"),FlatStyle=FlatStyle.Flat};
+    list.SetBounds(14,14,160,280);header.SetBounds(190,14,326,26);output.SetBounds(190,46,326,248);
+    folder.SetBounds(14,304,160,32);toggle.SetBounds(380,304,136,32);
+    form.Controls.AddRange(new Control[]{list,header,output,folder,toggle});
+    folder.Click+=(o,e)=>{try{Directory.CreateDirectory(ExtensionDir);System.Diagnostics.Process.Start("explorer.exe","\""+ExtensionDir+"\"");}catch(Exception ex){MessageBox.Show(form,ex.Message);}};
+    if(Directory.Exists(ExtensionDir))foreach(var file in Directory.GetFiles(ExtensionDir,"*.lua"))list.Items.Add(Path.GetFileName(file));
+    Action render=()=>{
+     string file=list.SelectedItem as string;
+     toggle.Enabled=file!=null;
+     TrackerExtension ext;
+     extensions.TryGetValue(Path.Combine(ExtensionDir,file??""),out ext);
+     header.Text=(file=="BattleHP.lua"?UI.T("双方 HP 变化","HP history"):file)+"   "+(ext==null?UI.T("未启用","Disabled"):ext.live?UI.T("运行中","Active"):UI.T("已停止","Stopped"));
+     toggle.Text=ext==null?UI.T("启用","Enable"):UI.T("停用","Disable");
+     string message=ext==null?UI.T("仅启用可信的 Lua 文件。脚本更新后需重新启用。","Enable only trusted Lua files. Re-enable after updates."):ext.live?ext.status:ext.error;
+     if(file=="BattleHP.lua")message=UI.T("1–6 我方队伍    7–9 对手\n最近 12 次变化，最新在上\n\n","1–6 Party    7–9 Opponents\nLast 12 changes, newest first\n\n")+message;
+     message=message.Replace("\r","").Replace("\n",Environment.NewLine);
+     if(output.Text!=message)output.Text=message;
+    };
+    toggle.Click+=(o,e)=>{
+     string file=(string)list.SelectedItem,path=Path.Combine(ExtensionDir,file);
+     try{
+      var next=new List<string>(allowedExtensions);
+      next.RemoveAll(x=>x.StartsWith(file+" ",StringComparison.Ordinal));
+      TrackerExtension old;
+      byte[] source=null;
+      if(!extensions.TryGetValue(path,out old)){
+       if(new FileInfo(path).Length>262144)throw new IOException(UI.T("脚本超过 256 KB","Script exceeds 256 KB"));
+       source=File.ReadAllBytes(path);next.Add(file+" "+Fingerprint(source));
+      }
+      Atomic(ExtensionConfig,Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,next)));
+      allowedExtensions.Clear();allowedExtensions.AddRange(next);
+      if(old!=null){old.Dispose();extensions.Remove(path);}
+      else{extensions[path]=new TrackerExtension(source);UpdateExtensions();}
+      render();
+     }catch(Exception ex){MessageBox.Show(form,ex.Message);}
+    };
+    list.SelectedIndexChanged+=(o,e)=>render();
+    if(list.Items.Count>0)list.SelectedIndex=0;
+    timer.Tick+=(o,e)=>render();render();timer.Start();form.ShowDialog(this);
+   }
+  }
+ }
+}

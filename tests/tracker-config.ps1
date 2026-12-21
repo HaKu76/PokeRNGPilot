@@ -139,6 +139,34 @@ foreach($gc in $true,$false){
  }finally{$watch.Dispose()}
 }
 'Screenshot archive OK'
+$env:PATH="$PWD\build\Nds;"+$env:PATH
+$extType=$a.GetType('Pilot+TeamPanel+TrackerExtension')
+$ef=[Reflection.BindingFlags]'Instance,NonPublic,Public'
+foreach($sample in 'BattleHP','loop','bad','memory'){
+ $src=switch($sample){
+  'BattleHP' {[IO.File]::ReadAllBytes("$PWD/scripts/extensions/BattleHP.lua")}
+  'loop' {[Text.Encoding]::UTF8.GetBytes("return function() while true do end end")}
+  'bad' {[Text.Encoding]::UTF8.GetBytes("return !")}
+  'memory' {[Text.Encoding]::UTF8.GetBytes("return function() return {status=string.rep('z',8000000)} end")}
+ }
+ $ext=[Activator]::CreateInstance($extType,$ef,$null,@(,[byte[]]$src),$null)
+ try{
+  $live=$extType.GetProperty('live',$ef).GetValue($ext,$null)
+  if($live -ne ($sample -eq 'BattleHP')){throw "Extension state $sample"}
+  if(!$live){continue}
+  $data=New-Object int[] 45
+  $data[30]=25;$data[31]=8;$data[32]=21;$data[33]=21
+  $tick=$extType.GetMethod('Tick',$ef)
+  $tick.Invoke($ext,@('afterBattleBegins',$data.PSObject.BaseObject))
+  foreach($hp in 21,12,18){$data[32]=$hp;$tick.Invoke($ext,@('afterBattleDataUpdate',$data.PSObject.BaseObject))}
+  $value=$extType.GetField('status',$ef).GetValue($ext)
+  if($value -notmatch '\+6 HP' -or $value -notmatch '-9 HP'){throw "Extension HP $value"}
+  $tick.Invoke($ext,@('afterBattleBegins',$data.PSObject.BaseObject))
+  $tick.Invoke($ext,@('afterBattleDataUpdate',$data.PSObject.BaseObject))
+  if($extType.GetField('status',$ef).GetValue($ext)){throw 'Extension battle reset'}
+ }finally{$ext.Dispose()}
+}
+'Tracker extensions OK'
 $t=$a.GetType('Pilot+TeamPanel')
 $f=[Reflection.BindingFlags]'Instance,Public,NonPublic'
 foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ','CPUJ','IPKJ','IPGJ','IRBJ','IRAJ','IREJ','IRDJ','EKJJ','EK2J','ECRJ','ECLJ','BNDJ','BNEJ','A2AJ','A2BJ'){
