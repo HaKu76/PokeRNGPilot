@@ -1106,6 +1106,55 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[0x3000f2]=44
    }
    $p.UpdateTeam($liveRows,$null)
+   if($four){
+    $roamRam=$ram.Clone()
+    $pt=$code -eq 'CPUJ'
+    $at4=if($hg){0x238a4}elseif($pt){0x24fe8}else{0x245b4}
+    $map4=if($hg){33}else{342}
+    $mapOffset=if($hg){0x1244}elseif($pt){0x1294}else{0x144c}
+    [BitConverter]::GetBytes(0x02080000).CopyTo($roamRam,($profile[3]-0x2000000))
+    [BitConverter]::GetBytes([uint16]$map4).CopyTo($roamRam,(0x80000+$mapOffset))
+    $ids4=if($hg){243,244,380,381}elseif($pt){481,488,491,146,145,144}else{481,488}
+    for($j=0;$j -lt $ids4.Count;$j++){
+     $slot4=$at4+20*$j
+     [BitConverter]::GetBytes([uint16]($map4+$j)).CopyTo($roamRam,$slot4)
+     [BitConverter]::GetBytes([uint16]$ids4[$j]).CopyTo($roamRam,($slot4+12))
+     [BitConverter]::GetBytes(31 -shl 15).CopyTo($roamRam,($slot4+4))
+     $roamRam[$slot4+8]=35
+     $roamRam[$slot4+14]=55
+     $roamRam[$slot4+16]=50
+     $roamRam[$slot4+17]=128
+     $roamRam[$slot4+18]=1
+    }
+    $readRoam4={ $p.UpdateTeam([string[]]$panelRead.Invoke($reader,@($roamRam.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null) }
+    & $readRoam4
+    $group4=$t.GetField('roamers',$f).GetValue($p)
+    $count4=if($pt){5}elseif($hg){3}else{$ids4.Count}
+    $lastRoamer=if($code -eq "IPKJ"){380}else{$ids4[-1]}
+    if($group4.Count -ne $count4 -or $group4[0][2] -ne $map4 -or $group4[0][5] -ne 6 -or $group4[0][6] -ne 10 -or $group4[0][8] -ne (31 -shl 25)){throw "roamer data $code $($group4.Count)"}
+    $route4=$t.GetMethod('RoamerRoute',$f).Invoke($p,@($map4))
+    if($route4 -ne $(if($hg){29}else{201})){throw "roamer route $code"}
+    $view=$t.GetField('page',$f)
+    $oldView=$view.GetValue($p)
+    $view.SetValue($p,[Enum]::Parse($view.FieldType,'Menu'))
+    & $pressPanel 35 207
+    if($view.GetValue($p).ToString() -ne 'Map'){throw "roamer menu $code"}
+    $preview=New-Object Drawing.Bitmap 328,234
+    try{
+     $p.DrawToBitmap($preview,$p.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$preview.Save((Join-Path $env:PRP_PREVIEW_DIR "roam-$code.png"))}
+    }finally{$preview.Dispose()}
+    & $pressPanel 33 (72+30*($count4-1))
+    $chosen=$t.GetField('selectedRoamer',$f)
+    if($chosen.GetValue($p) -ne $lastRoamer){throw "roamer select $code"}
+    $roamRam[$at4+18]=0
+    & $readRoam4
+    if($t.GetField('roaming',$f).GetValue($p)[0] -ne $lastRoamer){throw "roamer selection lost $code"}
+    & $pressPanel 290 47
+    if($chosen.GetValue($p) -ne 0){throw "roamer return $code"}
+    $view.SetValue($p,$oldView)
+    $p.UpdateTeam($liveRows,$null)
+   }
    if($bw){
     $roamAt=if($code -eq 'IRBJ'){0x23d524}else{0x23d530}
     $playerMap=if($code -eq 'IRBJ'){0x24f76c}else{0x24f78c}

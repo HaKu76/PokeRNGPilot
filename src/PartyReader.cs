@@ -218,6 +218,33 @@ internal sealed class PartyReader {
   if(Array.Exists(values,v=>v>999999999))return null;
   return "stats "+String.Join(" ",values);
  }
+ // Gen IV Real96 scripts use 20-byte slots. Platinum skips the unused Darkrai slot.
+ string Roamers4(byte[] ram,int team,bool hg,bool pt){
+  int at=team+(hg?0x681c:pt?0x7f54:0x7308);
+  int[] expected=hg?(code.StartsWith("IPK")?new[]{243,244,380,0}:new[]{243,244,0,381}):pt?new[]{481,488,0,146,145,144}:new[]{481,488};
+  if(at<0||at>ram.Length-20*expected.Length)return null;
+  bool rev=(code=="ADAJ"||code=="APAJ")&&(ram[0x3ffe6c]&15)==12;
+  int[] profile;
+  if(!profiles.TryGetValue(code+(rev?"*":""),out profile))return null;
+  int root=Pointer(ram,profile[3]),pos=root+(hg?0x1244:pt?0x1294:0x144c);
+  int player=root>=0&&pos<=ram.Length-2?U16(ram,pos):-1;
+  var active=new List<string>();
+  bool invalid=false;
+  foreach(int dex in expected){
+   int b=at;at+=20;
+   if(dex==0||ram[b+18]==0)continue;
+   int map=U16(ram,b),hp=U16(ram,b+14),level=ram[b+16],raw=ram[b+17];
+   int status=raw==0?0:raw<8?2:raw==8?5:raw==16?4:raw==32?3:raw==64?1:raw==128?6:-1;
+   if(ram[b+18]!=1||U16(ram,b+12)!=dex||map==0||map>600||hp>999||level<1||level>100||status<0){
+    invalid=true;continue;
+   }
+   uint pid=U32(ram,b+8),iv=U32(ram,b+4);
+   uint ordered=(iv&32767)|((iv>>5)&0x1ff8000)|((iv&0xf8000)<<10);
+   active.Add(dex+" "+map+" "+player+" "+level+" "+hp+" "+status+" "+(pid%25)+" "+pid+" "+ordered);
+  }
+  if(active.Count==0)return invalid?null:"roam 0";
+  return "roam "+String.Join(";",active);
+ }
  // Real96 BW_RNG_DeSmuMe.lua, relative to partyAddr for all seven languages.
  string Roamer5(byte[] ram,int team){
   int at=team+(code.StartsWith("IRB")?0x8d10:0x8cfc),player=team+0x1af58;
@@ -270,8 +297,8 @@ internal sealed class PartyReader {
   Array.Resize(ref rows,rows.Length+2);
   rows[rows.Length-2]="stones "+(medicine==null?0:EvolutionStones(ram,medicineAt,four,hg));
   rows[rows.Length-1]="names "+String.Join(" ",names);
-  if(code.StartsWith("IRB")||code.StartsWith("IRA")){
-   string roam=Roamer5(ram,team);
+  if(four||code.StartsWith("IRB")||code.StartsWith("IRA")){
+   string roam=four?Roamers4(ram,team,hg,pt):Roamer5(ram,team);
    if(roam!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=roam;}
   }
   if(pt||hg){

@@ -448,8 +448,109 @@ public partial class Pilot {
    view.Resize+=(o,e)=>view.Invalidate();
    Controls.Add(view);view.BringToFront();
   }
-  bool HasRoamers{get{return hoenn||kanto||gameGroup=="IRB"||gameGroup=="IRA";}}
+  bool HasRoamers{get{return hoenn||kanto||generation==4||gameGroup=="IRB"||gameGroup=="IRA";}}
   long[] roaming;
+  readonly List<long[]> roamers=new List<long[]>();
+  int selectedRoamer;
+  void ReadRoamers(string line){
+   roamers.Clear();roaming=null;
+   if(line=="roam 0")roaming=new long[]{0};
+   else if(line!=null)foreach(string part in line.Substring(5).Split(';')){
+    long[] v;
+    if(!Numbers(part.Split(),out v)||v.Length!=9||v[0]<1||v[0]>species.Length||
+       v[5]<0||v[5]>6||v[6]<0||v[6]>=25)continue;
+    roamers.Add(v);
+   }
+   if(roamers.Count>0)roaming=roamers.Find(v=>v[0]==selectedRoamer)??roamers[0];
+   if(roaming==null||roaming[0]!=selectedRoamer)selectedRoamer=0;
+  }
+  int RoamerRoute(int map){
+   if(generation==5)return UnovaRoute(map);
+   if(gameGroup=="CPU"&&map==591)return 228;
+   if(bikeRecords)switch(map){
+    case 9:return 1;
+    case 10:return 2;
+    case 11:return 3;
+    case 12:return 4;
+    case 13:return 5;
+    case 14:return 6;
+    case 15:return 7;
+    case 16:return 8;
+    case 17:return 9;
+    case 18:return 10;
+    case 19:return 11;
+    case 20:return 12;
+    case 21:return 13;
+    case 22:return 14;
+    case 23:return 15;
+    case 24:return 16;
+    case 25:return 17;
+    case 26:return 18;
+    case 91:return 19;
+    case 92:return 20;
+    case 93:return 21;
+    case 27:return 22;
+    case 28:return 24;
+    case 29:return 25;
+    case 30:return 26;
+    case 31:return 27;
+    case 32:return 28;
+    case 33:return 29;
+    case 34:return 30;
+    case 35:return 31;
+    case 36:return 32;
+    case 37:return 33;
+    case 38:return 34;
+    case 39:return 35;
+    case 40:return 36;
+    case 41:return 37;
+    case 42:return 38;
+    case 43:return 39;
+    case 44:return 42;
+    case 45:return 43;
+    case 46:return 44;
+    case 47:return 45;
+    case 48:return 46;
+    default:return 0;
+   }
+   switch(map){
+    case 342:return 201;
+    case 343:return 202;
+    case 344:return 203;
+    case 345:case 346:return 204;
+    case 347:case 348:case 349:return 205;
+    case 80:case 350:case 351:return 206;
+    case 353:return 207;
+    case 109:case 354:case 355:return 208;
+    case 110:case 356:case 357:case 358:case 359:case 360:case 361:return 209;
+    case 362:case 363:case 364:return 210;
+    case 365:case 366:return 211;
+    case 111:case 367:case 371:case 372:return 212;
+    case 373:case 374:return 213;
+    case 380:case 381:return 214;
+    case 149:case 382:return 215;
+    case 383:case 384:return 216;
+    case 385:case 386:case 387:return 217;
+    case 388:case 389:case 390:return 218;
+    case 391:return 219;
+    case 467:return 220;
+    case 392:case 394:return 221;
+    case 395:case 396:case 397:case 398:return 222;
+    case 468:return 223;
+    case 399:return 224;
+    case 193:case 400:case 498:return 225;
+    case 469:case 499:return 226;
+    case 403:case 500:return 227;
+    case 406:case 501:case 502:case 503:return 228;
+    case 407:return 229;
+    case 471:return 230;
+    default:return 0;
+   }
+  }
+  string RoamerPlace(long[] row){
+   int road=RoamerRoute((int)row[1]);
+   return road>0?UI.T(road+"号道路","Route "+road):UI.T("地图 ","Map ")+row[1];
+  }
   static int UnovaRoute(int map){
    switch(map){
     case 317:return 1;
@@ -476,20 +577,31 @@ public partial class Pilot {
   string MapTitle{get{return UI.T("游走位置","Roamer");}}
   void DrawMap(Action<string,int,int,string> label,int w){
    const string gold="FFE464",white="FFFFFF",green="7CF65A",dim="B9B9C0";
-   if(generation==5){
+   if(generation==4||generation==5){
     label(MapTitle,12,42,gold);
     label(UI.T("返回","Back"),w-54,42,gold);
     if(roaming==null||roaming.Length==1){
      label(roaming==null?UI.T("等待地图数据","Waiting for map"):UI.T("暂无游走宝可梦","No active roamer"),12,76,dim);
      return;
     }
+    if(generation==4&&selectedRoamer==0){
+     for(int i=0;i<roamers.Count;i++){
+      var mon=roamers[i];
+      int y=70+30*i;
+      bool same=mon[1]==mon[2];
+      label(species[mon[0]-1],12,y,hover==90+i?gold:white);
+      label(RoamerPlace(mon),w/3,y,same?green:white);
+      label(same?UI.T("同地图","Here"):"HP "+mon[4],w-88,y,same?green:dim);
+      label("›",w-19,y,gold);
+     }
+     return;
+    }
     long[] row=roaming;
-    int road=UnovaRoute((int)row[1]);
     bool here=row[1]==row[2];
     label(species[row[0]-1]+"   Lv."+row[3]+"   "+natures[row[6]],12,70,white);
-    string place=road>0?UI.T(road+"号道路","Route "+road):UI.T("地图 ","Map ")+row[1];
+    string place=RoamerPlace(row);
     label(place+(here?UI.T("   与你同处一地","   Here"):""),12,91,here?green:white);
-    label("HP "+row[4]+"    "+UI.T("正常|麻痹|睡眠|冰冻|灼伤|中毒","Healthy|Paralyzed|Asleep|Frozen|Burned|Poisoned").Split('|')[row[5]],12,112,white);
+    label("HP "+row[4]+"    "+UI.T("正常|麻痹|睡眠|冰冻|灼伤|中毒|剧毒","Healthy|Paralyzed|Asleep|Frozen|Burned|Poisoned|Badly poisoned").Split('|')[row[5]],12,112,white);
     label("PID "+row[7].ToString("X8"),12,133,dim);
     string[] captions=UI.T("HP 攻击 防御 特攻 特防 速度","HP Atk Def SpA SpD Spe").Split();
     for(int i=0;i<6;i++){
@@ -1371,6 +1483,8 @@ public partial class Pilot {
      }
     }
     if(page==ViewPage.Coverage&&hit>=100)msg=CoverageTip(hit);
+    if(hit>=90&&hit<95)msg=UI.T("查看游走详情","View roamer details");
+    if(hit==43&&page==ViewPage.Map)msg=UI.T("返回游走列表","Back to roamers");
     if(hit==7)msg=BagHint();
     if(hit>=80&&hit<=86)msg=hit<=83?BagTab(hit-80):hit==84?UI.T("上一页","Previous"):hit==85?UI.T("下一页","Next"):UI.T("返回","Back");
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
@@ -1446,7 +1560,10 @@ public partial class Pilot {
     if(hit==48){OpenDex("M",(int)slots[pick][12+detail*2]);return;}
     if(hit==44){Extras();return;}
     if(hit==28){BrowseRecords();return;}
-    if(hit==43){page=ViewPage.Map;Invalidate();return;}
+    if(hit>=90&&hit<95&&page==ViewPage.Map){
+     roaming=roamers[hit-90];selectedRoamer=(int)roaming[0];Invalidate();return;
+    }
+    if(hit==43){selectedRoamer=0;page=ViewPage.Map;Invalidate();return;}
     if(hit==41||hit==42){scroll=Math.Max(0,scroll+(hit==41?-6:6));Invalidate();return;}
     scroll=0;
     if(hit==15||hit==16||hit>=20&&hit<30){
@@ -1504,6 +1621,11 @@ public partial class Pilot {
    }
    if(page==ViewPage.Battle&&weatherCaption!=null&&x>=Width-132&&y>=33&&y<65)return 76;
    if(page==ViewPage.Profile&&x>=Width-106&&x<Width-6&&y>=83&&y<107)return 50;
+   if(page==ViewPage.Map&&generation==4){
+    if(selectedRoamer!=0)return 43;
+    if(y>=62&&y<62+30*roamers.Count)return 90+(y-62)/30;
+    return y<62?16:-1;
+   }
    if(page!=ViewPage.Home)return 16;
    if(bagOpen){
     if(y>=37&&y<60&&x>=6&&x<Width-6)return 80+(x-6)*4/(Width-12);
@@ -1579,12 +1701,7 @@ public partial class Pilot {
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
    for(int i=0;i<6;i++)nicknames[i]=words.Length==7?DecodeName(words[i+1]):"";
    if(hoenn||kanto)SetRoute(layout,wins);
-   roaming=null;
-   if(generation==5&&HasRoamers){
-    long[] v;
-    if(roamLine!=null&&Numbers(roamLine.Substring(5).Split(),out v)&&
-       ((v.Length==1&&v[0]==0)||(v.Length==9&&v[0]==(gameGroup=="IRB"?641:642)&&v[5]>=0&&v[5]<=5&&v[6]>=0&&v[6]<25)))roaming=v;
-   }
+   if(generation>=4&&HasRoamers)ReadRoamers(roamLine);
    mapInfo=null;
    if(loc!=null){
     long[] map;
