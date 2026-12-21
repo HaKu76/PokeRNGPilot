@@ -26,6 +26,13 @@ foreach($code in 'BPEJ','BPRE','IRBJ','CPUJ'){
   if($folder -ne (Join-Path ([AppDomain]::CurrentDomain.BaseDirectory) "$kind\$platform")){throw "Storage $code $folder"}
  }
 }
+$battery=$lib.GetMethod('Battery',$flags)
+foreach($code in 'BPEJ','IRBJ'){
+ $platform=if($code -eq 'BPEJ'){'GBA'}else{'NDS'}
+ $path=$battery.Invoke($null,@("roms\demo.rev1.rom",$code))
+ if($path -ne (Join-Path ([AppDomain]::CurrentDomain.BaseDirectory) "saves\$platform\demo.rev1.sav")){throw "Battery $path"}
+}
+'Storage paths OK'
 foreach($gc in $true,$false){
  $source="$tmp/shots-$gc"
  $dest="$tmp/archived-$gc"
@@ -53,6 +60,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $read=$t.GetMethod('ReadCounters',$f)
    $counts=$t.GetField('gameCounters',$f)
    $read.Invoke($p,@('stats 1 2 3 4 5 6 7 8 9 10 11 12'))
+   $reset=$t.GetMethod('ResetSteps',$f)
+   $steps=$t.GetProperty('Steps',$f)
+   $reset.Invoke($p,@())
+   if($steps.GetValue($p) -ne 0){throw 'step reset'}
+   $reset.Invoke($p,@())
+   if($steps.GetValue($p) -ne 2){throw 'step total'}
    if($counts.GetValue($p)[11] -ne 12){throw 'game counters'}
    $t.GetMethod('ShowCounters',$f).Invoke($p,@())
    $view=$t.GetField('counterPanel',$f).GetValue($p)

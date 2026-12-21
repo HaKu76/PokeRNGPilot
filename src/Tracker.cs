@@ -67,12 +67,32 @@ public partial class Pilot {
   bool hoenn,kanto;
   int partner=-1;
   int[] mapInfo;
+  readonly Timer footerTimer=new Timer();
+  bool pedometer,stepsTurn=true;
+  int rotation=2,stepGoal;
+  long stepsBase;
+  long Steps{get{return gameCounters==null?0:Math.Max(0L,gameCounters[1]-stepsBase);}}
+  bool CanCount{get{return (hoenn||kanto)&&pedometer&&gameCounters!=null&&mapInfo!=null&&
+   page==ViewPage.Home&&!statsOpen&&!bagOpen&&pick<6&&slots[pick]!=null&&slots[6]==null;}}
+  bool StepView{get{return CanCount&&(rotation==0||stepsTurn||mask<0||badgeStyle==2||badgeLayout!=0);}}
+  void ResetSteps(){
+   if(gameCounters==null)return;
+   stepsBase=Steps==0?0:gameCounters[1];Invalidate();
+  }
+  void ChooseGoal(){
+   var menu=new ContextMenuStrip();
+   var number=new NumericUpDown{Minimum=0,Maximum=999999,Value=stepGoal,Width=120};
+   menu.Items.Add(new ToolStripControlHost(number));
+   menu.Items.Add(UI.T("设置目标（0 关闭）","Set goal (0 disables)"),null,(o,e)=>{stepGoal=(int)number.Value;Invalidate();});
+   menu.Closed+=(o,e)=>menu.Dispose();
+   menu.Show(this,new Point(Width/2,Footer));
+  }
   long[] gameCounters;
   string counterReport;
   Panel counterPanel;
   void ReadCounters(string line){
    if(counterReport==line)return;
-   counterReport=line;gameCounters=null;
+   counterReport=line;gameCounters=null;Invalidate();
    long[] values;
    if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
       values.Length==12&&Array.TrueForAll(values,v=>v>=0&&v<=0xffffff))gameCounters=values;
@@ -253,7 +273,7 @@ public partial class Pilot {
   readonly string[] colors="C5C2B9 FF896C B2C1FF DC94FF F1CC87 D4B76B C7DB68 BD9BF7 CADAE7 FF8866 76BFFF 83E398 FFE470 FF8EBD 93ECEB B39AFF C5AAA1 FFA4D3 C5C5C5".Split();
   readonly long[][] slots=new long[8][];
   readonly Image[] badges=new Image[32];
-  bool BadgeView{get{return mask>=0&&badgeStyle!=2&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&slots[pick]!=null;}}
+  bool BadgeView{get{return !(StepView&&badgeLayout==0)&&mask>=0&&badgeStyle!=2&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&slots[pick]!=null;}}
   Rectangle BadgeBody(Graphics g){
    const int top=33;
    int left=0,right=Width,upper=top,bottom=TrackerHeight;
@@ -334,7 +354,7 @@ public partial class Pilot {
    string file=Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
    records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
-   recordFile=file;last=null;scroll=0;
+   stepsBase=0;stepsTurn=true;recordFile=file;last=null;scroll=0;
    if(File.Exists(file))ReadRecords(file,false);
   }
   void ReadRecords(string file,bool merge){
@@ -485,6 +505,12 @@ public partial class Pilot {
    Size=new Size(328,TrackerHeight);
    for(int i=0;i<16;i++)badges[i]=Image.FromFile(Asset(set+"_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
    if(TwoRegions)for(int i=0;i<16;i++)badges[16+i]=Image.FromFile(Asset("HGSS_K_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
+   footerTimer.Tick+=(o,e)=>{
+    if(!CanCount||badgeLayout!=0||badgeStyle==2||mask<0)return;
+    var cursor=PointToClient(MousePosition);
+    if(ClientRectangle.Contains(cursor)&&cursor.Y>=Footer)return;
+    stepsTurn=!stepsTurn;Invalidate();
+   };
    SetupOptions();
    MouseLeave+=(o,e)=>{hover=-1;Invalidate();};
    MouseMove+=(o,e)=>{
@@ -492,7 +518,7 @@ public partial class Pilot {
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0||hit==50?Cursors.Default:Cursors.Hand;
     if(hit==51)LearnHeader(int.Parse(stats[slots[pick][0]-1].Split()[0]),(int)slots[pick][2]);
-    string msg=hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?ExperienceHint():hit==49?UI.T("右侧对手","Right opponent"):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    string msg=hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?ExperienceHint():hit==49?UI.T("右侧对手","Right opponent"):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -511,6 +537,8 @@ public partial class Pilot {
     if(e.Y>=207&&page==ViewPage.Coverage){ChooseCoverage();return;}
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
+    if(hit==54){ChooseGoal();return;}
+    if(hit==55){ResetSteps();return;}
     if(hit==52){ShowOptions(0);return;}
     if(hit==53){ToggleBookmark((int)slots[pick][0]);return;}
     if(hit==51){
@@ -584,6 +612,7 @@ public partial class Pilot {
    if(x>=61&&x<Width-122&&y>=92&&y<110)return 47;
    if(detail>=0&&!statsOpen&&y>=MovesY&&y<Footer&&x<Width-65)return 48;
    if(y>=134&&y<MovesY&&x<Width-148&&!statsOpen)return 51;
+   if(y>=Footer&&StepView)return x>=Width-58?55:54;
    if(y>=Footer)return 24;
    if(x>=Width-122&&y<134)return hideValues&&pick>=6?-1:9;
    if(y>=111&&y<134&&showBag&&bag!=null&&bag[2]>0&&pick<6)return 7;
@@ -596,7 +625,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){portraitTimer.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();fonts.Dispose();}
+   if(disposing){footerTimer.Dispose();portraitTimer.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   public void UpdateTeam(string[] data,uint? trainer=null){
@@ -934,11 +963,15 @@ public partial class Pilot {
      label(move[3]=="0"?"-":move[3],w-41,y,white);
     }
     g.Restore(badgeState);bodyFrame=Rectangle.Empty;
-    if(showClock){
+    if(StepView){
+     label(UI.T("步数 ","Steps ")+Steps,8,217,stepGoal>0&&Steps>=stepGoal?gold:white);
+     label(UI.T("目标 ","Goal ")+(stepGoal>0?stepGoal.ToString():"—"),Width/2-30,217,dim);
+     label(Steps==0?UI.T("累计","Total"):UI.T("归零","Reset"),Width-53,217,gold);
+    }else if(showClock){
      bool above=BadgeView&&badgeLayout==1;
      label(stopwatch.Elapsed.ToString(@"hh\:mm\:ss"),BadgeView?BadgeBody(null).Left+8:8,above?36:217,gold);
     }
-    if(!BadgeView&&!showClock&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
+    if(!StepView&&!BadgeView&&!showClock&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
    }
   }
  }
