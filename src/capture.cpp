@@ -446,7 +446,8 @@ int extensionEvent(lua_State* L){
 // Copy only plain data between isolated states. The caller owns both Lua
 // stacks, and restores them even if the recipient runs out of memory.
 int callDependency(lua_State* L);
-struct ExportPath{lua_Integer serial;int keys[5];};
+int invokeCallback(lua_State*);
+struct ExportPath{lua_Integer serial;int keys[5];int argument;};
 bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget,ExportPath* path=nullptr){
     switch(lua_type(src,index)){
     case LUA_TNIL: lua_pushnil(dst);return true;
@@ -470,13 +471,15 @@ bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget,Exp
             if(--budget<0){lua_pop(src,2);break;}
             if(!lua_istable(src,-2)&&copyValue(src,dst,-2,depth+1,budget)){
                 // Capture the receiver and exact keys, never a pointer into another VM.
-                bool exportable=path&&(lua_type(src,-2)!=LUA_TSTRING||lua_rawlen(src,-2)<=256);
+                bool exportable=path&&(path->argument||lua_type(src,-2)!=LUA_TSTRING||lua_rawlen(src,-2)<=256);
                 if(exportable)path->keys[depth]=lua_absindex(src,-2);
                 if(exportable&&lua_isfunction(src,-1)){
                     lua_pushinteger(dst,path->serial);
-                    lua_pushvalue(dst,-3);
+                    if(path->argument)lua_pushinteger(dst,path->argument);
+                    lua_pushvalue(dst,path->argument?-4:-3);
                     for(int j=0;j<=depth;j++)copyValue(src,dst,path->keys[j],0,budget);
-                    lua_pushcclosure(dst,callDependency,depth+3);
+                    if(path->argument)lua_pushcclosure(dst,invokeCallback,depth+4);
+                    else lua_pushcclosure(dst,callDependency,depth+3);
                     lua_rawset(dst,-3);
                 }
                 else if(copyValue(src,dst,-1,depth+1,budget,exportable?path:nullptr))lua_rawset(dst,-3);
@@ -491,7 +494,7 @@ bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget,Exp
 }
 // Run each allocation in the destination VM under its own protected call.
 // A synchronous callback borrows the exporting call's argument stack.
-// Only its serial and argument index survive in the receiving Lua closure.
+// Nested callbacks retain a key path and a local receiver, never a foreign pointer.
 struct CallbackScope{lua_Integer serial;lua_State* caller;lua_State* target;};
 thread_local CallbackScope currentCallback{};
 thread_local lua_Integer callbackSerial=0;
@@ -499,10 +502,24 @@ int runCallback(lua_State* caller){
     auto src=static_cast<lua_State*>(lua_touserdata(caller,2));
     int budget=512,n=lua_gettop(src);
     luaL_checkstack(caller,64,"callback arguments");
+    // Resolve inside the protected call so a removed entry cannot corrupt either stack.
     lua_pushvalue(caller,1);
-    for(int i=1;i<=n;i++)
-        if(!copyValue(src,caller,i,0,budget)||budget<0)
+    bool method=false;
+    for(int j=4;j<=8&&!lua_isnone(src,lua_upvalueindex(j));j++){
+        luaL_checktype(caller,-1,LUA_TTABLE);
+        lua_copy(caller,-1,1);
+        if(!copyValue(src,caller,lua_upvalueindex(j),0,budget))
+            return luaL_error(caller,"Invalid callback key");
+        lua_rawget(caller,-2);
+        lua_remove(caller,-2);
+        method=true;
+    }
+    luaL_checktype(caller,-1,LUA_TFUNCTION);
+    for(int i=1;i<=n;i++){
+        if(method&&i==1&&lua_rawequal(src,1,lua_upvalueindex(3)))lua_pushvalue(caller,1);
+        else if(!copyValue(src,caller,i,0,budget)||budget<0)
             return luaL_error(caller,"Invalid callback argument");
+    }
     lua_call(caller,n,LUA_MULTRET);
     return lua_gettop(caller)-2;
 }
@@ -553,8 +570,11 @@ int invokeExport(lua_State* dst){
             lua_pushinteger(dst,i);
             lua_pushcclosure(dst,invokeCallback,2);
         }
-        else if(!copyValue(caller,dst,i,0,budget)||budget<0)
-            return luaL_error(dst,"Invalid dependency argument");
+        else{
+            ExportPath path{currentCallback.serial,{},i};
+            if(!copyValue(caller,dst,i,0,budget,&path)||budget<0)
+                return luaL_error(dst,"Invalid dependency argument");
+        }
     }
     lua_call(dst,n,LUA_MULTRET);
     return lua_gettop(dst)-4;
@@ -625,7 +645,7 @@ int importDependency(lua_State* L){
     int budget=512;
     void* owner=nullptr;
     lua_getallocf(src,&owner);
-    ExportPath path{static_cast<ExtensionState*>(owner)->serial,{}};
+    ExportPath path{static_cast<ExtensionState*>(owner)->serial,{},0};
     if(!copyValue(src,L,1,0,budget,&path))return luaL_error(L,"Missing dependency data");
     lua_setfield(L,-2,"selfObject");
     if(fresh){
