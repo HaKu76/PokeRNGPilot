@@ -352,6 +352,30 @@ return ext
     if($t.GetField('extensionFrame',$f).GetValue($p) -ne $null -or $t.GetField('palKeys',$f).GetValue($p)){throw "Stale NDS sample $code"}
    }finally{$writer.Dispose();$map.Dispose();$session.Dispose();[void]$running.Remove($probe);$probe.Dispose()}
   }
+  if($code -in 'AXVJ','BPEJ','BPGJ'){
+   $gbaSource=[Text.Encoding]::UTF8.GetBytes(@"
+local ext={status=''}
+function ext.startup()
+ Program.addFrameCounter('keys',1,function()
+  local k=joypad.get()
+  ext.status=ext.status..(k.A and 'A' or k.Start and 'S' or k.L and 'L' or '-')
+ end)
+end
+return ext
+"@)
+   $probe=[Activator]::CreateInstance($extType,$ef,$null,@(,$gbaSource),$null)
+   $running=$t.GetField('running',$f).GetValue($p)
+   $running.Add($probe)
+   try{
+    foreach($sample in @('10 10 0','15 10 0 12 1 13 0 14 8 15 0','15 10 0 12 1 13 0 14 8 15 0','17 10 0 12 1 13 0 14 8 15 0 16 512 17 0','60 59 1 60 0','61 59 1 60 0','62 60 1024','5 5 0','6 5 0 6 1')){
+     $frame=$sample.Split(' ')[0]
+     $rows=[string[]]@("$frame 0 0 0 0 0 0 0",'','-','-','-','-','-','-','-','-1 -1','pal-keys 0',"pal-history $sample")
+     $p.UpdateTeam($rows,$null)
+    }
+    $actual=$extType.GetField('status',$ef).GetValue($probe)
+    if($actual -ne '-A-S-L--A'){throw "GBA input order $code $actual"}
+   }finally{[void]$running.Remove($probe);$probe.Dispose();$t.GetField('extensionFrame',$f).SetValue($p,$null)}
+  }
   if($code -in 'IRBJ','IPKJ'){
    $historySource=[Text.Encoding]::UTF8.GetBytes(@"
 local ext={status=''}

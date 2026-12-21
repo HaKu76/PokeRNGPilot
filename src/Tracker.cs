@@ -1725,6 +1725,7 @@ public partial class Pilot {
     string keys=Array.Find(data,line=>line.StartsWith("pal-keys "));
     if(keys==null||!int.TryParse(keys.Substring(9),out palKeys))palKeys=0;
     if(palKeys!=0)lastInput=Environment.TickCount;
+    ReadGbaHistory(data[0],Array.Find(data,line=>line.StartsWith("pal-history ")));
    }
    var fieldStatus=Array.Find(data,line=>line.StartsWith("field-status "));
    var sideStatus=Array.Find(data,line=>line.StartsWith("side-status "));

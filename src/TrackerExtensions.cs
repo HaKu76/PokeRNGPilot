@@ -344,15 +344,41 @@ public partial class Pilot {
   uint? ndsSampleFrame;
   int ndsSamplePid;
   ulong ndsCursor;
-  ushort[] ndsHistory;
-  int ndsCount;
+  ushort[] inputHistory;
+  int inputCount;
+  void ReadGbaHistory(string header,string line){
+   inputCount=0;
+   if(running.Count==0||line==null||!extensionFrame.HasValue)return;
+   uint end,reported;
+   string[] fields=line.Split(' ');
+   if(fields.Length<4||fields.Length>7204||fields.Length%2!=0||
+      !uint.TryParse(fields[1],out end)||!uint.TryParse(header.Split(' ')[0],out reported)||reported!=end){
+    extensionFrame=null;return;
+   }
+   uint start=extensionFrame.Value;
+   if(end<=start||end-start>3600)return;
+   if(inputHistory==null)inputHistory=new ushort[3601];
+   uint cursor=end;
+   for(int i=fields.Length-2;i>=2;i-=2){
+    uint at;ushort keys;
+    if(!uint.TryParse(fields[i],out at)||at>cursor||!ushort.TryParse(fields[i+1],out keys)||keys>1023)break;
+    uint from=Math.Max(at,start+1);
+    for(;cursor>=from;cursor--)inputHistory[end-cursor+1]=keys;
+    if(at<=start){
+     inputCount=(int)(end-start);
+     return;
+    }
+   }
+   // The previous sample no longer belongs to this timeline.
+   extensionFrame=null;
+  }
   void ReadNdsHistory(MemoryMappedViewAccessor view,ulong cursor){
    uint tick=unchecked((uint)cursor);
    uint delta=unchecked(tick-(uint)ndsCursor);
    if((cursor>>32)!=(ndsCursor>>32)||delta>3600||!extensionFrame.HasValue){
     extensionFrame=null;delta=0;
    }
-   if(ndsHistory==null)ndsHistory=new ushort[3601];
+   if(inputHistory==null)inputHistory=new ushort[3601];
    uint frame=0;
    // Store newest first. A stale or overwritten record invalidates the batch.
    for(uint back=0;back<Math.Max(1u,delta);back++){
@@ -362,18 +388,18 @@ public partial class Pilot {
     uint at=unchecked((uint)value);
     if(back==0)frame=at;
     else if(unchecked(at+back)!=frame)return;
-    ndsHistory[back+1]=(ushort)((value>>32)&8191);
+    inputHistory[back+1]=(ushort)((value>>32)&8191);
    }
    if(extensionFrame.HasValue&&unchecked(extensionFrame.Value+delta)!=frame)extensionFrame=null;
    ndsCursor=cursor;
-   ndsCount=(int)delta;
+   inputCount=(int)delta;
    ndsSampleFrame=frame;
-   palKeys=ndsHistory[1];
+   palKeys=inputHistory[1];
   }
   internal void UpdateNdsTeam(string[] rows,System.Diagnostics.Process game){
    int pid=game==null||game.HasExited?0:game.Id;
    if(pid!=ndsSamplePid){extensionFrame=null;ndsSamplePid=pid;ndsCursor=0;}
-   ndsCount=0;
+   inputCount=0;
    ndsSampleFrame=null;
    palKeys=0;
    if(pid!=0&&running.Count!=0&&!String.IsNullOrEmpty(rows[0])){
@@ -418,10 +444,10 @@ public partial class Pilot {
    do{
     int chunk=(int)Math.Min(delta,60u);
     int keys=palKeys;
-    if(ndsCount>0&&delta>0&&delta<=ndsCount){
-     keys=ndsHistory[delta];
+    if(inputCount>0&&delta>0&&delta<=inputCount){
+     keys=inputHistory[delta];
      chunk=1;
-     while(chunk<60&&chunk<delta&&ndsHistory[delta-chunk]==keys)chunk++;
+     while(chunk<60&&chunk<delta&&inputHistory[delta-chunk]==keys)chunk++;
      if(keys!=0)lastInput=now;
     }
     int duration=resetInput?-1:delta==0?0:(int)((long)Math.Max(0,ms)*chunk/delta);

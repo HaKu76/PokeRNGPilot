@@ -981,7 +981,39 @@ local function sampleAttack()
   end
  end
 end
+-- Retain changes across skipped reports. A discontinuity starts a new timeline.
+local inputLog={changes={}}
+function inputLog:sample(frame,keys)
+ if self.frame and frame~=self.frame+1 then
+  self.changes={}
+  self.keys=nil
+ end
+ self.frame=frame
+ local list=self.changes
+ if self.keys~=keys then
+  self.keys=keys
+  list[#list+1]={frame,keys}
+ end
+ if #list>3601 then table.remove(list,1) end
+end
+function inputLog:report(frame,keys)
+ if frame~=self.frame then self:sample(frame,keys) end
+ local list=self.changes
+ local first=#list
+ while first>1 and list[first][1]>frame-3600 do first=first-1 end
+ local parts={"pal-history",frame}
+ local retained={}
+ for i=first,#list do
+  local change=list[i]
+  retained[#retained+1]=change
+  parts[#parts+1]=change[1]
+  parts[#parts+1]=change[2]
+ end
+ self.changes=retained
+ return table.concat(parts," ").."\n"
+end
 local function update()
+ if tracking then inputLog:sample(emu:currentFrame(),emu:getKeys()&1023) end
  if not (rs or frlg) then trackEmeraldSeed() end
  if tracking then sampleAttack() elseif attack.turn then attack={} end
  clock=clock+1
@@ -1196,6 +1228,7 @@ local function update()
      f:write(fieldSummary(battlers).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n"..delayedSummary(battlers).."\n") end
     if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write("pal-keys "..(emu:getKeys()&1023).."\n")
+    f:write(inputLog:report(emu:currentFrame(),emu:getKeys()&1023))
     f:write(partyNames(count).."\n")
     if stones then f:write("stones "..stones.."\n") end
     if balls then f:write(balls.."\n") end

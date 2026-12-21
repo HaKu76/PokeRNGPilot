@@ -2,6 +2,15 @@ local file=assert(io.open("scripts/emerald_native.lua"))
 local source=file:read("*a")
 file:close()
 assert(load(source))
+local historySource=assert(source:match("(local inputLog=.-)local function update%(%)"))
+local events=assert(load(historySource.." return inputLog"))()
+for n=10,15 do events:sample(n,n==12 and 1 or 0) end
+assert(events:report(15,0)=="pal-history 15 10 0 12 1 13 0\n")
+events:sample(16,0)
+assert(events:report(16,0)=="pal-history 16 10 0 12 1 13 0\n")
+assert(events:report(5,2)=="pal-history 5 5 2\n")
+for n=6,3620 do events:sample(n,n%2) end
+assert(#events.changes==3601 and events:report(3620,0):match("^pal%-history 3620 20 0 21 1 "))
 local partySource=assert(source:match("(local function trainerParty.-)%-%- Append tracker snapshots"))
 for _,case in ipairs{{true,false,0x202fc7a,0x202ff5e},{false,true,0x20385e2,0x20386ae},{false,false,0x203886a,0x2038bca}} do
  for _,jp in ipairs{true,false} do
