@@ -489,7 +489,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($env:PRP_PREVIEW_DIR){$preview.Save((Join-Path $env:PRP_PREVIEW_DIR "friendship.png"))}
     if($preview.GetPixel(310,214).G -lt 130){throw 'Friendship bar'}
    }finally{$preview.Dispose()}
-   $view.SetValue($p,[Enum]::Parse($view.FieldType,'Home'))
+   foreach($where in @(@(264,92),@(76,55))){
+    & $pressPanel $where[0] $where[1]
+    $evoHost=$t.GetField('dexPanel',$f).GetValue($p)
+    if(!$evoHost){throw 'Evolution shortcut'}
+    $evoBody=$evoHost.Controls|Where-Object {$_ -is [Windows.Forms.Panel]}|Select-Object -First 1
+    if($evoBody.AutoScrollPosition.Y -ge 0 -or !($evoBody.Controls|Where-Object {$_.Text -match '220'})){throw 'Eevee evolution navigation'}
+    $evoHost.Dispose()
+    $view.SetValue($p,[Enum]::Parse($view.FieldType,'Home'))
+   }
   }
   $coverageSlots[0]=$null
   $header=$t.GetMethod('LearnHeader',$f)

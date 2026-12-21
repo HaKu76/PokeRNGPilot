@@ -268,6 +268,7 @@ public partial class Pilot {
    return Rectangle.FromLTRB(left+240,top,right+240,bottom);
   }
   string ExtensionText(int hit){
+   if(hit==50&&page==ViewPage.Profile)return UI.T("进化路线 ›","Evolution ›");
    if(hit==45)return UI.T("查询图鉴","Look up");
    if(hit==16||hit==74)return UI.T("返回","Back");
    if(page==ViewPage.Menu){

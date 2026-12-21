@@ -1183,9 +1183,9 @@ public partial class Pilot {
    MouseMove+=(o,e)=>{
     int hit=Hit(e.X,e.Y);
     if(hit!=hover){hover=hit;Invalidate();}
-    Cursor=hit<0||hit==50?Cursors.Default:Cursors.Hand;
+    Cursor=hit<0?Cursors.Default:Cursors.Hand;
     if(hit==51)LearnHeader(int.Parse(stats[slots[pick][0]-1].Split()[0]),(int)slots[pick][2]);
-    string msg=hit>=60&&hit<65?StageHint(slots[pick],hit-60):hit==56?routes[currentRoute-1].title+UI.T(" · 查看道路资料"," · Route details"):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?ExperienceHint():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(slots[8]!=null?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    string msg=hit>=60&&hit<65?StageHint(slots[pick],hit-60):hit==56?routes[currentRoute-1].title+UI.T(" · 查看道路资料"," · Route details"):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?(page==ViewPage.Home?ExperienceHint()+Environment.NewLine:"")+UI.T("点击查看进化路线","Click for evolution"):hit==57?UI.T("右侧对手","Right opponent"):hit==49?(slots[8]!=null?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(page==ViewPage.Home&&slots[pick]!=null){
      if(hit==20||hit==22)msg=DefenseHint(slots[pick])+Environment.NewLine+msg;
      if(hit==47){
@@ -1268,7 +1268,11 @@ public partial class Pilot {
      jumpToLevels=true;
      OpenDex("P",dex);return;
     }
-    if(hit==50)return;
+    if(hit==50){
+     jumpToEvolution=true;
+     try{OpenDex("P",MemberData(slots[pick])[0]);}finally{jumpToEvolution=false;}
+     return;
+    }
     if(hit==49||hit==57||hit>=0&&hit<=6){pick=hit==49?7:hit==57?8:hit;page=ViewPage.Home;detail=-1;bagOpen=statsOpen=false;Invalidate();return;}
     if(hit==45){OpenDex("P",0);return;}
     if(hit==46){OpenDex("P",int.Parse(stats[slots[pick][0]-1].Split()[0]));return;}
@@ -1343,6 +1347,7 @@ public partial class Pilot {
     return fieldMoves.TryGetValue((fieldPage-1)*6+(y-66)/23,out move)?1000+move:-1;
    }
    if(page==ViewPage.Battle&&weatherCaption!=null&&x>=Width-132&&y>=33&&y<65)return 76;
+   if(page==ViewPage.Profile&&x>=Width-106&&x<Width-6&&y>=83&&y<107)return 50;
    if(page!=ViewPage.Home)return 16;
    if(bagOpen)return 7;
    if(pick<6&&x>=61&&x<Width-(ds?142:122)&&y>=(ds?51:65)&&y<(ds?65:81)&&slots[pick].Length>=32)return 50;
@@ -1632,6 +1637,8 @@ public partial class Pilot {
       Sprite(g,(int)a[0],10,60,52,IsShiny(a),a);
       label("No."+meta[0].ToString("D3")+"   Lv."+a[2]+"   "+natures[nature],68,67,white);
       label("PID  "+a[1].ToString("X8"),68,88,dim);
+      box(w-106,83,100,23,hover==50?"41414A":"29292F");
+      label(UI.T("进化路线 ›","Evolution ›"),w-96,88,gold);
       int skill=ds?(int)a[11]:meta[4+a[11]];
       int bits=0;
       for(int i=0;i<6;i++){

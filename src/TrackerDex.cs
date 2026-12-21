@@ -162,7 +162,7 @@ public partial class Pilot {
   }
   int headerDex,headerLevel,upcoming;
   string learnedHeader,levelHint;
-  bool jumpToLevels;
+  bool jumpToLevels,jumpToEvolution;
   int jumpToForm;
   void LearnHeader(int dex,int level){
    if(headerDex==dex&&headerLevel==level)return;
@@ -408,11 +408,20 @@ public partial class Pilot {
      for(int i=0;i<skills.Length;i++)if(skills[i]!="")
       jump("A",int.Parse(skills[i]),i==2?UI.T("隐藏特性   ","Hidden   "):UI.T("特性   ","Ability   "));
      int parent=int.Parse(p[3]);
-     if(parent>0)jump("P",parent,UI.T("进化前   ","From   "));
+     if(jumpToEvolution)scrollTo=y;
+     row(UI.T("进化路线","Evolution"),gold);
+     if(parent>0){
+      jump("P",parent,UI.T("进化前   ","From   "));
+      string previous;
+      if(book.text.TryGetValue("E"+id,out previous))row(previous,muted);
+     }
+     int branches=0;
      foreach(var entry in book.pokemon)if(entry.Value[3]==p[1]){
+      branches++;
       jump("P",entry.Key,UI.T("进化为   ","To   "));
       string condition;if(book.text.TryGetValue("E"+entry.Key,out condition))row(condition,muted);
      }
+     if(branches==0)row(parent>0?UI.T("已是最终进化","Fully evolved"):UI.T("本作无进化路线","No evolution in this game"),muted);
      if(jumpToLevels)scrollTo=y;
      row(UI.T("升级招式","Level-up moves"),gold);
      foreach(string token in p[5].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){
@@ -454,6 +463,7 @@ public partial class Pilot {
     if(scrollTo>=0)body.AutoScrollPosition=new Point(0,scrollTo);
    };
    render(kind,selected);
+   jumpToEvolution=false;
    jumpToLevels=false;
   }
  }
