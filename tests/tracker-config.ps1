@@ -749,6 +749,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $routes=$t.GetField('routes',$f).GetValue($p)
    if($code -match '^(ADA|APA|CPU|IPK|IPG|IR.)' -and $t.GetField('mapRoutes',$f).GetValue($p).Count -lt 70){throw "NDS missing wild locations $code"}
    if(!$routes.Count){throw "$code missing routes"}
+   $teams=$t.GetField('trainerTeams',$f).GetValue($p)
+   $teamSeen=$false
+   if($code -eq 'BPEJ' -and $teams[265].Count -ne 3){throw 'Roxanne'}
+   if($code -eq 'BPRJ' -and $teams[414][1][1] -ne 95){throw 'Brock'}
    $swarmMaps=0;$tileRows=0;$contestBefore=0;$contestAfter=0;$trees=0
    $routeNumber=0;$specialPreview=0
    foreach($route in $routes){
@@ -772,6 +776,36 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
        }
       }
      }
+     if($r[0] -eq 'D' -or ($r[0] -eq 'T' -and $r[7] -eq '1')){
+      $tid=[int]$r[2]
+      $team=$teams[$tid]
+      if(!$team -or $team.Count -gt 6){throw "Bad roster $code $tid"}
+      if(!$teamSeen -and $team[0].Length -gt 5){
+       $open.Invoke($p,@('R',[int]$routeNumber))
+       $hostDex=$t.GetField('dexPanel',$f).GetValue($p)
+       $bodyDex=$hostDex.Controls | Where-Object {$_.AutoScroll} | Select-Object -First 1
+       $link=$bodyDex.Controls | Where-Object {$_.Tag -eq $tid} | Select-Object -First 1
+       if($link){
+        $bodyDex.ScrollControlIntoView($link)
+        $oldY=$bodyDex.AutoScrollPosition.Y
+        [Windows.Forms.Control].GetMethod('OnClick',$f).Invoke($link,@([EventArgs]::Empty))
+        if(@($bodyDex.Controls | Where-Object {$_.Text -like 'Lv.*'}).Count -ne $team.Count){throw "Roster view $code"}
+        $teamSeen=$true
+        if($env:PRP_PREVIEW_DIR){
+         $pic=New-Object Drawing.Bitmap 328,234
+         try{$p.DrawToBitmap($pic,$p.ClientRectangle);$pic.Save((Join-Path $env:PRP_PREVIEW_DIR "team-$code.png"))}finally{$pic.Dispose()}
+        }
+        $pressDex=[Windows.Forms.Control].GetMethod('OnClick',$f)
+        $returnLink=$hostDex.Controls | Sort-Object Left -Descending | Select-Object -First 1
+        $moveLink=$bodyDex.Controls | Where-Object {$_ -is [Windows.Forms.Button] -and $_.Text -notlike 'Lv.*'} | Select-Object -First 1
+        $pressDex.Invoke($moveLink,@([EventArgs]::Empty))
+        $pressDex.Invoke($returnLink,@([EventArgs]::Empty))
+        $pressDex.Invoke($returnLink,@([EventArgs]::Empty))
+        if($hostDex.IsDisposed -or $oldY -ne $bodyDex.AutoScrollPosition.Y){throw "Team return $code"}
+       }
+       $hostDex.Dispose()
+      }
+     }
      if($r[0] -eq 'D' -and (($r[3] -and !$r[9]) -or ($r[4] -and !$r[8]))){throw "Missing NDS translation $code $r"}
      if($r[0] -eq 'T' -and $r[3] -and !$r[6]){throw "Missing GBA translation $code $r"}
     }
@@ -781,6 +815,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($code -match '^(ADA|APA|CPU)' -and $tileRows -ne 3){throw "Feebas rods $code"}
    if($code -eq 'CPUJ' -and $swarmMaps -ne 22){throw 'Platinum swarm locations'}
    if($code -match '^IR' -and !$swarmMaps){throw 'Unova swarms'}
+   if(!$teamSeen){throw "Missing team links $code"}
    foreach($id in 0,1,$routes.Count,$specialPreview){
     $open.Invoke($p,@('R',[int]$id))
     $t.GetField('dexPanel',$f).GetValue($p).Dispose()

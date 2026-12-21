@@ -52,6 +52,28 @@ public partial class Pilot {
     }
    }
   }
+  readonly Dictionary<int,List<int[]>> trainerTeams=new Dictionary<int,List<int[]>>();
+  void ReadTrainerTeams(){
+   string file=Asset("teams"+gameGroup+".gz");
+   if(!File.Exists(file))return;
+   using(var zip=new GZipStream(File.OpenRead(file),CompressionMode.Decompress))
+   using(var reader=new StreamReader(zip)){
+    string line;
+    while((line=reader.ReadLine())!=null){
+     var mon=Array.ConvertAll(line.Split(' '),int.Parse);
+     if(!trainerTeams.ContainsKey(mon[0]))trainerTeams.Add(mon[0],new List<int[]>());
+     trainerTeams[mon[0]].Add(mon);
+    }
+   }
+   foreach(var route in routes){
+    foreach(var entry in route.entries){
+     if(entry[0]!="D"&&entry[0]!="T")continue;
+     List<int[]> team;
+     if(trainerTeams.TryGetValue(int.Parse(entry[2]),out team))
+      foreach(var mon in team)route.search+=" "+species[mon[1]-1];
+    }
+   }
+  }
   void ReadRoutes(){
    if(routes.Count!=0||generation>5||gameGroup=="GC6"||gameGroup=="GXX")return;
    string code=gameGroup=="APA"?"ADA":gameGroup=="IPG"?"IPK":gameGroup=="IRD"?"IRE":gameGroup;
@@ -83,6 +105,7 @@ public partial class Pilot {
      }
     }
    }
+   ReadTrainerTeams();
    if(ds)ReadWildRoutes();
   }
   string EncounterName(string key){
@@ -300,7 +323,8 @@ public partial class Pilot {
     kind=k;selected=id;
     reset();
     exit.Text=backStack.Count>0?UI.T("返回","Back"):"×";
-    foreach(var tab in tabs){tab.Value.BackColor=tab.Key==k?active:normal;tab.Value.ForeColor=tab.Key==k?gold:Color.White;}
+    string tabKey=k=="T"?"R":k;
+    foreach(var tab in tabs){tab.Value.BackColor=tab.Key==tabKey?active:normal;tab.Value.ForeColor=tab.Key==tabKey?gold:Color.White;}
     int width=body.Width-26;
     if(id==0){
      var field=new TextBox{BorderStyle=BorderStyle.FixedSingle,BackColor=normal,ForeColor=Color.White,Text=query[k]};
@@ -361,6 +385,32 @@ public partial class Pilot {
      var b=button(body,prefix+name(target,index)+"   ›",6,y,width,()=>go(target,index));
      b.TextAlign=ContentAlignment.MiddleLeft;b.ForeColor=link;y+=30;
     };
+    if(k=="T"){
+     var team=trainerTeams[id];
+     row(UI.T("训练家队伍  #","Trainer team  #")+id+"    "+team.Count+UI.T(" 只"," Pokémon"),gold);
+     foreach(var mon in team){
+      int dex=mon[1];
+      var member=button(body,"Lv."+mon[2]+"   "+species[dex-1]+"   ›",6,y,width,()=>go("P",dex));
+      member.TextAlign=ContentAlignment.MiddleLeft;member.ForeColor=link;y+=30;
+      if(mon[3]>0)row(UI.T("携带  ","Held  ")+Item(mon[3]),muted);
+      if(mon.Length==5)row(UI.T("按等级习得招式","Level-up moves"),muted);
+      for(int j=5;j<mon.Length;j++){
+       int move=mon[j],col=(j-5)%2;
+       var action=button(body,moves[move],6+col*(width/2+1),y,width/2-2,()=>go("M",move));
+       action.ForeColor=Color.White;
+       if(col==1||j==mon.Length-1)y+=29;
+      }
+      y+=7;
+     }
+     body.ResumeLayout();return;
+    }
+    Action<string,string> trainerLink=(key,caption)=>{
+     int tid=int.Parse(key);
+     if(!trainerTeams.ContainsKey(tid)){row(caption,muted);return;}
+     var open=button(body,caption+"   ›",6,y,width,()=>go("T",tid));
+     open.Tag=tid;open.ForeColor=link;open.TextAlign=ContentAlignment.MiddleLeft;
+     open.AutoEllipsis=true;y+=30;
+    };
     int scrollTo=-1;
     int last=k=="R"?routes.Count:k=="P"?book.pokemon.Count:k=="M"?info.Length:abilities.Length;
     while(last>0&&k!="P"&&k!="R"&&!book.text.ContainsKey(k+last))last--;
@@ -394,14 +444,14 @@ public partial class Pilot {
      foreach(var a in route.entries){
       if(a[0]=="D"){
        string trainer=UI.English||a.Length<10||a[9]==""?a[3]:a[9];
-       row("#"+a[2]+"   "+(trainer==""?"":trainer+"   ")+(UI.English||a[8]==""?a[4]:a[8]),link);
+       trainerLink(a[2],"#"+a[2]+"   "+(trainer==""?"":trainer+"   ")+(UI.English||a[8]==""?a[4]:a[8]));
        if(a[5]!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(a[5]==""?"":UI.T("个体值 ","IV ")+a[5]),muted);
       }else if(a[0]=="T"){
        if(a.Length>=9&&a[7]=="1"&&!CountTrainer(a))continue;
        if(!trainers&&route.region=="")row(UI.T("训练家  ","Trainers  ")+TrainerProgress(route),gold);
        trainers=true;
        string result=trainerBits==null||!CountTrainer(a)?"":Defeated(a)?UI.T("已击败  ","Won  "):UI.T("未击败  ","Unbeaten  ");
-       row(result+"#"+a[2]+"   "+(UI.English||a[6]==""?a[3].Replace('-',' '):a[6])+(a[4]==""?"":"    ("+a[4]+", "+a[5]+")"),link);
+       trainerLink(a[2],result+"#"+a[2]+"   "+(UI.English||a[6]==""?a[3].Replace('-',' '):a[6])+(a[4]==""?"":"    ("+a[4]+", "+a[5]+")"));
       }
      }
      string area="";
