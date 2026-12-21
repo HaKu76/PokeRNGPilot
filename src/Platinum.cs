@@ -124,7 +124,25 @@ internal sealed class CapturePanel:DsTool {
  bool manualSample;
  string sentBall;
  readonly ComboBox actionTag=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
- void RecordChange(string identity,int turn,ulong state,string[] rows){
+ string previousSeed,captureLog;
+ internal static void AppendCapture(string path,string[] fields){
+  Directory.CreateDirectory(Path.GetDirectoryName(path));
+  string header=File.Exists(path)?"":"time\tevent\tfoe\tturn\tbefore\tafter\tadvances\taction\tball\tprediction\tneeded\toffset\toption\tbattle\r\n";
+  string line=String.Join("\t",Array.ConvertAll(fields,v=>(v??"").Replace('\t',' ').Replace('\r',' ').Replace('\n',' ')));
+  File.AppendAllText(path,header+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")+"\t"+line+"\r\n",new System.Text.UTF8Encoding(true));
+ }
+ void LogCapture(string kind,string identity,int turn,string state,string action,string[] snapshot){
+  if(!Program.DebugMode)return;
+  if(captureLog==null)captureLog=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",code,"capture-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+game.Id+".tsv");
+  var ball=snapshot!=null&&snapshot.Length>4+selection?snapshot[4+selection].Split('|'):new string[0];
+  try{
+   AppendCapture(captureLog,new[]{kind,identity,turn>0?turn.ToString():"",kind=="change"?previousSeed:"",state,
+    kind=="change"?measured.ToString():"",action,ball.Length>0?ball[0]:"",ball.Length>1?ball[1]:"",ball.Length>3?ball[3]:"",
+    offset.Value.ToString(),option.Text,snapshot==null?"":snapshot[0]});
+  }catch(IOException ex){changeTitle.AccessibleDescription=ex.Message;}
+   catch(UnauthorizedAccessException ex){changeTitle.AccessibleDescription=ex.Message;}
+ }
+ void RecordChange(string identity,int turn,ulong state,string[] rows,string[] snapshot){
   measured=advances.Observe(identity,turn,state,gen5);
   var text=history.Compare(identity,turn,state,measured,rows,tracker.CaptureMove);
   if(text==null&&manualSample){
@@ -132,12 +150,17 @@ internal sealed class CapturePanel:DsTool {
   }
   manualSample=false;
   if(text==null)return;
-  if(text==""){changes.Items.Clear();actionTag.SelectedIndex=0;sentBall=null;return;}
+  string seedHex=state.ToString(gen5?"X16":"X8");
+  if(text==""){
+   LogCapture("start",identity,turn,seedHex,"",snapshot);previousSeed=seedHex;
+   changes.Items.Clear();actionTag.SelectedIndex=0;sentBall=null;return;
+  }
   if(sentBall!=null){
    text=UI.T("投球按键 · ","Throw input · ")+sentBall+" · "+text;
    sentBall=null;
   }else if(actionTag.SelectedIndex>0)text=actionTag.Text+" · "+text;
   actionTag.SelectedIndex=0;
+  LogCapture("change",identity,turn,seedHex,text,snapshot);previousSeed=seedHex;
   var item=new ListViewItem(new[]{"T"+turn,"+"+measured,text}){ToolTipText=text,Tag=measured};
   changes.Items.Insert(0,item);
   if(changes.Items.Count>128)changes.Items.RemoveAt(128);
@@ -366,9 +389,11 @@ internal sealed class CapturePanel:DsTool {
   }
   sentBall=safari?UI.T("狩猎球","Safari Ball"):names[selection];
   pending=true;verified=null;sent=DateTime.UtcNow;
+  string[] throwSnapshot=last.Split('\n');
   try{await System.Threading.Tasks.Task.Delay(52);}
   finally{
    if(!game.HasExited)PostMessage(h,0x101,(IntPtr)keyA,new IntPtr(unchecked(scan|(int)0xc0000000)));
+   if(!IsDisposed)LogCapture("input",expected,0,throwSnapshot[1].Split(' ')[0],"A",throwSnapshot);
   }
  }
  static bool Hit(string value){return value=="HIT"||value=="AUTO"||value=="C-HIT";}
@@ -407,6 +432,7 @@ internal sealed class CapturePanel:DsTool {
     if(expected!=null&&previousCount>0&&PartyCount()>previousCount)
      for(int j=2;j<=7;j++)if(Person(members[j])==expected)found=true;
     if(found||DateTime.UtcNow-sent>TimeSpan.FromSeconds(35)){
+     LogCapture(found?"caught":"unverified",expected,0,"","",null);
      pending=false;last=null;
      verified=found?UI.T("捕捉成功，已核对队伍 PID","Party PID verified"):UI.T("未能核对队伍，请检查游戏结果","Check the outcome in game");
     }
@@ -429,7 +455,7 @@ internal sealed class CapturePanel:DsTool {
    ulong state;
    if(int.TryParse(lines[0].Substring(lines[0].LastIndexOf('T')+1),out turn)&&
       ulong.TryParse(lines[1].Split(' ')[0],System.Globalization.NumberStyles.HexNumber,System.Globalization.CultureInfo.InvariantCulture,out state)){
-    RecordChange(Person(members[8])??lines[0].Split(' ')[0],turn,state,battleRows);
+    RecordChange(Person(members[8])??lines[0].Split(' ')[0],turn,state,battleRows,lines);
    }else{advances.Reset();history.Reset();measured=-1;}
   }else if(result!="busy"&&result!="bag"){advances.Reset();history.Reset();measured=-1;}
   UpdateReadings();

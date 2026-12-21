@@ -58,6 +58,14 @@ if(($sample|Select-Object -First 1).ToString('X8') -ne '8FA59FB6'){throw 'Emeral
 $tmp=Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 New-Item -Type Directory "$tmp/user/config" | Out-Null
 $pilot.GetField('root',$flags).SetValue($null,$tmp)
+$captureFile=Join-Path $tmp "capture/test.tsv"
+$append=$a.GetType("CapturePanel").GetMethod("AppendCapture",$flags)
+foreach($eventName in "start","change"){
+ $cols=[string[]]@($eventName,"279 42","3","FC11235C","413A769F","1",("test"+[char]9+"value"+[char]10+"line"),"Poke","X0","12","4","","HP")
+ $append.Invoke($null,@($captureFile.PSObject.BaseObject,$cols.PSObject.BaseObject))
+}
+$log=Get-Content $captureFile
+if($log.Count -ne 3 -or $log[2].Split([char]9).Count -ne 14 -or $log[2] -notmatch "test value line"){throw "capture debug log"}
 $ini="$tmp/user/config/qt-config.ini"
 Set-Content -Encoding Ascii $ini @('[UI]','Shortcuts\Main%20Window\Capture%20Screenshot\KeySeq\default=true','Shortcuts\Main%20Window\Capture%20Screenshot\KeySeq=Ctrl+P','[Core]','unchanged=1')
 foreach($key in 'F12','F9'){
