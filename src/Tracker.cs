@@ -573,6 +573,7 @@ public partial class Pilot {
   void SwitchLog(string key){
    string file=Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
+   encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
    stepsBase=0;footerPage=1;recordFile=file;last=null;scroll=0;
    if(File.Exists(file))ReadRecords(file,false);
@@ -611,10 +612,13 @@ public partial class Pilot {
    var entry=new long[mon.Length>=30?30:20];
    if(entry.Length==30)entry[29]=mon[29];
    Array.Copy(mon,entry,3);
+   // Older logs did not store abilities. A zero marker means unknown, not slot 0.
+   if(!loadingLog||mon[10]==1){entry[10]=1;entry[11]=mon[11];}
    for(int i=12;i<20;i+=2)entry[i]=mon[i];
    var line=(foe?"1":"0")+"\t"+String.Join(" ",entry);
    if(!logged.Add(line))return;
    orderedLog.Add(line);
+   TrackCounts(entry,foe);
    if(loadingLog)return;
    try{
     Directory.CreateDirectory(recordRoot);
@@ -670,15 +674,8 @@ public partial class Pilot {
    menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
    menu.Items.Add(UI.T("能力标记计分板","Marking score sheet"),null,(o,e)=>ShowScores());
    menu.Items.Add(UI.T("对战记录","Battle log"),null,(o,e)=>BrowseRecords());
-   int shinySeen=0;var speciesSeen=new HashSet<long>();
-   foreach(var pair in records)if(encountered.Contains(pair.Key)){
-    speciesSeen.Add(pair.Value[0]);if(IsShiny(pair.Value))shinySeen++;
-   }
    if(hoenn||kanto)menu.Items.Add(UI.T("游戏统计","Game statistics"),null,(o,e)=>ShowCounters());
-   menu.Items.Add(UI.T("遇敌统计","Encounter statistics"),null,(o,e)=>MessageBox.Show(this,
-    UI.T("已见种类  ","Species  ")+speciesSeen.Count+UI.T("\n不同个体  ","\nIndividuals  ")+encountered.Count+
-    UI.T("\n异色  ","\nShiny  ")+shinySeen,UI.T("对战记录","Battle log")));
-   menu.Items.Add(new ToolStripSeparator());
+   menu.Items.Add(UI.T("遇敌统计","Encounter statistics"),null,(o,e)=>ShowEncounterStats());
    menu.Items.Add(new ToolStripSeparator());
    menu.Items.Add(UI.T("外观与显示","Appearance"),null,(o,e)=>ShowOptions(0));
    menu.Items.Add(UI.T("战斗设置","Battle options"),null,(o,e)=>ShowOptions(1));
@@ -941,6 +938,7 @@ public partial class Pilot {
     if(page==ViewPage.Catch&&catchState==null)page=ViewPage.Home;
    }
    lead=active;last=key;
+   if(refreshChart!=null)refreshChart();
    if(slots[pick]==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
    Invalidate();
   }

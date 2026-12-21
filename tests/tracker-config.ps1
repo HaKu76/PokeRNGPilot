@@ -320,6 +320,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $liveRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
    if($liveRows[9] -notmatch '^1 ' -or $liveRows[3] -notmatch ' 12 0 5 7 4 6 11 (16|4)$' -or $liveRows[8].Split().Count -ne 40 -or $plain[3].Split().Count -ne 32){throw "NDS active slots $code"}
    $p.UpdateTeam($liveRows,$null)
+   $counts=$t.GetField('encounterStats',$f).GetValue($p)[1]
+   $individuals=$counts.GetType().GetField('individuals',$f).GetValue($counts)
+   $before=$individuals.Count
+   $p.UpdateTeam($liveRows,$null)
+   if(!$before -or $before -ne $individuals.Count){throw "Encounter count $code"}
+   $t.GetMethod('ShowEncounterStats',$f).Invoke($p,$null)
+   $chart=$t.GetField('optionsPanel',$f).GetValue($p)
+   $nextGroup=$chart.Controls | Where-Object Text -eq ([string][char]0x203a)
+   if(!$nextGroup){throw "Missing chart navigation"}
+   foreach($i in 1..5){$nextGroup.PerformClick()}
+   $chart.Dispose()
    if($t.GetField('nicknames',$f).GetValue($p)[1] -ne [string][char]0x3042){throw "nickname $code"}
    $activeMon=[long[]]$liveRows[3].Split()
    if($power.Invoke($p,@(263,$activeMon.PSObject.BaseObject,0,'70')) -ne '140'){throw "burn facade $code"}
