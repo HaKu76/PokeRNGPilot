@@ -123,11 +123,50 @@ public partial class Pilot {
   }
   DexBook book;
   bool customStats;
+  static string LogKey(string name){
+   return new string(Array.FindAll(name.ToCharArray(),char.IsLetterOrDigit)).ToUpperInvariant();
+  }
+  Dictionary<string,int> LogAbilities(){
+   var index=new Dictionary<string,int>();
+   int limit=generation==3?76:generation==4?123:164;
+   foreach(string lang in new[]{"en","zh"}){
+    var names=File.ReadAllLines(Resource(@"assets\gen3\abilities_"+lang+".txt"));
+    for(int i=0;i<limit;i++){
+     string key=LogKey(names[i]);
+     if(key.Length>0)index[key]=i+1;
+    }
+   }
+   return index;
+  }
+  void ReadLogTraits(string[] fields,int id,string[] meta,string[] dex,Dictionary<string,int> abilityIds){
+   var pair=fields[2].Split('/');
+   if(pair.Length>2)throw new InvalidDataException(UI.T("属性格式错误 ","Invalid types ")+id);
+   for(int i=0;i<2;i++){
+    string value=pair[Math.Min(i,pair.Length-1)].Trim().ToUpperInvariant();
+    int type=Array.IndexOf(types,value);
+    if(type<0||type>16)throw new InvalidDataException(UI.T("无法识别属性 ","Unknown type ")+id+"  "+value);
+    meta[2+i]=type.ToString();
+   }
+   if(fields.Length==9)return;
+   var slots=new string[]{"","",""};
+   for(int i=0;i<(generation==5?3:2)&&9+i<fields.Length;i++){
+    string key=LogKey(fields[9+i]);
+    if(key.Length==0||key=="NONE")continue;
+    int skill;
+    if(!abilityIds.TryGetValue(key,out skill))
+     throw new InvalidDataException(UI.T("无法识别特性 ","Unknown ability ")+id+"  "+fields[9+i]);
+    slots[i]=skill.ToString();
+   }
+   if(slots[0]=="")throw new InvalidDataException(UI.T("缺少第一特性 ","Missing first ability ")+id);
+   meta[4]=slots[0];meta[5]=slots[1]==""?slots[0]:slots[1];
+   dex[6]=String.Join(",",slots);
+  }
   void LoadBaseStats(string file){
    var defaults=File.ReadAllLines(Asset("species"+(ds?generation.ToString():"")+".txt"));
    var next=new DexBook(dexVersion,defaults);
    if(file!=null){
     var found=new HashSet<int>();
+    var abilityIds=LogAbilities();
     bool reading=false,header=false;
     foreach(string raw in File.ReadLines(file)){
      string line=raw.Trim().Replace("Pokémon","Pokemon");
@@ -161,7 +200,9 @@ public partial class Pilot {
      }
      next.pokemon[id][4]=String.Join(" ",values);
      int slot=next.slot[id]-1;
-     var meta=defaults[slot].Split();meta[1]=total.ToString();defaults[slot]=String.Join(" ",meta);
+     var meta=defaults[slot].Split();meta[1]=total.ToString();
+     ReadLogTraits(fields,id,meta,next.pokemon[id],abilityIds);
+     defaults[slot]=String.Join(" ",meta);
     }
     if(found.Count!=next.pokemon.Count)
      throw new InvalidDataException(UI.T("种族值资料不完整 ","Incomplete base stats ")+found.Count+" / "+next.pokemon.Count);
@@ -181,7 +222,7 @@ public partial class Pilot {
     if(picker.ShowDialog(this)!=DialogResult.OK)return;
     try{
      LoadBaseStats(picker.FileName);
-     MessageBox.Show(this,UI.T("本次会话已载入种族值，共 ","Loaded base stats for this session. Species ")+book.pokemon.Count);
+     MessageBox.Show(this,UI.T("本次会话已载入随机化资料，共 ","Loaded randomized data for this session. Species ")+book.pokemon.Count);
     }catch(Exception ex){
      if(!(ex is IOException||ex is InvalidDataException||ex is UnauthorizedAccessException))throw;
      MessageBox.Show(this,ex.Message);

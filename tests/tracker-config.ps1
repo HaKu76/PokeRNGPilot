@@ -195,17 +195,27 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $book=$t.GetField('book',$f).GetValue($p)
   $dex=$book.GetType().GetField('pokemon',$f).GetValue($book)
   $slots=$book.GetType().GetField('slot',$f).GetValue($book)
-  if($code -in 'BPEJ','IRBJ'){
+  if($code -in 'BPEJ','ADAJ','IRBJ'){
    $import=$t.GetMethod('LoadBaseStats',$f)
    $file="$tmp/$code.log"
-   $gameName=if($code -eq 'IRBJ'){'Black'}else{'Emerald'}
+   $gameName=if($code -eq 'IRBJ'){'Black'}elseif($code -eq 'ADAJ'){'Diamond'}else{'Emerald'}
    $lines=@('--Pokemon Base Stats & Types--','NUM|NAME|TYPE|HP|ATK|DEF|SPA|SPD|SPE')
-   $lines+=foreach($n in $dex.Keys){"$n|test|NORMAL|12|15|16|23|25|31"}
+   $abilityCols=if($code -eq 'IRBJ'){'SpeedBoost|Static|Drizzle|None'}else{'Speed Boost|-------|Leftovers'}
+   $lines+=foreach($n in $dex.Keys){"$n|test|FIRE / ICE|12|15|16|23|25|31|$abilityCols"}
    $lines+="Randomization of Pokemon $gameName completed."
    Set-Content -Encoding Ascii $file $lines
    $import.Invoke($p,@($file))
    $statField=$t.GetField('stats',$f)
    if($statField.GetValue($p)[0].Split()[1] -ne '122'){throw "Imported BST $code"}
+   $expectedTraits=if($code -eq 'IRBJ'){'1 122 9 14 3 9'}else{'1 122 9 14 3 3'}
+   if($statField.GetValue($p)[0] -ne $expectedTraits){throw "Imported traits $code"}
+   $expectedAbilities=if($code -eq 'IRBJ'){'3,9,2'}else{'3,,'}
+   $loaded=$t.GetField('book',$f).GetValue($p)
+   if($loaded.GetType().GetField('pokemon',$f).GetValue($loaded)[1][6] -ne $expectedAbilities){throw "Ability slots $code"}
+   $open.Invoke($p,@('P',1))
+   $t.GetField('dexPanel',$f).GetValue($p).Dispose()
+   Set-Content -Encoding Ascii $file ($lines -replace 'Speed ?Boost','UnknownSkill')
+   try{$import.Invoke($p,@($file));throw 'unknown ability accepted'}catch {if($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]){throw}}
    $lines[-1]='Randomization of Pokemon White completed.'
    Set-Content -Encoding Ascii $file $lines
    try{$import.Invoke($p,@($file));throw 'wrong game accepted'}catch {if($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]){throw}}

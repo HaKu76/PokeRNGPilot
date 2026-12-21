@@ -676,8 +676,8 @@ public partial class Pilot {
    menu.Items.Add(UI.T("对战记录","Battle log"),null,(o,e)=>BrowseRecords());
    if(hoenn||kanto)menu.Items.Add(UI.T("游戏统计","Game statistics"),null,(o,e)=>ShowCounters());
    if(generation==4||generation==5||hoenn||kanto){
-    menu.Items.Add(UI.T("导入随机化种族值…","Import randomized base stats…"),null,(o,e)=>BeginInvoke(new Action(ImportBaseStats)));
-    if(customStats)menu.Items.Add(UI.T("恢复原版种族值","Restore base stats"),null,(o,e)=>LoadBaseStats(null));
+    menu.Items.Add(UI.T("导入随机化日志…","Import randomizer log…"),null,(o,e)=>BeginInvoke(new Action(ImportBaseStats)));
+    if(customStats)menu.Items.Add(UI.T("恢复原版资料","Restore original data"),null,(o,e)=>LoadBaseStats(null));
    }
    menu.Items.Add(UI.T("种族值排行","Base stat rankings"),null,(o,e)=>ShowRankings());
    menu.Items.Add(UI.T("遇敌统计","Encounter statistics"),null,(o,e)=>ShowEncounterStats());
