@@ -147,7 +147,14 @@ internal sealed class CapturePanel:DsTool {
  bool manualSample;
  string sentBall;
  readonly ComboBox actionTag=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
- string previousSeed,captureLog;
+ string previousSeed,captureLog,logError,lastSample;
+ int loggedChanges;
+ void LogTitle(bool match){
+  changeTitle.Text=logError!=null?UI.T("日志写入失败","Log failed"):
+   match?UI.T("黄色 · 推进相同","Gold · Match"):
+   UI.T("推进记录 · ","RNG log · ")+loggedChanges;
+  changeTitle.ForeColor=logError==null?Color.FromArgb(38,64,100):Color.Firebrick;
+ }
  internal static void AppendCapture(string path,string[] fields){
   Directory.CreateDirectory(Path.GetDirectoryName(path));
   string header=File.Exists(path)?"":"time\tevent\tfoe\tturn\tbefore\tafter\tadvances\taction\tball\tprediction\tneeded\toffset\toption\tbattle\tballs\r\n";
@@ -155,7 +162,6 @@ internal sealed class CapturePanel:DsTool {
   File.AppendAllText(path,header+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")+"\t"+line+"\r\n",new System.Text.UTF8Encoding(true));
  }
  void LogCapture(string kind,string identity,int turn,string state,string action,string[] snapshot){
-  if(!Program.DebugMode)return;
   if(captureLog==null)captureLog=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",code,"capture-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+game.Id+".tsv");
   var ball=snapshot!=null&&snapshot.Length>4+selection?snapshot[4+selection].Split('|'):new string[0];
   var predictions=new System.Collections.Generic.List<string>();
@@ -167,11 +173,22 @@ internal sealed class CapturePanel:DsTool {
    AppendCapture(captureLog,new[]{kind,identity,turn>0?turn.ToString():"",kind=="change"?previousSeed:"",state,
     kind=="change"?measured.ToString():"",action,ball.Length>0?ball[0]:"",ball.Length>1?ball[1]:"",ball.Length>3?ball[3]:"",
     offset.Value.ToString(),option.Text,snapshot==null?"":snapshot[0],String.Join(",",predictions)});
-  }catch(IOException ex){changeTitle.AccessibleDescription=ex.Message;}
-   catch(UnauthorizedAccessException ex){changeTitle.AccessibleDescription=ex.Message;}
+   logError=null;
+   if(kind=="change")loggedChanges++;
+  }catch(IOException ex){logError=ex.Message;}
+   catch(UnauthorizedAccessException ex){logError=ex.Message;}
+  changeTitle.AccessibleDescription=logError??captureLog;
+  LogTitle(false);
  }
  void RecordChange(string identity,int turn,ulong state,string[] rows,string[] snapshot){
-  if(!stable.Ready(identity,turn,state)&&!manualSample)return;
+  if(!stable.Ready(identity,turn,state)&&!manualSample){
+   string signature=identity+" "+turn+" "+state;
+   if(signature!=lastSample){
+    LogCapture("sample",identity,turn,state.ToString(gen5?"X16":"X8"),"",snapshot);
+    lastSample=signature;
+   }
+   return;
+  }
   measured=advances.Observe(identity,turn,state,gen5);
   var text=history.Compare(identity,turn,state,measured,rows,tracker.CaptureMove,tracker.Item);
   if(text==null&&manualSample){
@@ -230,7 +247,7 @@ internal sealed class CapturePanel:DsTool {
    if(same)matched=true;
    item.BackColor=same?Color.FromArgb(255,238,191):Color.White;
   }
-  changeTitle.Text=matched?UI.T("黄色 · 推进相同","Gold · Match"):UI.T("本场推进记录","Battle RNG log");
+  LogTitle(matched);
  }
  readonly CaptureAdvances advances=new CaptureAdvances();
  readonly Label readings=new Label{TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(54,72,94)};
@@ -389,6 +406,13 @@ internal sealed class CapturePanel:DsTool {
   Resize+=(o,e)=>Reflow();
   Session=()=>game;Team=tracker;Link=follow;SetTeam=ToggleTeam;
   Shown+=(o,e)=>ToggleTeam(true);
+  changeTitle.Cursor=Cursors.Hand;
+  changeTitle.Font=new Font(changeTitle.Font,FontStyle.Underline);
+  changeTitle.Click+=(o,e)=>{
+   if(logError!=null){MessageBox.Show(this,logError);return;}
+   if(File.Exists(captureLog))Process.Start("explorer.exe","/select,\""+captureLog+"\"");
+  };
+  LogCapture("open","",0,"","",null);
   tick.Tick+=(o,e)=>RefreshBattle();tick.Start();
   FormClosed+=(o,e)=>{tick.Dispose();endCapture();};
  }
