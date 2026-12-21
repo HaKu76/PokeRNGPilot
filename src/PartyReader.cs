@@ -125,7 +125,11 @@ internal sealed class PartyReader {
   data[8]=Member(bytes,foe,gen);
   int badgeOffset=gen==4?(code.StartsWith("IP")?-26:code.StartsWith("CPU")?-30:-26):
    (code.StartsWith("IRB")||code.StartsWith("IRA")?0x83fc:0x82fc);
-  data[9]="-1 "+bytes[party+badgeOffset];
+  if(party+badgeOffset<0||party+badgeOffset>=bytes.Length)return data;
+  int badgeBits=bytes[party+badgeOffset];
+  // HGSS playerBase A8, Johto 8E, Kanto 93 (ndstracker MemoryAddresses).
+  if(code.StartsWith("IP"))badgeBits|=bytes[party-21]<<8;
+  data[9]="-1 "+badgeBits;
   return data;
  }
  // Azahar RPC v2, local read requests only. No global process/target changes.

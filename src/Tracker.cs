@@ -252,7 +252,48 @@ public partial class Pilot {
    "Normal Fighting Flying Poison Ground Rock Bug Ghost Steel Fire Water Grass Electric Psychic Ice Dragon Dark Fairy Unknown").Split();
   readonly string[] colors="C5C2B9 FF896C B2C1FF DC94FF F1CC87 D4B76B C7DB68 BD9BF7 CADAE7 FF8866 76BFFF 83E398 FFE470 FF8EBD 93ECEB B39AFF C5AAA1 FFA4D3 C5C5C5".Split();
   readonly long[][] slots=new long[8][];
-  readonly Image[] badges=new Image[16];
+  readonly Image[] badges=new Image[32];
+  bool BadgeView{get{return mask>=0&&badgeStyle!=2&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&slots[pick]!=null;}}
+  Rectangle BadgeBody(Graphics g){
+   const int top=33;
+   int left=0,right=Width,upper=top,bottom=TrackerHeight;
+   if(!BadgeView)return new Rectangle(0,top,Width,Footer-top);
+   int sets=TwoRegions&&badgeRegion<2?2:1;
+   int layout=badgeLayout;
+   if(sets==1&&layout>=4)layout=layout==4?2:1;
+   for(int row=0;row<sets;row++){
+    int side=layout==4?2+row:layout==5?1-row:layout;
+    bool vertical=side>=2;
+    int size=vertical?18:sets==1?20:16;
+    int x=0,y=top;
+    switch(side){
+     case 0:bottom-=size;y=bottom;break;
+     case 1:y=upper;upper+=size;break;
+     case 2:x=left;left+=size;break;
+     case 3:right-=size;x=right;break;
+    }
+    if(g==null)continue;
+    int zone=TwoRegions?(badgeRegion+row)%2:0;
+    int reserve=!vertical&&showClock&&(side==0||layout==1)?70:0;
+    int extent=vertical?TrackerHeight-top:Width-reserve;
+    int gap=Math.Min(29,extent/8);
+    int offset=(extent-8*gap)/2;
+    for(int i=0;i<8;i++){
+     int owned=(mask>>(zone*8+i))&1;
+     if(badgeStyle==1&&owned==0)continue;
+     int at=offset+i*gap,icon=Math.Min(size-2,18);
+     g.DrawImage(badges[zone*16+owned*8+i],x+(vertical?1:reserve+at+(gap-icon)/2),y+(vertical?at+(gap-icon)/2:1),icon,icon);
+    }
+   }
+   if(layout!=0&&layout!=5)bottom=Math.Min(bottom,upper+Footer-top);
+   return Rectangle.FromLTRB(left,upper,right,bottom);
+  }
+  Point BodyPoint(int x,int y){
+   if(y<33||!BadgeView)return new Point(x,y);
+   var r=BadgeBody(null);
+   if(!r.Contains(x,y))return new Point(0,Footer);
+   return new Point((x-r.Left)*Width/r.Width,33+(y-r.Top)*(Footer-33)/r.Height);
+  }
   readonly ToolTip tip=new ToolTip();
   int pick,mask,lead=-1,detail=-1,hover=-1;
   string last;
@@ -443,6 +484,7 @@ public partial class Pilot {
    DoubleBuffered=true;BackColor=Color.FromArgb(17,17,19);
    Size=new Size(328,TrackerHeight);
    for(int i=0;i<16;i++)badges[i]=Image.FromFile(Asset(set+"_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
+   if(TwoRegions)for(int i=0;i<16;i++)badges[16+i]=Image.FromFile(Asset("HGSS_K_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
    SetupOptions();
    MouseLeave+=(o,e)=>{hover=-1;Invalidate();};
    MouseMove+=(o,e)=>{
@@ -457,8 +499,9 @@ public partial class Pilot {
     Focus();
     int hit=Hit(e.X,e.Y);
     if(e.Button==MouseButtons.Right){
-     if(slots[pick]!=null&&page==ViewPage.Home&&e.X>=Width-122&&e.Y>=36&&e.Y<120){
-      ChangeMark((int)slots[pick][0],(e.Y-36)/14);
+     var pos=BodyPoint(e.X,e.Y);
+     if(slots[pick]!=null&&page==ViewPage.Home&&pos.X>=Width-122&&pos.Y>=36&&pos.Y<120){
+      ChangeMark((int)slots[pick][0],(pos.Y-36)/14);
       Invalidate();return;
      }
      page=ViewPage.Home;bagOpen=statsOpen=false;detail=-1;Invalidate();return;
@@ -511,6 +554,7 @@ public partial class Pilot {
    };
   }
   int Hit(int x,int y){
+   var pos=BodyPoint(x,y);x=pos.X;y=pos.Y;
    if(y<33){
     if(x>=Width-26)return 8;
     if(x<0)return -1;
@@ -625,7 +669,18 @@ public partial class Pilot {
    using(var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel))
    using(var rule=new Pen(PanelColor("97979C"))){
     Action<int,int,int,int,string> box=(x,y,width,h,c)=>{using(var b=new SolidBrush(PanelColor(c)))g.FillRectangle(b,x,y,width,h);};
-    Action<string,int,int,string> label=(s,x,y,c)=>{using(var b=new SolidBrush(PanelColor(c)))g.DrawString(s,font,b,x,y,StringFormat.GenericTypographic);};
+    Rectangle bodyFrame=Rectangle.Empty;
+    Action<string,int,int,string> label=(s,x,y,c)=>{
+     using(var b=new SolidBrush(PanelColor(c))){
+      if(bodyFrame.IsEmpty){g.DrawString(s,font,b,x,y,StringFormat.GenericTypographic);return;}
+      var state=g.Save();
+      g.ResetTransform();
+      int tx=bodyFrame.X+(int)Math.Round(x*bodyFrame.Width/(double)Width);
+      int ty=bodyFrame.Y+(int)Math.Round((y-33)*bodyFrame.Height/(double)(Footer-33));
+      g.DrawString(s,font,b,tx,ty,StringFormat.GenericTypographic);
+      g.Restore(state);
+     }
+    };
     const string white="FFFFFF",dim="B9B9C0",green="7CF65A",gold="FFE464",red="FF6161";
     int w=Width,split=w-122;
     for(int i=0;i<6;i++){
@@ -762,6 +817,13 @@ public partial class Pilot {
      label((bagPage+1)*6<bag[2]?UI.T("下一页","Next"):UI.T("返回","Back"),w-58,210,gold);
      return;
     }
+    var badgeState=g.Save();
+    if(BadgeView){
+     var r=bodyFrame=BadgeBody(g);
+     g.TranslateTransform(r.Left,r.Top);
+     g.ScaleTransform(r.Width/(float)Width,r.Height/(float)(Footer-33));
+     g.TranslateTransform(0,-33);
+    }
     box(5,34,w-10,100,"212123");
     g.DrawRectangle(rule,5,34,w-11,100);
     g.DrawLine(rule,split,34,split,134);
@@ -839,7 +901,7 @@ public partial class Pilot {
     LearnHeader(meta[0],(int)a[2]);
     label(learnedHeader,9,136,hover==51?gold:white);
     if(upcoming>0){
-     int headerEnd=13+(int)Math.Ceiling(g.MeasureString(learnedHeader,font,Width,StringFormat.GenericTypographic).Width);
+     int headerEnd=22+(int)Math.Ceiling(g.MeasureString(learnedHeader,font,Width,StringFormat.GenericTypographic).Width);
      label("("+upcoming+")",headerEnd,136,pick<6&&upcoming==a[2]+1?gold:dim);
     }
     label("PP",w-143,136,white);label(UI.T("威力","Pow"),w-92,136,white);label(UI.T("命中","Acc"),w-41,136,white);
@@ -871,15 +933,12 @@ public partial class Pilot {
      label(powerText,w-(powerText.Length>3?104:92),y,white);
      label(move[3]=="0"?"-":move[3],w-41,y,white);
     }
-    if(showClock)label(stopwatch.Elapsed.ToString(@"hh\:mm\:ss"),8,217,gold);
-    if(mask>=0&&badgeStyle!=2){
-     int gap=showClock?Math.Min(28,(w-72)/8):29;
-     for(int i=0;i<8;i++){
-      int earned=mask>>i&1;
-      if(badgeStyle==1&&earned==0)continue;
-      g.DrawImage(badges[i+earned*8],(showClock?w-gap*8:(w-gap*8)/2)+gap*i,215,18,18);
-     }
-    }else if(!showClock&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
+    g.Restore(badgeState);bodyFrame=Rectangle.Empty;
+    if(showClock){
+     bool above=BadgeView&&badgeLayout==1;
+     label(stopwatch.Elapsed.ToString(@"hh\:mm\:ss"),BadgeView?BadgeBody(null).Left+8:8,above?36:217,gold);
+    }
+    if(!BadgeView&&!showClock&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
    }
   }
  }

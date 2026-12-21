@@ -183,6 +183,32 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.UpdateTeam([string[]]$rows[0..9],$null)
    if($null -ne $slots[7] -or $t.GetField('pick',$f).GetValue($p) -ne 6){throw 'double to single'}
   }
+  if($code -in 'IPKJ','IPGJ'){
+   $readerType=$a.GetType('PartyReader')
+   $reader=[Activator]::CreateInstance($readerType,$f,$null,@($code),$null)
+   $ram=New-Object byte[] 4194304
+   [BitConverter]::GetBytes([int]0x02001000).CopyTo($ram,(34672044-0x2000000))
+   $party=4096+53384
+   $ram[$party-4]=1;$ram[$party-26]=85;$ram[$party-21]=170
+   $snapshot=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
+   if($snapshot[9] -ne '-1 43605'){throw 'HGSS badge bytes'}
+   $snapshot[2]='1 123 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0'
+   $p.UpdateTeam($snapshot,$null)
+   $p.Width=328
+   $t.GetField('showClock',$f).SetValue($p,$true)
+   foreach($region in 0..3){
+    $t.GetField('badgeRegion',$f).SetValue($p,$region)
+    foreach($layout in 0..5){
+     $t.GetField('badgeLayout',$f).SetValue($p,$layout)
+     $rect=$t.GetMethod('BadgeBody',$f).Invoke($p,(,$null))
+     $x=$rect.X+[int](190*$rect.Width/328)
+     $y=$rect.Y+[int](10*$rect.Height/181)
+     if($t.GetMethod('Hit',$f).Invoke($p,@($x,$y)) -ne 52){throw "Badge hit $layout"}
+     $img=New-Object Drawing.Bitmap 328,234
+     try{$p.DrawToBitmap($img,(New-Object Drawing.Rectangle 0,0,328,234))}finally{$img.Dispose()}
+    }
+   }
+  }
   "$code OK"
  }finally{$p.Dispose()}
 }

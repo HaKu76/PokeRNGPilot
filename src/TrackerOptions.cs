@@ -8,6 +8,8 @@ public partial class Pilot {
  internal sealed partial class TeamPanel {
   readonly Timer portraitTimer=new Timer();
   int iconSet,badgeStyle,direction,animation;
+  int badgeLayout,badgeRegion;
+  bool TwoRegions{get{return gameGroup=="IPK"||gameGroup=="IPG";}}
   bool lockEnemy,showEffect,showClock,fastIcons,showHealHP;
   bool showExperience;
   bool actualPP=true,showIV=true,showEV=true,showItem=true,showBag=true,showPid=true,alignRight=true;
@@ -85,6 +87,7 @@ public partial class Pilot {
   }
   string[] ExportOptions(){
    var rows=new List<string>();
+   rows.Add("badgeLayout="+badgeLayout);rows.Add("badgeRegion="+badgeRegion);
    rows.Add("icon="+iconSet);rows.Add("badges="+badgeStyle);rows.Add("direction="+direction);
    string[] names="follow hide lock effect clock fast hp pp iv ev item bag pid align exp".Split();
    bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,showClock,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience};
@@ -103,6 +106,7 @@ public partial class Pilot {
     int n;string s;
     return values.TryGetValue(name,out s)&&int.TryParse(s,out n)&&n>=0&&n<=max?n:fallback;
    };
+   badgeLayout=get("badgeLayout",0,TwoRegions?5:3);badgeRegion=get("badgeRegion",0,3);
    iconSet=get("icon",0,6);badgeStyle=get("badges",0,2);direction=get("direction",0,3);
    followEnemy=get("follow",0,1)>0;hideValues=get("hide",0,1)>0;lockEnemy=get("lock",0,1)>0;
    showEffect=get("effect",0,1)>0;showClock=get("clock",0,1)>0;fastIcons=get("fast",0,1)>0;
@@ -286,6 +290,12 @@ public partial class Pilot {
      combo(UI.T("头像","Portrait"),UI.T("默认|NDS|竞技场|探险队|新版|心金魂银 · 动态|电子宠物","Default|NDS|Stadium|Explorers|Updated|HGSS animated|V-Pet").Split('|'),iconSet,n=>{iconSet=n;preview.Invalidate();});
      combo(UI.T("头像朝向","Direction"),UI.T("正面|向左|向右|背面","Front|Left|Right|Back").Split('|'),direction,n=>{direction=n;preview.Invalidate();});
      combo(UI.T("徽章","Badges"),UI.T("全部|已获得|隐藏","All|Earned|Hide").Split('|'),badgeStyle,n=>badgeStyle=n);
+     if(TwoRegions)combo(UI.T("地区","Regions"),UI.T("城都和关都|关都和城都|仅城都|仅关都","Johto + Kanto|Kanto + Johto|Johto|Kanto").Split('|'),badgeRegion,n=>badgeRegion=n);
+     if(generation<=5&&(ds||hoenn||kanto)){
+      string layouts=UI.T("下方|上方|左侧|右侧","Below|Above|Left|Right");
+      if(TwoRegions)layouts+=UI.T("|分列两侧|分列上下","|Left and right|Above and below");
+      combo(UI.T("徽章位置","Position"),layouts.Split('|'),badgeLayout,n=>badgeLayout=n);
+     }
      toggle(UI.T("加快头像动作","Faster animation"),fastIcons,b=>fastIcons=b);
      toggle(UI.T("显示计时器","Timer"),showClock,b=>showClock=b);
      toggle(UI.T("能力数值右对齐","Right-align stats"),alignRight,b=>alignRight=b);
