@@ -511,9 +511,16 @@ public partial class Pilot {
    int key=(int)mon[0]*32+(int)form;
    return formStats.ContainsKey(key)?key:0;
   }
+  readonly Dictionary<long[],long[]> liveBattlers=new Dictionary<long[],long[]>();
   int[] MemberData(long[] mon){
    int key=FormKey(mon);
-   return key==0?Array.ConvertAll(stats[mon[0]-1].Split(),int.Parse):formStats[key];
+   var data=key==0?Array.ConvertAll(stats[mon[0]-1].Split(),int.Parse):formStats[key];
+   long[] battle;
+   if(liveBattlers.TryGetValue(mon,out battle)){
+    if(key!=0)data=(int[])data.Clone();
+    data[2]=(int)battle[2];data[3]=(int)battle[3];
+   }
+   return data;
   }
   string FormSuffix(int key){
    string name;
@@ -699,6 +706,8 @@ public partial class Pilot {
    if(mon==null)return 0;
    int dex=int.Parse(stats[mon[0]-1].Split()[0]);
    if(dex<=0||dex>speciesWeights.Length)return 0;
+   long[] battle;
+   if(liveBattlers.TryGetValue(mon,out battle))return (int)battle[4];
    int weight=speciesWeights[dex-1];
    if(generation>=4&&(mon.Length==34||mon.Length==41)){
     long form=mon[mon.Length-1];
@@ -1333,7 +1342,8 @@ public partial class Pilot {
    var sideStatus=Array.Find(data,line=>line.StartsWith("side-status "));
    var effects=Array.Find(data,line=>line.StartsWith("volatile "));
    var delayed=Array.Find(data,line=>line.StartsWith("delayed "));
-   string key=delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
+   var battlers=generation==4?Array.FindAll(data,line=>line.StartsWith("active4 ")):new string[0];
+   string key=String.Join("|",battlers)+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
    ReadField(fieldStatus,sideStatus,effects,delayed);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
    for(int i=0;i<6;i++)nicknames[i]=words.Length==7?DecodeName(words[i+1]):"";
@@ -1350,6 +1360,7 @@ public partial class Pilot {
    mask=(int)dataFlags[1];
    bag=flags.Length>=3&&dataFlags[2]>=0&&dataFlags[2]<=100&&flags.Length==3+3*dataFlags[2]?dataFlags:null;
    if(bag==null||bagPage*6>=bag[2])bagOpen=false;
+   liveBattlers.Clear();
    var previousFoe=slots[6];
    var previousRight=slots[7];
    var previousThird=slots[8];
@@ -1363,6 +1374,14 @@ public partial class Pilot {
     if(parts.Length<20||!Numbers(parts,out a))continue;
     if(a[0]<=0||a[0]>stats.Length||stats[a[0]-1]=="0"||a[4]<=0||a[10]>a[4]||a[1]<0||
        a[2]<1||a[2]>100||a[11]<0||a[11]>(ds?abilities.Length:1))continue;
+    if(a.Length==41)foreach(string row in battlers){
+     long[] live;
+     if(Numbers(row.Substring(8).Split(),out live)&&live.Length==5&&live[0]==i&&live[1]==a[1]&&
+        live[2]>=0&&live[2]<17&&live[3]>=0&&live[3]<17&&live[4]>0&&live[4]<=10000){
+      liveBattlers[a]=live;
+      break;
+     }
+    }
     slots[i]=a;Observe(a,i>=6);
    }
    if(!(lockEnemy&&pick>=6&&slots[pick]!=null)&&active!=lead&&active>=0&&active<6&&slots[active]!=null){pick=active;detail=-1;}

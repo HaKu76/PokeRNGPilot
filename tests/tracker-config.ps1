@@ -827,6 +827,37 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($battleItems[9] -notmatch ' 1 24 1 -8$'){throw "battle pocket $code"}
     $ram[$battleBag+3]=255
    }
+   if($four){
+    $battleRam=$ram.Clone()
+    foreach($side in 0,1){
+     $b4=$rootAt+192*$side-24
+     ([byte[]](1,0,31,0,32,0,35,0,33,0,34,0,85,0)).CopyTo($battleRam,$b4)
+     $battleRam[$b4+32]=90+$side
+     ([byte[]](13,10,34,26)).CopyTo($battleRam,($b4+36))
+     $battleRam[$b4+44]=7
+     $battleRam[$b4+52]=5
+     $battleRam[$b4+76]=9
+     $battleRam[$b4+80]=20
+     $battleRam[$b4+108]=64
+     $battleRam[$b4+120]=12
+    }
+    $read4={ $panelRead.Invoke($reader,@($battleRam.PSObject.BaseObject,$plain.PSObject.BaseObject)) }
+    $activeRows=[string[]](& $read4)
+    if($activeRows[3] -notmatch '^1 22 5 0 20 31 32 33 34 35 9 26 85 7 .* 64 2$' -or !$activeRows.Contains('active4 6 23 12 9 91')){throw "BattleMon $code $($activeRows[3])"}
+    $p.UpdateTeam($activeRows,$null)
+    $activeSlots=$t.GetField('slots',$f).GetValue($p)
+    $currentMeta=$t.GetMethod('MemberData',$f)
+    $readActiveWeight=$t.GetMethod('Weight',$f)
+    if($currentMeta.Invoke($p,(,$activeSlots[1]))[2] -ne 12 -or $readActiveWeight.Invoke($p,(,$activeSlots[6])) -ne 91){throw "Battle types/weight $code"}
+    $battleRam[$rootAt+12]=11
+    $p.UpdateTeam([string[]](& $read4),$null)
+    if($currentMeta.Invoke($p,(,$activeSlots[1]))[2] -ne 10){throw "Changed type $code"}
+    $battleRam[$rootAt-24]=2
+    $battleRam[$rootAt+192+92]=1
+    $switched=[string[]](& $read4)
+    $p.UpdateTeam($switched,$null)
+    if(($switched -match '^active4 ') -or $activeSlots[1][10] -ne 12 -or $currentMeta.Invoke($p,(,$activeSlots[1]))[2] -ne 11){throw "Stale switch $code"}
+   }
    $liveRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     if($liveRows[-1] -ne $expected -or $ram[$recordAt+40] -ne $buffer[40]){throw "Game records $code $($liveRows[-1])"}

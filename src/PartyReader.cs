@@ -244,6 +244,32 @@ internal sealed class PartyReader {
   }
   return rows;
  }
+ // Gen IV BattleMon. The tracker address points to statBoosts at +0x18.
+ // Only accept a whole, matching battler. Switch animations can mix two slots.
+ static string Battle4(byte[] ram,int stage,string[] fields,int slot,out string condition){
+  condition=null;
+  int b=stage-0x18;
+  if(b<0||b>ram.Length-0xc0||U16(ram,b)!=int.Parse(fields[0])||
+     U32(ram,b+0x68)!=uint.Parse(fields[1])||U32(ram,b+0x74)!=uint.Parse(fields[29])||
+     ram[b+0x34]!=int.Parse(fields[2])||U32(ram,b+0x50)!=uint.Parse(fields[4])||
+     U32(ram,b+0x4c)>U32(ram,b+0x50))return null;
+  int t1=ram[b+0x24],t2=ram[b+0x25],ability=ram[b+0x27];
+  uint weight=U32(ram,b+0x20);
+  if(t1>17||t2>17||t1==9||t2==9||ability>123||weight==0||weight>10000)return null;
+  int[] statOffsets={2,4,8,10,6};
+  foreach(int offset in statOffsets)if(U16(ram,b+offset)<1||U16(ram,b+offset)>999)return null;
+  for(int j=0;j<4;j++)if(U16(ram,b+12+j*2)>467||ram[b+0x2c+j]>64)return null;
+  for(int j=0;j<5;j++)fields[5+j]=U16(ram,b+statOffsets[j]).ToString();
+  fields[10]=U32(ram,b+0x4c).ToString();
+  fields[11]=ability.ToString();
+  for(int j=0;j<4;j++){
+   fields[12+2*j]=U16(ram,b+12+2*j).ToString();
+   fields[13+2*j]=ram[b+0x2c+j].ToString();
+  }
+  fields[20]=U16(ram,b+0x78).ToString();
+  condition=ram[b+0x6c]+" "+(ram[b+0x26]&31);
+  return "active4 "+slot+" "+fields[1]+" "+(t1>9?t1-1:t1)+" "+(t2>9?t2-1:t2)+" "+weight;
+ }
  string[] BattleRows(byte[] ram,string[] rows,out int team){
   team=-1;
   if(rows[2]=="-")return rows;
@@ -274,6 +300,7 @@ internal sealed class PartyReader {
    if(U32(ram,root+0x50)!=0){stride=0x38;active=2;}
   }
   var result=(string[])rows.Clone();
+  var battlers=new List<string>();
   int first=-1,second=-1,third=-1;
   for(int position=0;position<active*2;position++){
    bool opponent=(position&1)!=0;
@@ -328,7 +355,12 @@ internal sealed class PartyReader {
    }
    int[] offsets=four?new[]{1,2,4,5,3,6,7}:new[]{0,1,2,3,4,5,6};
    if(Array.Exists(offsets,n=>ram[stage+n]>12))continue;
-   mon=String.Join(" ",fields)+" "+String.Join(" ",Array.ConvertAll(offsets,n=>ram[stage+n].ToString()))+" "+Condition(ram,member);
+   string condition=null;
+   if(four){
+    string liveData=Battle4(ram,stage,fields,opponent?6+position/2:slot-2,out condition);
+    if(liveData!=null)battlers.Add(liveData);
+   }
+   mon=String.Join(" ",fields)+" "+String.Join(" ",Array.ConvertAll(offsets,n=>ram[stage+n].ToString()))+" "+(condition??Condition(ram,member));
    if(!opponent){
     if(position==0)first=slot-2;else if(position==2)second=slot-2;else third=slot-2;
     result[slot]=mon;
@@ -338,6 +370,11 @@ internal sealed class PartyReader {
   }
   if(first<0||result[8]==rows[8])return rows;
   result[9]=first+rows[9].Substring(rows[9].IndexOf(' '));
+  if(battlers.Count>0){
+   int start=result.Length;
+   Array.Resize(ref result,start+battlers.Count);
+   battlers.CopyTo(result,start);
+  }
   return result;
  }
  // Azahar RPC v2, local read requests only. No global process/target changes.
