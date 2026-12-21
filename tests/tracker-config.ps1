@@ -19,6 +19,13 @@ foreach($key in 'F12','F9'){
 }
 'Shortcuts OK'
 $lib=$a.GetType('Library')
+foreach($code in 'BPEJ','BPRE','IRBJ','CPUJ'){
+ $platform=if($code.StartsWith('B')){'GBA'}else{'NDS'}
+ foreach($kind in 'saves','states','screenshots'){
+  $folder=$lib.GetMethod('GameFolder',$flags).Invoke($null,@($kind,$code))
+  if($folder -ne (Join-Path ([AppDomain]::CurrentDomain.BaseDirectory) "$kind\$platform")){throw "Storage $code $folder"}
+ }
+}
 foreach($gc in $true,$false){
  $source="$tmp/shots-$gc"
  $dest="$tmp/archived-$gc"

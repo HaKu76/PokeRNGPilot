@@ -468,7 +468,7 @@ public sealed partial class Library:Form {
   }catch(Exception e){MessageBox.Show(this,e.Message);}
  }
  internal static string ShotFolder(string code){
-  string dir=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"screenshots",Platform(code.Substring(0,3)));
+  string dir=GameFolder("screenshots",code);
   Directory.CreateDirectory(dir);
   return dir;
  }
@@ -518,7 +518,7 @@ public sealed partial class Library:Form {
  }
  static readonly string RomFolder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"roms");
  static string GameFolder(string kind,string code){
-  return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,kind,Platform(code.Substring(0,3)),code);
+  return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,kind,Platform(code.Substring(0,3)));
  }
  internal static string Battery(string rom,string code){
   return Path.Combine(GameFolder("saves",code),Path.GetFileNameWithoutExtension(rom)+".sav");
@@ -530,6 +530,8 @@ public sealed partial class Library:Form {
  internal static string ExistingSave(string rom,string code){
   string dest=Battery(rom,code),old=LegacySave(rom,code);
   if(File.Exists(dest))return dest;
+  var nested=Path.Combine(GameFolder("saves",code),code,Path.GetFileName(dest));
+  if(File.Exists(nested))return nested;
   if(File.Exists(old))return old;
   var adjacent=Path.ChangeExtension(rom,".sav");
   return File.Exists(adjacent)?adjacent:dest;
@@ -549,7 +551,8 @@ public sealed partial class Library:Form {
   if(old!=save)CopyNew(old,save);
   for(int i=0;i<=9;i++){
    string name=prefix+(gba?".ss":".ml")+i;
-   string source=Path.Combine(Path.GetDirectoryName(rom),name),dest=Path.Combine(states,name);
+   string source=Path.Combine(states,code,name),dest=Path.Combine(states,name);
+   if(!File.Exists(source))source=Path.Combine(Path.GetDirectoryName(rom),name);
    if(File.Exists(source)&&!File.Exists(dest))CopyNew(source,dest);
   }
   return states;
