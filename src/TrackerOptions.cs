@@ -15,7 +15,34 @@ public partial class Pilot {
   bool actualPP=true,showIV=true,showEV=true,showItem=true,showBag=true,showPid=true,alignRight=true;
   static readonly string[] themeKeys={"111113","212123","97979C","FFFFFF","B9B9C0","FFE464","7CF65A","FF6161","lowerText","lowerBorder","lowerBox","heading"};
   static readonly int[] presetOrder={10,7,6,0,-1,4,2,3,1,8,9,5};
-  bool typeInk=true,themeShadow=true;
+  bool typeInk=true,themeShadow=true,autoPartyTheme;
+  static readonly Lazy<Dictionary<int,string[]>> partyThemes=new Lazy<Dictionary<int,string[]>>(()=>{
+   var themes=new Dictionary<int,string[]>();
+   foreach(string row in File.ReadAllLines(Asset("nds-themes.txt"))){
+    string[] fields=row.Split(' ');
+    int id;
+    if(fields.Length==12&&int.TryParse(fields[0],out id))themes[id]=fields;
+   }
+   return themes;
+  });
+  int cachedTheme;
+  readonly Dictionary<string,Color> partyColors=new Dictionary<string,Color>();
+  bool drawingPartyTheme;
+  bool PreparePartyTheme(){
+   if(!autoPartyTheme||generation<4||generation>5||slots[0]==null)return false;
+   var mon=slots[0];
+   int id=(int)mon[0]*32;
+   long form=mon.Length==34||mon.Length==41?mon[mon.Length-1]:0;
+   if(form>0&&form<32&&partyThemes.Value.ContainsKey(id+(int)form))id+=(int)form;
+   if(id==cachedTheme)return true;
+   string[] fields;
+   if(!partyThemes.Value.TryGetValue(id,out fields))return false;
+   for(int i=0;i<themeKeys.Length;i++)if(presetOrder[i]>=0)
+    partyColors[themeKeys[i]]=ColorTranslator.FromHtml("#"+fields[1+presetOrder[i]]);
+   partyColors["B9B9C0"]=Blend(partyColors["212123"],partyColors["FFFFFF"],85);
+   cachedTheme=id;
+   return true;
+  }
   string ThemeCode(){
    var fields=new string[13];
    for(int i=0;i<themeKeys.Length;i++)if(presetOrder[i]>=0)fields[presetOrder[i]]=(PanelColor(themeKeys[i]).ToArgb()&0xffffff).ToString("X6");
@@ -38,14 +65,15 @@ public partial class Pilot {
   readonly Dictionary<int,int[]> portraitIndex=new Dictionary<int,int[]>();
   string SettingsFile{get{return Path.Combine(Pilot.root,"tracker",gameGroup+".ini");}}
   Color PanelColor(string key){
+   var colors=drawingPartyTheme?partyColors:palette;
    Color result;
-   if(palette.TryGetValue(key,out result))return result;
+   if(colors.TryGetValue(key,out result))return result;
    if(key=="lowerText"||key=="heading")return PanelColor("FFFFFF");
    if(key=="lowerBorder")return PanelColor("97979C");
    if(key=="lowerBox")return PanelColor("212123");
-   if(palette.ContainsKey("212123")&&palette["212123"].ToArgb()!=unchecked((int)0xff212123)){
-    if(key=="232326"||key=="26262B"||key=="29292F")return palette["212123"];
-    if(key=="41414A"||key=="34343A"||key=="303036"||key=="613B44")return Blend(palette["212123"],PanelColor("FFFFFF"),18);
+   if(colors.ContainsKey("212123")&&colors["212123"].ToArgb()!=unchecked((int)0xff212123)){
+    if(key=="232326"||key=="26262B"||key=="29292F")return colors["212123"];
+    if(key=="41414A"||key=="34343A"||key=="303036"||key=="613B44")return Blend(colors["212123"],PanelColor("FFFFFF"),18);
    }
    return ColorTranslator.FromHtml("#"+key);
   }
@@ -244,6 +272,7 @@ public partial class Pilot {
    bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience};
    for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
    foreach(var pair in savedThemes)rows.Add("preset="+pair.Key+"|"+pair.Value);
+   if(generation==4||generation==5)rows.Add("autoPartyTheme="+(autoPartyTheme?1:0));
    rows.Add("typeInk="+(typeInk?1:0));rows.Add("themeShadow="+(themeShadow?1:0));
    foreach(string key in themeKeys)rows.Add("color"+key+"="+(PanelColor(key).ToArgb()&0xffffff).ToString("X6"));
    for(int i=0;i<shortcuts.Length;i++)rows.Add("key"+i+"="+(int)shortcuts[i]);
@@ -282,6 +311,7 @@ public partial class Pilot {
    showEffect=get("effect",0,1)>0;fastIcons=get("fast",0,1)>0;
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
    showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;
+   autoPartyTheme=get("autoPartyTheme",0,1)>0;
    typeInk=get("typeInk",1,1)>0;themeShadow=get("themeShadow",1,1)>0;
    palette.Clear();
    foreach(string key in themeKeys){
@@ -680,6 +710,12 @@ public partial class Pilot {
      toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);
     }else if(index==2){
      var labels=UI.T("背景|上框背景|上框边线|正文|辅助文字|强调|提升|降低|招式文字|下框边线|下框背景|标题","Background|Upper box|Upper border|Text|Secondary|Accent|Boost|Drop|Move text|Lower border|Lower box|Heading").Split('|');
+     CheckBox follow=null;
+     if(generation==4||generation==5){
+      toggle(UI.T("配色跟随队首宝可梦","Match lead Pokémon colors"),autoPartyTheme,b=>autoPartyTheme=b);
+      follow=(CheckBox)area.Controls[area.Controls.Count-1];
+      follow.Name="autoPartyTheme";
+     }
      var presets=new List<string>{UI.T("自定义","Custom"),UI.T("默认主题","Default Theme")};
      var codes=new List<string>{"","FFFFFF FFFFFF 00FF00 FF0000 FFFF00 FFFFFF AAAAAA 222222 AAAAAA 222222 000000 1 1"};
      foreach(string line in File.ReadAllLines(Asset("themes.txt"))){
@@ -697,6 +733,7 @@ public partial class Pilot {
      var repaintAll=new List<Action>();
      combo(UI.T("主题预设","Theme"),presets.ToArray(),Math.Max(0,codes.IndexOf(ThemeCode())),n=>{
       if(n<0)return;
+      if(follow!=null)follow.Checked=false;
       if(n==0){
        palette.Clear();
        foreach(var pair in custom)palette[pair.Key]=pair.Value;
@@ -712,6 +749,7 @@ public partial class Pilot {
       swatch=button(area,labels[i],()=>{
        using(var picker=new ColorDialog{Color=PanelColor(key),FullOpen=true}){
         if(picker.ShowDialog(this)!=DialogResult.OK)return;
+        if(follow!=null)follow.Checked=false;
         palette[key]=picker.Color;
         custom=new Dictionary<string,Color>(palette);customInk=typeInk;customShadow=themeShadow;
         selector.SelectedIndex=0;repaint();RefreshOptions();
@@ -719,7 +757,7 @@ public partial class Pilot {
       });
       swatch.SetBounds(i%2*(w/2),y+i/2*28,w/2-3,25);repaintAll.Add(repaint);repaint();
      }
-     var resetColors=button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();typeInk=themeShadow=true;RefreshOptions();draw(2);});
+     var resetColors=button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();autoPartyTheme=false;typeInk=themeShadow=true;RefreshOptions();draw(2);});
      resetColors.Name="resetColors";resetColors.SetBounds(0,y+168,w-3,26);
     }else{
      var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle").Split('|');

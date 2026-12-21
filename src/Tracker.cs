@@ -1909,7 +1909,13 @@ public partial class Pilot {
   }
   internal string Item(long id){return id<=0?"—":id<items.Length?items[id]:"#"+id;}
   protected override void OnPaint(PaintEventArgs e){
-   if(customScreen==null)DrawTracker(e);
+   if(customScreen==null){
+    drawingPartyTheme=PreparePartyTheme();
+    try{
+     if(drawingPartyTheme)e.Graphics.Clear(PanelColor("111113"));
+     DrawTracker(e);
+    }finally{drawingPartyTheme=false;}
+   }
    else e.Graphics.Clear(BackColor);
    if(running.Count!=0)ExtensionRedraw(e.Graphics);
   }
@@ -1924,11 +1930,16 @@ public partial class Pilot {
     Rectangle bodyFrame=Rectangle.Empty;
     Action<string,int,int,string> label=(s,x,y,c)=>{
      using(var b=new SolidBrush(PanelColor(c))){
-      if(bodyFrame.IsEmpty){g.DrawString(s,font,b,x,y,StringFormat.GenericTypographic);return;}
+      bool shadow=drawingPartyTheme&&b.Color.GetBrightness()>.55;
+      if(bodyFrame.IsEmpty){
+       if(shadow)g.DrawString(s,font,Brushes.Black,x+1,y+1,StringFormat.GenericTypographic);
+       g.DrawString(s,font,b,x,y,StringFormat.GenericTypographic);return;
+      }
       var state=g.Save();
       g.ResetTransform();
       int tx=bodyFrame.X+(int)Math.Round(x*bodyFrame.Width/(double)Width);
       int ty=bodyFrame.Y+(int)Math.Round((y-33)*bodyFrame.Height/(double)(Footer-33));
+      if(shadow)g.DrawString(s,font,Brushes.Black,tx+1,ty+1,StringFormat.GenericTypographic);
       g.DrawString(s,font,b,tx,ty,StringFormat.GenericTypographic);
       g.Restore(state);
      }
@@ -2269,7 +2280,7 @@ public partial class Pilot {
      string powerText=MovePower(m,a,i,move[1]);
      int type=m==237?MoveType(m,a):Array.IndexOf(types,move[0]);
      if(type<0)type=types.Length-1;
-     string color=typeInk?colors[type]:"lowerText";
+     string color=typeInk&&!drawingPartyTheme?colors[type]:"lowerText";
      if(detail==i){
       box(6,MovesY+1,w-12,63,"lowerBox");
       label(moves[m]+"  ›",9,157,color);label(typeNames[type],w-100,157,color);
@@ -2278,9 +2289,20 @@ public partial class Pilot {
       label(UI.T("威力 ","Power ")+powerText+"    "+UI.T("命中 ","Accuracy ")+(move[3]=="0"?"-":move[3]),9,195,dim);
       label(UI.T("返回","Back"),w-49,195,green);break;
      }
-     int category=showCategory?DamageClass(m,type):0;
-     if(category!=0)PixelIcon(g,category==1?physicalIcon:specialIcon,9,y+3,white);
-     int nameX=showCategory&&moveClasses.Length>0?20:9;
+     bool categories=showCategory||drawingPartyTheme;
+     int category=categories?DamageClass(m,type):0;
+     if(category!=0)PixelIcon(g,category==1?physicalIcon:specialIcon,9,y+3,drawingPartyTheme?"lowerText":white);
+     int nameX=categories&&moveClasses.Length>0?20:9;
+     if(drawingPartyTheme){
+      if(DrawTypeIcon(g,type,nameX,y+2))nameX+=35;
+      else{
+       string tag=typeNames[type];
+       int width=Math.Max(28,tag.Length*12+4);
+       box(nameX,y,width,13,colors[type]);
+       label(tag,nameX+width/2-tag.Length*6,y,"121212");
+       nameX+=width+4;
+      }
+     }
      int limit=w-(showEffect?166+13*Math.Max(0,TargetCount-1):147);
      string moveName=moves[m];
      while(moveName.Length>1&&g.MeasureString(moveName,font,1000,StringFormat.GenericTypographic).Width>limit-nameX)

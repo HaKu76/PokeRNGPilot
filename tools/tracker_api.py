@@ -119,6 +119,31 @@ def export():
     (assets/"api3.gz").write_bytes(gzip.compress("".join(rows).encode(),mtime=0))
 
 
+def export_nds_themes():
+    root=Path("work/ndstracker/ironmon_tracker/constants")
+    groups=(root/"PokemonData.lua").read_text(encoding="utf8").split("baseIndex = ")
+    graphics=(root/"Graphics.lua").read_text(encoding="utf8")
+    accents=dict(re.findall(r"((?:LIGHT|DARK)_(?:POSITIVE|NEGATIVE)) = 0xFF([0-9A-F]{6})",graphics))
+    rows={}
+    for index,group in enumerate(groups):
+        base=int(group.split(",")[0]) if index else 0
+        themes=re.findall(r'theme = "([^"]*)"',group)
+        assert index or len(themes)==649
+        for number,theme in enumerate(themes,1):
+            key=base*32+number if index else number*32
+            colors=theme.upper().split()[:11]
+            # Scrafty and Cubchoo have a repeated seventh digit upstream.
+            colors=[c[:6] if c in ("FFFFFFF","0000000") else c for c in colors]
+            assert key not in rows and len(colors)==11 and all(re.fullmatch("[0-9A-F]{6}",c) for c in colors)
+            # PokemonThemeManager.formatPokemonTheme chooses contrast by upper text.
+            if colors[0] in ("FFFFFF","000000"):
+                tone="LIGHT" if colors[0]=="FFFFFF" else "DARK"
+                colors[2:4]=[accents[tone+"_POSITIVE"],accents[tone+"_NEGATIVE"]]
+            rows[key]=" ".join(colors)
+    assert len(rows)==687
+    (assets/"nds-themes.txt").write_bytes("".join(f"{k} {v}\n" for k,v in sorted(rows.items())).encode())
+
+
 def export_themes():
     text=(source/"Constants.lua").read_text(encoding="utf-8-sig")
     colors=dict(re.findall(r'\["([^"]+)"\] = "((?:[0-9A-F]{6} ){11}[01] [01])"',text))
@@ -138,5 +163,6 @@ def export_themes():
 
 if __name__ == "__main__":
     export_themes()
+    export_nds_themes()
     export()
     export_routes()

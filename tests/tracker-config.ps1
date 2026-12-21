@@ -380,7 +380,7 @@ function Test-StatsPages($p,$t,$f,$code){
   if($page.Text -ne $caption){throw "Stats overview $code"}
  }finally{if($overview){$overview.Dispose()};$statsBitmap.Dispose();$statsView.Dispose()}
 }
-foreach($sampleCode in 'BPEJ','IREJ','EKJJ','A2AJ'){
+foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
  $previewPanel=[Activator]::CreateInstance($t,@($sampleCode))
  try{
   $previewPanel.Size=New-Object Drawing.Size 328,234
@@ -406,6 +406,21 @@ foreach($sampleCode in 'BPEJ','IREJ','EKJJ','A2AJ'){
    if($env:PRP_PREVIEW_DIR){$bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "categories-$sampleCode.png"))}
    $previewPanel.DrawToBitmap($bitmap,$previewPanel.ClientRectangle)
    if($bitmap.GetPixel(9,155).ToArgb() -eq $white){throw "Hidden icon $sampleCode"}
+   if($sampleCode -in 'CPUJ','IREJ'){
+    $auto=$t.GetField('autoPartyTheme',$f)
+    $base=$t.GetMethod('ThemeCode',$f).Invoke($previewPanel,@())
+    $auto.SetValue($previewPanel,$true)
+    $previewPanel.DrawToBitmap($bitmap,$previewPanel.ClientRectangle)
+    if($bitmap.GetPixel(0,100).ToArgb() -ne 0xffbe434c -or $bitmap.GetPixel(7,159).ToArgb() -ne 0xff2dc3c1){throw "Lead theme $sampleCode"}
+    if($env:PRP_PREVIEW_DIR){$bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "lead-$sampleCode.png"))}
+    $sampleRows[2]='479 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10'+(' 0'*13)+' 1'
+    $previewPanel.UpdateTeam($sampleRows,$null)
+    $previewPanel.DrawToBitmap($bitmap,$previewPanel.ClientRectangle)
+    if($bitmap.GetPixel(0,100).ToArgb() -ne 0xffa9322e){throw "Rotom form theme $sampleCode"}
+    $auto.SetValue($previewPanel,$false)
+    $previewPanel.DrawToBitmap($bitmap,$previewPanel.ClientRectangle)
+    if($bitmap.GetPixel(0,100).ToArgb() -ne $previewPanel.BackColor.ToArgb() -or $t.GetMethod('ThemeCode',$f).Invoke($previewPanel,@()) -ne $base){throw "Restore custom colors $sampleCode"}
+   }
   }finally{$bitmap.Dispose()}
  }finally{$previewPanel.Dispose()}
 }
@@ -1636,11 +1651,17 @@ return {afterRedraw=function()
   $selector=@($pane.Controls[0].Controls | Where-Object {$_ -is [Windows.Forms.ComboBox]})[0]
   $selector.SelectedIndex=4
   $savedTheme=$themeMethod.Invoke($p,@())
+  $follow=$pane.Controls[0].Controls['autoPartyTheme']
+  if($gen -in 4,5){
+   if(!$follow){throw "Missing lead theme $code"}
+   $follow.Checked=$true
+  }elseif($follow){throw "Unexpected lead theme $code"}
   $t.GetField('iconSet',$f).SetValue($p,5)
   $click.Invoke($pane.Controls[2],@([EventArgs]::Empty))
   $other=[Activator]::CreateInstance($t,@($code))
   try{
    if($t.GetField('iconSet',$f).GetValue($other) -ne 5){throw 'settings missing'}
+   if($t.GetField('autoPartyTheme',$f).GetValue($other) -ne ($gen -in 4,5)){throw "Lead theme save $code"}
    if($themeMethod.Invoke($other,@()) -ne $savedTheme){throw "Theme save $code"}
   }finally{$other.Dispose()}
   $show.Invoke($p,@(2))
