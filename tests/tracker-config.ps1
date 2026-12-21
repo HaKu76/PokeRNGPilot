@@ -693,6 +693,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if(($evoText['E745'] -match '17:59') -ne ($code -match '^A2') -or $evoText['E350'] -notmatch ' / '){throw "Alola evolution $code"}
   }
   if($evoText['E169'] -notmatch '220'){throw "Friendship threshold $code"}
+  if($code -in 'BPEJ','CPUJ'){
+   $badge=$t.GetMethod('EvolutionBadge',$f)
+   $lev=New-Object long[] 32
+   $lev[2]=14
+   $params=[object[]]@(1,$lev.PSObject.BaseObject,$false)
+   if($badge.Invoke($p,$params) -ne 'Lv.16' -or $params[2]){throw "Early evolution $code"}
+   $lev[2]=15
+   if($badge.Invoke($p,$params) -ne 'Lv.16' -or !$params[2]){throw "Level evolution $code"}
+   $lev[20]=if($code -eq 'BPEJ'){195}else{229}
+   if($badge.Invoke($p,$params) -ne 'Lv.16' -or $params[2]){throw "Everstone $code"}
+  }
   $friend=$t.GetMethod('FriendshipEvolution',$f)
   if($code -eq 'CPUJ' -and (!$friend.Invoke($p,@(433)) -or $friend.Invoke($p,@(541)))){throw 'Gen 4 friendship'}
   if($code -eq 'IRBJ' -and !$friend.Invoke($p,@(541))){throw 'Gen 5 friendship'}
@@ -898,6 +909,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($effects.Count -or !$caption.GetValue($p) -or $caption.GetValue($p) -like '*4*'){throw "Permanent weather $code"}
    $p.UpdateTeam($battle,$null)
    if($caption.GetValue($p)){throw "Stale weather $code"}
+   if($code -in 'BPEJ','BPRJ','AXVJ'){
+    $p.UpdateTeam([string[]]($battle+@('stones 8')),$null)
+    $stoneArgs=[object[]]@(25,(New-Object long[] 32).PSObject.BaseObject,$false)
+    $null=$t.GetMethod('EvolutionBadge',$f).Invoke($p,$stoneArgs)
+    if(!$stoneArgs[2]){throw "Thunder Stone $code"}
+    $p.UpdateTeam($battle,$null)
+    $null=$t.GetMethod('EvolutionBadge',$f).Invoke($p,$stoneArgs)
+    if($stoneArgs[2]){throw "Stale Thunder Stone $code"}
+   }
    $wild=[string[]]($battle+@('balls 0 2 5 30 0 4 0 0 0 12 0 1',('battle 123 1 20 25 6 0 12 3 4 4 0 0 1 0 01'+('00'*48))))
    $p.UpdateTeam($wild,$null)
    if($hit.Invoke($p,@(200,219)) -ne 70 -or !$t.GetField('alreadyCaught',$f).GetValue($p)){throw "catch link $code"}

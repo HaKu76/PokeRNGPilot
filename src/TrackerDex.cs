@@ -85,6 +85,7 @@ public partial class Pilot {
    internal readonly Dictionary<int,string[]> pokemon=new Dictionary<int,string[]>();
    internal readonly Dictionary<string,string> text=new Dictionary<string,string>();
    internal readonly Dictionary<string,string> english=new Dictionary<string,string>();
+   internal readonly Dictionary<int,List<int>> children=new Dictionary<int,List<int>>();
    internal readonly Dictionary<int,int> slot=new Dictionary<int,int>();
    readonly Dictionary<int,int[]> ranks=new Dictionary<int,int[]>();
    internal int[] StatRanks(int speciesId){
@@ -110,7 +111,14 @@ public partial class Pilot {
      string row;
      while((row=reader.ReadLine())!=null){
       var fields=row.Split('\t');
-      if(fields[0]=="P")pokemon.Add(int.Parse(fields[1]),fields);
+      if(fields[0]=="P"){
+       int id=int.Parse(fields[1]),parent=int.Parse(fields[3]);
+       pokemon.Add(id,fields);
+       if(parent>0){
+        if(!children.ContainsKey(parent))children.Add(parent,new List<int>());
+        children[parent].Add(id);
+       }
+      }
       else{
        string key=fields[0]+fields[1],value=fields[UI.English||fields[2]==""?3:2];
        if(fields[0]!="E")english[key]=fields[3];

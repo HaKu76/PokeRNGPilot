@@ -847,10 +847,12 @@ local function inventory(save)
   key=emu:read16(sb+(frlg and 0xf20 or 0xac))
  end
  local items={}
+ local stones=0
  local function pocket(at,count)
   for i=0,count-1 do
    local value=read(save+at+i*4)
    local id,qty=value&65535,((value>>16)~key)&65535
+   if id>=93 and id<=98 and qty>0 and qty<1000 then stones=stones|(1<<(id-93)) end
    if heals[id] and qty>0 and qty<1000 then items[#items+1]=id.." "..qty.." "..heals[id] end
   end
  end
@@ -864,7 +866,7 @@ local function inventory(save)
   local id,qty=value&65535,((value>>16)~key)&65535
   if id>=1 and id<=12 and qty<1000 then balls[id]=balls[id]+qty end
  end
- return " "..#items..(#items>0 and " "..table.concat(items," ") or ""),"balls "..table.concat(balls," ")
+ return " "..#items..(#items>0 and " "..table.concat(items," ") or ""),"balls "..table.concat(balls," "),stones
 end
 local tracking,check,showBattle=false,0,false
 -- Limit host I/O in fast-forward. Never skip an active search frame.
@@ -1149,10 +1151,10 @@ local function update()
     for i=0,5 do f:write((count<=6 and i<count and member(party+i*100,i==own and mons or i==partner and mons+176) or "-").."\n") end
     local opponent=foe>=0 and foe<6 and emu:read16(mons+88)>0 and member(enemy+100*foe,mons+88) or "-"
     local save=(rs and block1 or read(block1))
-    local badges,bag,stats,balls=-1,"",nil,nil
+    local badges,bag,stats,balls,stones=-1,"",nil,nil,nil
     if save>=0x02000000 and save<0x0203ca00 then
      badges=frlg and emu:read8(save+0xfe4) or (emu:read16(save+(rs and 0x1320 or 0x137c))>>7)&255
-     bag,balls=inventory(save)
+     bag,balls,stones=inventory(save)
      stats=gameStats(save)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
@@ -1169,6 +1171,7 @@ local function update()
     if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write("pal-keys "..(emu:getKeys()&1023).."\n")
     f:write(partyNames(count).."\n")
+    if stones then f:write("stones "..stones.."\n") end
     if balls then f:write(balls.."\n") end
     if stats then f:write(stats.."\n") end
     if badges>=0 then f:write(trainerFlags(save).."\n") end

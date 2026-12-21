@@ -35,6 +35,7 @@ for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,fals
  local key=case[1] and 0 or 0x1234
  local function bagRead(a)
   if a==0x03000010 then return sb end
+  if a==save+(case[2] and 0x310 or 0x560) then return ((key~1)<<16)|96 end
   if a==save+pocket then return ((key~23)<<16)|4 end
   return 0
  end
@@ -43,7 +44,8 @@ for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,fals
  ctx.emu.read16=function(_,a)assert(a==sb+case[4]) return key end
  local bagBody=assert(source:match("(local heals=.-)local tracking,"))
  local bag=assert(load(bagBody.."return inventory","inventory","t",ctx))()
- local items,balls=bag(save)
+ local items,balls,stones=bag(save)
+ assert(stones==8)
  assert(items==" 0" and balls=="balls 0 0 0 23 0 0 0 0 0 0 0 0")
  local mask=case[1] and 0 or 0x97812345
  local ram={[0x03000010]=sb,[sb+case[4]]=mask}

@@ -594,12 +594,41 @@ public partial class Pilot {
    int start=dex==427||dex==772?0:dex==113||dex==173?140:70;
    return Math.Max(0,Math.Min(100,(value-start)*100/(220-start)));
   }
+  int stoneMask;
+  bool StoneAvailable(string condition){
+   for(int i=0;i<6;i++)if((stoneMask&(1<<i))!=0&&condition==Item(93+i))return true;
+   return false;
+  }
+  string EvolutionBadge(int dex,long[] mon,out bool ready){
+   ready=false;
+   if(book==null)book=new DexBook(dexVersion,stats);
+   List<int> next;
+   if(!book.children.TryGetValue(dex,out next))return "";
+   if(next.Count!=1)return UI.T("分支","Paths");
+   string rule;
+   if(!book.text.TryGetValue("E"+next[0],out rule))return "";
+   int level;
+   if(rule.StartsWith("Lv.")&&int.TryParse(rule.Substring(3),out level)){
+    ready=mon[2]<100&&mon[2]+1>=level&&(mon.Length<=20||mon[20]!=(ds?229:195));
+    return rule;
+   }
+   ready=StoneAvailable(rule);
+   if(rule.EndsWith(" Stone"))return UI.T("进化石","Stone");
+   return rule.Length<=5?rule:UI.T("条件","Info");
+  }
   string LevelTooltip(){
    long[] mon=slots[pick];
    int dex=MemberData(mon)[0];
    string hint=page==ViewPage.Home?ExperienceHint()+Environment.NewLine:"";
    if(HasFriendship(mon)&&UsesFriendship(dex,mon))
     hint+=UI.T("亲密度 ","Friendship ")+mon[30]+" / 220  "+FriendshipTime(dex)+Environment.NewLine;
+   if(book==null)book=new DexBook(dexVersion,stats);
+   List<int> next;
+   if(book.children.TryGetValue(dex,out next))foreach(int child in next){
+    string rule;
+    if(book.text.TryGetValue("E"+child,out rule))
+     hint+=species[child-1]+"  "+rule+(StoneAvailable(rule)?UI.T("（持有）"," (in Bag)"):"")+Environment.NewLine;
+   }
    return hint+UI.T("点击查看进化路线","Click for evolution");
   }
   int coverageAbility;
@@ -1412,6 +1441,8 @@ public partial class Pilot {
    var loc=Array.Find(data,line=>line.StartsWith("map "));
    var fight=Array.Find(data,line=>line.StartsWith("battle "));
    var inventory=Array.Find(data,line=>line.StartsWith("balls "));
+   var stones=Array.Find(data,line=>line.StartsWith("stones "));
+   if(!(hoenn||kanto)||stones==null||!int.TryParse(stones.Substring(7),out stoneMask)||stoneMask<0||stoneMask>63)stoneMask=0;
    var pair=Array.Find(data,line=>line.StartsWith("double "));
    var triple=generation==5?Array.Find(data,line=>line.StartsWith("triple ")):null;
    var layout=Array.Find(data,line=>line.StartsWith("layout "));
@@ -1763,6 +1794,16 @@ public partial class Pilot {
      if(space>=10){
       box(left,ds?56:70,space,4,"41414A");
       if(ready>0)box(left,ds?56:70,Math.Max(1,space*ready/100),4,ready==100?green:gold);
+     }
+    }
+    else if(pick<6){
+     bool ready;
+     string badge=EvolutionBadge(meta[0],a,out ready);
+     if(badge!=""){
+      int left=69+(int)Math.Ceiling(g.MeasureString(levelText,font,1000,StringFormat.GenericTypographic).Width);
+      int space=split-(ds?18:4)-left;
+      if(g.MeasureString(badge,font,1000,StringFormat.GenericTypographic).Width>space)badge="›";
+      if(space>=8)label(badge,left,ds?52:66,ready?green:gold);
      }
     }
     if(pick<6&&(showExperience||hover==50)){
