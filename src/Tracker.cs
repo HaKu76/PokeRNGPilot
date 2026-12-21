@@ -66,6 +66,50 @@ public partial class Pilot {
   ViewPage page;
   bool hoenn,kanto;
   int[] mapInfo;
+  long[] gameCounters;
+  string counterReport;
+  Panel counterPanel;
+  void ReadCounters(string line){
+   if(counterReport==line)return;
+   counterReport=line;gameCounters=null;
+   long[] values;
+   if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
+      values.Length==12&&Array.TrueForAll(values,v=>v>=0&&v<=0xffffff))gameCounters=values;
+   if(counterPanel!=null)counterPanel.Invalidate();
+  }
+  void ShowCounters(){
+   if(counterPanel!=null)return;
+   var view=counterPanel=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(28,28,31)};
+   var close=new Button{Text=UI.T("返回","Back"),Dock=DockStyle.Right,Width=60,FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(53,53,57)};
+   close.FlatAppearance.BorderSize=0;
+   var header=new Label{Text="  "+UI.T("游戏统计","Game statistics"),Dock=DockStyle.Top,Height=29,ForeColor=Color.Gold,TextAlign=ContentAlignment.MiddleLeft};
+   header.Controls.Add(close);view.Controls.Add(header);
+   close.Click+=(o,e)=>view.Dispose();
+   view.Disposed+=(o,e)=>counterPanel=null;
+   var names=UI.T("存档次数|步数|对战总数|野生对战|训练家对战|捕获数|垂钓遇敌|宝可梦中心|在家休息|碎岩|挣扎|购物次数",
+    "Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Hooked|Pokémon Center|Rest at home|Rock Smash|Struggle|Purchases").Split('|');
+   view.Paint+=(o,e)=>{
+    int w=view.ClientSize.Width/2,h=(view.ClientSize.Height-header.Height)/6;
+    if(h<=0||w<=0)return;
+    if(gameCounters==null){
+     TextRenderer.DrawText(e.Graphics,UI.T("等待游戏统计数据","Waiting for game data"),Font,view.ClientRectangle,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+     return;
+    }
+    using(var font=new Font(fonts.Families[0],Math.Min(14f,Math.Min(h*.56f,w/12f)),FontStyle.Regular,GraphicsUnit.Pixel)){
+     var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding;
+     for(int i=0;i<12;i++){
+      int x=i/6*w,y=header.Height+i%6*h;
+      if(i%2==0)e.Graphics.FillRectangle(Brushes.Black,x,y,w,h);
+      string count=gameCounters[i].ToString("N0");
+      int size=TextRenderer.MeasureText(e.Graphics,count,font,new Size(w,h),flags).Width;
+      TextRenderer.DrawText(e.Graphics,names[i],font,new Rectangle(x+6,y,Math.Max(1,w-size-15),h),Color.Gainsboro,flags|TextFormatFlags.EndEllipsis);
+      TextRenderer.DrawText(e.Graphics,count,font,new Rectangle(x,y,w-6,h),Color.Gold,flags|TextFormatFlags.Right);
+     }
+    }
+   };
+   view.Resize+=(o,e)=>view.Invalidate();
+   Controls.Add(view);view.BringToFront();
+  }
   string MapTitle{get{return UI.T("游走位置","Roamer");}}
   void DrawMap(Action<string,int,int,string> label,int w){
    const string gold="FFE464",white="FFFFFF",green="7CF65A",dim="B9B9C0";
@@ -261,6 +305,7 @@ public partial class Pilot {
    foreach(var pair in records)if(encountered.Contains(pair.Key)){
     speciesSeen.Add(pair.Value[0]);if(IsShiny(pair.Value))shinySeen++;
    }
+   if(hoenn||kanto)menu.Items.Add(UI.T("游戏统计","Game statistics"),null,(o,e)=>ShowCounters());
    menu.Items.Add(UI.T("遇敌统计","Encounter statistics"),null,(o,e)=>MessageBox.Show(this,
     UI.T("已见种类  ","Species  ")+speciesSeen.Count+UI.T("\n不同个体  ","\nIndividuals  ")+encountered.Count+
     UI.T("\n异色  ","\nShiny  ")+shinySeen,UI.T("对战记录","Battle log")));
@@ -413,6 +458,7 @@ public partial class Pilot {
    if(trainer.HasValue)SwitchLog(trainer.Value.ToString("X8"));
    else if(generation>=6)SwitchLog("console");
    else if(uint.TryParse(data[1],out id))SwitchLog(id.ToString("X8"));
+   if(hoenn||kanto)ReadCounters(Array.Find(data,line=>line.StartsWith("stats ")));
    var loc=Array.Find(data,line=>line.StartsWith("map "));
    string key=String.Join("|",data,2,8)+loc;if(last==key)return;
    mapInfo=null;

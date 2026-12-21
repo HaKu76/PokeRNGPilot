@@ -25,6 +25,24 @@ else
  block1,block2,roamer=rngAddress+12,rngAddress+16,0x31dc
 end
 -- Real96 PokeLua roamer positions and RSE Feebas Tiles Checker.
+-- Ironmon Constants.GAME_STATS, in display order. Fishing counts encounters.
+local counters={0,5,7,8,9,11,12,15,16,19,27,38}
+local function gameStats(save)
+ local mask=0
+ if not rs then
+  local sb=read(block2)
+  if sb<0x02000000 or sb>0x0203f000 then return end
+  mask=read(sb+(frlg and 0xf20 or 0xac))
+ end
+ local addr=save+(rs and 0x1540 or frlg and 0x1200 or 0x159c)
+ local values={"stats"}
+ for i,index in ipairs(counters) do
+  local value=(read(addr+4*index)~mask)&0xffffffff
+  if value>0xffffff then return end
+  values[i+1]=value
+ end
+ return table.concat(values," ")
+end
 local function overworld()
  local base=rs and block1 or read(block1)
  if base<0x02000000 or base>0x0203c000 then return end
@@ -975,12 +993,14 @@ local function update()
     for i=0,5 do f:write((count<=6 and i<count and member(party+i*100,i==own and mons) or "-").."\n") end
     local opponent=foe>=0 and foe<6 and emu:read16(mons+88)>0 and member(enemy+100*foe,mons+88) or "-"
     local save=(rs and block1 or read(block1))
-    local badges,bag=-1,""
+    local badges,bag,stats=-1,"",nil
     if save>=0x02000000 and save<0x0203ca00 then
      badges=frlg and emu:read8(save+0xfe4) or (emu:read16(save+(rs and 0x1320 or 0x137c))>>7)&255
      bag=inventory(save)
+     stats=gameStats(save)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
+    if stats then f:write(stats.."\n") end
    end
    if tracking or not frlg then
     local info=overworld()

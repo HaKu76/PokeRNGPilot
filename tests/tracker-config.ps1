@@ -24,6 +24,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
  $p=[Activator]::CreateInstance($t,@($code))
  try{
   $t.GetField('recordRoot',$f).SetValue($p,"$tmp/$code")
+  if($code -match '^(AX|BP)'){
+   $read=$t.GetMethod('ReadCounters',$f)
+   $counts=$t.GetField('gameCounters',$f)
+   $read.Invoke($p,@('stats 1 2 3 4 5 6 7 8 9 10 11 12'))
+   if($counts.GetValue($p)[11] -ne 12){throw 'game counters'}
+   $t.GetMethod('ShowCounters',$f).Invoke($p,@())
+   $view=$t.GetField('counterPanel',$f).GetValue($p)
+   $read.Invoke($p,@('stats 2 3'))
+   if($null -ne $counts.GetValue($p)){throw 'stale counters'}
+   $view.Dispose()
+  }
   $defense=$t.GetMethod('DefenseMultiplier',$f)
   if($defense.Invoke($p,@(4,26,2.0)) -ne 0 -or $defense.Invoke($p,@(14,47,2.0)) -ne 1){throw 'ability'}
   $switch=$t.GetMethod('SwitchLog',$f)
