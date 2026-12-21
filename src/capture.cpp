@@ -204,14 +204,31 @@ function joypad.get()
  return state
 end
 joypad.getimmediate=joypad.get
-function PilotAdvance(count,ms,keys)
- if ms<0 then previousJoypad,currentJoypad=nil,nil end
+local mouseX,mouseY,buttonsHeld,wheel,dual=-1,-1,0,0,false
+local mouse,previousMouse
+local deliveredWheel=0
+input={}
+function input.getmouse()
+ return {X=mouseX,Y=dual and mouseY*2-384 or mouseY,Wheel=wheel,
+  Left=buttonsHeld&1~=0,Right=buttonsHeld&2~=0,Middle=buttonsHeld&4~=0}
+end
+function PilotAdvance(count,ms,keys,ext,platform)
+ if ms<0 then previousJoypad,currentJoypad=nil,nil
+ mouseX,mouseY,buttonsHeld,wheel,dual=-1,-1,0,0,false
+ mouse,previousMouse=nil,nil
+ deliveredWheel=0 end
  mask=keys
  if count==0 then return end
  Program.clientFpsMultiplier=ms>0 and count*1000/(60*ms) or 1
  local timers=Program.Frames.Others
+ local check=ext.inputCheckBizhawk
+ if platform==1 and ext.inputCheckMGBA then check=ext.inputCheckMGBA end
  for i=1,count do
-  if next(timers)==nil then break end
+  if check then check() end
+  if ext.afterEachFrame then ext.afterEachFrame() end
+  deliveredWheel=wheel
+  Input.updateMouse()
+  if next(timers)==nil and not check and not ext.afterEachFrame then break end
   local pending={}
   for key,t in pairs(timers) do if not t.paused then pending[key]=t end end
   for key,t in pairs(pending) do
@@ -227,6 +244,9 @@ function PilotResetTimers()
  clearPending=false
  mask=0
  previousJoypad,currentJoypad=nil,nil
+ mouseX,mouseY,buttonsHeld,wheel,dual=-1,-1,0,0,false
+ mouse,previousMouse=nil,nil
+ deliveredWheel=0
 end
 PokemonData={Types={EMPTY=""}}
 for name in ("normal fighting flying poison ground rock bug ghost steel fire water grass electric psychic ice dragon dark fairy unknown"):gmatch("%a+") do
@@ -266,6 +286,7 @@ function Drawing.drawText(x,y,text,color,shadow,size)
  if shadow and Theme.DRAW_TEXT_SHADOWS then gui.drawText(x+1,y+1,text,ink(shadow),nil,size) end
  gui.drawText(x,y,text,ink(color),nil,size)
 end
+)lua" R"lua(
 function Drawing.drawTransparentTextbox(x,y,text,color,bg,shadow)
  if text==nil or text=="" then return end
  local base=ink(bg or "Upper box background")
@@ -413,6 +434,27 @@ function PilotClearButtons()
  if clearPending then clearPending=false gui.clearImageCache() end
 end
 Input={}
+Constants.SCREEN.UP_GAP=0
+function Input.updateMouse()
+ previousMouse,mouse=mouse,input.getmouse()
+ Input.prevMouseInput=previousMouse or mouse
+end
+Input.updateMouse()
+function Input.getMouse() return mouse or input.getmouse() end
+function Input.getMousePosition() return {x=mouseX,y=mouseY} end
+function Input.getScrollWheelChange()
+ return wheel-deliveredWheel
+end
+function PilotMouse(x,y,held,delta,nds)
+ mouseX,mouseY,buttonsHeld,wheel,dual=x,y,held,wheel+delta,nds
+ Input.updateMouse()
+ for _,b in ipairs(buttons) do
+  if (not b.isVisible or b:isVisible()) and Input.isMouseInArea(x,y,table.unpack(b.clickableArea or b.box)) then
+   return "hover"
+  end
+ end
+ return ""
+end
 function Input.updateJoypad()
  previousJoypad,currentJoypad=currentJoypad,joypad.get()
 end
@@ -510,7 +552,15 @@ int extensionEvent(lua_State* L){
         lua_pushvalue(L,1);lua_pushnil(L);
         return 2;
     }
-    int mouseX=0,mouseY=0;
+    int mouseX=0,mouseY=0,held=0,wheel=0,dual=0;
+    if(sscanf(event,"@mouse:%d:%d:%d:%d:%d",&mouseX,&mouseY,&held,&wheel,&dual)==5){
+        lua_pushvalue(L,1);
+        lua_getglobal(L,"PilotMouse");
+        for(int value:{mouseX,mouseY,held,wheel})lua_pushinteger(L,value);
+        lua_pushboolean(L,dual);
+        lua_call(L,5,1);
+        return 2;
+    }
     if(sscanf(event,"@pointer:%d:%d",&mouseX,&mouseY)==2){
         lua_pushvalue(L,1);
         lua_getglobal(L,"PilotPointer");
@@ -564,12 +614,15 @@ int extensionEvent(lua_State* L){
     }
     lua_setglobal(L,"Party");
     int elapsed=0,ms=0,keysHeld=0;
-    if(sscanf(event,"frames:%d:%d:%d",&elapsed,&ms,&keysHeld)==3){
+    int platform=0;
+    if(sscanf(event,"frames:%d:%d:%d:%d",&elapsed,&ms,&keysHeld,&platform)>=3){
         lua_getglobal(L,"PilotAdvance");
         lua_pushinteger(L,elapsed);
         lua_pushinteger(L,ms);
         lua_pushinteger(L,keysHeld);
-        lua_call(L,3,0);
+        lua_pushvalue(L,1);
+        lua_pushinteger(L,platform);
+        lua_call(L,5,0);
     }
     int id=0,x=0,y=0,left=0,top=0,w=1,h=1,type=2,icon=0,selected=0,mx=0,my=0;
     char page[32]={};

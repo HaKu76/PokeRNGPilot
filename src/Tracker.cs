@@ -1462,8 +1462,10 @@ public partial class Pilot {
    };
    SetupOptions();
    SetupExtensions();
-   MouseLeave+=(o,e)=>{hover=-1;Invalidate();};
+   MouseLeave+=(o,e)=>{hover=-1;extensionButtons=MouseButtons.None;ExtensionMouse(-1,-1,0);Invalidate();};
+   MouseUp+=(o,e)=>{extensionButtons&=~e.Button;ExtensionMouse(e.X,e.Y,0);};
    MouseWheel+=(o,e)=>{
+    if(ExtensionMouse(e.X,e.Y,e.Delta))return;
     if(bagOpen){
      if(e.Delta>0&&bagPage>0)bagPage--;
      if(e.Delta<0&&(bagPage+1)*6<bagRows.Count)bagPage++;
@@ -1474,6 +1476,10 @@ public partial class Pilot {
     if(e.Delta<0&&coverageStart+RowCount<coverageGroups[coverageGroup].Count)CoverageClick(135);
    };
    MouseMove+=(o,e)=>{
+    extensionButtons=e.Button;
+    if(ExtensionMouse(e.X,e.Y,0)){
+     hover=-1;Cursor=Cursors.Hand;tip.SetToolTip(this,"");return;
+    }
     int hit=Hit(e.X,e.Y);
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
@@ -1524,6 +1530,8 @@ public partial class Pilot {
    };
    MouseDown+=(o,e)=>{
     Focus();
+    extensionButtons|=e.Button;
+    if(ExtensionMouse(e.X,e.Y,0)&&e.Button!=MouseButtons.Left)return;
     int hit=Hit(e.X,e.Y);
     if(e.Button==MouseButtons.Right){
      var pos=BodyPoint(e.X,e.Y);

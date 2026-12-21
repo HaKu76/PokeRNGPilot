@@ -136,6 +136,9 @@ public partial class Pilot {
    readonly byte[] buffer=new byte[2048];
    internal string status="",error="",title,author,version,description;
    internal bool configurable,clicks,redraw;
+   internal bool Hover(string sample){
+    return started&&Call(sample,snapshot)=="hover";
+   }
    internal bool Pointer(int x,int y){
     return started&&redraw&&Call("@pointer:"+x+":"+y,snapshot)=="clicked";
    }
@@ -314,6 +317,20 @@ public partial class Pilot {
    return String.Format("onButtonClicked:{0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}:{9}:{10}:{11}:{12}",
     hit,point.X,point.Y,box.X,box.Y,box.Width,box.Height,type,icon,slot==pick?1:0,x+240,y,page)+(caption.Length==0?"":":"+caption);
   }
+  MouseButtons extensionButtons;
+  bool ExtensionMouse(int x,int y,int wheel){
+   if(running.Count==0)return false;
+   int held=((extensionButtons&MouseButtons.Left)!=0?1:0)|
+    ((extensionButtons&MouseButtons.Right)!=0?2:0)|((extensionButtons&MouseButtons.Middle)!=0?4:0);
+   string sample="@mouse:"+(x<0?-1:x+240)+":"+y+":"+held+":"+wheel+":"+(ds?1:0);
+   bool over=false,paint=false;
+   foreach(var ext in running){
+    over|=ext.Hover(sample);paint|=ext.redraw;
+    if(!ext.live){ResolveActive();break;}
+   }
+   if(paint)Invalidate();
+   return over;
+  }
   bool ExtensionPointer(int x,int y){
    bool handled=false;
    foreach(var ext in running){
@@ -451,7 +468,7 @@ public partial class Pilot {
      if(keys!=0)lastInput=now;
     }
     int duration=resetInput?-1:delta==0?0:(int)((long)Math.Max(0,ms)*chunk/delta);
-    string evt="frames:"+chunk+":"+duration+":"+keys;
+    string evt="frames:"+chunk+":"+duration+":"+keys+":"+(hoenn||kanto?1:0);
     foreach(var ext in running){
      ext.Tick(evt,party);
      if(!ext.live){ResolveActive();return;}

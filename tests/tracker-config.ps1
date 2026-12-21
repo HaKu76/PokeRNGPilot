@@ -448,6 +448,44 @@ return ext
      if($statusField.GetValue($timerPlugin) -notmatch '^AB(HS|SH)H$'){throw "Frame counter scaling $($statusField.GetValue($timerPlugin))"}
     }finally{[void]$running.Remove($timerPlugin);$timerPlugin.Dispose();$t.GetField('palKeys',$f).SetValue($p,0)}
    }
+   $mouseSource=[Text.Encoding]::UTF8.GetBytes(@"
+local ext={status=''}
+function ext.inputCheckMGBA() ext.status=ext.status..'G' end
+function ext.inputCheckBizhawk() ext.status=ext.status..'D' end
+function ext.afterEachFrame()
+ ext.status=ext.status..(Input.getScrollWheelChange()==120 and '+' or '.')
+end
+function ext.afterRedraw()
+ Drawing.drawButton{box={250,10,20,20},text='Tap',onClick=function()
+  local p=Input.getMousePosition()
+  local raw=input.getmouse()
+  assert(p.x==254 and p.y==16 and raw.Left and not raw.Right)
+  ext.status=tostring(raw.Y)
+ end}
+end
+return ext
+"@)
+   $mouseExt=[Activator]::CreateInstance($extType,$ef,$null,@(,$mouseSource),$null)
+   $running=$t.GetField('running',$f).GetValue($p)
+   $running.Add($mouseExt)
+   try{
+    $dispatch.Invoke($mouseExt,@('afterRedraw'))
+    $mouseEvent={param($eventName,$btn,$delta)
+     $t.GetMethod($eventName,$f).Invoke($p,@([Windows.Forms.MouseEventArgs]::new($btn,1,14,16,$delta)))
+    }
+    & $mouseEvent 'OnMouseMove' ([Windows.Forms.MouseButtons]::None) 0
+    if($p.Cursor -ne [Windows.Forms.Cursors]::Hand){throw "Custom hover $code"}
+    & $mouseEvent 'OnMouseDown' ([Windows.Forms.MouseButtons]::Left) 0
+    & $mouseEvent 'OnMouseUp' ([Windows.Forms.MouseButtons]::Left) 0
+    & $mouseEvent 'OnMouseWheel' ([Windows.Forms.MouseButtons]::None) 120
+    & $mouseEvent 'OnMouseMove' ([Windows.Forms.MouseButtons]::None) 0
+    $platform=if($code -eq 'BPEJ'){1}else{0}
+    $dispatch.Invoke($mouseExt,@("frames:2:33:0:$platform"))
+    $wanted=if($platform){'16G+G.'}else{'-352D+D.'}
+    $observed=$extType.GetField('status',$ef).GetValue($mouseExt)
+    if($observed -ne $wanted){throw "Extension mouse $code $observed vs $wanted"}
+    $t.GetMethod('OnMouseLeave',$f).Invoke($p,@([EventArgs]::Empty))
+   }finally{[void]$running.Remove($mouseExt);$mouseExt.Dispose()}
    $previewSource=[Text.Encoding]::UTF8.GetBytes(@"
 local ext={status=''}
 function ext.afterRedraw()
