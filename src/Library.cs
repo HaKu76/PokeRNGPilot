@@ -132,22 +132,50 @@ public sealed partial class Library:Form {
    }
    return;
   }
-  g.InterpolationMode=InterpolationMode.HighQualityBilinear;
+  g.InterpolationMode=InterpolationMode.HighQualityBicubic;
   g.PixelOffsetMode=PixelOffsetMode.Half;
   g.DrawImage(cover,corners);
-  using(var foil=new LinearGradientBrush(dest,Color.Transparent,Color.Transparent,28f)){
-   float center=.5f+.25f*tiltX+.12f*tiltY;
-   int alpha=(int)(62*lift);
-   foil.InterpolationColors=new ColorBlend{
-    Positions=new[]{0f,center-.12f,center-.05f,center,center+.06f,center+.12f,1f},
-    Colors=new[]{Color.Transparent,Color.Transparent,Color.FromArgb(alpha,130,230,255),Color.FromArgb(alpha,255,255,220),Color.FromArgb(alpha,255,168,226),Color.Transparent,Color.Transparent}};
-   g.FillPolygon(foil,quad);
+  if(Current!=null&&(Platform(GroupOf(Current))=="GBA"||Generation(GroupOf(Current))==4))
+   DrawFlakes(g,corners,w,h);
+ }
+ // Each flake keeps its position on the printed surface and has its own reflection angle.
+ struct Flake{internal float u,v,angle,size;}
+ static Flake[] MakeFlakes(){
+  var rand=new Random(413);
+  var result=new Flake[5900];
+  for(int i=0;i<result.Length;i++)result[i]=new Flake{
+   u=.015f+.97f*(float)rand.NextDouble(),v=.02f+.96f*(float)rand.NextDouble(),
+   angle=(float)rand.NextDouble(),size=.5f+1.4f*(float)Math.Pow(rand.NextDouble(),3)};
+  return result;
+ }
+ static readonly Flake[] flakes=MakeFlakes();
+ static readonly Color[] glints={Color.White,Color.FromArgb(177,242,255),Color.FromArgb(255,239,175),Color.FromArgb(226,211,255)};
+ void DrawFlakes(Graphics g,PointF[] corners,int width,int height){
+  var a=corners[0];float ux=corners[1].X-a.X,uy=corners[1].Y-a.Y,vx=corners[2].X-a.X,vy=corners[2].Y-a.Y;
+  var points=new PointF[3];
+  using(var brush=new SolidBrush(Color.White)){
+   for(int i=0;i<Math.Min(flakes.Length,flakes.Length*width*height/(363*232));i++){
+    var f=flakes[i];
+    float phase=f.angle+.35f*tiltX+.21f*tiltY+.32f*f.u-.12f*f.v;
+    float reflection=1-12*Math.Abs(phase-(float)Math.Round(phase));
+    if(reflection<=0)continue;
+    float x=a.X+ux*f.u+vx*f.v,y=a.Y+uy*f.u+vy*f.v,r=f.size;
+    float energy=reflection*lift;
+    brush.Color=Color.FromArgb((int)(222*energy),glints[i%4]);
+    points[0]=new PointF(x-r,y);points[1]=new PointF(x+r*.7f,y-r);points[2]=new PointF(x+r,y+r);
+    g.FillPolygon(brush,points);
+    if(energy>.84f&&r>1.6f){
+     brush.Color=Color.FromArgb((int)((energy-.84f)*750),Color.White);
+     g.FillRectangle(brush,x-3,y-.4f,6,.8f);g.FillRectangle(brush,x-.4f,y-3,.8f,6);
+    }
+   }
   }
  }
  readonly Dictionary<string,string> codes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  readonly List<string> games=new List<string>();
  const int playWidth=208;
- readonly ComboBox version=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+ readonly Button version=new Button();
+ int variantIndex=-1;
  readonly List<string> variants=new List<string>();
  readonly Dictionary<string,string> chosen=new Dictionary<string,string>();
  string activeCode;
@@ -166,7 +194,7 @@ public sealed partial class Library:Form {
  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int cmd);
  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
- string Current{get{return sessions||version.SelectedIndex<0?null:variants[version.SelectedIndex];}}
+ string Current{get{return sessions||variantIndex<0?null:variants[variantIndex];}}
  string GroupOf(string path){return codes[path].Substring(0,3);}
  string RegionName(string path){
   string id=codes[path];
@@ -184,19 +212,28 @@ public sealed partial class Library:Form {
   return total>1?number+" #"+n:number;
  }
  string VariantLabel(string path){return RegionName(path)+" "+codes[path]+" "+Revision(path);}
- void VersionRow(DrawItemEventArgs e){
-  if(e.Index<0||e.Index>=variants.Count)return;
-  e.DrawBackground();
-  string path=variants[e.Index],id=codes[path];
-  var r=e.Bounds;
-  string[] fields={RegionName(path),id,Revision(path)};
-  int[] x={5,79,126,r.Width};
-  for(int i=0;i<3;i++)TextRenderer.DrawText(e.Graphics,fields[i],version.Font,
-   new Rectangle(r.X+x[i],r.Y,x[i+1]-x[i],r.Height),e.ForeColor,
-   TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding);
+ void ChooseVariant(int index){
+  variantIndex=index;
+  if(Current!=null)chosen[GroupOf(Current)]=Current;
+  version.AccessibleName=UI.T("游戏版本","Game version");
+  version.AccessibleDescription=Current==null?"":VariantLabel(Current);
+  version.Invalidate();
+  UpdateState();
+ }
+ void VersionMenu(){
+  if(variants.Count<1)return;
+  var menu=new ContextMenuStrip{ShowImageMargin=false,ShowCheckMargin=true,Font=Font};
+  for(int i=0;i<variants.Count;i++){
+   int index=i;
+   var item=new ToolStripMenuItem(VariantLabel(variants[i])){Checked=i==variantIndex,ToolTipText=Path.GetFileName(variants[i]),AutoSize=false,Width=playWidth,Height=32};
+   item.Click+=(o,e)=>ChooseVariant(index);
+   menu.Items.Add(item);
+  }
+  menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
+  menu.Show(version,0,version.Height);
  }
  void SelectGroup(){
-  version.Items.Clear();variants.Clear();
+  variantIndex=-1;variants.Clear();
   if(sessions||list.SelectedIndex<0){UpdateState();return;}
   string group=(string)list.SelectedItem;
   lastGroup[expanded]=group;
@@ -207,16 +244,16 @@ public sealed partial class Library:Form {
    if(n==0)n=revisions[x]-revisions[y];
    return n!=0?n:String.Compare(x,y,StringComparison.OrdinalIgnoreCase);
   });
-  foreach(string path in variants)version.Items.Add(VariantLabel(path));
+
   string previous;
   chosen.TryGetValue(group,out previous);
-  version.SelectedIndex=Math.Max(0,variants.IndexOf(previous));
+  ChooseVariant(Math.Max(0,variants.IndexOf(previous)));
  }
  void SelectRom(string path){
   if(path==null||!codes.ContainsKey(path))return;
   if(Generation(GroupOf(path))!=expanded)Expand(Generation(GroupOf(path)));
   list.SelectedItem=GroupOf(path);
-  version.SelectedIndex=variants.FindIndex(x=>String.Equals(x,path,StringComparison.OrdinalIgnoreCase));
+  ChooseVariant(variants.FindIndex(x=>String.Equals(x,path,StringComparison.OrdinalIgnoreCase)));
  }
  static GraphicsPath Round(Rectangle r,int radius){
   var p=new GraphicsPath();int d=radius*2;
@@ -271,7 +308,7 @@ public sealed partial class Library:Form {
    var logs=new Button{Text=UI.T("偏移记录","Offset log")};logs.SetBounds(564,12,140,34);
    logs.Click+=(o,e)=>ShowOffsetLog(d,"*.tsv",null);
    var rows=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,HeaderStyle=ColumnHeaderStyle.Nonclickable};
-   rows.SetBounds(16,58,340,325);rows.Columns.Add(UI.T("项目","Action"),152);rows.Columns.Add(UI.T("备忘录","Notes"),80);rows.Columns.Add(UI.T("修订版 → 值","Rev → Value"),112);rows.Columns[0].Width=120;rows.ShowItemToolTips=true;
+   rows.SetBounds(16,58,340,325);rows.Columns.Add(UI.T("项目","Action"),156);rows.Columns.Add(UI.T("偏移值","Offset"),157);rows.ShowItemToolTips=true;
    var empty=new Label{Text=UI.T("暂无等待画面","No screenshot"),TextAlign=ContentAlignment.MiddleCenter};
    empty.SetBounds(368,105,336,224);d.Controls.AddRange(new Control[]{pick,logs,rows,empty});
    var pic=Pilot.StepPicture(d,()=>d.Text);pic.Bounds=empty.Bounds;pic.BringToFront();
@@ -282,11 +319,11 @@ public sealed partial class Library:Form {
     if(path!=null&&File.Exists(path)){pic.Image=Image.FromFile(path);pic.Show();}
    };
    var ids=new List<string>(memo.Keys);ids.Sort();
-   foreach(var id in ids)pick.Items.Add(GameName(id.Substring(0,3))+"    "+id);
+   foreach(var id in ids)pick.Items.Add(GameName(id.Substring(0,3))+"    "+Lang(id));
    pick.SelectedIndexChanged+=(o,e)=>{
-    rows.Items.Clear();string id=ids[pick.SelectedIndex];var notes=memo[id];
+    clear();pic.Hide();rows.Items.Clear();if(pick.SelectedIndex<0)return;string id=ids[pick.SelectedIndex];var notes=memo[id];
     var used=new HashSet<string>();
-    foreach(string item in new[]{"birch|表里 ID|Trainer IDs|","tid|表 ID|TID|","sid|里 ID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","capture|捕捉|Capture|","pokerus|宝可病毒|Pokérus|pokerus","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
+    foreach(string item in new[]{"birch|表里 ID|Trainer IDs|","tid|表 ID|TID|tid","sid|里 ID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
      var f=item.Split('|');var path=Path.Combine(root,id,f[0]+".png");
      string key=f[0].StartsWith("1-")?"Starters":f[2];string value="—";
      if(f[0]=="tid"&&(id.StartsWith("AXV")||id.StartsWith("AXP")))continue;
@@ -300,13 +337,18 @@ public sealed partial class Library:Form {
        value=(value=="—"?"":value+", ")+rev+" → "+n;
       }
      }
+     bool hasLocal=value!="—";
+     if(!hasLocal&&notes.ContainsKey(key))value=notes[key].Split('|')[1];
      if(!File.Exists(path)&&value=="—")continue;
-     used.Add(key);rows.Items.Add(new ListViewItem(new[]{f[UI.English?2:1],notes.ContainsKey(key)?notes[key].Split('|')[1]:"—",value}){Tag=path,ToolTipText=value});
+     string detail=value;
+     if(hasLocal&&value.IndexOf(", ")<0&&value.Contains(" → "))value=value.Substring(value.IndexOf(" → ")+3);
+     used.Add(key);
+     rows.Items.Add(new ListViewItem(new[]{f[UI.English?2:1],value}){Tag=path,ToolTipText=hasLocal?UI.T("本地记录  ","Local record  ")+detail:value=="—"?"":UI.T("备忘录","Notes")});
     }
-    foreach(var n in notes)if(!used.Contains(n.Key))rows.Items.Add(new ListViewItem(new[]{UI.English?n.Key:n.Value.Split('|')[0],n.Value.Split('|')[1],"—"}));
+    foreach(var n in notes)if(!used.Contains(n.Key))rows.Items.Add(new ListViewItem(new[]{UI.English?n.Key:n.Value.Split('|')[0],n.Value.Split('|')[1]}){ToolTipText=UI.T("备忘录","Notes")});
     if(rows.Items.Count>0)rows.Items[0].Selected=true;
    };
-   d.Shown+=(o,e)=>pick.SelectedIndex=Math.Max(0,ids.IndexOf(Code(Current)));
+   d.Shown+=(o,e)=>pick.SelectedIndex=Math.Max(0,ids.IndexOf(Current==null?null:codes[Current]));
    d.ShowDialog(this);clear();
   }
  }
@@ -366,7 +408,7 @@ public sealed partial class Library:Form {
    }
    if(b==play&&!sessions){
     g.Clear(night);
-    Fill(g,hover?Color.FromArgb(255,224,124):Color.FromArgb(255,206,70),new Rectangle(0,0,b.Width,b.Height),12);
+    Fill(g,hover?Color.FromArgb(216,230,241):Color.FromArgb(245,248,251),new Rectangle(0,0,b.Width,b.Height),8);
     using(var arrow=new SolidBrush(night))g.FillPolygon(arrow,new[]{new Point(21,20),new Point(21,33),new Point(32,26)});
     Draw(g,b.Text,24,0,b.Width-32,b.Height,11,night,true,true);
    }
@@ -438,7 +480,7 @@ public sealed partial class Library:Form {
    }
   }catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}
  }
- static string Lang(string id){return id==null?"":new[]{UI.T("日版","Japanese"),UI.T("英文版","English"),UI.T("德版","German"),UI.T("法版","French"),UI.T("意版","Italian"),UI.T("西班牙版","Spanish"),UI.T("韩版","Korean"),UI.T("欧版","Europe"),UI.T("多语言","Multilingual")}["JEDFISKPA".IndexOf(id[3])];}
+ static string Lang(string id){return id==null?"":id[3]=='O'?UI.T("英文版","English"):new[]{UI.T("日版","Japanese"),UI.T("英文版","English"),UI.T("德版","German"),UI.T("法版","French"),UI.T("意版","Italian"),UI.T("西班牙版","Spanish"),UI.T("韩版","Korean"),UI.T("欧版","Europe"),UI.T("多语言","Multilingual")}["JEDFISKPA".IndexOf(id[3])];}
  Process external;
  Pilot.ConsoleMonitor monitor;
  internal static IntPtr DolphinWindow(Process child,string code){
@@ -1058,19 +1100,35 @@ public sealed partial class Library:Form {
     Draw(g,Platform(name),a.Right-46,a.Y,40,a.Height,9,selected?accent:muted,false,true);
    }
   };
-  version.DrawMode=DrawMode.OwnerDrawFixed;version.ItemHeight=26;
-  version.DrawItem+=(o,e)=>VersionRow(e);
-  version.MaxDropDownItems=12;version.IntegralHeight=false;version.DropDownHeight=314;
-  version.SetBounds(314,219,playWidth,32);
+  version.FlatStyle=FlatStyle.Flat;version.FlatAppearance.BorderSize=0;
+  version.Cursor=Cursors.Hand;
+  version.SetBounds(314,217,playWidth,38);
+  version.Paint+=(o,e)=>{
+   var g=e.Graphics;
+   g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(night);
+   if(Current==null)return;
+   bool hot=version.ClientRectangle.Contains(version.PointToClient(Cursor.Position))||version.Focused;
+   Fill(g,hot?Color.FromArgb(64,83,104):Color.FromArgb(42,57,77),version.ClientRectangle,8);
+   Draw(g,RegionName(Current),8,0,58,38,9.5f,Color.White,true);
+   Draw(g,codes[Current],66,0,52,38,9.5f,Color.FromArgb(201,218,238));
+   Draw(g,Revision(Current),118,0,65,38,9,Color.FromArgb(201,218,238));
+   using(var pen=new Pen(Color.White,1.5f))g.DrawLines(pen,new[]{new Point(185,17),new Point(190,22),new Point(195,17)});
+  };
+  version.Click+=(o,e)=>VersionMenu();
+  version.PreviewKeyDown+=(o,e)=>{if(e.KeyCode==Keys.Down||e.KeyCode==Keys.Up)e.IsInputKey=true;};
+  version.KeyDown+=(o,e)=>{
+   if(e.KeyCode==Keys.F4||(e.Alt&&e.KeyCode==Keys.Down)){e.SuppressKeyPress=true;VersionMenu();}
+   else if(e.KeyCode==Keys.Down||e.KeyCode==Keys.Up){
+    e.SuppressKeyPress=true;
+    int nextVariant=variantIndex+(e.KeyCode==Keys.Down?1:-1);
+    if(nextVariant>=0&&nextVariant<variants.Count)ChooseVariant(nextVariant);
+   }
+  };
   hoverTimer.Tick+=(o,e)=>AnimateCover();
 
   MouseMove+=(o,e)=>HoverCover(e.Location);
   MouseLeave+=(o,e)=>HoverCover(new Point(-1,-1));
   FormClosed+=(o,e)=>{hoverTimer.Dispose();foreach(var image in portraits.Values)image.Dispose();};
-  version.SelectedIndexChanged+=(o,e)=>{
-   if(Current!=null)chosen[GroupOf(Current)]=Current;
-   UpdateState();
-  };
   Controls.Add(version);
   list.SelectedIndexChanged+=(o,e)=>SelectGroup();list.DoubleClick+=(o,e)=>Launch(0);Controls.Add(list);
   play=Action(UI.T("启动游戏","Start game"),282,272,playWidth,53,Color.FromArgb(255,205,72),ink,()=>Launch(0));

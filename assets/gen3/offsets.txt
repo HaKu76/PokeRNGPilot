@@ -7,7 +7,7 @@ BPEJ|甜甜香气|Sweet Scent|263
 BPEJ|裂空座|Rayquaza|96
 BPEJ|游走|Roamer|3
 BPEJ|铁哑铃|Beldum|3
-BPEE|ID|ID|76
+BPEE|表 ID|TID|76
 BPEE|御三家|Starters|2
 BPEE|飘浮泡泡|Castform|12
 BPEE|变隐龙|Kecleon|12
