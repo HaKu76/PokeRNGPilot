@@ -134,4 +134,33 @@ eq(invalid,nil) eq(reason,"Throw disabled")
 put(setup+4,1)
 invalid, reason = rng.read(white,mem)
 eq(invalid,nil) eq(reason,"Wild singles only")
+eq(#rng.balls(sprout),16)
+eq(#rng.balls(eagle),16)
+eq(rng.panel(sprout,16,0,0).chosen.hit,true)
+eq(rng.balls(sprout)[10][2],35)
+eq(rng.balls(sprout)[11][2],10)
+groudon.hg=true
+eq(#rng.balls(groudon),30)
+eq(rng.balls(groudon)[26][4],40)
+eq(rng.balls(groudon)[30][1],"MoonStone")
+for _,sample in ipairs({sprout,eagle}) do
+ for _,id in ipairs({1,4,5}) do
+  local start=sample.turns
+  local _,_,skip=rng.predict(sample,0,0)
+  local map=rng.hitMap(sample,id,0,skip)
+  eq(#map,id==1 and 256 or 1024)
+  for t=0,(id==1 and 0 or 3) do
+   sample.turns=start+t
+   local predictions=rng.predict(sample,0,0)
+   local row=predictions[id]
+   local rolls=rng.generate(sample,skip+1028)
+   for _,n in ipairs({1,4,5,32,513,1024}) do
+    local pos=256*t+math.floor((n-1)/4)+1
+    local bit=math.floor(tonumber(map:sub(pos,pos),16)/2^((n-1)%4))%2
+    eq(bit==1,rng.evaluate(sample.gen,rolls,n+skip+1,row.threshold,row.cc),"route map")
+   end
+  end
+  sample.turns=start
+ end
+end
 print("G4/G5 capture RNG: "..cases.." checks passed")

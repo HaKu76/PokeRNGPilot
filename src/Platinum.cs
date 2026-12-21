@@ -127,6 +127,7 @@ internal sealed class CaptureHistory {
 
 internal sealed class CapturePanel:DsTool {
  readonly CaptureHistory history=new CaptureHistory();
+ readonly Label route=new Label{AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(38,64,100)};
  readonly ListView changes=new ListView{View=View.Details,FullRowSelect=true,ShowItemToolTips=true,HeaderStyle=ColumnHeaderStyle.Nonclickable,HideSelection=false};
  readonly Label changeTitle=new Label{Text=UI.T("本场推进记录","Battle RNG log"),TextAlign=ContentAlignment.MiddleLeft};
  readonly Button finishSample=new Button{Text=UI.T("结束测量","Finish"),FlatStyle=FlatStyle.Flat,Enabled=false};
@@ -161,7 +162,7 @@ internal sealed class CapturePanel:DsTool {
   if(text==null)return;
   string seedHex=state.ToString(gen5?"X16":"X8");
   if(text==""){
-   LogCapture("start",identity,turn,seedHex,"",snapshot);previousSeed=seedHex;
+   lastTurn=turn;LogCapture("start",identity,turn,seedHex,"",snapshot);previousSeed=seedHex;
    changes.Items.Clear();actionTag.SelectedIndex=0;sentBall=null;return;
   }
   if(sentBall!=null){
@@ -171,9 +172,36 @@ internal sealed class CapturePanel:DsTool {
   actionTag.SelectedIndex=0;
   LogCapture("change",identity,turn,seedHex,text,snapshot);previousSeed=seedHex;
   var item=new ListViewItem(new[]{"T"+turn,"+"+measured,text}){ToolTipText=text,Tag=measured};
+  item.Name=turn==lastTurn?"0":"1";
+  lastTurn=turn;
   changes.Items.Insert(0,item);
   if(changes.Items.Count>128)changes.Items.RemoveAt(128);
   changes.EnsureVisible(0);
+ }
+ int lastTurn;
+ internal static string Plan(string map,ListView.ListViewItemCollection samples){
+  if(map.Length!=256&&map.Length!=1024)return null;
+  var paths=new System.Collections.Generic.Dictionary<int,string>();
+  paths[0]="";
+  for(int step=1;step<=3;step++){
+   var next=new System.Collections.Generic.Dictionary<int,string>();
+   foreach(var prior in paths)foreach(ListViewItem sample in samples){
+    int delta=(int)sample.Tag;
+    int total=(prior.Key%1025)+delta;
+    if(delta<1||total>1024)continue;
+    string action=sample.SubItems[2].Text;
+    if(action.Contains("对手 HP-")||action.StartsWith("对手 ")||action.StartsWith("Foe ")||action.Contains("Foe HP-")||action.StartsWith("未检测")||action.StartsWith("No switch"))continue;
+    int turns=prior.Key/1025+(sample.Name=="1"?1:0);
+    int key=turns*1025+total;
+    if(next.ContainsKey(key))continue;
+    string path=prior.Value+(step==1?"":" → ")+action.Replace("投球按键 · ","投 ").Replace("Throw input · ","Throw ").Replace("标记 · ","").Replace("Tag · ","").Split('·')[0].Trim()+" +"+delta;
+    next[key]=path;
+    int index=(map.Length==256?0:turns*256)+(total-1)/4;
+    if(("0123456789ABCDEF".IndexOf(map[index])&(1<<((total-1)%4)))!=0)return path;
+   }
+   paths=next;
+  }
+  return null;
  }
  void MarkDistance(int distance){
   bool matched=false;
@@ -228,7 +256,11 @@ internal sealed class CapturePanel:DsTool {
  string last;
  bool docking=true;
  readonly Label caption=new Label{Text=UI.T("偏移值","Offset")};
- readonly string[] names={UI.T("精灵球","Poké Ball"),UI.T("超级球","Great Ball"),UI.T("高级球","Ultra Ball"),UI.T("先机球","Quick Ball"),UI.T("计时球","Timer Ball"),UI.T("捕网球","Net Ball"),UI.T("巢穴球","Nest Ball"),UI.T("重复球","Repeat Ball"),UI.T("条件 3.5×","Bonus 3.5×"),UI.T("条件 3×","Bonus 3×")};
+ readonly string[] names={UI.T("精灵球","Poké Ball"),UI.T("超级球","Great Ball"),UI.T("高级球","Ultra Ball"),UI.T("先机球","Quick Ball"),UI.T("计时球","Timer Ball"),UI.T("捕网球","Net Ball"),UI.T("巢穴球","Nest Ball"),UI.T("重复球","Repeat Ball"),UI.T("黑暗球 · 夜间或洞穴","Dusk · night/cave"),UI.T("潜水球 · 水上或钓鱼","Dive · water"),
+  UI.T("黑暗球 · 其他","Dusk · other"),UI.T("潜水球 · 其他","Dive · other"),UI.T("豪华球","Luxury"),UI.T("纪念球","Premier"),UI.T("治愈球","Heal"),UI.T("大师球","Master"),
+  UI.T("友友球","Friend"),UI.T("速度球 · 种速<100","Fast · base <100"),UI.T("速度球 · 种速≥100","Fast · base ≥100"),
+  UI.T("等级球 · 不高于对手","Level · ≤ foe"),UI.T("等级球 · 高于且<2倍","Level · higher <2×"),UI.T("等级球 · 2至不足4倍","Level · 2–<4×"),UI.T("等级球 · ≥4倍","Level · ≥4×"),
+  UI.T("诱饵球 · 非钓鱼","Lure · other"),UI.T("诱饵球 · 钓鱼","Lure · fishing"),UI.T("沉重球","Heavy"),UI.T("甜蜜球 · 其他","Love · other"),UI.T("甜蜜球 · 同种异性","Love · pair"),UI.T("月亮球 · 其他","Moon · other"),UI.T("月亮球 · 月之石家族","Moon · family")};
  int selection;
  readonly CheckBox follow=new CheckBox{Text=UI.T("跟随窗口","Follow window"),Checked=true,AutoSize=true};
  internal CapturePanel(Process game,Icon icon,string id){
@@ -296,7 +328,13 @@ internal sealed class CapturePanel:DsTool {
    e.FormattingApplied=true;
   };
   table.ColumnHeaderMouseClick+=(o,e)=>SortResults(e.ColumnIndex);
-  for(int i=0;i<10;i++){
+  table.Columns[0].HeaderCell.ToolTipText=UI.T("请选择符合场景的球种。狩猎球限狩猎区，竞赛球限捕虫大赛，公园球限伙伴公园，贵重球和梦境球不用于普通野生单打。","Choose the applicable condition. Safari, Sport, Park, Cherish and Dream Balls are outside normal wild singles.");
+  table.Columns[0].FillWeight=190;
+  table.Columns[0].MinimumWidth=155;
+  table.Columns[1].MinimumWidth=76;
+  table.Columns[2].MinimumWidth=74;
+  table.Columns[3].MinimumWidth=76;
+  for(int i=0;i<(code.StartsWith("IP")?names.Length:16);i++){
    int n=i;
    table.Rows.Add(names[i],"—","—","—");table.Rows[i].Tag=i;
   }
@@ -311,7 +349,7 @@ internal sealed class CapturePanel:DsTool {
    if(actionTag.SelectedIndex<=0||pending)return;
    manualSample=true;last=null;RefreshBattle();manualSample=false;
   };
-  Controls.AddRange(new Control[]{title,seed,caption,offset,table,option,mode,trainer,changeTitle,changes,actionTag,finishSample});
+  Controls.AddRange(new Control[]{title,seed,caption,offset,table,option,mode,trainer,changeTitle,changes,actionTag,finishSample,route});
   tools=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=Icon,Font=Font,BackColor=Color.White,ShowInTaskbar=false,ClientSize=new Size(328,500)};
   tools.MinimumSize=tools.Size;
   steps=new Pilot.StepRail(tools,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
@@ -340,7 +378,7 @@ internal sealed class CapturePanel:DsTool {
   catch(IOException e){detail.Text=e.Message;}
  }
  void SortResults(int c){
-  if(c<0||safari)return;
+  if(c<0||safari||pending)return;
   var head=table.Columns[c].HeaderCell;
   bool asc=head.SortGlyphDirection!=SortOrder.Ascending;
   foreach(DataGridViewColumn col in table.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
@@ -362,7 +400,8 @@ internal sealed class CapturePanel:DsTool {
   }else trainer.SetBounds(14,y+2,w-25,24);
   int logHeight=Math.Max(94,Math.Min(200,h-480));
   int logTop=h-logHeight-14;
-  table.SetBounds(14,106,w-28,logTop-148);
+  table.SetBounds(14,106,w-28,logTop-188);
+  route.SetBounds(14,logTop-79,w-28,40);
   changeTitle.SetBounds(14,logTop-36,w-284,30);
   actionTag.SetBounds(w-270,logTop-34,166,28);
   finishSample.SetBounds(w-98,logTop-36,84,30);
@@ -410,6 +449,7 @@ internal sealed class CapturePanel:DsTool {
   if(value=="—")return value;
   if(value=="C-HIT")return UI.T("会心捕获","Critical catch");
   if(value=="C-X1")return UI.T("会心挣脱","Critical miss");
+  if(value=="AUTO")return UI.T("必定捕获","Certain");
   if(Hit(value))return UI.T("可捕获","Catch");
   return UI.T("挣脱 ","Miss ")+value.Substring(1);
  }
@@ -450,7 +490,7 @@ internal sealed class CapturePanel:DsTool {
   if(last==result&&!pending)return;
   last=result;
   string[] lines=result.Split('\n');
-  bool valid=lines.Length==14||lines.Length==5&&lines[4].StartsWith("Safari|");
+  bool valid=lines.Length==table.Rows.Count+4||lines.Length==5&&lines[4].StartsWith("Safari|");
   finishSample.Enabled=valid&&!pending&&actionTag.SelectedIndex>0;
   actionTag.Enabled=valid&&!pending;
   safari=valid&&lines.Length==5;
@@ -473,6 +513,17 @@ internal sealed class CapturePanel:DsTool {
   detail.Text=pending?UI.T("已按 A，等待核对队伍","A pressed. Checking party"):verified??(valid?Explain(lines[2])+"\n"+Explain(lines[3]):
    result.StartsWith("Lua:")?result:result=="bag"?UI.T("停在使用精灵球前","Wait at Use"):UI.T("进入战斗后，在背包中选好精灵球","Choose a ball in the Bag."));
   confirm.Enabled=false;
+  route.Text="";
+  if(valid&&!pending){
+   string[] selected=lines[selection+4].Split('|');
+   string plan=selected.Length>4?Plan(selected[4],changes.Items):null;
+   if(plan!=null&&plan.Length>0)route.AccessibleDescription=plan;
+   else route.AccessibleDescription="";
+   route.Text=(safari?UI.T("狩猎球","Safari"):names[selection])+" · "+
+    (Hit(selected[1])?UI.T("当前预测命中，请核对球种和条件","Hit now. Check ball and conditions"):
+     plan!=null?UI.T("试行，每步复核 ","Trial, recheck each step ")+plan+" → "+names[selection]:
+     UI.T("暂无匹配路线，先记录操作","No matching route. Measure actions first."));
+  }
   writing=true;
   try{
    foreach(DataGridViewRow row in table.Rows){

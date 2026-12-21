@@ -28,6 +28,20 @@ foreach($generation in 6,7){
   if(($row -split ' ')[30] -ne @(242,37,-1)[$handler]){throw "PK$generation friendship $handler $row"}
  }
 }
+$plan=$a.GetType("CapturePanel").GetMethod("Plan",$flags)
+$historyList=New-Object Windows.Forms.ListView
+try{
+ foreach($distance in 2,3){
+  $entry=$historyList.Items.Add("T1")
+  $entry.Name="1";$entry.Tag=$distance
+  [void]$entry.SubItems.Add("+$distance")
+  [void]$entry.SubItems.Add("Menu$distance")
+ }
+ $map="01"+("0"*254)
+ $stepsTaken=$plan.Invoke($null,@($map,$historyList.Items.PSObject.BaseObject))
+ if($stepsTaken -notmatch "Menu2" -or $stepsTaken -notmatch "Menu3"){throw "capture route $stepsTaken"}
+ if($plan.Invoke($null,@(("0"*1024),$historyList.Items.PSObject.BaseObject))){throw "impossible route"}
+}finally{$historyList.Dispose()}
 $monitor=[Activator]::CreateInstance($a.GetType("CaptureAdvances"))
 foreach($five in $false,$true){
  $monitor.Reset()

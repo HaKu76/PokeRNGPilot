@@ -66,6 +66,7 @@ end
 local grass = {1229, 2048, 2867, 3277, 3686, 4096}
 
 -- Ball multipliers are in tenths on G4, in units of 1/4096 on G5.
+local heavy = {[76]=20,[95]=20,[130]=20,[131]=20,[143]=40,[149]=20,[208]=30,[226]=20,[249]=20,[297]=20,[306]=30,[321]=30,[323]=20,[362]=20,[376]=40,[377]=20,[379]=20,[382]=30,[383]=40,[384]=20,[389]=30,[450]=20,[464]=20,[473]=20,[476]=30,[483]=40,[484]=30,[485]=40,[486]=40,[487]=40,[493]=30}
 local function balls(m)
   if m.safari then return {{"Safari", 15}} end
   local g4, t = m.gen == 4, m.turns
@@ -73,19 +74,34 @@ local function balls(m)
   local water = g4 and 11 or 10
   local net = m.type1 == water or m.type2 == water or m.type1 == 6 or m.type2 == 6
   local nest = max(10, (g4 and 40 or 41) - m.level)
-  return {
+  local list = {
     {"Poke", one}, {"Great", one * 1.5}, {"Ultra", one * 2},
     {"Quick", t == 0 and one * (g4 and 4 or 5) or one},
     {"Timer", min(4 * one, one + t * (g4 and 1 or 1229))},
     {"Net", net and 3 * one or one}, {"Nest", round(nest * one / 10)},
     {"Repeat", m.caught and 3 * one or one},
-    {"3.5x*", one * 3.5}, {"3x*", one * 3},
+    {"DuskNight", one * 3.5}, {"DiveWater", one * 3.5},
+    {"DuskDay",one}, {"DiveLand",one}, {"Luxury",one}, {"Premier",one},
+    {"Heal",one}, {"Master",one,true},
   }
+  if m.hg then
+    local function add(name, multiplier)
+      list[#list+1]={name,one*multiplier}
+    end
+    add("Friend",1)
+    add("Fast",1); add("Fast100",4)
+    add("Level",1); add("LevelHigher",2); add("LevelDouble",4); add("LevelQuad",8)
+    add("Lure",1); add("LureFishing",3)
+    list[#list+1]={"Heavy",one,false,heavy[m.species] or -20}
+    add("Love",1); add("LovePair",8)
+    add("Moon",1); add("MoonStone",4)
+  end
+  return list
 end
 M.balls = balls
 
-local function threshold4(m, bonus)
-  local rate = rates[m.species]
+local function threshold4(m, bonus, adjustment)
+  local rate = max(1,min(255,rates[m.species]+(adjustment or 0)))
   if m.safari then
     local stage = m.stage - 6
     rate = floor(rate * (2 + max(0, stage)) / (2 - min(0, stage)))
@@ -154,8 +170,9 @@ function M.predict(m, extra, power)
   local results = {}
   for i, ball in ipairs(balls(m)) do
     local threshold, cc
-    if m.gen == 4 then
-      threshold = threshold4(m, ball[2])
+    if ball[3] then threshold = U16
+    elseif m.gen == 4 then
+      threshold = threshold4(m, ball[2],ball[4])
     else
       threshold, cc = threshold5(m, ball[2], power)
       if m.dex <= 30 then cc = nil end
@@ -258,7 +275,7 @@ local function read4(g, r, w, b)
   if not ram(ctx) or ctx > 0x023FCE00 or not ram(dex) or r(dex) ~= 0xBEEFCAFE then return nil end
   if kind ~= 0 and kind ~= 32 and kind ~= 256 then return nil, "Wild singles only" end
   local p = ctx + 0x2E00
-  local m = {gen=4, species=w(p), level=b(p+0x34), type1=b(p+0x24), type2=b(p+0x25),
+  local m = {gen=4, hg=g.name=="HG" or g.name=="SS", species=w(p), level=b(p+0x34), type1=b(p+0x24), type2=b(p+0x25),
              hp=r(p+0x4C), maxhp=r(p+0x50), turns=r(ctx+0x150),
              stage=b(ctx+0x311C), safari=kind == 32, dp=g.dp}
   if not validMon(m) or (m.safari and m.stage > 12) then return nil end
@@ -396,6 +413,37 @@ end
 -- One immutable RAM snapshot per call. Retain the localized battle pointer
 -- search cursor across snapshots, discarding it when the cartridge changes.
 local current
+-- Bit d is a hit after d additional calls, with unchanged HP and status.
+-- Account for the loss of the Quick Ball bonus and the Timer Ball turn count.
+function M.hitMap(m, selected, power, skip)
+  local future = {}
+  for k,v in pairs(m) do future[k]=v end
+  local rolls=generate(m,skip+1028)
+  local maps={}
+  for turns=0,3 do
+    future.turns=m.turns+turns
+    local ball=balls(future)[selected]
+    if not ball then return "" end
+    local threshold,cc
+    if m.gen==4 then threshold=threshold4(m,ball[2],ball[4])
+    else
+      threshold,cc=threshold5(m,ball[2],power)
+      if m.dex<=30 then cc=nil end
+    end
+    local bits={}
+    for start=1,1024,4 do
+      local value=0
+      for bit=0,3 do
+        if evaluate(m.gen,rolls,skip+start+bit+1,threshold,cc) then value=value+2^bit end
+      end
+      bits[#bits+1]=fmt("%X",value)
+    end
+    maps[#maps+1]=table.concat(bits)
+    if selected~=4 and selected~=5 then break end
+  end
+  return table.concat(maps)
+end
+
 function M.capture(read8,read16,read32,selected,offset,power,dpSkip)
   local game = M.identify(read8)
   if not game then current=nil return "rom" end
@@ -412,6 +460,9 @@ function M.capture(read8,read16,read32,selected,offset,power,dpSkip)
                  p.seed.."    +"..p.skip,p.target,p.rolls}
   for _,row in ipairs(p.rows) do
     lines[#lines+1] = row.name.."|"..M.resultText(row).."|"..row.threshold.."|"..row.advance
+  end
+  if not p.chosen.hit and not m.safari and p.rows[selected] then
+    lines[4+selected]=lines[4+selected].."|"..M.hitMap(m,selected,power,p.skip)
   end
   return table.concat(lines,"\n")
 end

@@ -7,7 +7,7 @@
 namespace {
 lua_State* vm=nullptr;
 const uint8_t* snapshot=nullptr;
-char output[2048];
+char output[4096];
 
 template<int size> int readDS(lua_State* L){
     auto addr=luaL_checkinteger(L,1);
@@ -45,7 +45,7 @@ CAPTURE int loadCapture(const char* source,int size){
 }
 CAPTURE const char* predictCapture(const uint8_t* ram,int length,int ball,int offset,int power,int dpSkip){
     if(power<0||power>3||dpSkip<0||dpSkip>255)return "invalid";
-    if(!vm||!ram||length!=4194304||ball<1||ball>10||offset< -255||offset>255)return "invalid";
+    if(!vm||!ram||length!=4194304||ball<1||ball>30||offset< -255||offset>255)return "invalid";
     lua_settop(vm,2);
     lua_pushvalue(vm,2);
     lua_pushcfunction(vm,readDS<1>);
