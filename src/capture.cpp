@@ -193,6 +193,7 @@ function Drawing.clearImageCache(frames,scaled)
   Program.addFrameCounter("ClearImageCache",frames,function() clearPending=true end,1,scaled)
  else gui.clearImageCache() end
 end
+local previousJoypad,currentJoypad
 local mask=0
 joypad={}
 function joypad.get()
@@ -204,6 +205,7 @@ function joypad.get()
 end
 joypad.getimmediate=joypad.get
 function PilotAdvance(count,ms,keys)
+ if ms<0 then previousJoypad,currentJoypad=nil,nil end
  mask=keys
  if count==0 then return end
  Program.clientFpsMultiplier=ms>0 and count*1000/(60*ms) or 1
@@ -224,6 +226,7 @@ function PilotResetTimers()
  Program.Frames.Others={}
  clearPending=false
  mask=0
+ previousJoypad,currentJoypad=nil,nil
 end
 PokemonData={Types={EMPTY=""}}
 for name in ("normal fighting flying poison ground rock bug ghost steel fire water grass electric psychic ice dragon dark fairy unknown"):gmatch("%a+") do
@@ -410,6 +413,11 @@ function PilotClearButtons()
  if clearPending then clearPending=false gui.clearImageCache() end
 end
 Input={}
+function Input.updateJoypad()
+ previousJoypad,currentJoypad=currentJoypad,joypad.get()
+end
+function Input.getPreviousJoypad() return previousJoypad end
+function Input.getJoypad() return currentJoypad end
 function Input.isMouseInArea(mx,my,x,y,w,h)
  return mx>=x and mx<=x+w and my>=y and my<=y+h
 end

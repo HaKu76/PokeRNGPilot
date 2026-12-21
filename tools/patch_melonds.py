@@ -244,19 +244,32 @@ s=s.replace(anchor,anchor+'''
                 ++pilotTicks;
                 // The pilot requests a lower-screen sample only during a save sequence.
                 static thread_local const QString session=qEnvironmentVariable("PRP_DS_SESSION");
-                // A single aligned sample, including frames restored from savestates.
+                // Slot zero keeps the legacy snapshot. Publish the history cursor last.
+                struct PilotHistory {
+                    std::atomic<quint64> latest{}, cursor{}, samples[4096]{};
+                };
+                static_assert(sizeof(PilotHistory)==4098*8);
                 if (!session.isEmpty()) {
                     static thread_local QSharedMemory block;
-                    static thread_local std::atomic<quint64>* sample=nullptr;
+                    static thread_local PilotHistory* history=nullptr;
+                    static thread_local quint32 previousFrame=0;
+                    static thread_local quint16 epoch=0;
                     if (pilotTicks==1) {
                         block.setNativeKey(QStringLiteral("PokeRNGPilot.NDS.%1").arg(QCoreApplication::applicationPid()));
-                        if (block.create(8))
-                            sample=new(block.data()) std::atomic<quint64>(0);
+                        if (block.create(sizeof(PilotHistory)))
+                            history=new(block.data()) PilotHistory{};
                     }
-                    if (sample) {
+                    if (history) {
                         const quint64 keys=((~pilotInput)&4095)|(pilotTouch?4096:0);
-                        sample->store((quint64(0x4453)<<48)|(keys<<32)|emuInstance->nds->NumFrames,
-                                      std::memory_order_release);
+                        const quint32 frame=emuInstance->nds->NumFrames;
+                        if (frame!=previousFrame+1) ++epoch;
+                        previousFrame=frame;
+                        const quint64 value=(keys<<32)|frame;
+                        history->samples[pilotTicks&4095].store((quint64(pilotTicks&65535)<<48)|value,
+                                                               std::memory_order_release);
+                        history->latest.store((quint64(0x4453)<<48)|value,std::memory_order_release);
+                        history->cursor.store((quint64(0x4454)<<48)|(quint64(epoch)<<32)|pilotTicks,
+                                              std::memory_order_release);
                     }
                 }
                 if (addr>0 && !session.isEmpty() && pilotTicks%8==0 && QFile::exists(session+".sample")) {

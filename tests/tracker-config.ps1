@@ -352,6 +352,39 @@ return ext
     if($t.GetField('extensionFrame',$f).GetValue($p) -ne $null -or $t.GetField('palKeys',$f).GetValue($p)){throw "Stale NDS sample $code"}
    }finally{$writer.Dispose();$map.Dispose();$session.Dispose();[void]$running.Remove($probe);$probe.Dispose()}
   }
+  if($code -in 'IRBJ','IPKJ'){
+   $historySource=[Text.Encoding]::UTF8.GetBytes(@"
+local ext={status=''}
+function ext.startup()
+ Program.addFrameCounter('tap',1,function()
+  Input.updateJoypad()
+  local prev,now=Input.getPreviousJoypad(),Input.getJoypad()
+  ext.status=ext.status..(now.X and 'X' or now.Touch and 'T' or prev and prev.X and 'R' or '-')
+ end)
+end
+return ext
+"@)
+   $probe=[Activator]::CreateInstance($extType,$ef,$null,@(,$historySource),$null)
+   $running=$t.GetField('running',$f).GetValue($p)
+   $running.Add($probe)
+   $session=[Diagnostics.Process]::GetCurrentProcess()
+   $map=[IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew("PokeRNGPilot.NDS.$PID",4098*8)
+   $writer=$map.CreateViewAccessor()
+   try{
+    $rows=[string[]]@('DEADBEEF','','-','-','-','-','-','-','-','-1 -1')
+    $updateDs=$t.GetMethod('UpdateNdsTeam',$f)
+    foreach($sample in @(@(4094,90,0,1),@(4095,91,0,0),@(4096,92,1024,0),@(4097,93,0,0),@(4098,94,4096,0),@(4099,95,1024,1),@(4100,200,0,2),@(4101,201,0,2))){
+     $seq=[long]$sample[0]
+     $writer.Write([long](16+8*($seq%4096)),(($seq -shl 48) -bor ([long]$sample[2] -shl 32) -bor $sample[1]))
+     if(!$sample[3]){continue}
+     $writer.Write([long]8,([long]0x4454000000000000 -bor ([long]$sample[3] -shl 32) -bor $seq))
+     $updateDs.Invoke($p,@($rows.PSObject.BaseObject,$session))
+     $updateDs.Invoke($p,@($rows.PSObject.BaseObject,$session))
+    }
+    $actual=$extType.GetField('status',$ef).GetValue($probe)
+    if($actual -ne '-XRTX-'){throw "NDS one-frame presses $code $actual"}
+   }finally{$writer.Dispose();$map.Dispose();$session.Dispose();[void]$running.Remove($probe);$probe.Dispose()}
+  }
   if($code -in 'BPEJ','CPUJ'){
    if($code -eq 'BPEJ'){
     $timerSource=[Text.Encoding]::UTF8.GetBytes(@"

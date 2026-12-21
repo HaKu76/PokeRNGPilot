@@ -343,17 +343,48 @@ public partial class Pilot {
   }
   uint? ndsSampleFrame;
   int ndsSamplePid;
+  ulong ndsCursor;
+  ushort[] ndsHistory;
+  int ndsCount;
+  void ReadNdsHistory(MemoryMappedViewAccessor view,ulong cursor){
+   uint tick=unchecked((uint)cursor);
+   uint delta=unchecked(tick-(uint)ndsCursor);
+   if((cursor>>32)!=(ndsCursor>>32)||delta>3600||!extensionFrame.HasValue){
+    extensionFrame=null;delta=0;
+   }
+   if(ndsHistory==null)ndsHistory=new ushort[3601];
+   uint frame=0;
+   // Store newest first. A stale or overwritten record invalidates the batch.
+   for(uint back=0;back<Math.Max(1u,delta);back++){
+    uint serial=unchecked(tick-back);
+    ulong value=view.ReadUInt64(16+8*(serial&4095));
+    if((value>>48)!=(serial&65535))return;
+    uint at=unchecked((uint)value);
+    if(back==0)frame=at;
+    else if(unchecked(at+back)!=frame)return;
+    ndsHistory[back+1]=(ushort)((value>>32)&8191);
+   }
+   if(extensionFrame.HasValue&&unchecked(extensionFrame.Value+delta)!=frame)extensionFrame=null;
+   ndsCursor=cursor;
+   ndsCount=(int)delta;
+   ndsSampleFrame=frame;
+   palKeys=ndsHistory[1];
+  }
   internal void UpdateNdsTeam(string[] rows,System.Diagnostics.Process game){
    int pid=game==null||game.HasExited?0:game.Id;
-   if(pid!=ndsSamplePid){extensionFrame=null;ndsSamplePid=pid;}
+   if(pid!=ndsSamplePid){extensionFrame=null;ndsSamplePid=pid;ndsCursor=0;}
+   ndsCount=0;
    ndsSampleFrame=null;
    palKeys=0;
    if(pid!=0&&running.Count!=0&&!String.IsNullOrEmpty(rows[0])){
     try{
      using(var shared=MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+pid,MemoryMappedFileRights.Read))
-     using(var view=shared.CreateViewAccessor(0,8,MemoryMappedFileAccess.Read)){
+     using(var view=shared.CreateViewAccessor(0,0,MemoryMappedFileAccess.Read)){
       ulong sample=view.ReadUInt64(0);
-      if((sample>>48)==0x4453){
+      ulong cursor=view.Capacity>=4098*8?view.ReadUInt64(8):0;
+      if((cursor>>48)==0x4454)ReadNdsHistory(view,cursor);
+      else if((sample>>48)==0x4453){
+       ndsCursor=0;
        ndsSampleFrame=unchecked((uint)sample);
        palKeys=(int)((sample>>32)&8191);
        if(palKeys!=0)lastInput=Environment.TickCount;
@@ -372,12 +403,13 @@ public partial class Pilot {
    int column=fields.Length==8?0:fields.Length==6?1:-1;
    if(generation==4||generation==5){
     if(!ndsSampleFrame.HasValue){
-     if(extensionFrame.HasValue)foreach(var ext in running)ext.Dispatch("frames:0:0:0");
+     if(extensionFrame.HasValue)foreach(var ext in running)ext.Dispatch("frames:0:-1:0");
      extensionFrame=null;return;
     }
     frame=ndsSampleFrame.Value;
    }else if(column<0||!uint.TryParse(fields[column],out frame)){extensionFrame=null;return;}
    uint delta=extensionFrame.HasValue&&frame>extensionFrame.Value?frame-extensionFrame.Value:0;
+   bool resetInput=!extensionFrame.HasValue||frame<extensionFrame.Value||delta>3600;
    int ms=unchecked(now-extensionTime);
    extensionFrame=frame;extensionTime=now;
    // A rewind or large discontinuity starts a new sample, never replay a whole save.
@@ -385,8 +417,15 @@ public partial class Pilot {
    var party=ExtensionParty();
    do{
     int chunk=(int)Math.Min(delta,60u);
-    int duration=delta==0?0:(int)((long)Math.Max(0,ms)*chunk/delta);
-    string evt="frames:"+chunk+":"+duration+":"+palKeys;
+    int keys=palKeys;
+    if(ndsCount>0&&delta>0&&delta<=ndsCount){
+     keys=ndsHistory[delta];
+     chunk=1;
+     while(chunk<60&&chunk<delta&&ndsHistory[delta-chunk]==keys)chunk++;
+     if(keys!=0)lastInput=now;
+    }
+    int duration=resetInput?-1:delta==0?0:(int)((long)Math.Max(0,ms)*chunk/delta);
+    string evt="frames:"+chunk+":"+duration+":"+keys;
     foreach(var ext in running){
      ext.Tick(evt,party);
      if(!ext.live){ResolveActive();return;}
