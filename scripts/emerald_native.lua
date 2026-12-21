@@ -105,6 +105,16 @@ local function distance(x,y)
  return n
 end
 local initial,previous,rolls=0,nil,0
+-- Emerald mGBA getRngInfo: latch only on a reseed, not every timer tick.
+local function trackEmeraldSeed()
+ local current=seed()
+ local video=read(jp and 0x0203ad74 or 0x0203b0a8)
+ local painting=emu:read16(jp and 0x03002384 or 0x030022e4)
+ if (current==video and video==read(jp and 0x0203b9f8 or 0x0203bd2c)) or
+    current==painting or current==emu:read16(0x02020000) then
+  initial=current
+ end
+end
 local function advances()
  if not (rs or frlg) then return read(jp and 0x02024664 or 0x020249c0) end
  local v=seed()
@@ -937,6 +947,7 @@ local function sampleAttack()
  end
 end
 local function update()
+ if not (rs or frlg) then trackEmeraldSeed() end
  if tracking then sampleAttack() elseif attack.turn then attack={} end
  clock=clock+1
  local now=os.clock()
@@ -1152,6 +1163,9 @@ local function update()
    if tracking or not frlg then
     local info,layout=overworld()
     if info then f:write(info.."\nlayout "..layout.."\n") end
+   end
+   if not (rs or frlg) then
+    f:write(string.format("emerald-seed %d %d\n",initial,emu:read16(jp and 0x03002384 or 0x030022e4)))
    end
    if showBattle or tracking then f:write(battleText().."\n") end
    if showBattle then

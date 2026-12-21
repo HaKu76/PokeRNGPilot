@@ -141,7 +141,8 @@ public partial class Pilot {
  void UpdateStaticLive(long advance,string report){
   if(refreshSeed!=null)refreshSeed();
   if(liveLine==null||liveLine.IsDisposed)return;
-  liveLine.Text=UI.T("帧 ","Frame ")+nativeFrame.ToString("N0")+"     RNG "+advance.ToString("N0")+"\nSeed  "+data[0].ToString("X8");
+  liveLine.Text=UI.T("帧 ","Frame ")+nativeFrame.ToString("N0")+"     RNG "+advance.ToString("N0")+"\n"+UI.T("当前 Seed ","Live seed ")+data[0].ToString("X8")+
+   (paintingTimer.HasValue?UI.T("   绘画 ","   Timer ")+paintingTimer.Value.ToString("X4"):"");
   if(report!=livePokemon&&report.Contains("|")){
    livePokemon=report;
    if(guidePage==2)renderStats();

@@ -17,12 +17,26 @@ public partial class Pilot {
  internal string bridgeDir;
  readonly Timer bridgeTimer=new Timer{Interval=75};
  readonly Label telemetry=new Label{AutoSize=false};
- uint nativeFrame,nativeAdvances;
+ uint nativeFrame,nativeAdvances,emeraldOrigin;
+ ushort? paintingTimer;
+ bool EmeraldGenerator{get{return romCode!=null&&romCode.StartsWith("BPE");}}
+ void ReadEmeraldOrigin(string[] report){
+  paintingTimer=null;
+  if(!EmeraldGenerator)return;
+  string line=Array.Find(report,s=>s.StartsWith("emerald-seed "));
+  if(line==null)return;
+  string[] parts=line.Split(' ');
+  uint origin;ushort timer;
+  if(parts.Length==3&&uint.TryParse(parts[1],out origin)&&ushort.TryParse(parts[2],out timer)){
+   emeraldOrigin=origin;paintingTimer=timer;
+  }
+ }
  bool waitingReply,nativeJapanese;
  DateTime lastReport;
  internal void NativeGame(string path,int mode){
   if(!NativeRunning){
    SetStaticRom(path);
+   emeraldOrigin=0;paintingTimer=null;
    LoadIdGuide(romCode,romRevision);
    using(var stream=File.OpenRead(path)){stream.Position=175;nativeJapanese=stream.ReadByte()==74;}
    string exe=Resource(@"mGBA\mGBA.exe");
@@ -441,13 +455,14 @@ public partial class Pilot {
    var x=Array.ConvertAll(fields,long.Parse);
    lastReport=time;
    nativeFrame=(uint)x[0];nativeAdvances=(uint)x[1];data[0]=(uint)x[2];data[1]=(uint)x[4];
+   ReadEmeraldOrigin(report);
    // RS reuses the temporary TID field for the trainer initialization flag.
    rsIdsReady=RubySapphire&&x[3]==1;
    data[3]=RubySapphire?0u:(uint)x[3];
    telemetry.Text=String.Format(UI.T("模拟帧 {0:N0}    RNG 推进 {1:N0}\n当前种子  {2:X8}","Frame {0:N0}    RNG {1:N0}\nSeed  {2:X8}"),nativeFrame,x[1],data[0]);
    if(field!=null&&!field.IsDisposed)field.UpdateRiver(report);
    if(team!=null&&!team.IsDisposed&&report.Length>=8)team.UpdateTeam(report,(uint)x[4]);
-   UpdateStaticLive(x[1],report.Length>1?report[1]:"");
+   UpdateStaticLive(EmeraldGenerator?idDistance(emeraldOrigin,data[0]):x[1],report.Length>1?report[1]:"");
    if(!loaded){loaded=true;if(calculator!=null&&!calculator.IsDisposed)calculator.SetConnected(true);progress.Text=UI.T("已连接 mGBA","Connected");status.Text=UI.T("在取名界面生成表 ID。","Generate TID at the name screen.");RefreshButtons();}
    if(battle!=null&&!battle.IsDisposed&&battle.Visible)battle.Report(x,report);
    if(field!=null&&!field.IsDisposed&&field.Visible){

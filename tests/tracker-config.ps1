@@ -4,6 +4,9 @@ Add-Type -AssemblyName System.Windows.Forms
 $a=[Reflection.Assembly]::LoadFile((Resolve-Path build/Nds/PokeRNGPilot.exe).Path)
 $pilot=$a.GetType('Pilot')
 $flags=[Reflection.BindingFlags]'Static,NonPublic,Public'
+$forward=$pilot.GetMethod('ForwardSeeds',$flags)
+$sample=$forward.Invoke($null,@([uint32]0,[uint32]37902,1))
+if(($sample|Select-Object -First 1).ToString('X8') -ne '8FA59FB6'){throw 'Emerald initial seed and advances'}
 $tmp=Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 New-Item -Type Directory "$tmp/user/config" | Out-Null
 $pilot.GetField('root',$flags).SetValue($null,$tmp)

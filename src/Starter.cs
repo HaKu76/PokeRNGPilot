@@ -348,7 +348,7 @@ public partial class Pilot {
    note.Text="";
   };
   // Keep the seed shown alongside results fixed to that search, including later pages.
-  var seedLabel=new Label{Text="Seed",TextAlign=ContentAlignment.MiddleLeft};
+  var seedLabel=new Label{Text=EmeraldGenerator?UI.T("初始 Seed","Initial seed"):"Seed",TextAlign=ContentAlignment.MiddleLeft};
   var seedBox=new TextBox{Name="Seed",AccessibleName="Seed",MaxLength=8,CharacterCasing=CharacterCasing.Upper,Text="00000000"};
   var fromGame=new CheckBox{Name="ReadSeed",Text=UI.T("从游戏读取","Read from game"),Checked=NativeRunning};
   var trainerLabel=new Label{TextAlign=ContentAlignment.MiddleRight};
@@ -356,7 +356,14 @@ public partial class Pilot {
   fromGame.SetBounds(228,53,174,31);trainerLabel.SetBounds(404,54,278,29);
   var initial=new NumericUpDown{Name="InitialAdvances",Maximum=uint.MaxValue};
   var maximum=new NumericUpDown{Name="MaxAdvances",Minimum=1,Maximum=10000000,Value=10000000};
-  initial.ValueChanged+=invalidate;maximum.ValueChanged+=invalidate;
+  bool syncInitial=true,updatingInitial=false;
+  initial.ValueChanged+=(o,e)=>{if(!updatingInitial){syncInitial=false;invalidate(o,e);}};
+  maximum.ValueChanged+=invalidate;
+  Action syncFrame=()=>{
+   if(!EmeraldGenerator||!syncInitial||initial.ContainsFocus)return;
+   updatingInitial=true;
+   try{initial.Value=idDistance(emeraldOrigin,data[0]);}finally{updatingInitial=false;}
+  };
   var seedControls=new Control[]{seedLabel,seedBox,fromGame,initial,maximum};f.Controls.Add(trainerLabel);
   f.Controls.AddRange(seedControls);
   bool seedFrozen=false;
@@ -368,7 +375,7 @@ public partial class Pilot {
   refreshSeed=()=>{
    if(f.IsDisposed||!gen.Checked)return;
    if(!fetching&&cursor==null&&grid.Items.Count==0){
-    if(fromGame.Checked&&loaded)showSeed(data[0]);
+    if(fromGame.Checked&&loaded){showSeed(EmeraldGenerator?emeraldOrigin:data[0]);syncFrame();}
     var pair=StaticTrainer;
     trainerLabel.Text=pair.HasValue?String.Format("TID {0:D5}    SID {1:D5}",pair.Value&65535,pair.Value>>16):"";
    }
@@ -376,7 +383,7 @@ public partial class Pilot {
   seedBox.ReadOnly=fromGame.Checked;
   seedBox.TextChanged+=(o,e)=>{if(!seedFrozen)invalidate(o,e);};
   fromGame.CheckedChanged+=(o,e)=>{
-   seedBox.ReadOnly=fromGame.Checked;invalidate(o,e);refreshSeed();
+   syncInitial=fromGame.Checked;seedBox.ReadOnly=fromGame.Checked;invalidate(o,e);refreshSeed();
    if(!fromGame.Checked){seedBox.Focus();seedBox.SelectAll();}
   };
   var ability=new ComboBox{Name="Ability",DropDownStyle=ComboBoxStyle.DropDownList};
@@ -471,7 +478,7 @@ public partial class Pilot {
   grid.SelectedIndexChanged+=(o,e)=>{
    if(grid.SelectedItems.Count!=1||starterActive||fetching||!all.Checked)return;
    uint target=(uint)grid.SelectedItems[0].Tag;
-   note.Text=UI.T("推进 ","Advance ")+idDistance(0,target)+(loaded?UI.T("    距当前 ","    Remaining ")+idDistance(data[0],target):"");
+   note.Text=UI.T("推进 ","Advance ")+idDistance(EmeraldGenerator?emeraldOrigin:0,target)+(loaded?UI.T("    距当前 ","    Remaining ")+idDistance(data[0],target):"");
   };
   EventHandler search=async (o,e)=>{
    if(busy||starterActive||fetching)return;
@@ -500,7 +507,7 @@ public partial class Pilot {
     if(!reverse){
      if(fromGame.Checked){
       if(!loaded){note.Text=UI.T("请先打开游戏或手动填写 Seed","Open the game or enter a seed");return;}
-      origin=data[0];
+      origin=EmeraldGenerator?emeraldOrigin:data[0];syncFrame();
      }else if(!uint.TryParse(seedBox.Text,System.Globalization.NumberStyles.HexNumber,null,out origin)){
       note.Text=UI.T("请输入十六进制 Seed","Enter a hexadecimal seed");seedBox.Focus();return;
      }
@@ -551,7 +558,7 @@ public partial class Pilot {
    var row=(ListViewItem)grid.SelectedItems[0].Clone();
    uint target=(uint)row.Tag;
    gen.Checked=true;shiny.SelectedIndex=0;
-   origin=loaded?data[0]:0;
+   origin=loaded?(EmeraldGenerator?emeraldOrigin:data[0]):0;
    showSeed(origin);row.Text=idDistance(origin,target).ToString();
    known=StaticTrainer.HasValue;trainer=StaticTrainer.GetValueOrDefault();
    row.SubItems[4].Text=StaticTrainer.HasValue?labels[ShinyType(Convert.ToUInt32(row.SubItems[1].Text,16),StaticTrainer.Value)]:"—";

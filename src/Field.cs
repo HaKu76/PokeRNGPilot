@@ -53,8 +53,7 @@ public partial class Pilot {
   Image grassGuide,fishGuide;
   bool syncedWild;
   uint CurrentAdvance(){
-   uint fromZero=idDistance(0,LiveSeed);
-   return emerald&&fromZero<1000000000?fromZero:pilot.nativeAdvances;
+   return emerald?idDistance(pilot.emeraldOrigin,LiveSeed):pilot.nativeAdvances;
   }
   readonly Pilot pilot;
   readonly bool emerald;
@@ -245,7 +244,7 @@ public partial class Pilot {
      for(int i=0;i<6;i++)Put(this,parents[j,i]=Number(31,31),107+97*i,y,90,28);
     }
    }
-   Input(seed,Spot?UI.T("投食种子","Food seed"):DS&&(Five||egg)?UI.T("初始种子","Initial seed"):egg?UI.T("Seed (生成)","Held seed"):GbaWild?UI.T("Seed","Initial seed"):"Seed",16,y,Five?202:138);seed.Enabled=!(egg&&emerald);
+   Input(seed,Spot?UI.T("投食种子","Food seed"):DS&&(Five||egg)?UI.T("初始种子","Initial seed"):egg?UI.T("Seed (生成)","Held seed"):GbaWild?UI.T("初始 Seed","Initial seed"):"Seed",16,y,Five?202:138);seed.Enabled=!(egg&&emerald);
    if(DsStatic&&Five){
     var startTitle=new Label();Put(this,startTitle,16,72,155,24);
     Put(this,first,16,97,155,29);
@@ -1104,6 +1103,7 @@ public partial class Pilot {
   void SyncWildSeed(){
    syncedWild=true;
    uint advances=CurrentAdvance();
+   if(emerald)first.Maximum=uint.MaxValue;
    if(advances>first.Maximum)advances=0;
    seed.Text=AdvanceSeed(LiveSeed,unchecked(0u-advances)).ToString("X8");
    first.Value=advances;

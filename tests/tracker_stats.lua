@@ -2,6 +2,23 @@ local file=assert(io.open("scripts/emerald_native.lua"))
 local source=file:read("*a")
 file:close()
 assert(load(source))
+local latch=assert(source:match("(local initial,previous,rolls=.-)local function advances"))
+for _,jp in ipairs{false,true} do
+ local timer=jp and 0x03002384 or 0x030022e4
+ local ram={[timer]=123,[0x02020000]=0}
+ local function r(addr)return ram[addr] or 0 end
+ local seed=0x8fa59fb6
+ local ctx={jp=jp,read=r,emu={read16=function(_,a)return r(a)end},seed=function()return seed end}
+ local tick=assert(load(latch.." return function()trackEmeraldSeed() return initial end","origin","t",ctx))()
+ assert(tick()==0)
+ seed=123 assert(tick()==123)
+ ram[timer]=456 seed=0x8fa59fb6 assert(tick()==123)
+ seed=0x87654321
+ ram[jp and 0x0203ad74 or 0x0203b0a8]=seed
+ ram[jp and 0x0203b9f8 or 0x0203bd2c]=seed
+ assert(tick()==seed)
+ seed=0 assert(tick()==0)
+end
 local body=assert(source:match("(local counters=.-)local function overworld"))
 for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,false,0x159c,0xac}} do
  local save,sb=0x02001000,0x02000000
