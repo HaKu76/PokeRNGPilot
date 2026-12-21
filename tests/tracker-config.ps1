@@ -192,13 +192,15 @@ foreach($sample in 'BattleHP','loop','bad','memory'){
   if($extType.GetField('status',$ef).GetValue($ext) -match ' HP'){throw 'Extension battle reset'}
  }finally{$ext.Dispose()}
 }
-$callbackSource=[Text.Encoding]::UTF8.GetBytes("local x={} function x.onButtonClicked(b) x.status=b.id..'/'..b.x..'/'..b.y end function x.afterRedraw() x.status=x.status..'!' end return x")
+$callbackSource=[Text.Encoding]::UTF8.GetBytes("local x={} function x.onButtonClicked(b) if b.id==0 then assert(b:isVisible() and b.isHighlighted and b.type==Constants.ButtonTypes.POKEMON_ICON and b:getIconId()==1 and b.box[1]==240 and b.clickableArea[3]==33 and b.mouseX==252 and b.page=='Home') end x.status=b.id..'/'..b.x..'/'..b.y end function x.afterRedraw() x.status=x.status..'!' end return x")
 $callbacks=[Activator]::CreateInstance($extType,$ef,$null,@(,$callbackSource),$null)
 try{
  $dispatch=$extType.GetMethod('Dispatch',$ef)
  $dispatch.Invoke($callbacks,@('onButtonClicked:15:275:10'))
  $dispatch.Invoke($callbacks,@('afterRedraw'))
  if($extType.GetField('status',$ef).GetValue($callbacks) -ne '15/275/10!'){throw 'Extension click and redraw'}
+ $dispatch.Invoke($callbacks,@('onButtonClicked:0:12:9:240:0:33:33:7:1:1:252:9:Home'))
+ if($extType.GetField('status',$ef).GetValue($callbacks) -ne '0/12/9'){throw 'Extension button metadata'}
 }finally{$callbacks.Dispose()}
 $resolve=$a.GetType('Pilot+TeamPanel').GetMethod('ResolveExtensions',$flags)
 $registry=[Activator]::CreateInstance($resolve.GetParameters()[0].ParameterType)
@@ -872,10 +874,22 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $t.GetField('badgeRegion',$f).SetValue($p,$region)
     foreach($layout in 0..5){
      $t.GetField('badgeLayout',$f).SetValue($p,$layout)
+     foreach($panelWidth in 300,355,328){
+     $p.Width=$panelWidth
      $rect=$t.GetMethod('BadgeBody',$f).Invoke($p,(,$null))
-     $x=$rect.X+[int](190*$rect.Width/328)
+     $x=$rect.X+[int](($panelWidth-138)*$rect.Width/$panelWidth)
      $y=$rect.Y+[int](10*$rect.Height/181)
      if($t.GetMethod('Hit',$f).Invoke($p,@($x,$y)) -ne 52){throw "Badge hit $layout"}
+     $args52=$t.GetMethod('ExtensionButton',$f).Invoke($p,@(52,$x,$y)).Split(':')
+     if($args52.Count -ne 14 -or $args52[8] -ne '6' -or [int]$args52[11] -ne (240+$x) -or [int]$args52[12] -ne $y){throw "Extension coordinates $layout"}
+     $box52=New-Object Drawing.Rectangle ([int]$args52[4]),([int]$args52[5]),([int]$args52[6]),([int]$args52[7])
+     if(!$box52.Contains((240+$x),$y)){throw "Extension hit rectangle $layout"}
+     foreach($edge in $box52.Left,($box52.Right-1)){
+      foreach($row in $box52.Top,($box52.Bottom-1)){
+       if($t.GetMethod('Hit',$f).Invoke($p,@(($edge-240),$row)) -ne 52){throw "Extension button edge $layout"}
+      }
+     }
+     }
      $img=New-Object Drawing.Bitmap 328,234
      try{$p.DrawToBitmap($img,(New-Object Drawing.Rectangle 0,0,328,234))}finally{$img.Dispose()}
     }

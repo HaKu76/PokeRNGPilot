@@ -728,7 +728,9 @@ public partial class Pilot {
   }
   Point BodyPoint(int x,int y){
    if(y<33||!BadgeView)return new Point(x,y);
-   var r=BadgeBody(null);
+   return BadgePoint(x,y,BadgeBody(null));
+  }
+  Point BadgePoint(int x,int y,Rectangle r){
    if(!r.Contains(x,y))return new Point(0,Footer);
    return new Point((x-r.Left)*Width/r.Width,33+(y-r.Top)*(Footer-33)/r.Height);
   }
@@ -988,8 +990,7 @@ public partial class Pilot {
     }
     if(e.Button!=MouseButtons.Left)return;
     if(hit>=0&&running.Count!=0){
-     var point=BodyPoint(e.X,e.Y);
-     ExtensionInput(hit,point.X,point.Y);
+     ExtensionInput(hit,e.X,e.Y);
     }
     if(e.Y>=207&&page==ViewPage.Defense){includeAbility=!includeAbility;Invalidate();return;}
     if(e.Y>=207&&page==ViewPage.Coverage){ChooseCoverage();return;}
@@ -1059,7 +1060,9 @@ public partial class Pilot {
    };
   }
   int Hit(int x,int y){
-   var pos=BodyPoint(x,y);x=pos.X;y=pos.Y;
+   var pos=BodyPoint(x,y);return HitBody(pos.X,pos.Y);
+  }
+  int HitBody(int x,int y){
    if(y<33){
     if(x>=Width-26)return 8;
     if(x<0)return -1;

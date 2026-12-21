@@ -103,6 +103,15 @@ int queueDrawing(lua_State* L){
 constexpr char drawingAPI[]=R"lua(
 local emit = ...
 Constants={SCREEN={WIDTH=240,HEIGHT=160,RIGHT_GAP=150,MARGIN=5,LINESPACING=11,BOTTOM_AREA=70},Font={SIZE=9,HEADERSIZE=15}}
+Constants.ButtonTypes={FULL_BORDER=1,NO_BORDER=2,CHECKBOX=3,COLORPICKER=4,IMAGE=5,PIXELIMAGE=6,
+ POKEMON_ICON=7,STAT_STAGE=8,CIRCLE=9,ICON_BORDER=10,CHEVRON=11}
+function PilotButton(id,x,y,left,top,w,h,kind,icon,selected,mx,my,page)
+ local b={id=id,x=x,y=y,box={left,top,w,h},clickableArea={left,top,w,h},
+  type=kind,isHighlighted=selected~=0,mouseX=mx,mouseY=my,page=page}
+ function b:isVisible() return true end
+ if icon>0 then function b:getIconId() return icon end end
+ return b
+end
 CustomCode={ExtensionLibrary={},EnabledExtensions={}}
 gui={}
 Drawing={allowCachedImages=true}
@@ -200,15 +209,19 @@ int extensionEvent(lua_State* L){
         lua_rawseti(L,-2,i+1);
     }
     lua_setglobal(L,"Party");
-    int id=0,x=0,y=0;
-    bool click=sscanf(event,"onButtonClicked:%d:%d:%d",&id,&x,&y)==3;
+    int id=0,x=0,y=0,left=0,top=0,w=1,h=1,type=2,icon=0,selected=0,mx=0,my=0;
+    char page[32]={};
+    int fields=sscanf(event,"onButtonClicked:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%31s",
+                      &id,&x,&y,&left,&top,&w,&h,&type,&icon,&selected,&mx,&my,page);
+    bool click=fields==3||fields==13;
+    if(fields==3){left=mx=x;top=my=y;}
     lua_getfield(L,1,click?"onButtonClicked":event);
     if(lua_isfunction(L,-1)){
         if(click){
-            lua_newtable(L);
-            lua_pushinteger(L,id);lua_setfield(L,-2,"id");
-            lua_pushinteger(L,x);lua_setfield(L,-2,"x");
-            lua_pushinteger(L,y);lua_setfield(L,-2,"y");
+            lua_getglobal(L,"PilotButton");
+            for(int value:{id,x,y,left,top,w,h,type,icon,selected,mx,my})lua_pushinteger(L,value);
+            lua_pushstring(L,page);
+            lua_call(L,13,1);
         }
         lua_call(L,click?1:0,0);
     }else lua_pop(L,1);

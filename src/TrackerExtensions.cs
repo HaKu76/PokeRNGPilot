@@ -223,10 +223,43 @@ public partial class Pilot {
    }catch(IOException){}catch(UnauthorizedAccessException){}
    ResolveActive();
   }
+  // Use the hit map that handles the click, including badge gutters and
+  // scaled content. Don't merge disconnected buttons sharing an action.
+  Rectangle ExtensionBounds(int hit,int x,int y){
+   bool scaled=BadgeView;
+   var r=scaled?BadgeBody(null):Rectangle.Empty;
+   Func<int,int,int> at=(a,b)=>{
+    if(!scaled||b<33)return HitBody(a,b);
+    var point=BadgePoint(a,b,r);
+    return HitBody(point.X,point.Y);
+   };
+   int left=x,right=x+1,top=y,bottom=y+1;
+   while(left>0&&at(left-1,y)==hit)left--;
+   while(right<Width&&at(right,y)==hit)right++;
+   Func<int,bool> sameRow=row=>{
+    for(int i=left;i<right;i++)if(at(i,row)!=hit)return false;
+    return true;
+   };
+   while(top>0&&sameRow(top-1))top--;
+   while(bottom<Height&&sameRow(bottom))bottom++;
+   return Rectangle.FromLTRB(left+240,top,right+240,bottom);
+  }
+  string ExtensionButton(int hit,int x,int y){
+   var point=BodyPoint(x,y);
+   var box=ExtensionBounds(hit,x,y);
+   int slot=hit<=6?hit:hit==49?7:hit==57?8:page==ViewPage.Party&&hit>=30&&hit<36?hit-30:
+    page==ViewPage.Home&&hit==20?pick:-1;
+   int icon=slot>=0&&slots[slot]!=null?(int)slots[slot][0]:0;
+   int type=icon>0?7:hit>=60&&hit<65?8:hit==15||hit==44||hit==52||hit==53?6:2;
+   return String.Format("onButtonClicked:{0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}:{9}:{10}:{11}:{12}",
+    hit,point.X,point.Y,box.X,box.Y,box.Width,box.Height,type,icon,slot==pick?1:0,x+240,y,page);
+  }
   void ExtensionInput(int hit,int x,int y){
+   string input=null;
    foreach(var ext in running){
     if(!ext.clicks)continue;
-    ext.Dispatch("onButtonClicked:"+hit+":"+x+":"+y);
+    if(input==null)input=ExtensionButton(hit,x,y);
+    ext.Dispatch(input);
     if(!ext.live){ResolveActive();break;}
    }
   }
