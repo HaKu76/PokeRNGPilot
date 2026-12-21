@@ -56,19 +56,7 @@ marker = 'QMenu * menu = menubar->addMenu(zh ? "帮助" : "Help");'
 assert marker in s
 s = s.replace(marker, marker + '''
             if (!channel.isEmpty()) {
-                class PilotMenu final : public QMenu {
-                    QMenuBar* bar;
-                public:
-                    PilotMenu(QMenuBar* parent, const QString& name) : QMenu(name,parent), bar(parent) {}
-                    void showEvent(QShowEvent* event) override {
-                        QMenu::showEvent(event);
-                        const int right = bar->actionGeometry(menuAction()).right()+1;
-                        move(bar->mapToGlobal(QPoint(qMax(0,right-width()),bar->height())));
-                    }
-                };
-                auto tools = new PilotMenu(menubar,zh ? "自动驾驶" : "Pilot");
-                menubar->addMenu(tools);
-                tools->setStyleSheet("QMenu { background: white; color: #202731; border: 1px solid #cbd2da; padding: 4px; } QMenu::item { padding: 6px 16px; } QMenu::item:selected { background: #e6edf5; } QMenu::separator { height: 1px; background: #dce1e6; margin: 4px 10px; }");
+                auto tools = menubar->addMenu(zh ? "自动驾驶" : "Pilot");
                 addPilot(tools, zh ? "表里 ID 乱数" : "Trainer IDs", "ids");
                 addPilot(tools, zh ? "定点乱数" : "Static encounters", "static");
                 addPilot(tools, zh ? "野生乱数" : "Wild encounters", "wild");
