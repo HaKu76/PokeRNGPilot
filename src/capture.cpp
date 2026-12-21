@@ -77,6 +77,7 @@ struct ExtensionState { lua_State* L; size_t used; int count; DrawOp ops[128];
     lua_Integer serial;
     ExtensionState* next;
     int pendingSize;
+    int options;
     char pendingSettings[32768];
 };
 // Extensions are owned and dispatched by the panel UI thread. Cached Lua
@@ -113,8 +114,21 @@ int saveTrackerSettings(lua_State* L){
     ext->pendingSize=int(length);
     return 0;
 }
+int panelOptions(lua_State* L){
+    void* context=nullptr;
+    lua_getallocf(L,&context);
+    auto ext=static_cast<ExtensionState*>(context);
+    if(lua_gettop(L)>0){
+        auto value=luaL_checkinteger(L,1);
+        if(ext->options<0||(ext->options&0x10000)||value<0||value>0xffff)return 0;
+        ext->options=int(value);
+    }
+    if(ext->options<0)return 0;
+    lua_pushinteger(L,ext->options);
+    return 1;
+}
 constexpr char drawingAPI[]=R"lua(
-local emit,storeSettings = ...
+local emit,storeSettings,panelOptions = ...
 Constants={SCREEN={WIDTH=240,HEIGHT=160,RIGHT_GAP=150,MARGIN=5,LINESPACING=11,BOTTOM_AREA=70},Font={SIZE=9,HEADERSIZE=15}}
 Constants.ButtonTypes={FULL_BORDER=1,NO_BORDER=2,CHECKBOX=3,COLORPICKER=4,IMAGE=5,PIXELIMAGE=6,
  POKEMON_ICON=7,STAT_STAGE=8,CIRCLE=9,ICON_BORDER=10,CHEVRON=11}
@@ -129,6 +143,33 @@ function PilotButton(id,x,y,left,top,w,h,kind,icon,selected,mx,my,page,text)
 end
 CustomCode={ExtensionLibrary={},EnabledExtensions={}}
 TrackerAPI={}
+local displayOptions={
+ ["Auto swap to enemy"]=1,["Show nicknames"]=2,["Show heals as whole number"]=4,
+ ["Right justified numbers"]=8,["Show move effectiveness"]=16,["Count enemy PP usage"]=32,
+ ["Show experience points bar"]=64,["Show Poke Ball catch rate"]=128,
+ ["Display pedometer"]=256,["Allow carousel rotation"]=512
+}
+local speeds={"1/2","1","2","3","4"}
+function TrackerAPI.getOption(key)
+ local state=panelOptions()
+ if not state then return nil end
+ if key=="CarouselSpeed" then return speeds[(state>>10)&7] end
+ local flag=displayOptions[key]
+ if flag then return state&flag~=0 end
+end
+function TrackerAPI.setOption(key,value,category)
+ local state=panelOptions()
+ if not state or state&0x10000~=0 or category~=nil then return false end
+ if key=="CarouselSpeed" then
+  for i,speed in ipairs(speeds) do
+   if speed==value then return panelOptions((state&~(7<<10))|(i<<10))~=nil end
+  end
+  return false
+ end
+ local flag=displayOptions[key]
+ if not flag or type(value)~="boolean" then return false end
+ return panelOptions(value and (state|flag) or (state&~flag))~=nil
+end
 function TrackerAPI.getExtensionSelf(name)
  local item=CustomCode.ExtensionLibrary[name]
  return item and item.selfObject
@@ -1192,7 +1233,9 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size,const char
     if(luaL_loadbufferx(L,drawingAPI,sizeof(drawingAPI)-1,"drawing","t")){closeTrackerExtension(ext);return nullptr;}
     lua_pushcfunction(L,queueDrawing);
     lua_pushcfunction(L,saveTrackerSettings);
-    if(lua_pcall(L,2,0,0)){closeTrackerExtension(ext);return nullptr;}
+    lua_pushcfunction(L,panelOptions);
+    ext->options=-1;
+    if(lua_pcall(L,3,0,0)){closeTrackerExtension(ext);return nullptr;}
     if(settings&&length>0&&length<=32768){
         lua_getglobal(L,"PilotRestoreSettings");
         lua_pushlstring(L,settings,length);
@@ -1217,6 +1260,14 @@ CAPTURE int tickTrackerExtension(ExtensionState* ext,const char* event,const int
     snprintf(result,capacity,"%s",text);
     lua_pop(L,1);
     if(!rc)lua_replace(L,1);
+    return rc;
+}
+
+CAPTURE int tickTrackerPanel(ExtensionState* ext,const char* event,const int* party,char* result,int capacity,int* options){
+    ext->options=*options;
+    int rc=tickTrackerExtension(ext,event,party,result,capacity);
+    if(!rc)*options=ext->options;
+    ext->options=-1;
     return rc;
 }
 

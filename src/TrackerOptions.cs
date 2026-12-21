@@ -163,9 +163,35 @@ public partial class Pilot {
    portraitTimer.Enabled=Visible&&(iconSet==5||iconSet==7);
    Invalidate();
   }
+  // Keep the carousel speed when a script temporarily stops rotation.
+  bool editingOptions;
+  int stoppedSpeed=2;
+  int ExtensionOptions(){
+   if(!(hoenn||kanto)||IsDisposed||Disposing)return -1;
+   return (followEnemy?1:0)|(showNickname?2:0)|(showHealHP?4:0)|(alignRight?8:0)|
+    (showEffect?16:0)|(actualPP?32:0)|(showExperience?64:0)|(showCatchRate?128:0)|
+    (pedometer?256:0)|(rotation!=0?512:0)|((rotation==0?stoppedSpeed:rotation)<<10)|
+    (editingOptions?0x10000:0);
+  }
+  void SavePanelOptions(){
+   Atomic(SettingsFile,System.Text.Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,ExportOptions())));
+  }
+  void ApplyExtensionOptions(int flags){
+   int speed=(flags>>10)&7;
+   if(editingOptions||speed<1||speed>5)return;
+   var before=ExportOptions();
+   followEnemy=(flags&1)!=0;showNickname=(flags&2)!=0;showHealHP=(flags&4)!=0;
+   alignRight=(flags&8)!=0;showEffect=(flags&16)!=0;actualPP=(flags&32)!=0;
+   showExperience=(flags&64)!=0;showCatchRate=(flags&128)!=0;pedometer=(flags&256)!=0;
+   stoppedSpeed=speed;rotation=(flags&512)!=0?speed:0;
+   try{SavePanelOptions();}
+   catch{LoadOptions(before);throw;}
+   RefreshOptions();
+  }
   string[] ExportOptions(){
    var rows=new List<string>();
    if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
+   rows.Add("stoppedSpeed="+(rotation==0?stoppedSpeed:rotation));
    rows.Add("nicknames="+(showNickname?1:0));
    rows.Add("showCatchRate="+(showCatchRate?1:0));
    rows.Add("rotateField="+(rotateField?1:0));
@@ -194,6 +220,7 @@ public partial class Pilot {
     return values.TryGetValue(name,out s)&&int.TryParse(s,out n)&&n>=0&&n<=max?n:fallback;
    };
    hideUnbeaten=(hoenn||kanto)&&get("hideUnbeaten",0,1)>0;
+   stoppedSpeed=Math.Max(1,get("stoppedSpeed",2,5));
    showNickname=get("nicknames",0,1)>0;
    showCatchRate=get("showCatchRate",0,1)>0;
    rotateField=get("rotateField",1,1)>0;
@@ -500,9 +527,10 @@ public partial class Pilot {
   void ShowOptions(int tab){
    if(optionsPanel!=null)return;
    var before=ExportOptions();
+   editingOptions=true;
    var panel=optionsPanel=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(24,24,27),ForeColor=Color.White};
    var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);
-   panel.Font=font;panel.Disposed+=(o,e)=>{optionsPanel=null;font.Dispose();};
+   panel.Font=font;panel.Disposed+=(o,e)=>{editingOptions=false;optionsPanel=null;font.Dispose();};
    Controls.Add(panel);panel.BringToFront();
    var area=new Panel{AutoScroll=true};
    panel.Controls.Add(area);
@@ -512,7 +540,7 @@ public partial class Pilot {
    };
    var cancel=button(panel,UI.T("取消","Cancel"),()=>{LoadOptions(before);RefreshOptions();panel.Dispose();});
    var apply=button(panel,UI.T("保存","Save"),()=>{
-    try{Atomic(SettingsFile,System.Text.Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,ExportOptions())));}
+    try{SavePanelOptions();}
     catch(Exception ex){MessageBox.Show(this,ex.Message);return;}
     bagOpen=statsOpen=false;panel.Dispose();RefreshOptions();
    });
@@ -569,7 +597,7 @@ public partial class Pilot {
       toggle(UI.T("战斗能力变化","Battle stat changes"),rotateStages,b=>rotateStages=b);
       toggle(UI.T("计步器","Pedometer"),pedometer,b=>pedometer=b);
      }
-     if(HasRoamers)combo(UI.T("底栏轮播","Rotation"),UI.T("关闭|0.5×|1×|2×|3×|4×","Off|0.5×|1×|2×|3×|4×").Split('|'),rotation,n=>rotation=n);
+     if(HasRoamers)combo(UI.T("底栏轮播","Rotation"),UI.T("关闭|0.5×|1×|2×|3×|4×","Off|0.5×|1×|2×|3×|4×").Split('|'),rotation,n=>{if(rotation!=0)stoppedSpeed=rotation;rotation=n;});
      if(TwoRegions)combo(UI.T("地区","Regions"),UI.T("城都和关都|关都和城都|仅城都|仅关都","Johto + Kanto|Kanto + Johto|Johto|Kanto").Split('|'),badgeRegion,n=>badgeRegion=n);
      if(generation<=5&&(ds||hoenn||kanto)){
       string layouts=UI.T("下方|上方|左侧|右侧","Below|Above|Left|Right");

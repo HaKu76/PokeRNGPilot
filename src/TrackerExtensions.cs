@@ -15,7 +15,7 @@ public partial class Pilot {
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern IntPtr takeTrackerSettings(IntPtr vm,out int size);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
-   static extern int tickTrackerExtension(IntPtr vm,byte[] name,int[] party,[Out]byte[] result,int capacity);
+   static extern int tickTrackerPanel(IntPtr vm,byte[] name,int[] party,[Out]byte[] result,int capacity,ref int options);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern void closeTrackerExtension(IntPtr vm);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
@@ -179,7 +179,10 @@ public partial class Pilot {
    readonly string settingsPath;
    internal string settingsError="";
    internal TrackerExtension(byte[] source):this(source,null){}
-   internal TrackerExtension(byte[] source,string settingsFile){
+   readonly TeamPanel owner;
+   internal TrackerExtension(byte[] source,string settingsFile):this(source,settingsFile,null){}
+   internal TrackerExtension(byte[] source,string settingsFile,TeamPanel panel){
+    owner=panel;
     settingsPath=settingsFile;
     try{
      byte[] saved=new byte[0];
@@ -212,7 +215,13 @@ public partial class Pilot {
    }
    string Call(string name,int[] data){
     if(!live)return "";
-    int rc=tickTrackerExtension(vm,Encoding.UTF8.GetBytes(name+"\0"),data,buffer,buffer.Length);
+    int before=owner==null?-1:owner.ExtensionOptions(),options=before;
+    int rc=tickTrackerPanel(vm,Encoding.UTF8.GetBytes(name+"\0"),data,buffer,buffer.Length,ref options);
+    if(rc==0&&options!=before){
+     try{owner.ApplyExtensionOptions(options);settingsError="";}
+     catch(IOException ex){settingsError=ex.Message;}
+     catch(UnauthorizedAccessException ex){settingsError=ex.Message;}
+    }
     string value=Encoding.UTF8.GetString(buffer,0,Array.IndexOf(buffer,(byte)0));
     if(rc==0){
      if(settingsPath!=null){
@@ -274,7 +283,7 @@ public partial class Pilot {
   }
   readonly List<string> allowedExtensions=new List<string>();
   TrackerExtension LoadExtension(string path,byte[] source){
-   return new TrackerExtension(source,ExtensionConfig+"."+Path.GetFileName(path)+".settings");
+   return new TrackerExtension(source,ExtensionConfig+"."+Path.GetFileName(path)+".settings",this);
   }
   void SetupExtensions(){
    Disposed+=(o,e)=>{for(int i=running.Count-1;i>=0;i--)running[i].Dispose();running.Clear();foreach(var ext in extensions.Values)ext.Dispose();extensions.Clear();};

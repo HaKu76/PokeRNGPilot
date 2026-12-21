@@ -353,6 +353,50 @@ try{
 'Tracker extensions OK'
 $t=$a.GetType('Pilot+TeamPanel')
 $f=[Reflection.BindingFlags]'Instance,Public,NonPublic'
+$optionSource=[Text.Encoding]::UTF8.GetBytes(@"
+local api=TrackerAPI
+local e={}
+function e.startup()
+ assert(api.getOption("Show nicknames")==false)
+ assert(api.setOption("Show nicknames",true))
+ assert(api.setOption("Allow carousel rotation",false))
+ assert(api.setOption("CarouselSpeed","3"))
+ assert(api.getOption("CarouselSpeed")=="3" and api.getOption("Show nicknames"))
+ assert(not api.setOption("Show nicknames","false"))
+ assert(not api.setOption("CarouselSpeed","9"))
+ assert(not api.setOption("Unknown",true) and api.getOption("Unknown")==nil)
+end
+function e.configureOptions()
+ assert(api.getOption("Show nicknames")==false)
+ assert(not api.setOption("Display pedometer",true))
+ e.status="protected"
+end
+return e
+"@)
+$optPanel=[Activator]::CreateInstance($t,@('BPEJ'))
+$probe=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('options.lua',$optionSource))
+try{
+ if(!$t.GetField('showNickname',$f).GetValue($optPanel)){throw "Option write $($extType.GetField('error',$ef).GetValue($probe))"}
+ $reopened=[Activator]::CreateInstance($t,@('BPEJ'))
+ try{
+  if(!$t.GetField('showNickname',$f).GetValue($reopened) -or $t.GetField('rotation',$f).GetValue($reopened) -ne 0 -or $t.GetField('stoppedSpeed',$f).GetValue($reopened) -ne 4){throw 'Option reload'}
+ }finally{$reopened.Dispose()}
+ $t.GetField('showNickname',$f).SetValue($optPanel,$false)
+ $t.GetMethod('ShowOptions',$f).Invoke($optPanel,@(0))
+ $editor=$t.GetField('optionsPanel',$f).GetValue($optPanel)
+ $extType.GetMethod('Configure',$ef).Invoke($probe,@())
+ if($extType.GetField('status',$ef).GetValue($probe) -ne 'protected'){throw 'Option editor guard'}
+ $editor.Dispose()
+ $failedSource=[Text.Encoding]::UTF8.GetBytes("return {startup=function() assert(TrackerAPI.setOption('Display pedometer',true)) error('rollback') end}")
+ $failed=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('failed.lua',$failedSource))
+ try{
+  if($extType.GetField('error',$ef).GetValue($failed) -notmatch 'rollback' -or $t.GetField('pedometer',$f).GetValue($optPanel)){throw 'Failed callback changed panel'}
+ }finally{$failed.Dispose()}
+}finally{
+ $probe.Dispose()
+ $optPanel.Dispose()
+ Remove-Item -LiteralPath (Join-Path $tmp 'tracker/BPE.ini') -ErrorAction SilentlyContinue
+}
 foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ','CPUJ','IPKJ','IPGJ','IRBJ','IRAJ','IREJ','IRDJ','EKJJ','EK2J','ECRJ','ECLJ','BNDJ','BNEJ','A2AJ','A2BJ'){
  $p=[Activator]::CreateInstance($t,@($code))
  try{
