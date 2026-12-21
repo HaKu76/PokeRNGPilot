@@ -488,6 +488,37 @@ public partial class Pilot {
    if(value>1&&(skill==111||skill==116||skill==232))return value*.75;
    return value;
   }
+  readonly Dictionary<int,int[]> formStats=new Dictionary<int,int[]>();
+  readonly Dictionary<int,string> formNames=new Dictionary<int,string>(),formImages=new Dictionary<int,string>();
+  void LoadForms(){
+   if(generation!=4&&generation!=5)return;
+   string game=dexVersion==8?"d":dexVersion==9?"pt":dexVersion==10?"hgss":dexVersion==11?"bw":"b2w2";
+   foreach(var line in File.ReadAllLines(Asset("forms/nds.txt"))){
+    var fields=line.Split();
+    if(fields[0]!=game)continue;
+    int dex=int.Parse(fields[4]),key=32*dex+int.Parse(fields[1]);
+    var data=new int[12];
+    for(int j=0;j<data.Length;j++)data[j]=int.Parse(fields[j+4]);
+    formStats.Add(key,data);
+    formNames.Add(key,UI.English?fields[3].Replace('-',' '):fields[2]);
+    formImages.Add(key,"forms/"+dex+"-"+fields[3]+".png");
+   }
+  }
+  int FormKey(long[] mon){
+   if(formStats.Count==0||mon==null||(mon.Length!=34&&mon.Length!=41))return 0;
+   long form=mon[mon.Length-1];
+   if(form<=0||form>=32)return 0;
+   int key=(int)mon[0]*32+(int)form;
+   return formStats.ContainsKey(key)?key:0;
+  }
+  int[] MemberData(long[] mon){
+   int key=FormKey(mon);
+   return key==0?Array.ConvertAll(stats[mon[0]-1].Split(),int.Parse):formStats[key];
+  }
+  string FormSuffix(int key){
+   string name;
+   return formNames.TryGetValue(key,out name)?" · "+name:"";
+  }
   static readonly double[] coverageFactors={0,.25,.5,1,2,4};
   readonly List<int>[] coverageGroups=Array.ConvertAll(coverageFactors,v=>new List<int>());
   readonly Dictionary<int,int[]> coverageData=new Dictionary<int,int[]>();
@@ -504,12 +535,16 @@ public partial class Pilot {
      coverageParents.Add(int.Parse(entry.Value[3]));
     }
    }
+   foreach(var form in formStats){
+    int dex=form.Value[0];
+    if(dex!=550&&dex!=647&&book.slot.ContainsKey(dex))coverageData[form.Key]=form.Value;
+   }
    coverageStart=0;
    foreach(var rows in coverageGroups)rows.Clear();
    if(customTypes.Count==0)return;
    foreach(var entry in coverageData){
     int id=entry.Key;
-    if(finalOnly&&coverageParents.Contains(id))continue;
+    if(finalOnly&&coverageParents.Contains(entry.Value[0]))continue;
     var m=entry.Value;
     double best=0;
     foreach(int type in customTypes){
@@ -560,7 +595,12 @@ public partial class Pilot {
    return -1;
   }
   void CoverageClick(int hit){
-   if(hit>=140){OpenDex("P",coverageGroups[coverageGroup][coverageStart+hit-140]);return;}
+   if(hit>=140){
+    int key=coverageGroups[coverageGroup][coverageStart+hit-140];
+    jumpToForm=key;
+    try{OpenDex("P",coverageData[key][0]);}finally{jumpToForm=0;}
+    return;
+   }
    if(hit>=134)coverageStart+=hit==134?-12:12;
    else if(hit==133){customTypes.Clear();manualCoverage=true;BuildCoverage();}
    else if(hit==132){finalOnly=!finalOnly;BuildCoverage();}
@@ -579,7 +619,7 @@ public partial class Pilot {
     int id=coverageGroups[coverageGroup][coverageStart+hit-140];
     var m=coverageData[id];
     string typing=typeNames[m[2]]+(m[2]==m[3]?"":" / "+typeNames[m[3]]);
-    return species[id-1]+"  "+typing+Environment.NewLine+UI.T("种族值总和 ","BST ")+m[1]+UI.T("  ·  点击查看图鉴","  ·  Open Pokédex");
+    return species[m[0]-1]+FormSuffix(id)+"  "+typing+Environment.NewLine+UI.T("种族值总和 ","BST ")+m[1]+UI.T("  ·  点击查看图鉴","  ·  Open Pokédex");
    }
    if(hit>=130)return UI.T("切换打击面视图|使用当前攻击招式|仅显示无法继续进化的宝可梦|清空所选属性|上一页|下一页","Switch view|Use current attacks|Fully evolved only|Clear types|Previous|Next").Split('|')[hit-130];
    if(hit>=120)return UI.T("最佳攻击倍率 ","Best effectiveness ")+coverageFactors[hit-120]+"×";
@@ -617,7 +657,8 @@ public partial class Pilot {
    for(int i=0;i<12&&coverageStart+i<rows.Count;i++){
     int x=4+(w-8)*(i%6)/6,y=149+i/6*31;
     if(hover==140+i)box(x,y,(w-8)/6-2,31,"41414A");
-    Sprite(g,book.slot[rows[coverageStart+i]],x+(w-8)/12-15,y,30);
+    int key=rows[coverageStart+i];
+    Sprite(g,book.slot[coverageData[key][0]],x+(w-8)/12-15,y,30,false,null,key);
    }
    if(rows.Count==0)label(customTypes.Count==0?UI.T("请选择攻击属性","Select attack types"):UI.T("该倍率下没有宝可梦","No matches at this multiplier"),12,169,dim);
    if(coverageStart>0)label(UI.T("‹ 上一页","‹ Prev"),9,214,gold);
@@ -1040,7 +1081,7 @@ public partial class Pilot {
    gameGroup=group;dexVersion=DexVersion(group);
    hoenn=group=="BPE"||group=="AXV"||group=="AXP";kanto=group=="BPR"||group=="BPG";
    generation="EKJ EK2 ECR ECL".Contains(group)?6:"BND BNE A2A A2B".Contains(group)?7:group.StartsWith("IR")?5:"ADA APA CPU IPG IPK".Contains(group)?4:3;
-   ds=generation!=3;
+   ds=generation!=3;LoadForms();
    string suffix=ds?generation.ToString():"";
    stats=File.ReadAllLines(Asset("species"+suffix+".txt"));
    info=File.ReadAllLines(Asset("moves"+suffix+".txt"));
@@ -1345,7 +1386,15 @@ public partial class Pilot {
    for(int i=0;i<fields.Length;i++)if(!long.TryParse(fields[i],out values[i]))return false;
    return true;
   }
-  void Sprite(Graphics g,int id,int x,int y,int size,bool shiny=false,long[] member=null){
+  void Sprite(Graphics g,int id,int x,int y,int size,bool shiny=false,long[] member=null,int variant=0){
+   int key=variant!=0?variant:FormKey(member);
+   string file;
+   if(formImages.TryGetValue(key,out file)){
+    Image portrait;
+    if(!sprites.TryGetValue(-key,out portrait))sprites[-key]=portrait=Image.FromFile(Asset(file));
+    g.DrawImage(portrait,x,y,size,size);
+    return;
+   }
    if(iconSet==7&&DrawPal(g,id,x,y,size,member))return;
    if(iconSet!=0&&iconSet!=7&&DrawPortrait(g,id,x,y,size,shiny))return;
    Image icon;
@@ -1411,7 +1460,7 @@ public partial class Pilot {
     label("×",w-21,10,dim);
     var a=slots[pick];
     if(a==null){label(UI.T("等待队伍数据","Waiting for party"),w/2-50,100,dim);box(8,135,w-16,32,hover==45?"41414A":"26262B");label(UI.T("查询图鉴","Look up"),w/2-26,145,gold);return;}
-    var meta=Array.ConvertAll(stats[a[0]-1].Split(),int.Parse);
+    var meta=MemberData(a);
     int nature=a.Length>22&&a[22]>=0&&a[22]<25?(int)a[22]:(int)(a[1]%25);
     if(page==ViewPage.Catch&&catchState!=null){DrawCatch(label,box,w);return;}
     if(page==ViewPage.Coverage&&coverageList){DrawCoverage(g,label,box);return;}

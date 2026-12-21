@@ -142,7 +142,7 @@ public partial class Pilot {
    return String.Join(Environment.NewLine,lines);
   }
   string DefenseHint(long[] mon){
-   var meta=Array.ConvertAll(stats[mon[0]-1].Split(),int.Parse);
+   var meta=MemberData(mon);
    int skill=ds?(int)mon[11]:meta[4+mon[11]];
    var groups=new SortedDictionary<double,List<string>>();
    for(int i=0;i<(generation<6?17:18);i++){
@@ -152,7 +152,7 @@ public partial class Pilot {
     groups[multiplier].Add(typeNames[i]);
    }
    var lines=new List<string>();
-   lines.Add(species[meta[0]-1]+" · "+(includeAbility&&skill>0&&skill<=abilities.Length?abilities[skill-1]:UI.T("仅看属性","Types only")));
+   lines.Add(species[meta[0]-1]+FormSuffix(FormKey(mon))+" · "+(includeAbility&&skill>0&&skill<=abilities.Length?abilities[skill-1]:UI.T("仅看属性","Types only")));
    foreach(var group in groups){
     string tag=group.Key==0?UI.T("免疫","Immune"):group.Key>1?UI.T("弱点","Weak"):UI.T("抵抗","Resists");
     lines.Insert(1,tag+" ×"+group.Key.ToString("0.###")+"   "+String.Join("  ",group.Value));
@@ -163,6 +163,7 @@ public partial class Pilot {
   int headerDex,headerLevel,upcoming;
   string learnedHeader,levelHint;
   bool jumpToLevels;
+  int jumpToForm;
   void LearnHeader(int dex,int level){
    if(headerDex==dex&&headerLevel==level)return;
    if(book==null)book=new DexBook(dexVersion,stats);
@@ -382,6 +383,27 @@ public partial class Pilot {
      }
      y+=4;
      updateStats();
+     foreach(var variant in formStats){
+      int formId=variant.Key;
+      var values=variant.Value;
+      if(values[0]!=id)continue;
+      int top=y;
+      var image=new Panel{Name="FormIcon"+formId};
+      image.SetBounds(6,top,32,32);
+      image.Paint+=(o,e)=>Sprite(e.Graphics,local,0,0,32,false,null,formId);
+      body.Controls.Add(image);
+      string typing=typeNames[values[2]]+(values[2]==values[3]?"":" / "+typeNames[values[3]]);
+      if(jumpToForm==formId)scrollTo=top;
+      var heading=new Label{Text=formNames[formId]+"   "+typing+"   BST "+values[1],ForeColor=gold,AutoSize=true,MaximumSize=new Size(width-40,0)};
+      heading.Location=new Point(45,y);body.Controls.Add(heading);
+      y+=Math.Max(17,heading.GetPreferredSize(new Size(width-40,0)).Height)+2;
+      for(int stat=0;stat<6;stat++){
+       int column=stat%3,cellWidth=(width-40)/3;
+       var cell=new Label{Text=IVNames[stat]+" "+values[stat+6],ForeColor=muted,TextAlign=ContentAlignment.MiddleLeft};
+       cell.SetBounds(45+cellWidth*column,y+18*(stat/3),cellWidth,18);body.Controls.Add(cell);
+      }
+      y+=41;
+     }
      var skills=p[6].Split(',');
      for(int i=0;i<skills.Length;i++)if(skills[i]!="")
       jump("A",int.Parse(skills[i]),i==2?UI.T("隐藏特性   ","Hidden   "):UI.T("特性   ","Ability   "));

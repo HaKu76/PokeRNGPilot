@@ -72,6 +72,8 @@ https://github.com/DevonStudios/LuaScripts
 
 游戏列表头像来自 [Pokémon RNG Guides](https://github.com/zaksabeast/PokemonRNGGuides/tree/main/src/assets/pokemon/source)，保留原图。
 
+四、五代形态属性和种族值由 tools/tracker_forms.py 从 PokéFinder 的 Personal 数据导出，形态头像取自 NDS Ironmon Tracker 默认头像集。
+
 队伍面板参考 [NDS Ironmon Tracker](https://github.com/Brian0255/NDS-Ironmon-Tracker/tree/05a0be0d8e21ea1e976c11646582a782bda2edde/ironmon_tracker) 的招式、徽章、队伍图标、未选中属性图标和字段定义，[PKHeX](https://github.com/kwsch/PKHeX/tree/master/PKHeX.Core/Resources/text/items) 的道具名称及 [PokeLua](https://github.com/Real96/PokeLua) 的游戏地址。
 
 [Real96 Dolphin 4f31abb82e](https://github.com/Real96/dolphin/tree/4f31abb82e) 使用 [PokeLua](https://github.com/Real96/PokeLua/tree/main/Gen%203/Dolphin) 的游戏地址。宝可梦字段参考 PKHeX 的 [CK3](https://github.com/kwsch/PKHeX/blob/master/PKHeX.Core/PKM/CK3.cs) 与 [XK3](https://github.com/kwsch/PKHeX/blob/master/PKHeX.Core/PKM/XK3.cs)。

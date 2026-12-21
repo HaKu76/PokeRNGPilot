@@ -123,7 +123,7 @@ public partial class Pilot {
    int attack=MoveType(move,slots[pick]);
    long[] other=slots[target];
    if(attack<0||other==null)return;
-   var data=Array.ConvertAll(stats[other[0]-1].Split(),int.Parse);
+   var data=MemberData(other);
    double factor=Factor(attack,data[2])*(data[2]==data[3]?1:Factor(attack,data[3]));
    int skill=ds?(int)other[11]:data[4+other[11]];
    factor=DefenseMultiplier(attack,skill,factor);
@@ -265,7 +265,7 @@ public partial class Pilot {
   void TrackCounts(long[] mon,bool foe){
    var counts=encounterStats[foe?1:0];
    string identity=Identity(mon);
-   var data=Array.ConvertAll(stats[mon[0]-1].Split(),int.Parse);
+   var data=MemberData(mon);
    if(counts.individuals.Add(identity)){
     counts.Add(0,data[0],identity);
     counts.Add(1,data[2],identity);counts.Add(1,data[3],identity);

@@ -330,6 +330,20 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($null -ne $counts.GetValue($p)){throw 'stale counters'}
    $view.Dispose()
   }
+  if($code -match '^(ADA|APA|CPU|IPK|IPG|IR.)'){
+   $ndsForms=$t.GetField('formStats',$f).GetValue($p)
+   $formCount=if($code -match '^A'){5}elseif($code -match '^IR[ED]'){24}elseif($code -match '^IR'){18}else{12}
+   if($ndsForms.Count -ne $formCount){throw "Form count $code"}
+   $rotom=New-Object long[] 34
+   $rotom[0]=479;$rotom[33]=1
+   $metadata=$t.GetMethod('MemberData',$f)
+   $heat=$metadata.Invoke($p,(,$rotom.PSObject.BaseObject))
+   $expectedType=if($code -match '^IR'){9}else{7}
+   $expectedTotal=if($code -match '^A'){440}else{520}
+   if($heat[1] -ne $expectedTotal -or $heat[2] -ne 12 -or $heat[3] -ne $expectedType){throw "Rotom type $code"}
+   $rotom[33]=31
+   if($metadata.Invoke($p,(,$rotom.PSObject.BaseObject))[1] -ne 440){throw "Unknown form $code"}
+  }
   $coverageSlots=$t.GetField('slots',$f).GetValue($p)
   $coverageSlots[0]=[long[]](1,1,5,0,20,10,10,10,10,10,20,0,85,10,0,0,0,0,0,0)
   $touch=$t.GetMethod('OnMouseDown',$f)
@@ -339,6 +353,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   if($t.GetField('page',$f).GetValue($p).ToString() -ne 'Coverage'){throw "Coverage entry $code"}
   if(!$t.GetField('coverageList',$f).GetValue($p)){& $pressPanel 12 42}
   $groups=$t.GetField('coverageGroups',$f).GetValue($p)
+  if($code -match '^IR' -and !$groups[3].Contains((479*32+4))){throw "Fan Rotom coverage $code"}
   if(!$groups[0].Contains(292) -or !$groups[0].Contains(74) -or !$groups[5].Contains(130)){throw "Electric coverage $code"}
   & $pressPanel 20 67
   if($groups[0].Contains(74) -or !$groups[0].Contains(292)){throw "Dual coverage $code"}
@@ -486,6 +501,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($correct.Invoke($null,$sample[0..3]) -ne $sample[4]){throw 'incorrect marking grade'}
   }
   $open=$t.GetMethod('OpenDex',$f)
+  if($code -match '^IR|^CPU|^IP'){
+   $open.Invoke($p,@('P',479))
+   $formPanel=$t.GetField('dexPanel',$f).GetValue($p)
+   try{
+    foreach($variant in 1..5){
+     $portrait=$formPanel.Controls.Find(('FormIcon'+(479*32+$variant)),$true)[0]
+     if(!$portrait){throw "Missing Rotom $variant $code"}
+     $canvas=New-Object Drawing.Bitmap 32,32
+     try{$portrait.DrawToBitmap($canvas,$portrait.ClientRectangle)}finally{$canvas.Dispose()}
+    }
+   }finally{$formPanel.Dispose()}
+  }
   foreach($kind in 'P','M','A'){
    foreach($id in 0,1){
     $open.Invoke($p,@($kind,$id))
