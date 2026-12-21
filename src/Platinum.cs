@@ -86,7 +86,72 @@ internal sealed class CaptureAdvances {
  }
 }
 
+internal sealed class CaptureHistory {
+ string[] before;
+ string foe;
+ int turn;
+ ulong seed;
+ public void Reset(){before=null;}
+ public string Compare(string identity,int current,ulong state,int delta,string[] rows,Func<int,string> name){
+  var old=before;
+  if(old!=null&&foe==identity&&turn==current&&seed==state)return null;
+  bool same=old!=null&&foe==identity&&identity!=null&&current>=turn&&current-turn<=1&&delta>=0;
+  before=(string[])rows.Clone();foe=identity;turn=current;seed=state;
+  if(!same)return "";
+  var events=new System.Collections.Generic.List<string>();
+  int a,b;
+  if(int.TryParse(old[9].Split()[0],out a)&&int.TryParse(rows[9].Split()[0],out b)&&a>=0&&b>=0&&a!=b)
+   events.Add(UI.T("换人 ","Switch ")+(a+1)+"→"+(b+1));
+  for(int i=2;i<=8;i++){
+   var prev=old[i].Split();var next=rows[i].Split();
+   if(prev.Length<20||next.Length<20||prev[1]!=next[1]||prev[0]!=next[0])continue;
+   string who=i==8?UI.T("对手 ","Foe "):UI.T("队","P")+(i-1)+" ";
+   for(int j=12;j<20;j+=2)
+    if(prev[j]==next[j]&&next[j]!="0"&&int.Parse(prev[j+1])>int.Parse(next[j+1]))
+     events.Add(who+name(int.Parse(next[j]))+" PP−"+(int.Parse(prev[j+1])-int.Parse(next[j+1])));
+   int hp=int.Parse(next[10])-int.Parse(prev[10]);
+   if(hp!=0)events.Add(who+"HP"+hp.ToString("+0;-0"));
+  }
+  return events.Count>0?String.Join(" · ",events):UI.T("未检测到换人或 PP、HP 变化","No switch, PP or HP change");
+ }
+}
+
 internal sealed class CapturePanel:DsTool {
+ readonly CaptureHistory history=new CaptureHistory();
+ readonly ListView changes=new ListView{View=View.Details,FullRowSelect=true,ShowItemToolTips=true,HeaderStyle=ColumnHeaderStyle.Nonclickable,HideSelection=false};
+ readonly Label changeTitle=new Label{Text=UI.T("本场推进记录","Battle RNG log"),TextAlign=ContentAlignment.MiddleLeft};
+ readonly Button finishSample=new Button{Text=UI.T("结束测量","Finish"),FlatStyle=FlatStyle.Flat,Enabled=false};
+ bool manualSample;
+ string sentBall;
+ readonly ComboBox actionTag=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+ void RecordChange(string identity,int turn,ulong state,string[] rows){
+  measured=advances.Observe(identity,turn,state,gen5);
+  var text=history.Compare(identity,turn,state,measured,rows,tracker.CaptureMove);
+  if(text==null&&manualSample){
+   measured=0;text=UI.T("读数未变","Unchanged");
+  }
+  manualSample=false;
+  if(text==null)return;
+  if(text==""){changes.Items.Clear();actionTag.SelectedIndex=0;sentBall=null;return;}
+  if(sentBall!=null){
+   text=UI.T("投球按键 · ","Throw input · ")+sentBall+" · "+text;
+   sentBall=null;
+  }else if(actionTag.SelectedIndex>0)text=actionTag.Text+" · "+text;
+  actionTag.SelectedIndex=0;
+  var item=new ListViewItem(new[]{"T"+turn,"+"+measured,text}){ToolTipText=text,Tag=measured};
+  changes.Items.Insert(0,item);
+  if(changes.Items.Count>128)changes.Items.RemoveAt(128);
+  changes.EnsureVisible(0);
+ }
+ void MarkDistance(int distance){
+  bool matched=false;
+  foreach(ListViewItem item in changes.Items){
+   bool same=distance>0&&distance<=1024&&(int)item.Tag==distance;
+   if(same)matched=true;
+   item.BackColor=same?Color.FromArgb(255,238,191):Color.White;
+  }
+  changeTitle.Text=matched?UI.T("黄色 · 推进相同","Gold · Match"):UI.T("本场推进记录","Battle RNG log");
+ }
  readonly CaptureAdvances advances=new CaptureAdvances();
  readonly Label readings=new Label{TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(54,72,94)};
  int measured=-1;
@@ -204,7 +269,17 @@ internal sealed class CapturePanel:DsTool {
    table.Rows.Add(names[i],"—","—","—");table.Rows[i].Tag=i;
   }
   table.SelectionChanged+=(o,e)=>{if(!writing&&table.CurrentCell!=null&&table.CurrentRow!=null&&table.CurrentRow.Tag!=null){selection=(int)table.CurrentRow.Tag;last=null;confirm.Enabled=false;}};
-  Controls.AddRange(new Control[]{title,seed,caption,offset,table,option,mode,trainer});
+  changes.Columns.Add(UI.T("回合","Turn"),52);
+  changes.Columns.Add("RNG",65);
+  changes.Columns.Add(UI.T("观测变化（含对手行动）","Changes incl. foe"),240);
+  actionTag.Items.AddRange(UI.T("下次操作 · 自动记录|标记 · 手动投球|标记 · 攻击|标记 · 变化招式|标记 · 使用回复道具|标记 · 打开背包|标记 · 切换菜单|标记 · 等待","Next action · Auto|Tag · Manual throw|Tag · Attack|Tag · Status move|Tag · Healing item|Tag · Bag|Tag · Menu|Tag · Wait").Split('|'));
+  actionTag.SelectedIndex=0;
+  actionTag.SelectedIndexChanged+=(o,e)=>finishSample.Enabled=actionTag.SelectedIndex>0&&!pending;
+  finishSample.Click+=(o,e)=>{
+   if(actionTag.SelectedIndex<=0||pending)return;
+   manualSample=true;last=null;RefreshBattle();manualSample=false;
+  };
+  Controls.AddRange(new Control[]{title,seed,caption,offset,table,option,mode,trainer,changeTitle,changes,actionTag,finishSample});
   tools=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=Icon,Font=Font,BackColor=Color.White,ShowInTaskbar=false,ClientSize=new Size(328,500)};
   tools.MinimumSize=tools.Size;
   steps=new Pilot.StepRail(tools,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
@@ -253,7 +328,14 @@ internal sealed class CapturePanel:DsTool {
   if(dp||gen5){
    mode.SetBounds(14,y+2,119,24);option.SetBounds(134,y,74,27);trainer.SetBounds(217,y+2,w-225,24);
   }else trainer.SetBounds(14,y+2,w-25,24);
-  table.SetBounds(14,106,w-28,h-120);
+  int logHeight=Math.Max(94,Math.Min(200,h-480));
+  int logTop=h-logHeight-14;
+  table.SetBounds(14,106,w-28,logTop-148);
+  changeTitle.SetBounds(14,logTop-36,w-284,30);
+  actionTag.SetBounds(w-270,logTop-34,166,28);
+  finishSample.SetBounds(w-98,logTop-36,84,30);
+  changes.SetBounds(14,logTop,w-28,logHeight);
+  changes.Columns[2].Width=Math.Max(120,changes.ClientSize.Width-140);
   last=null;
  }
  string Predict(){
@@ -282,6 +364,7 @@ internal sealed class CapturePanel:DsTool {
   if(game.HasExited||game.MainWindowHandle!=h||GetForegroundWindow()!=h||!PostMessage(h,0x100,(IntPtr)keyA,(IntPtr)scan)){
    detail.Text=UI.T("按键发送失败","Key unavailable");last=null;return;
   }
+  sentBall=safari?UI.T("狩猎球","Safari Ball"):names[selection];
   pending=true;verified=null;sent=DateTime.UtcNow;
   try{await System.Threading.Tasks.Task.Delay(52);}
   finally{
@@ -309,11 +392,13 @@ internal sealed class CapturePanel:DsTool {
  void RefreshBattle(){
   if(game.HasExited){Close();return;}
   if(docking)Place(game,follow,tools);
+  string[] battleRows=null;
   string result="connecting";
   if(reader.Snapshot(ram)){
    tick.Interval=125;
    members=party.Nds(ram);
-   if(tracker.Visible)tracker.UpdateTeam(party.NdsPanel(ram,members));
+   battleRows=party.NdsPanel(ram,members);
+   if(tracker.Visible)tracker.UpdateTeam(battleRows);
    uint ids;
    trainer.Text=uint.TryParse(members[1],out ids)&&ids!=0?String.Format("TID {0:D5}   SID {1:D5}",ids&65535,ids>>16):code;
    result=Predict();
@@ -331,6 +416,8 @@ internal sealed class CapturePanel:DsTool {
   last=result;
   string[] lines=result.Split('\n');
   bool valid=lines.Length==14||lines.Length==5&&lines[4].StartsWith("Safari|");
+  finishSample.Enabled=valid&&!pending&&actionTag.SelectedIndex>0;
+  actionTag.Enabled=valid&&!pending;
   safari=valid&&lines.Length==5;
   if(safari)selection=0;
   title.Text=valid?lines[0]:result=="waiting"?UI.T("等待野生宝可梦出现","Waiting for wild encounter"):result=="busy"?UI.T("等待战斗指令","Waiting for command"):
@@ -342,9 +429,9 @@ internal sealed class CapturePanel:DsTool {
    ulong state;
    if(int.TryParse(lines[0].Substring(lines[0].LastIndexOf('T')+1),out turn)&&
       ulong.TryParse(lines[1].Split(' ')[0],System.Globalization.NumberStyles.HexNumber,System.Globalization.CultureInfo.InvariantCulture,out state)){
-    measured=advances.Observe(Person(members[8])??lines[0].Split(' ')[0],turn,state,gen5);
-   }else{advances.Reset();measured=-1;}
-  }else if(result!="busy"&&result!="bag"){advances.Reset();measured=-1;}
+    RecordChange(Person(members[8])??lines[0].Split(' ')[0],turn,state,battleRows);
+   }else{advances.Reset();history.Reset();measured=-1;}
+  }else if(result!="busy"&&result!="bag"){advances.Reset();history.Reset();measured=-1;}
   UpdateReadings();
   if(valid&&!pending)verified=null;
   steps.Index=pending||verified!=null?2:valid?1:0;
@@ -367,6 +454,7 @@ internal sealed class CapturePanel:DsTool {
     row.Cells[1].Value=Result(pred);
     int delta;
     row.Cells[2].Value=show&&parts.Length>3&&int.TryParse(parts[3],out delta)?(object)delta:null;
+    if(i==selection)MarkDistance(row.Cells[2].Value is int?(int)row.Cells[2].Value:-1);
     row.Cells[3].Value=show?(object)int.Parse(parts[2]):"—";
     row.DefaultCellStyle.BackColor=hit?Color.FromArgb(210,248,231):Color.White;
     if(safari&&i==0&&table.CurrentRow!=row)table.CurrentCell=row.Cells[0];

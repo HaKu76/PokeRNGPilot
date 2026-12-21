@@ -41,6 +41,17 @@ foreach($five in $false,$true){
  if($monitor.Observe("one",1,$first,$five) -ne -1){throw "rewind"}
  if($monitor.Observe("two",1,$after,$five) -ne -1){throw "new opponent"}
 }
+$history=[Activator]::CreateInstance($a.GetType("CaptureHistory"))
+$fixture=[string[]]@("","","1 21 5 0 20 0 0 0 0 0 10 0 33 20 0 0 0 0 0 0","-","-","-","-","-","2 22 5 0 20 0 0 0 0 0 20 0 44 30 0 0 0 0 0 0","0 0")
+$moveLabel=[Func[int,string]]{param($n) "Move$n"}
+if($history.Compare("foe",1,1,-1,$fixture,$moveLabel) -ne ""){throw "history baseline"}
+if($null -ne $history.Compare("foe",1,1,-1,$fixture,$moveLabel)){throw "idle duplicate"}
+$fixture[2]=$fixture[2].Replace("33 20","33 19").Replace("10 0 33","15 0 33")
+$fixture[8]=$fixture[8].Replace("44 30","44 28")
+$fixture[9]="1 0"
+$desc=$history.Compare("foe",2,2,1,$fixture,$moveLabel)
+foreach($token in "Move33","Move44","HP+5","1$([char]0x2192)2"){if(!$desc.Contains($token)){throw "history $desc"}}
+if($history.Compare("new",2,2,-1,$fixture,$moveLabel) -ne ""){throw "new battle"}
 $forward=$pilot.GetMethod('ForwardSeeds',$flags)
 $sample=$forward.Invoke($null,@([uint32]0,[uint32]37902,1))
 if(($sample|Select-Object -First 1).ToString('X8') -ne '8FA59FB6'){throw 'Emerald initial seed and advances'}

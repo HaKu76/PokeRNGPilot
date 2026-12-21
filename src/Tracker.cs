@@ -56,6 +56,7 @@ public partial class Pilot {
   static string Asset(string name){return Resource(@"assets\ironmon\"+name);}
   static string[] Names(string name){return File.ReadAllLines(Resource(@"assets\gen3\"+name+(UI.English?"_en":"_zh")+".txt"));}
   readonly string[] species=Names("species"),moves=Names("moves"),abilities=Names("abilities");
+  internal string CaptureMove(int id){return id>0&&id<moves.Length?moves[id]:"#"+id;}
   readonly string[] stats,info,items;
   readonly bool ds;
   readonly int[] icons;
