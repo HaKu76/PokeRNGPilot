@@ -477,6 +477,20 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   if(!$groups[0].Contains(74) -and !$groups[0].Contains(76)){throw "Coverage reset $code"}
   & $pressPanel ($p.Width-20) 42
   & $pressPanel ($p.Width-40) 15
+  if($code -eq 'CPUJ'){
+   $sample=New-Object long[] 32
+   $sample[0]=133;$sample[2]=20;$sample[4]=50;$sample[10]=50;$sample[30]=230
+   $coverageSlots[0]=$sample
+   $view=$t.GetField('page',$f)
+   $view.SetValue($p,[Enum]::Parse($view.FieldType,'Profile'))
+   $preview=New-Object Drawing.Bitmap 328,234
+   try{
+    $p.DrawToBitmap($preview,$p.ClientRectangle)
+    if($env:PRP_PREVIEW_DIR){$preview.Save((Join-Path $env:PRP_PREVIEW_DIR "friendship.png"))}
+    if($preview.GetPixel(310,214).G -lt 130){throw 'Friendship bar'}
+   }finally{$preview.Dispose()}
+   $view.SetValue($p,[Enum]::Parse($view.FieldType,'Home'))
+  }
   $coverageSlots[0]=$null
   $header=$t.GetMethod('LearnHeader',$f)
   $header.Invoke($p,@(1,1))
@@ -646,6 +660,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }
   }
   $book=$t.GetField('book',$f).GetValue($p)
+  $evoText=$book.GetType().GetField('text',$f).GetValue($book)
+  if($evoText['E169'] -notmatch '220' -or $evoText['E196'] -notmatch '220'){throw "Friendship threshold $code"}
+  $friend=$t.GetMethod('FriendshipEvolution',$f)
+  if(!$friend.Invoke($p,@(42)) -or $friend.Invoke($p,@(1)) -or $friend.Invoke($p,@(133)) -eq ($code -in 'BPRJ','BPGJ')){throw "Friendship evolution $code"}
   $dex=$book.GetType().GetField('pokemon',$f).GetValue($book)
   $slots=$book.GetType().GetField('slot',$f).GetValue($book)
   $rankMethod=$book.GetType().GetMethod('StatRanks',$f)

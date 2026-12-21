@@ -571,6 +571,14 @@ public partial class Pilot {
     return cmp==0?a.CompareTo(b):cmp;
    });
   }
+  // National dex numbers for friendship-based evolution.
+  bool FriendshipEvolution(int dex){
+   if(dex==133)return gameGroup!="BPR"&&gameGroup!="BPG";
+   if(generation>=7&&dex==772)return true;
+   if(generation>=5&&dex==527)return true;
+   if(generation>=4&&(dex==406||dex==427||dex==446||dex==447))return true;
+   return dex==42||dex==113||dex==172||dex==173||dex==174||dex==175||dex==298;
+  }
   int coverageAbility;
   void CurrentCoverage(){
    manualCoverage=false;
@@ -1633,7 +1641,23 @@ public partial class Pilot {
       string[] values={skill>0&&skill<=abilities.Length?abilities[skill-1]:"-",a.Length>20?Item(a[20]):"-",
        typeNames[1+bits*15/63]+"  "+HiddenStrength(a[3]),meta[1].ToString(),a.Length>=29?Effort(a)+" / 510":"-"};
       if(pick>=6&&hideValues){values[2]="—";values[4]="—";}
-      for(int i=0;i<5;i++){label(captions[i],12,118+i*22,dim);label(values[i],110,118+i*22,white);}
+      bool friendship=pick<6&&a.Length>30&&a[30]>=0&&a[30]<=255&&(ds||hoenn||kanto);
+      int step=friendship?20:22,topY=friendship?108:118;
+      for(int i=0;i<5;i++){label(captions[i],12,topY+i*step,dim);label(values[i],110,topY+i*step,white);}
+      if(friendship){
+       bool evolves=FriendshipEvolution(meta[0])||(generation==7&&meta[0]==52&&a.Length==34&&a[33]==1);
+       int cap=evolves?220:255;
+       label(UI.T("亲密度","Friendship"),12,208,dim);
+       label(a[30]+" / 255",110,208,white);
+       string hint=meta[0]==133?UI.T("分昼夜","Day/night"):meta[0]==406||meta[0]==447?UI.T("白天","Day"):"";
+       if(evolves)label((a[30]>=cap?UI.T("达标","Ready"):"≥220")+" "+hint,181,208,a[30]>=cap?green:dim);
+       int span=w-269;
+       if(span>0){
+        box(258,213,span,5,"111113");
+        int fill=(int)(span*Math.Min(cap,a[30])/cap);
+        if(fill>0)box(258,213,fill,5,a[30]>=cap?green:gold);
+       }
+      }
      }else{
       bool defense=page==ViewPage.Defense;
       var attacks=new int[customTypes.Count];customTypes.CopyTo(attacks);

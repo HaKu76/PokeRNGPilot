@@ -64,7 +64,8 @@ def condition(r,lang):
     for key,table,prefix in [("trigger_item_id",items,""),("held_item_id",items,t("携带","Hold ")),("location_id",locations,""),("known_move_id",moves,t("学会","Know ")),("known_move_type_id",types,t("招式属性","Move type ")),("party_type_id",types,t("同行属性","Party type ")),("party_species_id",mons,t("同行","Party ")),("trade_species_id",mons,t("交换对象","Trade for "))]:
         if r[key]:bits.append(prefix+lookup(table,key))
     for key,prefix in [("minimum_happiness",t("亲密度","Friendship ")),("minimum_beauty",t("美丽度","Beauty ")),("minimum_affection",t("友好度","Affection "))]:
-        if r[key]:bits.append(prefix+r[key])
+        # The generic CSV uses the modern threshold. These games predate Gen VIII.
+        if r[key]:bits.append(prefix+("220" if key=="minimum_happiness" else r[key]))
     if r["relative_physical_stats"]:bits.append(t("攻击","Atk")+{"1":">","0":"=","-1":"<"}[r["relative_physical_stats"]]+t("防御","Def"))
     if r["needs_overworld_rain"]=="1":bits.append(t("下雨","Rain"))
     if r["turn_upside_down"]=="1":bits.append(t("倒置主机","Upside down"))
