@@ -10,9 +10,9 @@ public partial class Pilot {
   readonly int dexVersion;
   readonly string gameGroup;
   sealed class RoutePage {
-   internal int layout,trainer;
+   internal int layout;
    internal string region="",regionTitle="";
-   internal string title,original;
+   internal string title;
    internal string search;
    internal readonly List<string[]> entries=new List<string[]>();
   }
@@ -29,7 +29,7 @@ public partial class Pilot {
     while((line=reader.ReadLine())!=null){
      var a=line.Split('\t');
      if(a[0]=="R"){
-      route=new RoutePage{layout=int.Parse(a[1]),original=a[2],title=UI.English||a[3]==""?a[2]:a[3],search=a[2]+" "+a[3]};
+      route=new RoutePage{layout=int.Parse(a[1]),title=UI.English||a[3]==""?a[2]:a[3],search=a[2]+" "+a[3]};
       if(a.Length>=6&&a[4]!=""){
        route.region=a[4];route.regionTitle=UI.English||a[5]==""?a[4]:a[5];
        route.search+=" "+a[4]+" "+a[5];
@@ -51,10 +51,6 @@ public partial class Pilot {
   }
   string EncounterName(string key){
    switch(key){
-    case "Shaking Spots":return UI.T("摇动草丛","Shaking grass");
-    case "Doubles Grass":return UI.T("深色草丛","Dark grass");
-    case "Ext. Grass":return UI.T("外侧草丛","Exterior grass");
-    case "Int. Grass":return UI.T("内侧草丛","Interior grass");
     case "Walking":return UI.T("草丛 / 洞窟","Walking");
     case "Surfing":return UI.T("冲浪","Surfing");
     case "Underwater":return UI.T("潜水","Underwater");
@@ -85,17 +81,7 @@ public partial class Pilot {
     default:return 5;
    }
   }
-  sealed class TrainerTeam {
-   internal string title,search;
-   internal int page;
-   internal readonly List<TrainerMember> party=new List<TrainerMember>();
-  }
-  sealed class TrainerMember {
-   internal int dex,level;
-   internal string name,item;
-  }
   sealed class DexBook {
-   internal readonly SortedDictionary<int,TrainerTeam> trainers=new SortedDictionary<int,TrainerTeam>();
    internal readonly Dictionary<int,string[]> pokemon=new Dictionary<int,string[]>();
    internal readonly Dictionary<string,string> text=new Dictionary<string,string>();
    internal readonly Dictionary<string,string> english=new Dictionary<string,string>();
@@ -116,14 +102,6 @@ public partial class Pilot {
     }
     return ranks[speciesId];
    }
-   internal readonly Dictionary<int,List<int>> parents=new Dictionary<int,List<int>>();
-   internal readonly Dictionary<int,List<int>> children=new Dictionary<int,List<int>>();
-   internal void Link(int source,int target){
-    if(!children.ContainsKey(source))children[source]=new List<int>();
-    if(!parents.ContainsKey(target))parents[target]=new List<int>();
-    if(children[source].Contains(target))return;
-    children[source].Add(target);parents[target].Add(source);
-   }
    internal DexBook(int version,string[] stats){
     for(int i=0;i<stats.Length;i++)if(stats[i]!="0")slot[int.Parse(stats[i].Split()[0])]=i+1;
     using(var stream=File.OpenRead(Asset("dex"+version+".gz")))
@@ -141,404 +119,9 @@ public partial class Pilot {
       }
      }
     }
-    foreach(var entry in pokemon){
-     int source=int.Parse(entry.Value[3]);
-     if(source>0)Link(source,entry.Key);
-    }
    }
   }
   DexBook book;
-  bool customStats;
-  static string LogKey(string name){
-   return new string(Array.FindAll(name.ToCharArray(),char.IsLetterOrDigit)).ToUpperInvariant();
-  }
-  Dictionary<string,int> LogAbilities(){
-   var index=new Dictionary<string,int>();
-   int limit=generation==3?76:generation==4?123:164;
-   foreach(string lang in new[]{"en","zh"}){
-    var names=File.ReadAllLines(Resource(@"assets\gen3\abilities_"+lang+".txt"));
-    for(int i=0;i<limit;i++){
-     string key=LogKey(names[i]);
-     if(key.Length>0)index[key]=i+1;
-    }
-   }
-   return index;
-  }
-  void ReadLogTraits(string[] fields,int id,string[] meta,string[] dex,Dictionary<string,int> abilityIds){
-   var pair=fields[2].Split('/');
-   if(pair.Length>2)throw new InvalidDataException(UI.T("属性格式错误 ","Invalid types ")+id);
-   for(int i=0;i<2;i++){
-    string value=pair[Math.Min(i,pair.Length-1)].Trim().ToUpperInvariant();
-    int type=Array.IndexOf(types,value);
-    if(type<0||type>16)throw new InvalidDataException(UI.T("无法识别属性 ","Unknown type ")+id+"  "+value);
-    meta[2+i]=type.ToString();
-   }
-   if(fields.Length==9)return;
-   var slots=new string[]{"","",""};
-   for(int i=0;i<(generation==5?3:2)&&9+i<fields.Length;i++){
-    string key=LogKey(fields[9+i]);
-    if(key.Length==0||key=="NONE")continue;
-    int skill;
-    if(!abilityIds.TryGetValue(key,out skill))
-     throw new InvalidDataException(UI.T("无法识别特性 ","Unknown ability ")+id+"  "+fields[9+i]);
-    slots[i]=skill.ToString();
-   }
-   if(slots[0]=="")throw new InvalidDataException(UI.T("缺少第一特性 ","Missing first ability ")+id);
-   meta[4]=slots[0];meta[5]=slots[1]==""?slots[0]:slots[1];
-   dex[6]=String.Join(",",slots);
-  }
-  static string SpeciesKey(string name){
-   return LogKey(name.Replace("♀","F").Replace("♂","M"));
-  }
-  void ReadLogTrainers(string file,DexBook next,Dictionary<string,int> names){
-   bool reading=false;
-   foreach(string raw in File.ReadLines(file)){
-    string line=raw.Trim().Replace("Pokémon","Pokemon");
-    if(line.StartsWith("--")){reading=line=="--Trainers Pokemon--";continue;}
-    if(!reading)continue;
-    if(line==""||line.StartsWith("Randomization of ")){reading=false;continue;}
-    int start=line.IndexOf('('),end=line.LastIndexOf(')'),id;
-    int split=end<0?-1:line.IndexOf(" - ",end,StringComparison.Ordinal);
-    if(!line.StartsWith("#")||start<2||end<=start||split<0||
-       !int.TryParse(line.Substring(1,start-1),out id)||id<1||next.trainers.ContainsKey(id))
-     throw new InvalidDataException(UI.T("训练家记录错误 ","Invalid trainer ")+line);
-    string full=line.Substring(start+1,end-start-1);
-    int rename=full.IndexOf("=>",StringComparison.Ordinal);
-    string title="#"+id+"   "+(rename<0?full:full.Substring(rename+2)).Trim();
-    var team=new TrainerTeam{title=title,search=title+" "+full};
-    foreach(string entry in line.Substring(split+3).Split(',')){
-     int lv=entry.LastIndexOf(" Lv",StringComparison.OrdinalIgnoreCase),level;
-     if(lv<1||!int.TryParse(entry.Substring(lv+3).TrimStart(' ','.'),out level)||level<1||level>100||team.party.Count>=6)
-      throw new InvalidDataException(UI.T("训练家队伍格式错误 ","Invalid trainer party ")+entry);
-     var parts=entry.Substring(0,lv).Split('@');
-     string name=parts[0].Trim(),item=parts.Length>1?parts[1].Trim():"";
-     int dex;names.TryGetValue(SpeciesKey(name),out dex);
-     team.party.Add(new TrainerMember{dex=dex,name=name,item=item,level=level});
-     team.search+=" "+name+" "+item+(dex>0?" "+species[dex-1]:"");
-    }
-    next.trainers.Add(id,team);
-   }
-  }
-  static void ReadEvolutions(string file,DexBook next,Dictionary<string,int> names){
-   bool reading=false,started=false;
-   int nidoran=0;
-   Func<string,int> resolve=name=>{
-    string key=SpeciesKey(name);
-    if(key=="NIDORAN")key+=nidoran++%2==0?"F":"M";
-    int id;
-    if(!names.TryGetValue(key,out id)||id<=0)throw new InvalidDataException(UI.T("进化表无法识别宝可梦 ","Unknown evolution species ")+name.Trim());
-    return id;
-   };
-   foreach(string raw in File.ReadLines(file)){
-    string line=raw.Trim();
-    if(line=="--Randomized Evolutions--"){reading=true;continue;}
-    if(!reading)continue;
-    if(line.StartsWith("--")||line.StartsWith("Randomization of "))break;
-    if(line.Length==0){if(started)break;continue;}
-    int arrow=line.IndexOf("->",StringComparison.Ordinal);
-    if(arrow<1)throw new InvalidDataException(UI.T("进化表格式错误 ","Invalid evolution row ")+line);
-    int source=resolve(line.Substring(0,arrow));
-    if(!started){
-     next.parents.Clear();next.children.Clear();
-     foreach(int id in next.pokemon.Keys)next.text.Remove("E"+id);
-     started=true;
-    }
-    var destinations=line.Substring(arrow+2).Replace(" and ",",").Split(',');
-    foreach(string part in destinations){
-     if(part.Trim().Length==0)continue;
-     int target;
-     if(names.TryGetValue(SpeciesKey(part),out target)&&target>0)next.Link(source,target);
-     else{
-      string normalized=part.Replace(". ",".");
-      foreach(string token in normalized.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries))
-       next.Link(source,resolve(token));
-     }
-    }
-   }
-   if(reading&&!started)throw new InvalidDataException(UI.T("进化表为空","Empty evolution table"));
-  }
-  void ReadLogMoves(string file,DexBook next,string[] details){
-   var names=File.ReadAllLines(Resource(@"assets\gen3\moves_en.txt"));
-   var lookup=new Dictionary<string,int>();
-   for(int i=1;i<=details.Length;i++)lookup[LogKey(names[i])]=i;
-   var custom=new HashSet<int>();
-   bool reading=false,header=false;
-   foreach(string raw in File.ReadLines(file)){
-    string line=raw.Trim();
-    if(line.StartsWith("--")){reading=header=line=="--Move Data--";continue;}
-    if(!reading)continue;
-    if(line.Length==0||line.StartsWith("Randomization of ")){reading=false;continue;}
-    var fields=line.Split('|');
-    int id;
-    if(!int.TryParse(fields[0],out id)){
-     if(header){header=false;continue;}
-     throw new InvalidDataException(UI.T("招式行格式错误","Invalid move row"));
-    }
-    header=false;
-    if(fields.Length<6||id<1||id>details.Length||!custom.Add(id))
-     throw new InvalidDataException(UI.T("招式编号错误或重复 ","Invalid or duplicate move ")+id);
-    string type=fields[2].Trim().ToUpperInvariant();
-    if(type=="???")type="UNKNOWN";
-    if(Array.IndexOf(types,type)<0)throw new InvalidDataException(UI.T("未知招式属性 ","Unknown move type ")+type);
-    var values=details[id-1].Split();
-    values[0]=type;
-    for(int i=3;i<=5;i++){
-     string token=fields[i].Trim();
-     if(token==""||token=="-")continue;
-     byte value;
-     if(!byte.TryParse(token,out value))throw new InvalidDataException(UI.T("招式数值错误 ","Invalid move data ")+id);
-     values[i==3?1:i==4?3:2]=value.ToString();
-    }
-    details[id-1]=String.Join(" ",values);
-    lookup[LogKey(fields[1])]=id;
-   }
-   var sets=new Dictionary<int,List<string>>();
-   int current=0;
-   reading=false;
-   foreach(string raw in File.ReadLines(file)){
-    string line=raw.Trim().Replace("Pokémon","Pokemon");
-    if(line.StartsWith("--")){reading=line=="--Pokemon Movesets--";current=0;continue;}
-    if(!reading)continue;
-    if(line.Contains("->")&&char.IsDigit(line[0])){
-     if(!int.TryParse(line.Split(' ')[0],out current)||!next.pokemon.ContainsKey(current)||sets.ContainsKey(current))
-      throw new InvalidDataException(UI.T("升级招式编号错误 ","Invalid learnset ")+line);
-     sets.Add(current,new List<string>());
-     continue;
-    }
-    if(line.StartsWith("Egg Moves:")){current=0;continue;}
-    if(current==0)continue;
-    int colon=line.IndexOf(':'),level=0,moveId;
-    if(colon<0)continue;
-    string label=line.Substring(0,colon).Trim();
-    if(label.StartsWith("Level ")){
-     if(!int.TryParse(label.Substring(6),out level)||level<1||level>100)
-      throw new InvalidDataException(UI.T("学习等级错误 ","Invalid move level ")+label);
-    }else if(label!="Learned upon evolution")continue;
-    if(!lookup.TryGetValue(LogKey(line.Substring(colon+1)),out moveId))
-     throw new InvalidDataException(UI.T("无法识别招式 ","Unknown move ")+line);
-    sets[current].Add(level+":"+moveId);
-   }
-   foreach(var set in sets){
-    if(set.Value.Count==0)throw new InvalidDataException(UI.T("缺少升级招式 ","Missing learnset ")+set.Key);
-    next.pokemon[set.Key][5]=String.Join(",",set.Value);
-   }
-  }
-  static readonly int[] landRates={20,20,10,10,10,10,5,5,4,4,1,1},waterRates={60,30,5,4,1};
-  string LogArea(string area,string method,int number){
-   int preferred=0;
-   if(dexVersion==8||dexVersion==9){
-    int shift=dexVersion==9?4:0;
-    if(area=="Lake Verity"&&method=="Walking")preferred=341+shift;
-    if(area=="Route 204"&&method=="Walking")preferred=379+shift;
-    if(area=="Route 204"&&method=="Old Rod")preferred=382+shift;
-    if(area=="Route 218"&&method=="Walking")preferred=-1;
-   }else if(dexVersion==10&&method=="Walking"){
-    if(area=="Ruins of Alph")preferred=68;
-    if(area=="Dark Cave")preferred=365;
-   }else if(dexVersion==11){
-    if(area=="Wellspring Cave"&&method=="Walking")preferred=181;
-    if(area=="Wellspring Cave"&&method=="Shaking Spots")preferred=182;
-    if(area.StartsWith("Pinwheel",StringComparison.OrdinalIgnoreCase)&&number>=18&&number<=23)
-     return number<21?"Pinwheel Exterior":"Pinwheel Interior";
-   }
-   // Keep non-preferred sets separately discoverable without mixing their probabilities.
-   return preferred!=0&&number!=preferred?area+"  #"+number:area;
-  }
-  List<RoutePage> ReadWildSets(string file,Dictionary<string,int> names){
-   var result=new List<RoutePage>();
-   bool reading=false;
-   string title=null,season="";
-   int setNumber=0,towerFloor=0;
-   var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-   var slots=new List<int[]>();
-   Action flush=()=>{
-    if(title==null)return;
-    if(slots.Count==0)throw new InvalidDataException(UI.T("遇敌表为空 ","Empty encounter table ")+title);
-    string area=title,method="";
-    foreach(string key in new[]{"Grass/Cave","Doubles Grass","Shaking Grass","Shaking Spots","Ext. Grass","Int. Grass","Grass","Surfing","Surf","Rock Smash","Fishing","Old Rod","Good Rod","Super Rod","Headbutt","Bug Catching"}){
-     int at=title.LastIndexOf(" "+key,StringComparison.OrdinalIgnoreCase);
-     if(at<0)continue;
-     area=title.Substring(0,at).Trim();method=title.Substring(at+1).Trim();
-     if(method=="Grass/Cave")method="Walking";
-     if(method=="Rock Smash")method="RockSmash";
-     break;
-    }
-    area=LogArea(area,method,setNumber);
-    if(dexVersion==10&&area=="Sprout Tower")area+=" "+(++towerFloor)+"F";
-    if(dexVersion==14&&method=="Walking"&&(setNumber==142||setNumber==148))
-     method=setNumber==142?"Ext. Grass":"Int. Grass";
-    if(season!="")area+=" · "+season;
-    if(!used.Add(area+"|"+method))area+="  #"+setNumber;
-    var page=new RoutePage{layout=-1,original=area,title=area,search=area+" "+title+" #"+setNumber};
-    Action<int,string,int[]> group=(start,label,weights)=>{
-     var sums=new Dictionary<int,int[]>();
-     int count=weights==null?slots.Count:weights.Length;
-     for(int i=0;i<count;i++){
-      var slot=slots[start+i];int id=slot[0];
-      int[] value;
-      if(!sums.TryGetValue(id,out value))sums[id]=value=new[]{101,0,0};
-      value[0]=Math.Min(value[0],slot[1]);value[1]=Math.Max(value[1],slot[2]);
-      if(weights!=null)value[2]+=weights[i];
-     }
-     page.search+=" "+EncounterName(label);
-     foreach(var pair in sums){
-      var v=pair.Value;
-      page.entries.Add(new[]{"W","",label,pair.Key.ToString(),v[0].ToString(),v[1].ToString(),weights==null?"":v[2].ToString()});
-      page.search+=" "+species[pair.Key-1];
-     }
-    };
-    if(generation==3&&method=="Fishing"&&slots.Count==10){
-     group(0,"Old Rod",new[]{70,30});group(2,"Good Rod",new[]{60,20,20});group(5,"Super Rod",new[]{40,40,15,4,1});
-    }else if(method=="Headbutt"&&slots.Count==12){
-     var rates=new[]{50,15,15,10,5,5};
-     group(0,UI.T("头锤（常见）","Headbutt (C)"),rates);group(6,UI.T("头锤（稀有）","Headbutt (R)"),rates);
-    }else{
-     int[] rates=null;
-     if(slots.Count==12&&(method.Contains("Grass")||method=="Walking"||method=="Shaking Spots"||method.Contains("Cave")))rates=landRates;
-     if(slots.Count==5&&(method.Contains("Surf")||method=="RockSmash"||method=="Old Rod"))rates=waterRates;
-     if(slots.Count==5&&(method=="Good Rod"||method=="Super Rod"||generation==5&&method.Contains("Fishing")))rates=new[]{40,40,15,4,1};
-     if(gameGroup=="IPK"||gameGroup=="IPG"){
-      if(slots.Count==5&&method.EndsWith(" Rod"))rates=new[]{40,30,15,10,5};
-      if(slots.Count==2&&method=="RockSmash")rates=new[]{80,20};
-      if(slots.Count==6&&method=="Headbutt")rates=new[]{50,15,15,10,5,5};
-     }
-     if(slots.Count==10&&method.Contains("Bug Catching"))rates=new[]{20,20,10,10,10,10,5,5,5,5};
-     group(0,method==""?title:method,rates);
-    }
-    result.Add(page);slots.Clear();title=null;
-   };
-   foreach(string raw in File.ReadLines(file)){
-    string line=raw.Trim().Replace("Pokémon","Pokemon");
-    if(line=="--Wild Pokemon--"){reading=true;continue;}
-    if(!reading)continue;
-    if(line.StartsWith("--")||line.StartsWith("Randomization of "))break;
-    if(line.StartsWith("Set #")){
-     flush();
-     int start=line.IndexOf(" - ",StringComparison.Ordinal),end;
-     if(start<6||!int.TryParse(line.Substring(5,start-5),out setNumber))throw new InvalidDataException(line);
-     title=line.Substring(start+3).Trim();season="";
-     if(generation==5){
-      var match=System.Text.RegularExpressions.Regex.Match(title,@"(?i)\b(Spring|Summer|Autumn|Fall|Winter)\b");
-      if(match.Success){
-       string token=match.Value.ToLowerInvariant();
-       int index=token=="spring"?0:token=="summer"?1:token=="winter"?3:2;
-       season=UI.T("春季|夏季|秋季|冬季","Spring|Summer|Autumn|Winter").Split('|')[index];
-       title=title.Remove(match.Index,match.Length).Replace("()","").Replace("[]","").Replace("  "," ").Trim(' ','-');
-      }
-     }
-     end=title.LastIndexOf(" (",StringComparison.Ordinal);
-     if(end>0&&title.EndsWith(")")&&System.Text.RegularExpressions.Regex.IsMatch(title.Substring(end),@"(?i)rate|^\(\d+%?\)$"))
-      title=title.Substring(0,end).Trim();
-    }else if(line!=""){
-     var match=System.Text.RegularExpressions.Regex.Match(line,@"^(.+?)\s+Lvs?\.?\s*(\d+)(?:-(\d+))?(?:\s|$)");
-     int id,low,high;
-     if(title==null||!match.Success||!names.TryGetValue(SpeciesKey(match.Groups[1].Value),out id)||id<=0||
-        !int.TryParse(match.Groups[2].Value,out low)||!int.TryParse(match.Groups[3].Success?match.Groups[3].Value:match.Groups[2].Value,out high)||low<1||high>100||low>high)
-      throw new InvalidDataException(UI.T("遇敌记录错误 ","Invalid encounter ")+line);
-     slots.Add(new[]{id,low,high});
-    }
-   }
-   flush();return result;
-  }
-  void LoadBaseStats(string file){
-   var wildPages=new List<RoutePage>();
-   var defaults=File.ReadAllLines(Asset("species"+(ds?generation.ToString():"")+".txt"));
-   var next=new DexBook(dexVersion,defaults);
-   var details=File.ReadAllLines(Asset("moves"+(ds?generation.ToString():"")+".txt"));
-   if(file!=null){
-    var found=new HashSet<int>();
-    var abilityIds=LogAbilities();
-    var names=new Dictionary<string,int>();
-    bool reading=false,header=false;
-    foreach(string raw in File.ReadLines(file)){
-     string line=raw.Trim().Replace("Pokémon","Pokemon");
-     if(line.StartsWith("Randomization of ",StringComparison.OrdinalIgnoreCase)){
-      reading=false;
-      int end=line.IndexOf(" completed",StringComparison.OrdinalIgnoreCase);
-      if(end>17){
-       string game=line.Substring(17,end-17).Replace("Pokemon ","").Replace(" Version","").Replace(" ","");
-       if(!String.Equals(game,Library.EnglishGameName(gameGroup).Replace(" ",""),StringComparison.OrdinalIgnoreCase))
-        throw new InvalidDataException(UI.T("日志与当前游戏版本不符","Log belongs to a different game"));
-      }
-     }
-     if(line=="--Pokemon Base Stats & Types--"){reading=true;header=true;continue;}
-     if(!reading)continue;
-     if(line.StartsWith("--")||(line.Length==0&&found.Count>0)){reading=false;continue;}
-     string[] fields=line.Split('|');
-     int id;
-     if(!int.TryParse(fields[0],out id)){
-      if(header){if(line.Length!=0)header=false;continue;}
-      throw new InvalidDataException(UI.T("种族值记录格式错误","Malformed base stat row"));
-     }
-     header=false;
-     if(fields.Length<9||!next.pokemon.ContainsKey(id)||!found.Add(id))
-      throw new InvalidDataException(UI.T("图鉴编号不匹配或重复 ","Unexpected or duplicate species ")+id);
-     int total=0;
-     var values=new int[6];
-     for(int i=0;i<6;i++){
-      if(!int.TryParse(fields[3+i],out values[i])||values[i]<1||values[i]>255)
-       throw new InvalidDataException(UI.T("种族值超出范围 ","Invalid base stat for ")+id);
-      total+=values[i];
-     }
-     string key=SpeciesKey(fields[1]);
-     if(key=="NIDORAN"&&(id==29||id==32))key+=id==29?"F":"M";
-     names[key]=names.ContainsKey(key)?0:id;
-     next.pokemon[id][4]=String.Join(" ",values);
-     int slot=next.slot[id]-1;
-     var meta=defaults[slot].Split();meta[1]=total.ToString();
-     ReadLogTraits(fields,id,meta,next.pokemon[id],abilityIds);
-     defaults[slot]=String.Join(" ",meta);
-    }
-    if(found.Count!=next.pokemon.Count)
-     throw new InvalidDataException(UI.T("种族值资料不完整 ","Incomplete base stats ")+found.Count+" / "+next.pokemon.Count);
-    wildPages=ReadWildSets(file,names);
-    ReadLogTrainers(file,next,names);
-    ReadEvolutions(file,next,names);
-    ReadLogMoves(file,next,details);
-   }
-   routes.Clear();ReadRoutes();
-   if(wildPages.Count>0){
-    foreach(var route in routes){
-     route.entries.RemoveAll(e=>e[0]=="W");
-     if(route.original!=null){
-      route.search=route.title+" "+route.original+" "+route.region+" "+route.regionTitle;
-      foreach(var item in route.entries)if(item[0]=="T")route.search+=" "+item[2]+" "+item[6]+" "+item[3].Replace('-',' ');
-     }
-    }
-    foreach(var page in wildPages){
-     var target=routes.Find(route=>route.original!=null&&LogKey(route.original)==LogKey(page.original));
-     if(target==null)routes.Add(page);
-     else{target.entries.AddRange(page.entries);target.search+=" "+page.search;}
-    }
-   }
-   foreach(var pair in next.trainers){
-    var team=pair.Value;
-    routes.Add(new RoutePage{trainer=pair.Key,layout=-1,title=team.title,search=team.search});
-    team.page=routes.Count;
-   }
-   Array.Copy(details,info,info.Length);headerDex=-1;
-   Array.Copy(defaults,stats,stats.Length);book=next;customStats=file!=null;
-   encounterStats=new[]{new EncounterStats(),new EncounterStats()};
-   foreach(string entry in orderedLog){
-    var parts=entry.Split('\t');long[] mon;
-    if(Numbers(parts[1].Split(' '),out mon))TrackCounts(mon,parts[0]=="1");
-   }
-   if(dexPanel!=null)dexPanel.Dispose();
-   if(optionsPanel!=null)optionsPanel.Dispose();
-   Invalidate();
-  }
-  void ImportBaseStats(){
-   using(var picker=new OpenFileDialog{Filter="Randomizer log|*.log;*.txt|All files|*.*",RestoreDirectory=true}){
-    if(picker.ShowDialog(this)!=DialogResult.OK)return;
-    try{
-     LoadBaseStats(picker.FileName);
-     MessageBox.Show(this,UI.T("本次会话已载入随机化资料，共 ","Loaded randomized data for this session. Species ")+book.pokemon.Count);
-    }catch(Exception ex){
-     if(!(ex is IOException||ex is InvalidDataException||ex is UnauthorizedAccessException))throw;
-     MessageBox.Show(this,ex.Message);
-    }
-   }
-  }
   int headerDex,headerLevel,upcoming;
   string learnedHeader,levelHint;
   bool jumpToLevels;
@@ -675,7 +258,7 @@ public partial class Pilot {
      l.Location=new Point(6,y);body.Controls.Add(l);y+=Math.Max(16,l.GetPreferredSize(new Size(width,0)).Height)+5;
     };
     Action<string,int,string> jump=(target,index,prefix)=>{
-     if(index<1||(target=="R"?index>routes.Count:target=="P"?!book.pokemon.ContainsKey(index):!book.text.ContainsKey(target+index)))return;
+     if(index<1||(target=="P"?!book.pokemon.ContainsKey(index):!book.text.ContainsKey(target+index)))return;
      var b=button(body,prefix+name(target,index)+"   ›",6,y,width,()=>go(target,index));
      b.TextAlign=ContentAlignment.MiddleLeft;b.ForeColor=link;y+=30;
     };
@@ -689,19 +272,6 @@ public partial class Pilot {
     header.SetBounds(36,0,width-61,28);body.Controls.Add(header);y=35;
     if(k=="R"){
      var route=routes[id-1];
-     if(route.trainer!=0){
-      var team=book.trainers[route.trainer];
-      int min=100,max=0,total=0;
-      foreach(var member in team.party){
-       min=Math.Min(min,member.level);max=Math.Max(max,member.level);total+=member.level;
-      }
-      row("Lv."+min+"–"+max+UI.T("    平均等级 ","    Average ")+((double)total/team.party.Count).ToString("0.#"),gold);
-      foreach(var member in team.party){
-       string prefix="Lv."+member.level+"   ";
-       if(member.dex>0)jump("P",member.dex,prefix);else row(prefix+member.name,Color.White);
-       if(member.item!="")row("     @ "+member.item,muted);
-      }
-     }
      if(route.region!=""){
       row(route.regionTitle,gold);
       var floors=button(body,UI.T("全区训练家  ","Area trainers  ")+AreaProgress(route)+UI.T("    选择地点 ▾","    Locations ▾"),6,y,width,()=>{});
@@ -723,16 +293,7 @@ public partial class Pilot {
      }
      bool trainers=false;
      foreach(var a in route.entries){
-      int trainerId;TrainerTeam roster;
-      if((a[0]=="D"||a[0]=="T")&&int.TryParse(a[2],out trainerId)&&book.trainers.TryGetValue(trainerId,out roster)){
-       if(a[0]=="T"&&a.Length>=9&&a[7]=="1"&&!CountTrainer(a))continue;
-       string mark=a[0]=="T"&&trainerBits!=null&&CountTrainer(a)&&Defeated(a)?"✓ ":"";
-       if(a[0]=="D"){
-        row(a[3]+"   "+(UI.English||a[8]==""?a[4]:a[8]),muted);
-        if(a[5]!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(a[5]==""?"":"IV "+a[5]),muted);
-       }else if(a[4]!="")row("("+a[4]+", "+a[5]+")",muted);
-       jump("R",roster.page,mark);
-      }else if(a[0]=="D"){
+      if(a[0]=="D"){
        row("#"+a[2]+"   "+a[3]+"   "+(UI.English||a[8]==""?a[4]:a[8]),link);
        if(a[5]!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(a[5]==""?"":"IV "+a[5]),muted);
       }else if(a[0]=="T"){
@@ -747,9 +308,9 @@ public partial class Pilot {
      foreach(var a in route.entries)if(a[0]=="W"){
       if(area!=a[2]){area=a[2];row(EncounterName(area),gold);}
       string rate=a[6].EndsWith(".0")?a[6].Substring(0,a[6].Length-2):a[6];
-      jump("P",int.Parse(a[3]),"Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5])+(rate==""?"   ":"   "+rate+"%   "));
+      jump("P",int.Parse(a[3]),"Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5])+"   "+rate+"%   ");
      }
-     if(route.trainer==0&&route.entries.Count==0)row(UI.T("暂无训练家或遇敌资料","No encounter data"),muted);
+     if(route.entries.Count==0)row(UI.T("暂无训练家或遇敌资料","No encounter data"),muted);
     }else if(k=="P"){
      string[] p=book.pokemon[id];int local=book.slot[id];
      int[] m=Array.ConvertAll(stats[local-1].Split(),int.Parse);
@@ -785,11 +346,11 @@ public partial class Pilot {
      var skills=p[6].Split(',');
      for(int i=0;i<skills.Length;i++)if(skills[i]!="")
       jump("A",int.Parse(skills[i]),i==2?UI.T("隐藏特性   ","Hidden   "):UI.T("特性   ","Ability   "));
-     List<int> links;
-     if(book.parents.TryGetValue(id,out links))foreach(int parent in links)jump("P",parent,UI.T("进化前   ","From   "));
-     if(book.children.TryGetValue(id,out links))foreach(int child in links){
-      jump("P",child,UI.T("进化为   ","To   "));
-      string condition;if(book.text.TryGetValue("E"+child,out condition))row(condition,muted);
+     int parent=int.Parse(p[3]);
+     if(parent>0)jump("P",parent,UI.T("进化前   ","From   "));
+     foreach(var entry in book.pokemon)if(entry.Value[3]==p[1]){
+      jump("P",entry.Key,UI.T("进化为   ","To   "));
+      string condition;if(book.text.TryGetValue("E"+entry.Key,out condition))row(condition,muted);
      }
      if(jumpToLevels)scrollTo=y;
      row(UI.T("升级招式","Level-up moves"),gold);

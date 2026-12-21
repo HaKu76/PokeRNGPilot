@@ -441,7 +441,6 @@ public sealed partial class Library:Form {
   {"ECL",new[]{"3DS","Alpha Sapphire","阿尔法蓝宝石"}},{"BND",new[]{"3DS","Sun","太阳"}},{"BNE",new[]{"3DS","Moon","月亮"}},
   {"A2A",new[]{"3DS","Ultra Sun","究极之日"}},{"A2B",new[]{"3DS","Ultra Moon","究极之月"}}
  };
- internal static string EnglishGameName(string group){return catalog[group][1];}
  internal static string GameName(string group){var g=catalog[group];return UI.T(g[2],g[1]);}
  static string Platform(string group){return catalog[group][0];}
  static string CoverName(string group){return group=="BPE"||group=="CPU"?group+"J":"Pokémon "+catalog[group][1];}
