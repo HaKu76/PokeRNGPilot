@@ -288,7 +288,13 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    foreach($j in 0,1,2){
     $raw=New-Object byte[] $step
     $raw[136]=if($four){16}else{4};$raw[0]=21+$j;$raw[6]=1;$raw[8]=1;$raw[140]=5;$raw[142]=12;$raw[144]=20
-    $words.Invoke($null,@($raw.PSObject.BaseObject,8,128,[uint32]1))
+    if($j -eq 1){
+     $raw[59]=128
+     $letter=if($four){3}else{0x3042}
+     [BitConverter]::GetBytes([uint16]$letter).CopyTo($raw,72)
+     [BitConverter]::GetBytes([uint16](32769+$letter)).CopyTo($raw,6)
+    }
+    $words.Invoke($null,@($raw.PSObject.BaseObject,8,128,[uint32][BitConverter]::ToUInt16($raw,6)))
     $words.Invoke($null,@($raw.PSObject.BaseObject,136,20,[uint32](21+$j)))
     if($j -lt 2){$raw.CopyTo($ram,($partyAt+$step*$j));$raw.CopyTo($ram,($ownAt+$step*$j))}
     else{$raw.CopyTo($ram,$enemyAt)}
@@ -314,6 +320,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $liveRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
    if($liveRows[9] -notmatch '^1 ' -or $liveRows[3] -notmatch ' 12 0 5 7 4 6 11 (16|4)$' -or $liveRows[8].Split().Count -ne 40 -or $plain[3].Split().Count -ne 32){throw "NDS active slots $code"}
    $p.UpdateTeam($liveRows,$null)
+   if($t.GetField('nicknames',$f).GetValue($p)[1] -ne [string][char]0x3042){throw "nickname $code"}
    $activeMon=[long[]]$liveRows[3].Split()
    if($power.Invoke($p,@(263,$activeMon.PSObject.BaseObject,0,'70')) -ne '140'){throw "burn facade $code"}
    if($power.Invoke($p,@(506,$activeMon.PSObject.BaseObject,0,'50')) -ne '100'){throw "burn hex $code"}

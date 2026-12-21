@@ -46,4 +46,8 @@ bytes[3]=13
 assert(readStages(0)=="")
 bytes[3],bytes[1]=0,0
 assert(readStages(0)=="")
-print("GBA counters and stages OK")
+local nameBody=assert(source:match("(local function partyNames.-\nend)"))
+local ram={[18]=1,[8]=0x51,[9]=0x52,[10]=255,[118]=2,[108]=0xbb,[109]=255}
+local names=assert(load(nameBody.." return partyNames","names","t",setmetatable({party=0,emu={read8=function(_,addr)return assert(ram[addr])end}},{__index=_G})))()
+assert(names(2)=="names J00510052 L00BB - - - -")
+print("GBA counters, stages and nicknames OK")

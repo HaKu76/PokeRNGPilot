@@ -89,6 +89,7 @@ public partial class Pilot {
   }
   string[] ExportOptions(){
    var rows=new List<string>();
+   rows.Add("nicknames="+(showNickname?1:0));
    rows.Add("showCatchRate="+(showCatchRate?1:0));
    rows.Add("showRoute="+(showRoute?1:0));
    rows.Add("pedometer="+(pedometer?1:0));rows.Add("rotation="+rotation);rows.Add("stepGoal="+stepGoal);
@@ -111,6 +112,7 @@ public partial class Pilot {
     int n;string s;
     return values.TryGetValue(name,out s)&&int.TryParse(s,out n)&&n>=0&&n<=max?n:fallback;
    };
+   showNickname=get("nicknames",0,1)>0;
    showCatchRate=get("showCatchRate",0,1)>0;
    showRoute=get("showRoute",1,1)>0;
    pedometer=get("pedometer",0,1)>0;rotation=get("rotation",2,5);stepGoal=get("stepGoal",0,999999);
@@ -318,6 +320,7 @@ public partial class Pilot {
      toggle(UI.T("个体值","IVs"),showIV,b=>showIV=b);
      toggle(UI.T("努力值","EVs"),showEV,b=>showEV=b);
      if(ds||hoenn||kanto)toggle(UI.T("常显经验条","Always show EXP bar"),showExperience,b=>showExperience=b);
+     if(hoenn||kanto||generation==4||generation==5)toggle(UI.T("显示队员昵称","Show nicknames"),showNickname,b=>showNickname=b);
      toggle(UI.T("携带道具","Held item"),showItem,b=>showItem=b);
      toggle(UI.T("背包回复","Bag heals"),showBag,b=>showBag=b);
      toggle(UI.T("用 HP 显示回复量","Show healing as HP"),showHealHP,b=>showHealHP=b);

@@ -137,7 +137,34 @@ internal sealed class PartyReader {
   return (ram[addr+136]^(int)(Pilot.NextSeed(U32(ram,addr))>>16))&255;
  }
  internal string[] NdsPanel(byte[] ram,string[] snapshot=null){
-  var rows=snapshot??Nds(ram);
+  int team;
+  var rows=BattleRows(ram,snapshot??Nds(ram),out team);
+  if(team<0)return rows;
+  bool four=!code.StartsWith("IR");
+  var names=new string[6];
+  for(int i=0;i<6;i++){
+   names[i]="-";
+   int addr=team+i*(four?236:220);
+   if(rows[2+i]=="-"||addr<0||addr>ram.Length-136)continue;
+   var b=new byte[136];Buffer.BlockCopy(ram,addr,b,0,b.Length);
+   Words(b,8,128,(uint)U16(b,6));
+   string layout=Blocks[((U32(b,0)>>13)&31)%24];
+   if((U32(b,24+32*layout.IndexOf('B'))&0x80000000)==0)continue;
+   int start=8+32*layout.IndexOf('C');
+   var text=new System.Text.StringBuilder(four?"D":"U");
+   for(int j=0;j<10;j++){
+    int ch=U16(b,start+j*2);
+    if(ch==65535||ch==0)break;
+    text.Append(ch.ToString("X4"));
+   }
+   names[i]=text.ToString();
+  }
+  Array.Resize(ref rows,rows.Length+1);
+  rows[rows.Length-1]="names "+String.Join(" ",names);
+  return rows;
+ }
+ string[] BattleRows(byte[] ram,string[] rows,out int team){
+  team=-1;
   if(rows[2]=="-")return rows;
   int[] profile;
   bool rev=(code=="ADAJ"||code=="APAJ")&&(ram[0x3ffe6c]&15)==12;
@@ -146,7 +173,7 @@ internal sealed class PartyReader {
   int baseAt=four?Pointer(ram,profile[0]):0;
   if(baseAt<0)return rows;
   int enemy=four?baseAt+profile[2]:profile[2]-0x2000000;
-  int team=four?baseAt+profile[1]:profile[1]-0x2000000;
+  team=four?baseAt+profile[1]:profile[1]-0x2000000;
   rows=(string[])rows.Clone();
   for(int i=0;i<=6;i++){
    int addr=i==6?enemy:team+i*(four?236:220);

@@ -769,6 +769,23 @@ local function battleStages(battle)
  end
  return " "..table.concat(values," ")
 end
+local function partyNames(count)
+ local names={"names"}
+ for i=0,5 do
+  local word="-"
+  if count<=6 and i<count then
+   local addr=party+100*i
+   word=emu:read8(addr+18)==1 and "J" or "L"
+   for j=8,17 do
+    local byte=emu:read8(addr+j)
+    if byte==255 then break end
+    word=word..string.format("%04X",byte)
+   end
+  end
+  names[#names+1]=word
+ end
+ return table.concat(names," ")
+end
 local function member(addr,battle)
  local row=pokemon(addr)
  if row=="-" then return row end
@@ -1041,6 +1058,7 @@ local function update()
      local second=right>=0 and member(enemy+100*right,mons+264) or "-"
      f:write("double "..partner.." "..second.."\n")
     end
+    f:write(partyNames(count).."\n")
     if balls then f:write(balls.."\n") end
     if stats then f:write(stats.."\n") end
     if badges>=0 then f:write(trainerFlags(save).."\n") end
