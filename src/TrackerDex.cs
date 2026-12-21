@@ -10,7 +10,7 @@ public partial class Pilot {
   readonly int dexVersion;
   readonly string gameGroup;
   sealed class RoutePage {
-   internal int layout;
+   internal int layout,trainer;
    internal string region="",regionTitle="";
    internal string title;
    internal string search;
@@ -81,7 +81,17 @@ public partial class Pilot {
     default:return 5;
    }
   }
+  sealed class TrainerTeam {
+   internal string title,search;
+   internal int page;
+   internal readonly List<TrainerMember> party=new List<TrainerMember>();
+  }
+  sealed class TrainerMember {
+   internal int dex,level;
+   internal string name,item;
+  }
   sealed class DexBook {
+   internal readonly SortedDictionary<int,TrainerTeam> trainers=new SortedDictionary<int,TrainerTeam>();
    internal readonly Dictionary<int,string[]> pokemon=new Dictionary<int,string[]>();
    internal readonly Dictionary<string,string> text=new Dictionary<string,string>();
    internal readonly Dictionary<string,string> english=new Dictionary<string,string>();
@@ -175,6 +185,35 @@ public partial class Pilot {
   }
   static string SpeciesKey(string name){
    return LogKey(name.Replace("♀","F").Replace("♂","M"));
+  }
+  void ReadLogTrainers(string file,DexBook next,Dictionary<string,int> names){
+   bool reading=false;
+   foreach(string raw in File.ReadLines(file)){
+    string line=raw.Trim().Replace("Pokémon","Pokemon");
+    if(line.StartsWith("--")){reading=line=="--Trainers Pokemon--";continue;}
+    if(!reading)continue;
+    if(line==""||line.StartsWith("Randomization of ")){reading=false;continue;}
+    int start=line.IndexOf('('),end=line.LastIndexOf(')'),id;
+    int split=end<0?-1:line.IndexOf(" - ",end,StringComparison.Ordinal);
+    if(!line.StartsWith("#")||start<2||end<=start||split<0||
+       !int.TryParse(line.Substring(1,start-1),out id)||id<1||next.trainers.ContainsKey(id))
+     throw new InvalidDataException(UI.T("训练家记录错误 ","Invalid trainer ")+line);
+    string full=line.Substring(start+1,end-start-1);
+    int rename=full.IndexOf("=>",StringComparison.Ordinal);
+    string title="#"+id+"   "+(rename<0?full:full.Substring(rename+2)).Trim();
+    var team=new TrainerTeam{title=title,search=title+" "+full};
+    foreach(string entry in line.Substring(split+3).Split(',')){
+     int lv=entry.LastIndexOf(" Lv",StringComparison.OrdinalIgnoreCase),level;
+     if(lv<1||!int.TryParse(entry.Substring(lv+3).TrimStart(' ','.'),out level)||level<1||level>100||team.party.Count>=6)
+      throw new InvalidDataException(UI.T("训练家队伍格式错误 ","Invalid trainer party ")+entry);
+     var parts=entry.Substring(0,lv).Split('@');
+     string name=parts[0].Trim(),item=parts.Length>1?parts[1].Trim():"";
+     int dex;names.TryGetValue(SpeciesKey(name),out dex);
+     team.party.Add(new TrainerMember{dex=dex,name=name,item=item,level=level});
+     team.search+=" "+name+" "+item+(dex>0?" "+species[dex-1]:"");
+    }
+    next.trainers.Add(id,team);
+   }
   }
   static void ReadEvolutions(string file,DexBook next,Dictionary<string,int> names){
    bool reading=false,started=false;
@@ -330,8 +369,16 @@ public partial class Pilot {
     }
     if(found.Count!=next.pokemon.Count)
      throw new InvalidDataException(UI.T("种族值资料不完整 ","Incomplete base stats ")+found.Count+" / "+next.pokemon.Count);
+    ReadLogTrainers(file,next,names);
     ReadEvolutions(file,next,names);
     ReadLogMoves(file,next,details);
+   }
+   ReadRoutes();
+   routes.RemoveAll(page=>page.trainer!=0);
+   foreach(var pair in next.trainers){
+    var team=pair.Value;
+    routes.Add(new RoutePage{trainer=pair.Key,layout=-1,title=team.title,search=team.search});
+    team.page=routes.Count;
    }
    Array.Copy(details,info,info.Length);headerDex=-1;
    Array.Copy(defaults,stats,stats.Length);book=next;customStats=file!=null;
@@ -492,7 +539,7 @@ public partial class Pilot {
      l.Location=new Point(6,y);body.Controls.Add(l);y+=Math.Max(16,l.GetPreferredSize(new Size(width,0)).Height)+5;
     };
     Action<string,int,string> jump=(target,index,prefix)=>{
-     if(index<1||(target=="P"?!book.pokemon.ContainsKey(index):!book.text.ContainsKey(target+index)))return;
+     if(index<1||(target=="R"?index>routes.Count:target=="P"?!book.pokemon.ContainsKey(index):!book.text.ContainsKey(target+index)))return;
      var b=button(body,prefix+name(target,index)+"   ›",6,y,width,()=>go(target,index));
      b.TextAlign=ContentAlignment.MiddleLeft;b.ForeColor=link;y+=30;
     };
@@ -506,6 +553,19 @@ public partial class Pilot {
     header.SetBounds(36,0,width-61,28);body.Controls.Add(header);y=35;
     if(k=="R"){
      var route=routes[id-1];
+     if(route.trainer!=0){
+      var team=book.trainers[route.trainer];
+      int min=100,max=0,total=0;
+      foreach(var member in team.party){
+       min=Math.Min(min,member.level);max=Math.Max(max,member.level);total+=member.level;
+      }
+      row("Lv."+min+"–"+max+UI.T("    平均等级 ","    Average ")+((double)total/team.party.Count).ToString("0.#"),gold);
+      foreach(var member in team.party){
+       string prefix="Lv."+member.level+"   ";
+       if(member.dex>0)jump("P",member.dex,prefix);else row(prefix+member.name,Color.White);
+       if(member.item!="")row("     @ "+member.item,muted);
+      }
+     }
      if(route.region!=""){
       row(route.regionTitle,gold);
       var floors=button(body,UI.T("全区训练家  ","Area trainers  ")+AreaProgress(route)+UI.T("    选择地点 ▾","    Locations ▾"),6,y,width,()=>{});
@@ -527,7 +587,16 @@ public partial class Pilot {
      }
      bool trainers=false;
      foreach(var a in route.entries){
-      if(a[0]=="D"){
+      int trainerId;TrainerTeam roster;
+      if((a[0]=="D"||a[0]=="T")&&int.TryParse(a[2],out trainerId)&&book.trainers.TryGetValue(trainerId,out roster)){
+       if(a[0]=="T"&&a.Length>=9&&a[7]=="1"&&!CountTrainer(a))continue;
+       string mark=a[0]=="T"&&trainerBits!=null&&CountTrainer(a)&&Defeated(a)?"✓ ":"";
+       if(a[0]=="D"){
+        row(a[3]+"   "+(UI.English||a[8]==""?a[4]:a[8]),muted);
+        if(a[5]!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(a[5]==""?"":"IV "+a[5]),muted);
+       }else if(a[4]!="")row("("+a[4]+", "+a[5]+")",muted);
+       jump("R",roster.page,mark);
+      }else if(a[0]=="D"){
        row("#"+a[2]+"   "+a[3]+"   "+(UI.English||a[8]==""?a[4]:a[8]),link);
        if(a[5]!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(a[5]==""?"":"IV "+a[5]),muted);
       }else if(a[0]=="T"){
@@ -544,7 +613,7 @@ public partial class Pilot {
       string rate=a[6].EndsWith(".0")?a[6].Substring(0,a[6].Length-2):a[6];
       jump("P",int.Parse(a[3]),"Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5])+"   "+rate+"%   ");
      }
-     if(route.entries.Count==0)row(UI.T("暂无训练家或遇敌资料","No encounter data"),muted);
+     if(route.trainer==0&&route.entries.Count==0)row(UI.T("暂无训练家或遇敌资料","No encounter data"),muted);
     }else if(k=="P"){
      string[] p=book.pokemon[id];int local=book.slot[id];
      int[] m=Array.ConvertAll(stats[local-1].Split(),int.Parse);
