@@ -18,6 +18,24 @@ foreach($key in 'F12','F9'){
  if((Get-Content "$tmp/gc/Config/Hotkeys.ini") -notcontains ('General/Take Screenshot = '+[char]96+$key+[char]96)){throw 'Dolphin'}
 }
 'Shortcuts OK'
+$lib=$a.GetType('Library')
+foreach($gc in $true,$false){
+ $source="$tmp/shots-$gc"
+ $dest="$tmp/archived-$gc"
+ $name=if($gc){'GC6J01_2026-12-21_12-00-00.png'}else{'Game_21.12.26_12.00.00.7.png'}
+ New-Item -ItemType Directory $source,$dest | Out-Null
+ $watch=$lib.GetMethod('WatchShots',$flags).Invoke($null,@($source,$dest,'GC6J',$gc))
+ try{
+  $image=New-Object Drawing.Bitmap 4,4
+  try{
+   $image.Save("$source/other.png",[Drawing.Imaging.ImageFormat]::Png)
+   $image.Save("$source/$name",[Drawing.Imaging.ImageFormat]::Png)
+  }finally{$image.Dispose()}
+  for($i=0;$i -lt 50 -and !(Test-Path "$dest/$name");$i++){Start-Sleep -Milliseconds 100}
+  if((Test-Path "$dest/other.png") -or !(Test-Path "$dest/$name") -or (Get-FileHash "$dest/$name").Hash -ne (Get-FileHash "$source/$name").Hash){throw "Screenshot archive $gc"}
+ }finally{$watch.Dispose()}
+}
+'Screenshot archive OK'
 $t=$a.GetType('Pilot+TeamPanel')
 $f=[Reflection.BindingFlags]'Instance,Public,NonPublic'
 foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ','CPUJ','IPKJ','IPGJ','IRBJ','IRAJ','IREJ','IRDJ','EKJJ','EK2J','ECRJ','ECLJ','BNDJ','BNEJ','A2AJ','A2BJ'){

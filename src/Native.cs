@@ -41,7 +41,7 @@ public partial class Pilot {
    var script=(Program.DebugMode?"local pilotDebug=true\n":"")+"local pilotDir=[["+bridgeDir.Replace('\\','/')+"/]]\n"+File.ReadAllText(Resource(@"scripts\emerald_native.lua"));
    File.WriteAllText(Path.Combine(bridgeDir,"Pilot.lua"),script,new UTF8Encoding(false));
    var launch=new ProcessStartInfo(exe,"\""+path+"\""){WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false};
-   launch.Arguments="-C \"savegamePath="+Path.GetDirectoryName(batteryPath)+"\" -C \"savestatePath="+states+"\" "+launch.Arguments;
+   launch.Arguments="-C \"savegamePath="+Path.GetDirectoryName(batteryPath)+"\" -C \"screenshotPath="+Library.ShotFolder(romCode)+"\" -C \"savestatePath="+states+"\" "+launch.Arguments;
    launch.EnvironmentVariables["PRP_SESSION"]=bridgeDir;
    ConfigureShortcuts(launch);
    if(UI.English)launch.EnvironmentVariables["PRP_EN"]="1";

@@ -33,16 +33,17 @@ Windows 版宝可梦乱数工具。读取模拟器的当前 Seed，计算目标�
 | 目录 | 用途 |
 | --- | --- |
 | roms | 游戏文件 |
+| screenshots | 截图，按平台和游戏代码分目录 |
 | saves/GBA、saves/NDS | 游戏内保存的进度（.sav） |
 | states/GBA、states/NDS | 模拟器即时存档（.ss0、.ml0 等） |
 
-存档按游戏代码分目录，文件名与 ROM 对应。旧版游戏仍可从原路径启动。首次启动时，程序会复制原有电池存档和 ROM 旁的即时存档，保留原件，已有的目标文件不会被覆盖。升级时请保留这三个目录。Dolphin 和 Azahar 继续使用各自的存档目录。
+存档按游戏代码分目录，文件名与 ROM 对应。旧版游戏仍可从原路径启动。首次启动时，程序会复制原有电池存档和 ROM 旁的即时存档，保留原件，已有的目标文件不会被覆盖。升级时请保留这些目录。Dolphin 和 Azahar 继续使用各自的存档目录。
 
 ## 存档与按键
 
 选好版本，右键游戏名，点击 **打开存档位置**。更换电池存档前先关闭模拟器并备份原文件。NDS 使用与 ROM 同名的 512 KiB 原始 `.sav` 文件，写回实机尚未验证。
 
-mGBA、melonDS 和随包版 Dolphin 共用 **按键设置**，重启模拟器后生效。NGC 和 3DS 也使用同一个截图键，默认 **F12**。从游戏列表启动时同步，图片由模拟器保存。首次修改 Azahar 的 qt-config.ini 时会在原目录备份为 qt-config.ini.before-pilot。melonDS 将双屏截图保存在 ROM 旁边，默认用 Ctrl + F12 撤销读档。
+mGBA、melonDS 和随包版 Dolphin 共用 **按键设置**，重启模拟器后生效。NGC 和 3DS 也使用同一个截图键，默认 **F12**。从游戏列表启动时同步，图片由模拟器保存。首次修改 Azahar 的 qt-config.ini 时会在原目录备份为 qt-config.ini.before-pilot。右键游戏名选择 **打开截图位置**。mGBA 和 melonDS 直接写入截图目录，melonDS 保留上下双屏。Pilot 运行时会复制 Dolphin 和 Azahar 的新截图，原图仍保留在模拟器中。melonDS 默认用 Ctrl + F12 撤销读档。
 
 ## 构建
 

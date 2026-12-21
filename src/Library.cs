@@ -421,9 +421,10 @@ public sealed partial class Library:Form {
    if(name=="mGBA")Pilot.ApplyKeyboard(Path.Combine(dir,"config.ini"),false);
    string args=(platform=="GC"?"-e ":"")+"\""+Current+"\"";
    var start=new ProcessStartInfo(exe,args){WorkingDirectory=dir,UseShellExecute=false};
+   string shotSource=null;
    dolphinFolder=null;
    if(platform=="3DS"){
-    try{Pilot.ApplyAzaharScreenshot(dir);}
+    try{Pilot.ApplyAzaharScreenshot(dir);shotSource=AzaharShots(Pilot.AzaharUser(dir));}
     catch(Exception error){MessageBox.Show(this,error.Message,UI.T("未同步截图键","Screenshot shortcut unchanged"));}
    }
    if(platform=="GC"){
@@ -437,6 +438,7 @@ public sealed partial class Library:Form {
     if(exe==packaged){
      string user=Path.Combine(root,"Dolphin","User");
      Directory.CreateDirectory(user);
+     shotSource=Path.Combine(user,"ScreenShots");
      Pilot.ApplyDolphinKeyboard(user);
      start.Arguments="-u \""+user+"\" " +args;
     }else{
@@ -444,18 +446,75 @@ public sealed partial class Library:Form {
       Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Dolphin Emulator");
      if(!Directory.Exists(folder)&&!File.Exists(Path.Combine(dir,"portable.txt")))
       folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Dolphin Emulator");
+     shotSource=Path.Combine(folder,"ScreenShots");
      if(Directory.Exists(folder)||File.Exists(Path.Combine(dir,"portable.txt"))){
       try{Pilot.ApplyDolphinKeyboard(folder,true);}
       catch(Exception error){MessageBox.Show(this,error.Message,UI.T("未同步截图键","Screenshot shortcut unchanged"));}
      }
     }
    }
-   var proc=Process.Start(start);
+   FileSystemWatcher shots=null;
+   if(shotSource!=null){
+    try{shots=WatchShots(shotSource,ShotFolder(codes[Current]),codes[Current],platform=="GC");}
+    catch(Exception error){MessageBox.Show(this,error.Message,UI.T("无法归档截图","Cannot archive screenshots"));}
+   }
+   Process proc;
+   try{proc=Process.Start(start);}catch{if(shots!=null)shots.Dispose();throw;}
+   if(shots!=null)proc.Exited+=(o,e)=>shots.Dispose();
    external=proc;externalTitle=GameName(GroupOf(Current));active=Current;
    proc.SynchronizingObject=this;
    proc.Exited+=(o,e)=>{if(!IsDisposed&&external==proc){external=null;active=null;if(sessions)Populate(true);else UpdateState();}proc.Dispose();};
    proc.EnableRaisingEvents=true;UpdateState();if(mode==5)ShowConsole();
   }catch(Exception e){MessageBox.Show(this,e.Message);}
+ }
+ internal static string ShotFolder(string code){
+  string dir=GameFolder("screenshots",code);
+  Directory.CreateDirectory(dir);
+  return dir;
+ }
+ static string AzaharShots(string user){
+  string config=Path.Combine(user,"config","qt-config.ini");
+  string path=null;
+  bool ui=false;
+  foreach(string raw in File.ReadAllLines(config)){
+   var line=raw.Trim();
+   if(line.StartsWith("["))ui=line=="[UI]";
+   if(!ui)continue;
+   if(line==@"Paths\screenshotPath\default=true")return Path.Combine(user,"screenshots");
+   if(line.StartsWith(@"Paths\screenshotPath="))path=line.Substring(line.IndexOf('=')+1).Trim('"').Replace(@"\\",@"\");
+  }
+  return !String.IsNullOrEmpty(path)&&Path.IsPathRooted(path)?path:Path.Combine(user,"screenshots");
+ }
+ static FileSystemWatcher WatchShots(string source,string dest,string code,bool gc){
+  Directory.CreateDirectory(source);
+  var watch=new FileSystemWatcher(source,"*.png"){IncludeSubdirectories=gc,NotifyFilter=NotifyFilters.FileName};
+  Action<string> queue=path=>{
+   string name=Path.GetFileName(path);
+   if(gc?!name.StartsWith(code,StringComparison.OrdinalIgnoreCase):
+    !System.Text.RegularExpressions.Regex.IsMatch(name,@"_\d{2}\.\d{2}\.\d{2}_\d{2}\.\d{2}\.\d{2}\.\d{1,3}\.png$"))return;
+   if(String.Equals(Path.GetDirectoryName(path),dest,StringComparison.OrdinalIgnoreCase))return;
+   System.Threading.Tasks.Task.Run(async ()=>{
+    for(int retry=0;retry<25;retry++){
+     await System.Threading.Tasks.Task.Delay(200).ConfigureAwait(false);
+     try{
+      using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+       if(input.Length<12)continue;
+       input.Seek(-8,SeekOrigin.End);
+       if(input.ReadByte()!=73||input.ReadByte()!=69||input.ReadByte()!=78||input.ReadByte()!=68)continue;
+       var target=Path.Combine(dest,name);
+       if(File.Exists(target))target=Path.Combine(dest,Path.GetFileNameWithoutExtension(name)+"-"+Guid.NewGuid().ToString("N")+".png");
+       CopyNew(path,target);
+       return;
+      }
+     }catch(IOException){}catch(UnauthorizedAccessException){break;}
+    }
+    Trace.TraceWarning("Screenshot not archived: "+path);
+   });
+  };
+  watch.Created+=(o,e)=>queue(e.FullPath);
+  watch.Renamed+=(o,e)=>queue(e.FullPath);
+  watch.EnableRaisingEvents=true;
+  return watch;
  }
  static readonly string RomFolder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"roms");
  static string GameFolder(string kind,string code){
@@ -881,6 +940,10 @@ public sealed partial class Library:Form {
      var dir=GameFolder("states",codes[Current]);Directory.CreateDirectory(dir);
      Process.Start("explorer.exe","\""+dir+"\"");
     });
+   if(Current!=null)menu.Items.Add(UI.T("打开截图位置","Open screenshots folder"),null,(sender,args)=>{
+    try{Process.Start("explorer.exe","\""+ShotFolder(codes[Current])+"\"");}
+    catch(Exception error){MessageBox.Show(this,error.Message);}
+   });
    if(DsGame&&RunningPt&&Current==ptGame)menu.Items.Add(UI.T("自动驾驶","Autopilot"),null,(sender,args)=>DsToolsMenu());
    menu.Items.Add(UI.T("从游戏列表移除    Del","Remove from library    Del"),null,(sender,args)=>RemoveGame());
    menu.Closed+=(sender,args)=>BeginInvoke(new MethodInvoker(menu.Dispose));

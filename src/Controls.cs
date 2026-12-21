@@ -225,10 +225,13 @@ public partial class Pilot {
   if(exists&&!File.Exists(file+".before-pilot"))File.Copy(file,file+".before-pilot",false);
   Atomic(file,new System.Text.UTF8Encoding(false).GetBytes(String.Join(Environment.NewLine,lines)+Environment.NewLine));
  }
- internal static void ApplyAzaharScreenshot(string dir){
+ internal static string AzaharUser(string dir){
   string portable=Path.Combine(dir,"user");
   string user=Directory.Exists(portable)?portable:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Azahar");
-  string file=Path.Combine(user,"config","qt-config.ini");
+  return user;
+ }
+ internal static void ApplyAzaharScreenshot(string dir){
+  string file=Path.Combine(AzaharUser(dir),"config","qt-config.ini");
   const string key=@"Shortcuts\Main%20Window\Capture%20Screenshot\KeySeq";
   string shot=ShotKey();
   var lines=new List<string>(File.Exists(file)?File.ReadAllLines(file,new System.Text.UTF8Encoding(false,true)):new string[0]);
