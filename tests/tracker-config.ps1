@@ -125,6 +125,20 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $sample[3]=1073741823
   $expected=if($code -match '^(EK|EC|BN|A2)'){'60'}else{'70'}
   if($power.Invoke($p,@(237,$sample.PSObject.BaseObject,0,'0')) -ne $expected){throw "hidden power $code"}
+  $readWeight=$t.GetMethod('Weight',$f)
+  $weighed=New-Object long[] 30
+  $weighed[0]=1
+  foreach($pair in @(@(134,0,138),@(135,0,34),@(134,539,69),@(135,539,17),@(103,539,69),@(0,539,34))){
+   $weighed[11]=$pair[0]
+   $weighed[20]=$pair[1]
+   $kg10=if($code -match '^(IR|EK|EC|BN|A2)'){$pair[2]}else{69}
+   if($readWeight.Invoke($p,(,$weighed.PSObject.BaseObject)) -ne $kg10){throw "weight modifiers $code $pair"}
+  }
+  if($code -match '^(IR|EK|EC|BN|A2)'){
+   $weighed[0]=92
+   $weighed[11]=135
+   if($readWeight.Invoke($p,(,$weighed.PSObject.BaseObject)) -ne 1){throw "minimum weight $code"}
+  }
   $weight=$t.GetMethod('WeightPower',$flags)
   foreach($case in @(@(67,0,99,'20'),@(447,0,100,'40'),@(447,0,2000,'120'),@(484,500,100,'120'),@(535,499,100,'100'))){
    if($weight.Invoke($null,@($case[0],$case[1],$case[2])) -ne $case[3]){throw "weight $case"}

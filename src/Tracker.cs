@@ -517,7 +517,14 @@ public partial class Pilot {
   int Weight(long[] mon){
    if(mon==null)return 0;
    int dex=int.Parse(stats[mon[0]-1].Split()[0]);
-   return dex>0&&dex<=speciesWeights.Length?speciesWeights[dex-1]:0;
+   if(dex<=0||dex>speciesWeights.Length)return 0;
+   int weight=speciesWeights[dex-1];
+   if(generation<5||weight<=0)return weight;
+   // Units are 0.1 kg. Apply ability before item and round each division down.
+   if(mon[11]==134)weight*=2;
+   else if(mon[11]==135)weight/=2;
+   if(mon.Length>20&&mon[20]==539&&mon[11]!=103)weight/=2;
+   return Math.Max(1,weight);
   }
   static bool WeightMove(int move){return move==67||move==447||move==484||move==535;}
   static string WeightPower(int move,int user,int target){
