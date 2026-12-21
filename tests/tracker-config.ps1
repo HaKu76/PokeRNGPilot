@@ -43,15 +43,17 @@ foreach($five in $false,$true){
 }
 $history=[Activator]::CreateInstance($a.GetType("CaptureHistory"))
 $fixture=[string[]]@("","","1 21 5 0 20 0 0 0 0 0 10 0 33 20 0 0 0 0 0 0","-","-","-","-","-","2 22 5 0 20 0 0 0 0 0 20 0 44 30 0 0 0 0 0 0","0 0")
+$fixture[9]="0 0 1 17 2 20"
+$itemLabel=[Func[long,string]]{param($n) "Item$n"}
 $moveLabel=[Func[int,string]]{param($n) "Move$n"}
-if($history.Compare("foe",1,1,-1,$fixture,$moveLabel) -ne ""){throw "history baseline"}
-if($null -ne $history.Compare("foe",1,1,-1,$fixture,$moveLabel)){throw "idle duplicate"}
+if($history.Compare("foe",1,1,-1,$fixture,$moveLabel,$itemLabel) -ne ""){throw "history baseline"}
+if($null -ne $history.Compare("foe",1,1,-1,$fixture,$moveLabel,$itemLabel)){throw "idle duplicate"}
 $fixture[2]=$fixture[2].Replace("33 20","33 19").Replace("10 0 33","15 0 33")
 $fixture[8]=$fixture[8].Replace("44 30","44 28")
-$fixture[9]="1 0"
-$desc=$history.Compare("foe",2,2,1,$fixture,$moveLabel)
-foreach($token in "Move33","Move44","HP+5","1$([char]0x2192)2"){if(!$desc.Contains($token)){throw "history $desc"}}
-if($history.Compare("new",2,2,-1,$fixture,$moveLabel) -ne ""){throw "new battle"}
+$fixture[9]="1 0 1 17 1 20"
+$desc=$history.Compare("foe",2,2,1,$fixture,$moveLabel,$itemLabel)
+foreach($token in "Item17","Move33","Move44","HP+5","1$([char]0x2192)2"){if(!$desc.Contains($token)){throw "history $desc"}}
+if($history.Compare("new",2,2,-1,$fixture,$moveLabel,$itemLabel) -ne ""){throw "new battle"}
 $forward=$pilot.GetMethod('ForwardSeeds',$flags)
 $sample=$forward.Invoke($null,@([uint32]0,[uint32]37902,1))
 if(($sample|Select-Object -First 1).ToString('X8') -ne '8FA59FB6'){throw 'Emerald initial seed and advances'}
@@ -554,7 +556,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }
    $panelRead=$readerType.GetMethod('NdsPanel',$f)
    $plain=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
+   $medAt=if(!$four){$partyAt-0x230}elseif($hg){$partyAt+0xacc}elseif($code -eq 'CPUJ'){$partyAt+0xaac}else{$partyAt+0xaa8}
+   $berries=if($four){160}else{192}
+   ([byte[]](17,0,2,0,18,0,1,0,38,0,3,0)).CopyTo($ram,$medAt)
+   ([byte[]](158,0,1,0)).CopyTo($ram,($medAt+$berries))
+   if($four){
+    $battleBag=if($hg){$enemyAt-0x8590}elseif($code -eq 'CPUJ'){$enemyAt-0x7ba0}else{$enemyAt-0x791c}
+    ([byte[]](24,0,1,0)).CopyTo($ram,$battleBag)
+    $battleItems=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
+    if($battleItems[9] -notmatch ' 1 24 1 -8$'){throw "battle pocket $code"}
+    $ram[$battleBag+3]=255
+   }
    $liveRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
+   if($liveRows[9] -notmatch ' 4 17 2 20 18 1 0 38 3 0 158 1 -2$' -or $plain[9].Split().Count -ne 2){throw "medicine $code $($liveRows[9])"}
    if($liveRows[9] -notmatch '^1 ' -or $liveRows[3] -notmatch ' 12 0 5 7 4 6 11 (16|4) 1$' -or $liveRows[8].Split().Count -ne 41 -or $plain[3].Split().Count -ne 32){throw "NDS active slots $code"}
    if(!$four){
     if($liveRows[3] -notmatch '^1 22 6 0 20 280 32 44 51 67 9 ' -or $liveRows[8] -match ' 280 32 ' -or $plain[3] -notmatch '^1 22 5 0 20 0 0 0 0 0 12 '){throw "Gen5 player battle stats $code"}

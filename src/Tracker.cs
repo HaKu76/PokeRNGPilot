@@ -1201,7 +1201,7 @@ public partial class Pilot {
    }
    g.DrawImage(icon,x,y,size,size);
   }
-  string Item(long id){return id<=0?"—":id<items.Length?items[id]:"#"+id;}
+  internal string Item(long id){return id<=0?"—":id<items.Length?items[id]:"#"+id;}
   protected override void OnPaint(PaintEventArgs e){
    var g=e.Graphics;
    g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
@@ -1375,7 +1375,10 @@ public partial class Pilot {
       int at=3+(bagPage*6+i)*3,y=69+i*21;
       label(Item(bag[at]),12,y,white);
       long v=bag[at+2];
-      label(v>0?v+" HP":(-v*12.5)+"%",w-134,y,green);
+      long id=bag[at];
+      string effect=v>0?v+" HP":v<0?(-v*12.5)+"%":
+       id==38||id==154?"PP +10":id==39?"PP MAX":id==40?UI.T("全 PP +10","All +10"):id==41?UI.T("全 PP 满","All PP"):UI.T("解状态","Status");
+      label(effect,w-140,y,green);
       label("× "+bag[at+1],w-64,y,white);
      }
      label((bagPage+1)*6<bag[2]?UI.T("下一页","Next"):UI.T("返回","Back"),w-58,210,gold);
@@ -1424,13 +1427,14 @@ public partial class Pilot {
      box(8,y,52,13,colors[type]);string name=typeNames[type];
      label(name,34-name.Length*(UI.English?3:6),y,"121212");
     }
-    if(showBag&&bag!=null&&pick<6){
+    if(showBag&&bag!=null&&bag[2]>0&&pick<6){
      double heal=0;long count=0;
      for(int i=3;i<bag.Length;i+=3){
-      long value=bag[i+2];count+=bag[i+1];
+      long value=bag[i+2];if(value==0)continue;count+=bag[i+1];
       heal+=bag[i+1]*(value<0?-value*12.5:Math.Min(100.0,value*100.0/a[4]));
      }
-     label(UI.T("背包回复 ","Heals ")+(showHealHP?Math.Round(heal*a[4]/100)+" HP":(int)heal+"%")+" ("+count+")",10,116,green);
+     if(count==0)label(UI.T("状态药与 PP 回复","Status & PP items"),10,116,green);
+     else label(UI.T("背包回复 ","Heals ")+(showHealHP?Math.Round(heal*a[4]/100)+" HP":(int)heal+"%")+" ("+count+")",10,116,green);
     }else if(showPid)label("PID "+a[1].ToString("X8"),10,116,dim);
     if(a.Length>21&&a[21]>0)label((a[21]&15)>0?UI.T("宝可病毒","Pokérus"):UI.T("已痊愈","Cured"),split-54,116,(a[21]&15)>0?red:dim);
     var names=UI.English?"HP ATK DEF SPA SPD SPE BST".Split():"HP 攻击 防御 特攻 特防 速度 总和".Split();

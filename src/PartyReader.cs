@@ -149,11 +149,59 @@ internal sealed class PartyReader {
   int form=b[8+32*block+24]>>3;
   return ((ram[addr+136]^(int)(Pilot.NextSeed(U32(ram,addr))>>16))&255)+" "+form;
  }
+ // ndstracker Program.scanForHealingItems. Positive amounts are HP,
+ // negative amounts are eighths of max HP. Zero is a non-HP medicine.
+ static int Medicine(int id){
+  switch(id){
+   case 23:case 24:return -8;
+   case 158:return -2;
+   case 159:case 160:case 161:case 162:case 163:case 208:return -1;
+   case 25:case 35:return 200;
+   case 33:return 100;
+   case 32:return 80;
+   case 31:return 60;
+   case 26:case 30:case 34:return 50;
+   case 17:case 43:case 134:case 504:return 20;
+   case 155:return 10;
+   case 18:case 19:case 20:case 21:case 22:case 27:case 36:case 42:case 54:
+   case 38:case 39:case 40:case 41:case 149:case 150:case 151:case 152:
+   case 153:case 154:case 156:case 157:case 219:case 591:return 0;
+   default:return int.MinValue;
+  }
+ }
+ static string MedicineRows(byte[] ram,int start,bool four){
+  int capacity=four?40:48;
+  if(start<0||start>ram.Length-4*(capacity+64))return null;
+  var items=new List<string>();
+  var seen=new HashSet<int>();
+  for(int pocket=0;pocket<2;pocket++){
+   int at=start+pocket*capacity*4;
+   for(int i=0;i<(pocket==0?capacity:64);i++,at+=4){
+    int id=U16(ram,at),count=U16(ram,at+2);
+    if(id==0)break;
+    if(id>(four?536:638)||count<1||count>999||!seen.Add(id))return null;
+    int amount=Medicine(id);
+    if(amount!=int.MinValue)items.Add(id+" "+count+" "+amount);
+   }
+  }
+  return items.Count==0?" 0":" "+items.Count+" "+String.Join(" ",items);
+ }
  internal string[] NdsPanel(byte[] ram,string[] snapshot=null){
   int team;
   var rows=BattleRows(ram,snapshot??Nds(ram),out team);
   if(team<0)return rows;
   bool four=!code.StartsWith("IR");
+  // Relative to playerBase outside battle and enemyBase during Gen IV battles.
+  bool hg=code.StartsWith("IP"),pt=code.StartsWith("CPU");
+  string medicine=null;
+  if(four&&rows[8]!="-"&&!rows[9].StartsWith("-1 ")){
+   int[] profile;
+   bool rev=(code=="ADAJ"||code=="APAJ")&&(ram[0x3ffe6c]&15)==12;
+   if(profiles.TryGetValue(code+(rev?"*":""),out profile))
+    medicine=MedicineRows(ram,team-profile[1]+profile[2]-(hg?0x8590:pt?0x7ba0:0x791c),true);
+  }
+  if(medicine==null)medicine=MedicineRows(ram,team+(four?(hg?0xacc:pt?0xaac:0xaa8):-0x230),four);
+  rows[9]+=medicine;
   var names=new string[6];
   for(int i=0;i<6;i++){
    names[i]="-";

@@ -92,7 +92,7 @@ internal sealed class CaptureHistory {
  int turn;
  ulong seed;
  public void Reset(){before=null;}
- public string Compare(string identity,int current,ulong state,int delta,string[] rows,Func<int,string> name){
+ public string Compare(string identity,int current,ulong state,int delta,string[] rows,Func<int,string> name,Func<long,string> item){
   var old=before;
   if(old!=null&&foe==identity&&turn==current&&seed==state)return null;
   bool same=old!=null&&foe==identity&&identity!=null&&current>=turn&&current-turn<=1&&delta>=0;
@@ -102,6 +102,15 @@ internal sealed class CaptureHistory {
   int a,b;
   if(int.TryParse(old[9].Split()[0],out a)&&int.TryParse(rows[9].Split()[0],out b)&&a>=0&&b>=0&&a!=b)
    events.Add(UI.T("换人 ","Switch ")+(a+1)+"→"+(b+1));
+  var priorBag=old[9].Split();var nowBag=rows[9].Split();
+  if(priorBag.Length>=3&&nowBag.Length>=3){
+   for(int i=3;i+2<priorBag.Length;i+=3){
+    int after=0;
+    for(int j=3;j+2<nowBag.Length;j+=3)if(nowBag[j]==priorBag[i]){after=int.Parse(nowBag[j+1]);break;}
+    int used=int.Parse(priorBag[i+1])-after;
+    if(used>0)events.Add(item(int.Parse(priorBag[i]))+" −"+used);
+   }
+  }
   for(int i=2;i<=8;i++){
    var prev=old[i].Split();var next=rows[i].Split();
    if(prev.Length<20||next.Length<20||prev[1]!=next[1]||prev[0]!=next[0])continue;
@@ -144,7 +153,7 @@ internal sealed class CapturePanel:DsTool {
  }
  void RecordChange(string identity,int turn,ulong state,string[] rows,string[] snapshot){
   measured=advances.Observe(identity,turn,state,gen5);
-  var text=history.Compare(identity,turn,state,measured,rows,tracker.CaptureMove);
+  var text=history.Compare(identity,turn,state,measured,rows,tracker.CaptureMove,tracker.Item);
   if(text==null&&manualSample){
    measured=0;text=UI.T("读数未变","Unchanged");
   }
