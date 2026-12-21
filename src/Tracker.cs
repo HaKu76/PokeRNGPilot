@@ -488,19 +488,143 @@ public partial class Pilot {
    if(value>1&&(skill==111||skill==116||skill==232))return value*.75;
    return value;
   }
-  void ChooseCoverage(){
-   var menu=new ContextMenuStrip{Font=Font};
-   menu.Items.Add(UI.T("使用当前招式","Use current moves"),null,(o,e)=>{customTypes.Clear();Invalidate();});
-   menu.Items.Add(new ToolStripSeparator());
-   for(int i=0;i<(generation>=6?18:17);i++){
-    int index=i;
-    var item=new ToolStripMenuItem(typeNames[i]){Checked=customTypes.Contains(i)};
-    item.Click+=(o,e)=>{if(!customTypes.Remove(index))customTypes.Add(index);Invalidate();};
-    menu.Items.Add(item);
+  static readonly double[] coverageFactors={0,.25,.5,1,2,4};
+  readonly List<int>[] coverageGroups=Array.ConvertAll(coverageFactors,v=>new List<int>());
+  readonly Dictionary<int,int[]> coverageData=new Dictionary<int,int[]>();
+  readonly HashSet<int> coverageParents=new HashSet<int>();
+  bool coverageList,finalOnly,manualCoverage;
+  int coverageGroup,coverageStart;
+  void BuildCoverage(){
+   if(book==null)book=new DexBook(dexVersion,stats);
+   if(coverageData.Count==0){
+    foreach(var entry in book.pokemon){
+     int slot;
+     if(!book.slot.TryGetValue(entry.Key,out slot))continue;
+     coverageData[entry.Key]=Array.ConvertAll(stats[slot-1].Split(),int.Parse);
+     coverageParents.Add(int.Parse(entry.Value[3]));
+    }
    }
-   menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
-   menu.Show(this,new Point(8,206));
+   coverageStart=0;
+   foreach(var rows in coverageGroups)rows.Clear();
+   if(customTypes.Count==0)return;
+   foreach(var entry in coverageData){
+    int id=entry.Key;
+    if(finalOnly&&coverageParents.Contains(id))continue;
+    var m=entry.Value;
+    double best=0;
+    foreach(int type in customTypes){
+     double v=Factor(type,m[2])*(m[2]==m[3]?1:Factor(type,m[3]));
+     if(id==292&&v<2)v=0;
+     best=Math.Max(best,v);
+    }
+    coverageGroups[Array.IndexOf(coverageFactors,best)].Add(id);
+   }
+   foreach(var rows in coverageGroups)rows.Sort((a,b)=>{
+    int cmp=coverageData[b][1].CompareTo(coverageData[a][1]);
+    return cmp==0?a.CompareTo(b):cmp;
+   });
   }
+  void CurrentCoverage(){
+   manualCoverage=false;customTypes.Clear();
+   var mon=slots[pick];
+   if(mon!=null)for(int i=0;i<4;i++){
+    int move=(int)mon[12+i*2];
+    if(move==237&&pick>=6&&hideValues)continue;
+    int type=MoveType(move,mon);
+    if(type>=0&&type<(generation>=6?18:17))customTypes.Add(type);
+   }
+   BuildCoverage();
+  }
+  int CoverageHit(int x,int y){
+   if(y<59){
+    if(x>=Width-50)return 16;
+    if(x<80)return 130;
+    if(!coverageList)return -1;
+    return x<Width-142?131:132;
+   }
+   if(!coverageList)return y>=207?130:-1;
+   if(x<4||x>=Width-4)return -1;
+   int col=(x-4)*6/(Width-8);
+   if(y<116){
+    int type=(y-59)/19*6+col;
+    return type<(generation>=6?18:17)?100+type:133;
+   }
+   if(y<149)return 120+col;
+   int count=coverageGroups[coverageGroup].Count;
+   if(y<211){
+    int index=(y-149)/31*6+col;
+    return coverageStart+index<count?140+index:-1;
+   }
+   if(x<Width/3&&coverageStart>0)return 134;
+   if(x>=Width*2/3&&coverageStart+12<count)return 135;
+   return -1;
+  }
+  void CoverageClick(int hit){
+   if(hit>=140){OpenDex("P",coverageGroups[coverageGroup][coverageStart+hit-140]);return;}
+   if(hit>=134)coverageStart+=hit==134?-12:12;
+   else if(hit==133){customTypes.Clear();manualCoverage=true;BuildCoverage();}
+   else if(hit==132){finalOnly=!finalOnly;BuildCoverage();}
+   else if(hit==131)CurrentCoverage();
+   else if(hit==130)coverageList=!coverageList;
+   else if(hit>=120){coverageGroup=hit-120;coverageStart=0;}
+   else{
+    manualCoverage=true;
+    if(!customTypes.Remove(hit-100))customTypes.Add(hit-100);
+    BuildCoverage();
+   }
+   Invalidate();
+  }
+  string CoverageTip(int hit){
+   if(hit>=140){
+    int id=coverageGroups[coverageGroup][coverageStart+hit-140];
+    var m=coverageData[id];
+    string typing=typeNames[m[2]]+(m[2]==m[3]?"":" / "+typeNames[m[3]]);
+    return species[id-1]+"  "+typing+Environment.NewLine+UI.T("种族值总和 ","BST ")+m[1]+UI.T("  ·  点击查看图鉴","  ·  Open Pokédex");
+   }
+   if(hit>=130)return UI.T("切换打击面视图|使用当前攻击招式|仅显示无法继续进化的宝可梦|清空所选属性|上一页|下一页","Switch view|Use current attacks|Fully evolved only|Clear types|Previous|Next").Split('|')[hit-130];
+   if(hit>=120)return UI.T("最佳攻击倍率 ","Best effectiveness ")+coverageFactors[hit-120]+"×";
+   return typeNames[hit-100];
+  }
+  void DrawCoverage(Graphics g,Action<string,int,int,string> label,Action<int,int,int,int,string> box){
+   const string white="FFFFFF",gold="FFE464",dim="B9B9C0";
+   int w=Width;
+   label(UI.T("属性表","Types")+" ›",8,39,gold);
+   label(UI.T("当前招式","Moves"),81,39,manualCoverage?dim:gold);
+   label((finalOnly?"☑ ":"☐ ")+UI.T("最终进化","Final only"),w-140,39,finalOnly?gold:white);
+   label(UI.T("返回","Back"),w-44,39,gold);
+   for(int i=0;i<18;i++){
+    int col=i%6,x=4+((w-8)*col+5)/6,y=59+i/6*19,cw=4+((w-8)*(col+1)+5)/6-x;
+    bool clear=i==17&&generation<6,selected=!clear&&customTypes.Contains(i);
+    box(x,y,cw-2,17,selected?colors[i]:hover==(clear?133:100+i)?"41414A":"212123");
+    string name=clear?UI.T("清空","Clear"):typeNames[i];
+    if(!clear&&UI.English&&generation<=5){
+     if(!selected){
+      if(emptyTypes[i]==null)emptyTypes[i]=Image.FromFile(Asset("types/"+name.ToLowerInvariant()+"_empty.png"));
+      g.DrawImageUnscaled(emptyTypes[i],x+(cw-32)/2,y+2);
+     }else DrawTypeIcon(g,i,x+(cw-32)/2,y+2);
+    }else label(name,x+Math.Max(0,(cw-2-name.Length*(UI.English?6:12))/2),y+1,selected?"111113":clear?gold:dim);
+   }
+   string[] names={"0×","¼×","½×","1×","2×","4×"};
+   for(int i=0;i<6;i++){
+    int x=4+((w-8)*i+5)/6,cw=4+((w-8)*(i+1)+5)/6-x;
+    box(x,116,cw-2,32,coverageGroup==i?"41414A":"212123");
+    string count=coverageGroups[i].Count.ToString();
+    label(names[i],x+cw/2-7,116,i<3?"FF6161":i>3?"7CF65A":white);
+    label(count,x+cw/2-1-count.Length*3,131,coverageGroup==i?gold:white);
+    if(coverageGroup==i)box(x,146,cw-2,2,gold);
+   }
+   var rows=coverageGroups[coverageGroup];
+   for(int i=0;i<12&&coverageStart+i<rows.Count;i++){
+    int x=4+(w-8)*(i%6)/6,y=149+i/6*31;
+    if(hover==140+i)box(x,y,(w-8)/6-2,31,"41414A");
+    Sprite(g,book.slot[rows[coverageStart+i]],x+(w-8)/12-15,y,30);
+   }
+   if(rows.Count==0)label(customTypes.Count==0?UI.T("请选择攻击属性","Select attack types"):UI.T("该倍率下没有宝可梦","No matches at this multiplier"),12,169,dim);
+   if(coverageStart>0)label(UI.T("‹ 上一页","‹ Prev"),9,214,gold);
+   if(rows.Count>0)label((coverageStart/12+1)+" / "+((rows.Count+11)/12),w/2-20,214,white);
+   if(coverageStart+12<rows.Count)label(UI.T("下一页 ›","Next ›"),w-63,214,gold);
+  }
+  readonly Image[] emptyTypes=new Image[17];
   static readonly int[][] growth=Array.ConvertAll(File.ReadAllLines(Asset("growth.txt")),s=>Array.ConvertAll(s.Split(),int.Parse));
   int Experience(long[] mon,out long remaining){
    remaining=0;
@@ -944,6 +1068,11 @@ public partial class Pilot {
    SetupOptions();
    SetupExtensions();
    MouseLeave+=(o,e)=>{hover=-1;Invalidate();};
+   MouseWheel+=(o,e)=>{
+    if(page!=ViewPage.Coverage||!coverageList)return;
+    if(e.Delta>0&&coverageStart>0)CoverageClick(134);
+    if(e.Delta<0&&coverageStart+12<coverageGroups[coverageGroup].Count)CoverageClick(135);
+   };
    MouseMove+=(o,e)=>{
     int hit=Hit(e.X,e.Y);
     if(hit!=hover){hover=hit;Invalidate();}
@@ -985,6 +1114,7 @@ public partial class Pilot {
        UI.T("正常|麻痹|睡眠|冰冻|灼伤|中毒|濒死","Healthy|Paralyzed|Asleep|Frozen|Burned|Poisoned|Fainted").Split('|')[status];
      }
     }
+    if(page==ViewPage.Coverage&&hit>=100)msg=CoverageTip(hit);
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -1003,7 +1133,7 @@ public partial class Pilot {
      ExtensionInput(hit,e.X,e.Y);
     }
     if(e.Y>=207&&page==ViewPage.Defense){includeAbility=!includeAbility;Invalidate();return;}
-    if(e.Y>=207&&page==ViewPage.Coverage){ChooseCoverage();return;}
+    if(page==ViewPage.Coverage&&hit>=100){CoverageClick(hit);return;}
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
     if(hit>=60&&hit<65){if(hideValues&&pick>=6)return;hit=9;}
@@ -1054,6 +1184,7 @@ public partial class Pilot {
      if(hit==15)page=page==ViewPage.Menu?ViewPage.Home:ViewPage.Menu;
      else if(hit==16)page=ViewPage.Menu;
      else page=new[]{ViewPage.Profile,ViewPage.Home,ViewPage.Defense,ViewPage.Coverage,ViewPage.Party,ViewPage.Home,ViewPage.History,ViewPage.Seen,ViewPage.Home,ViewPage.Battle}[hit-20];
+     if(page==ViewPage.Coverage){coverageList=ds;coverageGroup=0;CurrentCoverage();}
      Invalidate();return;
     }
     if(hit>=30){hit-=30;page=ViewPage.Home;statsOpen=false;}
@@ -1083,6 +1214,7 @@ public partial class Pilot {
     return slots[n]!=null?n:-1;
    }
    if(slots[pick]==null)return y>=135&&y<167?45:-1;
+   if(page==ViewPage.Coverage)return CoverageHit(x,y);
    if(page==ViewPage.Menu){
     int column=x<Width/2?0:1;
     if(y>=198)return (hoenn||kanto)&&column==0?43:44;
@@ -1131,7 +1263,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){footerTimer.Dispose();portraitTimer.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
+   if(disposing){footerTimer.Dispose();portraitTimer.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   public void UpdateTeam(string[] data,uint? trainer=null){
@@ -1282,6 +1414,7 @@ public partial class Pilot {
     var meta=Array.ConvertAll(stats[a[0]-1].Split(),int.Parse);
     int nature=a.Length>22&&a[22]>=0&&a[22]<25?(int)a[22]:(int)(a[1]%25);
     if(page==ViewPage.Catch&&catchState!=null){DrawCatch(label,box,w);return;}
+    if(page==ViewPage.Coverage&&coverageList){DrawCoverage(g,label,box);return;}
     if(page==ViewPage.Map){DrawMap(label,w);return;}
     if(page==ViewPage.Menu){
      if(hoenn||kanto){
@@ -1349,7 +1482,8 @@ public partial class Pilot {
      return;
     }
     if(page!=ViewPage.Home){
-     label(page==ViewPage.Party?pages[4]:species[meta[0]-1]+"   "+pages[page==ViewPage.Profile?0:page==ViewPage.Defense?2:3],9,41,white);
+     if(page==ViewPage.Coverage)label(UI.T("宝可梦 ›","Matchups ›"),9,41,gold);
+     else label(page==ViewPage.Party?pages[4]:species[meta[0]-1]+"   "+pages[page==ViewPage.Profile?0:page==ViewPage.Defense?2:3],9,41,white);
      label(UI.T("返回","Back"),w-44,41,gold);
      if(page==ViewPage.Party){
       for(int i=0;i<6;i++){
@@ -1381,9 +1515,7 @@ public partial class Pilot {
       for(int i=0;i<5;i++){label(captions[i],12,118+i*22,dim);label(values[i],110,118+i*22,white);}
      }else{
       bool defense=page==ViewPage.Defense;
-      var attacks=new int[4];
-      for(int i=0;i<4;i++)attacks[i]=MoveType((int)a[12+i*2],a);
-      if(customTypes.Count>0){attacks=new int[customTypes.Count];customTypes.CopyTo(attacks);}
+      var attacks=new int[customTypes.Count];customTypes.CopyTo(attacks);
       int activeSkill=ds?(int)a[11]:meta[4+a[11]];
       for(int i=0;i<(generation<6?17:18);i++){
        double factor=0;
@@ -1396,7 +1528,7 @@ public partial class Pilot {
         factor==1?dim:(factor>1)==defense?red:green);
       }
       label(defense?(includeAbility?UI.T("计入常驻特性  ·  点击忽略","Passive abilities on · Click to ignore"):UI.T("仅看属性  ·  点击计入特性","Types only · Include abilities")):
-       (customTypes.Count==0?UI.T("当前招式  ·  自选攻击属性","Current moves · Choose types"):UI.T("自选攻击属性  ","Custom types  ")+customTypes.Count+UI.T(" 种  ·  修改"," · Edit")),9,212,gold);
+       (!manualCoverage?UI.T("当前招式  ·  查看宝可梦打击面","Current moves · Matchups"):UI.T("自选攻击属性  ","Custom types  ")+customTypes.Count+UI.T(" 种  ·  修改"," · Edit")),9,212,gold);
      }
      return;
     }

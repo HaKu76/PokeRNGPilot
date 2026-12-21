@@ -330,6 +330,41 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($null -ne $counts.GetValue($p)){throw 'stale counters'}
    $view.Dispose()
   }
+  $coverageSlots=$t.GetField('slots',$f).GetValue($p)
+  $coverageSlots[0]=[long[]](1,1,5,0,20,10,10,10,10,10,20,0,85,10,0,0,0,0,0,0)
+  $touch=$t.GetMethod('OnMouseDown',$f)
+  $pressPanel={param($x,$y) $touch.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,$x,$y,0)))}
+  & $pressPanel ($p.Width-40) 15
+  & $pressPanel 215 88
+  if($t.GetField('page',$f).GetValue($p).ToString() -ne 'Coverage'){throw "Coverage entry $code"}
+  if(!$t.GetField('coverageList',$f).GetValue($p)){& $pressPanel 12 42}
+  $groups=$t.GetField('coverageGroups',$f).GetValue($p)
+  if(!$groups[0].Contains(292) -or !$groups[0].Contains(74) -or !$groups[5].Contains(130)){throw "Electric coverage $code"}
+  & $pressPanel 20 67
+  if($groups[0].Contains(74) -or !$groups[0].Contains(292)){throw "Dual coverage $code"}
+  & $pressPanel ($p.Width-100) 42
+  if(($groups|ForEach-Object {$_}) -contains 1 -or !(($groups|ForEach-Object {$_}) -contains 3)){throw "Final only $code"}
+  & $pressPanel 180 121
+  if($groups[3].Count -lt 13){throw "Coverage neutral list $code"}
+  & $pressPanel 290 220
+  if($t.GetField('coverageStart',$f).GetValue($p) -ne 12){throw "Coverage next $code"}
+  $screen=New-Object Drawing.Bitmap 328,234
+  try{
+   $p.DrawToBitmap($screen,$p.ClientRectangle)
+   if($env:PRP_PREVIEW_DIR){$screen.Save((Join-Path $env:PRP_PREVIEW_DIR "coverage-$code.png"))}
+   $statsMap=$t.GetField('coverageData',$f).GetValue($p)
+   $lastBst=9999
+   foreach($id in $groups[3]){
+    if($statsMap[$id][1] -gt $lastBst){throw "Coverage sort $code"}
+    $lastBst=$statsMap[$id][1]
+   }
+   if(!$t.GetMethod('CoverageTip',$f).Invoke($p,@(140)).Contains([string]$statsMap[$groups[3][12]][1])){throw "Coverage tooltip $code"}
+  }finally{$screen.Dispose()}
+  & $pressPanel 90 42
+  if(!$groups[0].Contains(74) -and !$groups[0].Contains(76)){throw "Coverage reset $code"}
+  & $pressPanel ($p.Width-20) 42
+  & $pressPanel ($p.Width-40) 15
+  $coverageSlots[0]=$null
   $header=$t.GetMethod('LearnHeader',$f)
   $header.Invoke($p,@(1,1))
   if($t.GetField('upcoming',$f).GetValue($p) -le 1){throw "No next move $code"}
