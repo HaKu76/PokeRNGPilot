@@ -854,6 +854,12 @@ local tracking,check,showBattle=false,0,false
 local nextPoll,nextCommand=0,0
 local hint,replay,resume
 -- Ironmon Battle.update: only reveal damage after the turn changes.
+local function fieldSummary(n)
+ local weather=mons+(rs and 0x338 or frlg and 0x338 or 0x348)
+ local values={emu:read8(weather),emu:read8(weather+0x2c)}
+ for i=0,n-1 do values[#values+1]=read(mons+88*i+0x50)&0xffffffff end
+ return "field-status "..table.concat(values," ")
+end
 local attack={}
 local function sampleAttack()
  local n=emu:read8(mons-24)
@@ -1090,6 +1096,7 @@ local function update()
      local second=right>=0 and member(enemy+100*right,mons+264) or "-"
      f:write("double "..partner.." "..second.."\n")
     end
+    if own>=0 and foe>=0 and foe<6 then f:write(fieldSummary(battlers).."\n") end
     if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write(partyNames(count).."\n")
     if balls then f:write(balls.."\n") end

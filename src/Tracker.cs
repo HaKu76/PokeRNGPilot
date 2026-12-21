@@ -167,6 +167,35 @@ public partial class Pilot {
   int battleStat=-1,enemyMove,damageTaken;
   bool rotateDamage=true;
   bool DamageView{get{return (hoenn||kanto)&&StageView&&rotateDamage&&rotation!=0&&battleStat==5&&damageTaken>0;}}
+  readonly List<string> fieldEffects=new List<string>();
+  string weatherCaption;
+  int fieldPage;
+  void ReadField(string line){
+   fieldEffects.Clear();weatherCaption=null;
+   long[] values;
+   if(line==null||!(hoenn||kanto)||!Numbers(line.Substring(13).Split(' '),out values)||
+      (values.Length!=4&&values.Length!=6)||Array.Exists(values,v=>v<0||v>uint.MaxValue)||values[0]>255||values[1]>255){
+    fieldPage=0;return;
+   }
+   int weather=(int)values[0];
+   weatherCaption=weather>=128?UI.T("冰雹","Hail"):weather>=32?UI.T("大晴天","Sun"):weather>=8?UI.T("沙暴","Sandstorm"):weather>0?UI.T("下雨","Rain"):UI.T("无特殊天气","Clear");
+   if(weather!=0&&(weather&0x56)==0&&values[1]>0)weatherCaption+=" · "+values[1]+UI.T(" 回合"," turns");
+   string[] positions=values.Length==4?UI.T("我方|对手","Ally|Foe").Split('|'):UI.T("我方左|对手左|我方右|对手右","Ally L|Foe L|Ally R|Foe R").Split('|');
+   int[] moveIds={116,144,0,99,164,194,0,171,174,193,111,259};
+   for(int i=2;i<values.Length;i++){
+    long bits=values[i];
+    Action<string> add=text=>fieldEffects.Add(positions[i-2]+"    "+text);
+    if((bits&7)!=0)add(UI.T("混乱","Confusion"));
+    if((bits&112)!=0)add(moves[253]);
+    if((bits&768)!=0)add(moves[117]+" · "+((bits>>8)&3)+UI.T(" 回合"," turns"));
+    else if((bits&4096)!=0)add(UI.T("必须继续攻击","Locked into move"));
+    if((bits&57344)!=0)add(UI.T("束缚","Bound"));
+    if((bits&983040)!=0)add(UI.T("着迷","Infatuated"));
+    for(int j=0;j<moveIds.Length;j++)if((bits&(1L<<(20+j)))!=0)
+     add(moveIds[j]!=0?moves[moveIds[j]]:j==2?UI.T("无法行动","Cannot act"):UI.T("无法逃走","Cannot escape"));
+   }
+   fieldPage=Math.Min(fieldPage,Math.Max(1,(fieldEffects.Count+5)/6));
+  }
   void ReadAttack(string line){
    enemyMove=damageTaken=0;
    if(line==null||!(hoenn||kanto))return;
@@ -763,6 +792,7 @@ public partial class Pilot {
      string shown=DisplayName(slot,int.Parse(stats[slots[slot][0]-1].Split()[0]));
      if(shown!=speciesName)msg=shown+" · "+speciesName;
     }
+    if(hit==76)msg=UI.T("切换招式与场上状态","Cycle moves and field effects");
     if(hit==75)msg=moves[enemyMove]+UI.T(" · 查看招式"," · Move details");
     if(hit>=70&&hit<=74)msg=hit==70?(showCatchRate?Item(catchState[11]>0?5:4)+" · ":"")+UI.T("比较精灵球捕获率","Compare catch rates"):hit==74?UI.T("返回","Back"):UI.T("仅预估捕获率，不改变游戏 HP","Preview only. Game HP stays unchanged.");
     if(hit==20){
@@ -824,6 +854,8 @@ public partial class Pilot {
      var meta=stats[slots[pick][0]-1].Split();
      OpenDex("A",ds?(int)slots[pick][11]:int.Parse(meta[4+slots[pick][11]]));return;
     }
+    if(hit==76){fieldPage=(fieldPage+1)%(2+Math.Max(0,fieldEffects.Count-1)/6);Invalidate();return;}
+    if(hit==29)fieldPage=0;
     if(hit==75){OpenDex("M",enemyMove);return;}
     if(hit==48){OpenDex("M",(int)slots[pick][12+detail*2]);return;}
     if(hit==44){Extras();return;}
@@ -878,6 +910,7 @@ public partial class Pilot {
     if(y>=55&&y<77&&x>=Width-142&&x<Width-4)return 71+(x-Width+142)/46;
     return y<55&&x>=Width-60?74:-1;
    }
+   if(page==ViewPage.Battle&&weatherCaption!=null&&x>=Width-132&&y>=33&&y<65)return 76;
    if(page!=ViewPage.Home)return 16;
    if(bagOpen)return 7;
    if(pick<6&&x>=61&&x<Width-(ds?142:122)&&y>=(ds?51:65)&&y<(ds?65:81)&&slots[pick].Length>=32)return 50;
@@ -925,7 +958,9 @@ public partial class Pilot {
    var namesLine=Array.Find(data,line=>line.StartsWith("names "));
    var attack=Array.Find(data,line=>line.StartsWith("attack "));
    ReadAttack(attack);
-   string key=attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
+   var fieldStatus=Array.Find(data,line=>line.StartsWith("field-status "));
+   string key=fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
+   ReadField(fieldStatus);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
    for(int i=0;i<6;i++)nicknames[i]=words.Length==7?DecodeName(words[i+1]):"";
    if(hoenn||kanto)SetRoute(layout,wins);
@@ -1067,6 +1102,18 @@ public partial class Pilot {
      label(UI.T("下一页 >","Next >"),w-76,210,scroll+6>=entries.Count?dim:white);return;
     }
     if(page==ViewPage.Battle){
+     if(weatherCaption!=null){
+      int lastPage=1+Math.Max(0,fieldEffects.Count-1)/6;
+      label(fieldPage==0?UI.T("场上状态 ›","Effects ›"):fieldPage==lastPage?UI.T("招式 ›","Moves ›"):UI.T("下一页 ›","Next ›"),w-110,42,gold);
+      if(fieldPage>0){
+       label(weatherCaption,10,42,gold);
+       if(fieldEffects.Count==0)label(UI.T("暂无临时状态","No temporary effects"),10,77,dim);
+       int start=(fieldPage-1)*6;
+       for(int j=start;j<Math.Min(start+6,fieldEffects.Count);j++)label(fieldEffects[j],10,69+(j-start)*23,white);
+       if(lastPage>1)label(fieldPage+" / "+lastPage,w-65,214,dim);
+       return;
+      }
+     }
      label(pages[9],10,42,gold);
      int own=lead>=0&&lead<6?lead:0;
      for(int side=0;side<2;side++){

@@ -50,6 +50,15 @@ local nameBody=assert(source:match("(local function partyNames.-\nend)"))
 local ram={[18]=1,[8]=0x51,[9]=0x52,[10]=255,[118]=2,[108]=0xbb,[109]=255}
 local names=assert(load(nameBody.." return partyNames","names","t",setmetatable({party=0,emu={read8=function(_,addr)return assert(ram[addr])end}},{__index=_G})))()
 assert(names(2)=="names J00510052 L00BB - - - -")
+local field=assert(source:match("(local function fieldSummary.-)local attack="))
+for _,cfg in ipairs{{true,false,0x338},{false,true,0x338},{false,false,0x348}} do
+ local data={[cfg[3]]=32,[cfg[3]+44]=4,[80]=1,[168]=0,[256]=0,[344]=0x80000000}
+ local function r(addr)return assert(data[addr])end
+ local env={mons=0,rs=cfg[1],frlg=cfg[2],read=r,emu={read8=function(_,a)return r(a)end},table=table}
+ local summarize=assert(load(field.." return fieldSummary","field","t",env))()
+ assert(summarize(2)=="field-status 32 4 1 0")
+ assert(summarize(4)=="field-status 32 4 1 0 0 2147483648")
+end
 local sample=assert(source:match("(local attack={}.-)local function update"))
 for _,rs in ipairs{false,true} do
  local counter=rs and 700 or 800

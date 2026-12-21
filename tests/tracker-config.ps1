@@ -298,6 +298,24 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($hit.Invoke($p,@(15,221)) -ne 29){throw "Double damage $code"}
    $p.UpdateTeam($battle,$null)
    if($t.GetProperty('DamageView',$f).GetValue($p)){throw "Stale damage $code"}
+   $effects=$t.GetField('fieldEffects',$f).GetValue($p)
+   $caption=$t.GetField('weatherCaption',$f)
+   $p.UpdateTeam([string[]]($battle+@('field-status 32 4 1 0 0 2147483648')),$null)
+   if($effects.Count -ne 2 -or $caption.GetValue($p) -notlike '*4*'){throw "Weather or effects $code"}
+   $p.UpdateTeam([string[]]($battle+@('field-status 32 4 4294967295 0')),$null)
+   $clickField=$t.GetMethod('OnMouseDown',$f)
+   $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,240,221,0)))
+   $lastPage=[int][Math]::Ceiling($effects.Count/6.0)
+   if($lastPage -lt 2){throw 'Missing battle effects'}
+   foreach($i in ((1..$lastPage)+@(0))){
+    $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,($p.Width-80),45,0)))
+    if($t.GetField('fieldPage',$f).GetValue($p) -ne $i){throw "Battle page $code $i"}
+   }
+   $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,100,90,0)))
+   $p.UpdateTeam([string[]]($battle+@('field-status 96 4 0 0')),$null)
+   if($effects.Count -or !$caption.GetValue($p) -or $caption.GetValue($p) -like '*4*'){throw "Permanent weather $code"}
+   $p.UpdateTeam($battle,$null)
+   if($caption.GetValue($p)){throw "Stale weather $code"}
    $wild=[string[]]($battle+@('balls 0 2 5 30 0 4 0 0 0 12 0 1',('battle 123 1 20 25 6 0 12 3 4 4 0 0 1 0 01'+('00'*48))))
    $p.UpdateTeam($wild,$null)
    if($hit.Invoke($p,@(200,219)) -ne 70 -or !$t.GetField('alreadyCaught',$f).GetValue($p)){throw "catch link $code"}
