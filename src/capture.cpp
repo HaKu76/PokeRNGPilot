@@ -490,6 +490,48 @@ bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget,Exp
     }
 }
 // Run each allocation in the destination VM under its own protected call.
+// A synchronous callback borrows the exporting call's argument stack.
+// Only its serial and argument index survive in the receiving Lua closure.
+struct CallbackScope{lua_Integer serial;lua_State* caller;lua_State* target;};
+thread_local CallbackScope currentCallback{};
+thread_local lua_Integer callbackSerial=0;
+int runCallback(lua_State* caller){
+    auto src=static_cast<lua_State*>(lua_touserdata(caller,2));
+    int budget=512,n=lua_gettop(src);
+    luaL_checkstack(caller,64,"callback arguments");
+    lua_pushvalue(caller,1);
+    for(int i=1;i<=n;i++)
+        if(!copyValue(src,caller,i,0,budget)||budget<0)
+            return luaL_error(caller,"Invalid callback argument");
+    lua_call(caller,n,LUA_MULTRET);
+    return lua_gettop(caller)-2;
+}
+int copyResults(lua_State*);
+int invokeCallback(lua_State* L){
+    if(currentCallback.target!=L||currentCallback.serial!=lua_tointeger(L,lua_upvalueindex(1)))
+        return luaL_error(L,"Callback expired");
+    if(--callsLeft<0)return luaL_error(L,"Dependency call limit");
+    auto caller=currentCallback.caller;
+    int top=lua_gettop(caller),n=lua_gettop(L);
+    if(n>16||!lua_checkstack(caller,64))return luaL_error(L,"Invalid callback arguments");
+    luaL_checkstack(L,64,"callback results");
+    lua_pushcfunction(caller,runCallback);
+    lua_pushvalue(caller,int(lua_tointeger(L,lua_upvalueindex(2))));
+    lua_pushlightuserdata(caller,L);
+    if(lua_pcall(caller,2,LUA_MULTRET,0)){
+        char msg[256];
+        snprintf(msg,sizeof(msg),"%s",lua_type(caller,-1)==LUA_TSTRING?lua_tostring(caller,-1):"Call failed");
+        lua_settop(caller,top);
+        return luaL_error(L,"Callback: %s",msg);
+    }
+    lua_pushcfunction(L,copyResults);
+    lua_pushlightuserdata(L,caller);
+    lua_pushinteger(L,top);
+    int rc=lua_pcall(L,2,LUA_MULTRET,0);
+    lua_settop(caller,top);
+    if(rc)return lua_error(L);
+    return lua_gettop(L)-n;
+}
 int invokeExport(lua_State* dst){
     auto caller=static_cast<lua_State*>(lua_touserdata(dst,2));
     luaL_checkstack(dst,64,"dependency arguments");
@@ -506,6 +548,11 @@ int invokeExport(lua_State* dst){
     int budget=512,n=lua_gettop(caller);
     for(int i=1;i<=n;i++){
         if(i==1 && lua_toboolean(dst,4))lua_pushvalue(dst,1);
+        else if(lua_isfunction(caller,i)){
+            lua_pushinteger(dst,currentCallback.serial);
+            lua_pushinteger(dst,i);
+            lua_pushcclosure(dst,invokeCallback,2);
+        }
         else if(!copyValue(caller,dst,i,0,budget)||budget<0)
             return luaL_error(dst,"Invalid dependency argument");
     }
@@ -514,10 +561,11 @@ int invokeExport(lua_State* dst){
 }
 int copyResults(lua_State* caller){
     auto dst=static_cast<lua_State*>(lua_touserdata(caller,1));
-    int budget=512,n=lua_gettop(dst)-1;
+    int base=int(luaL_optinteger(caller,2,1));
+    int budget=512,n=lua_gettop(dst)-base;
     if(n>16)return luaL_error(caller,"Too many dependency results");
     luaL_checkstack(caller,64,"dependency results");
-    for(int i=2;i<=n+1;i++){
+    for(int i=base+1;i<=n+base;i++){
         if(!copyValue(dst,caller,i,0,budget)||budget<0)
             return luaL_error(caller,"Invalid dependency result");
     }
@@ -531,7 +579,7 @@ int callDependency(lua_State* L){
     if(!base)return luaL_error(L,"Dependency closed");
     auto dst=base->L;
     int n=lua_gettop(L);
-    if(n>16||lua_gettop(dst)!=1||!lua_checkstack(dst,64))
+    if(dst==currentCallback.target||n>16||lua_gettop(dst)!=1||!lua_checkstack(dst,64))
         return luaL_error(L,"Dependency busy or too many arguments");
     luaL_checkstack(L,64,"dependency call");
     lua_pushcfunction(dst,invokeExport);
@@ -541,7 +589,10 @@ int callDependency(lua_State* L){
     while(depth<5&&!lua_isnone(L,lua_upvalueindex(3+depth)))++depth;
     lua_pushinteger(dst,depth);
     lua_pushboolean(dst,n>0&&lua_rawequal(L,1,lua_upvalueindex(2)));
+    auto previous=currentCallback;
+    currentCallback={++callbackSerial,L,dst};
     int rc=lua_pcall(dst,4,LUA_MULTRET,0);
+    currentCallback=previous;
     if(rc){
         char msg[256];
         snprintf(msg,sizeof(msg),"%s",lua_type(dst,-1)==LUA_TSTRING?lua_tostring(dst,-1):"Call failed");

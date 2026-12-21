@@ -255,8 +255,8 @@ try{
  foreach($spec in 'Child:Middle','Middle:Base','LoopA:LoopB','LoopB:LoopA','Base:'){
   $name,$required=$spec.Split(':')
   $lua="local x={requiredExtKeys={'$required'}} function x.startup() x.status='ready' end return x"
-  if($name -eq 'Base'){$lua="local x={data={true,4.5,'ready'},count=0} x.tools={{n=3}} x.tools[1].add=function(self,v) self.n=self.n+v return self.n end x.tools[1]['a.b']=function(v) return v*2 end function x:plus(v) return self.count+v,nil,{self.count} end function x.echo(v) return v end function x.fail() error('base error') end function x.afterProgramDataUpdate() x.count=x.count+1 end return x"}
-  if($name -eq 'Middle'){$lua="local x={requiredExtKeys={'Base'}} function x.startup() local b=CustomCode.ExtensionLibrary.Base.selfObject assert(b.data[1] and b.data[2]==4.5 and b.startup==nil) x.status=b.data[3] end function x.testFailure() CustomCode.ExtensionLibrary.Base.selfObject.fail() end function x.afterProgramDataUpdate() local b=CustomCode.EnabledExtensions[1].selfObject local tools=b.tools[1] assert(tools:add(5)==tools.n+5 and tools['a.b'](4)==8) local sum,gap,t=b:plus(7) assert(sum==b.count+7 and gap==nil and t[1]==b.count and b.echo(true)) x.status=tostring(b.count) b.count=999 end return x"}
+  if($name -eq 'Base'){$lua="local x={data={true,4.5,'ready'},count=0} x.tools={{n=3}} x.tools[1].add=function(self,v) self.n=self.n+v return self.n end x.tools[1]['a.b']=function(v) return v*2 end function x.apply(a,fn,b) local v=fn(a) return fn({v=v+b}) end function x:plus(v) return self.count+v,nil,{self.count} end function x.echo(v) return v end function x.fail() error('base error') end function x.afterProgramDataUpdate() x.count=x.count+1 end return x"}
+  if($name -eq 'Middle'){$lua="local x={requiredExtKeys={'Base'}} function x.startup() local b=CustomCode.ExtensionLibrary.Base.selfObject assert(b.data[1] and b.data[2]==4.5 and b.startup==nil) x.status=b.data[3] end function x.testFailure() CustomCode.ExtensionLibrary.Base.selfObject.fail() end function x.afterProgramDataUpdate() local b=CustomCode.EnabledExtensions[1].selfObject local tools=b.tools[1] assert(tools:add(5)==tools.n+5 and tools['a.b'](4)==8) local calls=0 local z,m,r=b.apply({v=3},function(a) calls=calls+1 return a.v*2,nil,{a.v} end,4) assert(calls==2 and z==20 and m==nil and r[1]==10) local sum,gap,t=b:plus(7) assert(sum==b.count+7 and gap==nil and t[1]==b.count and b.echo(true)) x.status=tostring(b.count) b.count=999 end return x"}
   if($name -eq 'Child'){$lua="local x={requiredExtKeys={'Middle'}} function x.startup() x.status=CustomCode.ExtensionLibrary.Middle.selfObject.status end return x"}
   $scriptBytes=[Text.Encoding]::UTF8.GetBytes($lua)
   $entry=[Activator]::CreateInstance($extType,$ef,$null,@(,$scriptBytes),$null)
@@ -285,6 +285,24 @@ try{
   $dispatch.Invoke($second['Middle.lua'],@('unload'))
   if($extType.GetField('error',$ef).GetValue($second['Middle.lua']) -notmatch 'Dependency closed'){throw 'Stale dependency method'}
  }finally{foreach($other in $second.Values){$other.Dispose()}}
+ foreach($scenario in 'expired','failure','busy'){
+  $pair=[Activator]::CreateInstance($resolve.GetParameters()[0].ParameterType)
+  try{
+   $provider="local f return {store=function(cb) f=cb end, run=function() return f() end, apply=function(cb) cb() end, ping=function() end}"
+   $action=if($scenario -eq 'expired'){"b.store(function() return 1 end) b.run()"}elseif($scenario -eq 'busy'){"b.apply(function() b.ping() end)"}else{"b.apply(function() error('callback failed') end)"}
+   $consumer="return {requiredExtKeys={'Base'},test=function() local b=CustomCode.ExtensionLibrary.Base.selfObject $action end}"
+   foreach($key in 'Base.lua','Middle.lua'){
+    $src=if($key -eq 'Base.lua'){$provider}else{$consumer}
+    $pair.Add($key,[Activator]::CreateInstance($extType,$ef,$null,@(,[Text.Encoding]::UTF8.GetBytes($src)),$null))
+   }
+   [void]$resolve.Invoke($null,@(,$pair))
+   $dispatch.Invoke($pair['Middle.lua'],@('test'))
+   $expected=if($scenario -eq 'expired'){'Callback expired'}elseif($scenario -eq 'busy'){'Dependency busy'}else{'callback failed'}
+   if($extType.GetField('error',$ef).GetValue($pair['Middle.lua']) -notmatch $expected){throw "Callback $scenario"}
+   $dispatch.Invoke($pair['Base.lua'],@('ping'))
+   if($extType.GetField('error',$ef).GetValue($pair['Base.lua'])){throw 'Provider stack'}
+  }finally{foreach($ext in $pair.Values){$ext.Dispose()}}
+ }
  [void]$registry.Remove('Base.lua')
  $order=$resolve.Invoke($null,@(,$registry))
  if($order.Count -or $extType.GetField('started',$ef).GetValue($created[0])){throw 'Dependency disable'}
