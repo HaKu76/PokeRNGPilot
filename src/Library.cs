@@ -57,7 +57,8 @@ public sealed partial class Library:Form {
  float lift,tiltX,tiltY,goalX,goalY;
  bool overCover;
  void HoverCover(Point point){
-  bool over=Current!=null&&coverBounds.Contains(point);
+  bool over=!sessions&&Current!=null&&coverBounds.Contains(point);
+  if(overCover!=over)Cursor=over?Cursors.Hand:Cursors.Default;
   goalX=over?2f*(point.X-coverBounds.X)/coverBounds.Width-1:0;
   goalY=over?2f*(point.Y-coverBounds.Y)/coverBounds.Height-1:0;
   if(over||overCover!=over)hoverTimer.Start();
@@ -86,14 +87,48 @@ public sealed partial class Library:Form {
   covers[id]=image;
   return image;
  }
+ void ViewCover(){
+  var image=Cover();
+  if(image==null)return;
+  var screen=Screen.FromControl(this).WorkingArea;
+  double scale=Math.Min(screen.Width*.82/image.Width,screen.Height*.80/image.Height);
+  using(var viewer=new Form{Text=GameName(GroupOf(Current)),StartPosition=FormStartPosition.CenterParent,
+   ShowInTaskbar=false,MinimizeBox=false,KeyPreview=true,BackColor=Color.FromArgb(23,26,32),
+   ClientSize=new Size((int)(image.Width*scale),(int)(image.Height*scale))}){
+   var picture=new PictureBox{Image=image,SizeMode=PictureBoxSizeMode.Zoom,Dock=DockStyle.Fill,Cursor=Cursors.Hand};
+   picture.Click+=(o,e)=>viewer.Close();
+   viewer.KeyDown+=(o,e)=>{if(e.KeyCode==Keys.Escape)viewer.Close();};
+   viewer.Controls.Add(picture);
+   viewer.ShowDialog(this);
+  }
+ }
  void Hero(Graphics g,Rectangle r){
-  var cover=Cover();
-  using(var brush=new SolidBrush(Color.FromArgb(22,gameAccent)))g.FillRectangle(brush,r);
+  var state=g.Save();
+  try{DrawExhibit(g,r,Cover(),gameAccent);}finally{g.Restore(state);}
+ }
+ void DrawExhibit(Graphics g,Rectangle r,Image cover,Color accent){
+  g.SmoothingMode=SmoothingMode.AntiAlias;
+  using(var mask=Round(r,16)){
+   using(var brush=new LinearGradientBrush(r,Color.FromArgb(10,accent),Color.FromArgb(48,accent),12f))g.FillPath(brush,mask);
+   var saved=g.Save();
+   g.SetClip(mask,CombineMode.Intersect);
+   int cx=r.Right-200,cy=r.Y+r.Height/2;
+   using(var ring=new Pen(Color.FromArgb(18,accent),16)){
+    g.DrawEllipse(ring,cx-162,cy-162,324,324);
+    g.DrawLine(ring,cx-162,cy,cx+162,cy);
+   }
+   g.Restore(saved);
+  }
   if(cover==null){coverBounds=Rectangle.Empty;return;}
   double scale=Math.Min(363.0/cover.Width,232.0/cover.Height);
   int w=(int)Math.Round(cover.Width*scale),h=(int)Math.Round(cover.Height*scale);
-  var dest=new Rectangle(r.Right-18-w,r.Y+(r.Height-h)/2,w,h);
+  var dest=new Rectangle(r.Right-200-w/2,r.Y+(r.Height-h)/2,w,h);
   coverBounds=dest;
+  for(int n=10;n>=1;n--){
+   var shadow=Rectangle.Inflate(dest,n,n);
+   shadow.Offset(0,4-(int)(lift*3));
+   Fill(g,Color.FromArgb(3,ink),shadow,n);
+  }
   float dx=tiltX*4,dy=tiltY*3;
   float left=dest.Left-5*lift+dx,top=dest.Top-8*lift+dy;
   float right=dest.Right+5*lift+dx,bottom=dest.Bottom+dy;
@@ -109,6 +144,14 @@ public sealed partial class Library:Form {
   g.InterpolationMode=InterpolationMode.HighQualityBilinear;
   g.PixelOffsetMode=PixelOffsetMode.Half;
   g.DrawImage(cover,corners);
+  if(overCover){
+   int x=dest.Right-20,y=dest.Top+18;
+   Fill(g,Color.FromArgb(220,ink),new Rectangle(x-13,y-13,26,26),13);
+   using(var pen=new Pen(Color.White,1.7f)){
+    g.DrawEllipse(pen,x-7,y-7,11,11);g.DrawLine(pen,x+3,y+3,x+7,y+7);
+    g.DrawLine(pen,x-4,y-2,x+1,y-2);g.DrawLine(pen,x-2,y-4,x-2,y+1);
+   }
+  }
  }
  readonly Dictionary<string,string> codes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  readonly List<string> games=new List<string>();
@@ -984,6 +1027,7 @@ public sealed partial class Library:Form {
   version.MaxDropDownItems=12;version.IntegralHeight=false;version.DropDownHeight=314;
   version.SetBounds(314,219,playWidth,32);
   hoverTimer.Tick+=(o,e)=>AnimateCover();
+  MouseClick+=(o,e)=>{if(e.Button==MouseButtons.Left&&!sessions&&Current!=null&&coverBounds.Contains(e.Location))ViewCover();};
   MouseMove+=(o,e)=>HoverCover(e.Location);
   MouseLeave+=(o,e)=>HoverCover(new Point(-1,-1));
   FormClosed+=(o,e)=>{hoverTimer.Dispose();foreach(var image in portraits.Values)image.Dispose();};
