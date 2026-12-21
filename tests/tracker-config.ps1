@@ -938,6 +938,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       $tid=[int]$r[2]
       $team=$teams[$tid]
       if(!$team -or $team.Count -gt 6){throw "Bad roster $code $tid"}
+      if($code -match '^IR[AB]' -and $tid -eq 11 -and ($team[0][4] -ne 6 -or $team[1][4] -ne 12)){throw "BW member IV $code"}
+      if($code -match '^IR[DE]' -and $tid -eq 378 -and ($team[0][4] -ne 12 -or $team[2][4] -ne 18)){throw "BW2 member IV $code"}
       if(!$teamSeen -and $team[0].Length -gt 5){
        $open.Invoke($p,@('R',[int]$routeNumber))
        $hostDex=$t.GetField('dexPanel',$f).GetValue($p)
@@ -956,6 +958,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
          if($bodyDex.Controls['TrainerName'].Text -notlike "*#$tid *"){throw "Trainer cycle $code"}
          $activate.Invoke($bodyDex.Controls['PrevMember'],@([EventArgs]::Empty))
          $picked=$bodyDex.Controls['TeamSpecies'].Text
+         if(!$bodyDex.Controls['TrainerName'].Text.EndsWith(" "+$team[$team.Count-1][4])){throw "Member IV caption $code"}
          if(!$picked -or !$bodyDex.Controls['Estimate5']){throw "Team stats $code"}
         }else{
          if(@($bodyDex.Controls | Where-Object {$_.Text -like 'Lv.*'}).Count -ne $team.Count){throw "Roster view $code"}

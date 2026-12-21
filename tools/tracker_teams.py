@@ -75,7 +75,7 @@ def gba_teams(f, game, ids):
                 pointer = unpack_from("<I", data, learn_tables[game]+4*mon)[0]
                 assert 0x8000000 <= pointer < 0x8000000+len(data)
                 moves = learned(data, pointer-0x8000000, level)
-            yield tid, national[mon], level, item, 0, *filter(bool, moves)
+            yield tid, national[mon], level, item, iv*31//255, *filter(bool, moves)
             pos += 16 if flags & 1 else 8
 
         profiles.append(" ".join(map(str,(tid, double, ai, total//count, *filter(bool,items)))))
@@ -152,6 +152,7 @@ def ds_teams(f, game, ids):
         data = teams[tid]
         pos = 0
         for i in range(count):
+            difficulty = data[pos]
             level, mon = unpack_from("<HH", data, pos+2)
             pos += 6
             if game.startswith("IR"):
@@ -165,10 +166,10 @@ def ds_teams(f, game, ids):
             pos += 8 if flags & 1 else 0
             if game.startswith("IP") or game == "CPU":
                 pos += 2
+            assert form == 0, (game, tid, mon, form)
             if not flags & 1:
-                assert form == 0, (game, tid, mon, form)
                 moves = learned(learn[mon], 0, level, game.startswith("IR"))
-            yield tid, mon, level, item, form, *filter(bool, moves)
+            yield tid, mon, level, item, difficulty*31//255, *filter(bool, moves)
         assert 0 <= len(data)-pos < 4, (game, tid, len(data), pos)
 
 def export(f, game):
@@ -184,8 +185,9 @@ def export(f, game):
     ids = sorted({int(r[2]) for r in rows if r[0]=="D" or (r[0]=="T" and r[7]=="1")})
     stream = gba_teams if game in bases else ds_teams
     team = list(stream(f, game, ids))
-    for tid, dex, level, item, form, *moves in team:
-        assert 1 <= dex <= (386 if game in bases else 649 if game.startswith("IR") else 493) and 1 <= level <= 100 and item < 640 and 1 <= len(moves) <= 4 and all(0 < m <= (354 if game in bases else 559 if game.startswith("IR") else 467) for m in moves), (game,tid,dex,level,item,form,moves)
+    for tid, dex, level, item, iv, *moves in team:
+        assert 0 <= iv <= 31
+        assert 1 <= dex <= (386 if game in bases else 649 if game.startswith("IR") else 493) and 1 <= level <= 100 and item < 640 and 1 <= len(moves) <= 4 and all(0 < m <= (354 if game in bases else 559 if game.startswith("IR") else 467) for m in moves), (game,tid,dex,level,item,iv,moves)
     text = "".join(" ".join(map(str,row))+"\n" for row in team)
     (assets/f"teams{game}.gz").write_bytes(gzip.compress(text.encode(),mtime=0))
     print(game, len(ids), len(team))

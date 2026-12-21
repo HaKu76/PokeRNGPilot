@@ -607,11 +607,12 @@ public partial class Pilot {
        button(body,"‹",6,0,28,()=>cycleTrainer(-1)).Name="PrevTrainer";
        button(body,"›",width-22,0,28,()=>cycleTrainer(1)).Name="NextTrainer";
        string title=entry[3]==""?group.title:UI.English?entry[3]:entry[9];
-       var caption=new Label{Text=title+"  #"+id+"    "+UI.T("个体值 ","IV ")+entry[5],ForeColor=gold,
-        AutoEllipsis=true,TextAlign=ContentAlignment.MiddleCenter,Name="TrainerName"};
-       caption.SetBounds(35,0,width-58,28);body.Controls.Add(caption);
        int pickIndex;
        trainerPicks.TryGetValue(id,out pickIndex);
+       int iv=team[pickIndex][4];
+       var caption=new Label{Text=title+"  #"+id+"    "+UI.T("个体值 ","IV ")+iv,ForeColor=gold,
+        AutoEllipsis=true,TextAlign=ContentAlignment.MiddleCenter,Name="TrainerName"};
+       caption.SetBounds(35,0,width-58,28);body.Controls.Add(caption);
        Action<int> selectMember=next=>{trainerPicks[id]=(next+team.Count)%team.Count;render("T",id);};
        button(body,"‹",6,30,28,()=>selectMember(pickIndex-1)).Name="PrevMember";
        button(body,"›",width-22,30,28,()=>selectMember(pickIndex+1)).Name="NextMember";
@@ -632,14 +633,12 @@ public partial class Pilot {
         AutoEllipsis=true,TextAlign=ContentAlignment.MiddleCenter};
        held.SetBounds(7+width/2,60,width/2-1,28);body.Controls.Add(held);
        var baseValues=book.pokemon[speciesId][4].Split();
-       int iv;
-       bool known=int.TryParse(entry[5],out iv);
        var estimate=new Label{Text=UI.T("能力值估算","Estimated stats"),ForeColor=gold,TextAlign=ContentAlignment.MiddleCenter};
        estimate.SetBounds(6,89,width,17);body.Controls.Add(estimate);
        for(int i=0;i<6;i++){
         int value=((2*int.Parse(baseValues[i])+iv)*level+50)/100+(i==0?level+10:5);
         if(i==0&&speciesId==292)value=1;
-        var cell=new Label{Text=IVNames[i]+"\n"+(known?value.ToString():"—"),BackColor=normal,Name="Estimate"+i,
+        var cell=new Label{Text=IVNames[i]+"\n"+value.ToString(),BackColor=normal,Name="Estimate"+i,
          TextAlign=ContentAlignment.MiddleCenter};
         cell.SetBounds(6+i*(width/6),107,width/6-1,32);body.Controls.Add(cell);
        }
@@ -712,10 +711,12 @@ public partial class Pilot {
       body.ResumeLayout();return;
      }
      var current=team[selectedSlot];
-     var details=button(body,species[current[1]-1]+"  ›",6,y,width/2-1,()=>go("P",current[1]));
+     var details=button(body,species[current[1]-1]+"  ›",6,y,width/2-25,()=>go("P",current[1]));
      details.ForeColor=link;details.Name="TeamSpecies";
-     var heldItem=new Label{Text=UI.T("携带  ","Held  ")+Item(current[3]),AutoEllipsis=true,TextAlign=ContentAlignment.MiddleCenter};
-     heldItem.SetBounds(7+width/2,y,width/2-1,28);body.Controls.Add(heldItem);y+=30;
+     var heldItem=new Label{Text=current[3]>0?Item(current[3]):UI.T("无携带物","No item"),AutoEllipsis=true,TextAlign=ContentAlignment.MiddleCenter};
+     var memberIv=new Label{Name="MemberIV",Text="IV "+current[4],ForeColor=gold,TextAlign=ContentAlignment.MiddleCenter};
+     memberIv.SetBounds(6+width/2-24,y,48,28);body.Controls.Add(memberIv);
+     heldItem.SetBounds(7+width/2+24,y,width/2-25,28);body.Controls.Add(heldItem);y+=30;
      for(int j=5;j<current.Length;j++){
       int move=current[j],col=(j-5)%2;
       var action=button(body,moves[move]+"  PP "+info[move-1].Split()[2],6+col*(width/2+1),y,width/2-2,()=>go("M",move));
@@ -805,7 +806,15 @@ public partial class Pilot {
         };
         y+=34;
        }
-       if(a[5]!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(a[5]==""?"":UI.T("个体值 ","IV ")+a[5]),muted);
+       string ivText=a[5];
+       if(trainerTeams.ContainsKey(teamId)){
+        int minIv=31,maxIv=0;
+        foreach(var member in trainerTeams[teamId]){
+         minIv=Math.Min(minIv,member[4]);maxIv=Math.Max(maxIv,member[4]);
+        }
+        ivText=minIv==maxIv?minIv.ToString():minIv+"–"+maxIv;
+       }
+       if(ivText!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(ivText==""?"":UI.T("个体值 ","IV ")+ivText),muted);
       }else if(a[0]=="T"){
        if(a.Length>=9&&a[7]=="1"&&!CountTrainer(a))continue;
        if(!trainers&&route.region=="")row(UI.T("训练家  ","Trainers  ")+TrainerProgress(route),gold);
