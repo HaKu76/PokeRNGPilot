@@ -5,6 +5,11 @@ assert(load(source))
 local body=assert(source:match("(local counters=.-)local function overworld"))
 for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,false,0x159c,0xac}} do
  local save,sb=0x02001000,0x02000000
+ local world=assert(source:match("(local function overworld%(%).-\nend)"))
+ local fake={read8=function() return 0 end,read16=function(_,addr) return addr==save+0x32 and 17 or 0 end}
+ local ctx=setmetatable({rs=case[1],frlg=case[2],block1=save,read=function()return save end,roamer=0,emu=fake},{__index=_G})
+ local info,layout=assert(load(world.." return overworld","map","t",ctx))()()
+ assert(layout==17 and info:match("^map "))
  local mask=case[1] and 0 or 0x97812345
  local ram={[0x03000010]=sb,[sb+case[4]]=mask}
  for i=0,38 do ram[save+case[3]+4*i]=i~mask end

@@ -59,7 +59,7 @@ local function overworld()
   end
  end
  return string.format("map %d %d %d %d %d %d %d %d",active and emu:read16(addr+8) or 0,
-  emu:read16(map),emu:read16(base+4),emu:read8(addr+12),emu:read16(addr+10),fish,x,y)
+  emu:read16(map),emu:read16(base+4),emu:read8(addr+12),emu:read16(addr+10),fish,x,y),emu:read16(base+0x32)
 end
 local function seed() return read(rngAddress) end
 local function tid() return rs and 0 or emu:read16(0x02020000) end
@@ -1013,8 +1013,8 @@ local function update()
     if stats then f:write(stats.."\n") end
    end
    if tracking or not frlg then
-    local info=overworld()
-    if info then f:write(info.."\n") end
+    local info,layout=overworld()
+    if info then f:write(info.."\nlayout "..layout.."\n") end
    end
    if showBattle then
     f:write(battleText().."\n")

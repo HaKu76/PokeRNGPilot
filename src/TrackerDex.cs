@@ -10,6 +10,7 @@ public partial class Pilot {
   readonly int dexVersion;
   readonly string gameGroup;
   sealed class RoutePage {
+   internal int layout;
    internal string title;
    internal string search;
    internal readonly List<string[]> entries=new List<string[]>();
@@ -27,7 +28,7 @@ public partial class Pilot {
     while((line=reader.ReadLine())!=null){
      var a=line.Split('\t');
      if(a[0]=="R"){
-      route=new RoutePage{title=UI.English||a[3]==""?a[2]:a[3],search=a[2]+" "+a[3]};
+      route=new RoutePage{layout=int.Parse(a[1]),title=UI.English||a[3]==""?a[2]:a[3],search=a[2]+" "+a[3]};
       routes.Add(route);
      }else if(a[0]=="D"){
       string group=UI.English||a[7]==""?a[1]:a[7];
@@ -209,11 +210,8 @@ public partial class Pilot {
         var route=routes[i-1];
         if(route.search.IndexOf(needle,StringComparison.OrdinalIgnoreCase)<0)continue;
         text=route.title;
-        if(hoenn&&mapInfo!=null&&(mapInfo[2]&255)==0){
-         int num=(mapInfo[2]>>8)+85;
-         if(num>=101&&num<=134&&route.search.StartsWith("Route "+num+" ",StringComparison.Ordinal)){
-          ids.Insert(0,i);list.Items.Insert(0,UI.T("当前位置  ","Here  ")+text);continue;
-         }
+        if(currentRoute==i){
+         ids.Insert(0,i);list.Items.Insert(0,UI.T("当前位置  ","Here  ")+text);continue;
         }
        }else if(text.IndexOf(needle,StringComparison.OrdinalIgnoreCase)<0)continue;
        ids.Add(i);list.Items.Add(text);

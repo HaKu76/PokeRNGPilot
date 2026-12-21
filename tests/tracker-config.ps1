@@ -186,6 +186,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.Width=328
    $left='1 123 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0'
    $right=$left.Replace('123','456')
+   $layout=if($code -match '^BP[RG]'){89}else{17}
+   $walking=[string[]]@('','42',$left,'-','-','-','-','-','-','-1 0',"layout $layout")
+   $p.UpdateTeam($walking,$null)
+   $t.GetField('footerPage',$f).SetValue($p,2)
+   if($t.GetMethod('Hit',$f).Invoke($p,@(120,220)) -ne 56){throw "Route link $code"}
+   $walking[10]='layout 0'
+   $p.UpdateTeam($walking,$null)
+   if($t.GetField('currentRoute',$f).GetValue($p) -ne 0){throw 'stale route'}
    $rows=[string[]]@('','42',$left,$right,'-','-','-','-',$left,'0 0',"double 1 $right")
    $p.UpdateTeam($rows,$null)
    $slots=$t.GetField('slots',$f).GetValue($p)

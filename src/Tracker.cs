@@ -68,13 +68,43 @@ public partial class Pilot {
   int partner=-1;
   int[] mapInfo;
   readonly Timer footerTimer=new Timer();
-  bool pedometer,stepsTurn=true;
+  bool pedometer,showRoute=true;
+  int currentRoute,footerPage=1;
+  string routeSummary="";
+  string lastLayout;
+  void SetRoute(string line){
+   if(lastLayout==line)return;
+   lastLayout=line;
+   currentRoute=0;
+   int layout;
+   if(line==null||!int.TryParse(line.Substring(7),out layout)||layout<=0)return;
+   ReadRoutes();
+   currentRoute=routes.FindIndex(r=>r.layout==layout)+1;
+   if(currentRoute==0)return;
+   var wild=new HashSet<string>();int trainers=0;
+   foreach(var entry in routes[currentRoute-1].entries){
+    if(entry[0]=="W")wild.Add(entry[3]);
+    if(entry[0]=="T")trainers++;
+   }
+   routeSummary=UI.T("野生 ","Wild ")+wild.Count+UI.T("  训练家 ","  Trainers ")+trainers;
+  }
   int rotation=2,stepGoal;
   long stepsBase;
   long Steps{get{return gameCounters==null?0:Math.Max(0L,gameCounters[1]-stepsBase);}}
-  bool CanCount{get{return (hoenn||kanto)&&pedometer&&gameCounters!=null&&mapInfo!=null&&
-   page==ViewPage.Home&&!statsOpen&&!bagOpen&&pick<6&&slots[pick]!=null&&slots[6]==null;}}
-  bool StepView{get{return CanCount&&(rotation==0||stepsTurn||mask<0||badgeStyle==2||badgeLayout!=0);}}
+  int CurrentFooter{
+   get{
+    if(!(hoenn||kanto)||page!=ViewPage.Home||statsOpen||bagOpen||pick>=6||slots[pick]==null||slots[6]!=null)return -1;
+    for(int i=0;i<3;i++){
+     int n=((rotation==0?0:footerPage)+i)%3;
+     if(n==0&&pedometer&&gameCounters!=null&&mapInfo!=null)return 0;
+     if(n==1&&mask>=0&&badgeStyle!=2&&badgeLayout==0)return 1;
+     if(n==2&&showRoute&&currentRoute>0)return 2;
+    }
+    return -1;
+   }
+  }
+  bool StepView{get{return CurrentFooter==0;}}
+  bool RouteView{get{return CurrentFooter==2;}}
   void ResetSteps(){
    if(gameCounters==null)return;
    stepsBase=Steps==0?0:gameCounters[1];Invalidate();
@@ -273,7 +303,7 @@ public partial class Pilot {
   readonly string[] colors="C5C2B9 FF896C B2C1FF DC94FF F1CC87 D4B76B C7DB68 BD9BF7 CADAE7 FF8866 76BFFF 83E398 FFE470 FF8EBD 93ECEB B39AFF C5AAA1 FFA4D3 C5C5C5".Split();
   readonly long[][] slots=new long[8][];
   readonly Image[] badges=new Image[32];
-  bool BadgeView{get{return !(StepView&&badgeLayout==0)&&mask>=0&&badgeStyle!=2&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&slots[pick]!=null;}}
+  bool BadgeView{get{return !((StepView||RouteView)&&badgeLayout==0)&&mask>=0&&badgeStyle!=2&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&slots[pick]!=null;}}
   Rectangle BadgeBody(Graphics g){
    const int top=33;
    int left=0,right=Width,upper=top,bottom=TrackerHeight;
@@ -354,7 +384,7 @@ public partial class Pilot {
    string file=Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
    records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
-   stepsBase=0;stepsTurn=true;recordFile=file;last=null;scroll=0;
+   stepsBase=0;footerPage=1;recordFile=file;last=null;scroll=0;
    if(File.Exists(file))ReadRecords(file,false);
   }
   void ReadRecords(string file,bool merge){
@@ -506,10 +536,10 @@ public partial class Pilot {
    for(int i=0;i<16;i++)badges[i]=Image.FromFile(Asset(set+"_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
    if(TwoRegions)for(int i=0;i<16;i++)badges[16+i]=Image.FromFile(Asset("HGSS_K_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
    footerTimer.Tick+=(o,e)=>{
-    if(!CanCount||badgeLayout!=0||badgeStyle==2||mask<0)return;
+    int shown=CurrentFooter;if(shown<0)return;
     var cursor=PointToClient(MousePosition);
     if(ClientRectangle.Contains(cursor)&&cursor.Y>=Footer)return;
-    stepsTurn=!stepsTurn;Invalidate();
+    footerPage=(shown+1)%3;if(CurrentFooter!=shown)Invalidate();
    };
    SetupOptions();
    MouseLeave+=(o,e)=>{hover=-1;Invalidate();};
@@ -518,7 +548,7 @@ public partial class Pilot {
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0||hit==50?Cursors.Default:Cursors.Hand;
     if(hit==51)LearnHeader(int.Parse(stats[slots[pick][0]-1].Split()[0]),(int)slots[pick][2]);
-    string msg=hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?ExperienceHint():hit==49?UI.T("右侧对手","Right opponent"):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    string msg=hit==56?routes[currentRoute-1].title+UI.T(" · 查看道路资料"," · Route details"):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?ExperienceHint():hit==49?UI.T("右侧对手","Right opponent"):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -537,6 +567,7 @@ public partial class Pilot {
     if(e.Y>=207&&page==ViewPage.Coverage){ChooseCoverage();return;}
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
+    if(hit==56){OpenDex("R",currentRoute);return;}
     if(hit==54){ChooseGoal();return;}
     if(hit==55){ResetSteps();return;}
     if(hit==52){ShowOptions(0);return;}
@@ -612,6 +643,7 @@ public partial class Pilot {
    if(x>=61&&x<Width-122&&y>=92&&y<110)return 47;
    if(detail>=0&&!statsOpen&&y>=MovesY&&y<Footer&&x<Width-65)return 48;
    if(y>=134&&y<MovesY&&x<Width-148&&!statsOpen)return 51;
+   if(y>=Footer&&RouteView)return 56;
    if(y>=Footer&&StepView)return x>=Width-58?55:54;
    if(y>=Footer)return 24;
    if(x>=Width-122&&y<134)return hideValues&&pick>=6?-1:9;
@@ -637,7 +669,9 @@ public partial class Pilot {
    if(hoenn||kanto)ReadCounters(Array.Find(data,line=>line.StartsWith("stats ")));
    var loc=Array.Find(data,line=>line.StartsWith("map "));
    var pair=Array.Find(data,line=>line.StartsWith("double "));
-   string key=String.Join("|",data,2,8)+loc+pair;if(last==key)return;
+   var layout=Array.Find(data,line=>line.StartsWith("layout "));
+   string key=String.Join("|",data,2,8)+loc+pair+layout;if(last==key)return;
+   if(hoenn||kanto)SetRoute(layout);
    mapInfo=null;
    if(loc!=null){
     long[] map;
@@ -963,7 +997,12 @@ public partial class Pilot {
      label(move[3]=="0"?"-":move[3],w-41,y,white);
     }
     g.Restore(badgeState);bodyFrame=Rectangle.Empty;
-    if(StepView){
+    if(RouteView){
+     int routeX=w-142;
+     var clip=g.Save();g.SetClip(new Rectangle(5,Footer,routeX-10,20));
+     label(routes[currentRoute-1].title,8,217,gold);g.Restore(clip);
+     label(routeSummary,routeX,217,white);
+    }else if(StepView){
      label(UI.T("步数 ","Steps ")+Steps,8,217,stepGoal>0&&Steps>=stepGoal?gold:white);
      label(UI.T("目标 ","Goal ")+(stepGoal>0?stepGoal.ToString():"—"),Width/2-30,217,dim);
      label(Steps==0?UI.T("累计","Total"):UI.T("归零","Reset"),Width-53,217,gold);
@@ -971,7 +1010,7 @@ public partial class Pilot {
      bool above=BadgeView&&badgeLayout==1;
      label(stopwatch.Elapsed.ToString(@"hh\:mm\:ss"),BadgeView?BadgeBody(null).Left+8:8,above?36:217,gold);
     }
-    if(!StepView&&!BadgeView&&!showClock&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
+    if(!RouteView&&!StepView&&!BadgeView&&!showClock&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
    }
   }
  }
