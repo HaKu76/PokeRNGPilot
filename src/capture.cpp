@@ -323,7 +323,7 @@ Party={}
 local active,enemy,viewed,trainer,badgeMask={},{},1,0,0
 local statKeys={"hp","atk","def","spa","spd","spe"}
 local shifts={0,5,10,20,25,15}
-local mapId,bag=0,{}
+local mapId,bag,outcome=0,{},nil
 local directory,wins="",""
 function PilotDirectory(data) directory="\n"..data end
 local function numbers(s)
@@ -396,11 +396,27 @@ local function readInventory(word,hp)
   end
  end
 end
+function TrackerAPI.getBattleOutcome() return outcome end
+function TrackerAPI.hasGameStarted() return mapId~=0 end
+function TrackerAPI.getGymTMs(n)
+ local rewards=numbers(directory:match("\nG ([^\n]*)") or "")
+ if type(n)=="number" then return rewards[n] end
+ return rewards
+end
+function TrackerAPI.getItemName(id,english)
+ if math.type(id)~="integer" or id<0 then return nil end
+ local localized,original=directory:match("\nN "..id.." ([^\t\n]*)\t([^\n]*)")
+ if english then return original end
+ return localized
+end
 function TrackerAPI.getMapId() return mapId end
 function TrackerAPI.getBagItems() return bag end
 function PilotParty(bytes)
  local function word(index) return (string.unpack("<I4",bytes,1+index*4)) end
- wins=bytes:sub(1+(9+9*48+377)*4)
+ local outcomeIndex=9+9*48+377+108
+ outcome=word(outcomeIndex)
+ if outcome>255 then outcome=nil end
+ wins=bytes:sub(1+(9+9*48+377)*4,outcomeIndex*4)
  local left,partner,third=word(0),word(1),word(2)
  viewed,trainer,badgeMask=word(3),word(4),word(7)
  active,enemy={},{}
@@ -831,7 +847,7 @@ int extensionEvent(lua_State* L){
     }
     lua_setglobal(L,"Party");
     lua_getglobal(L,"PilotParty");
-    lua_pushlstring(L,reinterpret_cast<const char*>(data+45),(9+9*48+377+108)*sizeof(int));
+    lua_pushlstring(L,reinterpret_cast<const char*>(data+45),(9+9*48+377+108+1)*sizeof(int));
     lua_call(L,1,0);
     int elapsed=0,ms=0,keysHeld=0;
     int platform=0;

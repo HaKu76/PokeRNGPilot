@@ -1206,8 +1206,9 @@ local function update()
    end
    if tracking then
     local battlers=mons>0 and emu:read8(mons-24) or 0
+    local battleResult=emu:read8(outcome)
     local own,foe=-1,-1
-    if (battlers==2 or battlers==4) and emu:read8(mons+((rs or frlg) and 0x2a6 or 0x2b6))==0 and emu:read16(mons)>0 then
+    if (battlers==2 or battlers==4) and battleResult==0 and emu:read16(mons)>0 then
      own,foe=emu:read16(mons-22),emu:read16(mons-20)
     end
     local partner,right=-1,-1
@@ -1228,6 +1229,7 @@ local function update()
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
     if frlg and save>=0x02000000 and save<=0x0203c5ac then f:write("rival-name "..rivalName(save).."\n") end
+    f:write("battle-result "..battleResult.."\n")
     f:write("foe-slots "..foe.." "..right.."\n")
     if battlers==4 and own>=0 then
      local second=right>=0 and member(enemy+100*right,mons+264) or "-"

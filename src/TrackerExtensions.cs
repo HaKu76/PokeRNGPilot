@@ -513,8 +513,10 @@ public partial class Pilot {
   }
   // Preserve the original 9 x 5 words, then battle positions and 9 detail records.
   string extensionBag,extensionBalls;
-  const int MapWord=54+9*48, PartyWords=MapWord+377+108;
+  int extensionOutcome=-1;
+  const int MapWord=54+9*48, OutcomeWord=MapWord+377+108, PartyWords=OutcomeWord+1;
   void CopyInventory(int[] data){
+   data[OutcomeWord]=extensionOutcome;
    if(trainerBits!=null)for(int i=0;i<trainerBits.Length;i++)data[MapWord+377+i]=trainerBits[i];
    int layout;
    if(lastLayout!=null&&int.TryParse(lastLayout.Substring(7),out layout)&&layout>0)data[MapWord]=layout;
@@ -529,6 +531,7 @@ public partial class Pilot {
   }
   int[] ExtensionParty(){
    int[] data=new int[PartyWords];
+   data[OutcomeWord]=-1;
    if(hoenn||kanto)CopyInventory(data);
    data[45]=lead+1;data[46]=partner+1;data[47]=thirdPartner+1;
    data[48]=pick+1;data[49]=opposingTrainer;data[50]=enemyLeft;data[51]=enemyRight;
@@ -568,6 +571,13 @@ public partial class Pilot {
    var ids=new Dictionary<int,int>();
    for(int i=0;i<stats.Length;i++)if(stats[i]!="0")ids[int.Parse(stats[i].Split()[0])]=i+1;
    foreach(var machine in machineList)text.Append(machine.code).Append(' ').Append(machine.move).Append('\n');
+   var rewards=GymMachines();
+   text.Append("G");
+   for(int i=0;i<rewards.GetLength(0);i++)text.Append(' ').Append(rewards[i,0]);
+   text.Append('\n');
+   var english=UI.English?items:File.ReadAllLines(Asset("items3_en.txt"));
+   for(int i=0;i<items.Length&&i<english.Length;i++)
+    text.Append("N ").Append(i).Append(' ').Append(items[i]).Append('\t').Append(english[i]).Append('\n');
    var rivals=new HashSet<int>();
    foreach(var route in routes){
     text.Append("R ").Append(route.layout);

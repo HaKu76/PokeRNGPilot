@@ -397,15 +397,28 @@ return ext
    $lookupSource=[Text.Encoding]::UTF8.GetBytes(@"
 local api=TrackerAPI
 local ext={status=''}
+local ends=0
+function ext.afterBattleEnds()
+ ends=ends+1
+ assert(ends==1 and api.getBattleOutcome()==7 and not api.inActiveBattle())
+ ext.status='caught'
+end
 function ext.afterProgramDataUpdate()
  if not api.inActiveBattle() then
+  assert(not api.hasGameStarted())
   assert(next(api.getActiveBattlePokemon())==nil and not api.getEnemyPokemon())
   assert(api.getPlayerPokemon().pokemonID==1 and not api.getBadgeList()[2])
   assert(not api.hasDefeatedTrainer($tidProbe))
   assert(api.getMapId()==0 and not next(api.getBagItems().Other) and not next(api.getBagItems().PokeBalls))
-  ext.status='field'
+  ext.status='field'..tostring(api.getBattleOutcome())
   return
  end
+ assert(api.getBattleOutcome()==0 and api.hasGameStarted())
+ local rewards=api.getGymTMs()
+ assert(#rewards==8 and rewards[1]==39 and api.getGymTMs(2)==($tidProbe==656 and 8 or 3))
+ rewards[1]=0
+ assert(api.getGymTMs(1)==39 and not api.getGymTMs(9))
+ assert(api.getItemName(13,true)=='Potion' and api.getItemName(13) and not api.getItemName(9999))
  local party=api.getActiveBattlePokemon()
  assert(party[1]==Party[2] and party[2]==Party[7] and party[3]==Party[1] and party[4]==Party[8])
  assert(api.getEnemyPokemon(3)==party[2] and api.getEnemyPokemon(6)==party[4] and not api.getEnemyPokemon(1))
@@ -446,10 +459,18 @@ return ext
    try{
     $ally='1 3 5 0 20 12 13 14 10 11 15 0 10 35 0 0 0 0 0 0'
     $activeMon='4 2 5 992 20 12 13 14 10 11 15 0 10 35 45 30 0 0 9 7 0 17 2 0 0 0 0 0 13 2 70 135 8 6 6 6 6 6 4 3'
-    $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'foe-slots 2 5','rival-name L00BB00BC00BD',"layout $mapProbe",$flagProbe,'balls 0 0 0 7 0 0 0 0 0 0 0 0','bag 19 2 138 1 93 3 143 4 79 5'),$null)
+    $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'battle-result 0','foe-slots 2 5','rival-name L00BB00BC00BD',"layout $mapProbe",$flagProbe,'balls 0 0 0 7 0 0 0 0 0 0 0 0','bag 19 2 138 1 93 3 143 4 79 5'),$null)
     if($extType.GetField('status',$ef).GetValue($probe) -ne 'double'){throw "Double API $code $($extType.GetField('error',$ef).GetValue($probe))"}
-    $p.UpdateTeam([string[]]@('11 0 0 0 0 0 0 0','',$ally,'-','-','-','-','-','-','-1 -1'),$null)
-    if($extType.GetField('status',$ef).GetValue($probe) -ne 'field'){throw "Stale opponent $code"}
+    $fieldReport=[string[]]@('11 0 0 0 0 0 0 0','',$ally,'-','-','-','-','-','-','-1 -1','battle-result 7')
+    $p.UpdateTeam($fieldReport,$null)
+    if($extType.GetField('status',$ef).GetValue($probe) -ne 'caught'){throw "Battle end $code $($extType.GetField('error',$ef).GetValue($probe))"}
+    foreach($result in 1,2,4,7,0,7){
+     $fieldReport[10]="battle-result $result"
+     $p.UpdateTeam($fieldReport,$null)
+     if($extType.GetField('status',$ef).GetValue($probe) -ne "field$result"){throw "Stale outcome $code $result"}
+    }
+    $p.UpdateTeam([string[]]$fieldReport[0..9],$null)
+    if($extType.GetField('status',$ef).GetValue($probe) -ne 'fieldnil'){throw "Missing battle result $code"}
    }finally{[void]$running.Remove($probe);[void]$registry.Remove('probe');$probe.Dispose();$t.GetField('extensionFrame',$f).SetValue($p,$null)}
   }
   if($code -in 'AXVJ','BPEJ','BPGJ'){

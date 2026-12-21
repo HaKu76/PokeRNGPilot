@@ -1744,7 +1744,8 @@ public partial class Pilot {
    var trainerParty=Array.Find(data,line=>line.StartsWith("trainer-party "));
    var contents=Array.Find(data,line=>line.StartsWith("bag "));
    var rivalLine=Array.Find(data,line=>line.StartsWith("rival-name "));
-   string key=String.Join("|",battlers)+rivalLine+contents+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty+Array.Find(data,line=>line.StartsWith("foe-slots "));
+   var resultLine=Array.Find(data,line=>line.StartsWith("battle-result "));
+   string key=String.Join("|",battlers)+resultLine+rivalLine+contents+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty+Array.Find(data,line=>line.StartsWith("foe-slots "));
    if(last==key){AdvanceExtensions(data[0],Environment.TickCount);return;}
    ReadField(fieldStatus,sideStatus,effects,delayed);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
@@ -1753,6 +1754,8 @@ public partial class Pilot {
     bool flagsChanged=lastFlags!=wins||lastLayout!=layout;
     SetRoute(layout,wins);
     rivalName=rivalLine==null?"":DecodeName(rivalLine.Substring(11));
+    byte resultCode;
+    extensionOutcome=resultLine!=null&&byte.TryParse(resultLine.Substring(14),out resultCode)?resultCode:-1;
     extensionBag=contents;extensionBalls=inventory;
     flagsChanged|=ReadFallenSlots(trainerParty);
     if(flagsChanged&&refreshTrainerView!=null)refreshTrainerView();
