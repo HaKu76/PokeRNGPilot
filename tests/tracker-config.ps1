@@ -661,7 +661,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   }
   $book=$t.GetField('book',$f).GetValue($p)
   $evoText=$book.GetType().GetField('text',$f).GetValue($book)
-  if($evoText['E169'] -notmatch '220' -or $evoText['E196'] -notmatch '220'){throw "Friendship threshold $code"}
+  if($evoText['E266'] -notmatch '0.4' -or $evoText['E268'] -notmatch '5.9' -or $evoText['E292'] -notmatch '20'){throw "Split evolution $code"}
+  if($code -in 'BPRJ','BPGJ'){
+   if($evoText['E196'] -match '220' -or $evoText['E197'] -match '220'){throw "No clock $code"}
+  }elseif($evoText['E196'] -notmatch '220'){throw "Eevee $code"}
+  if($code -in 'IPKJ','IPGJ'){
+   foreach($key in 'E462','E470','E471','E476'){
+    if($evoText[$key] -notmatch 'Platinum|\u767d\u91d1'){throw "HGSS transfer $key"}
+   }
+  }
+  if($code -match '^(BN|A2)'){
+   if(($evoText['E745'] -match '17:59') -ne ($code -match '^A2') -or $evoText['E350'] -notmatch ' / '){throw "Alola evolution $code"}
+  }
+  if($evoText['E169'] -notmatch '220'){throw "Friendship threshold $code"}
   $friend=$t.GetMethod('FriendshipEvolution',$f)
   if(!$friend.Invoke($p,@(42)) -or $friend.Invoke($p,@(1)) -or $friend.Invoke($p,@(133)) -eq ($code -in 'BPRJ','BPGJ')){throw "Friendship evolution $code"}
   $dex=$book.GetType().GetField('pokemon',$f).GetValue($book)

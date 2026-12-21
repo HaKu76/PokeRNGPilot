@@ -111,12 +111,56 @@ for file_id in [*versions,107]:
         form={6:10003,7:10001,107:10002}.get(file_id,p) if p==386 else p
         levels=learn[v,form] or learn[group,form]
         lines.append(["P",p,r["capture_rate"],parent," ".join(stats[form,i] for i in (1,2,3,4,5,6)),",".join(str(a)+":"+m for a,b,m in sorted(levels)),",".join(skills.get((p,i),"") for i in (1,2,3))])
+        if parent=="0":continue
+        # Evolution rows describe the first version group for a method.
+        # Remakes may lack the required map or clock, even within one generation.
+        if v==7 and p in (196,197):
+            lines.append(["E",p,"本作无法进化，需传至红蓝宝石或绿宝石","Trade to Ruby, Sapphire or Emerald to evolve"])
+            continue
+        if v==10 and p in (462,470,471,476):
+            lines.append(["E",p,"需传至钻石、珍珠或白金进化","Trade to Diamond, Pearl or Platinum to evolve"])
+            continue
+        if p==292:
+            lines.append(["E",p,"土居忍士 Lv.20 起进化时队伍留空位"+("，包中备精灵球" if g>=4 else ""),
+                          "Evolve Nincada at Lv.20+ with an open slot"+(" and a Poké Ball in the Bag" if g>=4 else "")])
+            continue
+        if p in (266,268):
+            key="PID" if g<=5 else "EC"
+            digits="0–4" if p==266 else "5–9"
+            lines.append(["E",p,"Lv.7 · "+key+" 高 16 位的十进制尾数为 "+digits,
+                          "Lv.7 · Last decimal digit of upper 16 bits of "+key+": "+digits])
+            continue
+        if p==745:
+            lines.append(["E",p,"Lv.25 白天（太阳版，白昼形态）","Lv.25 daytime (Sun, Midday Form)"] if v==17 else
+                         ["E",p,"Lv.25 白天（究极之日，白昼形态）","Lv.25 daytime (Ultra Sun, Midday Form)"])
+            lines.append(["E",p,"Lv.25 夜晚（月亮版，黑夜形态）","Lv.25 night (Moon, Midnight Form)"] if v==17 else
+                         ["E",p,"Lv.25 夜晚（究极之月，黑夜形态）","Lv.25 night (Ultra Moon, Midnight Form)"])
+            if v==18:lines.append(["E",p,"Lv.25 我行我素 · 游戏内 17:00–17:59（黄昏形态）","Lv.25 Own Tempo, 17:00–17:59 in game (Dusk Form)"])
+            continue
         choices=[(x,e) for x,e in evo[p] if x<=group and x not in (12,13)]
-        if choices and parent!="0":
+        if choices:
             latest=max(x for x,e in choices)
             for x,e in choices:
-                if x!=latest and not (p==350 and g==6 and v==16 and x==11):continue
-                lines.append(["E",p,condition(e,12),condition(e,9)])
+                if p==350:
+                    if x==11 and g>=5:pass
+                    elif x==5 and (g<5 or v!=16):pass
+                    elif x==16 and v==16:pass
+                    else:continue
+                elif x!=latest:continue
+                if v==17 and e["location_id"]=="771":continue
+                zh,en=condition(e,12),condition(e,9)
+                if p==350 and x==5 and g>=5:
+                    zh="传入时已有美丽度170，再升级"
+                    en="Level up with Beauty 170 from a prior game"
+                if e["location_id"]:
+                    places={8:"百代森林",10:"天冠山",48:"217号道路",375:"矢车森林",379:"电气石洞穴",380:"罗斯山",
+                            629:"13号道路",640:"冰结洞窟",650:"20号道路",438:"橙华森林",445:"浅滩洞穴",446:"新紫堇"}
+                    loc=int(e["location_id"])
+                    if loc in places:zh=places[loc]+" 升级"
+                    if p in (470,471):
+                        zh=zh.replace(" 升级",(" 青苔岩石" if p==470 else " 冰之岩石")+"附近升级")
+                        en+= " near the Moss Rock" if p==470 else " near the Ice Rock"
+                lines.append(["E",p,zh,en])
     for kind,limit in [("move",[354,467,559,621,728][g-3]),("ability",[77,123,164,191,233][g-3])]:
         for i in range(1,limit+1):
             lines.append([kind[0].upper(),i,text(kind,i,12,v),text(kind,i,9,v)])
