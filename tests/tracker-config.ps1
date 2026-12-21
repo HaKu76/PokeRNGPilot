@@ -780,6 +780,40 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $tapGym.Invoke($gymBack,@([EventArgs]::Empty))
     if(!$gymBody.Controls["GymLeader$trainerKey"]){throw "Gym return $code"}
    }finally{$gymHost.Dispose();$gymPreview.Dispose()}
+   $machines=$t.GetField('machineList',$f).GetValue($p)
+   $expectedMachines=if($code -match '^IR'){101}elseif($code -match '^(AX|BP)'){58}else{100}
+   if($machines.Count -ne $expectedMachines){throw "Machine count $code"}
+   $table=@{}
+   foreach($machine in $machines){
+    $mt=$machine.GetType()
+    $table[$mt.GetField('code',$f).GetValue($machine)]=$mt.GetField('move',$f).GetValue($machine)
+   }
+   if($table.HM01 -ne 15 -or ($code -match '^IP' -and $table.HM05 -ne 250) -or ($code -match '^IR' -and $table.TM95 -ne 555)){throw "Machine order $code"}
+   foreach($dexId in 151,132,1){
+    $open.Invoke($p,@('P',$dexId))
+    $machineHost=$t.GetField('dexPanel',$f).GetValue($p)
+    $machineBody=$machineHost.Controls | Where-Object {$_.AutoScroll} | Select-Object -First 1
+    $tapGym.Invoke($machineBody.Controls['MachineList'],@([EventArgs]::Empty))
+    $compat=@($machineBody.Controls | Where-Object {$_.Name -match '^[TH]M[0-9]+$'})
+    if(($dexId -eq 151 -and $compat.Count -ne $expectedMachines) -or ($dexId -eq 132 -and $compat.Count -ne 0)){throw "Machine compatibility $code $dexId"}
+    if($dexId -eq 151){
+     $tapGym.Invoke($machineBody.Controls['HM01'],@([EventArgs]::Empty))
+     if(!$machineBody.Controls['LearnersHM01']){throw "Reverse learners $code"}
+     $machineBack=$machineHost.Controls | Sort-Object Left -Descending | Select-Object -First 1
+     $tapGym.Invoke($machineBack,@([EventArgs]::Empty))
+    }
+    $tapGym.Invoke($machineBody.Controls['GymCompatibility'],@([EventArgs]::Empty))
+    $statuses=@($machineBody.Controls | Where-Object {$_.Name -like 'Accept*'})
+    if($statuses.Count -ne $(if($code -match '^IP'){16}else{8})){throw "Gym compatibility $code"}
+    foreach($status in $statuses){
+     if($dexId -ne 1 -and $status.Tag -ne ($dexId -eq 151)){throw "Machine flags $code"}
+    }
+    if($dexId -eq 1 -and $env:PRP_PREVIEW_DIR){
+     $mcPic=New-Object Drawing.Bitmap 328,234
+     try{$p.DrawToBitmap($mcPic,$p.ClientRectangle);$mcPic.Save((Join-Path $env:PRP_PREVIEW_DIR "machines-$code.png"))}finally{$mcPic.Dispose()}
+    }
+    $machineHost.Dispose()
+   }
    $teamSeen=$false
    foreach($roster in $teams.Values){
     foreach($member in $roster){

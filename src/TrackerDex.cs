@@ -54,6 +54,27 @@ public partial class Pilot {
   }
   readonly Dictionary<int,List<int[]>> trainerTeams=new Dictionary<int,List<int[]>>();
   readonly Dictionary<int,int[]> trainerProfiles=new Dictionary<int,int[]>();
+  sealed class Machine {
+   internal string code;
+   internal int move;
+   internal int[] learners;
+   internal bool Accepts(int dex){return Array.BinarySearch(learners,dex)>=0;}
+  }
+  readonly List<Machine> machineList=new List<Machine>();
+  void ReadMachines(){
+   string path=Asset("machines"+gameGroup+".gz");
+   if(!File.Exists(path)||machineList.Count!=0)return;
+   using(var zip=new GZipStream(File.OpenRead(path),CompressionMode.Decompress))
+   using(var reader=new StreamReader(zip)){
+    string line;
+    while((line=reader.ReadLine())!=null){
+     var parts=line.Split(' ');
+     var learners=new int[parts.Length-2];
+     for(int i=0;i<learners.Length;i++)learners[i]=int.Parse(parts[i+2]);
+     machineList.Add(new Machine{code=parts[0],move=int.Parse(parts[1]),learners=learners});
+    }
+   }
+  }
   void ReadTrainerTeams(){
    string profiles=Asset("profiles"+gameGroup+".gz");
    if(!ds&&File.Exists(profiles)){
@@ -336,6 +357,7 @@ public partial class Pilot {
    if(book==null)book=new DexBook(dexVersion,stats);
    if(kind=="T"){if(!trainerTeams.ContainsKey(selected)){kind="R";selected=0;}}
    else if(selected<1||(kind=="R"?selected>routes.Count:kind=="P"?!book.pokemon.ContainsKey(selected):!book.text.ContainsKey(kind+selected)))selected=0;
+   ReadMachines();
    bool showRanks=false;
    var host=dexPanel=new Panel{Dock=DockStyle.Fill,BackColor=BackColor,ForeColor=Color.White};
    var pixel=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);host.Font=pixel;
@@ -388,7 +410,7 @@ public partial class Pilot {
     kind=k;selected=id;
     reset();
     exit.Text=backStack.Count>0?UI.T("返回","Back"):"×";
-    string tabKey=k=="T"?"R":k=="G"?"M":k;
+    string tabKey=k=="T"?"R":k=="G"?"M":k=="L"||k=="H"?"P":k;
     foreach(var tab in tabs){tab.Value.BackColor=tab.Key==tabKey?active:normal;tab.Value.ForeColor=tab.Key==tabKey?gold:Color.White;}
     int width=body.Width-26;
     if(id==0){
@@ -454,6 +476,44 @@ public partial class Pilot {
      var b=button(body,prefix+name(target,index)+"   ›",6,y,width,()=>go(target,index));
      b.TextAlign=ContentAlignment.MiddleLeft;b.ForeColor=link;y+=30;
     };
+    if(k=="L"||k=="H"){
+     bool gym=k=="H";
+     var all=button(body,UI.T("可学招式","Compatible"),6,0,width/2-1,()=>render("L",id));
+     var rewards=button(body,UI.T("道馆奖励","Gym TMs"),7+width/2,0,width/2-1,()=>render("H",id));
+     all.Name="AllMachines";rewards.Name="GymCompatibility";
+     (gym?rewards:all).BackColor=active;(gym?rewards:all).ForeColor=gold;
+     y=32;
+     var available=machineList.FindAll(m=>m.Accepts(id));
+     row(species[id-1]+"    "+UI.T("可学 ","Compatible ")+available.Count+" / "+machineList.Count,link);
+     if(gym){
+      var gymData=GymMachines();
+      for(int i=0;i<gymData.GetLength(0);i++){
+       if(TwoRegions&&i%8==0)row(i==0?UI.T("城都","Johto"):UI.T("关都","Kanto"),gold);
+       var machine=machineList.Find(m=>m.code=="TM"+gymData[i,0].ToString("00"));
+       if(machine==null)continue;
+       var badge=new PictureBox{Image=badges[(i<8?8:24)+i%8],SizeMode=PictureBoxSizeMode.CenterImage};
+       int col=i%2;
+       int x=6+col*(width/2+1);
+       badge.SetBounds(x,y,18,30);body.Controls.Add(badge);
+       bool ok=machine.Accepts(id);
+       var action=button(body,moves[machine.move],x+19,y,width/2-62,()=>go("M",machine.move));
+       action.Height=30;action.AutoEllipsis=true;action.Name="Reward"+machine.code;
+       action.ForeColor=ok?link:Color.White;
+       tip.SetToolTip(action,machine.code+"   "+moves[machine.move]);
+       var status=new Label{Text=ok?UI.T("可学","Yes"):UI.T("不可学","No"),ForeColor=ok?gold:muted,
+        Name="Accept"+machine.code,Tag=ok,TextAlign=ContentAlignment.MiddleCenter};
+       status.SetBounds(x+width/2-43,y,42,30);body.Controls.Add(status);
+       if(col==1)y+=33;
+      }
+     }else{
+      available.Sort((a,b)=>a.code[0]==b.code[0]?String.CompareOrdinal(a.code,b.code):b.code[0]-a.code[0]);
+      foreach(var machine in available){
+       var action=button(body,machine.code+"   "+moves[machine.move],6,y,width,()=>go("M",machine.move));
+       action.Name=machine.code;action.TextAlign=ContentAlignment.MiddleLeft;action.Height=23;y+=25;
+      }
+     }
+     body.ResumeLayout();return;
+    }
     if(k=="G"){
      var machines=GymMachines();
      int first=id==2?8:0;
@@ -747,6 +807,10 @@ public partial class Pilot {
      }
      y+=4;
      updateStats();
+     if(machineList.Count>0){
+      var tm=button(body,UI.T("招式学习器","TM / HM")+"   "+machineList.FindAll(mach=>mach.Accepts(id)).Count+"   ›",6,y,width,()=>go("L",id));
+      tm.Name="MachineList";tm.ForeColor=link;y+=31;
+     }
      foreach(var variant in formStats){
       int formId=variant.Key;
       var values=variant.Value;
@@ -813,6 +877,15 @@ public partial class Pilot {
       string key=id.ToString();
       if(k=="A"?Array.IndexOf(pair.Value[6].Split(','),key)>=0:
        Array.Exists(pair.Value[5].Split(','),part=>part.EndsWith(":"+key,StringComparison.Ordinal)))matches.Add(pair.Key);
+     }
+     if(k=="M")foreach(var machine in machineList){
+      if(machine.move!=id)continue;
+      row(machine.code+"   "+UI.T("可学宝可梦","Compatible Pokémon")+"   "+machine.learners.Length,gold);
+      var learners=new ListBox{Name="Learners"+machine.code,IntegralHeight=false,BorderStyle=BorderStyle.None,ForeColor=link,BackColor=normal};
+      learners.SetBounds(6,y,width,Math.Min(100,machine.learners.Length*learners.ItemHeight+3));
+      foreach(int dex in machine.learners)learners.Items.Add(dex.ToString("000")+"   "+name("P",dex));
+      learners.MouseClick+=(o,e)=>{int idx=learners.IndexFromPoint(e.Location);if(idx>=0)go("P",machine.learners[idx]);};
+      body.Controls.Add(learners);y+=learners.Height+5;
      }
      if(matches.Count>0){
       row((k=="A"?UI.T("拥有此特性","With this ability"):UI.T("升级习得","Learn by level"))+"   "+matches.Count,gold);

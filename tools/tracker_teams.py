@@ -2,7 +2,8 @@
 import gzip
 import shutil
 from pathlib import Path
-from struct import unpack_from
+from struct import unpack_from, pack
+from ndspy.codeCompression import decompress
 from ndspy.fnt import load
 from ndspy.narc import NARC
 
@@ -33,8 +34,26 @@ def learned(data, pos, level, gen5=False):
             slots = slots[-4:]
     return slots
 
+def machines(game, data, masks):
+    # In Gen V TM93–95 follow the six HMs in both the move and bit tables.
+    fifth = game.startswith("IR")
+    tm, hm = (50, 8) if game in bases else (92, 6 if fifth else 8)
+    count = tm+hm+(3 if fifth else 0)
+    start = data.index(pack("<3H", 468, 337, 473) if fifth else pack("<3H", 264, 337, 352))
+    moves = unpack_from(f"<{count}H", data, start)
+    assert moves[tm:tm+4] == (15,19,57,70)
+    assert masks[151] == (1<<count)-1 and masks[132] == 0
+    lines = []
+    for index, move in enumerate(moves):
+        label = f"HM{index-tm+1:02}" if tm <= index < tm+hm else f"TM{index+1-(hm if index>=tm+hm else 0):02}"
+        eligible = sorted(dex for dex, mask in masks.items() if mask & (1<<index))
+        lines.append(" ".join(map(str,(label,move,*eligible))))
+    (assets/f"machines{game}.gz").write_bytes(gzip.compress(("\n".join(lines)+"\n").encode(),mtime=0))
+
 def gba_teams(f, game, ids):
     data = f.read()
+    start = data.index(bytes.fromhex("000000000000000020073584081ee40020073584081ee400"))
+    machines(game, data, {dex: unpack_from("<Q",data,start+8*i)[0] for i,dex in enumerate(national) if dex})
     profiles = []
     for tid in ids:
         start = bases[game]+32*(tid-1)
@@ -63,7 +82,8 @@ def gba_teams(f, game, ids):
     (assets/f"profiles{game}.gz").write_bytes(gzip.compress(("\n".join(profiles)+"\n").encode(),mtime=0))
 
 def ds_teams(f, game, ids):
-    off, size, fat = unpack_from("<III", f.read(80), 64)
+    header = f.read(80)
+    off, size, fat = unpack_from("<III", header, 64)
     f.seek(off)
     tree = load(f.read(size))
     def archive(name):
@@ -71,6 +91,18 @@ def ds_teams(f, game, ids):
         a, b = unpack_from("<II", f.read(8))
         f.seek(a)
         return NARC(f.read(b-a)).files
+    fifth = game.startswith("IR")
+    path = "a/0/1/6" if fifth else "a/0/0/2" if game.startswith("IP") else {
+        "APA":"poketool/personal_pearl/personal.narc",
+        "ADA":"poketool/personal/personal.narc",
+        "CPU":"poketool/personal/pl_personal.narc"}[game]
+    personal = archive(path)
+    arm, _, _, length = unpack_from("<4I",header,32)
+    f.seek(arm)
+    offset = 40 if fifth else 28
+    machines(game, decompress(f.read(length)), {
+        dex:int.from_bytes(personal[dex][offset:offset+13],"little")
+        for dex in range(1,650 if fifth else 494)})
     if game.startswith("IR"):
         learn = archive("a/0/1/8")
         n = 2 if game in ("IRA","IRB") else 1
