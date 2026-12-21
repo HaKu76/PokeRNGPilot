@@ -750,6 +750,36 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($code -match '^(ADA|APA|CPU|IPK|IPG|IR.)' -and $t.GetField('mapRoutes',$f).GetValue($p).Count -lt 70){throw "NDS missing wild locations $code"}
    if(!$routes.Count){throw "$code missing routes"}
    $teams=$t.GetField('trainerTeams',$f).GetValue($p)
+   $open.Invoke($p,@('M',0))
+   $gymHost=$t.GetField('dexPanel',$f).GetValue($p)
+   $gymBody=$gymHost.Controls | Where-Object {$_.AutoScroll} | Select-Object -First 1
+   $tapGym=[Windows.Forms.Control].GetMethod('OnClick',$f)
+   $tapGym.Invoke($gymBody.Controls['GymRewards'],@([EventArgs]::Empty))
+   $gymMoves=@($gymBody.Controls | Where-Object {$_.Name -like 'GymMove*'})
+   if($code -match '^IP'){
+    if($gymMoves.Count -ne 8){throw "Johto rewards $code"}
+    $tapGym.Invoke($gymBody.Controls['KantoRewards'],@([EventArgs]::Empty))
+    $gymMoves=@($gymBody.Controls | Where-Object {$_.Name -like 'GymMove*'})
+    if($gymMoves[0].Text -notlike 'TM80*'){throw "Kanto rewards $code"}
+   }
+   $expectedRows=if($code -match '^IR[AB]'){10}else{8}
+   if($gymMoves.Count -ne 8 -or @($gymBody.Controls | Where-Object {$_.Name -like 'GymLeader*'}).Count -ne $expectedRows -or $gymBody.VerticalScroll.Visible){throw "Gym rewards $code $($gymMoves.Count)"}
+   foreach($gm in $gymMoves){
+    $trainerKey=[int]$gm.Name.Substring(7)
+    if(!$teams[$trainerKey] -or !$gymBody.Controls["GymLeader$trainerKey"] -or !$gm.Tag){throw "Gym target $code $trainerKey"}
+   }
+   $gymPreview=New-Object Drawing.Bitmap 328,234
+   try{
+    $p.DrawToBitmap($gymPreview,$p.ClientRectangle)
+    if($env:PRP_PREVIEW_DIR){$gymPreview.Save((Join-Path $env:PRP_PREVIEW_DIR "gym-$code.png"))}
+    $gymBack=$gymHost.Controls | Sort-Object Left -Descending | Select-Object -First 1
+    $tapGym.Invoke($gymMoves[-1],@([EventArgs]::Empty))
+    $tapGym.Invoke($gymBack,@([EventArgs]::Empty))
+    $tapGym.Invoke($gymBody.Controls["GymLeader$trainerKey"],@([EventArgs]::Empty))
+    if(!$gymBody.Controls['TeamSpecies']){throw "Gym trainer jump $code"}
+    $tapGym.Invoke($gymBack,@([EventArgs]::Empty))
+    if(!$gymBody.Controls["GymLeader$trainerKey"]){throw "Gym return $code"}
+   }finally{$gymHost.Dispose();$gymPreview.Dispose()}
    $teamSeen=$false
    foreach($roster in $teams.Values){
     foreach($member in $roster){

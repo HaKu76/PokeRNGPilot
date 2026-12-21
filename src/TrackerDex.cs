@@ -101,6 +101,27 @@ public partial class Pilot {
    return before!=opposingTrainer||mask!=fallenSlots;
   }
   bool Fallen(int trainer,int index){return trainer==opposingTrainer&&(fallenSlots&(1<<index))!=0;}
+  // Ironmon TrainerData.GymTMs and NDS GameInfo.GYM_TMS, paired with
+  // move IDs from each game's original TM table. Badge order is regional.
+  int[,] GymMachines(){
+   if(hoenn)return new int[,]{{39,317},{8,339},{34,351},{50,315},{42,263},{40,332},{4,347},{3,352}};
+   if(kanto)return new int[,]{{39,317},{3,352},{34,351},{19,202},{6,92},{4,347},{38,126},{26,89}};
+   if(TwoRegions)return new int[,]{{51,355},{89,369},{45,213},{30,247},{1,264},{23,231},{7,258},{59,406},
+    {80,157},{3,352},{34,351},{19,202},{84,398},{48,285},{50,315},{92,433}};
+   if(generation==4)return new int[,]{{76,446},{86,447},{60,409},{55,362},{65,421},{91,430},{72,419},{57,451}};
+   if(badgeFamily=="BW")return new int[,]{{83,526},{67,514},{76,522},{72,521},{78,523},{62,512},{79,524},{82,525}};
+   if(badgeFamily=="BW2")return new int[,]{{83,526},{9,474},{76,522},{72,521},{78,523},{62,512},{82,525},{55,503}};
+   return null;
+  }
+  IEnumerable<string[]> GymLeaders(int badge){
+   int leader=hoenn?265+badge:kanto?new[]{414,415,416,417,418,420,419,350}[badge]:0;
+   foreach(var route in routes)foreach(var entry in route.entries){
+    if(leader!=0){
+     if(entry[0]=="T"&&entry[2]==leader.ToString()&&entry[7]=="1"){yield return entry;yield break;}
+    }else if(entry[0]=="D"&&entry[6]==(badge%8+1).ToString()&&(entry[1]=="Kanto Gyms")== (badge>=8))
+     yield return entry;
+   }
+  }
   bool hideUnbeaten;
   Action refreshTrainerView;
   bool RouteMatches(RoutePage route,string needle){
@@ -367,7 +388,7 @@ public partial class Pilot {
     kind=k;selected=id;
     reset();
     exit.Text=backStack.Count>0?UI.T("返回","Back"):"×";
-    string tabKey=k=="T"?"R":k;
+    string tabKey=k=="T"?"R":k=="G"?"M":k;
     foreach(var tab in tabs){tab.Value.BackColor=tab.Key==tabKey?active:normal;tab.Value.ForeColor=tab.Key==tabKey?gold:Color.White;}
     int width=body.Width-26;
     if(id==0){
@@ -384,6 +405,10 @@ public partial class Pilot {
      if(routeList){
       hint.Hide();
       button(body,UI.T("遇敌查询","Encounters"),6,0,90,()=>FindWild(FindForm(),gameGroup));
+     }
+     if(k=="M"&&trainerTeams.Count>0&&GymMachines()!=null){
+      hint.Hide();
+      button(body,UI.T("道馆奖励","Gym TMs"),6,0,86,()=>go("G",1)).Name="GymRewards";
      }
      var ids=new List<int>();
      Action filter=()=>{
@@ -429,6 +454,41 @@ public partial class Pilot {
      var b=button(body,prefix+name(target,index)+"   ›",6,y,width,()=>go(target,index));
      b.TextAlign=ContentAlignment.MiddleLeft;b.ForeColor=link;y+=30;
     };
+    if(k=="G"){
+     var machines=GymMachines();
+     int first=id==2?8:0;
+     if(TwoRegions){
+      var johto=button(body,UI.T("城都","Johto"),6,0,width/2-1,()=>render("G",1));
+      var kantoTab=button(body,UI.T("关都","Kanto"),7+width/2,0,width/2-1,()=>render("G",2));
+      johto.Height=kantoTab.Height=23;kantoTab.Name="KantoRewards";johto.Name="JohtoRewards";
+      (first==0?johto:kantoTab).ForeColor=gold;
+      (first==0?johto:kantoTab).BackColor=active;
+      y=25;
+     }
+     for(int i=first;i<first+8;i++){
+      var leaders=new List<string[]>(GymLeaders(i));
+      int mid=leaders.Count>1?width/2:width*3/5;
+      int leaderWidth=(width-mid)/Math.Max(1,leaders.Count);
+      const int h=22;
+      for(int n=0;n<leaders.Count;n++){
+       var entry=leaders[n];
+       int trainer=int.Parse(entry[2]),move=machines[i,1];
+       string leader=UI.English?entry[3]:entry[ds?9:6];
+       if(n==0){
+        var badge=new PictureBox{Image=badges[(i<8?8:24)+i%8],SizeMode=PictureBoxSizeMode.CenterImage};
+        badge.SetBounds(6,y,21,h);body.Controls.Add(badge);
+        var tm=button(body,"TM"+machines[i,0].ToString("00")+"   "+moves[move],29,y,mid-24,()=>go("M",move));
+        tm.Height=h;tm.TextAlign=ContentAlignment.MiddleLeft;tm.Name="GymMove"+trainer;
+        tm.Tag=move;tm.AutoEllipsis=true;tm.ForeColor=link;
+        tm.MouseEnter+=(sender,args)=>tip.SetToolTip(tm,DexHint("M",move,tm.Text));
+       }
+       var opponent=button(body,leader+(leaders.Count==1?" ›":""),7+mid+n*leaderWidth,y,leaderWidth-1,()=>go("T",trainer));
+       opponent.Name="GymLeader"+trainer;opponent.Height=h;opponent.AutoEllipsis=true;
+      }
+      y+=TwoRegions?h:h+2;
+     }
+     body.ResumeLayout();return;
+    }
     if(k=="T"){
      var team=trainerTeams[id];
      if(ds){
