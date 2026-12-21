@@ -596,6 +596,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $trio=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$null))
     if($trio[11] -notmatch '^triple 2 1 26 '){throw "triple slot snapshot $code"}
     $p.UpdateTeam($trio,$null)
+    $range=$t.GetMethod('TripleRange',$f)
+    $near=$range.Invoke($p,@(33))
+    if(!$near -or $near -eq $range.Invoke($p,@(16)) -or $near -eq $range.Invoke($p,@(89))){throw "Triple range $code"}
     $t.GetField('pick',$f).SetValue($p,1)
     if($power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne '200/80/120'){throw "triple punishment $code"}
     $p.Width=328

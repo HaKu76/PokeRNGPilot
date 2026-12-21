@@ -11,6 +11,15 @@ def rows(name):
     with (root/(name+".csv")).open(encoding="utf-8",newline="") as f:
         yield from csv.DictReader(f)
 
+# Restore Gen V targeting before applying the cross-field move flag.
+targets={int(r["id"]):int(r["target_id"]) for r in rows("moves") if int(r["id"])<=559}
+for change in sorted(rows("move_changelog"),key=lambda r:-int(r["changed_in_version_group_id"])):
+    move=int(change["move_id"])
+    if move in targets and int(change["changed_in_version_group_id"])>14 and change["target_id"]:
+        targets[move]=int(change["target_id"])
+distance={int(r["move_id"]) for r in rows("move_flag_map") if r["move_flag_id"]=="12"}
+(out/"range5.bin").write_bytes(bytes([0]+[22 if i in distance and targets[i] in (10,5) else targets[i] for i in range(1,560)]))
+
 # The battle panel uses hectograms, indexed by National Dex number.
 weights = {int(r["species_id"]):int(r["weight"]) for r in rows("pokemon")
            if r["is_default"]=="1" and int(r["species_id"])<=807}

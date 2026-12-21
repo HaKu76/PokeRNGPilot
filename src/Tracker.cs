@@ -555,6 +555,23 @@ public partial class Pilot {
    for(int i=0;i<6;i++)bits|=(int)((iv>>(5*i+1))&1)<<i;
    return 30+bits*40/63;
   }
+  static readonly byte[] ranges5=File.ReadAllBytes(Asset("range5.bin"));
+  string TripleRange(int move){
+   if(generation!=5||thirdPartner<0||move<=0||move>=ranges5.Length)return "";
+   switch(ranges5[move]){
+    case 22:return UI.T("可跨位","Long range");
+    case 9:return UI.T("周围全体","Nearby");
+    case 11:return UI.T("相邻对手","Near foes");
+    case 2:case 8:case 10:return UI.T("相邻单体","Adjacent");
+    case 3:return UI.T("相邻同伴","Near ally");
+    case 5:return UI.T("自身或同伴","Self/ally");
+    case 7:return UI.T("自身","Self");
+    case 4:case 13:return UI.T("己方全体","Our side");
+    case 6:return UI.T("对方场地","Foe side");
+    case 12:case 14:return UI.T("全场","Field");
+    default:return "";
+   }
+  }
   int TargetSlot(int index){
    return pick<6?6+index:index==0?lead:index==1?partner:thirdPartner;
   }
@@ -911,6 +928,10 @@ public partial class Pilot {
     Cursor=hit<0||hit==50?Cursors.Default:Cursors.Hand;
     if(hit==51)LearnHeader(int.Parse(stats[slots[pick][0]-1].Split()[0]),(int)slots[pick][2]);
     string msg=hit>=60&&hit<65?StageHint(slots[pick],hit-60):hit==56?routes[currentRoute-1].title+UI.T(" · 查看道路资料"," · Route details"):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?ExperienceHint():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(slots[8]!=null?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    if(hit>=10&&hit<=13&&slots[pick]!=null){
+     string range=TripleRange((int)slots[pick][12+2*(hit-10)]);
+     if(range!="")msg=UI.T("三打射程 · ","Triple range · ")+range+Environment.NewLine+msg;
+    }
     if(hit==46||hit>=0&&hit<6){
      int slot=hit==46?pick:hit;
      string speciesName=species[int.Parse(stats[slots[slot][0]-1].Split()[0])-1];
@@ -927,7 +948,7 @@ public partial class Pilot {
      int status=Status(slots[pick]);
      if(status!=0&&point.X>=22&&point.X<48&&point.Y<48){
       long[] current=slots[pick];
-      msg=status==5&&generation<=4&&current[current.Length-1]==128?UI.T("剧毒","Badly poisoned"):
+      msg=status==5&&generation<=4&&current[current.Length-(current.Length==34||current.Length==41?2:1)]==128?UI.T("剧毒","Badly poisoned"):
        UI.T("正常|麻痹|睡眠|冰冻|灼伤|中毒|濒死","Healthy|Paralyzed|Asleep|Frozen|Burned|Poisoned|Fainted").Split('|')[status];
      }
     }
@@ -1463,6 +1484,7 @@ public partial class Pilot {
       box(6,MovesY+1,w-12,63,"212123");
       label(moves[m]+"  ›",9,157,color);label(typeNames[type],w-100,157,color);
       label("PP "+(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString())+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,white);
+      label(TripleRange(m),w-100,176,gold);
       label(UI.T("威力 ","Power ")+powerText+"    "+UI.T("命中 ","Accuracy ")+(move[3]=="0"?"-":move[3]),9,195,dim);
       label(UI.T("返回","Back"),w-49,195,green);break;
      }
