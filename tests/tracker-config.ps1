@@ -476,6 +476,23 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   }
   $defense=$t.GetMethod('DefenseMultiplier',$f)
   if($defense.Invoke($p,@(4,26,2.0)) -ne 0 -or $defense.Invoke($p,@(14,47,2.0)) -ne 1){throw 'ability'}
+  $matchup=$t.GetMethod('MoveMatchup',$f)
+  if($code -match '^(AD|AP|CP|IP|IR|EK|EC|BN|A2)'){
+   if($matchup.Invoke($p,@(4,0,26,12,12)) -ne 0 -or $matchup.Invoke($p,@(4,104,26,12,12)) -ne 2){throw "Mold Breaker $code"}
+   if($matchup.Invoke($p,@(1,113,0,7,16)) -ne 2 -or $matchup.Invoke($p,@(0,113,0,7,7)) -ne 1){throw "Scrappy $code"}
+   if($matchup.Invoke($p,@(1,113,25,7,7)) -ne 0){throw "Wonder Guard $code"}
+   $t.GetField('includeAbility',$f).SetValue($p,$false)
+   if($matchup.Invoke($p,@(1,113,0,7,16)) -ne 0 -or $matchup.Invoke($p,@(4,0,26,12,12)) -ne 2){throw "Types only $code"}
+   $t.GetField('includeAbility',$f).SetValue($p,$true)
+  }
+  if($code -match '^(IR|EK|EC|BN|A2)'){
+   foreach($breaker in 163,164){
+    if($matchup.Invoke($p,@(9,$breaker,18,11,11)) -ne 2){throw "Ability bypass $code"}
+   }
+  }
+  if($code -match '^(BN|A2)'){
+   if($matchup.Invoke($p,@(9,104,232,11,11)) -ne 1.5 -or $matchup.Invoke($p,@(9,0,199,11,11)) -ne 1 -or $matchup.Invoke($p,@(10,0,199,11,11)) -ne 0.5){throw "Prism Armor / Water Bubble $code"}
+  }
   $switch=$t.GetMethod('SwitchLog',$f)
   $switch.Invoke($p,@('one'))
   $mon=New-Object long[] 30

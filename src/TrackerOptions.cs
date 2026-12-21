@@ -119,14 +119,25 @@ public partial class Pilot {
    }else g.DrawImage(image,x,y,size,size);
    return true;
   }
+  double MoveMatchup(int type,int attacker,int defender,int first,int second){
+   bool scrappy=includeAbility&&attacker==113&&(type==0||type==1);
+   double value=scrappy&&first==7?1:Factor(type,first);
+   if(first!=second&&!(scrappy&&second==7))value*=Factor(type,second);
+   // Mold Breaker, Turboblaze and Teravolt bypass defensive abilities
+   // except Prism Armor. Keep the generic defense page attacker-independent.
+   bool bypass=attacker==104||attacker==163||attacker==164;
+   if(!bypass||defender==232)value=DefenseMultiplier(type,defender,value);
+   return value;
+  }
   void DrawEffect(Action<string,int,int,string> label,int move,int target,int x,int y){
    int attack=MoveType(move,slots[pick]);
    long[] other=slots[target];
    if(attack<0||other==null)return;
    var data=MemberData(other);
-   double factor=Factor(attack,data[2])*(data[2]==data[3]?1:Factor(attack,data[3]));
+   var user=slots[pick];
+   int attacker=ds?(int)user[11]:MemberData(user)[4+user[11]];
    int skill=ds?(int)other[11]:data[4+other[11]];
-   factor=DefenseMultiplier(attack,skill,factor);
+   double factor=MoveMatchup(attack,attacker,skill,data[2],data[3]);
    if(factor!=1)label(factor==0?"×":factor>1?"↑":"↓",x,y,factor>1?"7CF65A":"FF6161");
   }
   void SetupOptions(){

@@ -482,7 +482,7 @@ public partial class Pilot {
    if(skill==25&&value<=1)return 0;
    if((type==4&&skill==26)||(type==9&&skill==18)||(type==10&&(skill==11||skill==87||(generation>=5&&skill==114)))||
       (type==12&&(skill==10||skill==78||(generation>=5&&skill==31)))||(type==11&&skill==157))return 0;
-   if((skill==47&&(type==9||type==14))||(skill==85&&type==9)||(skill==199&&type==10))return value/2;
+   if((skill==47&&(type==9||type==14))||((skill==85||skill==199)&&type==9))return value/2;
    if(skill==218&&type==9)return value*2;
    if(skill==87&&type==9)return value*1.25;
    if(value>1&&(skill==111||skill==116||skill==232))return value*.75;
