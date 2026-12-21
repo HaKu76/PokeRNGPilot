@@ -133,9 +133,12 @@ internal sealed class PartyReader {
   return data;
  }
  // Keep battle-only fields out of the snapshots used for RNG verification.
+ static int Condition(byte[] ram,int addr){
+  return (ram[addr+136]^(int)(Pilot.NextSeed(U32(ram,addr))>>16))&255;
+ }
  internal string[] NdsPanel(byte[] ram,string[] snapshot=null){
   var rows=snapshot??Nds(ram);
-  if(rows[2]=="-"||rows[8]=="-")return rows;
+  if(rows[2]=="-")return rows;
   int[] profile;
   bool rev=(code=="ADAJ"||code=="APAJ")&&(ram[0x3ffe6c]&15)==12;
   if(!profiles.TryGetValue(code+(rev?"*":""),out profile))return rows;
@@ -143,6 +146,13 @@ internal sealed class PartyReader {
   int baseAt=four?Pointer(ram,profile[0]):0;
   if(baseAt<0)return rows;
   int enemy=four?baseAt+profile[2]:profile[2]-0x2000000;
+  int team=four?baseAt+profile[1]:profile[1]-0x2000000;
+  rows=(string[])rows.Clone();
+  for(int i=0;i<=6;i++){
+   int addr=i==6?enemy:team+i*(four?236:220);
+   if(rows[2+i]!="-"&&addr>=0&&addr<=ram.Length-156)rows[2+i]+=" "+Condition(ram,addr);
+  }
+  if(rows[8]=="-")return rows;
   bool hg=code.StartsWith("IP"),bw=code.StartsWith("IRB")||code.StartsWith("IRA");
   int own=enemy-(four?(hg?0x5d0:0x5b0):(bw?0xac0:0x560));
   if(own<0||enemy>ram.Length-236||U32(ram,own)==0||U32(ram,own)!=U32(ram,four?baseAt+profile[1]:profile[1]-0x2000000))return rows;
@@ -195,7 +205,7 @@ internal sealed class PartyReader {
    }
    int[] offsets=four?new[]{1,2,4,5,3,6,7}:new[]{0,1,2,3,4,5,6};
    if(Array.Exists(offsets,n=>ram[stage+n]>12))continue;
-   mon=String.Join(" ",fields)+" "+String.Join(" ",Array.ConvertAll(offsets,n=>ram[stage+n].ToString()));
+   mon=String.Join(" ",fields)+" "+String.Join(" ",Array.ConvertAll(offsets,n=>ram[stage+n].ToString()))+" "+Condition(ram,member);
    if(!opponent){
     if(position==0)first=slot-2;else if(position==2)second=slot-2;else third=slot-2;
     result[slot]=mon;

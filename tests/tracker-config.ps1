@@ -93,6 +93,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   foreach($case in @(@(175,'200'),@(179,'200'),@(284,'3'),@(323,'3'),@(216,'102'),@(218,'1'),@(376,'200'))){
    if($power.Invoke($p,@($case[0],$sample.PSObject.BaseObject,0,'0')) -ne $case[1]){throw "move $case"}
   }
+  if($code -match '^(AX|BP|ADA|APA|CPU|IPK|IPG|IR.)'){
+   $conditionReader=$t.GetMethod('Status',$f)
+   $statusMon=New-Object long[] 33
+   $statusMon[10]=10
+   $rawCodes=if($code.StartsWith('IR')){0,1,2,3,4,5}else{0,64,7,32,16,128}
+   foreach($statusIndex in 0..5){
+    $statusMon[32]=$rawCodes[$statusIndex]
+    if($conditionReader.Invoke($p,(,$statusMon.PSObject.BaseObject)) -ne $statusIndex){throw "status $code $statusIndex"}
+   }
+   $statusMon[10]=0
+   if($conditionReader.Invoke($p,(,$statusMon.PSObject.BaseObject)) -ne 6){throw "faint $code"}
+  }
   $sample[3]=1073741823
   $expected=if($code -match '^(EK|EC|BN|A2)'){'60'}else{'70'}
   if($power.Invoke($p,@(237,$sample.PSObject.BaseObject,0,'0')) -ne $expected){throw "hidden power $code"}
@@ -264,7 +276,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $words=$readerType.GetMethod('Words',$flags)
    foreach($j in 0,1,2){
     $raw=New-Object byte[] $step
-    $raw[0]=21+$j;$raw[6]=1;$raw[8]=1;$raw[140]=5;$raw[142]=12;$raw[144]=20
+    $raw[136]=if($four){16}else{4};$raw[0]=21+$j;$raw[6]=1;$raw[8]=1;$raw[140]=5;$raw[142]=12;$raw[144]=20
     $words.Invoke($null,@($raw.PSObject.BaseObject,8,128,[uint32]1))
     $words.Invoke($null,@($raw.PSObject.BaseObject,136,20,[uint32](21+$j)))
     if($j -lt 2){$raw.CopyTo($ram,($partyAt+$step*$j));$raw.CopyTo($ram,($ownAt+$step*$j))}
@@ -289,9 +301,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $panelRead=$readerType.GetMethod('NdsPanel',$f)
    $plain=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
    $liveRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
-   if($liveRows[9] -notmatch '^1 ' -or !$liveRows[3].EndsWith(' 12 0 5 7 4 6 11') -or $liveRows[8].Split().Count -ne 39 -or $plain[3].Split().Count -ne 32){throw "NDS active slots $code"}
+   if($liveRows[9] -notmatch '^1 ' -or $liveRows[3] -notmatch ' 12 0 5 7 4 6 11 (16|4)$' -or $liveRows[8].Split().Count -ne 40 -or $plain[3].Split().Count -ne 32){throw "NDS active slots $code"}
    $p.UpdateTeam($liveRows,$null)
    $activeMon=[long[]]$liveRows[3].Split()
+   if($power.Invoke($p,@(263,$activeMon.PSObject.BaseObject,0,'70')) -ne '140'){throw "burn facade $code"}
+   if($power.Invoke($p,@(506,$activeMon.PSObject.BaseObject,0,'50')) -ne '100'){throw "burn hex $code"}
    if($power.Invoke($p,@(500,$activeMon.PSObject.BaseObject,0,'0')) -ne '260' -or $power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne '200'){throw "stage power $code"}
    # A second foe with a distinct PID and one positive stage.
    $raw[0]=24
@@ -350,7 +364,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($t.GetField('pick',$f).GetValue($p) -ne 6 -or $t.GetField('thirdPartner',$f).GetValue($p) -ne -1){throw "triple to double $code"}
    }
    $ram[$at+2]=13
-   if($panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))[8].Split().Count -ne 32){throw "invalid NDS stages $code"}
+   if($panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))[8].Split().Count -ne 33){throw "invalid NDS stages $code"}
   }
   if($code -in 'IPKJ','IPGJ'){
    $readerType=$a.GetType('PartyReader')

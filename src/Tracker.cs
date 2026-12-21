@@ -301,13 +301,26 @@ public partial class Pilot {
    }
   }
   string MovePower(int move,long[] mon,int index,string original){
-   if(WeightMove(move)||move==386){
-    int user=move==386?0:Weight(mon);
+   if(move==263){
+    int status=Status(mon);
+    return status==1||status==4||status==5?"140":original;
+   }
+   if(WeightMove(move)||move==386||move==358||move==362||move==474||move==506){
+    int power;
+    if(!int.TryParse(original,out power))power=0;
+    int user=WeightMove(move)?Weight(mon):0;
     var powers=new string[TargetCount];
     for(int i=0;i<powers.Length;i++){
      int slot=TargetSlot(i);
      var target=slot<0?null:slots[slot];
-     powers[i]=move==386?StagePower(target,true):WeightPower(move,user,target==null?0:Weight(target));
+     if(move==386)powers[i]=StagePower(target,true);
+     else if(WeightMove(move))powers[i]=WeightPower(move,user,target==null?0:Weight(target));
+     else{
+      int condition=Status(target);
+      bool boost=move==358?condition==2:move==362?target!=null&&target[10]*2<=target[4]:
+       move==474?condition==5:condition>=1&&condition<=5;
+      powers[i]=boost&&power>0?(power*2).ToString():original;
+     }
     }
     return Array.TrueForAll(powers,v=>v==powers[0])?powers[0]:String.Join("/",powers);
    }
@@ -360,8 +373,25 @@ public partial class Pilot {
    for(int i=32;i<39;i++)boosts+=Math.Max(0,(int)mon[i]-6);
    return (punishment?Math.Min(200,60+20*boosts):20+20*boosts).ToString();
   }
+  static readonly string[] statusIcons={"","PAR","SLP","FRZ","BRN","PSN","FNT"};
+  readonly Image[] conditions=new Image[7];
+  int Status(long[] mon){
+   if(mon==null)return 0;
+   if(mon[10]==0)return 6;
+   if(mon.Length!=33&&mon.Length!=40)return 0;
+   long raw=mon[mon.Length-1];
+   if(generation==5)return raw>=1&&raw<=5?(int)raw:0;
+   if(raw>0&&raw<8)return 2;
+   return raw==8||raw==128?5:raw==16?4:raw==32?3:raw==64?1:0;
+  }
+  void DrawStatus(Graphics g,long[] mon,int x,int y){
+   int condition=Status(mon);
+   if(condition==0)return;
+   if(conditions[condition]==null)conditions[condition]=Image.FromFile(Asset("status/"+statusIcons[condition]+".png"));
+   g.DrawImageUnscaled(conditions[condition],x,y);
+  }
   static bool HasStages(long[] mon){
-   if(mon==null||mon.Length!=39)return false;
+   if(mon==null||(mon.Length!=39&&mon.Length!=40))return false;
    for(int i=32;i<39;i++)if(mon[i]<0||mon[i]>12)return false;
    return true;
   }
@@ -612,6 +642,15 @@ public partial class Pilot {
     Cursor=hit<0||hit==50?Cursors.Default:Cursors.Hand;
     if(hit==51)LearnHeader(int.Parse(stats[slots[pick][0]-1].Split()[0]),(int)slots[pick][2]);
     string msg=hit>=60&&hit<65?StageHint(slots[pick],hit-60):hit==56?routes[currentRoute-1].title+UI.T(" · 查看道路资料"," · Route details"):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?ExperienceHint():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(slots[8]!=null?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    if(hit==20){
+     var point=BodyPoint(e.X,e.Y);
+     int status=Status(slots[pick]);
+     if(status!=0&&point.X>=22&&point.X<48&&point.Y<48){
+      long[] current=slots[pick];
+      msg=status==5&&generation<=4&&current[current.Length-1]==128?UI.T("剧毒","Badly poisoned"):
+       UI.T("正常|麻痹|睡眠|冰冻|灼伤|中毒|濒死","Healthy|Paralyzed|Asleep|Frozen|Burned|Poisoned|Fainted").Split('|')[status];
+     }
+    }
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -724,7 +763,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){footerTimer.Dispose();portraitTimer.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();fonts.Dispose();}
+   if(disposing){footerTimer.Dispose();portraitTimer.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   public void UpdateTeam(string[] data,uint? trainer=null){
@@ -965,6 +1004,7 @@ public partial class Pilot {
     g.DrawLine(rule,split,34,split,134);
     g.DrawLine(rule,5,110,split,110);
     Sprite(g,(int)a[0],9,34,48,IsShiny(a));
+    DrawStatus(g,a,25,36);
     if(ds){
      bool favorite=bookmarks.Contains((int)a[0]);
      PixelIcon(g,gearIcon,split-14,39,hover==52?gold:white);
