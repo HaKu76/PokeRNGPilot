@@ -654,7 +654,17 @@ public partial class Pilot {
   readonly Dictionary<int,string> formNames=new Dictionary<int,string>(),formImages=new Dictionary<int,string>();
   readonly Dictionary<int,string> formLevels=new Dictionary<int,string>();
   readonly Dictionary<int,int> formHidden=new Dictionary<int,int>();
+  // GBA stores all Deoxys forms in the same local species slot (410).
+  string gbaDeoxysName="";
+  const int GbaDeoxysIcon=386*32;
   void LoadForms(){
+   if(dexVersion==5||dexVersion==6||dexVersion==7||dexVersion==107){
+    string variant=dexVersion==7?"attack":dexVersion==107?"defense":dexVersion==6?"speed":"normal";
+    gbaDeoxysName=variant=="attack"?UI.T("攻击形态","Attack Forme"):
+     variant=="defense"?UI.T("防御形态","Defense Forme"):
+     variant=="speed"?UI.T("速度形态","Speed Forme"):UI.T("普通形态","Normal Forme");
+    if(variant!="normal")formImages.Add(GbaDeoxysIcon,"forms/386-"+variant+".png");
+   }
    if(generation!=4&&generation!=5)return;
    string game=dexVersion==8?"d":dexVersion==9?"pt":dexVersion==10?"hgss":dexVersion==11?"bw":"b2w2";
    foreach(var line in File.ReadAllLines(Asset("forms/nds.txt"))){
@@ -702,6 +712,7 @@ public partial class Pilot {
    return data;
   }
   string FormSuffix(int key){
+   if(key==386&&gbaDeoxysName.Length>0)return " · "+gbaDeoxysName;
    string name;
    return formNames.TryGetValue(key,out name)?" · "+name:"";
   }
@@ -1797,6 +1808,7 @@ public partial class Pilot {
   void Sprite(Graphics g,int id,int x,int y,int size,bool shiny=false,long[] member=null,int variant=0){
    int key=variant!=0?variant:FormKey(member);
    string file;
+   if(id==410&&iconSet==0&&gbaDeoxysName.Length>0)key=GbaDeoxysIcon;
    if(formImages.TryGetValue(key,out file)){
     Image portrait;
     if(!sprites.TryGetValue(-key,out portrait))sprites[-key]=portrait=Image.FromFile(Asset(file));

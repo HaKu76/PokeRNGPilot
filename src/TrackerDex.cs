@@ -323,7 +323,7 @@ public partial class Pilot {
     groups[multiplier].Add(typeNames[i]);
    }
    var lines=new List<string>();
-   lines.Add(species[meta[0]-1]+FormSuffix(FormKey(mon))+" · "+(includeAbility&&skill>0&&skill<=abilities.Length?abilities[skill-1]:UI.T("仅看属性","Types only")));
+   lines.Add(species[meta[0]-1]+FormSuffix(meta[0]==386&&generation==3?386:FormKey(mon))+" · "+(includeAbility&&skill>0&&skill<=abilities.Length?abilities[skill-1]:UI.T("仅看属性","Types only")));
    foreach(var group in groups){
     string tag=group.Key==0?UI.T("免疫","Immune"):group.Key>1?UI.T("弱点","Weak"):UI.T("抵抗","Resists");
     lines.Insert(1,tag+" ×"+group.Key.ToString("0.###")+"   "+String.Join("  ",group.Value));
@@ -400,7 +400,7 @@ public partial class Pilot {
     backStack.Push(()=>{render(prev,old);body.AutoScrollPosition=new Point(0,pos);});
     render(k,id);
    };
-   Func<string,int,string> name=(k,i)=>k=="R"?routes[i-1].title:k=="P"?species[i-1]:k=="A"?abilities[i-1]:moves[i];
+   Func<string,int,string> name=(k,i)=>k=="R"?routes[i-1].title:k=="P"?species[i-1]+(i==386?FormSuffix(i):""):k=="A"?abilities[i-1]:moves[i];
    var query=new Dictionary<string,string>{{"P",""},{"M",""},{"A",""},{"R",""}};
    var keys=routes.Count==0?new[]{"P","M","A"}:new[]{"P","M","A","R"};
    var titles=new[]{UI.T("宝可梦","Pokémon"),UI.T("招式","Moves"),UI.T("特性","Abilities"),UI.T("道路","Routes")};

@@ -743,6 +743,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($record[4] -ne $abilities[0] -or $record[5] -ne $second){throw "Ability mismatch $code $number"}
    }
   }
+  if($code -in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ'){
+   $expectedForm=switch($code){
+    'BPEJ' {@('speed','50 95 90 95 90 180','50:245')}
+    'BPRJ' {@('attack','50 180 20 180 20 150','30:276')}
+    'BPGJ' {@('defense','50 70 160 70 160 90','50:243')}
+    default {@('normal','50 150 50 150 50 150','30:289')}
+   }
+   $art=$t.GetField('formImages',$f).GetValue($p)
+   if($expectedForm[0] -eq 'normal'){
+    if($art.ContainsKey(12352)){throw "Unexpected Deoxys icon $code"}
+   }elseif($art[12352] -ne ('forms/386-'+$expectedForm[0]+'.png')){throw "Deoxys icon $code"}
+   if(!$t.GetMethod('FormSuffix',$f).Invoke($p,@(386)) -or $dex[386][4] -ne $expectedForm[1] -or $dex[386][5] -notmatch $expectedForm[2]){throw "Deoxys data $code"}
+  }
   $slots=$book.GetType().GetField('slot',$f).GetValue($book)
   $rankMethod=$book.GetType().GetMethod('StatRanks',$f)
   $ranks=$rankMethod.Invoke($book,@(1))
