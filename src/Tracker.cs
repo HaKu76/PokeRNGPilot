@@ -980,6 +980,10 @@ public partial class Pilot {
      page=ViewPage.Home;bagOpen=statsOpen=false;detail=-1;Invalidate();return;
     }
     if(e.Button!=MouseButtons.Left)return;
+    if(hit>=0&&running.Count!=0){
+     var point=BodyPoint(e.X,e.Y);
+     ExtensionInput(hit,point.X,point.Y);
+    }
     if(e.Y>=207&&page==ViewPage.Defense){includeAbility=!includeAbility;Invalidate();return;}
     if(e.Y>=207&&page==ViewPage.Coverage){ChooseCoverage();return;}
     if(hit==8){ClosePanel();return;}
@@ -1206,6 +1210,10 @@ public partial class Pilot {
   }
   internal string Item(long id){return id<=0?"—":id<items.Length?items[id]:"#"+id;}
   protected override void OnPaint(PaintEventArgs e){
+   DrawTracker(e);
+   if(running.Count!=0)ExtensionRedraw();
+  }
+  void DrawTracker(PaintEventArgs e){
    var g=e.Graphics;
    g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
    g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;

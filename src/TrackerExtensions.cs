@@ -18,7 +18,8 @@ public partial class Pilot {
    IntPtr vm;
    readonly byte[] buffer=new byte[2048];
    internal string status="",error="",title,author,version,description;
-   internal bool configurable;
+   internal bool configurable,clicks,redraw;
+   internal void Dispatch(string name){if(started)Tick(name,snapshot);}
    readonly int[] snapshot=new int[45];
    internal void Configure(){if(configurable)Tick("configureOptions",snapshot);}
    string LocalField(string name){
@@ -47,6 +48,8 @@ public partial class Pilot {
      title=LocalField("name");author=Call("@author",snapshot);
      version=Call("@version",snapshot);description=LocalField("description");
      configurable=Call("@configureOptions",snapshot)=="enabled";
+     clicks=Call("@onButtonClicked",snapshot)=="enabled";
+     redraw=Call("@afterRedraw",snapshot)=="enabled";
      if(requires.Length==0)Start();
     }catch(Exception ex){error=ex.Message;Dispose();}
    }
@@ -116,6 +119,20 @@ public partial class Pilot {
     }
    }catch(IOException){}catch(UnauthorizedAccessException){}
    ResolveActive();
+  }
+  void ExtensionInput(int hit,int x,int y){
+   foreach(var ext in running){
+    if(!ext.clicks)continue;
+    ext.Dispatch("onButtonClicked:"+hit+":"+x+":"+y);
+    if(!ext.live){ResolveActive();break;}
+   }
+  }
+  void ExtensionRedraw(){
+   foreach(var ext in running){
+    if(!ext.redraw)continue;
+    ext.Dispatch("afterRedraw");
+    if(!ext.live){ResolveActive();break;}
+   }
   }
   void UpdateExtensions(){
    if(extensions.Count==0)return;

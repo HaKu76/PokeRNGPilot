@@ -127,8 +127,18 @@ int extensionEvent(lua_State* L){
         lua_rawseti(L,-2,i+1);
     }
     lua_setglobal(L,"Party");
-    lua_getfield(L,1,event);
-    if(lua_isfunction(L,-1))lua_call(L,0,0);else lua_pop(L,1);
+    int id=0,x=0,y=0;
+    bool click=sscanf(event,"onButtonClicked:%d:%d:%d",&id,&x,&y)==3;
+    lua_getfield(L,1,click?"onButtonClicked":event);
+    if(lua_isfunction(L,-1)){
+        if(click){
+            lua_newtable(L);
+            lua_pushinteger(L,id);lua_setfield(L,-2,"id");
+            lua_pushinteger(L,x);lua_setfield(L,-2,"x");
+            lua_pushinteger(L,y);lua_setfield(L,-2,"y");
+        }
+        lua_call(L,click?1:0,0);
+    }else lua_pop(L,1);
     lua_pushvalue(L,1);
     lua_getfield(L,1,"status");
     return 2;

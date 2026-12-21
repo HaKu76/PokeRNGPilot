@@ -192,6 +192,14 @@ foreach($sample in 'BattleHP','loop','bad','memory'){
   if($extType.GetField('status',$ef).GetValue($ext) -match ' HP'){throw 'Extension battle reset'}
  }finally{$ext.Dispose()}
 }
+$callbackSource=[Text.Encoding]::UTF8.GetBytes("local x={} function x.onButtonClicked(b) x.status=b.id..'/'..b.x..'/'..b.y end function x.afterRedraw() x.status=x.status..'!' end return x")
+$callbacks=[Activator]::CreateInstance($extType,$ef,$null,@(,$callbackSource),$null)
+try{
+ $dispatch=$extType.GetMethod('Dispatch',$ef)
+ $dispatch.Invoke($callbacks,@('onButtonClicked:15:275:10'))
+ $dispatch.Invoke($callbacks,@('afterRedraw'))
+ if($extType.GetField('status',$ef).GetValue($callbacks) -ne '15/275/10!'){throw 'Extension click and redraw'}
+}finally{$callbacks.Dispose()}
 $resolve=$a.GetType('Pilot+TeamPanel').GetMethod('ResolveExtensions',$flags)
 $registry=[Activator]::CreateInstance($resolve.GetParameters()[0].ParameterType)
 $created=@()
