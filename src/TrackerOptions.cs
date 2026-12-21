@@ -152,16 +152,8 @@ public partial class Pilot {
    portraitTimer.Enabled=Visible&&(iconSet==5||iconSet==7);
    Invalidate();
   }
-  bool showFavorites;
-  string welcome="";
-  readonly int[] startupIds={1,4,7};
   string[] ExportOptions(){
    var rows=new List<string>();
-   if(hoenn||kanto){
-    rows.Add("welcome="+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(welcome)));
-    rows.Add("showFavorites="+(showFavorites?1:0));
-    for(int i=0;i<3;i++)rows.Add("favorite"+i+"="+startupIds[i]);
-   }
    rows.Add("nicknames="+(showNickname?1:0));
    rows.Add("showCatchRate="+(showCatchRate?1:0));
    rows.Add("rotateField="+(rotateField?1:0));
@@ -198,19 +190,6 @@ public partial class Pilot {
    pedometer=get("pedometer",0,1)>0;rotation=get("rotation",2,5);stepGoal=get("stepGoal",0,999999);
    badgeLayout=get("badgeLayout",0,TwoRegions?5:3);badgeRegion=get("badgeRegion",0,3);
    allowWalking=get("allowWalking",1,1)>0;
-   if(hoenn||kanto){
-    string encoded;
-    welcome="";
-    if(values.TryGetValue("welcome",out encoded)&&encoded.Length<=512){
-     try{welcome=System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encoded));}
-     catch(FormatException){welcome="";}
-    }
-    showFavorites=get("showFavorites",0,1)>0;
-    for(int i=0;i<3;i++){
-     int slot=get("favorite"+i,0,stats.Length);
-     startupIds[i]=slot>0&&stats[slot-1]!="0"?slot:1+i*3;
-    }
-   }
    iconSet=get("icon",0,hoenn||kanto?7:6);badgeStyle=get("badges",0,2);direction=get("direction",0,3);
    followEnemy=get("follow",0,1)>0;hideValues=get("hide",0,1)>0;lockEnemy=get("lock",0,1)>0;
    showEffect=get("effect",0,1)>0;fastIcons=get("fast",0,1)>0;
@@ -525,10 +504,10 @@ public partial class Pilot {
     bagOpen=statsOpen=false;panel.Dispose();RefreshOptions();
    });
    apply.ForeColor=Color.Gold;
-   var tabs=new Button[hoenn||kanto?5:4];
+   var tabs=new Button[4];
    Action layout=()=>{
     int w=panel.Width,h=panel.Height;
-    for(int i=0;i<tabs.Length;i++)tabs[i].SetBounds(i*w/tabs.Length,0,w/tabs.Length-1,27);
+    for(int i=0;i<4;i++)tabs[i].SetBounds(i*w/4,0,w/4-1,27);
     area.SetBounds(5,32,w-10,Math.Max(30,h-67));
     cancel.SetBounds(5,h-30,w/2-7,26);apply.SetBounds(w/2+2,h-30,w/2-7,26);
    };
@@ -536,7 +515,7 @@ public partial class Pilot {
    draw=index=>{
     area.SuspendLayout();area.AutoScrollPosition=Point.Empty;
     while(area.Controls.Count>0)area.Controls[0].Dispose();
-    for(int i=0;i<tabs.Length;i++)tabs[i].ForeColor=index==i?Color.Gold:Color.White;
+    for(int i=0;i<4;i++)tabs[i].ForeColor=index==i?Color.Gold:Color.White;
     int y=0,w=area.Width-21;
     Action<string,bool,Action<bool>> toggle=(text,value,change)=>{
      var check=new CheckBox{Text=text,Checked=value,Cursor=Cursors.Hand};
@@ -617,23 +596,6 @@ public partial class Pilot {
       swatch.SetBounds(i%2*(w/2),i/2*30,w/2-3,27);repaint();
      }
      button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();RefreshOptions();draw(2);}).SetBounds(0,120,w-3,26);
-    }else if(index==4){
-     var title=new Label{Text=UI.T("直播欢迎语 · 等待队伍时显示","Welcome message before party loads"),AutoSize=true};
-     title.Location=new Point(6,2);area.Controls.Add(title);
-     var box=new TextBox{Name="StreamWelcome",Text=welcome,MaxLength=100,Multiline=true,ScrollBars=ScrollBars.Vertical,
-      BackColor=Color.FromArgb(48,48,54),ForeColor=Color.White,BorderStyle=BorderStyle.FixedSingle};
-     box.SetBounds(6,22,w-8,44);box.TextChanged+=(o,e)=>welcome=box.Text;area.Controls.Add(box);
-     y=70;
-     toggle(UI.T("展示喜欢的宝可梦","Show favorite Pokémon"),showFavorites,b=>showFavorites=b);
-     var ids=new List<int>();var choices=new List<string>();
-     for(int j=1;j<=stats.Length;j++)if(stats[j-1]!="0"){
-      int dex=int.Parse(stats[j-1].Split()[0]);
-      ids.Add(j);choices.Add(species[dex-1]);
-     }
-     for(int j=0;j<3;j++){
-      int n=j;
-      combo(UI.T("位置 ","Slot ")+(j+1),choices.ToArray(),ids.IndexOf(startupIds[j]),v=>{if(v>=0)startupIds[n]=ids[v];});
-     }
     }else{
      var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle").Split('|');
      for(int i=0;i<names.Length;i++){
@@ -655,8 +617,8 @@ public partial class Pilot {
     }
     area.ResumeLayout(true);
    };
-   string[] labelsTop=UI.T("外观|战斗|配色|快捷键|直播","Display|Battle|Colors|Keys|Stream").Split('|');
-   for(int i=0;i<tabs.Length;i++){int n=i;tabs[i]=button(panel,labelsTop[i],()=>draw(n));}
+   string[] labelsTop=UI.T("外观|战斗|配色|快捷键","Display|Battle|Colors|Keys").Split('|');
+   for(int i=0;i<4;i++){int n=i;tabs[i]=button(panel,labelsTop[i],()=>draw(n));}
    panel.Resize+=(o,e)=>layout();layout();draw(tab);
   }
  }
