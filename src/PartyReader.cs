@@ -186,6 +186,22 @@ internal sealed class PartyReader {
   }
   return items.Count==0?" 0":" "+items.Count+" "+String.Join(" ",items);
  }
+ // First party member and game records are in the same Gen IV save block.
+ static string Records4(byte[] ram,int team,bool hg){
+  int start=team+(hg?0x4b3c-0x98:0x61b0-0xa0),length=hg?448:444;
+  if(start<0||start>ram.Length-length)return null;
+  var data=new byte[length];
+  Buffer.BlockCopy(ram,start,data,0,length);
+  int first=hg?8:4,end=length-4;
+  Words(data,first,end-first,U32(data,end));
+  int sum=0;
+  for(int i=first;i<end;i++)sum+=data[i];
+  if((sum&65535)!=U16(data,end)||U16(data,end-2)!=0)return null;
+  var indices=hg?new[]{2,0,1,8,9,10,11,12,20,22,23,30}:new[]{1,0,4,7,8,9,10,11,19,21,22,29};
+  var values=Array.ConvertAll(indices,i=>U32(data,i*4));
+  if(Array.Exists(values,v=>v>999999999))return null;
+  return "stats "+String.Join(" ",values);
+ }
  internal string[] NdsPanel(byte[] ram,string[] snapshot=null){
   int team;
   var rows=BattleRows(ram,snapshot??Nds(ram),out team);
@@ -222,6 +238,10 @@ internal sealed class PartyReader {
   }
   Array.Resize(ref rows,rows.Length+1);
   rows[rows.Length-1]="names "+String.Join(" ",names);
+  if(pt||hg){
+   string records=Records4(ram,team,hg);
+   if(records!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=records;}
+  }
   return rows;
  }
  string[] BattleRows(byte[] ram,string[] rows,out int team){

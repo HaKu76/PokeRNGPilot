@@ -398,6 +398,7 @@ public partial class Pilot {
    menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
    menu.Show(this,new Point(Width/2,Footer));
   }
+  bool records4,bikeRecords;
   long[] gameCounters;
   string counterReport;
   Panel counterPanel;
@@ -406,7 +407,7 @@ public partial class Pilot {
    counterReport=line;gameCounters=null;Invalidate();
    long[] values;
    if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
-      values.Length==12&&Array.TrueForAll(values,v=>v>=0&&v<=0xffffff))gameCounters=values;
+      values.Length==12&&Array.TrueForAll(values,v=>v>=0&&v<=(records4?999999999:0xffffff)))gameCounters=values;
    if(counterPanel!=null)counterPanel.Invalidate();
   }
   void ShowCounters(){
@@ -420,6 +421,11 @@ public partial class Pilot {
    view.Disposed+=(o,e)=>counterPanel=null;
    var names=UI.T("存档次数|步数|对战总数|野生对战|训练家对战|捕获数|垂钓遇敌|宝可梦中心|在家休息|碎岩|挣扎|购物次数",
     "Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Hooked|Pokémon Center|Rest at home|Rock Smash|Struggle|Purchases").Split('|');
+   if(records4){
+    names=UI.T("训练家得分|步数|种植树果|野生对战|训练家对战|捕获数|垂钓捕获|孵化数|本地交换|本地对战胜|本地对战负|对战塔胜利",
+     "Score|Steps|Berries planted|Wild battles|Trainer battles|Caught|Fish caught|Eggs hatched|Local trades|Local wins|Local losses|Tower wins").Split('|');
+    if(bikeRecords){names[1]=UI.T("步行步数","Walking");names[2]=UI.T("骑车步数","Cycling");}
+   }
    view.Paint+=(o,e)=>{
     int w=view.ClientSize.Width/2,h=(view.ClientSize.Height-header.Height)/6;
     if(h<=0||w<=0)return;
@@ -865,7 +871,7 @@ public partial class Pilot {
    menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
    menu.Items.Add(UI.T("能力标记计分板","Marking score sheet"),null,(o,e)=>ShowScores());
    menu.Items.Add(UI.T("对战记录","Battle log"),null,(o,e)=>BrowseRecords());
-   if(hoenn||kanto)menu.Items.Add(UI.T("游戏统计","Game statistics"),null,(o,e)=>ShowCounters());
+   if(hoenn||kanto||records4)menu.Items.Add(UI.T("游戏统计","Game statistics"),null,(o,e)=>ShowCounters());
    menu.Items.Add(UI.T("种族值排行","Base stat rankings"),null,(o,e)=>ShowRankings());
    menu.Items.Add(UI.T("遇敌统计","Encounter statistics"),null,(o,e)=>ShowEncounterStats());
    menu.Items.Add(new ToolStripSeparator());
@@ -894,6 +900,7 @@ public partial class Pilot {
   public TeamPanel(string code){
    recordRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","battle-records",Path.GetFileName(code));
    string group=code.Substring(0,3);
+   bikeRecords=group=="IPG"||group=="IPK";records4=bikeRecords||group=="CPU";
    gameGroup=group;dexVersion=DexVersion(group);
    hoenn=group=="BPE"||group=="AXV"||group=="AXP";kanto=group=="BPR"||group=="BPG";
    generation="EKJ EK2 ECR ECL".Contains(group)?6:"BND BNE A2A A2B".Contains(group)?7:group.StartsWith("IR")?5:"ADA APA CPU IPG IPK".Contains(group)?4:3;
@@ -1120,7 +1127,7 @@ public partial class Pilot {
    if(trainer.HasValue)SwitchLog(trainer.Value.ToString("X8"));
    else if(generation>=6)SwitchLog("console");
    else if(uint.TryParse(data[1],out id))SwitchLog(id.ToString("X8"));
-   if(hoenn||kanto)ReadCounters(Array.Find(data,line=>line.StartsWith("stats ")));
+   if(hoenn||kanto||records4)ReadCounters(Array.Find(data,line=>line.StartsWith("stats ")));
    var loc=Array.Find(data,line=>line.StartsWith("map "));
    var fight=Array.Find(data,line=>line.StartsWith("battle "));
    var inventory=Array.Find(data,line=>line.StartsWith("balls "));

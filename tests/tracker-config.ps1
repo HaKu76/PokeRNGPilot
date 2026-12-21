@@ -699,6 +699,22 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }
    }
    $panelRead=$readerType.GetMethod('NdsPanel',$f)
+   if($code -in 'CPUJ','IPGJ','IPKJ'){
+    $recordAt=if($hg){$partyAt+0x4aa4}else{$partyAt+0x6110}
+    $length=if($hg){448}else{444}
+    $first=if($hg){8}else{4}
+    $buffer=New-Object byte[] $length
+    for($ri=0;$ri -le 30;$ri++){$buffer[4*$ri]=$ri+1}
+    $sum=($buffer[$first..($length-5)]|Measure-Object -Sum).Sum
+    [BitConverter]::GetBytes([uint32]($sum+65536)).CopyTo($buffer,($length-4))
+    $readerType.GetMethod('Words',$flags).Invoke($null,@($buffer.PSObject.BaseObject,$first,($length-4-$first),[uint32]($sum+65536)))
+    $buffer.CopyTo($ram,$recordAt)
+    $expected=if($hg){'stats 3 1 2 9 10 11 12 13 21 23 24 31'}else{'stats 2 1 5 8 9 10 11 12 20 22 23 30'}
+    $records=$readerType.GetMethod('Records4',$flags)
+    $ram[$recordAt+40]=$ram[$recordAt+40] -bxor 1
+    if($records.Invoke($null,@($ram.PSObject.BaseObject,$partyAt,$hg))){throw "Bad checksum accepted $code"}
+    $buffer.CopyTo($ram,$recordAt)
+   }
    $plain=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
    $medAt=if(!$four){$partyAt-0x230}elseif($hg){$partyAt+0xacc}elseif($code -eq 'CPUJ'){$partyAt+0xaac}else{$partyAt+0xaa8}
    $berries=if($four){160}else{192}
@@ -712,6 +728,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[$battleBag+3]=255
    }
    $liveRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
+   if($code -in 'CPUJ','IPGJ','IPKJ'){
+    if($liveRows[-1] -ne $expected -or $ram[$recordAt+40] -ne $buffer[40]){throw "Game records $code $($liveRows[-1])"}
+   }
    if($liveRows[9] -notmatch ' 4 17 2 20 18 1 0 38 3 0 158 1 -2$' -or $plain[9].Split().Count -ne 2){throw "medicine $code $($liveRows[9])"}
    if($liveRows[9] -notmatch '^1 ' -or $liveRows[3] -notmatch ' 12 0 5 7 4 6 11 (16|4) 1$' -or $liveRows[8].Split().Count -ne 41 -or $plain[3].Split().Count -ne 32){throw "NDS active slots $code"}
    if(!$four){
@@ -723,6 +742,13 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[0x3000f2]=44
    }
    $p.UpdateTeam($liveRows,$null)
+   if($code -in 'CPUJ','IPGJ','IPKJ'){
+    if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $expected){throw "Panel stats $code"}
+    $t.GetMethod('ShowCounters',$f).Invoke($p,@())
+    $statsView=$t.GetField('counterPanel',$f).GetValue($p)
+    $statsBitmap=New-Object Drawing.Bitmap $statsView.Width,$statsView.Height
+    try{$statsView.DrawToBitmap($statsBitmap,$statsView.ClientRectangle)}finally{$statsBitmap.Dispose();$statsView.Dispose()}
+   }
    $counts=$t.GetField('encounterStats',$f).GetValue($p)[1]
    $individuals=$counts.GetType().GetField('individuals',$f).GetValue($counts)
    $before=$individuals.Count
@@ -735,6 +761,13 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[0x3000f2]=44
    }
    $p.UpdateTeam($liveRows,$null)
+   if($code -in 'CPUJ','IPGJ','IPKJ'){
+    if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $expected){throw "Panel stats $code"}
+    $t.GetMethod('ShowCounters',$f).Invoke($p,@())
+    $statsView=$t.GetField('counterPanel',$f).GetValue($p)
+    $statsBitmap=New-Object Drawing.Bitmap $statsView.Width,$statsView.Height
+    try{$statsView.DrawToBitmap($statsBitmap,$statsView.ClientRectangle)}finally{$statsBitmap.Dispose();$statsView.Dispose()}
+   }
    if(!$before -or $before -ne $individuals.Count){throw "Encounter count $code"}
    $t.GetMethod('ShowEncounterStats',$f).Invoke($p,$null)
    $chart=$t.GetField('optionsPanel',$f).GetValue($p)
