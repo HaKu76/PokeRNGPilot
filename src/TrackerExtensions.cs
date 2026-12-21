@@ -18,6 +18,48 @@ public partial class Pilot {
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern IntPtr trackerDrawOps(IntPtr vm,out int count);
    IntPtr vm;
+   readonly Dictionary<string,Bitmap> images=new Dictionary<string,Bitmap>(StringComparer.OrdinalIgnoreCase);
+   internal string imageRoot=Pilot.Resource(@"scripts\extensions");
+   int pixels;
+   void ClearImages(){
+    foreach(var image in images.Values)if(image!=null)image.Dispose();
+    images.Clear();pixels=0;
+   }
+   Bitmap ImageFor(string file){
+    try{
+     if(String.IsNullOrWhiteSpace(file)||file.StartsWith(@"\\")||file.StartsWith("//"))return null;
+     string path=Path.GetFullPath(Path.Combine(imageRoot,file));
+     string assets=Pilot.Resource("assets");
+     string root=path.StartsWith(imageRoot+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)?imageRoot:assets;
+     if(!path.StartsWith(root+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))return null;
+     Bitmap result;
+     if(images.TryGetValue(path,out result))return result;
+     if(images.Count>=64)ClearImages();
+     images[path]=null;
+     string suffix=Path.GetExtension(path).ToLowerInvariant();
+     if(suffix!=".png"&&suffix!=".gif"&&suffix!=".jpg"&&suffix!=".jpeg"&&suffix!=".bmp")return null;
+     for(string part=path;part!=root&&!String.IsNullOrEmpty(part);part=Path.GetDirectoryName(part)){
+      if((File.GetAttributes(part)&FileAttributes.ReparsePoint)!=0)return null;
+      if(String.Equals(part,root,StringComparison.OrdinalIgnoreCase))break;
+     }
+     using(var stream=File.OpenRead(path)){
+      if(stream.Length>8388608)return null;
+      using(var source=Image.FromStream(stream)){
+       if(source.Width>4096||source.Height>4096||source.Width*source.Height>4194304)return null;
+       if(pixels+source.Width*source.Height>4194304)ClearImages();
+       result=new Bitmap(source);
+       pixels+=result.Width*result.Height;
+       images[path]=result;return result;
+      }
+     }
+    }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
+     catch(ExternalException){}catch(OutOfMemoryException){}catch(NotSupportedException){}
+    return null;
+   }
+   static string OpText(IntPtr op){
+    byte[] raw=new byte[384];Marshal.Copy(IntPtr.Add(op,28),raw,0,384);
+    return Encoding.UTF8.GetString(raw,0,Array.IndexOf(raw,(byte)0));
+   }
    internal void Paint(TeamPanel panel,Graphics g){
     if(!redraw||!started)return;
     Dispatch("afterRedraw");
@@ -36,13 +78,26 @@ public partial class Pilot {
      }else if(values[0]==2){
       using(var pen=new Pen(ink))g.DrawLine(pen,x,y,w,h);
      }else if(values[0]==3){
-      byte[] raw=new byte[384];Marshal.Copy(IntPtr.Add(op,28),raw,0,384);
-      string text=Encoding.UTF8.GetString(raw,0,Array.IndexOf(raw,(byte)0));
+      string text=OpText(op);
       using(var font=new Font(panel.fonts.Families[0],Math.Max(6,Math.Min(48,w)),FontStyle.Regular,GraphicsUnit.Pixel))
       using(var brush=new SolidBrush(ink)){
        if(fill.A!=0)using(var bg=new SolidBrush(fill))g.FillRectangle(bg,new RectangleF(new PointF(x,y),g.MeasureString(text,font)));
        g.DrawString(text,font,brush,x,y,StringFormat.GenericTypographic);
       }
+     }else if(values[0]==7)ClearImages();
+     else if(values[0]==5||values[0]==6){
+      var image=ImageFor(OpText(op));if(image==null)continue;
+      var src=values[0]==5?new Rectangle(0,0,image.Width,image.Height):
+       new Rectangle(values[5]>>16,values[5]&65535,values[6]>>16,values[6]&65535);
+      if(src.Right>image.Width||src.Bottom>image.Height)continue;
+      if(values[0]==5&&w==0&&h==0){w=image.Width;h=image.Height;}
+      if(w<=0||h<=0)continue;
+      var saved=g.Save();
+      try{
+       g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+       g.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
+       g.DrawImage(image,new Rectangle(x,y,w,h),src,GraphicsUnit.Pixel);
+      }finally{g.Restore(saved);}
      }else if(values[0]==4&&values[5]>0&&values[5]<panel.icons.Length&&w>0&&h>0){
       int id=values[5];
       if(!panel.ds)id=panel.icons[id];
@@ -98,9 +153,10 @@ public partial class Pilot {
     string value=Encoding.UTF8.GetString(buffer,0,Array.IndexOf(buffer,(byte)0));
     if(rc==0)return value;
     error=value.Length>0?value:UI.T("扩展执行失败","Extension failed");
-    closeTrackerExtension(vm);vm=IntPtr.Zero;started=false;return "";
+    ClearImages();closeTrackerExtension(vm);vm=IntPtr.Zero;started=false;return "";
    }
    public void Dispose(){
+    ClearImages();
     if(!live)return;
     Stop();
     if(live)closeTrackerExtension(vm);

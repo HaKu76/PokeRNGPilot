@@ -230,12 +230,23 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
  try{
   $t.GetField('recordRoot',$f).SetValue($p,"$tmp/$code")
   if($code -in 'BPEJ','CPUJ'){
-   $draw=[Text.Encoding]::UTF8.GetBytes("return {afterRedraw=function() local x=Constants.SCREEN.WIDTH gui.drawRectangle(x,0,150,64,0,0xff111111) Drawing.drawPercentageBar(x+4,5,40,8,.25,{0xffff0000,0xff00ff00},true) Drawing.drawHeader(x+4,20,'HP',0xffffffff) Drawing.drawPokemonIcon(25,x+64,6,32,32) end}")
+   $tile=New-Object Drawing.Bitmap 2,1
+   $tile.SetPixel(0,0,[Drawing.Color]::Blue);$tile.SetPixel(1,0,[Drawing.Color]::Lime)
+   $tile.Save("$tmp/tile.png",[Drawing.Imaging.ImageFormat]::Png);$tile.Dispose()
+   $draw=[Text.Encoding]::UTF8.GetBytes("return {afterRedraw=function() local x=Constants.SCREEN.WIDTH gui.drawRectangle(x,0,150,64,0,0xff111111) Drawing.drawPercentageBar(x+4,5,40,8,.25,{0xffff0000,0xff00ff00},true) Drawing.drawHeader(x+4,20,'HP',0xffffffff) Drawing.drawPokemonIcon(25,x+64,6,32,32) Drawing.clearImageCache() Drawing.drawImage('tile.png',x+100,2) Drawing.drawImageRegion('tile.png',1,0,1,1,x+105,2,8,8) Drawing.drawImage('missing.png',x+115,2) end}")
    $plugin=[Activator]::CreateInstance($extType,$ef,$null,@(,$draw),$null)
+   $extType.GetField('imageRoot',$ef).SetValue($plugin,[IO.Path]::GetFullPath($tmp))
    $canvas=New-Object Drawing.Bitmap 160,64
    $graphics=[Drawing.Graphics]::FromImage($canvas)
    try{
     $extType.GetMethod('Paint',$ef).Invoke($plugin,@($p,$graphics))
+    if($canvas.GetPixel(100,2).B -ne 255 -or $canvas.GetPixel(101,2).G -ne 255 -or $canvas.GetPixel(112,9).G -ne 255 -or $canvas.GetPixel(113,9).G -ne 17){throw "$code image crop"}
+    $lock=[IO.File]::Open("$tmp/tile.png",'Open','ReadWrite','None');$lock.Dispose()
+    $replacement=New-Object Drawing.Bitmap 2,1
+    $replacement.SetPixel(1,0,[Drawing.Color]::Red)
+    $replacement.Save("$tmp/tile.png",[Drawing.Imaging.ImageFormat]::Png);$replacement.Dispose()
+    $extType.GetMethod('Paint',$ef).Invoke($plugin,@($p,$graphics))
+    if($canvas.GetPixel(112,9).R -ne 255 -or $canvas.GetPixel(112,9).G -ne 0){throw "$code image cache refresh"}
     if($canvas.GetPixel(33,8).R -ne 17 -or $canvas.GetPixel(34,8).R -ne 255 -or $canvas.GetPixel(44,8).G -ne 255 -or $canvas.GetPixel(150,8).A -ne 0){throw "$code drawing geometry"}
     $glyphs=0;$pixels=0
     foreach($y in 0..42){foreach($x in 0..96){

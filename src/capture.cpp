@@ -96,7 +96,21 @@ constexpr char drawingAPI[]=R"lua(
 local emit = ...
 Constants={SCREEN={WIDTH=240,HEIGHT=160,RIGHT_GAP=150,MARGIN=5,LINESPACING=11,BOTTOM_AREA=70},Font={SIZE=9,HEADERSIZE=15}}
 gui={}
-Drawing={}
+Drawing={allowCachedImages=true}
+function gui.drawImage(file,x,y,w,h)
+ if not file or file=="" then return end
+ if not w or not h then w,h=0,0 end
+ emit(5,x,y,w,h,0,0,file)
+end
+function gui.drawImageRegion(file,sx,sy,sw,sh,x,y,w,h)
+ if not file or file=="" or sx<0 or sy<0 or sw<=0 or sh<=0 or sx+sw>4096 or sy+sh>4096 then return end
+ if not w or not h then w,h=sw,sh end
+ emit(6,x,y,w,h,(sx<<16)|sy,(sw<<16)|sh,file)
+end
+function gui.clearImageCache() emit(7,240,0,0,0) end
+function Drawing.drawImage(...) if Drawing.allowCachedImages then gui.drawImage(...) end end
+function Drawing.drawImageRegion(...) if Drawing.allowCachedImages then gui.drawImageRegion(...) end end
+Drawing.clearImageCache=gui.clearImageCache
 function gui.drawRectangle(x,y,w,h,border,fill) emit(1,x,y,w,h,border,fill) end
 function gui.drawLine(x,y,r,b,color) emit(2,x,y,r-240,b,color or 0xffffffff) end
 function gui.drawPixel(x,y,color) emit(1,x,y,1,1,0,color) end
