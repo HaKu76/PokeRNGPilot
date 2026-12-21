@@ -854,6 +854,25 @@ local tracking,check,showBattle=false,0,false
 local nextPoll,nextCommand=0,0
 local hint,replay,resume
 -- Ironmon Battle.update: only reveal damage after the turn changes.
+local function volatileSummary(n)
+ local base=mons+((rs or frlg) and 0x218 or 0x228)
+ local fields={}
+ for i=0,n-1 do
+  local d=base+16+i*28
+  fields[#fields+1]=read(base+4*i)&0xffffffff
+  fields[#fields+1]=emu:read16(d+4)
+  fields[#fields+1]=emu:read16(d+6)
+  fields[#fields+1]=emu:read8(d+8)
+  fields[#fields+1]=emu:read8(d+9)
+  fields[#fields+1]=emu:read8(d+15)&15
+  fields[#fields+1]=emu:read8(d+16)
+  fields[#fields+1]=emu:read8(d+17)&15
+  fields[#fields+1]=emu:read16(base-0x44+2*i)
+  fields[#fields+1]=emu:read8(d+19)&15
+  fields[#fields+1]=emu:read8(d+21)
+ end
+ return "volatile "..table.concat(fields," ")
+end
 local function sideSummary()
  local base=mons+((rs or frlg) and 0x200 or 0x210)
  local values={}
@@ -1108,7 +1127,7 @@ local function update()
      local second=right>=0 and member(enemy+100*right,mons+264) or "-"
      f:write("double "..partner.." "..second.."\n")
     end
-    if own>=0 and foe>=0 and foe<6 then f:write(fieldSummary(battlers).."\n"..sideSummary().."\n") end
+    if own>=0 and foe>=0 and foe<6 then f:write(fieldSummary(battlers).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n") end
     if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write(partyNames(count).."\n")
     if balls then f:write(balls.."\n") end

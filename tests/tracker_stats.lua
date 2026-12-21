@@ -50,6 +50,18 @@ local nameBody=assert(source:match("(local function partyNames.-\nend)"))
 local ram={[18]=1,[8]=0x51,[9]=0x52,[10]=255,[118]=2,[108]=0xbb,[109]=255}
 local names=assert(load(nameBody.." return partyNames","names","t",setmetatable({party=0,emu={read8=function(_,addr)return assert(ram[addr])end}},{__index=_G})))()
 assert(names(2)=="names J00510052 L00BB - - - -")
+local volatile=assert(source:match("(local function volatileSummary.-)local function sideSummary"))
+for _,cfg in ipairs{{true,false,0x218},{false,true,0x218},{false,false,0x228}} do
+ local b=cfg[3]
+ local d=b+16+3*28
+ local mem={[b+12]=36,[d+15]=0x32,[d+4]=33,[d+17]=0x53,[b-0x44+6]=301,[d+19]=0x12}
+ local function r(a)return mem[a] or 0 end
+ local function read(_,a)return r(a)end
+ local env={mons=0,rs=cfg[1],frlg=cfg[2],emu={read8=read,read16=read},read=r,table=table}
+ local summarize=assert(load(volatile.." return volatileSummary","volatile","t",env))()
+ assert(summarize(4)=="volatile "..("0 "):rep(33).."36 33 0 0 0 2 0 3 301 2 0")
+ assert(summarize(2)=="volatile "..("0 "):rep(21).."0")
+end
 local sides=assert(source:match("(local function sideSummary.-)local function fieldSummary"))
 for _,cfg in ipairs{{true,false,512},{false,true,512},{false,false,528}} do
  local b=cfg[3]

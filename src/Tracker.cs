@@ -184,7 +184,42 @@ public partial class Pilot {
     fieldEffects.Add(side+"    "+moves[move]+" · "+values[i]+unit);
    }
   }
-  void ReadField(string line,string sides){
+  void ReadVolatile(string line,string[] positions){
+   long[] data;
+   if(line==null||!Numbers(line.Substring(9).Split(' '),out data)||data.Length!=11*positions.Length||
+      Array.Exists(data,v=>v<0||v>uint.MaxValue))return;
+   for(int i=0;i<positions.Length;i++){
+    int p=11*i;
+    long bits=data[p];
+    Action<int,string> add=(id,extra)=>{
+     if(id>0)fieldMoves.Add(fieldEffects.Count,id);
+     fieldEffects.Add(positions[i]+"    "+(id>0?moves[id]:"")+extra);
+    };
+    Func<long,string> source=idx=>idx<positions.Length?" ← "+positions[idx]:"";
+    Func<long,string> turns=n=>" · "+n+UI.T(" 回合",n==1?" turn":" turns");
+    if((bits&4)!=0)add(73,source(bits&3));
+    if((bits&24)!=0)add(199,source(data[p+10]));
+    if((bits&32)!=0&&data[p+5]<=3)add(195,turns(1+data[p+5]));
+    if((bits&64)!=0)add(0,UI.T("空中","Airborne"));
+    if((bits&128)!=0)add(0,UI.T("地下","Underground"));
+    if((bits&262144)!=0)add(0,UI.T("水下","Underwater"));
+    if((bits&256)!=0)add(107,"");
+    if((bits&512)!=0)add(268,"");
+    if((bits&1024)!=0)add(275,"");
+    if((bits&6144)!=0)add(281,"");
+    if((bits&8192)!=0)add(286,"");
+    if((bits&16384)!=0)add(288,"");
+    if((bits&65536)!=0)add(300,"");
+    if((bits&131072)!=0)add(346,"");
+    for(int j=1;j<=2;j++)if(data[p+j]>0&&data[p+j]<=354)add(j==1?50:227," · "+moves[data[p+j]]);
+    if(data[p+3]>0&&data[p+3]<=255)add(182," ×"+data[p+3]);
+    if(data[p+4]>0&&data[p+4]<=3)add(254," ×"+data[p+4]);
+    if(data[p+6]>0&&data[p+6]<=5)add(210," ×"+data[p+6]);
+    if(data[p+7]>0&&data[p+7]<=5&&(data[p+8]==205||data[p+8]==301))add((int)data[p+8],turns(data[p+7]));
+    if(data[p+9]>0&&data[p+9]<=2)add(269,turns(data[p+9]));
+   }
+  }
+  void ReadField(string line,string sides,string effects){
    fieldMoves.Clear();
    fieldEffects.Clear();weatherCaption=null;
    long[] values;
@@ -213,6 +248,7 @@ public partial class Pilot {
      add(moveIds[j]!=0?moves[moveIds[j]]:j==2?UI.T("无法行动","Cannot act"):UI.T("无法逃走","Cannot escape"));
     }
    }
+   ReadVolatile(effects,positions);
    fieldPage=Math.Min(fieldPage,Math.Max(1,(fieldEffects.Count+5)/6));
   }
   void ReadAttack(string line){
@@ -985,8 +1021,9 @@ public partial class Pilot {
    ReadAttack(attack);
    var fieldStatus=Array.Find(data,line=>line.StartsWith("field-status "));
    var sideStatus=Array.Find(data,line=>line.StartsWith("side-status "));
-   string key=sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
-   ReadField(fieldStatus,sideStatus);
+   var effects=Array.Find(data,line=>line.StartsWith("volatile "));
+   string key=effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
+   ReadField(fieldStatus,sideStatus,effects);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
    for(int i=0;i<6;i++)nicknames[i]=words.Length==7?DecodeName(words[i+1]):"";
    if(hoenn||kanto)SetRoute(layout,wins);
