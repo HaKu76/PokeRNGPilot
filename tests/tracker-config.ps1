@@ -209,6 +209,13 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   if($code -match '^(AXV|AXP|BPE|BPR|BPG|ADA|APA|CPU|IPK|IPG|IRB|IRA|IRE|IRD)'){
    $routes=$t.GetField('routes',$f).GetValue($p)
    if(!$routes.Count){throw "$code missing routes"}
+   foreach($route in $routes){
+    $entries=$route.GetType().GetField('entries',$f).GetValue($route)
+    foreach($r in $entries){
+     if($r[0] -eq 'D' -and (($r[3] -and !$r[9]) -or ($r[4] -and !$r[8]))){throw "Missing NDS translation $code $r"}
+     if($r[0] -eq 'T' -and $r[3] -and !$r[6]){throw "Missing GBA translation $code $r"}
+    }
+   }
    foreach($id in 0,1,$routes.Count){
     $open.Invoke($p,@('R',[int]$id))
     $t.GetField('dexPanel',$f).GetValue($p).Dispose()

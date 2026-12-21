@@ -1,6 +1,7 @@
 """Export upstream Ironmon tracker reference tables. Requires lupa."""
 from pathlib import Path
 from lupa import LuaRuntime
+from tracker_terms import localize
 import gzip
 import csv
 from collections import defaultdict
@@ -11,9 +12,9 @@ with open("work/pokeapi-data/data/v2/csv/location_names.csv",encoding="utf8") as
 translated={a["9"]:a["12"] for a in locations.values() if a.get("9") and a.get("12")}
 translated.update({
     "Abandoned Ship":"弃船","Aqua Hideout":"海洋队基地","Artisan Cave":"工匠之穴",
-    "Cave of Origin":"觉醒祠堂","Cerulean Cave":"华蓝洞窟","Elite Four (Ever Grande City)":"彩幽市四天王",
-    "Elite Four (Indigo Plateau)":"石英高原四天王","Granite Cave":"石之洞窟","Icefall Cave":"冰冻瀑布洞窟",
-    "Lavaridge Gym":"釜炎道馆","Lost Cave":"迷失洞窟","Magma Hideout":"熔岩队基地",
+    "Cave of Origin":"觉醒祠堂","Cerulean Cave":"华蓝洞窟","Elite Four (Ever Grande City)":"彩悠市四天王",
+    "Elite Four (Indigo Plateau)":"石英高原四天王","Granite Cave":"石之洞窟","Icefall Cave":"冻瀑洞窟",
+    "Lavaridge Gym":"釜炎道馆","Lost Cave":"不归之穴","Magma Hideout":"熔岩队基地",
     "Meteor Falls":"流星瀑布","Mirage Tower":"幻影之塔","Mt. Moon":"月见山","Mt. Pyre":"送神山",
     "Navel Rock":"肚脐岩","New Mauville":"新紫堇","Oceanic Museum":"海之科学博物馆",
     "Poké Mansion (Cinnabar)":"红莲岛宝可梦屋","Pokémon Tower":"宝可梦塔","Rock Tunnel":"岩山隧道",
@@ -21,7 +22,7 @@ translated.update({
     "S.S. Tidal":"破浪号","Safari Zone":"狩猎地带","Seafloor Cavern":"海底洞窟",
     "Seafoam Islands":"双子岛","Shoal Cave":"浅滩洞穴","Silph Co.":"西尔佛公司","Sky Pillar":"天空之柱",
     "Sootopolis Gym":"琉璃道馆","Space Center":"宇宙中心","Summit Path":"山顶之路",
-    "Tanoby Chambers":"阿斯卡纳石室","Trainer Tower":"训练家之塔","Trick House":"戏法屋",
+    "Tanoby Chambers":"七禾石室","Trainer Tower":"训练家之塔","Trick House":"戏法屋",
     "Victory Road":"冠军之路","Weather Institute":"天气研究所",
     "cooltrainer":"精英训练家","swimmer-m":"泳裤小伙子","swimmer-f":"比基尼姐姐",
     "team-rocket-grunt":"火箭队手下","bird-keeper":"鸟类飞行员","picnicker":"野餐女孩",
@@ -38,7 +39,7 @@ translated.update({
 gba=Path("work/iron/ironmon_tracker/data")
 nds=Path("work/ndstracker/ironmon_tracker/constants")
 def save(code,rows):
-    data="\n".join("\t".join(map(str,row)) for row in rows)
+    data="\n".join("\t".join(map(str,localize(row))) for row in rows)
     (Path("assets/ironmon")/("routes"+code+".gz")).write_bytes(gzip.compress(data.encode(),mtime=0))
     print(code,len(rows))
 

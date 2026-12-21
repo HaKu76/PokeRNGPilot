@@ -38,9 +38,9 @@ public partial class Pilot {
      }else if(a[0]=="D"){
       string group=UI.English||a[7]==""?a[1]:a[7];
       if(route==null||route.title!=group){
-       route=new RoutePage{title=group,search=a[1]+" "+group};routes.Add(route);
+       route=new RoutePage{title=group,search=a[1]+" "+a[7]};routes.Add(route);
       }
-      route.entries.Add(a);route.search+=" "+a[2]+" "+a[3]+" "+a[4]+" "+a[8];
+      route.entries.Add(a);route.search+=" "+a[2]+" "+a[3]+" "+a[4]+" "+a[8]+(a.Length>9?" "+a[9]:"");
      }else if(route!=null){
       route.entries.Add(a);
       if(a[0]=="W")route.search+=" "+species[int.Parse(a[3])-1];
@@ -294,8 +294,9 @@ public partial class Pilot {
      bool trainers=false;
      foreach(var a in route.entries){
       if(a[0]=="D"){
-       row("#"+a[2]+"   "+a[3]+"   "+(UI.English||a[8]==""?a[4]:a[8]),link);
-       if(a[5]!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(a[5]==""?"":"IV "+a[5]),muted);
+       string trainer=UI.English||a.Length<10||a[9]==""?a[3]:a[9];
+       row("#"+a[2]+"   "+(trainer==""?"":trainer+"   ")+(UI.English||a[8]==""?a[4]:a[8]),link);
+       if(a[5]!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(a[5]==""?"":UI.T("个体值 ","IV ")+a[5]),muted);
       }else if(a[0]=="T"){
        if(a.Length>=9&&a[7]=="1"&&!CountTrainer(a))continue;
        if(!trainers&&route.region=="")row(UI.T("训练家  ","Trainers  ")+TrainerProgress(route),gold);
