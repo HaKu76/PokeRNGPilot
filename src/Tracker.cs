@@ -164,14 +164,24 @@ public partial class Pilot {
   int[] mapInfo;
   readonly Timer footerTimer=new Timer();
   bool pedometer,showRoute=true,rotateStages=true;
-  int battleStat=-1;
+  int battleStat=-1,enemyMove,damageTaken;
+  bool rotateDamage=true;
+  bool DamageView{get{return (hoenn||kanto)&&StageView&&rotateDamage&&rotation!=0&&battleStat==5&&damageTaken>0;}}
+  void ReadAttack(string line){
+   enemyMove=damageTaken=0;
+   if(line==null||!(hoenn||kanto))return;
+   long[] values;
+   if(!Numbers(line.Substring(7).Split(' '),out values)||values.Length!=2||values[0]<0||values[0]>354||values[0]>=moves.Length||values[1]<=0||values[1]>65535)return;
+   enemyMove=(int)values[0];damageTaken=(int)values[1];
+  }
   int ActiveBattleStat{
-   get{return (hoenn||kanto)&&rotateStages&&rotation!=0&&StageView&&battleStat>=0&&slots[pick][32+battleStat]!=6?battleStat:-1;}
+   get{return (hoenn||kanto)&&rotateStages&&rotation!=0&&StageView&&battleStat>=0&&battleStat<5&&slots[pick][32+battleStat]!=6?battleStat:-1;}
   }
   void AdvanceBattleStat(){
-   int next=ActiveBattleStat+1;
+   if(battleStat==5){battleStat=-1;return;}
+   int next=rotateStages?ActiveBattleStat+1:5;
    while(next<5&&slots[pick][32+next]==6)next++;
-   battleStat=next<5?next:-1;
+   battleStat=next<5?next:rotateDamage&&damageTaken>0?5:-1;
   }
   int currentRoute,footerPage=1;
   string routeSummary="";
@@ -733,7 +743,7 @@ public partial class Pilot {
    footerTimer.Tick+=(o,e)=>{
     var cursor=PointToClient(MousePosition);
     if(ClientRectangle.Contains(cursor)&&cursor.Y>=Footer)return;
-    if(StageView&&rotateStages){
+    if(StageView&&(rotateStages||rotateDamage)){
      AdvanceBattleStat();Invalidate();return;
     }
     int shown=CurrentFooter;if(shown<0)return;
@@ -753,6 +763,7 @@ public partial class Pilot {
      string shown=DisplayName(slot,int.Parse(stats[slots[slot][0]-1].Split()[0]));
      if(shown!=speciesName)msg=shown+" · "+speciesName;
     }
+    if(hit==75)msg=moves[enemyMove]+UI.T(" · 查看招式"," · Move details");
     if(hit>=70&&hit<=74)msg=hit==70?(showCatchRate?Item(catchState[11]>0?5:4)+" · ":"")+UI.T("比较精灵球捕获率","Compare catch rates"):hit==74?UI.T("返回","Back"):UI.T("仅预估捕获率，不改变游戏 HP","Preview only. Game HP stays unchanged.");
     if(hit==20){
      var point=BodyPoint(e.X,e.Y);
@@ -813,6 +824,7 @@ public partial class Pilot {
      var meta=stats[slots[pick][0]-1].Split();
      OpenDex("A",ds?(int)slots[pick][11]:int.Parse(meta[4+slots[pick][11]]));return;
     }
+    if(hit==75){OpenDex("M",enemyMove);return;}
     if(hit==48){OpenDex("M",(int)slots[pick][12+detail*2]);return;}
     if(hit==44){Extras();return;}
     if(hit==28){BrowseRecords();return;}
@@ -876,6 +888,7 @@ public partial class Pilot {
    if(detail>=0&&!statsOpen&&y>=MovesY&&y<Footer&&x<Width-65)return 48;
    if(y>=134&&y<MovesY&&x<Width-148&&!statsOpen)return 51;
    if(StageView&&y>=Footer&&catchState!=null&&x>=Width-152&&x<Width-82)return 70;
+   if(y>=Footer&&DamageView&&enemyMove>0&&x<(catchState==null?Width-82:Width-152))return 75;
    if(StageView&&y>=Footer)return 29;
    if(StageView&&x>=Width-122&&x<Width-82&&y>=50&&y<120)return 60+(y-50)/14;
    if(y>=Footer&&RouteView)return 56;
@@ -910,7 +923,9 @@ public partial class Pilot {
    var layout=Array.Find(data,line=>line.StartsWith("layout "));
    var wins=Array.Find(data,line=>line.StartsWith("trainers "));
    var namesLine=Array.Find(data,line=>line.StartsWith("names "));
-   string key=String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
+   var attack=Array.Find(data,line=>line.StartsWith("attack "));
+   ReadAttack(attack);
+   string key=attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
    for(int i=0;i<6;i++)nicknames[i]=words.Length==7?DecodeName(words[i+1]):"";
    if(hoenn||kanto)SetRoute(layout,wins);
@@ -1266,7 +1281,15 @@ public partial class Pilot {
     g.Restore(badgeState);bodyFrame=Rectangle.Empty;
     if(StageView){
      int stat=ActiveBattleStat;
-     if(stat>=0){
+     if(DamageView){
+      int edge=catchState==null?w-84:w-153;
+      string dmg="−"+damageTaken+" HP";
+      int own=lead>=0&&lead<6?lead:0;
+      var clip=g.Save();g.SetClip(new Rectangle(5,Footer,edge-79,22));
+      label(enemyMove==0?UI.T("双打受伤","Team"):moves[enemyMove],8,217,white);
+      g.Restore(clip);
+      label(dmg,edge-73,217,slots[own]!=null&&damageTaken>=slots[own][10]?red:gold);
+     }else if(stat>=0){
       label(StageHint(a,stat),9,217,a[32+stat]>6?green:red);
       label("×"+(a[32+stat]>=6?(a[32+stat]-4)/2.0:2.0/(8-a[32+stat])).ToString("0.##"),catchState==null?w/3:88,217,white);
      }else{

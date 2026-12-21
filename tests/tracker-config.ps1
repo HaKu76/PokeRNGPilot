@@ -291,6 +291,13 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $rotate.Invoke($p,@())
     if($stat.GetValue($p) -ne $index){throw "Battle rotation $code $index"}
    }
+   $p.UpdateTeam([string[]]($battle+@('attack 33 12')),$null)
+   1..6|ForEach-Object {$rotate.Invoke($p,@())}
+   if($hit.Invoke($p,@(15,221)) -ne 75){throw "Damage link $code"}
+   $p.UpdateTeam([string[]]($battle+@('attack 0 12')),$null)
+   if($hit.Invoke($p,@(15,221)) -ne 29){throw "Double damage $code"}
+   $p.UpdateTeam($battle,$null)
+   if($t.GetProperty('DamageView',$f).GetValue($p)){throw "Stale damage $code"}
    $wild=[string[]]($battle+@('balls 0 2 5 30 0 4 0 0 0 12 0 1',('battle 123 1 20 25 6 0 12 3 4 4 0 0 1 0 01'+('00'*48))))
    $p.UpdateTeam($wild,$null)
    if($hit.Invoke($p,@(200,219)) -ne 70 -or !$t.GetField('alreadyCaught',$f).GetValue($p)){throw "catch link $code"}

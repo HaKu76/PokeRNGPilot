@@ -853,7 +853,39 @@ local tracking,check,showBattle=false,0,false
 -- Limit host I/O in fast-forward. Never skip an active search frame.
 local nextPoll,nextCommand=0,0
 local hint,replay,resume
+-- Ironmon Battle.update: only reveal damage after the turn changes.
+local attack={}
+local function sampleAttack()
+ local n=emu:read8(mons-24)
+ if (n~=2 and n~=4) or emu:read8(outcome)~=0 or emu:read16(mons)==0 then
+  if attack.turn then attack={} end
+  return
+ end
+ local counter=rs and turns or rngAddress-0x5d
+ local turn,total=emu:read8(counter),emu:read16(mons+0x174)
+ if not attack.turn or turn<attack.turn or turn>attack.turn+1 or attack.count~=n then
+  attack={turn=turn,total=total,count=n}
+ elseif turn~=attack.turn then
+  attack.turn,attack.total=turn,total
+  if attack.damage then
+   attack.line=string.format("attack %d %d",n==4 and 0 or attack.move,attack.damage)
+   attack.damage=nil
+  end
+ elseif total~=attack.total then
+  local delta=total-attack.total
+  attack.total=total
+  local attacker=emu:read8(mons+0x187)
+  if delta>0 and attacker<n and attacker%2==1 then
+   local move=emu:read16(counter+0x11)
+   if move>0 and move<=354 then
+    attack.damage=(attack.damage or 0)+delta
+    attack.move,attack.line=move,nil
+   end
+  end
+ end
+end
 local function update()
+ if tracking then sampleAttack() elseif attack.turn then attack={} end
  clock=clock+1
  local now=os.clock()
  local poll=clock%4==1
@@ -1058,6 +1090,7 @@ local function update()
      local second=right>=0 and member(enemy+100*right,mons+264) or "-"
      f:write("double "..partner.." "..second.."\n")
     end
+    if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write(partyNames(count).."\n")
     if balls then f:write(balls.."\n") end
     if stats then f:write(stats.."\n") end

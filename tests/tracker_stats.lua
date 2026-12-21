@@ -50,4 +50,21 @@ local nameBody=assert(source:match("(local function partyNames.-\nend)"))
 local ram={[18]=1,[8]=0x51,[9]=0x52,[10]=255,[118]=2,[108]=0xbb,[109]=255}
 local names=assert(load(nameBody.." return partyNames","names","t",setmetatable({party=0,emu={read8=function(_,addr)return assert(ram[addr])end}},{__index=_G})))()
 assert(names(2)=="names J00510052 L00BB - - - -")
-print("GBA counters, stages and nicknames OK")
+local sample=assert(source:match("(local attack={}.-)local function update"))
+for _,rs in ipairs{false,true} do
+ local counter=rs and 700 or 800
+ local mem={[-24]=2,[0]=1,[999]=0,[counter]=1,[0x174]=0,[0x187]=1,[counter+17]=33}
+ local function read(_,addr)return assert(mem[addr])end
+ local ctx={emu={read8=read,read16=read},rs=rs,mons=0,outcome=999,turns=700,rngAddress=800+0x5d,string=string}
+ local tick=assert(load(sample.."return function() sampleAttack() return attack.line end","damage","t",ctx))()
+ assert(not tick())
+ mem[0x174]=5 assert(not tick())
+ mem[0x174]=12 assert(not tick())
+ mem[counter]=2 assert(tick()=="attack 33 12")
+ mem[0x187]=0 mem[0x174]=20 assert(tick()=="attack 33 12")
+ mem[-24]=4 assert(not tick())
+ mem[0x187]=3 mem[0x174]=26 assert(not tick())
+ mem[counter]=3 assert(tick()=="attack 0 6")
+ mem[999]=1 assert(not tick())
+end
+print("GBA counters, stages, nicknames and damage OK")
