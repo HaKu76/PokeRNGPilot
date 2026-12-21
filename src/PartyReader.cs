@@ -220,7 +220,7 @@ internal sealed class PartyReader {
   int sum=0;
   for(int i=first;i<end;i++)sum+=data[i];
   if((sum&65535)!=U16(data,end)||U16(data,end-2)!=0)return null;
-  var indices=hg?new[]{2,0,1,8,9,10,11,12,20,22,23,30}:new[]{1,0,4,7,8,9,10,11,19,21,22,29};
+  var indices=hg?new[]{2,0,1,8,9,10,11,12,20,22,23,30,25,27,28,36,41,46,59,69,70,5,21,26}:new[]{1,0,4,7,8,9,10,11,19,21,22,29,24,26,27,35,40,45,58,68,69,12,15,60};
   var values=Array.ConvertAll(indices,i=>U32(data,i*4));
   if(Array.Exists(values,v=>v>999999999))return null;
   return "stats "+String.Join(" ",values);

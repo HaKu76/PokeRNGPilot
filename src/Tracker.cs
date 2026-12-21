@@ -429,7 +429,7 @@ public partial class Pilot {
    counterReport=line;gameCounters=null;Invalidate();
    long[] values;
    if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
-      values.Length==12&&Array.TrueForAll(values,v=>v>=0&&v<=(records4?999999999:0xffffff)))gameCounters=values;
+      values.Length==(records4?24:12)&&Array.TrueForAll(values,v=>v>=0&&v<=(records4?999999999:0xffffff)))gameCounters=values;
    if(counterPanel!=null)counterPanel.Invalidate();
   }
   void ShowCounters(){
@@ -443,10 +443,26 @@ public partial class Pilot {
    view.Disposed+=(o,e)=>counterPanel=null;
    var names=UI.T("存档次数|步数|对战总数|野生对战|训练家对战|捕获数|垂钓遇敌|宝可梦中心|在家休息|碎岩|挣扎|购物次数",
     "Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Hooked|Pokémon Center|Rest at home|Rock Smash|Struggle|Purchases").Split('|');
+   int pageStart=0;
    if(records4){
     names=UI.T("训练家得分|步数|种植树果|野生对战|训练家对战|捕获数|垂钓捕获|孵化数|本地交换|本地对战胜|本地对战负|对战塔胜利",
      "Score|Steps|Berries planted|Wild battles|Trainer battles|Caught|Fish caught|Eggs hatched|Local trades|Local wins|Local losses|Tower wins").Split('|');
     if(bikeRecords){names[1]=UI.T("步行步数","Walking");names[2]=UI.T("骑车步数","Cycling");}
+    var extra=UI.T("网络交换|网络对战胜|网络对战负|累计花费|寄放培育屋|写信次数|挑战开拓区|获得 BP|消耗 BP",
+     "Wi-Fi trades|Wi-Fi wins|Wi-Fi losses|Money spent|Day Care|Mail written|Frontier runs|BP earned|BP spent");
+    extra+=bikeRecords?UI.T("|种植树果|本地对战|网络对战","|Berries planted|Local battles|Wi-Fi battles"):
+     UI.T("|进化次数|挑战对战塔|对战工厂胜利","|Evolutions|Tower runs|Factory wins");
+    Array.Resize(ref names,24);
+    extra.Split('|').CopyTo(names,12);
+    var page=new Button{Text=UI.T("更多统计","More"),Dock=DockStyle.Right,Width=86,FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(53,53,57)};
+    page.FlatAppearance.BorderSize=0;
+    page.Click+=(o,e)=>{
+     pageStart=12-pageStart;
+     page.Text=pageStart==0?UI.T("更多统计","More"):UI.T("常用统计","Overview");
+     view.Invalidate();
+    };
+    header.Controls.Add(page);
+    page.BringToFront();
    }
    view.Paint+=(o,e)=>{
     int w=view.ClientSize.Width/2,h=(view.ClientSize.Height-header.Height)/6;
@@ -460,9 +476,9 @@ public partial class Pilot {
      for(int i=0;i<12;i++){
       int x=i/6*w,y=header.Height+i%6*h;
       if(i%2==0)e.Graphics.FillRectangle(Brushes.Black,x,y,w,h);
-      string count=gameCounters[i].ToString("N0");
+      string count=gameCounters[pageStart+i].ToString("N0");
       int size=TextRenderer.MeasureText(e.Graphics,count,font,new Size(w,h),flags).Width;
-      TextRenderer.DrawText(e.Graphics,names[i],font,new Rectangle(x+6,y,Math.Max(1,w-size-15),h),Color.Gainsboro,flags|TextFormatFlags.EndEllipsis);
+      TextRenderer.DrawText(e.Graphics,names[pageStart+i],font,new Rectangle(x+6,y,Math.Max(1,w-size-15),h),Color.Gainsboro,flags|TextFormatFlags.EndEllipsis);
       TextRenderer.DrawText(e.Graphics,count,font,new Rectangle(x,y,w-6,h),Color.Gold,flags|TextFormatFlags.Right);
      }
     }

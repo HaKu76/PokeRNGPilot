@@ -356,6 +356,30 @@ try{
 'Tracker extensions OK'
 $t=$a.GetType('Pilot+TeamPanel')
 $f=[Reflection.BindingFlags]'Instance,Public,NonPublic'
+function Test-StatsPages($p,$t,$f,$code){
+ $t.GetMethod('ShowCounters',$f).Invoke($p,@())
+ $statsView=$t.GetField('counterPanel',$f).GetValue($p)
+ $statsBitmap=New-Object Drawing.Bitmap $statsView.Width,$statsView.Height
+ try{
+  $statsView.DrawToBitmap($statsBitmap,$statsView.ClientRectangle)
+  $overview=$statsBitmap.Clone()
+  $page=@($statsView.Controls[0].Controls | Where-Object Width -eq 86)[0]
+  $caption=$page.Text
+  $click=[Windows.Forms.Button].GetMethod('OnClick',$f)
+  $click.Invoke($page,@([EventArgs]::Empty))
+  if($page.Text -eq $caption){throw "Stats page $code"}
+  $statsView.DrawToBitmap($statsBitmap,$statsView.ClientRectangle)
+  $different=$false
+  for($y=30;$y -lt $statsBitmap.Height -and !$different;$y++){
+   for($x=0;$x -lt $statsBitmap.Width;$x++){
+    if($overview.GetPixel($x,$y) -ne $statsBitmap.GetPixel($x,$y)){$different=$true;break}
+   }
+  }
+  if(!$different){throw "Stats page content $code"}
+  $click.Invoke($page,@([EventArgs]::Empty))
+  if($page.Text -ne $caption){throw "Stats overview $code"}
+ }finally{if($overview){$overview.Dispose()};$statsBitmap.Dispose();$statsView.Dispose()}
+}
 foreach($sampleCode in 'BPEJ','IREJ','EKJJ','A2AJ'){
  $previewPanel=[Activator]::CreateInstance($t,@($sampleCode))
  try{
@@ -1785,12 +1809,12 @@ return ext
     $length=if($hg){448}else{444}
     $first=if($hg){8}else{4}
     $buffer=New-Object byte[] $length
-    for($ri=0;$ri -le 30;$ri++){$buffer[4*$ri]=$ri+1}
+    for($ri=0;$ri -le 70;$ri++){$buffer[4*$ri]=$ri+1}
     $sum=($buffer[$first..($length-5)]|Measure-Object -Sum).Sum
     [BitConverter]::GetBytes([uint32]($sum+65536)).CopyTo($buffer,($length-4))
     $readerType.GetMethod('Words',$flags).Invoke($null,@($buffer.PSObject.BaseObject,$first,($length-4-$first),[uint32]($sum+65536)))
     $buffer.CopyTo($ram,$recordAt)
-    $expected=if($hg){'stats 3 1 2 9 10 11 12 13 21 23 24 31'}else{'stats 2 1 5 8 9 10 11 12 20 22 23 30'}
+    $expected=if($hg){'stats 3 1 2 9 10 11 12 13 21 23 24 31 26 28 29 37 42 47 60 70 71 6 22 27'}else{'stats 2 1 5 8 9 10 11 12 20 22 23 30 25 27 28 36 41 46 59 69 70 13 16 61'}
     $records=$readerType.GetMethod('Records4',$flags)
     $ram[$recordAt+40]=$ram[$recordAt+40] -bxor 1
     if($records.Invoke($null,@($ram.PSObject.BaseObject,$partyAt,$hg))){throw "Bad checksum accepted $code"}
@@ -1958,10 +1982,7 @@ return ext
    $p.UpdateTeam($liveRows,$null)
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $expected){throw "Panel stats $code"}
-    $t.GetMethod('ShowCounters',$f).Invoke($p,@())
-    $statsView=$t.GetField('counterPanel',$f).GetValue($p)
-    $statsBitmap=New-Object Drawing.Bitmap $statsView.Width,$statsView.Height
-    try{$statsView.DrawToBitmap($statsBitmap,$statsView.ClientRectangle)}finally{$statsBitmap.Dispose();$statsView.Dispose()}
+    Test-StatsPages $p $t $f $code
    }
    $counts=$t.GetField('encounterStats',$f).GetValue($p)[1]
    $individuals=$counts.GetType().GetField('individuals',$f).GetValue($counts)
@@ -1977,10 +1998,7 @@ return ext
    $p.UpdateTeam($liveRows,$null)
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $expected){throw "Panel stats $code"}
-    $t.GetMethod('ShowCounters',$f).Invoke($p,@())
-    $statsView=$t.GetField('counterPanel',$f).GetValue($p)
-    $statsBitmap=New-Object Drawing.Bitmap $statsView.Width,$statsView.Height
-    try{$statsView.DrawToBitmap($statsBitmap,$statsView.ClientRectangle)}finally{$statsBitmap.Dispose();$statsView.Dispose()}
+    Test-StatsPages $p $t $f $code
    }
    if(!$before -or $before -ne $individuals.Count){throw "Encounter count $code"}
    $t.GetMethod('ShowEncounterStats',$f).Invoke($p,$null)
