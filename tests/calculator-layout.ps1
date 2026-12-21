@@ -1,15 +1,24 @@
+param([switch]$English)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 $env:PATH="$pwd\dist;"+$env:PATH
 [Environment]::CurrentDirectory="$pwd"
 $a=[Reflection.Assembly]::LoadFile((Resolve-Path build/Nds/PokeRNGPilot.exe).Path)
 $f=[Reflection.BindingFlags]"Instance,NonPublic,Public"
+$a.GetType('UI').GetField('English',[Reflection.BindingFlags]'NonPublic,Static').SetValue($null,$English.IsPresent)
 $p=[Activator]::CreateInstance($a.GetType("Pilot"))
 $vis=[Windows.Forms.Control].GetMethod("GetState",$f)
 $script:count=0
+$script:clipped=@{}
 function Check-Page($w){
  $cc=@($w.Controls|Where-Object {$vis.Invoke($_,@(2))})
  foreach($item in $cc){
+  if(($item -is [Windows.Forms.Label] -or $item -is [Windows.Forms.CheckBox]) -and $item.Text -and !$item.Text.Contains([char]10)){
+   $need=$item.GetPreferredSize([Drawing.Size]::Empty)
+   if($need.Width+4 -gt $item.Width -or $need.Height -gt $item.Height){
+    $script:clipped["$($item.Text)  $($item.Size) requires $need"]=$id
+   }
+  }
   if($item.Left -lt 0 -or $item.Right -gt $w.ClientSize.Width -or $item.Bottom -gt $w.ClientSize.Height){throw "$id $($item.Text) outside $($item.Bounds)"}
  }
  for($i=0;$i -lt $cc.Count;$i++){for($j=0;$j -lt $i;$j++){
@@ -61,4 +70,5 @@ foreach($id in 'GC6J','GXXJ'){
   Check-Modes ($ctor.Invoke(@($p,$false,$cube,$null)))
  }
 }
+if($script:clipped.Count){$script:clipped.GetEnumerator()|ForEach-Object {"$($_.Value) $($_.Key)"};throw "Clipped text"}
 "$script:count layouts OK"

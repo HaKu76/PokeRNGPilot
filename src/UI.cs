@@ -3,6 +3,11 @@ using System.IO;
 using System.Windows.Forms;
 internal static class UI {
  internal static readonly System.Drawing.Color Primary=System.Drawing.Color.FromArgb(33,37,44);
+ internal static int CaptionWidth(Control field){
+  int text=TextRenderer.MeasureText(field.Text,field.Font,System.Drawing.Size.Empty,
+   TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Width;
+  return Math.Max(text,field.GetPreferredSize(System.Drawing.Size.Empty).Width)+8;
+ }
  internal static void PrimaryButton(Button b){
   b.FlatStyle=FlatStyle.Flat;
   b.EnabledChanged-=PaintPrimary;

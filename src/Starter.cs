@@ -670,10 +670,11 @@ public partial class Pilot {
    int rightStart=16+leftWidth+22;
    rng.SetBounds(16,48,leftWidth,22);settings.SetBounds(rightStart,48,right-rightStart,22);
    Action<Control,int,int,int,int> inline=(c,x,y,total,captionWidth)=>{
+    captionWidth=Math.Max(captionWidth,UI.CaptionWidth(captions[c])+3);
     captions[c].SetBounds(x,y,captionWidth-3,28);
     c.SetBounds(x+captionWidth,y,total-captionWidth,28);
    };
-   int labelWidth=UI.English?76:66;
+   int labelWidth=Math.Max(UI.CaptionWidth(captions[method]),Math.Max(UI.CaptionWidth(captions[category]),UI.CaptionWidth(captions[species])))+3;
    inline(method,16,76,leftWidth,labelWidth);
    inline(category,rightStart,76,right-rightStart,labelWidth);
    inline(species,rightStart,110,right-rightStart,labelWidth);
@@ -681,8 +682,8 @@ public partial class Pilot {
    int triggerLeft=rightStart+labelWidth+60;
    inline(trigger,triggerLeft,144,right-triggerLeft,UI.English?58:64);
    captions[trigger].Visible=category.SelectedIndex!=0;
-   int readWidth=UI.English?124:108;
-   inline(seedBox,16,110,leftWidth-readWidth-5,41);
+   int readWidth=UI.CaptionWidth(fromGame);
+   inline(seedBox,16,110,leftWidth-readWidth-5,Math.Min(labelWidth,leftWidth-readWidth-108));
    fromGame.SetBounds(16+leftWidth-readWidth,110,readWidth,28);
    int half=(leftWidth-8)/2;
    inline(initial,16,144,half,UI.English?46:49);
@@ -695,7 +696,7 @@ public partial class Pilot {
     inline(level,right-99,110,99,45);
     inline(species,rightStart,110,right-rightStart-107,labelWidth);
    }
-   bool stacked=gen.Checked&&leftWidth<328;
+   bool stacked=gen.Checked&&(initial.Width<118||maximum.Width<105);
    if(stacked){
     captions[initial].SetBounds(16,141,half,22);
     captions[maximum].SetBounds(24+half,141,leftWidth-half-8,22);
@@ -708,9 +709,17 @@ public partial class Pilot {
    foreach(var kv in matrix){
     var r=kv.Value;kv.Key.SetBounds(sx(r.X),r.Y,sx(r.Right)-sx(r.X),r.Height);
    }
-   place(presetLabel,0,371,88);place(perfect,90,371,134);
-   place(resetIV,232,371,104);place(powerLabel,346,371,55);
-   place(minPower,401,371,62);place(dash,463,371,17);place(maxPower,480,371,62);
+   int presetWidth=Math.Max(sx(90),UI.CaptionWidth(presetLabel));
+   presetLabel.SetBounds(16,371-shift,presetWidth,29);
+   perfect.SetBounds(16+presetWidth,371-shift,sx(224)-presetWidth,29);
+   place(resetIV,232,371,104);
+   int rangeStart=resetIV.Right+8,rangeEnd=16+sx(542);
+   int gap=UI.CaptionWidth(dash),powerWidth=UI.CaptionWidth(powerLabel);
+   int numberWidth=(rangeEnd-rangeStart-gap-powerWidth)/2;
+   powerLabel.SetBounds(rangeStart,371-shift,powerWidth,29);
+   minPower.SetBounds(powerLabel.Right,371-shift,numberWidth,29);
+   dash.SetBounds(minPower.Right,371-shift,gap,29);
+   maxPower.SetBounds(dash.Right,371-shift,numberWidth,29);
    find.SetBounds(16+sx(554),368-shift,available-sx(554),35);
    grid.SetBounds(16,414-shift,available,Math.Max(66,note.Top-426+shift));
    f.ResumeLayout(false);
