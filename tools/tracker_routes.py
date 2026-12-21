@@ -1,0 +1,89 @@
+"""Export upstream Ironmon tracker reference tables. Requires lupa."""
+from pathlib import Path
+from lupa import LuaRuntime
+import gzip
+import csv
+from collections import defaultdict
+locations=defaultdict(dict)
+with open("work/pokeapi-data/data/v2/csv/location_names.csv",encoding="utf8") as f:
+    for line in csv.DictReader(f):
+        locations[line["location_id"]][line["local_language_id"]]=line["name"]
+translated={a["9"]:a["12"] for a in locations.values() if a.get("9") and a.get("12")}
+translated.update({
+    "cooltrainer":"精英训练家","swimmer-m":"泳裤小伙子","swimmer-f":"比基尼姐姐",
+    "team-rocket-grunt":"火箭队手下","bird-keeper":"鸟类飞行员","picnicker":"野餐女孩",
+    "psychic":"超能力者","fisherman":"垂钓者","youngster":"短裤小子","lass":"迷你裙",
+    "hiker":"登山男","beauty":"大姐姐","bug-catcher":"捕虫少年","team-aqua-grunt":"海洋队手下",
+    "triathlete":"铁人三项运动员","blackbelt":"空手道王","camper":"露营少年","team-magma-grunt":"熔岩队手下",
+    "sailor":"水手","biker":"飙车族","channeler":"祈祷师","pkmn-ranger":"宝可梦巡护员",
+    "tuber":"泳圈小孩","scientist":"研究员","pokefan":"宝可梦发烧友","ruin-maniac":"遗迹迷",
+    "Gym Leaders":"道馆馆主","Elite 4":"四天王与冠军","Johto Gyms":"城都道馆","Kanto Gyms":"关都道馆",
+    "Team Plasma":"等离子队","Elite 4 / Bosses":"四天王与首领","Cheren":"黑连","Bianca":"白露",
+    "Barry":"阿驯","Hugh":"修","Silver":"小银"
+})
+
+gba=Path("work/iron/ironmon_tracker/data")
+nds=Path("work/ndstracker/ironmon_tracker/constants")
+def save(code,rows):
+    data="\n".join("\t".join(map(str,row)) for row in rows)
+    (Path("assets/ironmon")/("routes"+code+".gz")).write_bytes(gzip.compress(data.encode(),mtime=0))
+    print(code,len(rows))
+
+for code,color,game,group in [('AXV','Ruby',1,'RS'),('AXP','Sapphire',1,'RS'),('BPE','Emerald',2,'Emerald'),('BPR','FireRed',3,'FRLG'),('BPG','LeafGreen',3,'FRLG')]:
+    lua=LuaRuntime()
+    lua.execute("Constants={BLANKLINE=''}; Utils={inlineIf=function(a,b,c) if a then return b else return c end end}; GameSettings={}")
+    env=lua.globals()
+    env.GameSettings.game=game
+    env.GameSettings.versioncolor=color
+    for file in ('RouteData','TrainerData'):
+        lua.execute((gba/(file+".lua")).read_text(encoding="utf-8-sig"))
+    routes=env.RouteData
+    trainers=env.TrainerData
+    if game==3:routes.setupRouteInfoAsFRLG()
+    else:routes.setupRouteInfoAsRSE()
+    trainers["setupTrainersAs"+("RubySapphire" if game==1 else group)]()
+    tiles=lua.execute((gba/(group+"TrainerRouteData.lua")).read_text(encoding="utf-8-sig"))
+    labels={n:key for key,ids in trainers.CommonTrainers.items() for n in ids.values()}
+    index=routes.getIndexForGameVersion()
+    def value(x):
+        return x if isinstance(x,(int,float)) else x[index] if x else 0
+    result=[]
+    for area,entry in sorted(routes.Info.items()):
+        if not entry.name:continue
+        result.append(("R",area,entry.name))
+        for kind in routes.OrderedEncounters.values():
+            if not entry[kind]:continue
+            for row in entry[kind].values():
+                pid=value(row.pokemonID)
+                if pid and 0<pid<=386:
+                    result.append(("W",area,kind,pid,value(row.minLv),value(row.maxLv),round(value(row.rate)*100,3)))
+        positions={tile.id:(tile.x,tile.y) for tile in tiles[area].values()} if tiles[area] else {}
+        ids=list(entry.trainers.values()) if entry.trainers else []
+        for tid in dict.fromkeys(ids+list(positions)):
+            if tid<=0:continue
+            tr=trainers.Trainers[tid]
+            name=labels.get(tid) or (tr["class"].filename if tr and tr["class"] else "")
+            result.append(("T",area,tid,name,*positions.get(tid,("",""))))
+    stem="frlg" if game==3 else "e" if game==2 else "rs"
+    def places(lang):
+        return dict(x.split(",",1) for x in Path("assets/gen3",stem+"_"+lang+".txt").read_text(encoding="utf-8-sig").splitlines() if "," in x)
+    zh=places("zh")
+    names={name:zh[i] for i,name in places("en").items() if i in zh}
+    for i,row in enumerate(result):
+        if row[0]=="R":result[i]=(*row,names.get(row[2],translated.get(row[2],"")))
+        elif row[0]=="T":result[i]=(*row,translated.get(row[3],""))
+    save(code,result)
+lua=LuaRuntime()
+lua.execute((nds/"TrainerData.lua").read_text(encoding="utf-8-sig"))
+for key,data in lua.globals().TrainerData.TRAINERS.items():
+    code=key.to_bytes(4,"little")[:3].decode()
+    rows=[]
+    for group in data.IMPORTANT_GROUPS.values():
+        battles=[]
+        for branch in group.battles.values():
+            if branch.ids:battles.append(branch)
+            else:battles.extend(branch.values())
+        for battle in battles:
+            for tid in battle.ids.values():
+                rows.append(("D",group.groupName,tid,battle.name or "",battle.location or "",battle.iv if battle.iv is not None else "",battle.badgeNumber or ""))
+    save(code,[(*row,translated.get(row[1],""),translated.get(row[4],"")) for row in rows])

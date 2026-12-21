@@ -52,6 +52,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   foreach($num in $dex.Keys){
    if(!$slots.ContainsKey($num) -or !$dex[$num][5]){throw "$code missing dex entry $num"}
   }
+  if($code -match '^(AXV|AXP|BPE|BPR|BPG|ADA|APA|CPU|IPK|IPG|IRB|IRA|IRE|IRD)'){
+   $routes=$t.GetField('routes',$f).GetValue($p)
+   if(!$routes.Count){throw "$code missing routes"}
+   foreach($id in 0,1,$routes.Count){
+    $open.Invoke($p,@('R',[int]$id))
+    $t.GetField('dexPanel',$f).GetValue($p).Dispose()
+   }
+  }
   "$code OK"
  }finally{$p.Dispose()}
 }

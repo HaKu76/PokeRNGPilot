@@ -286,7 +286,7 @@ public partial class Pilot {
   public TeamPanel(string code){
    recordRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","battle-records",Path.GetFileName(code));
    string group=code.Substring(0,3);
-   dexVersion=DexVersion(group);
+   gameGroup=group;dexVersion=DexVersion(group);
    hoenn=group=="BPE"||group=="AXV"||group=="AXP";kanto=group=="BPR"||group=="BPG";
    generation="EKJ EK2 ECR ECL".Contains(group)?6:"BND BNE A2A A2B".Contains(group)?7:group.StartsWith("IR")?5:"ADA APA CPU IPG IPK".Contains(group)?4:3;
    ds=generation!=3;

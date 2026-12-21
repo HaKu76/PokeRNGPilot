@@ -102,3 +102,5 @@ Dolphin 键位参考 [GCPadEmu](https://github.com/Real96/dolphin/blob/4f31abb82
 
 
 战斗面板图鉴由 `tools/tracker_dex.py` 从 [PokéAPI 数据表](https://github.com/PokeAPI/pokeapi/tree/b5b860c21d16c158c53cf5a26bc576fac17ea1e9/data/v2/csv) 整理。收录各版本升级招式、进化条件、种族值与招式和特性说明。旧版缺少简体中文说明时参考第七世代文本。
+
+战斗面板的道路、训练家坐标和重要战斗列表来自两套 Ironmon Tracker 的 RouteData、TrainerRouteData 与 TrainerData，地点名称另参考 PokéAPI location_names。
