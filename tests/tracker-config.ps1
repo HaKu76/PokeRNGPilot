@@ -19,6 +19,20 @@ foreach($key in 'F12','F9'){
 }
 'Shortcuts OK'
 $lib=$a.GetType('Library')
+$hostPanel=New-Object Windows.Forms.Panel
+$wildButton=New-Object Windows.Forms.Button
+$eggButton=New-Object Windows.Forms.Button
+try{
+ $hostPanel.Controls.AddRange([Windows.Forms.Control[]]@($wildButton,$eggButton))
+ foreach($mode in 'GBA','NDS','XD','Other','GBA'){
+  $hostPanel.Visible=$false
+  $lib.GetMethod('ConfigureFieldActions',$flags).Invoke($null,@($wildButton.PSObject.BaseObject,$eggButton.PSObject.BaseObject,($mode -eq 'GBA'),($mode -eq 'NDS'),($mode -eq 'XD')))
+  $hostPanel.Visible=$true
+  if($wildButton.Visible -ne ($mode -ne 'Other') -or $eggButton.Visible -ne ($mode -in 'GBA','NDS')){throw "Startup buttons $mode"}
+  if($eggButton.Visible -and $eggButton.Top-$wildButton.Top -ne 45){throw "Field rows $mode"}
+ }
+}finally{$hostPanel.Dispose()}
+'Library startup OK'
 foreach($code in 'BPEJ','BPRE','IRBJ','CPUJ'){
  $platform=if($code.StartsWith('B')){'GBA'}else{'NDS'}
  foreach($kind in 'saves','states','screenshots'){

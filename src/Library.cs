@@ -769,6 +769,15 @@ public sealed partial class Library:Form {
   if(running&&list.Items.Count>0)list.SelectedIndex=0;
   UpdateState();
  }
+ // A hidden parent makes every child's Visible getter false during startup.
+ static void ConfigureFieldActions(Button wild,Button egg,bool gba,bool nds,bool spot){
+  bool breeding=gba||nds;
+  egg.Visible=breeding;
+  wild.Visible=breeding||spot;
+  wild.Text=spot?"Poké Spot":UI.T("野生乱数","Wild encounters");
+  wild.Top=nds||spot?478:433;
+  egg.Top=nds?523:478;
+ }
  void UpdateState(){
   if(play==null||empty==null)return;
   bool blank=!sessions&&games.Count==0;
@@ -790,9 +799,8 @@ public sealed partial class Library:Form {
   bool gba=Current!=null&&Platform(GroupOf(Current))=="GBA";
   bool gc=Current!=null&&Platform(GroupOf(Current))=="GC";
   bool spot=gc&&GroupOf(Current)=="GXX";
-  catch3.Visible=gba;egg.Visible=gba||DsGame;wild.Visible=egg.Visible||spot;
-  wild.Text=spot?"Poké Spot":UI.T("野生乱数","Wild encounters");
-  wild.Top=DsGame||spot?478:433;egg.Top=DsGame?523:478;
+  catch3.Visible=gba;
+  ConfigureFieldActions(wild,egg,gba,DsGame,spot);
   starter.Visible=gba||gc||DsGame;starter.Width=gc&&!spot?654:318;
   virus.Visible=gba&&!GroupOf(Current).StartsWith("BPR")&&!GroupOf(Current).StartsWith("BPG");
   ids.Width=gba||DsGame?318:654;
