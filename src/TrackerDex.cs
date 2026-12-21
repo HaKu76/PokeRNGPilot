@@ -53,7 +53,19 @@ public partial class Pilot {
    }
   }
   readonly Dictionary<int,List<int[]>> trainerTeams=new Dictionary<int,List<int[]>>();
+  readonly Dictionary<int,int[]> trainerProfiles=new Dictionary<int,int[]>();
   void ReadTrainerTeams(){
+   string profiles=Asset("profiles"+gameGroup+".gz");
+   if(!ds&&File.Exists(profiles)){
+    using(var zip=new GZipStream(File.OpenRead(profiles),CompressionMode.Decompress))
+    using(var reader=new StreamReader(zip)){
+     string line;
+     while((line=reader.ReadLine())!=null){
+      var fields=Array.ConvertAll(line.Split(' '),int.Parse);
+      trainerProfiles[fields[0]]=fields;
+     }
+    }
+   }
    string file=Asset("teams"+gameGroup+".gz");
    if(!File.Exists(file))return;
    using(var zip=new GZipStream(File.OpenRead(file),CompressionMode.Decompress))
@@ -443,20 +455,58 @@ public partial class Pilot {
        body.ResumeLayout();return;
       }
      }
-     row(UI.T("训练家队伍  #","Trainer team  #")+id+"    "+team.Count+UI.T(" 只"," Pokémon"),gold);
-     foreach(var mon in team){
-      int dex=mon[1];
-      var member=button(body,"Lv."+mon[2]+"   "+species[dex-1]+"   ›",6,y,width,()=>go("P",dex));
-      member.TextAlign=ContentAlignment.MiddleLeft;member.ForeColor=link;y+=30;
-      if(mon[3]>0)row(UI.T("携带  ","Held  ")+Item(mon[3]),muted);
-      if(mon.Length==5)row(UI.T("按等级习得招式","Level-up moves"),muted);
-      for(int j=5;j<mon.Length;j++){
-       int move=mon[j],col=(j-5)%2;
-       var action=button(body,moves[move],6+col*(width/2+1),y,width/2-2,()=>go("M",move));
-       action.ForeColor=Color.White;
-       if(col==1||j==mon.Length-1)y+=29;
+     int[] profile;
+     string heading=UI.T("训练家","Trainer")+"  #"+id;
+     foreach(var group in routes){
+      var entry=group.entries.Find(a=>a[0]=="T"&&int.Parse(a[2])==id&&a[7]=="1");
+      if(entry==null)continue;
+      heading=(UI.English?entry[3].Replace('-',' '):entry[6])+"  #"+id+"    "+group.title;
+      if(trainerBits!=null)heading+=Defeated(entry)?UI.T("  已击败","  Won"):UI.T("  未击败","  Unbeaten");
+      break;
+     }
+     row(heading,gold);y-=4;
+     if(trainerProfiles.TryGetValue(id,out profile)){
+      int flags=profile[2];
+      string ai=(flags&4)!=0?UI.T("高级","Smart"):(flags&2)!=0?UI.T("中级","Semi-smart"):
+       (flags&1)!=0?UI.T("普通","Normal"):flags==0?UI.T("简单","Basic"):UI.T("复杂","Complex");
+      int low=100,high=0;
+      foreach(var mon in team){low=Math.Min(low,mon[2]);high=Math.Max(high,mon[2]);}
+      row((profile[1]==1?UI.T("双打","Double"):UI.T("单打","Single"))+"   Lv."+low+(low==high?"":"–"+high)
+       +UI.T("   平均个体值 ","   Avg IV ")+profile[3]+"   AI "+ai,muted);y-=4;
+      var counts=new SortedDictionary<int,int>();
+      for(int i=4;i<profile.Length;i++){
+       int key=profile[i];counts[key]=counts.ContainsKey(key)?counts[key]+1:1;
       }
-      y+=7;
+      var supplies=new List<string>();
+      foreach(var pair in counts)supplies.Add(Item(pair.Key)+(pair.Value>1?" ×"+pair.Value:""));
+      row(UI.T("训练家道具  ","Trainer items  ")+(supplies.Count==0?"—":string.Join("  ",supplies)),Color.White);y-=4;
+     }
+     int selectedSlot;
+     trainerPicks.TryGetValue(id,out selectedSlot);
+     int cellWidth=width/6;
+     for(int i=0;i<team.Count;i++){
+      int target=i;
+      var mon=team[i];
+      var member=button(body,"Lv."+mon[2],6+i*cellWidth,y,cellWidth-2,()=>{trainerPicks[id]=target;render("T",id);});
+      member.Height=46;member.Name="Member"+i;member.TextAlign=ContentAlignment.BottomCenter;
+      member.AccessibleName=species[mon[1]-1]+"  "+member.Text;
+      if(i==selectedSlot){member.BackColor=active;member.ForeColor=gold;}
+      member.Paint+=(sender,args)=>{
+       Sprite(args.Graphics,book.slot[mon[1]],(member.Width-30)/2,-2,30);
+       if(mon[3]>0)args.Graphics.FillEllipse(Brushes.Gold,member.Width-8,3,5,5);
+      };
+     }
+     y+=48;
+     var current=team[selectedSlot];
+     var details=button(body,species[current[1]-1]+"  ›",6,y,width/2-1,()=>go("P",current[1]));
+     details.ForeColor=link;details.Name="TeamSpecies";
+     var heldItem=new Label{Text=UI.T("携带  ","Held  ")+Item(current[3]),AutoEllipsis=true,TextAlign=ContentAlignment.MiddleCenter};
+     heldItem.SetBounds(7+width/2,y,width/2-1,28);body.Controls.Add(heldItem);y+=30;
+     for(int j=5;j<current.Length;j++){
+      int move=current[j],col=(j-5)%2;
+      var action=button(body,moves[move]+"  PP "+info[move-1].Split()[2],6+col*(width/2+1),y,width/2-2,()=>go("M",move));
+      action.Name="TeamMove"+(j-5);action.AutoEllipsis=true;
+      if(col==1)y+=30;
      }
      body.ResumeLayout();return;
     }

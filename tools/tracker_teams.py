@@ -35,13 +35,21 @@ def learned(data, pos, level, gen5=False):
 
 def gba_teams(f, game, ids):
     data = f.read()
+    profiles = []
     for tid in ids:
         start = bases[game]+32*(tid-1)
         flags, count = data[start], data[start+24]
         pos = unpack_from("<I", data, start+28)[0]-0x8000000
         assert flags <= 3 and 1 <= count <= 6 and 0 < pos < len(data), (game, tid)
+        items = unpack_from("<4H", data, start+10)
+        double = data[start+18]
+        ai = unpack_from("<I", data, start+20)[0]
+        assert double in (0,1) and max(items)<377, (game,tid,items,double)
+        total = 0
         for i in range(count):
-            _, level, mon = unpack_from("<3H", data, pos)
+            iv, level, mon = unpack_from("<3H", data, pos)
+            assert iv <= 255
+            total += iv*31//255
             item = unpack_from("<H", data, pos+6)[0] if flags & 2 else 0
             moves = unpack_from("<4H", data, pos+6+(flags & 2)) if flags & 1 else ()
             if not flags & 1:
@@ -50,6 +58,9 @@ def gba_teams(f, game, ids):
                 moves = learned(data, pointer-0x8000000, level)
             yield tid, national[mon], level, item, 0, *filter(bool, moves)
             pos += 16 if flags & 1 else 8
+
+        profiles.append(" ".join(map(str,(tid, double, ai, total//count, *filter(bool,items)))))
+    (assets/f"profiles{game}.gz").write_bytes(gzip.compress(("\n".join(profiles)+"\n").encode(),mtime=0))
 
 def ds_teams(f, game, ids):
     off, size, fat = unpack_from("<III", f.read(80), 64)
