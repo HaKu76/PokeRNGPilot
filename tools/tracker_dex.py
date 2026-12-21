@@ -18,6 +18,14 @@ weights = {int(r["species_id"]):int(r["weight"]) for r in rows("pokemon")
 
 versions = {int(r["id"]):int(r["generation_id"]) for r in rows("version_groups") if 5<=int(r["id"])<=18}
 dex = {int(r["id"]):r for r in rows("pokemon_species") if int(r["generation_id"])<=7}
+# Row zero maps National Dex numbers to one of the six growth curves.
+curves = {i:[0]*101 for i in range(1,7)}
+for row in rows("experience"):
+    curves[int(row["growth_rate_id"])][int(row["level"])]=int(row["experience"])
+assert all(all(a < b for a,b in zip(c[1:],c[2:])) for c in curves.values())
+growth = [[0]+[int(dex[i]["growth_rate_id"]) for i in range(1,808)]]+list(curves.values())
+(out/"growth.txt").write_bytes(("\n".join(" ".join(map(str,line)) for line in growth)+"\n").encode())
+
 def names(name):
     return {(int(r[name+"_id"]),int(r["local_language_id"])):r["name"] for r in rows(name+"_names") if r["local_language_id"] in ("9","12")}
 items, locations, types, mons, moves = map(names,("item","location","type","pokemon_species","move"))

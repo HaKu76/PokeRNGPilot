@@ -777,7 +777,7 @@ local function member(addr,battle)
   (flags>>31)&1,a&65535,pp&255,(a>>16)&65535,(pp>>8)&255,
   b&65535,(pp>>16)&255,(b>>16)&65535,(pp>>24)&255).." "..item.." "..virus..
   string.format(" %d %d %d %d %d %d %d",pid%25,physical&255,(physical>>8)&255,
-   (physical>>16)&255,special&255,(special>>8)&255,(physical>>24)&255)..' '..read(addr+4)..' '..(((read(addr+40+growth*12)~mask)>>8)&255)
+   (physical>>16)&255,special&255,(special>>8)&255,(physical>>24)&255)..' '..read(addr+4)..' '..(((read(addr+40+growth*12)~mask)>>8)&255).." "..(read(addr+36+growth*12)~mask)
 end
 -- Ironmon Tracker, MiscData.HealingItems. Negative values are eighths of max HP.
 local heals={[13]=20,[19]=-8,[20]=-8,[21]=200,[22]=50,[26]=50,[27]=60,[28]=80,

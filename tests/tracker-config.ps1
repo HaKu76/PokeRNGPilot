@@ -60,6 +60,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($null -ne $counts.GetValue($p)){throw 'stale counters'}
    $view.Dispose()
   }
+  $exp=$t.GetMethod('Experience',$f)
+  $caseMon=New-Object long[] 32
+  $caseMon[0]=1;$caseMon[2]=5;$caseMon[31]=135
+  $values=@($caseMon.PSObject.BaseObject,[long]0)
+  if($exp.Invoke($p,$values) -ne 0 -or $values[1] -ne 44){throw "EXP $code"}
+  $caseMon[31]=157
+  if($exp.Invoke($p,$values) -ne 50){throw "EXP half $code"}
+  $caseMon[2]=100;$caseMon[31]=1059860
+  if($exp.Invoke($p,$values) -ne 100 -or $values[1] -ne 0){throw "EXP max $code"}
   $power=$t.GetMethod('MovePower',$f)
   $sample=New-Object long[] 31
   $sample[0]=1;$sample[4]=48;$sample[10]=1;$sample[13]=1;$sample[30]=255

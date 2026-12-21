@@ -164,6 +164,25 @@ public partial class Pilot {
    menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
    menu.Show(this,new Point(8,206));
   }
+  static readonly int[][] growth=Array.ConvertAll(File.ReadAllLines(Asset("growth.txt")),s=>Array.ConvertAll(s.Split(),int.Parse));
+  int Experience(long[] mon,out long remaining){
+   remaining=0;
+   if(mon==null||mon.Length<32||mon[2]<1||mon[2]>100)return -1;
+   int dex=int.Parse(stats[mon[0]-1].Split()[0]),level=(int)mon[2];
+   if(dex<1||dex>=growth[0].Length)return -1;
+   var curve=growth[growth[0][dex]];
+   if(mon[31]<curve[level])return -1;
+   if(level==100)return 100;
+   remaining=Math.Max(0,curve[level+1]-mon[31]);
+   return (int)Math.Min(100,100*(mon[31]-curve[level])/(curve[level+1]-curve[level]));
+  }
+  string ExperienceHint(){
+   long remaining;
+   int percent=Experience(slots[pick],out remaining);
+   if(percent<0)return "";
+   if(slots[pick][2]==100)return UI.T("已达到最高等级","Maximum level");
+   return UI.T("距离升级还差 ","Next level in ")+remaining.ToString("N0")+UI.T(" 点经验"," EXP");
+  }
   static readonly int[] speciesWeights=Array.ConvertAll(File.ReadAllLines(Asset("weights.txt")),int.Parse);
   int Weight(long[] mon){
    if(mon==null)return 0;
@@ -405,8 +424,8 @@ public partial class Pilot {
    MouseMove+=(o,e)=>{
     int hit=Hit(e.X,e.Y);
     if(hit!=hover){hover=hit;Invalidate();}
-    Cursor=hit<0?Cursors.Default:Cursors.Hand;
-    string msg=hit==49?UI.T("右侧对手","Right opponent"):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    Cursor=hit<0||hit==50?Cursors.Default:Cursors.Hand;
+    string msg=hit==50?ExperienceHint():hit==49?UI.T("右侧对手","Right opponent"):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -424,6 +443,7 @@ public partial class Pilot {
     if(e.Y>=207&&page==ViewPage.Coverage){ChooseCoverage();return;}
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
+    if(hit==50)return;
     if(hit==49){pick=7;page=ViewPage.Home;detail=-1;bagOpen=statsOpen=false;Invalidate();return;}
     if(hit==45){OpenDex("P",0);return;}
     if(hit==46){OpenDex("P",int.Parse(stats[slots[pick][0]-1].Split()[0]));return;}
@@ -480,6 +500,7 @@ public partial class Pilot {
    }
    if(page!=ViewPage.Home)return 16;
    if(bagOpen)return 7;
+   if(pick<6&&x>=61&&x<Width-122&&y>=65&&y<81&&slots[pick].Length>=32)return 50;
    if(x<61&&y<110)return y>=81?22:20;
    if(x>=61&&x<Width-122&&y>=35&&y<52)return 46;
    if(x>=61&&x<Width-122&&y>=92&&y<110)return 47;
@@ -715,6 +736,15 @@ public partial class Pilot {
     if(IsShiny(a))label("★",8,38,gold);
     label("HP "+a[10]+"/"+a[4],63,52,a[10]*5<=a[4]?red:white);
     label("Lv."+a[2]+"  "+natures[nature],63,66,white);
+    if(pick<6&&(showExperience||hover==50)){
+     long remaining;
+     int progress=Experience(a,out remaining);
+     if(progress>=0){
+      int length=split-68;
+      box(64,79,length,2,"41414A");
+      if(progress>0)box(64,79,Math.Max(1,length*progress/100),2,"69C7FF");
+     }
+    }
     if(showItem&&a.Length>20)label(Item(a[20]),63,80,gold);
     int ability=ds?(int)a[11]:meta[4+a[11]];
     if(ability>0&&ability<=abilities.Length)label(abilities[ability-1],63,94,gold);

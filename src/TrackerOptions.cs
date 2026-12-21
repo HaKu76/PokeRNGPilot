@@ -9,6 +9,7 @@ public partial class Pilot {
   readonly Timer portraitTimer=new Timer();
   int iconSet,badgeStyle,direction,animation;
   bool lockEnemy,showEffect,showClock,fastIcons,showHealHP;
+  bool showExperience;
   bool actualPP=true,showIV=true,showEV=true,showItem=true,showBag=true,showPid=true,alignRight=true;
   static readonly string[] themeKeys={"111113","212123","97979C","FFFFFF","B9B9C0","FFE464","7CF65A","FF6161"};
   readonly Dictionary<string,Color> palette=new Dictionary<string,Color>();
@@ -85,8 +86,8 @@ public partial class Pilot {
   string[] ExportOptions(){
    var rows=new List<string>();
    rows.Add("icon="+iconSet);rows.Add("badges="+badgeStyle);rows.Add("direction="+direction);
-   string[] names="follow hide lock effect clock fast hp pp iv ev item bag pid align".Split();
-   bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,showClock,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight};
+   string[] names="follow hide lock effect clock fast hp pp iv ev item bag pid align exp".Split();
+   bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,showClock,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience};
    for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
    foreach(string key in themeKeys)rows.Add("color"+key+"="+(PanelColor(key).ToArgb()&0xffffff).ToString("X6"));
    for(int i=0;i<shortcuts.Length;i++)rows.Add("key"+i+"="+(int)shortcuts[i]);
@@ -106,7 +107,7 @@ public partial class Pilot {
    followEnemy=get("follow",0,1)>0;hideValues=get("hide",0,1)>0;lockEnemy=get("lock",0,1)>0;
    showEffect=get("effect",0,1)>0;showClock=get("clock",0,1)>0;fastIcons=get("fast",0,1)>0;
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
-   showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;
+   showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;
    palette.Clear();
    foreach(string key in themeKeys){
     string hex;int number;
@@ -289,6 +290,7 @@ public partial class Pilot {
      toggle(UI.T("能力数值右对齐","Right-align stats"),alignRight,b=>alignRight=b);
      toggle(UI.T("个体值","IVs"),showIV,b=>showIV=b);
      toggle(UI.T("努力值","EVs"),showEV,b=>showEV=b);
+     if(ds||hoenn||kanto)toggle(UI.T("常显经验条","Always show EXP bar"),showExperience,b=>showExperience=b);
      toggle(UI.T("携带道具","Held item"),showItem,b=>showItem=b);
      toggle(UI.T("背包回复","Bag heals"),showBag,b=>showBag=b);
      toggle(UI.T("用 HP 显示回复量","Show healing as HP"),showHealHP,b=>showHealHP=b);
