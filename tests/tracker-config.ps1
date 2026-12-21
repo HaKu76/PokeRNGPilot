@@ -229,6 +229,22 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
  $p=[Activator]::CreateInstance($t,@($code))
  try{
   $t.GetField('recordRoot',$f).SetValue($p,"$tmp/$code")
+  if($code -in 'BPEJ','CPUJ'){
+   $draw=[Text.Encoding]::UTF8.GetBytes("return {afterRedraw=function() local x=Constants.SCREEN.WIDTH gui.drawRectangle(x,0,150,64,0,0xff111111) Drawing.drawPercentageBar(x+4,5,40,8,.25,{0xffff0000,0xff00ff00},true) Drawing.drawHeader(x+4,20,'HP',0xffffffff) Drawing.drawPokemonIcon(25,x+64,6,32,32) end}")
+   $plugin=[Activator]::CreateInstance($extType,$ef,$null,@(,$draw),$null)
+   $canvas=New-Object Drawing.Bitmap 160,64
+   $graphics=[Drawing.Graphics]::FromImage($canvas)
+   try{
+    $extType.GetMethod('Paint',$ef).Invoke($plugin,@($p,$graphics))
+    if($canvas.GetPixel(33,8).R -ne 17 -or $canvas.GetPixel(34,8).R -ne 255 -or $canvas.GetPixel(44,8).G -ne 255 -or $canvas.GetPixel(150,8).A -ne 0){throw "$code drawing geometry"}
+    $glyphs=0;$pixels=0
+    foreach($y in 0..42){foreach($x in 0..96){
+     if($x -lt 42 -and $y -gt 18 -and $canvas.GetPixel($x,$y).R -gt 128){$glyphs++}
+     if($x -ge 64 -and $canvas.GetPixel($x,$y).R -ne 17){$pixels++}
+    }}
+    if(!$glyphs -or !$pixels){throw "$code drawing missing text or icon"}
+   }finally{$graphics.Dispose();$canvas.Dispose();$plugin.Dispose()}
+  }
   if($code -match '^(AX|BP)'){
    $read=$t.GetMethod('ReadCounters',$f)
    $counts=$t.GetField('gameCounters',$f)

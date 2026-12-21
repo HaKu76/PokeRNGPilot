@@ -69,7 +69,57 @@ CAPTURE const char* predictPlatinum(const uint8_t* ram,int length,int ball,int o
 // Each tracker owns its Lua states independently of the capture calculator.
 #include <cstdlib>
 namespace {
-struct ExtensionState { lua_State* L; size_t used; };
+struct DrawOp {
+    int kind,x,y,w,h,ink,fill;
+    char text[384];
+};
+struct ExtensionState { lua_State* L; size_t used; int count; DrawOp ops[128]; };
+int queueDrawing(lua_State* L){
+    void* context=nullptr;
+    lua_getallocf(L,&context);
+    auto ext=static_cast<ExtensionState*>(context);
+    if(ext->count>=128)return luaL_error(L,"Drawing limit exceeded");
+    auto& op=ext->ops[ext->count++];
+    op.kind=int(luaL_checkinteger(L,1));
+    auto coordinate=[L](int idx){
+        double n=luaL_checknumber(L,idx);
+        if(!(n>=-4096 && n<=4096))luaL_error(L,"Invalid coordinate");
+        return int(n);
+    };
+    op.x=coordinate(2)-240;op.y=coordinate(3);
+    op.w=coordinate(4);op.h=coordinate(5);
+    op.ink=int(luaL_optinteger(L,6,0));op.fill=int(luaL_optinteger(L,7,0));
+    snprintf(op.text,sizeof(op.text),"%s",luaL_optstring(L,8,""));
+    return 0;
+}
+constexpr char drawingAPI[]=R"lua(
+local emit = ...
+Constants={SCREEN={WIDTH=240,HEIGHT=160,RIGHT_GAP=150,MARGIN=5,LINESPACING=11,BOTTOM_AREA=70},Font={SIZE=9,HEADERSIZE=15}}
+gui={}
+Drawing={}
+function gui.drawRectangle(x,y,w,h,border,fill) emit(1,x,y,w,h,border,fill) end
+function gui.drawLine(x,y,r,b,color) emit(2,x,y,r-240,b,color or 0xffffffff) end
+function gui.drawPixel(x,y,color) emit(1,x,y,1,1,0,color) end
+function gui.drawText(x,y,text,fg,bg,size) emit(3,x,y,size or 9,0,fg or 0xffffffff,bg,tostring(text)) end
+function Drawing.drawText(x,y,text,color,shadow,size)
+ if text==nil or text=="" then return end
+ if shadow and not size then gui.drawText(x+1,y+1,text,shadow) end
+ gui.drawText(x,y,text,color,nil,size)
+end
+function Drawing.drawHeader(x,y,text,color,shadow,size) Drawing.drawText(x,y,text,color,shadow,size or 15) end
+function Drawing.drawNumber(x,y,n,spacing,color,shadow,size) Drawing.drawText(x,y,n,color,shadow,size) end
+function Drawing.drawPercentageBar(x,y,w,h,p,c,rtl)
+ c=c or {}
+ local fill=math.max(0,math.min(w,math.floor(w*p+.5)))
+ local border=c[2] or 0xff97979c
+ gui.drawLine(x+1,y,x+w-1,y,border)
+ gui.drawLine(x+1,y+h,x+w-1,y+h,border)
+ gui.drawLine(x,y+1,x,y+h-1,border)
+ gui.drawLine(x+w,y+1,x+w,y+h-1,border)
+ if fill>0 then gui.drawRectangle(x+(rtl and w-fill or 0),y,fill,h,0,c[1] or 0xffffffff) end
+end
+function Drawing.drawPokemonIcon(id,x,y,w,h) emit(4,x,y,w or 32,h or w or 32,id) end
+)lua";
 void* extensionAlloc(void* ctx,void* ptr,size_t old,size_t size){
     auto& used=static_cast<ExtensionState*>(ctx)->used;
     if(!ptr)old=0;
@@ -158,11 +208,15 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size){
     for(auto name:{"load","loadfile","dofile","pcall","xpcall","print","warn","collectgarbage","setmetatable"}){
         lua_pushnil(L);lua_setglobal(L,name);
     }
+    if(luaL_loadbufferx(L,drawingAPI,sizeof(drawingAPI)-1,"drawing","t")){closeTrackerExtension(ext);return nullptr;}
+    lua_pushcfunction(L,queueDrawing);
+    if(lua_pcall(L,1,0,0)){closeTrackerExtension(ext);return nullptr;}
     if(luaL_loadbufferx(L,src,size,"tracker","t")){closeTrackerExtension(ext);return nullptr;}
     return ext;
 }
 CAPTURE int tickTrackerExtension(ExtensionState* ext,const char* event,const int* party,char* result,int capacity){
     auto L=ext->L;
+    ext->count=0;
     lua_sethook(L,limit,LUA_MASKCOUNT,200000);
     lua_pushcfunction(L,extensionEvent);
     lua_pushvalue(L,1);
@@ -174,4 +228,9 @@ CAPTURE int tickTrackerExtension(ExtensionState* ext,const char* event,const int
     lua_pop(L,1);
     if(!rc)lua_replace(L,1);
     return rc;
+}
+
+CAPTURE const DrawOp* trackerDrawOps(ExtensionState* ext,int* count){
+    *count=ext->count;
+    return ext->ops;
 }

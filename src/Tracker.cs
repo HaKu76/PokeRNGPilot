@@ -1211,7 +1211,7 @@ public partial class Pilot {
   internal string Item(long id){return id<=0?"—":id<items.Length?items[id]:"#"+id;}
   protected override void OnPaint(PaintEventArgs e){
    DrawTracker(e);
-   if(running.Count!=0)ExtensionRedraw();
+   if(running.Count!=0)ExtensionRedraw(e.Graphics);
   }
   void DrawTracker(PaintEventArgs e){
    var g=e.Graphics;

@@ -15,7 +15,41 @@ public partial class Pilot {
    static extern int tickTrackerExtension(IntPtr vm,string name,int[] party,[Out]byte[] result,int capacity);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern void closeTrackerExtension(IntPtr vm);
+   [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
+   static extern IntPtr trackerDrawOps(IntPtr vm,out int count);
    IntPtr vm;
+   internal void Paint(TeamPanel panel,Graphics g){
+    if(!redraw||!started)return;
+    Dispatch("afterRedraw");
+    if(!live)return;
+    int count;
+    IntPtr ops=trackerDrawOps(vm,out count);
+    int[] values=new int[7];
+    for(int i=0;i<count;i++){
+     IntPtr op=IntPtr.Add(ops,i*(28+384));
+     Marshal.Copy(op,values,0,7);
+     int x=values[1],y=values[2],w=values[3],h=values[4];
+     Color ink=Color.FromArgb(values[5]),fill=Color.FromArgb(values[6]);
+     if(values[0]==1&&w>0&&h>0){
+      if(fill.A!=0)using(var brush=new SolidBrush(fill))g.FillRectangle(brush,x,y,w,h);
+      if(ink.A!=0)using(var pen=new Pen(ink))g.DrawRectangle(pen,x,y,w-1,h-1);
+     }else if(values[0]==2){
+      using(var pen=new Pen(ink))g.DrawLine(pen,x,y,w,h);
+     }else if(values[0]==3){
+      byte[] raw=new byte[384];Marshal.Copy(IntPtr.Add(op,28),raw,0,384);
+      string text=Encoding.UTF8.GetString(raw,0,Array.IndexOf(raw,(byte)0));
+      using(var font=new Font(panel.fonts.Families[0],Math.Max(6,Math.Min(48,w)),FontStyle.Regular,GraphicsUnit.Pixel))
+      using(var brush=new SolidBrush(ink)){
+       if(fill.A!=0)using(var bg=new SolidBrush(fill))g.FillRectangle(bg,new RectangleF(new PointF(x,y),g.MeasureString(text,font)));
+       g.DrawString(text,font,brush,x,y,StringFormat.GenericTypographic);
+      }
+     }else if(values[0]==4&&values[5]>0&&values[5]<panel.icons.Length&&w>0&&h>0){
+      int id=values[5];
+      if(!panel.ds)id=panel.icons[id];
+      if(id>0&&id<=panel.stats.Length)panel.Sprite(g,id,x,y,Math.Min(128,Math.Min(w,h)));
+     }
+    }
+   }
    readonly byte[] buffer=new byte[2048];
    internal string status="",error="",title,author,version,description;
    internal bool configurable,clicks,redraw;
@@ -127,10 +161,12 @@ public partial class Pilot {
     if(!ext.live){ResolveActive();break;}
    }
   }
-  void ExtensionRedraw(){
+  void ExtensionRedraw(Graphics graphics){
    foreach(var ext in running){
     if(!ext.redraw)continue;
-    ext.Dispatch("afterRedraw");
+    var saved=graphics.Save();
+    try{graphics.ResetTransform();ext.Paint(this,graphics);}
+    finally{graphics.Restore(saved);}
     if(!ext.live){ResolveActive();break;}
    }
   }
