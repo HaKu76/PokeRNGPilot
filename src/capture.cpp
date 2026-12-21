@@ -266,6 +266,9 @@ function Drawing.drawPercentageBar(x,y,w,h,p,c,rtl)
  if fill>0 then gui.drawRectangle(x+(rtl and w-fill or 0),y,fill,h,0,ink(c[1])) end
 end
 function Drawing.drawPokemonIcon(id,x,y,w,h) emit(4,x,y,w or 32,h or w or 32,id) end
+function gui.drawEllipse(x,y,w,h,border,fill) emit(8,x,y,w,h,border,fill) end
+Constants.STAT_STATES={[0]={text=" ",textColor="Default text"},{text="+",textColor="Positive text"},
+ {text="--",textColor="Negative text"},{text="=",textColor="Default text"}}
 local buttons={}
 function PilotClearButtons() buttons={} end
 Input={}
@@ -278,16 +281,48 @@ function Drawing.drawButton(b,shadow)
  local x,y,w,h=table.unpack(b.box)
  local c=b.boxColors or {"Upper box border","Upper box background"}
  local t=Constants.ButtonTypes
- if b.type==t.FULL_BORDER or b.type==t.CHECKBOX or b.type==t.ICON_BORDER then
+ if b.type==t.FULL_BORDER or b.type==t.CHECKBOX or b.type==t.ICON_BORDER or b.type==t.STAT_STAGE then
   if shadow and not b.noShadowBorder then gui.drawRectangle(x+1,y+1,w,h,ink(shadow),ink(c[2])) end
   gui.drawRectangle(x,y,w,h,ink(c[1]),ink(c[2]))
  end
  local text=b.getText and b:getText() or b.text
+ local color=ink(b.textColor)
+ local icons=b.iconColors
+ if not icons or #icons==0 then icons={color} end
  if b.type==t.POKEMON_ICON and b.getIconId then Drawing.drawPokemonIcon(b:getIconId(),x,y,w,h)
  elseif b.type==t.CHECKBOX then
-  if b.toggleState then Drawing.drawText(x+1,y,"X",b.textColor,shadow) end
-  Drawing.drawText(x+w+3,y,text,b.textColor,shadow)
- else Drawing.drawText(x+1,y,text,b.textColor,shadow) end
+  Drawing.drawText(x+w+1,y-2,text,b.disabled and "Negative text" or color,shadow)
+  if b.toggleState then
+   local mark=ink(b.disabled and "Negative text" or b.toggleColor or "Positive text")
+   gui.drawLine(x+1,y+1,x+w-1,y+h-1,mark)
+   gui.drawLine(x+1,y+h-1,x+w-1,y+1,mark)
+  end
+ elseif b.type==t.COLORPICKER then
+  if b.themeColor then
+   local value=ink(b.themeColor)
+   gui.drawEllipse(x-1,y,w,h,0xff000000,value)
+   Drawing.drawText(x+w+1,y-2,string.format("%06X",value & 0xffffff),color,shadow)
+   Drawing.drawText(x+w+37,y-2,text,color,shadow)
+  end
+ elseif b.type==t.IMAGE then Drawing.drawImage(b.image,x,y)
+ elseif b.type==t.PIXELIMAGE then
+  Drawing.drawImageAsPixels(b.image,x,y,icons,shadow)
+  Drawing.drawText(x+w+1,y,text,color,shadow)
+ elseif b.type==t.STAT_STAGE then
+  Drawing.drawText(x,y-((text=="--" or text=="=") and 2 or 1),text,color,shadow)
+ elseif b.type==t.CIRCLE then
+  if shadow then gui.drawEllipse(x+1,y+1,w,h,ink(shadow),ink(c[2])) end
+  gui.drawEllipse(x,y,w,h,ink(c[1]),ink(c[2]))
+  local shift=(w<10 or y<10) and 1 or 0
+  Drawing.drawText(x+1-shift,y-shift,text,color,shadow)
+ elseif b.type==t.ICON_BORDER then
+  Drawing.drawText(x+17,y+math.max(0,(h-Constants.SCREEN.LINESPACING)//2),text,color,shadow)
+  if b.image and b.image[1] then
+   Drawing.drawImageAsPixels(b.image,x+1+math.max(0,(16-#b.image[1])//2),y+1+math.max(0,(16-#b.image)//2),icons,shadow)
+  end
+ elseif b.type==t.CHEVRON and not b.draw then Drawing.drawChevron(x,y,w,h,1,b.direction or "right",color)
+ else Drawing.drawText(x+1,y,text,color,shadow) end
+ if b.draw then b:draw(shadow) end
 end
 function PilotPointer(ext,x,y)
  local queue={}

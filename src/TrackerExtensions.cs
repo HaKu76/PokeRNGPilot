@@ -99,6 +99,9 @@ public partial class Pilot {
      if(values[0]==1&&w>0&&h>0){
       if(fill.A!=0)using(var brush=new SolidBrush(fill))g.FillRectangle(brush,x,y,w,h);
       if(ink.A!=0)using(var pen=new Pen(ink))g.DrawRectangle(pen,x,y,w-1,h-1);
+     }else if(values[0]==8&&w>0&&h>0){
+      if(fill.A!=0)using(var brush=new SolidBrush(fill))g.FillEllipse(brush,x,y,w,h);
+      if(ink.A!=0)using(var pen=new Pen(ink))g.DrawEllipse(pen,x,y,w-1,h-1);
      }else if(values[0]==2){
       using(var pen=new Pen(ink))g.DrawLine(pen,x,y,w,h);
      }else if(values[0]==3){
