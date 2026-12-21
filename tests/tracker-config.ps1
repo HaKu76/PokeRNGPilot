@@ -1016,13 +1016,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }
    $plain=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
    $medAt=if(!$four){$partyAt-0x230}elseif($hg){$partyAt+0xacc}elseif($code -eq 'CPUJ'){$partyAt+0xaac}else{$partyAt+0xaa8}
+   $itemAt=if(!$four){$partyAt-0xa08}elseif($hg){$partyAt+0x5ac}elseif($code -eq 'CPUJ'){$partyAt+0x590}else{$partyAt+0x58c}
+   ([byte[]](83,0,1,0,107,0,1,0,108,0,2,0,109,0,1,0,110,0,1,0)).CopyTo($ram,$itemAt)
    $berries=if($four){160}else{192}
    ([byte[]](17,0,2,0,18,0,1,0,38,0,3,0)).CopyTo($ram,$medAt)
    ([byte[]](158,0,1,0)).CopyTo($ram,($medAt+$berries))
    if($four){
     $battleBag=if($hg){$enemyAt-0x8590}elseif($code -eq 'CPUJ'){$enemyAt-0x7ba0}else{$enemyAt-0x791c}
     ([byte[]](24,0,1,0)).CopyTo($ram,$battleBag)
+    $battlePocket=$battleBag-($medAt-$itemAt)
+    ([byte[]](80,0,1,0)).CopyTo($ram,$battlePocket)
     $battleItems=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
+    if($battleItems -notcontains 'stones 1'){throw "battle stones $code"}
     if($battleItems[9] -notmatch ' 1 24 1 -8$'){throw "battle pocket $code"}
     $ram[$battleBag+3]=255
    }
@@ -1061,6 +1066,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     if($liveRows[-1] -ne $expected -or $ram[$recordAt+40] -ne $buffer[40]){throw "Game records $code $($liveRows[-1])"}
    }
+   if($liveRows -notcontains 'stones 456'){throw "item pocket $code $($liveRows -like 'stones *')"}
+   $ram[$itemAt+3]=255
+   $badPocket=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
+   if($badPocket -notcontains 'stones 0' -or $badPocket[9] -ne $liveRows[9]){throw "invalid stone count $code"}
+   $ram[$itemAt+3]=0
    if($liveRows[9] -notmatch ' 4 17 2 20 18 1 0 38 3 0 158 1 -2$' -or $plain[9].Split().Count -ne 2){throw "medicine $code $($liveRows[9])"}
    if($liveRows[9] -notmatch '^1 ' -or $liveRows[3] -notmatch ' 12 0 5 7 4 6 11 (16|4) 1$' -or $liveRows[8].Split().Count -ne 41 -or $plain[3].Split().Count -ne 32){throw "NDS active slots $code"}
    if(!$four){
@@ -1071,6 +1081,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($partial[3] -notmatch '^1 22 5 0 20 0 0 0 0 0 9 '){throw "Gen5 partial stats $code"}
     $ram[0x3000f2]=44
    }
+   $p.UpdateTeam($liveRows,$null)
+   $stoneCheck=$t.GetMethod('EvolutionBadge',$f)
+   foreach($stoneSpecies in 25,176,198,200,361){
+    $stoneArgs=[object[]]@($stoneSpecies,(New-Object long[] 32).PSObject.BaseObject,$false)
+    $stoneLabel=$stoneCheck.Invoke($p,$stoneArgs)
+    if($stoneArgs[2] -ne ($stoneSpecies -ne 361)){throw "stone badge $code $stoneSpecies $stoneLabel"}
+   }
+   $p.UpdateTeam($badPocket,$null)
+   if($t.GetField('stoneMask',$f).GetValue($p) -ne 0){throw "stale stones $code"}
    $p.UpdateTeam($liveRows,$null)
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $expected){throw "Panel stats $code"}

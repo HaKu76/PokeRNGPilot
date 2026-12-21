@@ -186,6 +186,22 @@ internal sealed class PartyReader {
   }
   return items.Count==0?" 0":" "+items.Count+" "+String.Join(" ",items);
  }
+ // Ordinary items precede key items, TMs/HMs and (Gen IV only) mail.
+ // The low six bits match the GBA order. Shiny, Dusk and Dawn use bits 6-8.
+ static int EvolutionStones(byte[] ram,int medicineAt,bool four,bool hg){
+  int capacity=four?165:310;
+  int at=medicineAt-4*(capacity+(four?50+(hg?101:100)+12:83+109));
+  if(at<0||at>ram.Length-capacity*4)return 0;
+  int mask=0;
+  for(int i=0;i<capacity;i++,at+=4){
+   int id=U16(ram,at),count=U16(ram,at+2);
+   if(id==0)break;
+   if(id>(four?536:638)||count<1||count>999)return 0;
+   if(id>=80&&id<=85)mask|=1<<(id-80);
+   if(id>=107&&id<=109)mask|=1<<(id-101);
+  }
+  return mask;
+ }
  // First party member and game records are in the same Gen IV save block.
  static string Records4(byte[] ram,int team,bool hg){
   int start=team+(hg?0x4b3c-0x98:0x61b0-0xa0),length=hg?448:444;
@@ -209,14 +225,18 @@ internal sealed class PartyReader {
   bool four=!code.StartsWith("IR");
   // Relative to playerBase outside battle and enemyBase during Gen IV battles.
   bool hg=code.StartsWith("IP"),pt=code.StartsWith("CPU");
+  int medicineAt=team+(four?(hg?0xacc:pt?0xaac:0xaa8):-0x230);
   string medicine=null;
   if(four&&rows[8]!="-"&&!rows[9].StartsWith("-1 ")){
    int[] profile;
    bool rev=(code=="ADAJ"||code=="APAJ")&&(ram[0x3ffe6c]&15)==12;
-   if(profiles.TryGetValue(code+(rev?"*":""),out profile))
-    medicine=MedicineRows(ram,team-profile[1]+profile[2]-(hg?0x8590:pt?0x7ba0:0x791c),true);
+   if(profiles.TryGetValue(code+(rev?"*":""),out profile)){
+    int battleAt=team-profile[1]+profile[2]-(hg?0x8590:pt?0x7ba0:0x791c);
+    medicine=MedicineRows(ram,battleAt,true);
+    if(medicine!=null)medicineAt=battleAt;
+   }
   }
-  if(medicine==null)medicine=MedicineRows(ram,team+(four?(hg?0xacc:pt?0xaac:0xaa8):-0x230),four);
+  if(medicine==null)medicine=MedicineRows(ram,medicineAt,four);
   rows[9]+=medicine;
   var names=new string[6];
   for(int i=0;i<6;i++){
@@ -236,7 +256,8 @@ internal sealed class PartyReader {
    }
    names[i]=text.ToString();
   }
-  Array.Resize(ref rows,rows.Length+1);
+  Array.Resize(ref rows,rows.Length+2);
+  rows[rows.Length-2]="stones "+(medicine==null?0:EvolutionStones(ram,medicineAt,four,hg));
   rows[rows.Length-1]="names "+String.Join(" ",names);
   if(pt||hg){
    string records=Records4(ram,team,hg);

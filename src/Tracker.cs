@@ -596,7 +596,10 @@ public partial class Pilot {
   }
   int stoneMask;
   bool StoneAvailable(string condition){
-   for(int i=0;i<6;i++)if((stoneMask&(1<<i))!=0&&condition==Item(93+i))return true;
+   if(stoneMask==0)return false;
+   if(condition.StartsWith("♂ ")||condition.StartsWith("♀ "))condition=condition.Substring(2);
+   for(int i=0;i<(ds?9:6);i++)
+    if((stoneMask&(1<<i))!=0&&condition==Item(ds?(i<6?80+i:101+i):93+i))return true;
    return false;
   }
   string EvolutionBadge(int dex,long[] mon,out bool ready){
@@ -612,7 +615,7 @@ public partial class Pilot {
     ready=mon[2]<100&&mon[2]+1>=level&&(mon.Length<=20||mon[20]!=(ds?229:195));
     return rule;
    }
-   ready=StoneAvailable(rule);
+   ready=!rule.StartsWith("♂ ")&&!rule.StartsWith("♀ ")&&StoneAvailable(rule);
    if(rule.EndsWith(" Stone"))return UI.T("进化石","Stone");
    return rule.Length<=5?rule:UI.T("条件","Info");
   }
@@ -1442,7 +1445,7 @@ public partial class Pilot {
    var fight=Array.Find(data,line=>line.StartsWith("battle "));
    var inventory=Array.Find(data,line=>line.StartsWith("balls "));
    var stones=Array.Find(data,line=>line.StartsWith("stones "));
-   if(!(hoenn||kanto)||stones==null||!int.TryParse(stones.Substring(7),out stoneMask)||stoneMask<0||stoneMask>63)stoneMask=0;
+   if(!(hoenn||kanto||generation==4||generation==5)||stones==null||!int.TryParse(stones.Substring(7),out stoneMask)||stoneMask<0||stoneMask>(ds?511:63))stoneMask=0;
    var pair=Array.Find(data,line=>line.StartsWith("double "));
    var triple=generation==5?Array.Find(data,line=>line.StartsWith("triple ")):null;
    var layout=Array.Find(data,line=>line.StartsWith("layout "));
