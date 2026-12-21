@@ -1145,6 +1145,8 @@ public partial class Pilot {
    "Normal Fighting Flying Poison Ground Rock Bug Ghost Steel Fire Water Grass Electric Psychic Ice Dragon Dark Fairy Unknown").Split();
   readonly string[] colors="C5C2B9 FF896C B2C1FF DC94FF F1CC87 D4B76B C7DB68 BD9BF7 CADAE7 FF8866 76BFFF 83E398 FFE470 FF8EBD 93ECEB B39AFF C5AAA1 FFA4D3 C5C5C5".Split();
   readonly long[][] slots=new long[9][];
+  readonly Image[] trainerBalls=new Image[2];
+  bool TrainerStrip{get{return pick>=6&&opposingTrainer>0&&trainerBalls[0]!=null;}}
   readonly Image[] badges=new Image[32];
   static string StagePower(long[] mon,bool punishment){
    if(!HasStages(mon))return "—";
@@ -1415,6 +1417,10 @@ public partial class Pilot {
    string set=badgeFamily=group=="BPR"||group=="BPG"?"FRLG":generation==4?(group.StartsWith("IP")?"HGSS":"DPPT"):
     generation==5?(group=="IRE"||group=="IRD"?"BW2":"BW"):"RSE";
    ResizeRedraw=true;
+   if(hoenn||kanto){
+    trainerBalls[0]=Image.FromFile(Asset("pokeball_large.png"));
+    trainerBalls[1]=Image.FromFile(Asset("pokeball_large_off.png"));
+   }
    fonts.AddFontFile(Asset("fusion-pixel-12px-monospaced-zh_hans.ttf"));
    DoubleBuffered=true;BackColor=Color.FromArgb(17,17,19);
    Size=new Size(328,TrackerHeight);
@@ -1472,6 +1478,7 @@ public partial class Pilot {
     if(hit>=1000)msg=fieldEffects[(fieldPage-1)*6+(e.Y-66)/23]+Environment.NewLine+UI.T("查看招式 · ","Move details · ")+moves[hit-1000];
     if(hit==77)msg=FieldSummary+UI.T(" · 查看场上状态"," · View effects");
     if(hit==76)msg=UI.T("切换招式与场上状态","Cycle moves and field effects");
+    if(hit==78)msg=UI.T("查看训练家队伍  #","View trainer team  #")+opposingTrainer;
     if(hit==75)msg=moves[enemyMove]+UI.T(" · 查看招式"," · Move details");
     if(hit>=70&&hit<=74)msg=hit==70?(showCatchRate?Item(catchState[11]>0?5:4)+" · ":"")+UI.T("比较精灵球捕获率","Compare catch rates"):hit==74?UI.T("返回","Back"):UI.T("仅预估捕获率，不改变游戏 HP","Preview only. Game HP stays unchanged.");
     if(hit==20&&page==ViewPage.Home){
@@ -1518,6 +1525,7 @@ public partial class Pilot {
      else bagOpen=false;
      Invalidate();return;
     }
+    if(hit==78){OpenDex("T",opposingTrainer);return;}
     if(hit==56){OpenDex("R",currentRoute);return;}
     if(hit>=70&&hit<=74){
      if(hit==70){page=ViewPage.Catch;hpAdjust=0;}
@@ -1653,6 +1661,7 @@ public partial class Pilot {
    if(y>=Footer&&StepView)return x>=Width-58?55:54;
    if(y>=Footer)return 24;
    if(x>=Width-122&&y<134)return hideValues&&pick>=6?-1:9;
+   if(TrainerStrip&&y>=111&&y<134&&x>=6&&x<Math.Min(Width-122,56+16*trainerTeams[opposingTrainer].Count))return 78;
    if(y>=111&&y<134&&showBag&&bag!=null&&bag[2]>0&&pick<6)return 7;
    if(y>=MovesY&&y<Footer){
     if(statsOpen)return 14;
@@ -1663,7 +1672,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){footerTimer.Dispose();portraitTimer.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
+   if(disposing){footerTimer.Dispose();portraitTimer.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   public void UpdateTeam(string[] data,uint? trainer=null){
@@ -2083,6 +2092,12 @@ public partial class Pilot {
      }
      if(count==0)label(UI.T("状态药与 PP 回复","Status & PP items"),10,116,green);
      else label(UI.T("背包回复 ","Heals ")+(showHealHP?Math.Round(heal*a[4]/100)+" HP":(int)heal+"%")+" ("+count+")",10,116,green);
+    }else if(TrainerStrip){
+     int count=trainerTeams[opposingTrainer].Count;
+     for(int i=0;i<count;i++)g.DrawImage(trainerBalls[Fallen(opposingTrainer,i)?1:0],9+16*i,115,14,14);
+     label(UI.T("队伍 ›","Team ›"),11+16*count,116,hover==78?gold:white);
+     if(showPid&&(a.Length<=21||a[21]==0)&&split>=16*count+108)
+      label(a[1].ToString("X8"),split-54,116,dim);
     }else if(showPid)label("PID "+a[1].ToString("X8"),10,116,dim);
     if(a.Length>21&&a[21]>0)label((a[21]&15)>0?UI.T("宝可病毒","Pokérus"):UI.T("已痊愈","Cured"),split-54,116,(a[21]&15)>0?red:dim);
     var names=UI.English?"HP ATK DEF SPA SPD SPE BST".Split():"HP 攻击 防御 特攻 特防 速度 总和".Split();

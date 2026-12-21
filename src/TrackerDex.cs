@@ -87,15 +87,15 @@ public partial class Pilot {
     int id,bits;
     List<int[]> team;
     if(fields.Length>=5&&int.TryParse(fields[1],out id)&&trainerTeams.TryGetValue(id,out team)&&
-       fields.Length==3+team.Count*2&&int.TryParse(fields[2],out bits)&&bits>0&&bits<(1<<team.Count)){
+       fields.Length==3+team.Count*2&&int.TryParse(fields[2],out bits)&&bits>=0&&bits<(1<<team.Count)){
      for(int i=0;i<team.Count;i++){
       int slot;
       if(!int.TryParse(fields[3+i*2],out slot)||slot<1||slot>stats.Length||
          !stats[slot-1].StartsWith(team[i][1]+" ")||fields[4+i*2]!=team[i][2].ToString()){
-       bits=0;break;
+       bits=-1;break;
       }
      }
-     if(bits!=0){opposingTrainer=id;fallenSlots=bits;}
+     if(bits>=0){opposingTrainer=id;fallenSlots=bits;}
     }
    }
    return before!=opposingTrainer||mask!=fallenSlots;

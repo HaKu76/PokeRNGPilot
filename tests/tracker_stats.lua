@@ -13,7 +13,7 @@ for _,case in ipairs{{true,false,0x202fc7a,0x202ff5e},{false,true,0x20385e2,0x20
   local snapshot=assert(load(partySource.." return trainerParty","trainer","t",ctx))()
   assert(snapshot()=="trainer-party 265 2 74 12 74 12 320 15\n")
   mode=9 ram[286]=0 assert(snapshot():match("^trainer%-party 265 6 "))
-  mode=8 ram[286]=40 ram[186]=27 assert(snapshot()=="")
+  mode=8 ram[286]=40 ram[186]=27 assert(snapshot()=="trainer-party 265 0 74 12 74 12 320 15\n")
   ram[186]=0
   for _,m in ipairs{0,10,72} do mode=m assert(snapshot()=="") end
  end

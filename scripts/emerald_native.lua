@@ -788,7 +788,7 @@ local function trainerParty()
   slots[#slots+1]=species.." "..level
   if hp==0 then fainted=fainted|(1<<i) end
  end
- if fainted==0 then return "" end
+ if #slots==0 then return "" end
  return "trainer-party "..id.." "..fainted.." "..table.concat(slots," ").."\n"
 end
 -- Append tracker snapshots only while the panel is open.

@@ -970,6 +970,33 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.UpdateTeam($walking,$null)
    $summary=$t.GetField('routeSummary',$f)
    if($summary.GetValue($p) -notmatch ' 0/'){throw "empty flags $code"}
+   $trainerId=if($fr){414}else{265}
+   $partyLine="trainer-party $trainerId 0"
+   $slotTable=$t.GetField('stats',$f).GetValue($p)
+   foreach($member in $teams[$trainerId]){
+    $slot=1
+    while($slot -le $slotTable.Count -and !$slotTable[$slot-1].StartsWith("$($member[1]) ")){$slot++}
+    if($slot -gt $slotTable.Count){throw "Trainer slot $code"}
+    $partyLine+=" $slot $($member[2])"
+   }
+   $trainerRows=[string[]]($walking+$partyLine)
+   $trainerRows[8]=$right.Replace("1 456 5 ","74 456 12 ")
+   $trainerRows[9]='0 0'
+   $p.UpdateTeam($trainerRows,$null)
+   $t.GetField('pick',$f).SetValue($p,6)
+   $t.GetField('page',$f).SetValue($p,[Enum]::Parse($t.GetField('page',$f).FieldType,'Home'))
+   if($t.GetMethod('Hit',$f).Invoke($p,@(15,119)) -ne 78){throw "Trainer opener $code"}
+   $openerPic=New-Object Drawing.Bitmap 328,234
+   try{
+    $p.DrawToBitmap($openerPic,$p.ClientRectangle)
+    if($env:PRP_PREVIEW_DIR){$openerPic.Save((Join-Path $env:PRP_PREVIEW_DIR "opener-$code.png"))}
+   }finally{$openerPic.Dispose()}
+   & $pressPanel 15 119
+   $openedTrainer=$t.GetField('dexPanel',$f).GetValue($p)
+   if(!$openedTrainer -or !$openedTrainer.Controls.Find('TeamSpecies',$true).Length){throw "Open current trainer $code"}
+   $openedTrainer.Dispose()
+   $p.UpdateTeam($walking,$null)
+   if($t.GetField('opposingTrainer',$f).GetValue($p)){throw "Stale trainer $code"}
    $hide=$t.GetField('hideUnbeaten',$f)
    $hide.SetValue($p,$true)
    $savedOptions=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
