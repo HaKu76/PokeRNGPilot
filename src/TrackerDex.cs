@@ -78,17 +78,41 @@ public partial class Pilot {
     }
    }
   }
+  int opposingTrainer,fallenSlots;
+  bool ReadFallenSlots(string line){
+   int before=opposingTrainer,mask=fallenSlots;
+   opposingTrainer=fallenSlots=0;
+   if(line!=null&&trainerBits!=null){
+    var fields=line.Split(' ');
+    int id,bits;
+    List<int[]> team;
+    if(fields.Length>=5&&int.TryParse(fields[1],out id)&&trainerTeams.TryGetValue(id,out team)&&
+       fields.Length==3+team.Count*2&&int.TryParse(fields[2],out bits)&&bits>0&&bits<(1<<team.Count)){
+     for(int i=0;i<team.Count;i++){
+      int slot;
+      if(!int.TryParse(fields[3+i*2],out slot)||slot<1||slot>stats.Length||
+         !stats[slot-1].StartsWith(team[i][1]+" ")||fields[4+i*2]!=team[i][2].ToString()){
+       bits=0;break;
+      }
+     }
+     if(bits!=0){opposingTrainer=id;fallenSlots=bits;}
+    }
+   }
+   return before!=opposingTrainer||mask!=fallenSlots;
+  }
+  bool Fallen(int trainer,int index){return trainer==opposingTrainer&&(fallenSlots&(1<<index))!=0;}
   bool hideUnbeaten;
   Action refreshTrainerView;
   bool RouteMatches(RoutePage route,string needle){
    if(route.search.IndexOf(needle,StringComparison.OrdinalIgnoreCase)>=0)return true;
    foreach(var entry in route.entries){
     if(entry[0]!="D"&&entry[0]!="T")continue;
-    if(entry[0]=="T"&&(!CountTrainer(entry)||(hideUnbeaten&&!Defeated(entry))))continue;
+    if(entry[0]=="T"&&!CountTrainer(entry))continue;
     List<int[]> team;
     if(!trainerTeams.TryGetValue(int.Parse(entry[2]),out team))continue;
-    foreach(var mon in team)
-     if(species[mon[1]-1].IndexOf(needle,StringComparison.OrdinalIgnoreCase)>=0)return true;
+    bool hidden=entry[0]=="T"&&hideUnbeaten&&!Defeated(entry);
+    for(int i=0;i<team.Count;i++)
+     if((!hidden||Fallen(team[i][0],i))&&species[team[i][1]-1].IndexOf(needle,StringComparison.OrdinalIgnoreCase)>=0)return true;
    }
    return false;
   }
@@ -491,13 +515,17 @@ public partial class Pilot {
      }
      int selectedSlot;
      trainerPicks.TryGetValue(id,out selectedSlot);
+     if(concealed&&!Fallen(id,selectedSlot)){
+      for(int i=0;i<team.Count;i++)if(Fallen(id,i)){selectedSlot=i;break;}
+     }
      int cellWidth=width/6;
      for(int i=0;i<team.Count;i++){
       int target=i;
       var mon=team[i];
-      var member=button(body,"Lv."+mon[2],6+i*cellWidth,y,cellWidth-2,()=>{if(!concealed){trainerPicks[id]=target;render("T",id);}});
+      bool hiddenSlot=concealed&&!Fallen(id,i);
+      var member=button(body,"Lv."+mon[2],6+i*cellWidth,y,cellWidth-2,()=>{if(!hiddenSlot){trainerPicks[id]=target;render("T",id);}});
       member.Height=46;member.Name="Member"+i;member.TextAlign=ContentAlignment.BottomCenter;
-      if(concealed){
+      if(hiddenSlot){
        member.AccessibleName=member.Text;member.TabStop=false;member.Cursor=Cursors.Default;
        var ball=Image.FromFile(Asset("pokeball_large_off.png"));
        member.Image=ball;member.ImageAlign=ContentAlignment.TopCenter;
@@ -512,7 +540,7 @@ public partial class Pilot {
       };
      }
      y+=48;
-     if(concealed){
+     if(concealed&&!Fallen(id,selectedSlot)){
       row(trainerBits==null?UI.T("未读取到训练家记录，队员已隐藏","Trainer record unavailable. Team hidden."):
        UI.T("击败这位训练家后可查看队员","Defeat this trainer to reveal the team."),muted);
       body.ResumeLayout();return;

@@ -992,6 +992,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $p.DrawToBitmap($hiddenPic,$p.ClientRectangle)
     if($env:PRP_PREVIEW_DIR){$hiddenPic.Save((Join-Path $env:PRP_PREVIEW_DIR "hidden-$code.png"))}
    }finally{$hiddenPic.Dispose()}
+   if($code -eq 'BPEJ'){
+    $snapshot='trainer-party 265 2 74 12 74 12 320 15'
+    $p.UpdateTeam([string[]]($walking+$snapshot),$null)
+    if(!$hiddenBody.Controls['TeamSpecies'] -or !$hiddenBody.Controls['Member0'].Image -or $hiddenBody.Controls['Member1'].Image -or !$hiddenBody.Controls['Member2'].Image){throw 'Fainted duplicate slots'}
+    $p.UpdateTeam([string[]]($walking+$snapshot.Replace('265 2','265 4')),$null)
+    if(!$hiddenBody.Controls['Member1'].Image -or $hiddenBody.Controls['Member2'].Image){throw 'Fainted slot rollback'}
+    foreach($bad in @($snapshot.Replace('320 15','320 14'),$snapshot.Replace('320 15','74 15'),$snapshot.Replace('265 2','265 8'),'trainer-party 265 2 74 12','')){
+     $p.UpdateTeam([string[]]($walking+$snapshot),$null)
+     $p.UpdateTeam([string[]]($walking+$bad),$null)
+     if($hiddenBody.Controls['TeamSpecies']){throw "Stale fainted slot $bad"}
+    }
+   }
    $bits[$leaderId -shr 3]=1 -shl ($leaderId%8)
    $walking[11]='trainers '+[BitConverter]::ToString($bits).Replace('-','')
    $p.UpdateTeam($walking,$null)

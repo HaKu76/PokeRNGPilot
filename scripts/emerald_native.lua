@@ -766,6 +766,31 @@ local function pokemon(addr)
  return string.format("%d %d %d %d %d %d %d %d %d %d",species,pid,level,iv,
   stat(88),stat(90),stat(92),stat(96),stat(98),stat(94))
 end
+-- Opponent A. Japanese builds differ from the international RAM layout.
+-- The tracker cross-checks all party slots against the vanilla roster.
+local function trainerParty()
+ local mode=read(flagsAddr)
+ if mode&0x4a~=8 then return "" end -- exclude link and multi battles
+ local address=rs and (jp and 0x202fc7a or 0x202ff5e)
+  or frlg and (jp and 0x20385e2 or 0x20386ae)
+  or (jp and 0x203886a or 0x2038bca)
+ local id=emu:read16(address)
+ if id==0 or id>1023 then return "" end
+ local slots={}
+ local fainted=0
+ for i=0,5 do
+  local addr=enemy+100*i
+  local maxhp=emu:read16(addr+88)
+  if maxhp==0 then break end
+  local hp=emu:read16(addr+86)
+  local species,level=pokemon(addr):match("^(%d+) %d+ (%d+)")
+  if not species or hp>maxhp then return "" end
+  slots[#slots+1]=species.." "..level
+  if hp==0 then fainted=fainted|(1<<i) end
+ end
+ if fainted==0 then return "" end
+ return "trainer-party "..id.." "..fainted.." "..table.concat(slots," ").."\n"
+end
 -- Append tracker snapshots only while the panel is open.
 local attacks={1,1,2,3,2,3,0,0,0,0,0,0,2,3,1,1,3,2,2,3,1,1,3,2}
 -- BattlePokemon.statStages, reordered to match the tracker stat columns.
@@ -1175,6 +1200,7 @@ local function update()
     if stones then f:write("stones "..stones.."\n") end
     if balls then f:write(balls.."\n") end
     if stats then f:write(stats.."\n") end
+    if opponent~="-" then f:write(trainerParty()) end
     if badges>=0 then f:write(trainerFlags(save).."\n") end
    end
    if tracking or not frlg then

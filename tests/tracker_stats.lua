@@ -2,6 +2,22 @@ local file=assert(io.open("scripts/emerald_native.lua"))
 local source=file:read("*a")
 file:close()
 assert(load(source))
+local partySource=assert(source:match("(local function trainerParty.-)%-%- Append tracker snapshots"))
+for _,case in ipairs{{true,false,0x202fc7a,0x202ff5e},{false,true,0x20385e2,0x20386ae},{false,false,0x203886a,0x2038bca}} do
+ for _,jp in ipairs{true,false} do
+  local ram={[jp and case[3] or case[4]]=265,[88]=27,[86]=27,[188]=27,[186]=0,[288]=40,[286]=40}
+  local mode=8
+  local ctx={rs=case[1],frlg=case[2],jp=jp,enemy=0,table=table,
+   read=function()return mode end,emu={read16=function(_,a)return ram[a] or 0 end},
+   pokemon=function(a)return a==200 and "320 99 15 0" or "74 77 12 0" end}
+  local snapshot=assert(load(partySource.." return trainerParty","trainer","t",ctx))()
+  assert(snapshot()=="trainer-party 265 2 74 12 74 12 320 15\n")
+  mode=9 ram[286]=0 assert(snapshot():match("^trainer%-party 265 6 "))
+  mode=8 ram[286]=40 ram[186]=27 assert(snapshot()=="")
+  ram[186]=0
+  for _,m in ipairs{0,10,72} do mode=m assert(snapshot()=="") end
+ end
+end
 local latch=assert(source:match("(local initial,previous,rolls=.-)local function advances"))
 for _,jp in ipairs{false,true} do
  local timer=jp and 0x03002384 or 0x030022e4
