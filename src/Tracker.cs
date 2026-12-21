@@ -675,6 +675,7 @@ public partial class Pilot {
    menu.Items.Add(UI.T("能力标记计分板","Marking score sheet"),null,(o,e)=>ShowScores());
    menu.Items.Add(UI.T("对战记录","Battle log"),null,(o,e)=>BrowseRecords());
    if(hoenn||kanto)menu.Items.Add(UI.T("游戏统计","Game statistics"),null,(o,e)=>ShowCounters());
+   menu.Items.Add(UI.T("种族值排行","Base stat rankings"),null,(o,e)=>ShowRankings());
    menu.Items.Add(UI.T("遇敌统计","Encounter statistics"),null,(o,e)=>ShowEncounterStats());
    menu.Items.Add(new ToolStripSeparator());
    menu.Items.Add(UI.T("外观与显示","Appearance"),null,(o,e)=>ShowOptions(0));

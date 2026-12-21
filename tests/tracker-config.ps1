@@ -149,6 +149,22 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   if(!$t.GetField('bookmarks',$f).GetValue($p).Contains(1)){throw 'bookmark missing'}
   $marks=$t.GetField('marks',$f).GetValue($p)
   if($marks[1][0] -ne '+' -or $marks[1][5] -ne '+'){throw 'marks missing'}
+  $t.GetMethod('ShowRankings',$f).Invoke($p,$null)
+  $ranking=$t.GetField('optionsPanel',$f).GetValue($p)
+  $ranking.Size=New-Object Drawing.Size 328,234
+  $arrows=@($ranking.Controls|Where-Object Text -eq ([string][char]0x203a)|Sort-Object Top)
+  $rankLink=$ranking.Controls|Where-Object Text -like '#*'
+  foreach($category in 0..5){
+   if($rankLink.Text -notlike '#1 *'){throw "ranking reset $code"}
+   $arrows[1].PerformClick()
+   if($rankLink.Text -notlike '#2 *'){throw "ranking next $code"}
+   $bmp=New-Object Drawing.Bitmap 328,234
+   try{$ranking.DrawToBitmap($bmp,(New-Object Drawing.Rectangle 0,0,328,234))}finally{$bmp.Dispose()}
+   $arrows[0].PerformClick()
+  }
+  $rankLink.PerformClick()
+  $t.GetField('dexPanel',$f).GetValue($p).Dispose()
+  $ranking.Dispose()
   $t.GetMethod('ShowScores',$f).Invoke($p,$null)
   $score=$t.GetField('optionsPanel',$f).GetValue($p)
   $grid=$score.Controls|Where-Object {$_ -is [Windows.Forms.DataGridView]}

@@ -275,6 +275,78 @@ public partial class Pilot {
    panel.MouseWheel+=(o,e)=>{if(e.Delta<0&&nextPage.Enabled)nextPage.PerformClick();else if(e.Delta>0&&prevPage.Enabled)prevPage.PerformClick();};
    render();source.Focus();
   }
+  static readonly int[][] rankFields={new[]{3,5},new[]{1,5},new[]{0,4},new[]{0,2},new[]{0,2,4},new[]{0,2,4}};
+  int[] RankSpecies(int category,Dictionary<int,int[]> data){
+   var scores=new Dictionary<int,int>();
+   foreach(var pair in data){
+    int sum=0;
+    foreach(int i in rankFields[category])sum+=pair.Value[i];
+    scores.Add(pair.Key,sum);
+   }
+   var ids=new List<int>(scores.Keys);
+   ids.Sort((a,b)=>scores[a]==scores[b]?a.CompareTo(b):category==5?scores[a].CompareTo(scores[b]):scores[b].CompareTo(scores[a]));
+   return ids.GetRange(0,Math.Min(10,ids.Count)).ToArray();
+  }
+  void ShowRankings(){
+   if(optionsPanel!=null)return;
+   if(book==null)book=new DexBook(dexVersion,stats);
+   var data=new Dictionary<int,int[]>();
+   foreach(var pair in book.pokemon)if(book.slot.ContainsKey(pair.Key))data.Add(pair.Key,Array.ConvertAll(pair.Value[4].Split(),int.Parse));
+   if(data.Count==0)return;
+   var host=optionsPanel=new Panel{Dock=DockStyle.Fill,BackColor=BackColor};
+   Controls.Add(host);host.BringToFront();
+   var pixel=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);
+   host.Font=pixel;
+   host.Disposed+=(o,e)=>{optionsPanel=null;pixel.Dispose();};
+   string[] labels=UI.T("特攻与速度|攻击与速度|特殊耐久|物理耐久|综合耐久最高|综合耐久最低","Special attackers|Physical attackers|Special walls|Physical walls|Bulkiest overall|Most frail").Split('|');
+   int category=0,index=0;
+   int[] ids=RankSpecies(category,data);
+   Func<string,int,int,int,Action,Button> add=(caption,x,y,width,click)=>{
+    var b=new Button{Text=caption,FlatStyle=FlatStyle.Flat,BackColor=PanelColor("303036"),ForeColor=PanelColor("FFFFFF"),Cursor=Cursors.Hand,UseMnemonic=false};
+    b.SetBounds(x,y,width,25);b.FlatAppearance.BorderSize=0;b.Click+=(o,e)=>click();host.Controls.Add(b);return b;
+   };
+   Action refresh=null;
+   Action<int> change=step=>{category=(category+step+6)%6;index=0;ids=RankSpecies(category,data);refresh();};
+   Action<int> select=step=>{index=(index+step+ids.Length)%ids.Length;refresh();};
+   add("‹",4,4,28,()=>change(-1));
+   var right=add("›",0,4,28,()=>change(1));
+   var back=add(UI.T("返回","Back"),0,4,52,()=>host.Dispose());
+   add("‹",4,36,28,()=>select(-1));
+   var forward=add("›",0,36,28,()=>select(1));
+   var link=add("",35,36,100,()=>OpenDex("P",ids[index]));
+   link.ForeColor=PanelColor("FFE464");
+   refresh=()=>{
+    int w=host.Width;
+    right.Left=w-87;back.Left=w-56;forward.Left=w-32;link.Width=Math.Max(1,w-70);
+    link.Text="#"+(index+1)+"   "+species[ids[index]-1]+"  ›";
+    host.Invalidate();
+   };
+   host.Paint+=(o,e)=>{
+    int w=host.Width,id=ids[index],sum=0,total=0;
+    int[] vals=data[id],fields=rankFields[category];
+    Action<string,int,int,int,string> print=(s,x,y,width,color)=>TextRenderer.DrawText(e.Graphics,s,pixel,new Rectangle(x,y,width,20),PanelColor(color),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+    print(labels[category],33,6,w-121,"FFFFFF");
+    Sprite(e.Graphics,book.slot[id],8,65,43);
+    var parts=new List<string>();
+    foreach(int i in fields){sum+=vals[i];parts.Add(IVNames[i]);}
+    foreach(int v in vals)total+=v;
+    print(String.Join(" + ",parts)+" = "+sum,52,66,w-56,"FFE464");
+    print(UI.T("种族值总和 ","Base stat total ")+total,52,86,w-56,"FFFFFF");
+    int step=Math.Max(18,(host.Height-108)/6);
+    for(int i=0;i<6;i++){
+     int y=108+step*i;
+     print(IVNames[i],3,y,46,"FFFFFF");print(vals[i].ToString(),w-42,y,40,"FFFFFF");
+     using(var bg=new SolidBrush(PanelColor("37373B")))
+     using(var fill=new SolidBrush(PanelColor(Array.IndexOf(fields,i)>=0?"FFE464":"80BED4"))){
+      e.Graphics.FillRectangle(bg,51,y+5,w-96,10);
+      e.Graphics.FillRectangle(fill,51,y+5,(w-96)*vals[i]/255,10);
+     }
+    }
+   };
+   host.Resize+=(o,e)=>refresh();
+   host.MouseWheel+=(o,e)=>select(e.Delta>0?-1:1);
+   refresh();link.Focus();
+  }
   void ShowScores(){
    if(optionsPanel!=null)return;
    if(book==null)book=new DexBook(dexVersion,stats);
