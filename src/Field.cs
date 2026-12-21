@@ -714,7 +714,7 @@ public partial class Pilot {
     game.SelectedIndexChanged+=(o,e)=>{
      int old=picker.SelectedIndex;reset();picker.BeginUpdate();picker.Items.Clear();
      int cap=game.SelectedIndex<5?386:game.SelectedIndex<10?493:649;
-     for(int i=0;i<cap;i++)picker.Items.Add(names[i]+"   #"+(i+1).ToString("D3"));
+     for(int i=0;i<cap;i++)picker.Items.Add(names[i]);
      picker.EndUpdate();picker.SelectedIndex=old>=0&&old<cap?old:0;
     };
     picker.TextChanged+=(o,e)=>reset();
