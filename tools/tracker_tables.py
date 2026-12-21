@@ -52,7 +52,9 @@ for gen, game, size, count in [(4,"pt",44,493),(5,"b2w2",76,649)]:
     for n in range(1,count+1):
         rec = raw[n*size:(n+1)*size]
         types = [t - int(gen==4 and t>9) for t in rec[6:8]]
-        species.append(" ".join(map(str,[n,sum(rec[:6]),*types,rec[22],rec[23] or rec[22]])))
+        offset = 24 if gen == 5 else 22
+        first, second = rec[offset:offset+2]
+        species.append(" ".join(map(str,[n,sum(rec[:6]),*types,first,second or first])))
     write(f"species{gen}.txt",species)
     source = (tracker/"constants/MoveData.lua").read_text(encoding="utf-8")
     moves = []

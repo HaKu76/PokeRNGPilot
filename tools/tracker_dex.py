@@ -102,7 +102,7 @@ for file_id in [*versions,107]:
         number,_,_,_,first,second=line.split()
         skills[int(number),1]=first
         skills[int(number),2]=second if second!=first else ""
-        if g<5:skills[int(number),3]=""
+        if g<5 or (g==5 and int(number) in (109,110)):skills[int(number),3]=""
     for p,r in dex.items():
         if int(r["generation_id"])>g or p>(802 if v==17 else 807):continue
         parent=r["evolves_from_species_id"] or "0"

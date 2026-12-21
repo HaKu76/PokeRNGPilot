@@ -733,6 +733,16 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   if($code -eq 'IRBJ' -and !$friend.Invoke($p,@(541))){throw 'Gen 5 friendship'}
   if(!$friend.Invoke($p,@(42)) -or $friend.Invoke($p,@(1)) -or $friend.Invoke($p,@(133)) -eq ($code -in 'BPRJ','BPGJ')){throw "Friendship evolution $code"}
   $dex=$book.GetType().GetField('pokemon',$f).GetValue($book)
+  if($code -match '^IR'){
+   $speciesTable=$t.GetField('stats',$f).GetValue($p)
+   if($dex[1][6] -ne '65,,34' -or $dex[109][6] -ne '26,,'){throw "Gen V abilities $code"}
+   foreach($number in 1..649){
+    $abilities=$dex[$number][6].Split(',')
+    $record=$speciesTable[$number-1].Split()
+    $second=if($abilities[1]){$abilities[1]}else{$abilities[0]}
+    if($record[4] -ne $abilities[0] -or $record[5] -ne $second){throw "Ability mismatch $code $number"}
+   }
+  }
   $slots=$book.GetType().GetField('slot',$f).GetValue($book)
   $rankMethod=$book.GetType().GetMethod('StatRanks',$f)
   $ranks=$rankMethod.Invoke($book,@(1))
