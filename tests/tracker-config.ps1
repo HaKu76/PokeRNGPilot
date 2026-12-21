@@ -202,6 +202,27 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $lines=@('--Pokemon Base Stats & Types--','NUM|NAME|TYPE|HP|ATK|DEF|SPA|SPD|SPE')
    $abilityCols=if($code -eq 'IRBJ'){'SpeedBoost|Static|Drizzle|None'}else{'Speed Boost|-------|Leftovers'}
    $lines+=foreach($n in $dex.Keys){"$n|test$n|FIRE / ICE|12|15|16|23|25|31|$abilityCols"}
+   $sample="$tmp/$code-wild.log"
+   $mapping=New-Object 'Collections.Generic.Dictionary[string,int]'
+   $mapping.Add('TEST1',1)
+   $readWild=$t.GetMethod('ReadWildSets',$f)
+   $sets=switch($code){
+    'IRBJ' {@('18 - Pinwheel Forest Grass/Cave (Spring)','21 - Pinwheel Forest Grass/Cave (Spring)','19 - Pinwheel Forest Shaking Spots (Winter)','20 - Pinwheel Forest Grass/Cave (Spring)')}
+    'ADAJ' {@('379 - Route 204 Grass/Cave','380 - Route 204 Grass/Cave','382 - Route 204 Old Rod')}
+    'IPKJ' {@('22 - Sprout Tower Grass/Cave','23 - Sprout Tower Grass/Cave')}
+    default {@('1 - Route 119 Grass/Cave')}
+   }
+   $fixture=@('--Wild Pokemon--')
+   foreach($set in $sets){$fixture+="Set #$set (rate=20)";$fixture+=@('test1 Lv10')*12}
+   Set-Content -Encoding Ascii $sample $fixture
+   $pages=$readWild.Invoke($p,@($sample,$mapping.PSObject.BaseObject))
+   $titles=@(foreach($page in $pages){$page.GetType().GetField('title',$f).GetValue($page)})
+   if($code -eq 'ADAJ' -and ($titles -join '|') -ne 'Route 204|Route 204  #380|Route 204'){throw 'duplicate area'}
+   if($code -eq 'IPKJ' -and ($titles -join '|') -ne 'Sprout Tower 1F|Sprout Tower 2F'){throw 'tower floors'}
+   if($code -eq 'IRBJ'){
+    if($titles[0] -notlike 'Pinwheel Exterior*' -or $titles[1] -notlike 'Pinwheel Interior*' -or $titles[0] -eq $titles[2] -or $titles[3] -notlike '*#20'){throw 'season grouping'}
+    if($pages[2].GetType().GetField('entries',$f).GetValue($pages[2])[0][6] -ne '100'){throw 'shaking spot weights'}
+   }
    $routesBefore=$t.GetField('routes',$f).GetValue($p).Count
    $lines+=@('--Wild Pokemon--','Set #1 - Test Lake Fishing (rate=20)')
    $slotsInSet=if($code -eq 'BPEJ'){10}else{5}

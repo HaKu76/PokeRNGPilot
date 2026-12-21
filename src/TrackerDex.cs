@@ -51,6 +51,10 @@ public partial class Pilot {
   }
   string EncounterName(string key){
    switch(key){
+    case "Shaking Spots":return UI.T("摇动草丛","Shaking grass");
+    case "Doubles Grass":return UI.T("深色草丛","Dark grass");
+    case "Ext. Grass":return UI.T("外侧草丛","Exterior grass");
+    case "Int. Grass":return UI.T("内侧草丛","Interior grass");
     case "Walking":return UI.T("草丛 / 洞窟","Walking");
     case "Surfing":return UI.T("冲浪","Surfing");
     case "Underwater":return UI.T("潜水","Underwater");
@@ -320,16 +324,38 @@ public partial class Pilot {
    }
   }
   static readonly int[] landRates={20,20,10,10,10,10,5,5,4,4,1,1},waterRates={60,30,5,4,1};
+  string LogArea(string area,string method,int number){
+   int preferred=0;
+   if(dexVersion==8||dexVersion==9){
+    int shift=dexVersion==9?4:0;
+    if(area=="Lake Verity"&&method=="Walking")preferred=341+shift;
+    if(area=="Route 204"&&method=="Walking")preferred=379+shift;
+    if(area=="Route 204"&&method=="Old Rod")preferred=382+shift;
+    if(area=="Route 218"&&method=="Walking")preferred=-1;
+   }else if(dexVersion==10&&method=="Walking"){
+    if(area=="Ruins of Alph")preferred=68;
+    if(area=="Dark Cave")preferred=365;
+   }else if(dexVersion==11){
+    if(area=="Wellspring Cave"&&method=="Walking")preferred=181;
+    if(area=="Wellspring Cave"&&method=="Shaking Spots")preferred=182;
+    if(area.StartsWith("Pinwheel",StringComparison.OrdinalIgnoreCase)&&number>=18&&number<=23)
+     return number<21?"Pinwheel Exterior":"Pinwheel Interior";
+   }
+   // Keep non-preferred sets separately discoverable without mixing their probabilities.
+   return preferred!=0&&number!=preferred?area+"  #"+number:area;
+  }
   List<RoutePage> ReadWildSets(string file,Dictionary<string,int> names){
    var result=new List<RoutePage>();
    bool reading=false;
-   string title=null;
+   string title=null,season="";
+   int setNumber=0,towerFloor=0;
+   var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
    var slots=new List<int[]>();
    Action flush=()=>{
     if(title==null)return;
     if(slots.Count==0)throw new InvalidDataException(UI.T("遇敌表为空 ","Empty encounter table ")+title);
     string area=title,method="";
-    foreach(string key in new[]{"Grass/Cave","Doubles Grass","Shaking Grass","Grass","Surfing","Surf","Rock Smash","Fishing","Old Rod","Good Rod","Super Rod","Headbutt","Bug Catching"}){
+    foreach(string key in new[]{"Grass/Cave","Doubles Grass","Shaking Grass","Shaking Spots","Ext. Grass","Int. Grass","Grass","Surfing","Surf","Rock Smash","Fishing","Old Rod","Good Rod","Super Rod","Headbutt","Bug Catching"}){
      int at=title.LastIndexOf(" "+key,StringComparison.OrdinalIgnoreCase);
      if(at<0)continue;
      area=title.Substring(0,at).Trim();method=title.Substring(at+1).Trim();
@@ -337,7 +363,13 @@ public partial class Pilot {
      if(method=="Rock Smash")method="RockSmash";
      break;
     }
-    var page=new RoutePage{layout=-1,original=area,title=area,search=title};
+    area=LogArea(area,method,setNumber);
+    if(dexVersion==10&&area=="Sprout Tower")area+=" "+(++towerFloor)+"F";
+    if(dexVersion==14&&method=="Walking"&&(setNumber==142||setNumber==148))
+     method=setNumber==142?"Ext. Grass":"Int. Grass";
+    if(season!="")area+=" · "+season;
+    if(!used.Add(area+"|"+method))area+="  #"+setNumber;
+    var page=new RoutePage{layout=-1,original=area,title=area,search=area+" "+title+" #"+setNumber};
     Action<int,string,int[]> group=(start,label,weights)=>{
      var sums=new Dictionary<int,int[]>();
      int count=weights==null?slots.Count:weights.Length;
@@ -362,7 +394,7 @@ public partial class Pilot {
      group(0,UI.T("头锤（常见）","Headbutt (C)"),rates);group(6,UI.T("头锤（稀有）","Headbutt (R)"),rates);
     }else{
      int[] rates=null;
-     if(slots.Count==12&&(method.Contains("Grass")||method=="Walking"||method.Contains("Cave")))rates=landRates;
+     if(slots.Count==12&&(method.Contains("Grass")||method=="Walking"||method=="Shaking Spots"||method.Contains("Cave")))rates=landRates;
      if(slots.Count==5&&(method.Contains("Surf")||method=="RockSmash"||method=="Old Rod"))rates=waterRates;
      if(slots.Count==5&&(method=="Good Rod"||method=="Super Rod"||generation==5&&method.Contains("Fishing")))rates=new[]{40,40,15,4,1};
      if(gameGroup=="IPK"||gameGroup=="IPG"){
@@ -382,9 +414,21 @@ public partial class Pilot {
     if(line.StartsWith("--")||line.StartsWith("Randomization of "))break;
     if(line.StartsWith("Set #")){
      flush();
-     int start=line.IndexOf(" - ",StringComparison.Ordinal),end=line.LastIndexOf(" (",StringComparison.Ordinal);
-     if(start<0)throw new InvalidDataException(line);
-     title=line.Substring(start+3,(end>start?end:line.Length)-start-3).Trim();
+     int start=line.IndexOf(" - ",StringComparison.Ordinal),end;
+     if(start<6||!int.TryParse(line.Substring(5,start-5),out setNumber))throw new InvalidDataException(line);
+     title=line.Substring(start+3).Trim();season="";
+     if(generation==5){
+      var match=System.Text.RegularExpressions.Regex.Match(title,@"(?i)\b(Spring|Summer|Autumn|Fall|Winter)\b");
+      if(match.Success){
+       string token=match.Value.ToLowerInvariant();
+       int index=token=="spring"?0:token=="summer"?1:token=="winter"?3:2;
+       season=UI.T("春季|夏季|秋季|冬季","Spring|Summer|Autumn|Winter").Split('|')[index];
+       title=title.Remove(match.Index,match.Length).Replace("()","").Replace("[]","").Replace("  "," ").Trim(' ','-');
+      }
+     }
+     end=title.LastIndexOf(" (",StringComparison.Ordinal);
+     if(end>0&&title.EndsWith(")")&&System.Text.RegularExpressions.Regex.IsMatch(title.Substring(end),@"(?i)rate|^\(\d+%?\)$"))
+      title=title.Substring(0,end).Trim();
     }else if(line!=""){
      var match=System.Text.RegularExpressions.Regex.Match(line,@"^(.+?)\s+Lvs?\.?\s*(\d+)(?:-(\d+))?(?:\s|$)");
      int id,low,high;
