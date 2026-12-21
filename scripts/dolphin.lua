@@ -62,6 +62,7 @@ local function member(pidAddress)
  row[23]=row[2]%25
  for i=0,5 do row[24+i]=math.min(255,word((xd and 0x9c or 0x98)+2*i)) end
  row[30]=u32(addr+(xd and 0x24 or 0x14))
+ row[31]=math.min(255,word(xd and 0x06 or 0xb0))
  return table.concat(row," ")
 end
 local phase,remaining,goal,press,steps,rollback,active=0,0,nil,nil,0,nil,false

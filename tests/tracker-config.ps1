@@ -4,6 +4,29 @@ Add-Type -AssemblyName System.Windows.Forms
 $a=[Reflection.Assembly]::LoadFile((Resolve-Path build/Nds/PokeRNGPilot.exe).Path)
 $pilot=$a.GetType('Pilot')
 $flags=[Reflection.BindingFlags]'Static,NonPublic,Public'
+# Synthetic PK6/PK7 slots with shuffled CDAB blocks.
+$partyType=$a.GetType('PartyReader')
+foreach($generation in 6,7){
+ foreach($handler in 0,1,2){
+  $raw=New-Object byte[] 254
+  $key=[uint32](16 -shl 13)
+  [BitConverter]::GetBytes($key).CopyTo($raw,0)
+  $raw[120]=1
+  $raw[35]=$handler
+  $raw[50]=37
+  $raw[90]=242
+  $raw[236]=5
+  $raw[242]=20
+  $sum=0
+  for($pos=8;$pos -lt 232;$pos+=2){$sum+=[BitConverter]::ToUInt16($raw,$pos)}
+  [BitConverter]::GetBytes([uint16]($sum -band 65535)).CopyTo($raw,6)
+  $words=$partyType.GetMethod('Words',$flags)
+  $words.Invoke($null,@($raw.PSObject.BaseObject,8,224,$key))
+  $words.Invoke($null,@($raw.PSObject.BaseObject,232,22,$key))
+  $row=$partyType.GetMethod('Member',$flags).Invoke($null,@($raw.PSObject.BaseObject,0,$generation,$false))
+  if(($row -split ' ')[30] -ne @(242,37,-1)[$handler]){throw "PK$generation friendship $handler $row"}
+ }
+}
 $forward=$pilot.GetMethod('ForwardSeeds',$flags)
 $sample=$forward.Invoke($null,@([uint32]0,[uint32]37902,1))
 if(($sample|Select-Object -First 1).ToString('X8') -ne '8FA59FB6'){throw 'Emerald initial seed and advances'}

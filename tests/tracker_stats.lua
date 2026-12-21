@@ -128,3 +128,24 @@ for _,rs in ipairs{false,true} do
  mem[999]=1 assert(not tick())
 end
 print("GBA counters, stages, nicknames and damage OK")
+
+-- Synthetic CK3 and XK3 records, no Dolphin process or session directory.
+do
+ local f=assert(io.open("scripts/dolphin.lua"))
+ local script=f:read("*a")
+ f:close()
+ local body=assert(script:match("(local function member.-)local phase"))
+ for _,xd in ipairs{false,true} do
+  local base=0x2000
+  local data={[0]=1,[xd and 0x11 or 0x60]=5,[xd and 0x90 or 0x8c]=20}
+  local function read(a) return data[a-base] or 0 end
+  local member=assert(load("local xd,ReadValue16,ReadValue8,u32=... "..body.." return member"))(xd,read,read,read)
+  for _,value in ipairs{0,127,255,300} do
+   data[xd and 6 or 0xb0]=value
+   local result=member(base+(xd and 0x28 or 4))
+   local fields={}
+   for n in result:gmatch("%d+") do fields[#fields+1]=tonumber(n) end
+   assert(#fields==31 and fields[31]==math.min(255,value),result)
+  end
+ end
+end

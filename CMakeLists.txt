@@ -68,6 +68,7 @@ if(WIN32)
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe" "$<TARGET_FILE:pilot_live>" "$<TARGET_FILE:pilot_pf3>" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat" README.md CREDITS.md "${CMAKE_SOURCE_DIR}/dist"
     COMMAND "${CMAKE_COMMAND}" -E ${copy_tree} assets dist/assets
     COMMAND "${CMAKE_COMMAND}" -E ${copy_tree} scripts dist/scripts
+    COMMAND "${CMAKE_COMMAND}" -P tools/sync_dolphin.cmake
     COMMAND "${CMAKE_COMMAND}" -E ${copy_tree} licenses dist/licenses
     COMMAND "${CMAKE_COMMAND}" -E ${copy_tree} docs dist/docs
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
