@@ -60,6 +60,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($null -ne $counts.GetValue($p)){throw 'stale counters'}
    $view.Dispose()
   }
+  $header=$t.GetMethod('LearnHeader',$f)
+  $header.Invoke($p,@(1,1))
+  if($t.GetField('upcoming',$f).GetValue($p) -le 1){throw "No next move $code"}
+  $header.Invoke($p,@(1,100))
+  if($t.GetField('upcoming',$f).GetValue($p) -ne 0){throw "Max level moves $code"}
   $exp=$t.GetMethod('Experience',$f)
   $caseMon=New-Object long[] 32
   $caseMon[0]=1;$caseMon[2]=5;$caseMon[31]=135

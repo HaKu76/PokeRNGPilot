@@ -425,7 +425,8 @@ public partial class Pilot {
     int hit=Hit(e.X,e.Y);
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0||hit==50?Cursors.Default:Cursors.Hand;
-    string msg=hit==50?ExperienceHint():hit==49?UI.T("右侧对手","Right opponent"):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    if(hit==51)LearnHeader(int.Parse(stats[slots[pick][0]-1].Split()[0]),(int)slots[pick][2]);
+    string msg=hit==51?levelHint:hit==50?ExperienceHint():hit==49?UI.T("右侧对手","Right opponent"):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -443,6 +444,12 @@ public partial class Pilot {
     if(e.Y>=207&&page==ViewPage.Coverage){ChooseCoverage();return;}
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
+    if(hit==51){
+     int dex=int.Parse(stats[slots[pick][0]-1].Split()[0]);
+     LearnHeader(dex,(int)slots[pick][2]);
+     jumpToLevels=true;
+     OpenDex("P",dex);return;
+    }
     if(hit==50)return;
     if(hit==49){pick=7;page=ViewPage.Home;detail=-1;bagOpen=statsOpen=false;Invalidate();return;}
     if(hit==45){OpenDex("P",0);return;}
@@ -505,6 +512,7 @@ public partial class Pilot {
    if(x>=61&&x<Width-122&&y>=35&&y<52)return 46;
    if(x>=61&&x<Width-122&&y>=92&&y<110)return 47;
    if(detail>=0&&!statsOpen&&y>=MovesY&&y<Footer&&x<Width-65)return 48;
+   if(y>=134&&y<MovesY&&x<Width-148&&!statsOpen)return 51;
    if(y>=Footer)return 24;
    if(x>=Width-122&&y<134)return hideValues&&pick>=6?-1:9;
    if(y>=111&&y<134&&showBag&&bag!=null&&bag[2]>0&&pick<6)return 7;
@@ -796,7 +804,12 @@ public partial class Pilot {
      label("PID "+a[1].ToString("X8"),9,218,dim);
      return;
     }
-    label(UI.T("招式","Move"),9,136,white);
+    LearnHeader(meta[0],(int)a[2]);
+    label(learnedHeader,9,136,hover==51?gold:white);
+    if(upcoming>0){
+     int headerEnd=13+(int)Math.Ceiling(g.MeasureString(learnedHeader,font,Width,StringFormat.GenericTypographic).Width);
+     label("("+upcoming+")",headerEnd,136,pick<6&&upcoming==a[2]+1?gold:dim);
+    }
     label("PP",w-143,136,white);label(UI.T("威力","Pow"),w-92,136,white);label(UI.T("命中","Acc"),w-41,136,white);
     box(5,MovesY,w-10,64,"212123");g.DrawRectangle(rule,5,MovesY,w-11,64);
     for(int i=0;i<4;i++){

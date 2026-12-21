@@ -100,6 +100,30 @@ public partial class Pilot {
    }
   }
   DexBook book;
+  int headerDex,headerLevel,upcoming;
+  string learnedHeader,levelHint;
+  bool jumpToLevels;
+  void LearnHeader(int dex,int level){
+   if(headerDex==dex&&headerLevel==level)return;
+   if(book==null)book=new DexBook(dexVersion,stats);
+   headerDex=dex;headerLevel=level;upcoming=0;
+   var levels=new List<string>();
+   int reached=0;
+   string[] row;
+   if(book.pokemon.TryGetValue(dex,out row)){
+    foreach(var pair in row[5].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){
+     int at=int.Parse(pair.Split(':')[0]);
+     if(at==0)continue;
+     if(at<=level)reached++;
+     else if(upcoming==0||at<upcoming)upcoming=at;
+     levels.Add(at.ToString());
+    }
+   }
+   learnedHeader=UI.T("招式","Moves")+"  "+reached+"/"+levels.Count;
+   levelHint=levels.Count==0?UI.T("没有升级招式","No level-up moves"):UI.T("学习等级","Move levels");
+   for(int i=0;i<levels.Count;i++)levelHint+=(i%8==0?"\n":"  ")+levels[i];
+   levelHint+=UI.T("\n点击查看升级招式","\nClick for level-up moves");
+  }
   Panel dexPanel;
   void OpenDex(string kind,int selected){
    if(dexPanel!=null)return;
@@ -218,6 +242,7 @@ public partial class Pilot {
      var b=button(body,prefix+name(target,index)+"   ›",6,y,width,()=>go(target,index));
      b.TextAlign=ContentAlignment.MiddleLeft;b.ForeColor=link;y+=30;
     };
+    int scrollTo=-1;
     int last=k=="R"?routes.Count:k=="P"?book.pokemon.Count:k=="M"?info.Length:abilities.Length;
     while(last>0&&k!="P"&&k!="R"&&!book.text.ContainsKey(k+last))last--;
     int end=last;
@@ -273,9 +298,15 @@ public partial class Pilot {
       jump("P",entry.Key,UI.T("进化为   ","To   "));
       string condition;if(book.text.TryGetValue("E"+entry.Key,out condition))row(condition,muted);
      }
+     if(jumpToLevels)scrollTo=y;
      row(UI.T("升级招式","Level-up moves"),gold);
      foreach(string token in p[5].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){
       string[] v=token.Split(':');
+      if(jumpToLevels&&upcoming>0&&int.Parse(v[0])==upcoming){
+       scrollTo=y;
+       row(UI.T("下次学习","Next level-up moves"),gold);
+       jumpToLevels=false;
+      }
       jump("M",int.Parse(v[1]),v[0]=="0"?UI.T("进化   ","Evo   "):"Lv."+v[0].PadLeft(2)+"   ");
      }
     }else{
@@ -305,8 +336,10 @@ public partial class Pilot {
      }
     }
     body.ResumeLayout();
+    if(scrollTo>=0)body.AutoScrollPosition=new Point(0,scrollTo);
    };
    render(kind,selected);
+   jumpToLevels=false;
   }
  }
 }
