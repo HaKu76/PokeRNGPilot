@@ -758,6 +758,17 @@ local function pokemon(addr)
 end
 -- Append tracker snapshots only while the panel is open.
 local attacks={1,1,2,3,2,3,0,0,0,0,0,0,2,3,1,1,3,2,2,3,1,1,3,2}
+-- BattlePokemon.statStages, reordered to match the tracker stat columns.
+local function battleStages(battle)
+ if emu:read8(battle+0x18)~=6 then return "" end
+ local values={}
+ for i,offset in ipairs{1,2,4,5,3,6,7} do
+  local stage=emu:read8(battle+0x18+offset)
+  if stage>12 then return "" end
+  values[i]=stage
+ end
+ return " "..table.concat(values," ")
+end
 local function member(addr,battle)
  local row=pokemon(addr)
  if row=="-" then return row end
@@ -776,7 +787,9 @@ local function member(addr,battle)
  local ev=addr+32+(6-growth-attacks[order+1]-misc)*12
  local physical,special=read(ev)~mask,read(ev+4)~mask
  local hp=emu:read16(addr+86)
+ local stages=""
  if battle and emu:read16(battle)==tonumber(row:match("^%d+")) then
+  stages=battleStages(battle)
   hp=emu:read16(battle+0x28)
   item=emu:read16(battle+0x2e)
   a,b,pp=read(battle+12),read(battle+16),read(battle+0x24)
@@ -785,7 +798,7 @@ local function member(addr,battle)
   (flags>>31)&1,a&65535,pp&255,(a>>16)&65535,(pp>>8)&255,
   b&65535,(pp>>16)&255,(b>>16)&65535,(pp>>24)&255).." "..item.." "..virus..
   string.format(" %d %d %d %d %d %d %d",pid%25,physical&255,(physical>>8)&255,
-   (physical>>16)&255,special&255,(special>>8)&255,(physical>>24)&255)..' '..read(addr+4)..' '..(((read(addr+40+growth*12)~mask)>>8)&255).." "..(read(addr+36+growth*12)~mask)
+   (physical>>16)&255,special&255,(special>>8)&255,(physical>>24)&255)..' '..read(addr+4)..' '..(((read(addr+40+growth*12)~mask)>>8)&255).." "..(read(addr+36+growth*12)~mask)..stages
 end
 -- Ironmon Tracker, MiscData.HealingItems. Negative values are eighths of max HP.
 local heals={[13]=20,[19]=-8,[20]=-8,[21]=200,[22]=50,[26]=50,[27]=60,[28]=80,

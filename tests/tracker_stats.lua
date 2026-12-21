@@ -23,4 +23,13 @@ for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,fals
  ram[save+case[3]]=0xffffffff~mask
  assert(readStats(save)==nil)
 end
-print("GBA counters OK")
+local stages=assert(source:match("(local function battleStages.-\nend)"))
+local bytes={6,12,0,4,5,7,6,11}
+local env=setmetatable({emu={read8=function(_,a)return bytes[a-0x18+1]end}},{__index=_G})
+local readStages=assert(load(stages.." return battleStages","stages","t",env))()
+assert(readStages(0)==" 12 0 5 7 4 6 11")
+bytes[3]=13
+assert(readStages(0)=="")
+bytes[3],bytes[1]=0,0
+assert(readStages(0)=="")
+print("GBA counters and stages OK")

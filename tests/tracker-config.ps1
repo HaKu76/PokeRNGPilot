@@ -221,6 +221,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $walking[10]='layout 0'
    $p.UpdateTeam($walking,$null)
    if($t.GetField('currentRoute',$f).GetValue($p) -ne 0){throw 'stale route'}
+   $staged=$left+' 0 0 5 0 0 0 0 0 0 123 255 210 12 0 5 7 4 6 11'
+   $battle=[string[]]@('','42',$staged,'-','-','-','-','-',$staged,'0 0')
+   $p.UpdateTeam($battle,$null)
+   $hit=$t.GetMethod('Hit',$f)
+   if($hit.Invoke($p,@(238,52)) -ne 60 -or $hit.Invoke($p,@(238,107)) -ne 64 -or $hit.Invoke($p,@(240,221)) -ne 29){throw "battle stages $code"}
+   $battle[2]=$battle[8]=$staged.Replace('12 0 5 7','13 0 5 7')
+   $p.UpdateTeam($battle,$null)
+   if($t.GetProperty('StageView',$f).GetValue($p)){throw "invalid stages $code"}
    $rows=[string[]]@('','42',$left,$right,'-','-','-','-',$left,'0 0',"double 1 $right")
    $p.UpdateTeam($rows,$null)
    $slots=$t.GetField('slots',$f).GetValue($p)
