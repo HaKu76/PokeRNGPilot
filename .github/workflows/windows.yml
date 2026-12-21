@@ -98,6 +98,15 @@ jobs:
           foreach ($item in 'Dolphin/Dolphin.exe','Dolphin/Sys/Scripts/_Pilot.lua','melonDS/melonDS.exe','docs/platinum.md','PokeRNGPilot.exe','pilot_desktop.dll','pilot_pf3.dll') {
             if (!(Test-Path -LiteralPath "dist/$item")) { throw "Missing $item" }
           }
+      - name: Check packaged covers
+        shell: pwsh
+        run: |
+          $covers = Get-ChildItem assets/covers -Filter *.jpg
+          if ($covers.Count -lt 24) { throw "Missing source covers" }
+          foreach ($cover in $covers) {
+            $out = Join-Path dist/assets/covers $cover.Name
+            if ((Get-FileHash -LiteralPath $out).Hash -ne (Get-FileHash -LiteralPath $cover.FullName).Hash) { throw "Missing or damaged $out" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: PokeRNGPilot-Windows-x64

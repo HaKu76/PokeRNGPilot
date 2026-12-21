@@ -35,7 +35,7 @@ https://github.com/DevonStudios/LuaScripts
 桌面界面参考 PokeFinder Gen 3 IDs、mGBA 和 BizHawk https://github.com/TASEmulators/BizHawk
 窗口和程序图标复用 HaKu76/PokeRNGKit 的 public/favicon.ico，保留原始 32×32 PNG 数据并封装为 Windows ICO。
 步骤交互参考 Pokémon RNG Guides 的 src/components/stepper/stepper.tsx。桌面脚本使用 mGBA 原生 Lua 引擎与 Lua 5.4.8。
-本地日版绿宝石盒封 BPEJ.jpg 源自 HaKu76/Haku76.github.io 的 project/public/images/games/GBA/Pokémon Emerald.jpg。图片版权归原权利人，本地封面不随开源代码发布。
+游戏封面取自 HaKu76/Haku76.github.io 的 project/public/images/games，随便携包提供，图片版权归原权利人。
 
 白金捕捉预测改自项目维护者提供的 G4G5_Capture_RNG.zip 及其测试。内存布局参考 [melonDS 1.1](https://github.com/melonDS-emu/melonDS/tree/1.1) 的 ARMJIT_Memory.h 与 MemConstants.h。
 野生反查使用 PokéFinder 的 [WildSearcher3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Searchers/WildSearcher3.cpp) 和 [WildSearcher4](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen4/Searchers/WildSearcher4.cpp)。

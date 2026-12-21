@@ -6,7 +6,8 @@ work/
 *.ss*
 *.log
 roms/
-/assets/covers/*.jpg
+/saves/
+/states/
 /dist/
 /PokeRNGPilot (Debug).lnk
 *.nds
