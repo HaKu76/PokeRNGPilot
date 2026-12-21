@@ -445,7 +445,9 @@ int extensionEvent(lua_State* L){
 }
 // Copy only plain data between isolated states. The caller owns both Lua
 // stacks, and restores them even if the recipient runs out of memory.
-bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget){
+int callDependency(lua_State* L);
+struct ExportPath{lua_Integer serial;int keys[5];};
+bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget,ExportPath* path=nullptr){
     switch(lua_type(src,index)){
     case LUA_TNIL: lua_pushnil(dst);return true;
     case LUA_TBOOLEAN: lua_pushboolean(dst,lua_toboolean(src,index));return true;
@@ -467,7 +469,17 @@ bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget){
         while(lua_next(src,index)){
             if(--budget<0){lua_pop(src,2);break;}
             if(!lua_istable(src,-2)&&copyValue(src,dst,-2,depth+1,budget)){
-                if(copyValue(src,dst,-1,depth+1,budget))lua_rawset(dst,-3);
+                // Capture the receiver and exact keys, never a pointer into another VM.
+                bool exportable=path&&(lua_type(src,-2)!=LUA_TSTRING||lua_rawlen(src,-2)<=256);
+                if(exportable)path->keys[depth]=lua_absindex(src,-2);
+                if(exportable&&lua_isfunction(src,-1)){
+                    lua_pushinteger(dst,path->serial);
+                    lua_pushvalue(dst,-3);
+                    for(int j=0;j<=depth;j++)copyValue(src,dst,path->keys[j],0,budget);
+                    lua_pushcclosure(dst,callDependency,depth+3);
+                    lua_rawset(dst,-3);
+                }
+                else if(copyValue(src,dst,-1,depth+1,budget,exportable?path:nullptr))lua_rawset(dst,-3);
                 else lua_pop(dst,1);
             }
             lua_pop(src,1);
@@ -481,8 +493,15 @@ bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget){
 int invokeExport(lua_State* dst){
     auto caller=static_cast<lua_State*>(lua_touserdata(dst,2));
     luaL_checkstack(dst,64,"dependency arguments");
-    lua_pushstring(dst,static_cast<const char*>(lua_touserdata(dst,3)));
-    lua_rawget(dst,1);
+    int depth=int(lua_tointeger(dst,3));
+    int keyBudget=5;
+    for(int j=0;j<depth;j++){
+        luaL_checktype(dst,1,LUA_TTABLE);
+        if(!copyValue(caller,dst,lua_upvalueindex(3+j),0,keyBudget))
+            return luaL_error(dst,"Invalid method key");
+        lua_rawget(dst,1);
+        if(j+1<depth)lua_replace(dst,1);
+    }
     luaL_checktype(dst,-1,LUA_TFUNCTION);
     int budget=512,n=lua_gettop(caller);
     for(int i=1;i<=n;i++){
@@ -518,8 +537,10 @@ int callDependency(lua_State* L){
     lua_pushcfunction(dst,invokeExport);
     lua_pushvalue(dst,1);
     lua_pushlightuserdata(dst,L);
-    lua_pushlightuserdata(dst,const_cast<char*>(lua_tostring(L,lua_upvalueindex(2))));
-    lua_pushboolean(dst,n>0&&lua_rawequal(L,1,lua_upvalueindex(3)));
+    int depth=0;
+    while(depth<5&&!lua_isnone(L,lua_upvalueindex(3+depth)))++depth;
+    lua_pushinteger(dst,depth);
+    lua_pushboolean(dst,n>0&&lua_rawequal(L,1,lua_upvalueindex(2)));
     int rc=lua_pcall(dst,4,LUA_MULTRET,0);
     if(rc){
         char msg[256];
@@ -551,24 +572,10 @@ int importDependency(lua_State* L){
     lua_pushboolean(L,1);lua_setfield(L,-2,"isEnabled");
     lua_pushboolean(L,1);lua_setfield(L,-2,"isLoaded");
     int budget=512;
-    if(!copyValue(src,L,1,0,budget))return luaL_error(L,"Missing dependency data");
     void* owner=nullptr;
     lua_getallocf(src,&owner);
-    auto serial=static_cast<ExtensionState*>(owner)->serial;
-    lua_pushnil(src);
-    while(lua_next(src,1)){
-        if(--budget<0){lua_pop(src,2);break;}
-        if(lua_type(src,-2)==LUA_TSTRING&&lua_isfunction(src,-1)&&
-           lua_rawlen(src,-2)<=256&&strlen(lua_tostring(src,-2))==lua_rawlen(src,-2)){
-            lua_pushstring(L,lua_tostring(src,-2));
-            lua_pushinteger(L,serial);
-            lua_pushvalue(L,-2);
-            lua_pushvalue(L,-4);
-            lua_pushcclosure(L,callDependency,3);
-            lua_rawset(L,-3);
-        }
-        lua_pop(src,1);
-    }
+    ExportPath path{static_cast<ExtensionState*>(owner)->serial,{}};
+    if(!copyValue(src,L,1,0,budget,&path))return luaL_error(L,"Missing dependency data");
     lua_setfield(L,-2,"selfObject");
     if(fresh){
         lua_pushvalue(L,-1);lua_rawseti(L,-3,lua_rawlen(L,-3)+1);
