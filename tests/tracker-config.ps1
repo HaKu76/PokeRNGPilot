@@ -1012,6 +1012,17 @@ return {afterRedraw=function()
   if($code -match '^IR' -and !$groups[3].Contains((479*32+4))){throw "Fan Rotom coverage $code"}
   if(!$groups[0].Contains(292) -or !$groups[0].Contains(74) -or !$groups[5].Contains(130)){throw "Electric coverage $code"}
   $sync=$t.GetMethod('SyncCoverage',$f)
+  if($gen -ge 4){
+   $plainMon=$coverageSlots[0]
+   $coverageSlots[0]=[long[]]($plainMon+@(298))
+   $coverageSlots[0][12]=449
+   $sync.Invoke($p,@($false))
+   if(!$groups[2].Contains(74)){throw "Flame Plate coverage $code"}
+   $coverageSlots[0][20]=299
+   $sync.Invoke($p,@($false))
+   if(!$groups[5].Contains(74)){throw "Splash Plate coverage $code"}
+   $coverageSlots[0]=$plainMon
+  }
   $coverageSlots[0][12]=1
   $sync.Invoke($p,@($false))
   if(!$groups[0].Contains(92) -or !$groups[2].Contains(74)){throw "Coverage move refresh $code"}
@@ -1158,6 +1169,40 @@ return {afterRedraw=function()
   $sample[3]=1073741823
   $expected=if($code -match '^(EK|EC|BN|A2)'){'60'}else{'70'}
   if($power.Invoke($p,@(237,$sample.PSObject.BaseObject,0,'0')) -ne $expected){throw "hidden power $code"}
+  $togglePower=$t.GetField('variablePower',$f)
+  $togglePower.SetValue($p,$false)
+  if($power.Invoke($p,@(175,$sample.PSObject.BaseObject,0,'0')) -ne '-' -or $power.Invoke($p,@(284,$sample.PSObject.BaseObject,0,'150')) -ne '150'){throw "Base power $code"}
+  $powerSettings=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
+  $togglePower.SetValue($p,$true)
+  $t.GetMethod('LoadOptions',$f).Invoke($p,(,$powerSettings))
+  if($togglePower.GetValue($p)){throw "Variable power settings $code"}
+  $togglePower.SetValue($p,$true)
+  $typeMethod=$t.GetMethod('MoveType',$f)
+  $itemMon=New-Object long[] 31
+  if($gen -ge 4){
+   foreach($pair in @(@(360,8),@(386,16),@(45,-1))){
+    if($typeMethod.Invoke($p,@($pair[0],$itemMon.PSObject.BaseObject)) -ne $pair[1]){throw "Variable type $code $pair"}
+   }
+   $plates=9,10,12,11,14,1,3,4,2,13,6,5,7,15,16,8
+   for($i=0;$i -lt 16;$i++){
+    $itemMon[20]=298+$i
+    if($typeMethod.Invoke($p,@(449,$itemMon.PSObject.BaseObject)) -ne $plates[$i]){throw "Plate $i $code"}
+   }
+   $itemMon[20]=644
+   if($typeMethod.Invoke($p,@(449,$itemMon.PSObject.BaseObject)) -ne $(if($gen -ge 6){17}else{0})){throw "Pixie Plate $code"}
+  }
+  if($gen -ge 5){
+   for($i=0;$i -lt 4;$i++){
+    $itemMon[20]=116+$i
+    if($typeMethod.Invoke($p,@(546,$itemMon.PSObject.BaseObject)) -ne @(10,12,9,14)[$i]){throw "Drive $i $code"}
+   }
+  }
+  if($gen -eq 7){
+   for($i=1;$i -le 17;$i++){
+    $itemMon[20]=903+$i
+    if($typeMethod.Invoke($p,@(718,$itemMon.PSObject.BaseObject)) -ne $i){throw "Memory $i $code"}
+   }
+  }
   $readWeight=$t.GetMethod('Weight',$f)
   if($code -notmatch '^(AX|BP|GC|GX)'){
    $formed=New-Object long[] 34

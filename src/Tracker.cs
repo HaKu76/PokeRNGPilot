@@ -1101,7 +1101,9 @@ public partial class Pilot {
     return 1;
    }
   }
+  bool variablePower=true;
   string MovePower(int move,long[] mon,int index,string original){
+   if(!variablePower)return original=="0"?"-":original;
    if(move==263){
     int status=Status(mon);
     return status==1||status==4||status==5?"140":original;
@@ -1142,16 +1144,31 @@ public partial class Pilot {
    }
    return original=="0"?"-":original;
   }
-  int MoveType(int id,long[] mon){
-   if(id<=0||id>info.Length)return -1;
-   var move=info[id-1].Split();
+  // Item ids are shared by the DS and 3DS games. Type indices use the panel order.
+  static readonly int[] plateTypes={9,10,12,11,14,1,3,4,2,13,6,5,7,15,16,8};
+  static readonly int[] driveTypes={10,12,9,14};
+  int MoveElement(int id,long[] mon,string baseType){
+   long item=mon.Length>20?mon[20]:0;
+   if(id==449&&generation>=4){
+    if(item>=298&&item<=313)return plateTypes[item-298];
+    if(generation>=6&&item==644)return 17;
+   }
+   if(id==546&&generation>=5&&item>=116&&item<=119)return driveTypes[item-116];
+   if(id==718&&generation==7&&item>=904&&item<=920)return (int)item-903;
    if(id==237){
+    if(hideValues&&Array.IndexOf(slots,mon)>=6)return -1;
     int bits=0;
     for(int j=0;j<6;j++)bits|=(int)((mon[3]>>(j*5))&1)<<j;
     return 1+bits*15/63;
    }
-   int power;
-   return WeightMove(id)||id==175||id==179||id==216||id==218||id==284||id==323||id==376||int.TryParse(move[1],out power)&&power>0?Array.IndexOf(types,move[0]):-1;
+   return Array.IndexOf(types,baseType);
+  }
+  int MoveType(int id,long[] mon){
+   if(id<=0||id>info.Length||mon==null)return -1;
+   var move=info[id-1].Split();
+   // A zero base power can still represent a damaging move (e.g. Gyro Ball).
+   int element=MoveElement(id,mon,move[0]);
+   return element>=0&&DamageClass(id,element)!=0?element:-1;
   }
   static int Effort(long[] a){
    int total=0;
@@ -2279,7 +2296,7 @@ public partial class Pilot {
      if(m<1||m>info.Length||m>=moves.Length){if(detail==i)detail=-1;continue;}
      var move=info[m-1].Split();
      string powerText=MovePower(m,a,i,move[1]);
-     int type=m==237?MoveType(m,a):Array.IndexOf(types,move[0]);
+     int type=MoveElement(m,a,move[0]);
      if(type<0)type=types.Length-1;
      string color=typeInk&&!drawingPartyTheme?colors[type]:"lowerText";
      if(detail==i){
@@ -2291,7 +2308,7 @@ public partial class Pilot {
       label(UI.T("返回","Back"),w-49,195,green);break;
      }
      bool categories=showCategory||drawingPartyTheme;
-     int category=categories?DamageClass(m,type):0;
+     int category=categories&&!(m==237&&generation==3&&type==18)?DamageClass(m,type):0;
      if(category!=0)PixelIcon(g,category==1?physicalIcon:specialIcon,9,y+3,drawingPartyTheme?"lowerText":category==1?"physical":"special");
      int nameX=categories&&moveClasses.Length>0?20:9;
      if(drawingPartyTheme||moveIcons){

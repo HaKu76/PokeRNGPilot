@@ -323,6 +323,7 @@ public partial class Pilot {
   string[] ExportOptions(){
    var rows=new List<string>();
    if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
+   rows.Add("variablePower="+(variablePower?1:0));
    rows.Add("gender="+(displayGender?1:0));rows.Add("category="+(showCategory?1:0));rows.Add("natureNumbers="+(natureNumbers?1:0));
    rows.Add("stoppedSpeed="+(rotation==0?stoppedSpeed:rotation));
    rows.Add("nicknames="+(showNickname?1:0));
@@ -366,6 +367,7 @@ public partial class Pilot {
     return values.TryGetValue(name,out s)&&int.TryParse(s,out n)&&n>=0&&n<=max?n:fallback;
    };
    hideUnbeaten=(hoenn||kanto)&&get("hideUnbeaten",0,1)>0;
+   variablePower=get("variablePower",1,1)>0;
    displayGender=get("gender",0,1)>0;showCategory=get("category",1,1)>0;natureNumbers=get("natureNumbers",1,1)>0;
    stoppedSpeed=Math.Max(1,get("stoppedSpeed",2,5));
    showNickname=get("nicknames",0,1)>0;
@@ -781,6 +783,7 @@ public partial class Pilot {
      toggle(UI.T("显示对手剩余 PP","Show remaining enemy PP"),actualPP,b=>actualPP=b);
      if(hoenn||kanto)toggle(UI.T("底栏显示精灵球捕获率","Poké Ball catch rate"),showCatchRate,b=>showCatchRate=b);
      toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);
+     toggle(UI.T("按当前战况计算招式威力","Calculate variable move power"),variablePower,b=>variablePower=b);
      toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);
     }else if(index==2){
      var labels=UI.T("背景|上框背景|上框边线|正文|辅助文字|强调|提升|降低|招式文字|下框边线|下框背景|标题","Background|Upper box|Upper border|Text|Secondary|Accent|Boost|Drop|Move text|Lower border|Lower box|Heading").Split('|');
