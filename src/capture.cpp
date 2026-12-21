@@ -115,6 +115,21 @@ end
 CustomCode={ExtensionLibrary={},EnabledExtensions={}}
 gui={}
 Drawing={allowCachedImages=true}
+Constants.BLANKLINE="---"
+Theme={COLORS={},DRAW_TEXT_SHADOWS=true,MOVE_TYPES_ENABLED=true}
+function PilotPalette(bg,box,border,fg,dim,gold,green,red)
+ local c=Theme.COLORS
+ c["Main background"]=bg
+ c["Upper box background"],c["Lower box background"]=box,box
+ c["Upper box border"],c["Lower box border"]=border,border
+ c["Default text"],c["Lower box text"],c["Header text"]=fg,fg,fg
+ c["Positive text"],c["Negative text"],c["Intermediate text"]=green,red,gold
+ c["Dim text"]=dim
+end
+PilotPalette(0xff111113,0xff212123,0xff97979c,0xffffffff,0xffb9b9c0,0xffffe464,0xff7cf65a,0xffff6161)
+local function ink(c)
+ return type(c)=="number" and c or Theme.COLORS[c] or Theme.COLORS["Default text"]
+end
 function gui.drawImage(file,x,y,w,h)
  if not file or file=="" then return end
  if not w or not h then w,h=0,0 end
@@ -135,20 +150,89 @@ function gui.drawPixel(x,y,color) emit(1,x,y,1,1,0,color) end
 function gui.drawText(x,y,text,fg,bg,size) emit(3,x,y,size or 9,0,fg or 0xffffffff,bg,tostring(text)) end
 function Drawing.drawText(x,y,text,color,shadow,size)
  if text==nil or text=="" then return end
- if shadow and not size then gui.drawText(x+1,y+1,text,shadow) end
- gui.drawText(x,y,text,color,nil,size)
+ if shadow and Theme.DRAW_TEXT_SHADOWS then gui.drawText(x+1,y+1,text,ink(shadow),nil,size) end
+ gui.drawText(x,y,text,ink(color),nil,size)
 end
 function Drawing.drawHeader(x,y,text,color,shadow,size) Drawing.drawText(x,y,text,color,shadow,size or 15) end
 function Drawing.drawNumber(x,y,n,spacing,color,shadow,size) Drawing.drawText(x,y,n,color,shadow,size) end
+function Drawing.drawRightJustifiedNumber(x,y,n,spacing,...)
+ local dx=n==Constants.BLANKLINE and 8 or ((spacing or 3)-#tostring(n))*5
+ Drawing.drawText(x+dx,y,n,...)
+end
+function Drawing.drawUnderline(b,color)
+ if not b or not b.box then return end
+ local x,y,w,h=table.unpack(b.box)
+ gui.drawLine(x+2,y+h-1,x+w-1,y+h-1,ink(color or b.textColor))
+end
+function Drawing.drawChevron(x,y,w,h,t,dir,color)
+ w,h,t=w or 4,h or 3,t or 1
+ local vertical=dir=="up" or dir=="down"
+ local sign=(dir=="up" or dir=="left") and -1 or 1
+ local depth=vertical and h or w
+ for i=0,t-1 do
+  local edge=(sign<0 and depth+t+1 or t+2)+sign*i
+  local tip=edge+sign*depth
+  if vertical then
+   gui.drawLine(x,y+edge,x+w/2,y+tip,ink(color))
+   gui.drawLine(x+w/2,y+tip,x+w,y+edge,ink(color))
+  else
+   gui.drawLine(x+edge,y,x+tip,y+h/2,ink(color))
+   gui.drawLine(x+tip,y+h/2,x+edge,y+h,ink(color))
+  end
+ end
+end
+function Drawing.drawChevronsVerticalIntensity(x,y,v,max,w,h,t,spacing)
+ for i=0,math.min(max,math.abs(v))-1 do
+  local color=math.abs(v)>max+i and (v>0 and "Positive text" or "Negative text") or "Default text"
+  Drawing.drawChevron(x,y-i*spacing,w,h,t,v>0 and "up" or "down",color)
+ end
+end
+function Drawing.drawMoveEffectiveness(x,y,v)
+ if v==2 or v==4 then
+  Drawing.drawChevron(x,y+4,4,2,1,"up","Positive text")
+  if v==4 then Drawing.drawChevron(x,y+2,4,2,1,"up","Positive text") end
+ elseif v==0.5 or v==0.25 then
+  Drawing.drawChevron(x,y,4,2,1,"down","Negative text")
+  if v==0.25 then Drawing.drawChevron(x,y+2,4,2,1,"down","Negative text") end
+ end
+end
+function Drawing.drawLShape(x,y,r,color,t,n)
+ local right,bottom=r==1 or r==2,r>=2
+ gui.drawRectangle(right and x-n+1 or x,bottom and y-t+1 or y,n,t,0,ink(color))
+ gui.drawRectangle(right and x-t+1 or x,bottom and y-n+1 or y,t,n,0,ink(color))
+end
+function Drawing.drawSelectionIndicators(x,y,w,h,c,t,n,p)
+ p=p+t-1
+ for r=0,3 do
+  Drawing.drawLShape((r==1 or r==2) and x+w+p or x-p,r>=2 and y+h+p or y-p,r,c,t,n)
+ end
+end
+function Drawing.drawImageAsPixels(m,x,y,colors,shadow)
+ if not m then return end
+ colors=colors or (m.getColors and m:getColors()) or m.iconColors or ink()
+ if type(colors)~="table" then colors={colors} end
+ for row,line in ipairs(m) do
+  local col=1
+  while col<=#line do
+   local start=col
+   repeat col=col+1 until col>#line or line[col]~=line[start]
+   local c=colors[line[start]]
+   if c then
+    if shadow and Theme.DRAW_TEXT_SHADOWS then gui.drawRectangle(x+start,y+row,col-start,1,0,ink(shadow)) end
+    gui.drawRectangle(x+start-1,y+row-1,col-start,1,0,ink(c))
+   end
+  end
+ end
+end
 function Drawing.drawPercentageBar(x,y,w,h,p,c,rtl)
  c=c or {}
  local fill=math.max(0,math.min(w,math.floor(w*p+.5)))
- local border=c[2] or 0xff97979c
+ local border=ink(c[2] or 'Upper box border')
  gui.drawLine(x+1,y,x+w-1,y,border)
  gui.drawLine(x+1,y+h,x+w-1,y+h,border)
  gui.drawLine(x,y+1,x,y+h-1,border)
  gui.drawLine(x+w,y+1,x+w,y+h-1,border)
- if fill>0 then gui.drawRectangle(x+(rtl and w-fill or 0),y,fill,h,0,c[1] or 0xffffffff) end
+ if fill>0 then gui.drawRectangle(x+(rtl and w-fill or 0),y,fill,h,0,ink(c[1])) end
 end
 function Drawing.drawPokemonIcon(id,x,y,w,h) emit(4,x,y,w or 32,h or w or 32,id) end
 )lua";
@@ -170,6 +254,14 @@ int extensionEvent(lua_State* L){
         lua_replace(L,1);
     }
     const auto event=static_cast<const char*>(lua_touserdata(L,2));
+    if(!strcmp(event,"@palette")){
+        auto colors=static_cast<const int*>(lua_touserdata(L,3));
+        lua_getglobal(L,"PilotPalette");
+        for(int i=0;i<8;i++)lua_pushinteger(L,uint32_t(colors[i]));
+        lua_call(L,8,0);
+        lua_pushvalue(L,1);lua_pushnil(L);
+        return 2;
+    }
     if(event[0]=='@'){
         lua_pushvalue(L,1);
         lua_getfield(L,1,event+1);

@@ -261,7 +261,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $tile=New-Object Drawing.Bitmap 2,1
    $tile.SetPixel(0,0,[Drawing.Color]::Blue);$tile.SetPixel(1,0,[Drawing.Color]::Lime)
    $tile.Save("$tmp/tile.png",[Drawing.Imaging.ImageFormat]::Png);$tile.Dispose()
-   $draw=[Text.Encoding]::UTF8.GetBytes("return {afterRedraw=function() local x=Constants.SCREEN.WIDTH gui.drawRectangle(x,0,150,64,0,0xff111111) Drawing.drawPercentageBar(x+4,5,40,8,.25,{0xffff0000,0xff00ff00},true) Drawing.drawHeader(x+4,20,'HP',0xffffffff) Drawing.drawPokemonIcon(25,x+64,6,32,32) Drawing.clearImageCache() Drawing.drawImage('tile.png',x+100,2) Drawing.drawImageRegion('tile.png',1,0,1,1,x+105,2,8,8) Drawing.drawImage('missing.png',x+115,2) end}")
+   $draw=[Text.Encoding]::UTF8.GetBytes("return {afterRedraw=function() local x=Constants.SCREEN.WIDTH gui.drawRectangle(x,0,150,64,0,0xff111111) Drawing.drawPercentageBar(x+4,5,40,8,.25,{0xffff0000,0xff00ff00},true) Drawing.drawHeader(x+4,20,'HP',0xffffffff) Drawing.drawPokemonIcon(25,x+64,6,32,32) Drawing.clearImageCache() Drawing.drawImage('tile.png',x+100,2) Drawing.drawImageRegion('tile.png',1,0,1,1,x+105,2,8,8) Drawing.drawImage('missing.png',x+115,2) Drawing.drawImageAsPixels({{1,1,0,2}},x+5,50,{'Positive text','Negative text'}) Drawing.drawMoveEffectiveness(x+20,46,4) Drawing.drawMoveEffectiveness(x+30,46,.25) Drawing.drawSelectionIndicators(x+44,49,14,10,0xff00ffff,1,4,1) Drawing.drawUnderline({box={x+80,48,12,6}},0xffff0000) Drawing.drawRightJustifiedNumber(x+99,48,3,3) end}")
    $plugin=[Activator]::CreateInstance($extType,$ef,$null,@(,$draw),$null)
    $extType.GetField('imageRoot',$ef).SetValue($plugin,[IO.Path]::GetFullPath($tmp))
    $canvas=New-Object Drawing.Bitmap 160,64
@@ -269,11 +269,27 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    try{
     $extType.GetMethod('Paint',$ef).Invoke($plugin,@($p,$graphics))
     if($canvas.GetPixel(100,2).B -ne 255 -or $canvas.GetPixel(101,2).G -ne 255 -or $canvas.GetPixel(112,9).G -ne 255 -or $canvas.GetPixel(113,9).G -ne 17){throw "$code image crop"}
+    $colors=$t.GetField('palette',$f).GetValue($p)
+    $green=$t.GetMethod('PanelColor',$f).Invoke($p,@('7CF65A'))
+    $red=$t.GetMethod('PanelColor',$f).Invoke($p,@('FF6161'))
+    foreach($xy in @(@(5,50),@(6,50),@(22,50),@(22,52))){
+     if($canvas.GetPixel($xy[0],$xy[1]).ToArgb() -ne $green.ToArgb()){throw "$code positive indicator $xy"}
+    }
+    foreach($xy in @(@(8,50),@(32,51),@(32,53))){
+     if($canvas.GetPixel($xy[0],$xy[1]).ToArgb() -ne $red.ToArgb()){throw "$code negative indicator $xy"}
+    }
+    if($canvas.GetPixel(7,50).R -ne 17 -or $canvas.GetPixel(82,53).R -ne 255){throw "$code matrix gap or underline"}
+    foreach($x in 43,59){foreach($y in 48,60){
+     if($canvas.GetPixel($x,$y).ToArgb() -ne [Drawing.Color]::Cyan.ToArgb()){throw "$code selection corners"}
+    }}
+    $colors['7CF65A']=[Drawing.Color]::Blue
     $lock=[IO.File]::Open("$tmp/tile.png",'Open','ReadWrite','None');$lock.Dispose()
     $replacement=New-Object Drawing.Bitmap 2,1
     $replacement.SetPixel(1,0,[Drawing.Color]::Red)
     $replacement.Save("$tmp/tile.png",[Drawing.Imaging.ImageFormat]::Png);$replacement.Dispose()
     $extType.GetMethod('Paint',$ef).Invoke($plugin,@($p,$graphics))
+    if($canvas.GetPixel(22,50).ToArgb() -ne [Drawing.Color]::Blue.ToArgb()){throw "$code theme refresh"}
+    $colors['7CF65A']=$green
     if($canvas.GetPixel(112,9).R -ne 255 -or $canvas.GetPixel(112,9).G -ne 0){throw "$code image cache refresh"}
     if($canvas.GetPixel(33,8).R -ne 17 -or $canvas.GetPixel(34,8).R -ne 255 -or $canvas.GetPixel(44,8).G -ne 255 -or $canvas.GetPixel(150,8).A -ne 0){throw "$code drawing geometry"}
     $glyphs=0;$pixels=0
