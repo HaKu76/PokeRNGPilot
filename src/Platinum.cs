@@ -163,12 +163,20 @@ internal sealed class CapturePanel:DsTool {
    int size=Math.Max(Font.Height+10,Math.Min(36,(table.Height-32)/10));
    foreach(DataGridViewRow row in table.Rows)row.Height=size;
   };
-  foreach(string s in new[]{UI.T("精灵球","Poké Ball"),UI.T("预测","Prediction"),UI.T("判定阈值","Threshold")})table.Columns.Add(s,s);
+  foreach(string s in new[]{UI.T("精灵球","Poké Ball"),UI.T("当前预测","Now"),UI.T("所需推进","RNG calls"),UI.T("判定阈值","Threshold")})table.Columns.Add(s,s);
   foreach(DataGridViewColumn c in table.Columns)c.SortMode=DataGridViewColumnSortMode.Programmatic;
+  table.Columns[2].DefaultCellStyle.NullValue="—";
+  table.Columns[2].HeaderCell.ToolTipText=UI.T("假设 HP、状态和球效果不变。单位为 RNG 调用次数，不能按等待帧数操作。","RNG calls, not elapsed frames. Assumes unchanged HP, status and ball effects.");
+  table.CellFormatting+=(o,e)=>{
+   if(e.ColumnIndex!=2||!(e.Value is int))return;
+   int stepsNeeded=(int)e.Value;
+   e.Value=stepsNeeded>1024?">1024":stepsNeeded==0?UI.T("当前","Now"):"+"+stepsNeeded;
+   e.FormattingApplied=true;
+  };
   table.ColumnHeaderMouseClick+=(o,e)=>SortResults(e.ColumnIndex);
   for(int i=0;i<10;i++){
    int n=i;
-   table.Rows.Add(names[i],"—","—");table.Rows[i].Tag=i;
+   table.Rows.Add(names[i],"—","—","—");table.Rows[i].Tag=i;
   }
   table.SelectionChanged+=(o,e)=>{if(!writing&&table.CurrentCell!=null&&table.CurrentRow!=null&&table.CurrentRow.Tag!=null){selection=(int)table.CurrentRow.Tag;last=null;confirm.Enabled=false;}};
   Controls.AddRange(new Control[]{title,seed,caption,offset,table,option,mode,trainer});
@@ -269,7 +277,7 @@ internal sealed class CapturePanel:DsTool {
   if(UI.English)return line;
   return line.Replace("Next hit: ","下次命中 ").Replace(" RNG calls"," 次推进")
     .Replace("Hit from this command menu","此回合可捕获").Replace("Hit on Use at this offset","此偏移可捕获")
-    .Replace("Guaranteed by catch value","必定捕获").Replace("Entry ","进场种子 ");
+    .Replace("Guaranteed by catch value","必定捕获").Replace("Entry ","重新进场 ");
  }
  void RefreshBattle(){
   if(game.HasExited){Close();return;}
@@ -315,13 +323,15 @@ internal sealed class CapturePanel:DsTool {
     var parts=show?lines[i+4].Split('|'):null;
     string pred=show?parts[1]:"—";
     bool hit=Hit(pred);
-    if(selection==i&&hit&&!pending){
+    if(selection==i&&hit&&!pending&&parts.Length>3&&parts[3]=="0"){
      confirm.Enabled=true;
      confirm.Text=UI.T("确认投球","Confirm throw");
     }
     row.Cells[0].Value=safari?(i==0?UI.T("狩猎球","Safari Ball"):""):names[i];
     row.Cells[1].Value=Result(pred);
-    row.Cells[2].Value=show?(object)int.Parse(parts[2]):"—";
+    int delta;
+    row.Cells[2].Value=show&&parts.Length>3&&int.TryParse(parts[3],out delta)?(object)delta:null;
+    row.Cells[3].Value=show?(object)int.Parse(parts[2]):"—";
     row.DefaultCellStyle.BackColor=hit?Color.FromArgb(210,248,231):Color.White;
     if(safari&&i==0&&table.CurrentRow!=row)table.CurrentCell=row.Cells[0];
    }

@@ -18,6 +18,10 @@ highLow(0x94EBFF49, 0xA3C1A68F, 0x0DD1A8AB, 0x1F98DC2E)
 highLow(0xFFFFFFFF, 0xFFFFFFFF, 0xA2A7749A, 0x941F155E)
 local function check(m, i, limit, outcome, rolls)
   local panel = rng.panel(m, i, 0, 0)
+  for _,ball in ipairs(panel.rows) do
+    eq(ball.advance, rng.nextAdvance(m,ball,panel.skip) or 1025,ball.name.." advance")
+    eq(ball.advance==0,ball.hit,"current only")
+  end
   eq(panel.chosen.threshold, limit, panel.chosen.name)
   eq(rng.resultText(panel.chosen), outcome, panel.chosen.name)
   if rolls then eq(panel.rolls, rolls, "RNG draws") end
@@ -29,7 +33,7 @@ local sprout = {gen=4,hi=0xAFE9DA84,entry=0x000A13BF,species=69,level=10,
                 hp=32,maxhp=32,status=0,turns=0}
 local p = check(sprout, 1, 49931, "X0", "55156 3061 6787 10829")
 eq(p.skip, 4)
-check(sprout, 2, 55187, "HIT")
+eq(check(sprout, 2, 55187, "HIT").target, "Hit from this command menu")
 check(sprout, 3, 61680, "HIT")
 check(sprout, 4, 65536, "AUTO", "Guaranteed by catch value")
 local seed, delta, used = rng.entryTarget(sprout, p.chosen.threshold, p.skip)

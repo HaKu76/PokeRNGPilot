@@ -197,9 +197,9 @@ end
 M.entryTarget = entryTarget
 
 -- Future positions are RNG calls, never a prediction of elapsed frames or turns.
-function M.nextAdvance(m, result, skip)
+function M.nextAdvance(m, result, skip, shared)
   if result.hit then return 0 end
-  local rolls = generate(m, skip + 1024 + 4)
+  local rolls = shared or generate(m, skip + 1024 + 4)
   for delta = 1, 1024 do
     if evaluate(m.gen, rolls, skip+delta+1, result.threshold, result.cc) then return delta end
   end
@@ -356,6 +356,17 @@ end
 function M.panel(m, selected, extra, power)
   local rows, rolls, skip = M.predict(m, extra, power)
   if not rows then return nil, rolls end
+  -- Compare balls against one snapshot. Equal thresholds can share a search
+  -- only when their critical capture checks are also identical.
+  local shared, cache = nil, {}
+  for _, candidate in ipairs(rows) do
+    local key = candidate.threshold .. "/" .. tostring(candidate.cc)
+    if not cache[key] then
+      if not candidate.hit and not shared then shared = generate(m, skip+1028) end
+      cache[key] = M.nextAdvance(m, candidate, skip, shared) or 1025
+    end
+    candidate.advance = cache[key]
+  end
   local row = rows[selected] or rows[1]
   local first = skip + 1
   local detail = {}
@@ -368,14 +379,14 @@ function M.panel(m, selected, extra, power)
   local count = row.threshold == U16 and 0 or m.gen == 4 and 4 or row.critical and 1 or 3
   for i = first, first+count-1 do detail[#detail+1] = tostring(rolls[i]) end
   local target
-  if m.entry then
+  if m.entry and not row.hit then
     local seed, delta, used = entryTarget(m, row.threshold, skip)
     if seed then target = fmt("Entry %08X +%d > %08X (%+d)", m.entry, used, seed, delta) end
   end
   if not target and row.hit then
     target = m.dp and "Hit on Use at this offset" or "Hit from this command menu"
   elseif not target then
-    local advance = M.nextAdvance(m, row, skip)
+    local advance = row.advance <= 1024 and row.advance
     target = fmt("Next hit: %s RNG calls", advance and ("+"..advance) or ">1024")
   end
   return {rows=rows, chosen=row, seed=seedText(m), skip=skip, target=target,
@@ -400,7 +411,7 @@ function M.capture(read8,read16,read32,selected,offset,power,dpSkip)
   local lines = {fmt("#%03d    Lv.%d    HP %d / %d    T%d",m.species,m.level,m.hp,m.maxhp,m.turns+1),
                  p.seed.."    +"..p.skip,p.target,p.rolls}
   for _,row in ipairs(p.rows) do
-    lines[#lines+1] = row.name.."|"..M.resultText(row).."|"..row.threshold
+    lines[#lines+1] = row.name.."|"..M.resultText(row).."|"..row.threshold.."|"..row.advance
   end
   return table.concat(lines,"\n")
 end
