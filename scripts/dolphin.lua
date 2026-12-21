@@ -78,7 +78,21 @@ local function checkTeam(base)
  end
  return false
 end
-local function restore()
+local probe,before,origin,tries,retry,measured,skipped
+local function measure(trainer)
+ local a,found=nextSeed(press),nil
+ for i=0,10000 do
+  local b=nextSeed(a)
+  if a>>16==trainer&0xffff and b>>16==trainer>>16 then
+   if found then return nil end
+   found=i
+  end
+  a=b
+ end
+ return found
+end
+local function restore(again)
+ retry=again
  ReleaseButton("A")
  phase,steps=7,0
  LoadState(false,rollback)
@@ -87,7 +101,13 @@ function onStateSaved()
  if phase==1 then phase=3 end
 end
 function onStateLoaded()
- if phase==7 then phase,active=-1,false end
+ if phase==7 then
+  if retry then phase,steps,retry=3,0,false
+  else
+   phase,active=skipped and -8 or -1,false
+   if kind==16 then remaining=measured or 0 end
+  end
+ end
 end
 local function control(seed,trainer)
  if tick%6==1 or active then
@@ -102,6 +122,7 @@ local function control(seed,trainer)
      if phase==1 then phase,active=-2,false else restore() end
     elseif k==23 and not active then
      -- Same request order as mGBA: seed, PID, packed IVs, trainer, offset, key, species.
+     skipped=false
      kind,desiredPid,desiredIvs,desiredSpecies=k,s,target,dex
      if not dex or dex<1 or dex>411 or offset~=trainer or button~=1 or adjust<0 or adjust>10000
         or checkTeam(party) or checkTeam(map[3]) then phase=-4
@@ -117,13 +138,15 @@ local function control(seed,trainer)
       end
      end
     elseif k==16 and not active then
-     kind=k
+     kind,origin,tries,measured,skipped=k,target,0,nil,false
      local one=nextSeed(target)
      goal=t|(s<<16)
      press=target
-     if offset<0 or offset>10000 or trainer~=0 or goal==0 or (one>>16)~=t or (nextSeed(one)>>16)~=s then
+     if offset<0 or offset>10000 or goal==0 or (one>>16)~=t or (nextSeed(one)>>16)~=s then
       phase=-4
      else
+      probe=offset==0 and not xd
+      if probe then press=seed end
       for i=1,offset do press=((press-0x269ec3)*0xb9b33155)&0xffffffff end
       remaining=distance(seed,press)
       if remaining>1000000 then phase=-4
@@ -140,13 +163,33 @@ local function control(seed,trainer)
  if not active then return end
  steps=steps+1
  if phase==3 then
+  if kind==16 and probe then press,probe=seed,false end
   remaining=distance(seed,press)
-  if remaining==0 then PressButton("A") phase,steps=6,0
-  elseif remaining>1000000 or steps>1001000 then restore() end
+  if remaining==0 then
+   before=trainer
+   PressButton("A") phase,steps=6,0
+  elseif remaining>1000000 or steps>1001000 then
+   skipped=kind==16
+   restore()
+  end
  elseif phase==6 then
   if steps==1 then ReleaseButton("A") end
   if kind==23 and (checkTeam(party) or checkTeam(map[3])) then phase,active=11,false
-  elseif kind==16 and trainer==goal then phase,active=4,false
+  elseif kind==16 and trainer~=0 and trainer~=before and party then
+   if trainer==goal then
+    remaining,phase,active=measure(trainer) or 0,4,false
+   elseif not xd then
+    local delta=measure(trainer)
+    if delta then
+     measured=delta
+     local aim=origin
+     for i=1,delta do aim=((aim-0x269ec3)*0xb9b33155)&0xffffffff end
+     tries=tries+1
+     local again=tries<=3 and aim~=press
+     press=aim
+     restore(again)
+    elseif steps>600 then restore() end
+   elseif steps>600 then restore() end
   elseif steps>600 then restore() end
  elseif (phase==1 or phase==7) and steps>1200 then phase,active=-3,false end
 end

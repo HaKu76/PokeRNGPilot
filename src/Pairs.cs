@@ -289,13 +289,24 @@ public partial class Pilot {
    grid.RowCount=size;summary.Text=size.ToString("N0")+UI.T(" 条"," results");
    Selected();
   }
+  static uint RollsTo(uint a,uint b){
+   unchecked{
+    uint mul=214013,add=2531011,n=0;
+    for(int i=0;i<32&&a!=b;i++){
+     uint bit=1u<<i;
+     if(((a^b)&bit)!=0){a=a*mul+add;n|=bit;}
+     add*=mul+1;mul*=mul;
+    }
+    return n;
+   }
+  }
   void Selected(){
    if(Working)return;
    int j=grid.CurrentCell==null||grid.RowCount==0||grid.CurrentCell.RowIndex<0||grid.CurrentCell.RowIndex>=order.Length?-1:Index(grid.CurrentCell.RowIndex);
-   if(j<0){target.Text=UI.T("选择一行结果","Select a result");run.Enabled=false;return;}
+   if(j<0){rail.Index=0;target.Text=UI.T("选择一行结果","Select a result");run.Enabled=false;return;}
    target.Text=String.Format("TID {0:D5}    SID {1:D5}\n",rows[j+1]&65535,rows[j+1]>>16)+
     (byDate?DateAt(j).ToString("yyyy-MM-dd HH:mm")+"    ":"")+"Seed "+rows[j+2].ToString("X8");
-   status.Text=gc?UI.T("在取名确认前等待\n核对偏移值后点击自动确认","Wait at the name prompt.\nCheck the offset, then confirm."):
+   status.Text=code.StartsWith("GC6")?UI.T("取好名字，停在确认名字的「はい」\n不要按 A，点击自动确认\n偏移值填 0 可自动试按校准","Wait on Yes at name confirmation.\nClick Auto confirm instead of A.\nOffset 0 calibrates automatically."):gc?UI.T("在取名确认前等待\n核对偏移值后点击自动确认","Wait at the name prompt.\nCheck the offset, then confirm."):
     UI.T("停在小田卷博士的最后一句\n偏移值填 0 可自动校准","Wait at Birch’s last prompt.\nSet offset to 0 to auto-calibrate.");
    rail.Index=valid?(generated?2:1):0;
    run.Enabled=valid&&!generated;
@@ -342,7 +353,7 @@ public partial class Pilot {
     if(Working)Complete(UI.T("游戏已关闭","Game closed"));
     valid=read.Enabled=run.Enabled=false;live.Text=UI.T("未连接","Offline");rail.Index=0;
     if(gc)party.UpdateTeam(PartyReader.Empty());
-    if(!running)dir=null;
+    if(!running){dir=null;if(gc)group.Update(IntPtr.Zero,this,Steps,false);}
     return;
    }
    if(gc)group.Update(Library.DolphinWindow(child,code),this,Steps,pilot.linked.Checked);
@@ -364,25 +375,36 @@ public partial class Pilot {
     string[] h=lines[0].Split();
     if(h.Length!=(gc?6:8)||gc&&h[3]!=code)return;
     current=Convert.ToUInt32(h[gc?0:2],gc?16:10);uint actual=uint.Parse(gc?lines[1]:h[4]);
-    generated=actual!=0||(!gc&&h[3]=="1");
+    generated=gc?h[4]=="4"&&grid.CurrentCell!=null&&actual==rows[Index(grid.CurrentCell.RowIndex)+1]:actual!=0||h[3]=="1";
     int phase=int.Parse(h[gc?4:5]);uint left=uint.Parse(h[gc?5:7]);
     last=time;
     if(gc&&party.Visible)party.UpdateTeam(lines);
     if(!valid){valid=true;if(!Working)Selected();}
     live.Text="Seed "+current.ToString("X8")+"    "+UI.T("帧 ","Frame ")+h[gc?1:0]+"\n"+
      (!generated?UI.T("等待生成 ID","Waiting for IDs"):String.Format("TID {0:D5}    SID {1:D5}",actual&65535,actual>>16));
+    bool reachable=true;
+    if(gc){
+     live.Text="Seed "+current.ToString("X8")+"    "+UI.T("模拟帧 ","Frame ")+h[1]+"\n"+
+      (actual==0?UI.T("等待读数","Waiting"):String.Format("TID {0:D5}    SID {1:D5}",actual&65535,actual>>16)+(generated?"":UI.T("（未核对）"," (pending)")));
+     if(!Working&&!generated&&grid.CurrentCell!=null){
+      uint delta=RollsTo(current,rows[Index(grid.CurrentCell.RowIndex)+2]);
+      reachable=delta<=1000000&&delta>=offset.Value;
+      live.Text+="\n"+(reachable?UI.T("剩余推进 ","Remaining ")+delta.ToString("N0"):UI.T("超出推进范围，请读档或重选","Out of range. Reload or reselect."));
+     }
+    }
     if(Working&&time>=sent&&!File.Exists(Path.Combine(dir,"request"))){
      if(phase==4&&generated){
-      if(!gc&&offset.Value==0&&left>0&&left<=10000)offset.Value=left;
+      if((gc||offset.Value==0)&&left>0&&left<=10000)offset.Value=left;
       Complete(UI.T("表里 ID 已核对","IDs verified"));
      }
-     else if(phase<0)Complete(phase==-7?UI.T("未生成 ID，已回退\n请停在小田卷博士的最后一句","No IDs generated. Restored.\nWait at Birch’s last prompt."):phase==-4?UI.T("目标已过或游戏状态不符","Target passed or invalid state"):
+     else if(phase<0)Complete(phase==-8?UI.T("已回退，未能停在目标推进\n请从更早的存档改变进入取名的时机","Restored. Retry from an earlier save\nwith different entry timing."):phase==-7?UI.T("未生成 ID，已回退\n请停在小田卷博士的最后一句","No IDs generated. Restored.\nWait at Birch’s last prompt."):phase==-4?UI.T("目标已过或游戏状态不符","Target passed or invalid state"):
       phase==-3?UI.T("即时存读档失败","State error"):UI.T("已回退","Restored")+(!gc&&left>0&&left<=10000?UI.T("    实测偏移 ","    Measured offset ")+left:""));
+     else if(gc&&phase==7)status.Text=UI.T("正在回读即时存档","Restoring state");
      else if(phase==3)status.Text=gc?UI.T("剩余推进 ","Remaining ")+left:pilot.NativeWait(left);
      else if(phase==6)status.Text=UI.T("正在核对 ID","Checking IDs");
     }
-    read.Enabled=!Working;run.Enabled=Working||!generated&&grid.CurrentCell!=null;
-    rail.Index=generated?2:1;
+    read.Enabled=!Working;run.Enabled=Working||reachable&&!generated&&grid.CurrentCell!=null;
+    rail.Index=grid.CurrentCell==null?0:generated||Working&&phase==6?2:1;
    }catch(IOException){}catch(FormatException){}catch(OverflowException){}
   }
  }
