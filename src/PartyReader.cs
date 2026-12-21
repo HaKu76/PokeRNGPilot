@@ -152,11 +152,11 @@ internal sealed class PartyReader {
   if(!four){
    int mode=enemy+(bw?0x3b0a4:0x3c530);
    if(mode>=ram.Length||ram[mode]>3)return rows;
-   active=ram[mode]==0?1:2;
+   active=Math.Min(3,1+ram[mode]);
    if(U32(ram,root+0x50)!=0){stride=0x38;active=2;}
   }
   var result=(string[])rows.Clone();
-  int first=-1,second=-1;
+  int first=-1,second=-1,third=-1;
   for(int position=0;position<active*2;position++){
    bool opponent=(position&1)!=0;
    int stage,member=-1,live=-1;
@@ -182,7 +182,7 @@ internal sealed class PartyReader {
    int slot=opponent?8:-1;
    if(!opponent){
     for(int j=2;j<8;j++)if(rows[j].StartsWith(fields[0]+" "+fields[1]+" ")){slot=j;break;}
-    if(slot<0||slot==first+2&&first>=0)continue;
+    if(slot<0||slot-2==first||slot-2==second)continue;
    }
    if(!four){
     int hp=U16(ram,live+0x10),max=U16(ram,live+14);
@@ -197,10 +197,11 @@ internal sealed class PartyReader {
    if(Array.Exists(offsets,n=>ram[stage+n]>12))continue;
    mon=String.Join(" ",fields)+" "+String.Join(" ",Array.ConvertAll(offsets,n=>ram[stage+n].ToString()));
    if(!opponent){
-    if(position==0)first=slot-2;else second=slot-2;
+    if(position==0)first=slot-2;else if(position==2)second=slot-2;else third=slot-2;
     result[slot]=mon;
    }else if(position==1)result[8]=mon;
-   else if(second>=0){Array.Resize(ref result,11);result[10]="double "+second+" "+mon;}
+   else if(position==3&&second>=0){Array.Resize(ref result,11);result[10]="double "+second+" "+mon;}
+   else if(position==5&&third>=0&&result.Length==11){Array.Resize(ref result,12);result[11]="triple "+third+" "+mon;}
   }
   if(first<0||result[8]==rows[8])return rows;
   result[9]=first+rows[9].Substring(rows[9].IndexOf(' '));

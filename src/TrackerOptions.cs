@@ -133,7 +133,12 @@ public partial class Pilot {
    int which=Array.IndexOf(shortcuts,keyData);
    if(which<0)return base.ProcessCmdKey(ref msg,keyData);
    if(which<7){
-    if(which==6&&slots[7]!=null&&(pick==6||slots[6]==null))which=7;
+    if(which==6){
+     for(int i=0;i<3;i++){
+      int next=6+((pick<6?0:pick-5)+i)%3;
+      if(slots[next]!=null){which=next;break;}
+     }
+    }
     if(slots[which]==null)return true;
     pick=which;page=ViewPage.Home;
    }else if(which==8){OpenDex("P",0);return true;}

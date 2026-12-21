@@ -321,6 +321,34 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.UpdateTeam($pairRows,$null)
    $t.GetField('pick',$f).SetValue($p,1)
    if($power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne '200/80'){throw "double punishment $code"}
+   if(!$four){
+    $ram[$partyAt-4]=3
+    $ram[$modeAt]=2
+    foreach($pos in 4,5){
+     $words.Invoke($null,@($raw.PSObject.BaseObject,136,20,[uint32]$raw[0]))
+     $raw[0]=21+$pos
+     $words.Invoke($null,@($raw.PSObject.BaseObject,136,20,[uint32]$raw[0]))
+     $addr=0x300000+$pos*512
+     $source=if($pos -eq 4){$ownAt+2*$step}else{$enemyAt+2*$step}
+     $raw.CopyTo($ram,$source)
+     if($pos -eq 4){$raw.CopyTo($ram,($partyAt+2*$step))}
+     [BitConverter]::GetBytes((0x2000000+$addr)).CopyTo($ram,($rootAt+8+28*($pos-4)))
+     [BitConverter]::GetBytes((0x2000000+$source)).CopyTo($ram,$addr)
+     $ram[$addr+14]=20;$ram[$addr+16]=7;$ram[$addr+24]=5
+     ([byte[]](9,6,6,6,6,6,6)).CopyTo($ram,($addr+0xfc))
+    }
+    $trio=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$null))
+    if($trio[11] -notmatch '^triple 2 1 26 '){throw "triple slot snapshot $code"}
+    $p.UpdateTeam($trio,$null)
+    $t.GetField('pick',$f).SetValue($p,1)
+    if($power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne '200/80/120'){throw "triple punishment $code"}
+    $p.Width=328
+    $hit=$t.GetMethod('Hit',$f)
+    if($hit.Invoke($p,@(208,10)) -ne 6 -or $hit.Invoke($p,@(230,10)) -ne 49 -or $hit.Invoke($p,@(258,10)) -ne 57){throw "triple tabs $code"}
+    $t.GetField('pick',$f).SetValue($p,8)
+    $p.UpdateTeam($pairRows,$null)
+    if($t.GetField('pick',$f).GetValue($p) -ne 6 -or $t.GetField('thirdPartner',$f).GetValue($p) -ne -1){throw "triple to double $code"}
+   }
    $ram[$at+2]=13
    if($panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))[8].Split().Count -ne 32){throw "invalid NDS stages $code"}
   }
