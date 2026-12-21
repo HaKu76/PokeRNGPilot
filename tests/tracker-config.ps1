@@ -226,10 +226,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   }
   $show=$t.GetMethod('ShowOptions',$f)
   $click=[Windows.Forms.Control].GetMethod('OnClick',$f)
-  foreach($tab in 0,1,2,3){
+  $tabCount=if($code -match '^(AX|BP)'){5}else{4}
+  foreach($tab in 0..($tabCount-1)){
    $show.Invoke($p,@([int]$tab))
    $pane=$t.GetField('optionsPanel',$f).GetValue($p)
-   if(!$pane -or $pane.Controls.Count -ne 7){throw "$code options layout"}
+   if(!$pane -or $pane.Controls.Count -ne (3+$tabCount)){throw "$code options layout"}
+   if($tab -eq 4){
+    $box=$pane.Controls.Find('StreamWelcome',$true)[0]
+    $box.Text="Pilot=1`r`nWelcome"
+    $t.GetField('showFavorites',$f).SetValue($p,$true)
+    $saved=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
+    $t.GetMethod('LoadOptions',$f).Invoke($p,(,[string[]]$saved))
+    if($t.GetField('welcome',$f).GetValue($p) -ne $box.Text){throw 'welcome round trip'}
+   }
    $t.GetField('iconSet',$f).SetValue($p,5)
    $click.Invoke($pane.Controls[1],@([EventArgs]::Empty))
    if($t.GetField('iconSet',$f).GetValue($p) -ne 0){throw 'Cancel did not restore settings'}
@@ -242,6 +251,21 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   try{
    if($t.GetField('iconSet',$f).GetValue($other) -ne 5){throw 'settings missing'}
   }finally{$other.Dispose()}
+  if($tabCount -eq 5){
+   $empty=[Activator]::CreateInstance($t,@($code))
+   try{
+    $empty.Width=328
+    $t.GetMethod('LoadOptions',$f).Invoke($empty,(,[string[]]$saved))
+    $press=$t.GetMethod('OnMouseDown',$f)
+    foreach($x in 54,164,273){
+     $press.Invoke($empty,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,$x,124,0)))
+     $opened=$t.GetField('dexPanel',$f).GetValue($empty)
+     if(!$opened -or $opened.IsDisposed){throw "Welcome dex $code $x"}
+     $opened.Dispose()
+    }
+    if($t.GetMethod('Hit',$f).Invoke($empty,@(100,188)) -ne 45){throw "Welcome search $code"}
+   }finally{$empty.Dispose()}
+  }
   $image=New-Object Drawing.Bitmap(64,64)
   $graphics=[Drawing.Graphics]::FromImage($image)
   try{

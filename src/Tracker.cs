@@ -830,6 +830,7 @@ public partial class Pilot {
    menu.Items.Add(UI.T("外观与显示","Appearance"),null,(o,e)=>ShowOptions(0));
    menu.Items.Add(UI.T("战斗设置","Battle options"),null,(o,e)=>ShowOptions(1));
    menu.Items.Add(UI.T("主题配色","Colors"),null,(o,e)=>ShowOptions(2));
+   if(hoenn||kanto)menu.Items.Add(UI.T("直播设置","Stream settings"),null,(o,e)=>ShowOptions(4));
    menu.Items.Add(UI.T("快捷键","Shortcuts"),null,(o,e)=>ShowOptions(3));
    menu.Items.Add(UI.T("操作说明","Controls"),null,(o,e)=>MessageBox.Show(this,UI.T("点击头像切换队员，点击招式查看详情。\n右键能力名称可标记加减，右键其他区域返回首页。\n对战记录自动保存。","Click a portrait or move for details.\nRight-click a stat to mark it, or elsewhere to return home.\nLogs persist.")));
    menu.Show(this,new Point(Width/2,198));
@@ -951,6 +952,7 @@ public partial class Pilot {
     }
     if(hit==50)return;
     if(hit==49||hit==57){pick=hit==49?7:8;page=ViewPage.Home;detail=-1;bagOpen=statsOpen=false;Invalidate();return;}
+    if(hit>=80&&hit<=82){OpenDex("P",int.Parse(stats[startupIds[hit-80]-1].Split()[0]));return;}
     if(hit==45){OpenDex("P",0);return;}
     if(hit==46){OpenDex("P",int.Parse(stats[slots[pick][0]-1].Split()[0]));return;}
     if(hit==47){
@@ -999,7 +1001,11 @@ public partial class Pilot {
     int n=x<198?x/33:6;
     return slots[n]!=null?n:-1;
    }
-   if(slots[pick]==null)return y>=135&&y<167?45:-1;
+   if(slots[pick]==null){
+    if(showFavorites&&y>=110&&y<162&&x>=0&&x<Width)return 80+3*x/Width;
+    int top=showFavorites?176:135;
+    return y>=top&&y<top+32?45:-1;
+   }
    if(page==ViewPage.Menu){
     int column=x<Width/2?0:1;
     if(y>=198)return (hoenn||kanto)&&column==0?43:44;
@@ -1190,7 +1196,21 @@ public partial class Pilot {
     for(int i=0;i<3;i++)box(w-50,10+5*i,14,2,white);
     label("×",w-21,10,dim);
     var a=slots[pick];
-    if(a==null){label(UI.T("等待队伍数据","Waiting for party"),w/2-50,100,dim);box(8,135,w-16,32,hover==45?"41414A":"26262B");label(UI.T("查询图鉴","Look up"),w/2-26,145,gold);return;}
+    if(a==null){
+     using(var format=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter})
+     using(var brush=new SolidBrush(PanelColor(dim))){
+      g.DrawString(String.IsNullOrWhiteSpace(welcome)?UI.T("等待队伍数据","Waiting for party"):welcome,font,brush,
+       new RectangleF(10,40,w-20,showFavorites?66:90),format);
+     }
+     if(showFavorites)for(int i=0;i<3;i++){
+      int center=w*(2*i+1)/6;
+      if(hover==80+i)box(center-28,110,56,52,"41414A");
+      Sprite(g,startupIds[i],center-24,112,48);
+     }
+     int top=showFavorites?176:135;
+     box(8,top,w-16,32,hover==45?"41414A":"26262B");
+     label(UI.T("查询图鉴","Look up"),w/2-26,top+10,gold);return;
+    }
     var meta=Array.ConvertAll(stats[a[0]-1].Split(),int.Parse);
     int nature=a.Length>22&&a[22]>=0&&a[22]<25?(int)a[22]:(int)(a[1]%25);
     if(page==ViewPage.Catch&&catchState!=null){DrawCatch(label,box,w);return;}
