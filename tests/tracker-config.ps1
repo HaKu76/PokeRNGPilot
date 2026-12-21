@@ -11,7 +11,7 @@ foreach($generation in 6,7){
   $raw=New-Object byte[] 254
   $key=[uint32](16 -shl 13)
   [BitConverter]::GetBytes($key).CopyTo($raw,0)
-  $raw[120]=1
+  $raw[120]=1;$raw[141]=25;$raw[232]=4
   $raw[35]=$handler
   $raw[50]=37
   $raw[90]=242
@@ -24,6 +24,7 @@ foreach($generation in 6,7){
   $words.Invoke($null,@($raw.PSObject.BaseObject,8,224,$key))
   $words.Invoke($null,@($raw.PSObject.BaseObject,232,22,$key))
   $row=$partyType.GetMethod('Member',$flags).Invoke($null,@($raw.PSObject.BaseObject,0,$generation,$false))
+  if($row -notmatch ' 4 3$'){throw "PK$generation status and form"}
   if(($row -split ' ')[30] -ne @(242,37,-1)[$handler]){throw "PK$generation friendship $handler $row"}
  }
 }
@@ -149,6 +150,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $expected=if($code -match '^(EK|EC|BN|A2)'){'60'}else{'70'}
   if($power.Invoke($p,@(237,$sample.PSObject.BaseObject,0,'0')) -ne $expected){throw "hidden power $code"}
   $readWeight=$t.GetMethod('Weight',$f)
+  if($code -notmatch '^(AX|BP|GC|GX)'){
+   $formed=New-Object long[] 34
+   $formed[0]=487;$formed[33]=1
+   if($readWeight.Invoke($p,(,$formed.PSObject.BaseObject)) -ne 6500){throw "Origin Giratina $code"}
+   if($code -match '^(EK|EC|BN|A2)'){
+    $formed[0]=710;$formed[33]=3
+    if($readWeight.Invoke($p,(,$formed.PSObject.BaseObject)) -ne 150){throw "Super Pumpkaboo $code"}
+    $formed[20]=539
+    if($readWeight.Invoke($p,(,$formed.PSObject.BaseObject)) -ne 75){throw "Super Pumpkaboo float stone $code"}
+   }
+  }
   $weighed=New-Object long[] 30
   $weighed[0]=1
   foreach($pair in @(@(134,0,138),@(135,0,34),@(134,539,69),@(135,539,17),@(103,539,69),@(0,539,34))){
@@ -472,10 +484,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $raw=New-Object byte[] $step
     $raw[136]=if($four){16}else{4};$raw[0]=21+$j;$raw[6]=1;$raw[8]=1;$raw[140]=5;$raw[142]=12;$raw[144]=20
     if($j -eq 1){
-     $raw[59]=128
+     $raw[59]=128;$raw[64]=9
      $letter=if($four){3}else{0x3042}
      [BitConverter]::GetBytes([uint16]$letter).CopyTo($raw,72)
-     [BitConverter]::GetBytes([uint16](32769+$letter)).CopyTo($raw,6)
+     [BitConverter]::GetBytes([uint16](32778+$letter)).CopyTo($raw,6)
     }
     $words.Invoke($null,@($raw.PSObject.BaseObject,8,128,[uint32][BitConverter]::ToUInt16($raw,6)))
     $words.Invoke($null,@($raw.PSObject.BaseObject,136,20,[uint32](21+$j)))
@@ -501,7 +513,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $panelRead=$readerType.GetMethod('NdsPanel',$f)
    $plain=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
    $liveRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
-   if($liveRows[9] -notmatch '^1 ' -or $liveRows[3] -notmatch ' 12 0 5 7 4 6 11 (16|4)$' -or $liveRows[8].Split().Count -ne 40 -or $plain[3].Split().Count -ne 32){throw "NDS active slots $code"}
+   if($liveRows[9] -notmatch '^1 ' -or $liveRows[3] -notmatch ' 12 0 5 7 4 6 11 (16|4) 1$' -or $liveRows[8].Split().Count -ne 41 -or $plain[3].Split().Count -ne 32){throw "NDS active slots $code"}
    $p.UpdateTeam($liveRows,$null)
    $counts=$t.GetField('encounterStats',$f).GetValue($p)[1]
    $individuals=$counts.GetType().GetField('individuals',$f).GetValue($counts)
@@ -576,7 +588,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($t.GetField('pick',$f).GetValue($p) -ne 6 -or $t.GetField('thirdPartner',$f).GetValue($p) -ne -1){throw "triple to double $code"}
    }
    $ram[$at+2]=13
-   if($panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))[8].Split().Count -ne 33){throw "invalid NDS stages $code"}
+   if($panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))[8].Split().Count -ne 34){throw "invalid NDS stages $code"}
   }
   if($code -in 'IPKJ','IPGJ'){
    $readerType=$a.GetType('PartyReader')

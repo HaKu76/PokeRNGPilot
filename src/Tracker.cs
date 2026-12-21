@@ -514,11 +514,27 @@ public partial class Pilot {
    return UI.T("距离升级还差 ","Next level in ")+remaining.ToString("N0")+UI.T(" 点经验"," EXP");
   }
   static readonly int[] speciesWeights=Array.ConvertAll(File.ReadAllLines(Asset("weights.txt")),int.Parse);
+  static Dictionary<int,int> FormWeights(int gen){
+   var result=new Dictionary<int,int>();
+   foreach(string line in File.ReadAllLines(Asset("formweights"+gen+".txt"))){
+    int[] fields=Array.ConvertAll(line.Split(),int.Parse);
+    result.Add(fields[0]*32+fields[1],fields[2]);
+   }
+   return result;
+  }
+  static readonly Dictionary<int,int> weights6=FormWeights(6),weights7=FormWeights(7);
   int Weight(long[] mon){
    if(mon==null)return 0;
    int dex=int.Parse(stats[mon[0]-1].Split()[0]);
    if(dex<=0||dex>speciesWeights.Length)return 0;
    int weight=speciesWeights[dex-1];
+   if(generation>=4&&(mon.Length==34||mon.Length==41)){
+    long form=mon[mon.Length-1];
+    int adjusted;
+    // Only Giratina and Shaymin change weight in the DS form tables.
+    if(form>0&&form<32&&(generation>=6||dex==487||dex==492)&&
+       (generation==7?weights7:weights6).TryGetValue(dex*32+(int)form,out adjusted))weight=adjusted;
+   }
    if(generation<5||weight<=0)return weight;
    // Units are 0.1 kg. Apply ability before item and round each division down.
    if(mon[11]==134)weight*=2;
@@ -629,9 +645,10 @@ public partial class Pilot {
   int Status(long[] mon){
    if(mon==null)return 0;
    if(mon[10]==0)return 6;
-   if(mon.Length!=33&&mon.Length!=40)return 0;
-   long raw=mon[mon.Length-1];
-   if(generation==5)return raw>=1&&raw<=5?(int)raw:0;
+   bool hasForm=mon.Length==34||mon.Length==41;
+   if(!hasForm&&mon.Length!=33&&mon.Length!=40)return 0;
+   long raw=mon[mon.Length-(hasForm?2:1)];
+   if(generation>=5)return raw>=1&&raw<=5?(int)raw:0;
    if(raw>0&&raw<8)return 2;
    return raw==8||raw==128?5:raw==16?4:raw==32?3:raw==64?1:0;
   }
@@ -642,7 +659,7 @@ public partial class Pilot {
    g.DrawImageUnscaled(conditions[condition],x,y);
   }
   static bool HasStages(long[] mon){
-   if(mon==null||(mon.Length!=39&&mon.Length!=40))return false;
+   if(mon==null||(mon.Length!=39&&mon.Length!=40&&mon.Length!=41))return false;
    for(int i=32;i<39;i++)if(mon[i]<0||mon[i]>12)return false;
    return true;
   }

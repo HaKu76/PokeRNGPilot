@@ -8,6 +8,19 @@ out=Path("assets/ironmon")
 types="UNKNOWN NORMAL FIGHTING FLYING POISON GROUND ROCK BUG GHOST STEEL FIRE WATER GRASS ELECTRIC PSYCHIC ICE DRAGON DARK FAIRY".split()
 for gen, game, size, count, moves, group in [(6,"ao",80,721,621,16),(7,"uu",84,807,728,18)]:
     raw=(root/("personal_"+game)).read_bytes()
+    weights=[]
+    for dex in range(1,count+1):
+        entry=raw[dex*size:(dex+1)*size]
+        first=int.from_bytes(entry[28:30],"little")
+        if not first:
+            continue
+        for form in range(1,entry[32]):
+            start=(first+form-1)*size
+            assert start+size<=len(raw)
+            weight=int.from_bytes(raw[start+38:start+40],"little")
+            if weight and weight!=int.from_bytes(entry[38:40],"little"):
+                weights.append(f"{dex} {form} {weight}")
+    (out/f"formweights{gen}.txt").write_bytes(("\n".join(weights)+"\n").encode())
     rows=[]
     for i in range(1,count+1):
         data=raw[i*size:(i+1)*size]
