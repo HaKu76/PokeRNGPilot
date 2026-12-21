@@ -202,11 +202,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $lines=@('--Pokemon Base Stats & Types--','NUM|NAME|TYPE|HP|ATK|DEF|SPA|SPD|SPE')
    $abilityCols=if($code -eq 'IRBJ'){'SpeedBoost|Static|Drizzle|None'}else{'Speed Boost|-------|Leftovers'}
    $lines+=foreach($n in $dex.Keys){"$n|test|FIRE / ICE|12|15|16|23|25|31|$abilityCols"}
+   $lines+=@('--Pokemon Movesets--','001 Test -> Other','Learned upon evolution: Pound','Level 1: Test Punch','Level 10 : Double Slap','Egg Moves:','Level 12: Pound','--Move Data--','NUM|NAME|TYPE|POWER|ACC|PP','2|Test Punch|WATER|85|95|15')
    $lines+="Randomization of Pokemon $gameName completed."
    Set-Content -Encoding Ascii $file $lines
    $import.Invoke($p,@($file))
    $statField=$t.GetField('stats',$f)
    if($statField.GetValue($p)[0].Split()[1] -ne '122'){throw "Imported BST $code"}
+   $moveField=$t.GetField('info',$f)
+   if($moveField.GetValue($p)[1] -ne 'WATER 85 15 95'){throw "Move stats $code"}
+   $learn=$t.GetMethod('LearnHeader',$f)
+   $learn.Invoke($p,@(1,5))
+   if($t.GetField('upcoming',$f).GetValue($p) -ne 10){throw "Move levels $code"}
    $expectedTraits=if($code -eq 'IRBJ'){'1 122 9 14 3 9'}else{'1 122 9 14 3 3'}
    if($statField.GetValue($p)[0] -ne $expectedTraits){throw "Imported traits $code"}
    $expectedAbilities=if($code -eq 'IRBJ'){'3,9,2'}else{'3,,'}
@@ -214,6 +220,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($loaded.GetType().GetField('pokemon',$f).GetValue($loaded)[1][6] -ne $expectedAbilities){throw "Ability slots $code"}
    $open.Invoke($p,@('P',1))
    $t.GetField('dexPanel',$f).GetValue($p).Dispose()
+   $learnset=$loaded.GetType().GetField('pokemon',$f).GetValue($loaded)[1][5]
+   if($learnset -ne '0:1,1:2,10:3'){throw "Move aliases or egg moves $code"}
+   Set-Content -Encoding Ascii $file ($lines -replace 'Double Slap','UnknownMove')
+   try{$import.Invoke($p,@($file));throw 'unknown move accepted'}catch {if($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]){throw}}
+   if($moveField.GetValue($p)[1] -ne 'WATER 85 15 95'){throw 'failed import changed move'}
    Set-Content -Encoding Ascii $file ($lines -replace 'Speed ?Boost','UnknownSkill')
    try{$import.Invoke($p,@($file));throw 'unknown ability accepted'}catch {if($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]){throw}}
    $lines[-1]='Randomization of Pokemon White completed.'
@@ -225,6 +236,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($customBook.GetType().GetField('pokemon',$f).GetValue($customBook)[1][4] -ne '12 15 16 23 25 31'){throw 'dex stat order'}
    if($statField.GetValue($p)[0].Split()[1] -ne '122'){throw 'failed import changed stats'}
    $import.Invoke($p,(,$null))
+   if($moveField.GetValue($p)[1] -ne 'FIGHTING 50 25 100'){throw "Restore move $code"}
    if($statField.GetValue($p)[0].Split()[1] -ne '318'){throw 'restore BST'}
   }
   $rankMethod=$book.GetType().GetMethod('StatRanks',$f)

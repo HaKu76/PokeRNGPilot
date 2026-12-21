@@ -161,9 +161,76 @@ public partial class Pilot {
    meta[4]=slots[0];meta[5]=slots[1]==""?slots[0]:slots[1];
    dex[6]=String.Join(",",slots);
   }
+  void ReadLogMoves(string file,DexBook next,string[] details){
+   var names=File.ReadAllLines(Resource(@"assets\gen3\moves_en.txt"));
+   var lookup=new Dictionary<string,int>();
+   for(int i=1;i<=details.Length;i++)lookup[LogKey(names[i])]=i;
+   var custom=new HashSet<int>();
+   bool reading=false,header=false;
+   foreach(string raw in File.ReadLines(file)){
+    string line=raw.Trim();
+    if(line.StartsWith("--")){reading=header=line=="--Move Data--";continue;}
+    if(!reading)continue;
+    if(line.Length==0||line.StartsWith("Randomization of ")){reading=false;continue;}
+    var fields=line.Split('|');
+    int id;
+    if(!int.TryParse(fields[0],out id)){
+     if(header){header=false;continue;}
+     throw new InvalidDataException(UI.T("招式行格式错误","Invalid move row"));
+    }
+    header=false;
+    if(fields.Length<6||id<1||id>details.Length||!custom.Add(id))
+     throw new InvalidDataException(UI.T("招式编号错误或重复 ","Invalid or duplicate move ")+id);
+    string type=fields[2].Trim().ToUpperInvariant();
+    if(type=="???")type="UNKNOWN";
+    if(Array.IndexOf(types,type)<0)throw new InvalidDataException(UI.T("未知招式属性 ","Unknown move type ")+type);
+    var values=details[id-1].Split();
+    values[0]=type;
+    for(int i=3;i<=5;i++){
+     string token=fields[i].Trim();
+     if(token==""||token=="-")continue;
+     byte value;
+     if(!byte.TryParse(token,out value))throw new InvalidDataException(UI.T("招式数值错误 ","Invalid move data ")+id);
+     values[i==3?1:i==4?3:2]=value.ToString();
+    }
+    details[id-1]=String.Join(" ",values);
+    lookup[LogKey(fields[1])]=id;
+   }
+   var sets=new Dictionary<int,List<string>>();
+   int current=0;
+   reading=false;
+   foreach(string raw in File.ReadLines(file)){
+    string line=raw.Trim().Replace("Pokémon","Pokemon");
+    if(line.StartsWith("--")){reading=line=="--Pokemon Movesets--";current=0;continue;}
+    if(!reading)continue;
+    if(line.Contains("->")&&char.IsDigit(line[0])){
+     if(!int.TryParse(line.Split(' ')[0],out current)||!next.pokemon.ContainsKey(current)||sets.ContainsKey(current))
+      throw new InvalidDataException(UI.T("升级招式编号错误 ","Invalid learnset ")+line);
+     sets.Add(current,new List<string>());
+     continue;
+    }
+    if(line.StartsWith("Egg Moves:")){current=0;continue;}
+    if(current==0)continue;
+    int colon=line.IndexOf(':'),level=0,moveId;
+    if(colon<0)continue;
+    string label=line.Substring(0,colon).Trim();
+    if(label.StartsWith("Level ")){
+     if(!int.TryParse(label.Substring(6),out level)||level<1||level>100)
+      throw new InvalidDataException(UI.T("学习等级错误 ","Invalid move level ")+label);
+    }else if(label!="Learned upon evolution")continue;
+    if(!lookup.TryGetValue(LogKey(line.Substring(colon+1)),out moveId))
+     throw new InvalidDataException(UI.T("无法识别招式 ","Unknown move ")+line);
+    sets[current].Add(level+":"+moveId);
+   }
+   foreach(var set in sets){
+    if(set.Value.Count==0)throw new InvalidDataException(UI.T("缺少升级招式 ","Missing learnset ")+set.Key);
+    next.pokemon[set.Key][5]=String.Join(",",set.Value);
+   }
+  }
   void LoadBaseStats(string file){
    var defaults=File.ReadAllLines(Asset("species"+(ds?generation.ToString():"")+".txt"));
    var next=new DexBook(dexVersion,defaults);
+   var details=File.ReadAllLines(Asset("moves"+(ds?generation.ToString():"")+".txt"));
    if(file!=null){
     var found=new HashSet<int>();
     var abilityIds=LogAbilities();
@@ -206,7 +273,9 @@ public partial class Pilot {
     }
     if(found.Count!=next.pokemon.Count)
      throw new InvalidDataException(UI.T("种族值资料不完整 ","Incomplete base stats ")+found.Count+" / "+next.pokemon.Count);
+    ReadLogMoves(file,next,details);
    }
+   Array.Copy(details,info,info.Length);headerDex=-1;
    Array.Copy(defaults,stats,stats.Length);book=next;customStats=file!=null;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    foreach(string entry in orderedLog){
