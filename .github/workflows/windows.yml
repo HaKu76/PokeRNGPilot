@@ -92,12 +92,50 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not extract Dolphin" }
           Copy-Item dolphin-package/Dolphin-x64 -Destination dist/Dolphin -Recurse
           Copy-Item scripts/dolphin.lua dist/Dolphin/Sys/Scripts/_Pilot.lua
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          archives: qtbase
+          cache: true
+      - name: Build Dolphin menu and check embedded viewport
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S tools/dolphin_menu -B work/menu-build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
+          cmake --build work/menu-build --config Release
+          $env:QT_QPA_PLATFORM="offscreen"
+          foreach ($code in "GC6J","GXXJ") {
+            $env:PRP_CODE=$code
+            & work/menu-build/Release/menu_check.exe
+            if ($LASTEXITCODE) { throw "Dolphin menu check failed for $code" }
+          }
+          New-Item -ItemType Directory -Force dist/Dolphin/QtPlugins/generic
+          Copy-Item work/menu-build/Release/generic/prppilot.dll dist/Dolphin/QtPlugins/generic/
       - name: Check package
         run: |
           if (!(Test-Path dist/mGBA/mGBA.exe)) { throw "Missing mGBA" }
-          foreach ($item in 'Dolphin/Dolphin.exe','Dolphin/Sys/Scripts/_Pilot.lua','melonDS/melonDS.exe','docs/platinum.md','PokeRNGPilot.exe','pilot_desktop.dll','pilot_pf3.dll') {
+          foreach ($item in 'Dolphin/Dolphin.exe','Dolphin/QtPlugins/generic/prppilot.dll','Dolphin/Sys/Scripts/_Pilot.lua','melonDS/melonDS.exe','docs/platinum.md','PokeRNGPilot.exe','pilot_desktop.dll','pilot_pf3.dll') {
             if (!(Test-Path -LiteralPath "dist/$item")) { throw "Missing $item" }
           }
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          archives: qtbase
+          cache: true
+      - name: Build Dolphin menu and check embedded viewport
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S tools/dolphin_menu -B work/menu-build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
+          cmake --build work/menu-build --config Release
+          $env:QT_QPA_PLATFORM="offscreen"
+          foreach ($code in "GC6J","GXXJ") {
+            $env:PRP_CODE=$code
+            & work/menu-build/Release/menu_check.exe
+            if ($LASTEXITCODE) { throw "Dolphin menu check failed for $code" }
+          }
+          New-Item -ItemType Directory -Force dist/Dolphin/QtPlugins/generic
+          Copy-Item work/menu-build/Release/generic/prppilot.dll dist/Dolphin/QtPlugins/generic/
       - name: Check packaged covers
         shell: pwsh
         run: |

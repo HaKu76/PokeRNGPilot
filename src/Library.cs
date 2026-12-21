@@ -539,6 +539,33 @@ public sealed partial class Library:Form {
   external.Refresh();return external.MainWindowHandle;
  }
  string dolphinFolder;
+ void WatchDolphinMenu(Process child,string path,string folder){
+  var poll=new Timer{Interval=100};
+  string request=Path.Combine(folder,"menu.request"),visible=Path.Combine(folder,"party.visible");
+  poll.Tick+=(o,e)=>{
+   if(IsDisposed||external!=child||active!=path||child.HasExited){poll.Dispose();return;}
+   try{
+    bool shown=monitor!=null&&!monitor.IsDisposed&&monitor.Game==child&&monitor.Visible;
+    if(shown!=File.Exists(visible)){
+     if(shown)File.WriteAllText(visible,"1");else File.Delete(visible);
+    }
+    if(!File.Exists(request))return;
+    string action=File.ReadAllText(request);
+    File.Delete(request);
+    if(action=="party"){
+     if(shown)monitor.Close();else ShowConsole();
+    }else if(action=="ids")RubyPairs(path);
+    else if(action=="static"||action=="spot"&&GroupOf(path)=="GXX")
+     OpenDolphinField(path,action=="spot");
+   }catch(IOException){}catch(UnauthorizedAccessException){}
+  };
+  FormClosed+=(o,e)=>poll.Dispose();
+  poll.Start();
+ }
+ void OpenDolphinField(string path,bool spot){
+  if(external==null||active!=path||dolphinFolder==null)return;
+  pilot.OpenCube(new Pilot.CubeSession{Child=external,Spot=spot,Path=path,Code=codes[path],Directory=dolphinFolder,Revision=revisions[path]});
+ }
  void OpenMonitor(Process process,string code,string platform,string folder){
   if(monitor==null||monitor.IsDisposed||monitor.Game!=process){
    if(monitor!=null&&!monitor.IsDisposed)monitor.Close();
@@ -588,6 +615,10 @@ public sealed partial class Library:Form {
     start.EnvironmentVariables["PRP_SESSION"]=dolphinFolder;
     start.EnvironmentVariables["PRP_CODE"]=codes[Current];
     if(exe==packaged){
+     if(File.Exists(Path.Combine(dir,@"QtPlugins\generic\prppilot.dll"))){
+      start.EnvironmentVariables["QT_QPA_GENERIC_PLUGINS"]="prppilot";
+      if(UI.English)start.EnvironmentVariables["PRP_EN"]="1";
+     }
      string user=Path.Combine(root,"Dolphin","User");
      Directory.CreateDirectory(user);
      shotSource=Path.Combine(user,"ScreenShots");
@@ -614,6 +645,8 @@ public sealed partial class Library:Form {
    try{proc=Process.Start(start);}catch{if(shots!=null)shots.Dispose();throw;}
    if(shots!=null)proc.Exited+=(o,e)=>shots.Dispose();
    external=proc;externalTitle=GameName(GroupOf(Current));active=Current;
+   if(platform=="GC"&&start.EnvironmentVariables["QT_QPA_GENERIC_PLUGINS"]=="prppilot")
+    WatchDolphinMenu(proc,active,dolphinFolder);
    proc.SynchronizingObject=this;
    proc.Exited+=(o,e)=>{if(!IsDisposed&&external==proc){external=null;active=null;if(sessions)Populate(true);else UpdateState();}proc.Dispose();};
    proc.EnableRaisingEvents=true;UpdateState();if(mode==5)ShowConsole();
@@ -996,8 +1029,7 @@ public sealed partial class Library:Form {
   if(mode==1&&(GroupOf(Current).StartsWith("AX")||Platform(GroupOf(Current))=="GC")){RubyPairs(Current);return;}
   if(Platform(GroupOf(Current))!="GBA"&&!DsGame){
    LaunchExternal(mode);
-   if((mode==4||mode==18)&&external!=null&&active==Current&&dolphinFolder!=null)
-    pilot.OpenCube(new Pilot.CubeSession{Child=external,Spot=mode==18,Path=Current,Code=codes[Current],Directory=dolphinFolder,Revision=revisions[Current]});
+   if(mode==4||mode==18)OpenDolphinField(Current,mode==18);
    return;
   }
   if(DsGame){OpenPlatinum(mode);return;}
