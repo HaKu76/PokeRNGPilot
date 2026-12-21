@@ -195,6 +195,28 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $book=$t.GetField('book',$f).GetValue($p)
   $dex=$book.GetType().GetField('pokemon',$f).GetValue($book)
   $slots=$book.GetType().GetField('slot',$f).GetValue($book)
+  if($code -in 'BPEJ','IRBJ'){
+   $import=$t.GetMethod('LoadBaseStats',$f)
+   $file="$tmp/$code.log"
+   $gameName=if($code -eq 'IRBJ'){'Black'}else{'Emerald'}
+   $lines=@('--Pokemon Base Stats & Types--','NUM|NAME|TYPE|HP|ATK|DEF|SPA|SPD|SPE')
+   $lines+=foreach($n in $dex.Keys){"$n|test|NORMAL|12|15|16|23|25|31"}
+   $lines+="Randomization of Pokemon $gameName completed."
+   Set-Content -Encoding Ascii $file $lines
+   $import.Invoke($p,@($file))
+   $statField=$t.GetField('stats',$f)
+   if($statField.GetValue($p)[0].Split()[1] -ne '122'){throw "Imported BST $code"}
+   $lines[-1]='Randomization of Pokemon White completed.'
+   Set-Content -Encoding Ascii $file $lines
+   try{$import.Invoke($p,@($file));throw 'wrong game accepted'}catch {if($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]){throw}}
+   Set-Content -Encoding Ascii $file $lines[0..3]
+   try{$import.Invoke($p,@($file));throw 'partial import accepted'}catch {if($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]){throw}}
+   $customBook=$t.GetField('book',$f).GetValue($p)
+   if($customBook.GetType().GetField('pokemon',$f).GetValue($customBook)[1][4] -ne '12 15 16 23 25 31'){throw 'dex stat order'}
+   if($statField.GetValue($p)[0].Split()[1] -ne '122'){throw 'failed import changed stats'}
+   $import.Invoke($p,(,$null))
+   if($statField.GetValue($p)[0].Split()[1] -ne '318'){throw 'restore BST'}
+  }
   $rankMethod=$book.GetType().GetMethod('StatRanks',$f)
   $ranks=$rankMethod.Invoke($book,@(1))
   foreach($i in 0..5){

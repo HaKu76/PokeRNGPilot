@@ -122,6 +122,72 @@ public partial class Pilot {
    }
   }
   DexBook book;
+  bool customStats;
+  void LoadBaseStats(string file){
+   var defaults=File.ReadAllLines(Asset("species"+(ds?generation.ToString():"")+".txt"));
+   var next=new DexBook(dexVersion,defaults);
+   if(file!=null){
+    var found=new HashSet<int>();
+    bool reading=false,header=false;
+    foreach(string raw in File.ReadLines(file)){
+     string line=raw.Trim().Replace("Pokémon","Pokemon");
+     if(line.StartsWith("Randomization of ",StringComparison.OrdinalIgnoreCase)){
+      reading=false;
+      int end=line.IndexOf(" completed",StringComparison.OrdinalIgnoreCase);
+      if(end>17){
+       string game=line.Substring(17,end-17).Replace("Pokemon ","").Replace(" Version","").Replace(" ","");
+       if(!String.Equals(game,Library.EnglishGameName(gameGroup).Replace(" ",""),StringComparison.OrdinalIgnoreCase))
+        throw new InvalidDataException(UI.T("日志与当前游戏版本不符","Log belongs to a different game"));
+      }
+     }
+     if(line=="--Pokemon Base Stats & Types--"){reading=true;header=true;continue;}
+     if(!reading)continue;
+     if(line.StartsWith("--")||(line.Length==0&&found.Count>0)){reading=false;continue;}
+     string[] fields=line.Split('|');
+     int id;
+     if(!int.TryParse(fields[0],out id)){
+      if(header){if(line.Length!=0)header=false;continue;}
+      throw new InvalidDataException(UI.T("种族值记录格式错误","Malformed base stat row"));
+     }
+     header=false;
+     if(fields.Length<9||!next.pokemon.ContainsKey(id)||!found.Add(id))
+      throw new InvalidDataException(UI.T("图鉴编号不匹配或重复 ","Unexpected or duplicate species ")+id);
+     int total=0;
+     var values=new int[6];
+     for(int i=0;i<6;i++){
+      if(!int.TryParse(fields[3+i],out values[i])||values[i]<1||values[i]>255)
+       throw new InvalidDataException(UI.T("种族值超出范围 ","Invalid base stat for ")+id);
+      total+=values[i];
+     }
+     next.pokemon[id][4]=String.Join(" ",values);
+     int slot=next.slot[id]-1;
+     var meta=defaults[slot].Split();meta[1]=total.ToString();defaults[slot]=String.Join(" ",meta);
+    }
+    if(found.Count!=next.pokemon.Count)
+     throw new InvalidDataException(UI.T("种族值资料不完整 ","Incomplete base stats ")+found.Count+" / "+next.pokemon.Count);
+   }
+   Array.Copy(defaults,stats,stats.Length);book=next;customStats=file!=null;
+   encounterStats=new[]{new EncounterStats(),new EncounterStats()};
+   foreach(string entry in orderedLog){
+    var parts=entry.Split('\t');long[] mon;
+    if(Numbers(parts[1].Split(' '),out mon))TrackCounts(mon,parts[0]=="1");
+   }
+   if(dexPanel!=null)dexPanel.Dispose();
+   if(optionsPanel!=null)optionsPanel.Dispose();
+   Invalidate();
+  }
+  void ImportBaseStats(){
+   using(var picker=new OpenFileDialog{Filter="Randomizer log|*.log;*.txt|All files|*.*",RestoreDirectory=true}){
+    if(picker.ShowDialog(this)!=DialogResult.OK)return;
+    try{
+     LoadBaseStats(picker.FileName);
+     MessageBox.Show(this,UI.T("本次会话已载入种族值，共 ","Loaded base stats for this session. Species ")+book.pokemon.Count);
+    }catch(Exception ex){
+     if(!(ex is IOException||ex is InvalidDataException||ex is UnauthorizedAccessException))throw;
+     MessageBox.Show(this,ex.Message);
+    }
+   }
+  }
   int headerDex,headerLevel,upcoming;
   string learnedHeader,levelHint;
   bool jumpToLevels;
