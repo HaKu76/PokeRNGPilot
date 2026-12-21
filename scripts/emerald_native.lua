@@ -990,7 +990,13 @@ local function update()
     if (battlers==2 or battlers==4) and emu:read8(mons+((rs or frlg) and 0x2a6 or 0x2b6))==0 and emu:read16(mons)>0 then
      own,foe=emu:read16(mons-22),emu:read16(mons-20)
     end
-    for i=0,5 do f:write((count<=6 and i<count and member(party+i*100,i==own and mons) or "-").."\n") end
+    local partner,right=-1,-1
+    if battlers==4 and own>=0 then
+     partner,right=emu:read16(mons-18),emu:read16(mons-16)
+     if partner==own or partner>=count or emu:read16(mons+176)==0 then partner=-1 end
+     if right==foe or right>=6 or emu:read16(mons+264)==0 then right=-1 end
+    end
+    for i=0,5 do f:write((count<=6 and i<count and member(party+i*100,i==own and mons or i==partner and mons+176) or "-").."\n") end
     local opponent=foe>=0 and foe<6 and emu:read16(mons+88)>0 and member(enemy+100*foe,mons+88) or "-"
     local save=(rs and block1 or read(block1))
     local badges,bag,stats=-1,"",nil
@@ -1000,6 +1006,10 @@ local function update()
      stats=gameStats(save)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
+    if battlers==4 and own>=0 then
+     local second=right>=0 and member(enemy+100*right,mons+264) or "-"
+     f:write("double "..partner.." "..second.."\n")
+    end
     if stats then f:write(stats.."\n") end
    end
    if tracking or not frlg then

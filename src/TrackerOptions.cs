@@ -51,9 +51,8 @@ public partial class Pilot {
    }else g.DrawImage(image,x,y,size,size);
    return true;
   }
-  void DrawEffect(Action<string,int,int,string> label,int move,int x,int y){
+  void DrawEffect(Action<string,int,int,string> label,int move,int target,int x,int y){
    int attack=MoveType(move,slots[pick]);
-   int target=pick!=6?6:lead>=0&&lead<6?lead:0;
    long[] other=slots[target];
    if(attack<0||other==null)return;
    var data=Array.ConvertAll(stats[other[0]-1].Split(),int.Parse);
@@ -123,6 +122,7 @@ public partial class Pilot {
    int which=Array.IndexOf(shortcuts,keyData);
    if(which<0)return base.ProcessCmdKey(ref msg,keyData);
    if(which<7){
+    if(which==6&&slots[7]!=null&&(pick==6||slots[6]==null))which=7;
     if(slots[which]==null)return true;
     pick=which;page=ViewPage.Home;
    }else if(which==8){OpenDex("P",0);return true;}

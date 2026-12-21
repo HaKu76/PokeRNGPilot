@@ -133,6 +133,20 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }
    if($code -eq 'A2AJ' -and $t.GetMethod('DrawPortrait',$f).Invoke($p,@($graphics,807,0,0,40,$false))){throw 'unexpected portrait'}
   }finally{$graphics.Dispose();$image.Dispose()}
+  if($code -match '^(AX|BP)'){
+   $p.Width=328
+   $left='1 123 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0'
+   $right=$left.Replace('123','456')
+   $rows=[string[]]@('','42',$left,$right,'-','-','-','-',$left,'0 0',"double 1 $right")
+   $p.UpdateTeam($rows,$null)
+   $slots=$t.GetField('slots',$f).GetValue($p)
+   if($slots[7][1] -ne 456 -or $t.GetField('partner',$f).GetValue($p) -ne 1){throw 'double positions'}
+   $hit=$t.GetMethod('Hit',$f)
+   if($hit.Invoke($p,@(208,10)) -ne 6 -or $hit.Invoke($p,@(250,10)) -ne 49){throw 'foe tabs'}
+   $t.GetField('pick',$f).SetValue($p,7)
+   $p.UpdateTeam([string[]]$rows[0..9],$null)
+   if($null -ne $slots[7] -or $t.GetField('pick',$f).GetValue($p) -ne 6){throw 'double to single'}
+  }
   "$code OK"
  }finally{$p.Dispose()}
 }
