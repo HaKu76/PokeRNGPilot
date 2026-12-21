@@ -11,7 +11,9 @@ public partial class Pilot {
  internal sealed partial class TeamPanel {
   internal sealed class TrackerExtension:IDisposable {
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
-   static extern IntPtr openTrackerExtension(byte[] src,int size);
+   static extern IntPtr openTrackerExtension(byte[] src,int size,byte[] settings,int length);
+   [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
+   static extern IntPtr takeTrackerSettings(IntPtr vm,out int size);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern int tickTrackerExtension(IntPtr vm,byte[] name,int[] party,[Out]byte[] result,int capacity);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
@@ -163,9 +165,17 @@ public partial class Pilot {
     if(started&&live)Tick("unload",snapshot);
     dependencies.Clear();started=fighting=false;
    }
-   internal TrackerExtension(byte[] source){
+   readonly string settingsPath;
+   internal string settingsError="";
+   internal TrackerExtension(byte[] source):this(source,null){}
+   internal TrackerExtension(byte[] source,string settingsFile){
+    settingsPath=settingsFile;
     try{
-     vm=openTrackerExtension(source,source.Length);
+     byte[] saved=new byte[0];
+     try{
+      if(settingsPath!=null&&File.Exists(settingsPath)&&new FileInfo(settingsPath).Length<=32768)saved=File.ReadAllBytes(settingsPath);
+     }catch(IOException ex){settingsError=ex.Message;}catch(UnauthorizedAccessException ex){settingsError=ex.Message;}
+     vm=openTrackerExtension(source,source.Length,saved,saved.Length);
      if(!live){error=UI.T("无法载入 Lua 脚本","Cannot load Lua source");return;}
      requires=Call("@requiredExtKeys",snapshot).Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries);
      title=LocalField("name");author=Call("@author",snapshot);
@@ -190,7 +200,19 @@ public partial class Pilot {
     if(!live)return "";
     int rc=tickTrackerExtension(vm,Encoding.UTF8.GetBytes(name+"\0"),data,buffer,buffer.Length);
     string value=Encoding.UTF8.GetString(buffer,0,Array.IndexOf(buffer,(byte)0));
-    if(rc==0)return value;
+    if(rc==0){
+     if(settingsPath!=null){
+      int length;
+      var address=takeTrackerSettings(vm,out length);
+      if(length>0){
+       var bytes=new byte[length];
+       Marshal.Copy(address,bytes,0,length);
+       try{Atomic(settingsPath,bytes);settingsError="";}
+       catch(IOException ex){settingsError=ex.Message;}catch(UnauthorizedAccessException ex){settingsError=ex.Message;}
+      }
+     }
+     return value;
+    }
     error=value.Length>0?value:UI.T("扩展执行失败","Extension failed");
     ClearImages();closeTrackerExtension(vm);vm=IntPtr.Zero;started=false;return "";
    }
@@ -237,6 +259,9 @@ public partial class Pilot {
    using(var hash=System.Security.Cryptography.SHA256.Create())return Convert.ToBase64String(hash.ComputeHash(bytes));
   }
   readonly List<string> allowedExtensions=new List<string>();
+  TrackerExtension LoadExtension(string path,byte[] source){
+   return new TrackerExtension(source,ExtensionConfig+"."+Path.GetFileName(path)+".settings");
+  }
   void SetupExtensions(){
    Disposed+=(o,e)=>{for(int i=running.Count-1;i>=0;i--)running[i].Dispose();running.Clear();foreach(var ext in extensions.Values)ext.Dispose();extensions.Clear();};
    try{
@@ -245,7 +270,7 @@ public partial class Pilot {
     foreach(var path in Directory.GetFiles(ExtensionDir,"*.lua")){
      if(new FileInfo(path).Length>262144)continue;
      var src=File.ReadAllBytes(path);
-     if(allowedExtensions.Contains(Path.GetFileName(path)+" "+Fingerprint(src)))extensions[path]=new TrackerExtension(src);
+     if(allowedExtensions.Contains(Path.GetFileName(path)+" "+Fingerprint(src)))extensions[path]=LoadExtension(path,src);
     }
    }catch(IOException){}catch(UnauthorizedAccessException){}
    ResolveActive();
@@ -525,6 +550,7 @@ public partial class Pilot {
      header.Text=(ext!=null&&!String.IsNullOrWhiteSpace(ext.title)?ext.title:file=="BattleHP.lua"?UI.T("双方 HP 变化","HP history"):Path.GetFileNameWithoutExtension(file))+"   "+(ext==null?UI.T("未启用","Disabled"):ext.started?UI.T("运行中","Active"):UI.T("已停止","Stopped"));
      toggle.Text=ext==null?UI.T("启用","Enable"):UI.T("停用","Disable");
      string message=ext==null?UI.T("仅启用可信的 Lua 文件。脚本更新后需重新启用。","Enable only trusted Lua files. Re-enable after updates."):ext.started?ext.status:ext.error;
+     if(ext!=null&&ext.settingsError.Length>0)message=UI.T("扩展设置读写失败  ","Extension settings error  ")+ext.settingsError+"\n\n"+message;
      if(ext!=null&&ext.requires.Length>0)message=UI.T("依赖  ","Requires  ")+String.Join(", ",ext.requires)+"\n\n"+message;
      if(ext!=null&&!String.IsNullOrEmpty(ext.description))message=ext.description+"\n\n"+message;
      message=message.Replace("\r","").Replace("\n",Environment.NewLine);
@@ -550,7 +576,7 @@ public partial class Pilot {
       Atomic(ExtensionConfig,Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,next)));
       allowedExtensions.Clear();allowedExtensions.AddRange(next);
       if(old!=null)extensions.Remove(path);
-      else extensions[path]=new TrackerExtension(source);
+      else extensions[path]=LoadExtension(path,source);
       ResolveActive();
       if(old!=null)old.Dispose();
       UpdateExtensions();

@@ -202,7 +202,7 @@ foreach($sample in 'BattleHP','loop','bad','memory'){
   $tick.Invoke($ext,@('afterBattleBegins',$data.PSObject.BaseObject))
   foreach($hp in 21,12,18){$data[32]=$hp;$tick.Invoke($ext,@('afterBattleDataUpdate',$data.PSObject.BaseObject))}
   $value=$extType.GetField('status',$ef).GetValue($ext)
-  if($extType.GetField('version',$ef).GetValue($ext) -ne '1.1' -or $extType.GetField('author',$ef).GetValue($ext) -ne 'PokeRNGPilot'){throw 'Extension metadata'}
+  if($extType.GetField('version',$ef).GetValue($ext) -ne '1.2' -or $extType.GetField('author',$ef).GetValue($ext) -ne 'PokeRNGPilot'){throw 'Extension metadata'}
   $configure=$extType.GetMethod('Configure',$ef)
   $configure.Invoke($ext,$null)
   if($extType.GetField('status',$ef).GetValue($ext) -match ' HP'){throw 'Enemy HP leaked into party filter'}
@@ -213,6 +213,42 @@ foreach($sample in 'BattleHP','loop','bad','memory'){
   $tick.Invoke($ext,@('afterBattleDataUpdate',$data.PSObject.BaseObject))
   if($extType.GetField('status',$ef).GetValue($ext) -match ' HP'){throw 'Extension battle reset'}
  }finally{$ext.Dispose()}
+}
+$persistSource=[Text.Encoding]::UTF8.GetBytes(@"
+local api=TrackerAPI
+local function read(k) return api.getExtensionSetting('My_Test',k) end
+if read('flag')~=nil then
+ assert(read('flag')==false and read('decimal')==1.25 and read('count')==42)
+ assert(read('text_value')=='line\n'..string.char(0,228,184,173))
+ return {status='loaded'}
+end
+return {status='new',configureOptions=function()
+ api.saveExtensionSetting('My Test','flag',false)
+ api.saveExtensionSetting('My Test','decimal',1.25)
+ api.saveExtensionSetting('My Test','count','42')
+ api.saveExtensionSetting('My Test','text value','line\n'..string.char(0,228,184,173))
+end}
+"@)
+$optionFile="$tmp/BPE.ini.extensions.Test.lua.settings"
+foreach($expected in 'new','loaded','broken'){
+ if($expected -eq 'broken'){[IO.File]::WriteAllBytes($optionFile,[Text.Encoding]::ASCII.GetBytes('PRP1x'))}
+ $instance=[Activator]::CreateInstance($extType,$ef,$null,@($persistSource,$optionFile),$null)
+ try{
+  $seen=$extType.GetField('status',$ef).GetValue($instance)
+  if($seen -ne $(if($expected -eq 'loaded'){'loaded'}else{'new'})){throw "Extension settings $expected $seen"}
+  if($expected -eq 'new'){$configure.Invoke($instance,$null)}
+ }finally{$instance.Dispose()}
+}
+$hpBytes=[IO.File]::ReadAllBytes("$PWD/scripts/extensions/BattleHP.lua")
+foreach($version in 'BPE','BPR','BPE'){
+ $hpFile="$tmp/$version.ini.extensions.BattleHP.lua.settings"
+ $already=[IO.File]::Exists($hpFile)
+ $instance=[Activator]::CreateInstance($extType,$ef,$null,@($hpBytes,$hpFile),$null)
+ try{
+  $seen=$extType.GetField('status',$ef).GetValue($instance)
+  if($seen -ne $(if($already){"1$([char]0x2013)6"}else{"1$([char]0x2013)9"})){throw "BattleHP settings $version $seen"}
+  $configure.Invoke($instance,$null)
+ }finally{$instance.Dispose()}
 }
 $callbackSource=[Text.Encoding]::UTF8.GetBytes("local x={} function x.onButtonClicked(b) if b.id==45 then assert(b.page=='Menu' and b.text==b:getText()) x.status=b:getText() return end if b.id==0 then assert(b:isVisible() and b.isHighlighted and b.type==Constants.ButtonTypes.POKEMON_ICON and b:getIconId()==1 and b.box[1]==240 and b.clickableArea[3]==33 and b.mouseX==252 and b.page=='Home') end x.status=b.id..'/'..b.x..'/'..b.y end function x.afterRedraw() x.status=x.status..'!' end return x")
 $callbacks=[Activator]::CreateInstance($extType,$ef,$null,@(,$callbackSource),$null)
@@ -256,7 +292,7 @@ try{
   $name,$required=$spec.Split(':')
   $lua="local x={requiredExtKeys={'$required'}} function x.startup() x.status='ready' end return x"
   if($name -eq 'Base'){$lua="local x={data={true,4.5,'ready'},count=0} x.tools={{n=3}} x.tools[1].add=function(self,v) self.n=self.n+v return self.n end x.tools[1]['a.b']=function(v) return v*2 end function x.press(config) local btn=config.list[1] return btn:onClick(7),btn['get.text']() end function x.apply(a,fn,b) local v=fn(a) return fn({v=v+b}) end function x:plus(v) return self.count+v,nil,{self.count} end function x.echo(v) return v end function x.fail() error('base error') end function x.afterProgramDataUpdate() x.count=x.count+1 end return x"}
-  if($name -eq 'Middle'){$lua="local x={requiredExtKeys={'Base'}} function x.startup() local b=CustomCode.ExtensionLibrary.Base.selfObject assert(b.data[1] and b.data[2]==4.5 and b.startup==nil) x.status=b.data[3] end function x.testFailure() CustomCode.ExtensionLibrary.Base.selfObject.fail() end function x.afterProgramDataUpdate() local b=CustomCode.EnabledExtensions[1].selfObject local tools=b.tools[1] assert(tools:add(5)==tools.n+5 and tools['a.b'](4)==8) local btn={count=3} function btn:onClick(v) self.count=self.count+v return self.count end btn['get.text']=function() return tostring(btn.count) end local count,label=b.press({list={btn}}) assert(count==10 and label=='10' and btn.count==10) local calls=0 local z,m,r=b.apply({v=3},function(a) calls=calls+1 return a.v*2,nil,{a.v} end,4) assert(calls==2 and z==20 and m==nil and r[1]==10) local sum,gap,t=b:plus(7) assert(sum==b.count+7 and gap==nil and t[1]==b.count and b.echo(true)) x.status=tostring(b.count) b.count=999 end return x"}
+  if($name -eq 'Middle'){$lua="local x={requiredExtKeys={'Base'}} function x.startup() local b=CustomCode.ExtensionLibrary.Base.selfObject assert(TrackerAPI.isExtensionEnabled('Base') and TrackerAPI.getExtensionSelf('Base')==b) assert(b.data[1] and b.data[2]==4.5 and b.startup==nil) x.status=b.data[3] end function x.testFailure() CustomCode.ExtensionLibrary.Base.selfObject.fail() end function x.afterProgramDataUpdate() local b=CustomCode.EnabledExtensions[1].selfObject local tools=b.tools[1] assert(tools:add(5)==tools.n+5 and tools['a.b'](4)==8) local btn={count=3} function btn:onClick(v) self.count=self.count+v return self.count end btn['get.text']=function() return tostring(btn.count) end local count,label=b.press({list={btn}}) assert(count==10 and label=='10' and btn.count==10) local calls=0 local z,m,r=b.apply({v=3},function(a) calls=calls+1 return a.v*2,nil,{a.v} end,4) assert(calls==2 and z==20 and m==nil and r[1]==10) local sum,gap,t=b:plus(7) assert(sum==b.count+7 and gap==nil and t[1]==b.count and b.echo(true)) x.status=tostring(b.count) b.count=999 end return x"}
   if($name -eq 'Child'){$lua="local x={requiredExtKeys={'Middle'}} function x.startup() x.status=CustomCode.ExtensionLibrary.Middle.selfObject.status end return x"}
   $scriptBytes=[Text.Encoding]::UTF8.GetBytes($lua)
   $entry=[Activator]::CreateInstance($extType,$ef,$null,@(,$scriptBytes),$null)

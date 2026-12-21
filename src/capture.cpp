@@ -76,6 +76,8 @@ struct DrawOp {
 struct ExtensionState { lua_State* L; size_t used; int count; DrawOp ops[128];
     lua_Integer serial;
     ExtensionState* next;
+    int pendingSize;
+    char pendingSettings[32768];
 };
 // Extensions are owned and dispatched by the panel UI thread. Cached Lua
 // closures carry a serial, never a pointer to a potentially closed VM.
@@ -100,8 +102,19 @@ int queueDrawing(lua_State* L){
     snprintf(op.text,sizeof(op.text),"%s",luaL_optstring(L,8,""));
     return 0;
 }
+int saveTrackerSettings(lua_State* L){
+    size_t length=0;
+    auto bytes=luaL_checklstring(L,1,&length);
+    void* context=nullptr;
+    lua_getallocf(L,&context);
+    auto ext=static_cast<ExtensionState*>(context);
+    if(length>sizeof(ext->pendingSettings))return luaL_error(L,"Extension settings exceed 32 KB");
+    memcpy(ext->pendingSettings,bytes,length);
+    ext->pendingSize=int(length);
+    return 0;
+}
 constexpr char drawingAPI[]=R"lua(
-local emit = ...
+local emit,storeSettings = ...
 Constants={SCREEN={WIDTH=240,HEIGHT=160,RIGHT_GAP=150,MARGIN=5,LINESPACING=11,BOTTOM_AREA=70},Font={SIZE=9,HEADERSIZE=15}}
 Constants.ButtonTypes={FULL_BORDER=1,NO_BORDER=2,CHECKBOX=3,COLORPICKER=4,IMAGE=5,PIXELIMAGE=6,
  POKEMON_ICON=7,STAT_STAGE=8,CIRCLE=9,ICON_BORDER=10,CHEVRON=11}
@@ -115,6 +128,55 @@ function PilotButton(id,x,y,left,top,w,h,kind,icon,selected,mx,my,page,text)
  return b
 end
 CustomCode={ExtensionLibrary={},EnabledExtensions={}}
+TrackerAPI={}
+function TrackerAPI.getExtensionSelf(name)
+ local item=CustomCode.ExtensionLibrary[name]
+ return item and item.selfObject
+end
+function TrackerAPI.isExtensionEnabled(name)
+ local item=CustomCode.ExtensionLibrary[name]
+ return item and item.isEnabled or false
+end
+local settings={}
+local function settingsKey(name,key)
+ return tostring(name):gsub(" ","_").."_"..tostring(key):gsub(" ","_")
+end
+function PilotRestoreSettings(bytes)
+ local loaded={}
+ if bytes:sub(1,4)~="PRP1" then return end
+ local pos=5
+ while pos<=#bytes do
+  local k,v
+  k,v,pos=string.unpack("<s2s2",bytes,pos)
+  local tag=v:sub(1,1)
+  if tag=="b" then loaded[k]=v=="b1"
+  elseif tag=="n" then loaded[k]=tonumber(v:sub(2))
+  elseif tag=="s" then loaded[k]=v:sub(2)
+  else return end
+ end
+ settings=loaded
+end
+function TrackerAPI.getExtensionSetting(name,key)
+ if name==nil or key==nil then return end
+ local value=settings[settingsKey(name,key)]
+ return tonumber(value) or value
+end
+function TrackerAPI.saveExtensionSetting(name,key,value)
+ if name==nil or key==nil or value==nil then return end
+ local t=type(value)
+ if t~="string" and t~="number" and t~="boolean" then return end
+ local k=settingsKey(name,key)
+ if settings[k]==value then return end
+ settings[k]=value
+ local parts={"PRP1"}
+ for id,v in pairs(settings) do
+  local kind=type(v)
+  local data=kind=="boolean" and (v and "b1" or "b0") or
+   kind=="number" and ("n"..string.format("%.17g",v)) or ("s"..v)
+  parts[#parts+1]=string.pack("<s2s2",id,data)
+ end
+ storeSettings(table.concat(parts))
+end
 gui={}
 Drawing={allowCachedImages=true}
 Constants.BLANKLINE="---"
@@ -886,7 +948,12 @@ CAPTURE void closeTrackerExtension(ExtensionState* ext){
     if(ext->L)lua_close(ext->L);
     delete ext;
 }
-CAPTURE ExtensionState* openTrackerExtension(const char* src,int size){
+CAPTURE const char* takeTrackerSettings(ExtensionState* ext,int* size){
+    *size=ext->pendingSize;
+    ext->pendingSize=0;
+    return ext->pendingSettings;
+}
+CAPTURE ExtensionState* openTrackerExtension(const char* src,int size,const char* settings,int length){
     auto ext=new ExtensionState{};
     auto L=ext->L=lua_newstate(extensionAlloc,ext);
     if(!L){delete ext;return nullptr;}
@@ -899,7 +966,14 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size){
     }
     if(luaL_loadbufferx(L,drawingAPI,sizeof(drawingAPI)-1,"drawing","t")){closeTrackerExtension(ext);return nullptr;}
     lua_pushcfunction(L,queueDrawing);
-    if(lua_pcall(L,1,0,0)){closeTrackerExtension(ext);return nullptr;}
+    lua_pushcfunction(L,saveTrackerSettings);
+    if(lua_pcall(L,2,0,0)){closeTrackerExtension(ext);return nullptr;}
+    if(settings&&length>0&&length<=32768){
+        lua_getglobal(L,"PilotRestoreSettings");
+        lua_pushlstring(L,settings,length);
+        if(lua_pcall(L,1,0,0))lua_pop(L,1);
+    }
+    lua_pushnil(L);lua_setglobal(L,"PilotRestoreSettings");
     if(luaL_loadbufferx(L,src,size,"tracker","t")){closeTrackerExtension(ext);return nullptr;}
     ext->serial=++nextSerial;ext->next=openExtensions;openExtensions=ext;
     return ext;
