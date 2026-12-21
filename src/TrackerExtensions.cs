@@ -42,11 +42,11 @@ public partial class Pilot {
      string relative=file.Replace('\\','/');
      if(relative.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)){
       string[] parts=relative.Substring(prefix.Length).Split('/');
-      if(parts.Length!=2||(parts[0]!="types"&&parts[0]!="status"))return null;
+      if(parts.Length!=2||(parts[0]!="types"&&parts[0]!="status"&&parts[0]!="maps"))return null;
       if(!parts[1].EndsWith(".png",StringComparison.OrdinalIgnoreCase))return null;
       string name=Path.GetFileNameWithoutExtension(parts[1]);
-      if(name.Length==0||name.Length>24||Array.Exists(name.ToCharArray(),c=>c!='_'&&!Char.IsLetter(c)))return null;
-      file=Asset(parts[0]+"/"+(parts[0]=="types"?name.ToLowerInvariant():name.ToUpperInvariant())+".png");
+      if(name.Length==0||name.Length>24||Array.Exists(name.ToCharArray(),c=>c!='_'&&!(parts[0]=="maps"&&c=='-')&&!Char.IsLetter(c)))return null;
+      file=Asset(parts[0]+"/"+(parts[0]=="status"?name.ToUpperInvariant():name.ToLowerInvariant())+".png");
      }
      string path=Path.GetFullPath(Path.Combine(imageRoot,file));
      string assets=Pilot.Resource("assets");
@@ -573,22 +573,22 @@ public partial class Pilot {
   string ExtensionReference(){
    if(referenceData!=null)return referenceData;
    var text=new StringBuilder("@reference:");
-   string path=Asset("api3.gz");
-   if(File.Exists(path)){
+   foreach(string path in new[]{Asset("api3.gz"),Asset("api"+gameGroup+".gz")}){
+    if(!File.Exists(path))continue;
     using(var zip=new System.IO.Compression.GZipStream(File.OpenRead(path),System.IO.Compression.CompressionMode.Decompress))
     using(var reader=new StreamReader(zip))text.Append(reader.ReadToEnd());
-    if(!UI.English){
-     if(book==null)book=new DexBook(dexVersion,stats);
-     foreach(var pair in book.slot)
-      text.Append("LP").Append(pair.Value).Append(' ').Append(species[pair.Key-1]).Append('\n');
-     foreach(string kind in new[]{"M","A"}){
-      int count=kind=="M"?354:77;
-      for(int id=1;id<=count;id++){
-       string description;
-       text.Append("L").Append(kind).Append(id).Append(' ').Append(kind=="M"?moves[id]:abilities[id-1]);
-       if(book.text.TryGetValue(kind+id,out description))text.Append('\t').Append(description);
-       text.Append('\n');
-      }
+   }
+   if(!UI.English){
+    if(book==null)book=new DexBook(dexVersion,stats);
+    foreach(var pair in book.slot)
+     text.Append("LP").Append(pair.Value).Append(' ').Append(species[pair.Key-1]).Append('\n');
+    foreach(string kind in new[]{"M","A"}){
+     int count=kind=="M"?354:77;
+     for(int id=1;id<=count;id++){
+      string description;
+      text.Append("L").Append(kind).Append(id).Append(' ').Append(kind=="M"?moves[id]:abilities[id-1]);
+      if(book.text.TryGetValue(kind+id,out description))text.Append('\t').Append(description);
+      text.Append('\n');
      }
     }
    }

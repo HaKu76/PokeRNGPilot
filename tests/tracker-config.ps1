@@ -441,6 +441,11 @@ function ext.afterProgramDataUpdate()
  assert(api.getAbilityIdOfPokemon(p)==66 and api.getPokemonTypes()[1]=='fire')
  assert(api.getPokemonTypes(true,false)[1]=='grass' and api.getBadgeList()[2])
  assert(api.getMoveIdFromTMHMNumber(1)==264 and api.getMoveIdFromTMHMNumber(1,true)==15)
+ local route=api.getRouteInfo($mapProbe)
+ assert(route.icon:getIconPath()=="ironmon_tracker/images/maps/"..($tidProbe==656 and "city-map" or "gym-building")..".png")
+ local meta=api.getTrainerInfo($tidProbe)
+ assert(meta.routeId==$mapProbe and meta.class.filename==($tidProbe==656 and "wally" or "picnicker"))
+ assert(not api.getRouteInfo(99999) and api.getTrainerInfo(99999).class.filename=="unknown")
  local trainer=api.getTrainerGameData($tidProbe)
  assert(trainer and trainer.defeated and trainer.partySize==1 and trainer.party[1].level==($tidProbe==656 and 16 or 19))
  assert(trainer.party[1].pokemonID==($tidProbe==656 and 392 or 118))
@@ -472,6 +477,8 @@ return ext
     $activeMon='4 2 5 992 20 12 13 14 10 11 15 0 10 35 45 30 0 0 9 7 0 17 2 0 0 0 0 0 13 2 70 135 8 6 6 6 6 6 4 3'
     $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'battle-result 0','foe-slots 2 5','rival-name L00BB00BC00BD',"layout $mapProbe",$flagProbe,'balls 0 0 0 7 0 0 0 0 0 0 0 0','bag 19 2 138 1 93 3 143 4 79 5'),$null)
     if($extType.GetField('status',$ef).GetValue($probe) -ne 'double'){throw "Double API $code $($extType.GetField('error',$ef).GetValue($probe))"}
+    $mapIcon=$extType.GetMethod('ImageFor',$ef).Invoke($probe,@('ironmon_tracker/images/maps/gym-building.png'))
+    if(!$mapIcon -or $mapIcon.Width -le 0){throw "Map icon $code"}
     $fieldReport=[string[]]@('11 0 0 0 0 0 0 0','',$ally,'-','-','-','-','-','-','-1 -1','battle-result 7')
     $p.UpdateTeam($fieldReport,$null)
     if($extType.GetField('status',$ef).GetValue($probe) -ne 'caught'){throw "Battle end $code $($extType.GetField('error',$ef).GetValue($probe))"}

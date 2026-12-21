@@ -32,4 +32,39 @@ for id=1,77 do
  assert(a.id==id and a.name and a.description,id)
 end
 """)
+counts = {"AXV":(167,692), "AXP":(167,692), "BPE":(195,855), "BPR":(192,654), "BPG":(192,654)}
+for code, expected in counts.items():
+    path = Path("assets/ironmon/api"+code+".gz")
+    assert path.read_bytes()==(Path("dist")/path).read_bytes()
+    records = gzip.decompress(path.read_bytes()).decode()
+    lua.globals().PilotReference(data.decode()+records)
+    api = lua.globals().TrackerAPI
+    seen = {"R":set(), "T":set()}
+    for row in records.splitlines():
+        tag, ident = row[0], int(row[1:].split(" ",1)[0])
+        assert ident not in seen[tag]
+        seen[tag].add(ident)
+        if tag=="T":
+            info = api.getTrainerInfo(ident)
+            assert info["class"].filename, (code,ident)
+            info["class"].filename = "changed"
+            assert api.getTrainerInfo(ident)["class"].filename!="changed"
+        else:
+            route = api.getRouteInfo(ident)
+            assert route is not None
+            if route.icon:
+                icon = Path("assets/ironmon/maps")/(route.icon.filename+".png")
+                assert icon.read_bytes()==(Path("dist")/icon).read_bytes()
+                assert route.icon.getIconPath(route.icon)=="ironmon_tracker/images/maps/"+icon.name
+            if route.area:
+                assert ident in list(route.area.values()), (code,ident)
+    assert (len(seen["R"]),len(seen["T"]))==expected
+    if code in ("BPR","BPG"):
+        assert api.getRouteInfo(89).Walking[1].pokemonID==16
+    else:
+        first = api.getRouteInfo(17).Walking[1]
+        assert [first.pokemonID[i] for i in range(1,4)]==[263,263,261]
+        first.pokemonID[3]=0
+        assert api.getRouteInfo(17).Walking[1].pokemonID[3]==261
+    print(code, *expected)
 print("TrackerAPI reference OK")

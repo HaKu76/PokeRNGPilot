@@ -328,7 +328,7 @@ local mapId,bag,outcome=0,{},nil
 local reference={}
 function PilotReference(data)
  reference={}
- for key,row in data:gmatch("([LAMP]+%d+) ([^\n]+)\n") do reference[key]=row end
+ for key,row in data:gmatch("([LAMPRT]+%d+) ([^\n]+)\n") do reference[key]=row end
 end
 local function lookup(kind,id)
  if math.type(id)~="integer" or id<=0 then return nil end
@@ -363,6 +363,17 @@ end
 function TrackerAPI.getPokemonInfo(id) return lookup("P",id) end
 function TrackerAPI.getMoveInfo(id) return lookup("M",id) end
 function TrackerAPI.getAbilityInfo(id) return lookup("A",id) end
+local function mapIconPath(self)
+ return "ironmon_tracker/images/maps/"..self.filename..".png"
+end
+function TrackerAPI.getRouteInfo(id)
+ local route=lookup("R",id)
+ if route and route.icon then route.icon.getIconPath=mapIconPath end
+ return route
+end
+function TrackerAPI.getTrainerInfo(id)
+ return lookup("T",id) or {class={filename="unknown"}}
+end
 local directory,wins="",""
 function PilotDirectory(data) directory="\n"..data end
 local function numbers(s)

@@ -1,5 +1,6 @@
 """Build the Gen III TrackerAPI reference from Ironmon and vanilla GBA data."""
 import gzip
+import shutil
 from pathlib import Path
 
 from lupa import LuaRuntime, lua_type
@@ -38,6 +39,38 @@ def personal():
     return tables["BPEJ"]
 
 
+def export_routes():
+    versions = (("AXV","Ruby",1,"RubySapphire"), ("AXP","Sapphire",1,"RubySapphire"),
+                ("BPE","Emerald",2,"Emerald"), ("BPR","FireRed",3,"FRLG"), ("BPG","LeafGreen",3,"FRLG"))
+    maps = assets/"maps"
+    maps.mkdir(exist_ok=True)
+    for code, color, game, group in versions:
+        lua = LuaRuntime()
+        lua.execute("""
+            Constants={BLANKLINE="---"}
+            Utils={formatSpecialCharacters=function(s) return s end,
+                   inlineIf=function(a,b,c) if a then return b else return c end end}
+            GameSettings={}
+        """)
+        env = lua.globals()
+        env.GameSettings.game = game
+        env.GameSettings.versioncolor = color
+        for module in ("RouteData", "TrainerData"):
+            lua.execute((source/"data"/(module+".lua")).read_text(encoding="utf-8-sig"))
+        env.RouteData.initialize()
+        env.TrainerData["setupTrainersAs"+group]()
+        # Restore the shared icon method in the panel after decoding data.
+        for icon in env.RouteData.Icons.values():
+            icon.getIconPath = None
+            shutil.copyfile(source/"images/maps"/(icon.filename+".png"), maps/(icon.filename+".png"))
+        rows = []
+        for key, table in (("R", env.RouteData.Info), ("T", env.TrainerData.Trainers)):
+            for i, row in sorted(table.items()):
+                assert isinstance(i,int) and i>0
+                rows.append(key+str(i)+" "+"\t".join(encode(row))+"\n")
+        (assets/f"api{code}.gz").write_bytes(gzip.compress("".join(rows).encode(),mtime=0))
+
+
 def export():
     lua = LuaRuntime()
     lua.execute("""
@@ -70,3 +103,4 @@ def export():
 
 if __name__ == "__main__":
     export()
+    export_routes()
