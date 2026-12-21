@@ -286,7 +286,7 @@ public partial class Pilot {
         item.Click+=(s,e)=>{if(destination!=id)go("R",destination);};
         menu.Items.Add(item);
        }
-       menu.Closed+=(s,e)=>menu.Dispose();
+       menu.Closed+=(s,e)=>BeginInvoke(new Action(menu.Dispose));
        menu.Show(floors,0,floors.Height);
       };
       row(UI.T("本地点训练家  ","Local trainers  ")+TrainerProgress(route),gold);

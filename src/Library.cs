@@ -962,6 +962,7 @@ public sealed partial class Library:Form {
   Draw(g,starter.Visible?UI.T("自动驾驶","Autopilot"):UI.T("工具","Tools"),290,384,245,40,13,ink,true);
 
  }
+ readonly ContextMenuStrip referenceMenu=new ContextMenuStrip();
  public Library(){
   Text=Program.Title;StartPosition=FormStartPosition.CenterScreen;
   Font=new Font("Microsoft YaHei UI",10);BackColor=paper;ClientSize=new Size(968,624);
@@ -982,12 +983,11 @@ public sealed partial class Library:Form {
     left+=width;spare-=width-widths[i];
    }
   }
-  buttons[5].Click+=(o,e)=>{
-   var menu=new ContextMenuStrip();
-   menu.Items.Add(UI.T("遇敌查询","Encounter Lookup"),null,(a,b)=>Pilot.FindWild(this,Current==null?"BPE":GroupOf(Current)));
-   menu.Items.Add(UI.T("偏移值与等待画面","Offsets and waiting screens"),null,(a,b)=>ShowReference());
-   menu.Closed+=(a,b)=>menu.Dispose();menu.Show(buttons[5],0,buttons[5].Height);
-  };
+
+  referenceMenu.Items.Add(UI.T("遇敌查询","Encounter Lookup"),null,(a,b)=>BeginInvoke(new Action(()=>Pilot.FindWild(this,Current==null?"BPE":GroupOf(Current)))));
+  referenceMenu.Items.Add(UI.T("偏移值与等待画面","Offsets and waiting screens"),null,(a,b)=>BeginInvoke(new Action(ShowReference)));
+  buttons[5].Click+=(o,e)=>referenceMenu.Show(buttons[5],0,buttons[5].Height);
+  buttons[5].Disposed+=(o,e)=>referenceMenu.Dispose();
   var language=buttons[6];
   language.Click+=(o,e)=>{
    var menu=new ContextMenuStrip();

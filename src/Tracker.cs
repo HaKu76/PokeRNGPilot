@@ -245,7 +245,7 @@ public partial class Pilot {
    var number=new NumericUpDown{Minimum=0,Maximum=999999,Value=stepGoal,Width=120};
    menu.Items.Add(new ToolStripControlHost(number));
    menu.Items.Add(UI.T("设置目标（0 关闭）","Set goal (0 disables)"),null,(o,e)=>{stepGoal=(int)number.Value;Invalidate();});
-   menu.Closed+=(o,e)=>menu.Dispose();
+   menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
    menu.Show(this,new Point(Width/2,Footer));
   }
   long[] gameCounters;
