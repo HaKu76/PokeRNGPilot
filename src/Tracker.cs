@@ -160,7 +160,7 @@ public partial class Pilot {
   }
   string Identity(long[] mon){return mon[0]+"-"+mon[1].ToString("X8");}
   readonly Dictionary<string,long[]> records=new Dictionary<string,long[]>();
-  readonly Dictionary<string,char[]> marks=new Dictionary<string,char[]>();
+  readonly Dictionary<int,char[]> marks=new Dictionary<int,char[]>();
   readonly System.Diagnostics.Stopwatch stopwatch=System.Diagnostics.Stopwatch.StartNew();
   bool followEnemy,hideValues;
   string recordFile;
@@ -180,6 +180,13 @@ public partial class Pilot {
    try{
     foreach(var line in File.ReadLines(file)){
      var fields=line.Split('\t');
+     if(fields.Length==3&&fields[0]=="M"){
+      int slot;
+      if(int.TryParse(fields[1],out slot)&&slot>0&&slot<=stats.Length&&stats[slot-1]!="0"&&
+       fields[2].Length==6&&Array.TrueForAll(fields[2].ToCharArray(),v=>".+-=".IndexOf(v)>=0))
+       marks[slot]=fields[2].Replace('.', '\0').Replace('-', '−').ToCharArray();
+      continue;
+     }
      if(fields.Length!=2||(fields[0]!="0"&&fields[0]!="1"))continue;
      long[] mon;
      if(!Numbers(fields[1].Split(' '),out mon)||(mon.Length!=20&&mon.Length!=30)||mon[0]<1||mon[0]>stats.Length||
@@ -188,6 +195,7 @@ public partial class Pilot {
     }
    }catch(IOException e){logError=e.Message;}catch(UnauthorizedAccessException e){logError=e.Message;}
    finally{loadingLog=false;}
+   if(merge){WriteMarks();Invalidate();}
   }
   string logError="";
   void LogMember(long[] mon,bool foe){
@@ -239,7 +247,7 @@ public partial class Pilot {
     }};
     save.Click+=(o,e)=>{using(var picker=new SaveFileDialog{Filter="PokeRNGPilot (*.tsv)|*.tsv",FileName="battle.tsv"}){
      if(picker.ShowDialog(dialog)!=DialogResult.OK)return;
-     try{File.WriteAllLines(picker.FileName,orderedLog);}catch(Exception ex){MessageBox.Show(dialog,ex.Message);}
+     try{File.WriteAllLines(picker.FileName,EntriesWithMarks());}catch(Exception ex){MessageBox.Show(dialog,ex.Message);}
     }};
     search.TextChanged+=(o,e)=>populate();populate();dialog.ShowDialog(this);
    }
@@ -247,6 +255,7 @@ public partial class Pilot {
   void Extras(){
    var menu=new ContextMenuStrip{ShowImageMargin=true,Font=Font};
    menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
+   menu.Items.Add(UI.T("能力标记计分板","Marking score sheet"),null,(o,e)=>ShowScores());
    menu.Items.Add(UI.T("对战记录","Battle log"),null,(o,e)=>BrowseRecords());
    int shinySeen=0;var speciesSeen=new HashSet<long>();
    foreach(var pair in records)if(encountered.Contains(pair.Key)){
@@ -315,10 +324,7 @@ public partial class Pilot {
     int hit=Hit(e.X,e.Y);
     if(e.Button==MouseButtons.Right){
      if(slots[pick]!=null&&page==ViewPage.Home&&e.X>=Width-122&&e.Y>=36&&e.Y<120){
-      string id=Identity(slots[pick]);char[] flags;
-      if(!marks.TryGetValue(id,out flags))marks[id]=flags=new char[6];
-      int index=(e.Y-36)/14;
-      flags[index]=flags[index]=='+'?'−':flags[index]=='−'?'\0':'+';
+      ChangeMark((int)slots[pick][0],(e.Y-36)/14);
       Invalidate();return;
      }
      page=ViewPage.Home;bagOpen=statsOpen=false;detail=-1;Invalidate();return;
@@ -622,8 +628,9 @@ public partial class Pilot {
      int y=36+14*i;
      string c=up==down?white:order[i]==up?green:order[i]==down?red:white;
      char[] marked;
-     string mark=i<6&&marks.TryGetValue(Identity(a),out marked)&&marked[i]!=0?marked[i].ToString():"";
-     label(names[i]+mark,split+5,y,c);
+     string mark=i<6&&marks.TryGetValue((int)a[0],out marked)&&marked[i]!=0?marked[i].ToString():"";
+     label(names[i],split+5,y,c);
+     if(mark!="")label(mark,split+30,y,mark=="+"?green:mark=="−"?red:gold);
      string value=i==6?meta[1].ToString():a[4+i].ToString();
      label(value,alignRight?split+58-6*value.Length:split+40,y,c);
      string iv=i==6?"IV":((a[3]>>shifts[i])&31).ToString();

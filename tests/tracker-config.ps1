@@ -37,6 +37,23 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $switch.Invoke($p,@('one'))
   if($records.Count -ne 1 -or @(Get-Content "$tmp/$code/one.tsv").Count -ne 1){throw 'restore'}
   if(!$t.GetMethod('IsShiny',$f).Invoke($p,(,$records['1-0000007B']))){throw 'shiny'}
+  $change=$t.GetMethod('ChangeMark',$f)
+  $change.Invoke($p,@(1,0))
+  $change.Invoke($p,@(1,5))
+  $switch.Invoke($p,@('two'))
+  $t.GetMethod('ReadRecords',$f).Invoke($p,@("$tmp/$code/one.tsv",$true))
+  $switch.Invoke($p,@('one'))
+  $marks=$t.GetField('marks',$f).GetValue($p)
+  if($marks[1][0] -ne '+' -or $marks[1][5] -ne '+'){throw 'marks missing'}
+  $t.GetMethod('ShowScores',$f).Invoke($p,$null)
+  $score=$t.GetField('optionsPanel',$f).GetValue($p)
+  $grid=$score.Controls|Where-Object {$_ -is [Windows.Forms.DataGridView]}
+  if($grid.Rows.Count -ne 1 -or $grid.Columns.Count -ne 6){throw 'score sheet'}
+  $score.Dispose()
+  $correct=$t.GetMethod('CorrectMark',$flags)
+  foreach($sample in @(@([char]'+',1,37,45,$true),@([char]'+',1,74,44,$false),@([char]'+',1,55,60,$true),@([char]'+',4,47,45,$true),@([char]'=',2,0,141,$false))){
+   if($correct.Invoke($null,$sample[0..3]) -ne $sample[4]){throw 'incorrect marking grade'}
+  }
   $open=$t.GetMethod('OpenDex',$f)
   foreach($kind in 'P','M','A'){
    foreach($id in 0,1){

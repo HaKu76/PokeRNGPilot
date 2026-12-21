@@ -130,6 +130,96 @@ public partial class Pilot {
    else page=which==7?ViewPage.Menu:ViewPage.Battle;
    bagOpen=statsOpen=false;detail=-1;Invalidate();return true;
   }
+  IEnumerable<string> EntriesWithMarks(){
+   foreach(string line in orderedLog)yield return line;
+   foreach(var pair in marks)yield return "M\t"+pair.Key+"\t"+new string(pair.Value).Replace('\0','.').Replace('−','-');
+  }
+  void WriteMarks(){
+   if(recordFile==null)return;
+   try{
+    Atomic(recordFile,System.Text.Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,EntriesWithMarks())+Environment.NewLine));
+    logError="";
+   }catch(IOException ex){logError=ex.Message;}catch(UnauthorizedAccessException ex){logError=ex.Message;}
+  }
+  void ChangeMark(int slot,int stat){
+   char[] flags;
+   if(!marks.TryGetValue(slot,out flags))marks[slot]=flags=new char[6];
+   char old=flags[stat];
+   flags[stat]=old=='+'?'−':old=='−'?'=':old=='='?'\0':'+';
+   if(Array.TrueForAll(flags,v=>v==0))marks.Remove(slot);
+   WriteMarks();Invalidate();
+  }
+  // StatMarkingScoreSheet.lua uses a 25-point margin on the three overlapping ranges.
+  static bool CorrectMark(char mark,int stat,int skill,int value){
+   Func<double,bool> inside=x=>mark=='+'?x>=90:mark=='−'?x<=95:mark=='='&&x>=45&&x<=140;
+   if(stat==1&&(skill==37||skill==74))return inside(Math.Min(255,value*2));
+   if(stat==1&&skill==55)return inside(Math.Min(255,value*1.5));
+   if(stat==4&&skill==47&&inside(Math.Min(255,value*2)))return true;
+   return inside(value);
+  }
+  void ShowScores(){
+   if(optionsPanel!=null)return;
+   if(book==null)book=new DexBook(dexVersion,stats);
+   string boundLog=recordFile;
+   var panel=optionsPanel=new Panel{Dock=DockStyle.Fill,BackColor=BackColor};
+   var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);
+   panel.Font=font;panel.Disposed+=(o,e)=>{optionsPanel=null;font.Dispose();};
+   Controls.Add(panel);panel.BringToFront();
+   var exit=new Button{Text=UI.T("返回","Back"),FlatStyle=FlatStyle.Flat,BackColor=PanelColor("212123"),ForeColor=PanelColor("FFE464"),Cursor=Cursors.Hand};
+   exit.SetBounds(panel.Width-56,3,50,25);exit.Anchor=AnchorStyles.Right|AnchorStyles.Top;
+   exit.FlatAppearance.BorderSize=0;exit.Click+=(o,e)=>panel.Dispose();panel.Controls.Add(exit);
+   var summary=new Label{ForeColor=PanelColor("FFFFFF"),TextAlign=ContentAlignment.MiddleLeft};
+   summary.SetBounds(7,2,panel.Width-65,27);panel.Controls.Add(summary);
+   var grid=new DataGridView{ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,AllowUserToResizeRows=false,
+    AllowUserToResizeColumns=false,RowHeadersVisible=false,BackgroundColor=BackColor,BorderStyle=BorderStyle.None,
+    GridColor=PanelColor("97979C"),EnableHeadersVisualStyles=false,ColumnHeadersHeight=25,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill};
+   grid.DefaultCellStyle.BackColor=PanelColor("212123");grid.DefaultCellStyle.ForeColor=PanelColor("FFFFFF");
+   grid.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;
+   grid.ColumnHeadersDefaultCellStyle.BackColor=BackColor;grid.ColumnHeadersDefaultCellStyle.ForeColor=PanelColor("B9B9C0");
+   grid.ColumnHeadersDefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;
+   grid.SetBounds(5,31,panel.Width-10,panel.Height-62);grid.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom;
+   grid.Columns.Add("species",UI.T("宝可梦","Species"));grid.Columns[0].FillWeight=240;
+   for(int j=0;j<5;j++)grid.Columns.Add("s"+j,IVNames[j]);
+   foreach(DataGridViewColumn col in grid.Columns)col.SortMode=DataGridViewColumnSortMode.NotSortable;
+   panel.Controls.Add(grid);
+   var help=new Label{ForeColor=PanelColor("B9B9C0"),Text=UI.T("点击数值修改标记，速度不计分","Click a stat to edit. Speed is ungraded.")};
+   help.SetBounds(7,panel.Height-24,panel.Width-12,22);help.Anchor=AnchorStyles.Left|AnchorStyles.Bottom;panel.Controls.Add(help);
+   Action rebuild=()=>{
+    int scroll=grid.FirstDisplayedScrollingRowIndex;
+    int hits=0,total=0;
+    grid.Rows.Clear();
+    var keys=new List<int>(marks.Keys);keys.Sort();
+    foreach(int slot in keys){
+     char[] flags=marks[slot];
+     if(new string(flags,0,5).Trim('\0').Length==0)continue;
+     var meta=stats[slot-1].Split();int dex=int.Parse(meta[0]);
+     string[] data;if(!book.pokemon.TryGetValue(dex,out data))continue;
+     int skill=int.Parse(meta[4]);var values=data[4].Split();
+     int idx=grid.Rows.Add();var row=grid.Rows[idx];row.Tag=slot;row.Cells[0].Value=species[dex-1];
+     for(int j=0;j<5;j++){
+      var cell=row.Cells[j+1];cell.Value=values[j];
+      if(flags[j]==0)continue;
+      bool ok=CorrectMark(flags[j],j,skill,int.Parse(values[j]));
+      total++;if(ok)hits++;
+      cell.Value=flags[j]+values[j];cell.Style.ForeColor=PanelColor(ok?"7CF65A":"FF6161");
+      cell.ToolTipText=ok?UI.T("正确","Correct"):UI.T("错误","Incorrect");
+     }
+    }
+    grid.ClearSelection();
+    if(scroll>=0&&scroll<grid.RowCount)grid.FirstDisplayedScrollingRowIndex=scroll;
+    double percent=total==0?0:Math.Round(hits*100.0/total,1);
+    summary.Text=total==0?UI.T("右键能力名称添加标记","Right-click stats to mark"):
+     (percent>=90?"A":percent>=80?"B":percent>=70?"C":"D")+"   "+percent+"%    "+UI.T("正确 ","Hits ")+hits+UI.T("    错误 ","    Misses ")+(total-hits);
+    if(logError.Length>0)help.Text=logError;
+   };
+   grid.CellClick+=(o,e)=>{
+    if(boundLog!=recordFile){panel.Dispose();return;}
+    if(e.RowIndex<0||e.ColumnIndex<1)return;
+    ChangeMark((int)grid.Rows[e.RowIndex].Tag,e.ColumnIndex-1);
+    grid.BeginInvoke(new Action(()=>{if(!grid.IsDisposed)rebuild();}));
+   };
+   rebuild();
+  }
   Panel optionsPanel;
   void ShowOptions(int tab){
    if(optionsPanel!=null)return;
