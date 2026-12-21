@@ -434,6 +434,7 @@ function e.startup()
 end
 function e.configureOptions()
  assert(api.getOption("Show nicknames")==false)
+ assert(not api.changeScreen(TrackerScreen))
  assert(not api.setTheme(nil,"Leaf Green"))
  assert(not api.setOption("Display pedometer",true))
  e.status="protected"
@@ -483,6 +484,49 @@ end}
   $cube=(Get-Content assets/ironmon/themes.txt | Where-Object { $_.StartsWith('GameCube|') }).Split('|')[1]
   if($themes.Count -ne 1 -or $themes['Sample'] -ne $cube -or $t.GetMethod('ThemeCode',$f).Invoke($optPanel,@()) -ne $cube){throw 'Cross-extension theme update'}
  }finally{$second.Dispose()}
+ $optPanel.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','-','-1 0'),$null)
+ $null=$optPanel.Handle
+ $navSource=[Text.Encoding]::UTF8.GetBytes(@"
+local n=0
+local views={NavigationMenu,TypeDefensesScreen,CoverageCalcScreen,TeamViewArea,MoveHistoryScreen,BattleDetailsScreen,HealsInBagScreen,TrackerScreen,InfoScreen,StatsScreen,Theme}
+return {configureOptions=function()
+ n=n+1
+ assert(not TrackerAPI.changeScreen({}))
+ assert(TrackerAPI.changeScreen(views[n]))
+end}
+"@)
+ $nav=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('nav.lua',$navSource))
+ try{
+  foreach($dest in 'Menu','Defense','Coverage','Party','History','Battle','Bag','Home','dexPanel','counterPanel','optionsPanel'){
+   $extType.GetMethod('Configure',$ef).Invoke($nav,@())
+   [Windows.Forms.Application]::DoEvents()
+   if($dest.EndsWith('Panel')){
+    $overlay=$t.GetField($dest,$f).GetValue($optPanel)
+    if(!$overlay){throw "Missing extension screen $dest"}
+    $overlay.Dispose()
+   }else{
+    $current=$t.GetField('page',$f).GetValue($optPanel).ToString()
+    if($t.GetField('bagOpen',$f).GetValue($optPanel)){$current='Bag'}
+    if($current -ne $dest){throw "Expected $dest got $current $($extType.GetField('error',$ef).GetValue($nav))"}
+   }
+  }
+ }finally{$nav.Dispose()}
+ $brokenNav=[Text.Encoding]::UTF8.GetBytes("return {startup=function() assert(TrackerAPI.changeScreen(StatsScreen)) error('cancel navigation') end}")
+ $nav=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('broken-nav.lua',$brokenNav))
+ try{
+  [Windows.Forms.Application]::DoEvents()
+  if($extType.GetField('error',$ef).GetValue($nav) -notmatch 'cancel navigation' -or $t.GetField('counterPanel',$f).GetValue($optPanel)){throw 'Failed callback navigated'}
+ }finally{$nav.Dispose()}
+ $repeat=[Text.Encoding]::UTF8.GetBytes("return {configureOptions=function() TrackerAPI.changeScreen(CoverageCalcScreen) end}")
+ $nav=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('repeat.lua',$repeat))
+ try{
+  $extType.GetMethod('Configure',$ef).Invoke($nav,@())
+  [Windows.Forms.Application]::DoEvents()
+  $t.GetField('expandedRows',$f).SetValue($optPanel,$true)
+  $extType.GetMethod('Configure',$ef).Invoke($nav,@())
+  [Windows.Forms.Application]::DoEvents()
+  if($t.GetField('page',$f).GetValue($optPanel).ToString() -ne 'Coverage' -or !$t.GetField('expandedRows',$f).GetValue($optPanel)){throw 'Duplicate navigation reset coverage'}
+ }finally{$nav.Dispose()}
 }finally{
  $probe.Dispose()
  $optPanel.Dispose()

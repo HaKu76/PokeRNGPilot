@@ -15,7 +15,7 @@ public partial class Pilot {
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern IntPtr takeTrackerSettings(IntPtr vm,out int size);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
-   static extern int tickTrackerPanelTheme(IntPtr vm,byte[] name,int[] party,[Out]byte[] result,int capacity,ref int options,ThemeAccess access);
+   static extern int tickTrackerPanelUI(IntPtr vm,byte[] name,int[] party,[Out]byte[] result,int capacity,ref int options,ThemeAccess access,out int screen);
    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
    delegate int ThemeAccess(IntPtr name,int length,int save,IntPtr code,IntPtr result);
    ThemeAccess accessTheme;
@@ -254,7 +254,8 @@ public partial class Pilot {
     if(!live)return "";
     int before=owner==null?-1:owner.ExtensionOptions(),options=before;
     stagedTheme=null;stagedThemes=null;
-    int rc=tickTrackerPanelTheme(vm,Encoding.UTF8.GetBytes(name+"\0"),data,buffer,buffer.Length,ref options,accessTheme);
+    int screen;
+    int rc=tickTrackerPanelUI(vm,Encoding.UTF8.GetBytes(name+"\0"),data,buffer,buffer.Length,ref options,accessTheme,out screen);
     if(stagedTheme!=null){
      Array.Clear(palette,0,palette.Length);
      if(stagedTheme==owner.ThemeCode())stagedTheme=null;
@@ -282,10 +283,23 @@ public partial class Pilot {
        catch(IOException ex){settingsError=ex.Message;}catch(UnauthorizedAccessException ex){settingsError=ex.Message;}
       }
      }
+     if(screen!=0&&owner!=null&&name!="unload")RequestScreen(screen);
      return value;
     }
     error=value.Length>0?value:UI.T("扩展执行失败","Extension failed");
     ClearImages();closeTrackerExtension(vm);vm=IntPtr.Zero;started=false;return "";
+   }
+   int requestedScreen;
+   void RequestScreen(int screen){
+    if(owner.Disposing||owner.IsDisposed)return;
+    if(!owner.IsHandleCreated){owner.ExtensionScreen(screen);return;}
+    // Leave the current paint or mouse event before opening another view.
+    if(requestedScreen!=0){requestedScreen=screen;return;}
+    requestedScreen=screen;
+    owner.BeginInvoke(new Action(()=>{
+     int next=requestedScreen;requestedScreen=0;
+     if(live)owner.ExtensionScreen(next);
+    }));
    }
    public void Dispose(){
     ClearImages();
@@ -332,6 +346,31 @@ public partial class Pilot {
   readonly List<string> allowedExtensions=new List<string>();
   TrackerExtension LoadExtension(string path,byte[] source){
    return new TrackerExtension(source,ExtensionConfig+"."+Path.GetFileName(path)+".settings",this);
+  }
+  void ExtensionScreen(int screen){
+   if(IsDisposed||Disposing||editingOptions||optionsPanel!=null||dexPanel!=null||counterPanel!=null)return;
+   switch(screen){
+    case 101:OpenDex("P",slots[pick]==null?0:int.Parse(stats[slots[pick][0]-1].Split()[0]));return;
+    case 102:OpenDex("R",currentRoute);return;
+    case 103:ShowCounters();return;
+    case 104:ShowScores();return;
+    case 105:ShowOptions(0);return;
+    case 106:ShowOptions(1);return;
+    case 107:if(opposingTrainer>0)OpenDex("T",opposingTrainer);return;
+    case 108:if(Visible&&IsHandleCreated)Extras();return;
+    case 109:ShowOptions(2);return;
+   }
+   if(screen!=100&&slots[pick]==null)return;
+   if(screen==70&&catchState==null)return;
+   if(screen==100||screen==7||screen==70){
+    ViewPage target=screen==70?ViewPage.Catch:ViewPage.Home;
+    if(page==target&&bagOpen==(screen==7)&&!statsOpen&&detail<0)return;
+    page=target;bagOpen=screen==7;statsOpen=false;detail=-1;scroll=0;
+    if(bagOpen){bagPage=0;FilterBag(0);}
+    if(screen==70)hpAdjust=0;
+    Invalidate();return;
+   }
+   if(screen==16||screen==22||screen==23||screen==24||screen==26||screen==29)NavigatePanel(screen,true);
   }
   void SetupExtensions(){
    Disposed+=(o,e)=>{for(int i=running.Count-1;i>=0;i--)running[i].Dispose();running.Clear();foreach(var ext in extensions.Values)ext.Dispose();extensions.Clear();};

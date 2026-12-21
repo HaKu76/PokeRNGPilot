@@ -1430,9 +1430,11 @@ public partial class Pilot {
     search.TextChanged+=(o,e)=>populate();populate();dialog.ShowDialog(this);
    }
   }
+  bool extrasVisible;
   void Extras(){
+   if(extrasVisible)return;
    var menu=new ContextMenuStrip{ShowImageMargin=true,Font=Font};
-   menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
+   menu.Closed+=(o,e)=>{extrasVisible=false;BeginInvoke(new Action(menu.Dispose));};
    menu.Items.Add(UI.T("能力标记计分板","Marking score sheet"),null,(o,e)=>ShowScores());
    menu.Items.Add(UI.T("对战记录","Battle log"),null,(o,e)=>BrowseRecords());
    if(hoenn||kanto||records4)menu.Items.Add(UI.T("游戏统计","Game statistics"),null,(o,e)=>ShowCounters());
@@ -1445,7 +1447,7 @@ public partial class Pilot {
    menu.Items.Add(UI.T("扩展管理","Extensions"),null,(o,e)=>ShowExtensions());
    menu.Items.Add(UI.T("快捷键","Shortcuts"),null,(o,e)=>ShowOptions(3));
    menu.Items.Add(UI.T("操作说明","Controls"),null,(o,e)=>MessageBox.Show(this,UI.T("点击头像切换队员，点击招式查看详情。\n右键能力名称可标记加减，右键其他区域返回首页。\n对战记录自动保存。","Click a portrait or move for details.\nRight-click a stat to mark it, or elsewhere to return home.\nLogs persist.")));
-   menu.Show(this,new Point(Width/2,198));
+   menu.Show(this,new Point(Width/2,198));extrasVisible=menu.Visible;
   }
   void Observe(long[] mon,bool foe){
    LogMember(mon,foe);
@@ -1636,7 +1638,6 @@ public partial class Pilot {
     if(hit>=1000){OpenDex("M",hit-1000);return;}
     if(hit==76){fieldPage=(fieldPage+1)%(2+Math.Max(0,fieldEffects.Count-1)/6);Invalidate();return;}
     if(hit==77){fieldPage=1+Math.Max(0,SummaryIndex)/6;page=ViewPage.Battle;Invalidate();return;}
-    if(hit==29)fieldPage=0;
     if(hit==75){OpenDex("M",enemyMove);return;}
     if(hit==48){OpenDex("M",(int)slots[pick][12+detail*2]);return;}
     if(hit==44){Extras();return;}
@@ -1648,12 +1649,7 @@ public partial class Pilot {
     if(hit==41||hit==42){scroll=Math.Max(0,scroll+(hit==41?-6:6));Invalidate();return;}
     scroll=0;
     if(hit==15||hit==16||hit>=20&&hit<30){
-     detail=-1;bagOpen=false;statsOpen=hit==21;
-     if(hit==15)page=page==ViewPage.Menu?ViewPage.Home:ViewPage.Menu;
-     else if(hit==16)page=ViewPage.Menu;
-     else page=new[]{ViewPage.Profile,ViewPage.Home,ViewPage.Defense,ViewPage.Coverage,ViewPage.Party,ViewPage.Home,ViewPage.History,ViewPage.Seen,ViewPage.Home,ViewPage.Battle}[hit-20];
-     if(page==ViewPage.Coverage){expandedRows=false;coverageList=ds;coverageGroup=0;CurrentCoverage();}
-     Invalidate();return;
+     NavigatePanel(hit);return;
     }
     if(hit>=30){hit-=30;page=ViewPage.Home;statsOpen=false;}
     if(hit==7){
@@ -1665,6 +1661,17 @@ public partial class Pilot {
     else{pick=hit;detail=-1;bagOpen=false;}
     Invalidate();
    };
+  }
+  static readonly ViewPage[] menuPages={ViewPage.Profile,ViewPage.Home,ViewPage.Defense,ViewPage.Coverage,ViewPage.Party,ViewPage.Home,ViewPage.History,ViewPage.Seen,ViewPage.Home,ViewPage.Battle};
+  void NavigatePanel(int hit,bool preserve=false){
+   var next=hit==15&&page==ViewPage.Menu?ViewPage.Home:hit==15||hit==16?ViewPage.Menu:menuPages[hit-20];
+   if(preserve&&next==page&&!bagOpen&&!statsOpen)return;
+   scroll=0;
+   if(hit==29)fieldPage=0;
+   detail=-1;bagOpen=false;statsOpen=hit==21;
+   page=next;
+   if(page==ViewPage.Coverage){expandedRows=false;coverageList=ds;coverageGroup=0;CurrentCoverage();}
+   Invalidate();
   }
   int Hit(int x,int y){
    var pos=BodyPoint(x,y);return HitBody(pos.X,pos.Y);

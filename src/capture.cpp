@@ -80,6 +80,7 @@ struct ExtensionState { lua_State* L; size_t used; int count; DrawOp ops[128];
     int pendingSize;
     int options;
     ThemeAccess theme;
+    int screen;
     char pendingSettings[32768];
 };
 // Extensions are owned and dispatched by the panel UI thread. Cached Lua
@@ -129,6 +130,15 @@ int panelOptions(lua_State* L){
     lua_pushinteger(L,ext->options);
     return 1;
 }
+int panelScreen(lua_State* L){
+    void* context=nullptr;
+    lua_getallocf(L,&context);
+    auto ext=static_cast<ExtensionState*>(context);
+    if(ext->options<0||(ext->options&0x10000))return 0;
+    ext->screen=int(luaL_checkinteger(L,1));
+    lua_pushboolean(L,1);
+    return 1;
+}
 int panelTheme(lua_State* L){
     void* context=nullptr;
     lua_getallocf(L,&context);
@@ -145,7 +155,7 @@ int panelTheme(lua_State* L){
     return 1;
 }
 constexpr char drawingAPI[]=R"lua(
-local emit,storeSettings,panelOptions,panelTheme = ...
+local emit,storeSettings,panelOptions,panelTheme,panelScreen = ...
 Constants={SCREEN={WIDTH=240,HEIGHT=160,RIGHT_GAP=150,MARGIN=5,LINESPACING=11,BOTTOM_AREA=70},Font={SIZE=9,HEADERSIZE=15}}
 Constants.ButtonTypes={FULL_BORDER=1,NO_BORDER=2,CHECKBOX=3,COLORPICKER=4,IMAGE=5,PIXELIMAGE=6,
  POKEMON_ICON=7,STAT_STAGE=8,CIRCLE=9,ICON_BORDER=10,CHEVRON=11}
@@ -240,6 +250,24 @@ gui={}
 Drawing={allowCachedImages=true}
 Constants.BLANKLINE="---"
 Theme={COLORS={},DRAW_TEXT_SHADOWS=true,MOVE_TYPES_ENABLED=true}
+-- Keep these IDs aligned with the panel's menu actions.
+local screenIds={[Theme]=109}
+for id,key in pairs({
+ [100]="TrackerScreen",[16]="NavigationMenu",[22]="TypeDefensesScreen",
+ [23]="CoverageCalcScreen",[24]="TeamViewArea",[26]="MoveHistoryScreen",
+ [29]="BattleDetailsScreen",[7]="HealsInBagScreen",[70]="CatchRatesScreen",
+ [101]="InfoScreen",[102]="TrainersOnRouteScreen",[103]="StatsScreen",
+ [104]="StatMarkingScoreSheet",[105]="SetupScreen",[106]="GameOptionsScreen",
+ [107]="TrainerInfoScreen",[108]="ExtrasScreen"
+}) do
+ local screen={}
+ _G[key]=screen
+ screenIds[screen]=id
+end
+function TrackerAPI.changeScreen(screen)
+ local id=screenIds[screen]
+ return id~=nil and panelScreen(id)==true
+end
 function PilotPalette(bg,box,border,fg,dim,gold,green,red,lowerText,lowerBorder,lowerBox,heading,types,shadows)
  local c=Theme.COLORS
  c["Main background"]=bg
@@ -1294,8 +1322,9 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size,const char
     lua_pushcfunction(L,saveTrackerSettings);
     lua_pushcfunction(L,panelOptions);
     lua_pushcfunction(L,panelTheme);
+    lua_pushcfunction(L,panelScreen);
     ext->options=-1;
-    if(lua_pcall(L,4,0,0)){closeTrackerExtension(ext);return nullptr;}
+    if(lua_pcall(L,5,0,0)){closeTrackerExtension(ext);return nullptr;}
     if(settings&&length>0&&length<=32768){
         lua_getglobal(L,"PilotRestoreSettings");
         lua_pushlstring(L,settings,length);
@@ -1323,11 +1352,13 @@ CAPTURE int tickTrackerExtension(ExtensionState* ext,const char* event,const int
     return rc;
 }
 
-CAPTURE int tickTrackerPanelTheme(ExtensionState* ext,const char* event,const int* party,char* result,int capacity,int* options,ThemeAccess theme){
+CAPTURE int tickTrackerPanelUI(ExtensionState* ext,const char* event,const int* party,char* result,int capacity,int* options,ThemeAccess theme,int* screen){
+    ext->screen=0;
     ext->theme=theme;
     ext->options=*options;
     int rc=tickTrackerExtension(ext,event,party,result,capacity);
     ext->theme=nullptr;
+    *screen=rc?0:ext->screen;
     if(!rc)*options=ext->options;
     ext->options=-1;
     return rc;
