@@ -118,25 +118,17 @@ public sealed partial class Library:Form {
   int w=(int)Math.Round(cover.Width*scale),h=(int)Math.Round(cover.Height*scale);
   var dest=new Rectangle(r.Right-200-w/2,r.Y+(r.Height-h)/2,w,h);
   coverBounds=dest;
-  float dx=tiltX*2,dy=tiltY*2;
-  float left=dest.Left-2*lift,top=dest.Top-2*lift;
-  float right=dest.Right+2*lift,bottom=dest.Bottom+2*lift;
-  var corners=new[]{new PointF(left+dy,top-dx),new PointF(right+dy,top+dx),new PointF(left-dy,bottom-dx)};
-  var quad=new[]{corners[0],corners[1],new PointF(right-dy,bottom+dx),corners[2]};
-  using(var border=new Pen(Color.FromArgb(126,Color.White),3))g.DrawPolygon(border,quad);
-  if(lift==0&&!overCover){
-   g.InterpolationMode=InterpolationMode.HighQualityBicubic;
-   using(var edges=new System.Drawing.Imaging.ImageAttributes()){
-    edges.SetWrapMode(WrapMode.TileFlipXY);
-    g.DrawImage(cover,dest,0,0,cover.Width,cover.Height,GraphicsUnit.Pixel,edges);
-   }
-   return;
-  }
   g.InterpolationMode=InterpolationMode.HighQualityBicubic;
-  g.PixelOffsetMode=PixelOffsetMode.Half;
-  g.DrawImage(cover,corners);
-  if(Current!=null&&(Platform(GroupOf(Current))=="GBA"||Generation(GroupOf(Current))==4))
-   DrawFlakes(g,corners,w,h);
+  using(var edges=new System.Drawing.Imaging.ImageAttributes()){
+   edges.SetWrapMode(WrapMode.TileFlipXY);
+   g.DrawImage(cover,dest,0,0,cover.Width,cover.Height,GraphicsUnit.Pixel,edges);
+  }
+  if(Current==null)return;
+  string group=GroupOf(Current);
+  if(CoverName(group)=="BPEJ")
+   DrawEmeraldFoil(g,dest,tiltX,tiltY,lift);
+  else if(lift>0&&(Platform(group)=="GBA"||Generation(group)==4))
+   DrawFlakes(g,new[]{new PointF(dest.Left,dest.Top),new PointF(dest.Right,dest.Top),new PointF(dest.Left,dest.Bottom)},w,h);
  }
  // Each flake keeps its position on the printed surface and has its own reflection angle.
  struct Flake{internal float u,v,angle,size;}
@@ -171,6 +163,54 @@ public sealed partial class Library:Form {
    }
   }
  }
+ // Coordinates on the 797 x 508 BPEJ print. Keep the ink and logos opaque.
+ static void DrawEmeraldFoil(Graphics g,Rectangle dest,float x,float y,float light){
+  var state=g.Save();
+  try{
+   g.TranslateTransform(dest.X,dest.Y);
+   g.ScaleTransform(dest.Width/797f,dest.Height/508f);
+   using(var mask=new GraphicsPath(FillMode.Winding)){
+    foreach(var outline in foilWindows){
+     var points=new Point[outline.Length/2];
+     for(int i=0;i<points.Length;i++)points[i]=new Point(outline[i*2],outline[i*2+1]);
+     mask.AddPolygon(points);
+    }
+    g.SetClip(mask,CombineMode.Intersect);
+   }
+   using(var baseTint=new SolidBrush(Color.FromArgb(96,32,58,67)))g.FillRectangle(baseTint,0,0,797,508);
+   g.SmoothingMode=SmoothingMode.AntiAlias;
+   var rand=new Random(413);
+   var shard=new PointF[5];
+   for(int i=0;i<465;i++){
+    float u=805f*(float)rand.NextDouble(),v=100+305f*(float)rand.NextDouble();
+    float r=7+29f*(float)rand.NextDouble(),angle=6.28f*(float)rand.NextDouble();
+    for(int k=0;k<5;k++){
+     double a=angle+1.257*k;
+     float size=r*(.55f+.65f*(float)rand.NextDouble());
+     shard[k]=new PointF(u+size*(float)Math.Cos(a),v+size*(float)Math.Sin(a));
+    }
+    if(v<118)continue;
+    double phase=angle+u*.007+v*.009+x*2.3+y*1.6;
+    int alpha=(int)((158+62*light)*Math.Pow(.5+.5*Math.Cos(phase),1.6));
+    if(alpha<6)continue;
+    int index=(int)(32+phase*1.45+i*3)%foilSpectrum.Length;
+    using(var brush=new LinearGradientBrush(new RectangleF(u-1.3f*r,v-1.3f*r,2.6f*r,2.6f*r),
+      Color.FromArgb(alpha,foilSpectrum[index]),Color.FromArgb(alpha,foilSpectrum[(index+2)%foilSpectrum.Length]),angle*57.3f))
+     g.FillPolygon(brush,shard);
+   }
+  }finally{g.Restore(state);}
+ }
+ static readonly Color[] foilSpectrum={Color.RoyalBlue,Color.Aqua,Color.SpringGreen,Color.LightYellow,Color.Gold,Color.Coral,Color.Plum,Color.MediumSlateBlue};
+ static readonly int[][] foilWindows={
+  new[]{0,113,21,113,16,149,26,178,61,198,100,190,124,152,114,113,175,113,190,153,118,214,134,235,107,299,107,348,127,398,0,398},
+  new[]{176,301,249,251,262,301,298,332,206,334,201,354,179,355},
+  new[]{328,332,371,305,401,234,457,274,440,307,409,336},
+  new[]{430,189,456,221,449,249,432,226},
+  new[]{531,331,562,251,597,214,660,268,656,335},
+  new[]{602,143,613,124,645,137,656,162,638,191},
+  new[]{691,217,743,204,775,195,797,172,797,399,741,399,740,355,779,349},
+  new[]{641,349,660,338,660,390,690,378,699,398,642,399}
+ };
  readonly Dictionary<string,string> codes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  readonly List<string> games=new List<string>();
  const int playWidth=208;
