@@ -59,6 +59,9 @@ def export_routes():
             lua.execute((source/"data"/(module+".lua")).read_text(encoding="utf-8-sig"))
         env.RouteData.initialize()
         env.TrainerData["setupTrainersAs"+group]()
+        # FRLG 666 is class 73, overlapping Beauty and BirdKeeper in the upstream ranges.
+        if game == 3:
+            env.TrainerData.Trainers[666]["class"] = env.TrainerData.Classes.Beauty
         # Restore the shared icon method in the panel after decoding data.
         for icon in env.RouteData.Icons.values():
             icon.getIconPath = None

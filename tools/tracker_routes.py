@@ -56,6 +56,9 @@ for code,color,game,group in [('AXV','Ruby',1,'RS'),('AXP','Sapphire',1,'RS'),('
     if game==3:routes.setupRouteInfoAsFRLG()
     else:routes.setupRouteInfoAsRSE()
     trainers["setupTrainersAs"+("RubySapphire" if game==1 else group)]()
+    # FRLG 666 is class 73, overlapping Beauty and BirdKeeper in the upstream ranges.
+    if game == 3:
+        env.TrainerData.Trainers[666]["class"] = env.TrainerData.Classes.Beauty
     tiles=lua.execute((gba/(group+"TrainerRouteData.lua")).read_text(encoding="utf-8-sig"))
     labels={n:key for key,ids in trainers.CommonTrainers.items() for n in ids.values()}
     index=routes.getIndexForGameVersion()

@@ -60,6 +60,7 @@ for code, expected in counts.items():
                 assert ident in list(route.area.values()), (code,ident)
     assert (len(seen["R"]),len(seen["T"]))==expected
     if code in ("BPR","BPG"):
+        assert api.getTrainerInfo(666)["class"].filename=="beauty"
         assert api.getRouteInfo(89).Walking[1].pokemonID==16
     else:
         first = api.getRouteInfo(17).Walking[1]
