@@ -519,6 +519,9 @@ public partial class Pilot {
    if(liveBattlers.TryGetValue(mon,out battle)){
     if(key!=0)data=(int[])data.Clone();
     data[2]=(int)battle[2];data[3]=(int)battle[3];
+    // Keep the ability slot in the party and encounter log unchanged.
+    if(generation==3&&battle.Length==6&&battle[5]>0&&battle[5]<=77)
+     data[4+mon[11]]=(int)battle[5];
    }
    return data;
   }
@@ -1133,7 +1136,7 @@ public partial class Pilot {
      if(hit==20||hit==22)msg=DefenseHint(slots[pick])+Environment.NewLine+msg;
      if(hit==47){
       var mon=slots[pick];
-      int ability=ds?(int)mon[11]:int.Parse(stats[mon[0]-1].Split()[4+mon[11]]);
+      int ability=ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
       msg=DexHint("A",ability,msg);
      }
      if(hit==48&&detail>=0)msg=DexHint("M",(int)slots[pick][12+2*detail],msg);
@@ -1215,8 +1218,8 @@ public partial class Pilot {
     if(hit==45){OpenDex("P",0);return;}
     if(hit==46){OpenDex("P",int.Parse(stats[slots[pick][0]-1].Split()[0]));return;}
     if(hit==47){
-     var meta=stats[slots[pick][0]-1].Split();
-     OpenDex("A",ds?(int)slots[pick][11]:int.Parse(meta[4+slots[pick][11]]));return;
+     var mon=slots[pick];
+     OpenDex("A",ds?(int)mon[11]:MemberData(mon)[4+mon[11]]);return;
     }
     if(hit>=1000){OpenDex("M",hit-1000);return;}
     if(hit==76){fieldPage=(fieldPage+1)%(2+Math.Max(0,fieldEffects.Count-1)/6);Invalidate();return;}
@@ -1378,7 +1381,7 @@ public partial class Pilot {
        a[2]<1||a[2]>100||a[11]<0||a[11]>(ds?abilities.Length:1))continue;
     if(generation==3?a.Length==40:a.Length==41)foreach(string row in battlers){
      long[] live;
-     if(Numbers(row.Substring(8).Split(),out live)&&live.Length==5&&live[0]==i&&live[1]==a[1]&&
+     if(Numbers(row.Substring(8).Split(),out live)&&(live.Length==5||(generation==3&&live.Length==6))&&live[0]==i&&live[1]==a[1]&&
         live[2]>=0&&live[2]<17&&live[3]>=0&&live[3]<17&&(generation!=4?live[4]==0:live[4]>0&&live[4]<=10000)){
       liveBattlers[a]=live;
       break;

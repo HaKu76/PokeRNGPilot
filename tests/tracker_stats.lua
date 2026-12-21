@@ -67,10 +67,10 @@ local typeBody=assert(source:match("(local function battleTypes.-\nend)"))
 local types=assert(load(typeBody.." return battleTypes","types","t",setmetatable({
  emu={read8=function(_,a)return bytes[a]end},read=function(a)assert(a==0x148)return 4294967295 end
 },{__index=_G})))()
-bytes[0x121],bytes[0x122]=8,10
-assert(types(256,7)=="active3 7 4294967295 8 9 0\n")
+bytes[0x120],bytes[0x121],bytes[0x122]=26,8,10
+assert(types(256,7)=="active3 7 4294967295 8 9 0 26\n")
 bytes[0x121],bytes[0x122]=17,17
-assert(types(256,0)=="active3 0 4294967295 16 16 0\n")
+assert(types(256,0)=="active3 0 4294967295 16 16 0 26\n")
 bytes[0x121]=9
 assert(types(256,0)=="")
 local nameBody=assert(source:match("(local function partyNames.-\nend)"))

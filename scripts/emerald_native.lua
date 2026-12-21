@@ -783,7 +783,8 @@ end
 local function battleTypes(battle,slot)
  local a,b=emu:read8(battle+0x21),emu:read8(battle+0x22)
  if a==9 or b==9 or a>17 or b>17 then return "" end
- return string.format("active3 %d %d %d %d 0\n",slot,read(battle+0x48),a>9 and a-1 or a,b>9 and b-1 or b)
+ local ability=emu:read8(battle+0x20)
+ return string.format("active3 %d %d %d %d 0 %d\n",slot,read(battle+0x48),a>9 and a-1 or a,b>9 and b-1 or b,ability)
 end
 local function partyNames(count)
  local names={"names"}
