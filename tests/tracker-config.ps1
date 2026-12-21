@@ -766,6 +766,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    foreach($route in $routes){
     $routeNumber++;$hasSwarm=$false
     $entries=$route.GetType().GetField('entries',$f).GetValue($route)
+    if($entries.Count -and $entries[0][0] -eq 'D'){
+     $open.Invoke($p,@('R',[int]$routeNumber))
+     $cardHost=$t.GetField('dexPanel',$f).GetValue($p)
+     $cardBody=$cardHost.Controls | Where-Object {$_.AutoScroll} | Select-Object -First 1
+     $portraits=@($cardBody.Controls | Where-Object {$_.Height -eq 81 -and $_.Tag})
+     if($portraits.Count -ne @($entries | Where-Object {$_[3]}).Count){throw "Portrait count $code $routeNumber"}
+     if($portraits.Count -ge 6 -and $portraits[5].Bottom -gt $cardBody.ClientSize.Height){throw "Trainer card clipping $code"}
+     $cardPic=New-Object Drawing.Bitmap 328,234
+     try{
+      $p.DrawToBitmap($cardPic,$p.ClientRectangle)
+      if($env:PRP_PREVIEW_DIR){$cardPic.Save((Join-Path $env:PRP_PREVIEW_DIR "group-$code-$routeNumber.png"))}
+     }finally{$cardPic.Dispose();$cardHost.Dispose()}
+    }
     foreach($r in $entries){
      if($r[0] -eq 'W' -and $r[2] -match '^([0-9]):[0-3]+:([0-4])$'){
       $methodId=$Matches[1];$special=$Matches[2]

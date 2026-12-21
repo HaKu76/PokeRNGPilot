@@ -53,6 +53,7 @@ public partial class Pilot {
  }
  internal sealed partial class TeamPanel:Panel {
   public Action ClosePanel;
+  readonly string badgeFamily;
   static string Asset(string name){return Resource(@"assets\ironmon\"+name);}
   static string[] Names(string name){return File.ReadAllLines(Resource(@"assets\gen3\"+name+(UI.English?"_en":"_zh")+".txt"));}
   readonly string[] species=Names("species"),moves=Names("moves"),abilities=Names("abilities");
@@ -1411,7 +1412,7 @@ public partial class Pilot {
    icons=new int[808];
    var original=File.ReadAllLines(Asset("species.txt"));
    for(int i=0;i<original.Length;i++)if(original[i]!="0")icons[int.Parse(original[i].Split()[0])]=i+1;
-   string set=group=="BPR"||group=="BPG"?"FRLG":generation==4?(group.StartsWith("IP")?"HGSS":"DPPT"):
+   string set=badgeFamily=group=="BPR"||group=="BPG"?"FRLG":generation==4?(group.StartsWith("IP")?"HGSS":"DPPT"):
     generation==5?(group=="IRE"||group=="IRD"?"BW2":"BW"):"RSE";
    ResizeRedraw=true;
    fonts.AddFontFile(Asset("fusion-pixel-12px-monospaced-zh_hans.ttf"));

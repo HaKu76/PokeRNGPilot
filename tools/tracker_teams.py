@@ -1,5 +1,6 @@
 """Export factual opponent rosters from local vanilla Japanese cartridges. Requires ndspy."""
 import gzip
+import shutil
 from pathlib import Path
 from struct import unpack_from
 from ndspy.fnt import load
@@ -98,6 +99,12 @@ def export(f, game):
     source = dict(APA="ADA", IPG="IPK", IRD="IRE").get(game, game)
     with gzip.open(assets/f"routes{source}.gz", "rt", encoding="utf8") as routes:
         rows = [line.rstrip("\n").split("\t") for line in routes]
+    if game not in bases:
+        folder = ("BW" if game in ("IRB", "IRA") else "BW2") if game.startswith("IR") else ("HGSS" if game.startswith("IP") else "DPPT")
+        portraits = Path("work/ndstracker/ironmon_tracker/images/trainers") / folder
+        images = {file.stem[:-3].casefold(): file for file in portraits.glob("*_vs.png")}
+        for name in {r[3] for r in rows if r[0] == "D" and r[3]}:
+            shutil.copyfile(images[name.casefold()], assets/f"vs_{folder}_{name}.png")
     ids = sorted({int(r[2]) for r in rows if r[0]=="D" or (r[0]=="T" and r[7]=="1")})
     stream = gba_teams if game in bases else ds_teams
     team = list(stream(f, game, ids))

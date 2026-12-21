@@ -388,6 +388,15 @@ public partial class Pilot {
     if(k=="T"){
      var team=trainerTeams[id];
      row(UI.T("训练家队伍  #","Trainer team  #")+id+"    "+team.Count+UI.T(" 只"," Pokémon"),gold);
+     if(ds){
+      foreach(var group in routes){
+       var entry=group.entries.Find(a=>a[0]=="D"&&int.Parse(a[2])==id);
+       if(entry==null)continue;
+       string title=entry[3]==""?group.title:UI.English?entry[3]:entry[9];
+       row(title+(entry[5]==""?"":"    "+UI.T("个体值 ","IV ")+entry[5]),link);
+       break;
+      }
+     }
      foreach(var mon in team){
       int dex=mon[1];
       var member=button(body,"Lv."+mon[2]+"   "+species[dex-1]+"   ›",6,y,width,()=>go("P",dex));
@@ -440,11 +449,51 @@ public partial class Pilot {
       };
       row(UI.T("本地点训练家  ","Local trainers  ")+TrainerProgress(route),gold);
      }
+     if(route.entries.Count>0&&route.entries[0][0]=="D")y=32;
+     int cards=0;
+     int columns=Math.Max(1,width/94);
+     int cardWidth=width/columns-3;
      bool trainers=false;
      foreach(var a in route.entries){
       if(a[0]=="D"){
        string trainer=UI.English||a.Length<10||a[9]==""?a[3]:a[9];
+       int teamId=int.Parse(a[2]);
+       if(trainer!=""&&trainerTeams.ContainsKey(teamId)){
+        string imagePath=Asset("vs_"+badgeFamily+"_"+a[3]+".png");
+        if(File.Exists(imagePath)){
+         int col=cards++%columns;
+         if(col==0&&cards>1)y+=84;
+         var card=button(body,trainer,6+col*(cardWidth+3),y,cardWidth,()=>go("T",teamId));
+         card.Height=81;card.Tag=teamId;card.TextAlign=ContentAlignment.BottomCenter;
+         card.AccessibleName=trainer+" #"+teamId;
+         var portrait=Image.FromFile(imagePath);
+         card.Disposed+=(sender,args)=>portrait.Dispose();
+         int number;
+         Image badge=int.TryParse(a[6],out number)&&number>=1&&number<=8?
+          badges[(a[1]=="Kanto Gyms"?23:7)+number]:null;
+         card.Paint+=(sender,args)=>{
+          float scale=Math.Min(1f,Math.Min((card.Width-4f)/portrait.Width,58f/portrait.Height));
+          int w=(int)(portrait.Width*scale),h=(int)(portrait.Height*scale);
+          args.Graphics.DrawImage(portrait,(card.Width-w)/2,60-h,w,h);
+          if(badge!=null)args.Graphics.DrawImage(badge,2,2,16,16);
+         };
+         continue;
+        }
+       }
+       if(cards>0){cards=0;y+=84;}
        trainerLink(a[2],"#"+a[2]+"   "+(trainer==""?"":trainer+"   ")+(UI.English||a[8]==""?a[4]:a[8]));
+       if(trainer==""&&trainerTeams.ContainsKey(teamId)){
+        var preview=button(body,"",6,y,width,()=>go("T",teamId));
+        preview.AccessibleName="#"+teamId;preview.Height=32;
+        preview.Paint+=(sender,args)=>{
+         int x=2;
+         foreach(var member in trainerTeams[teamId]){
+          Sprite(args.Graphics,book.slot[member[1]],x,0,32);
+          x+=33;
+         }
+        };
+        y+=34;
+       }
        if(a[5]!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(a[5]==""?"":UI.T("个体值 ","IV ")+a[5]),muted);
       }else if(a[0]=="T"){
        if(a.Length>=9&&a[7]=="1"&&!CountTrainer(a))continue;
