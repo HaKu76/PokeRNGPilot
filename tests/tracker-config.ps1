@@ -203,6 +203,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $walking[11]='trainers '+[BitConverter]::ToString($bits).Replace('-','')
    $p.UpdateTeam($walking,$null)
    if($summary.GetValue($p) -notmatch ' 1/'){throw "trainer victory $code"}
+   $walking[10]=if($fr){'layout 114'}else{'layout 69'}
+   if($fr){$bits[21]=4}else{$bits[25]=4}
+   $walking[11]='trainers '+[BitConverter]::ToString($bits).Replace('-','')
+   $p.UpdateTeam($walking,$null)
+   $ix=$t.GetField('currentRoute',$f).GetValue($p)
+   $here=$routes[$ix-1]
+   $expected=if($fr){'1/12'}else{'1/9'}
+   $localCount=if($fr){'0/7'}elseif($code -eq 'BPEJ'){'0/5'}else{'1/8'}
+   if($t.GetMethod('AreaProgress',$f).Invoke($p,@($here)) -ne $expected){throw "area count $code"}
+   if($t.GetMethod('TrainerProgress',$f).Invoke($p,@($here)) -ne $localCount){throw "floor count $code"}
+   $open.Invoke($p,@('R',[int]$ix))
+   $t.GetField('dexPanel',$f).GetValue($p).Dispose()
    $walking[11]='trainers FZ'
    $p.UpdateTeam($walking,$null)
    if($null -ne $t.GetField('trainerBits',$f).GetValue($p)){throw "invalid flags $code"}

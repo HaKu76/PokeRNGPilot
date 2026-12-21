@@ -82,8 +82,16 @@ public partial class Pilot {
    return entry.Length>=9&&entry[7]=="1"&&(entry[8]==""||rivalBranch==null||entry[8]==rivalBranch);
   }
   string TrainerProgress(RoutePage route){
+   return CountProgress(new[]{route});
+  }
+  string AreaProgress(RoutePage route){
+   if(route.region=="")return TrainerProgress(route);
+   return CountProgress(routes.FindAll(r=>r.region==route.region));
+  }
+  string CountProgress(IEnumerable<RoutePage> locations){
    int total=0,won=0;
-   foreach(var e in route.entries)if(e[0]=="T"&&CountTrainer(e)){
+   var counted=new HashSet<string>();
+   foreach(var route in locations)foreach(var e in route.entries)if(e[0]=="T"&&CountTrainer(e)&&counted.Add(e[2])){
     total++;if(Defeated(e))won++;
    }
    return (trainerBits==null?"":won+"/")+total;
@@ -113,7 +121,8 @@ public partial class Pilot {
    foreach(var entry in routes[currentRoute-1].entries){
     if(entry[0]=="W")wild.Add(entry[3]);
    }
-   routeSummary=UI.T("野生 ","Wild ")+wild.Count+UI.T("  训练家 ","  Trainers ")+TrainerProgress(routes[currentRoute-1]);
+   var here=routes[currentRoute-1];
+   routeSummary=UI.T("野生 ","Wild ")+wild.Count+(here.region==""?UI.T("  训练家 ","  Trainers "):UI.T("  全区训练家 ","  Area "))+AreaProgress(here);
   }
   int rotation=2,stepGoal;
   long stepsBase;

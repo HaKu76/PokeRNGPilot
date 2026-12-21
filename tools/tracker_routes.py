@@ -10,6 +10,19 @@ with open("work/pokeapi-data/data/v2/csv/location_names.csv",encoding="utf8") as
         locations[line["location_id"]][line["local_language_id"]]=line["name"]
 translated={a["9"]:a["12"] for a in locations.values() if a.get("9") and a.get("12")}
 translated.update({
+    "Abandoned Ship":"弃船","Aqua Hideout":"海洋队基地","Artisan Cave":"工匠之穴",
+    "Cave of Origin":"觉醒祠堂","Cerulean Cave":"华蓝洞窟","Elite Four (Ever Grande City)":"彩幽市四天王",
+    "Elite Four (Indigo Plateau)":"石英高原四天王","Granite Cave":"石之洞窟","Icefall Cave":"冰冻瀑布洞窟",
+    "Lavaridge Gym":"釜炎道馆","Lost Cave":"迷失洞窟","Magma Hideout":"熔岩队基地",
+    "Meteor Falls":"流星瀑布","Mirage Tower":"幻影之塔","Mt. Moon":"月见山","Mt. Pyre":"送神山",
+    "Navel Rock":"肚脐岩","New Mauville":"新紫堇","Oceanic Museum":"海之科学博物馆",
+    "Poké Mansion (Cinnabar)":"红莲岛宝可梦屋","Pokémon Tower":"宝可梦塔","Rock Tunnel":"岩山隧道",
+    "Rocket Hideout":"火箭队基地","Ruby Path":"红宝石之路","S.S. Anne":"圣特安努号",
+    "S.S. Tidal":"破浪号","Safari Zone":"狩猎地带","Seafloor Cavern":"海底洞窟",
+    "Seafoam Islands":"双子岛","Shoal Cave":"浅滩洞穴","Silph Co.":"西尔佛公司","Sky Pillar":"天空之柱",
+    "Sootopolis Gym":"琉璃道馆","Space Center":"宇宙中心","Summit Path":"山顶之路",
+    "Tanoby Chambers":"阿斯卡纳石室","Trainer Tower":"训练家之塔","Trick House":"戏法屋",
+    "Victory Road":"冠军之路","Weather Institute":"天气研究所",
     "cooltrainer":"精英训练家","swimmer-m":"泳裤小伙子","swimmer-f":"比基尼姐姐",
     "team-rocket-grunt":"火箭队手下","bird-keeper":"鸟类飞行员","picnicker":"野餐女孩",
     "psychic":"超能力者","fisherman":"垂钓者","youngster":"短裤小子","lass":"迷你裙",
@@ -50,7 +63,7 @@ for code,color,game,group in [('AXV','Ruby',1,'RS'),('AXP','Sapphire',1,'RS'),('
     result=[]
     for area,entry in sorted(routes.Info.items()):
         if not entry.name:continue
-        result.append(("R",area,entry.name))
+        result.append(("R",area,entry.name,entry.area.name if entry.area else ""))
         for kind in routes.OrderedEncounters.values():
             if not entry[kind]:continue
             for row in entry[kind].values():
@@ -71,7 +84,12 @@ for code,color,game,group in [('AXV','Ruby',1,'RS'),('AXP','Sapphire',1,'RS'),('
     zh=places("zh")
     names={name:zh[i] for i,name in places("en").items() if i in zh}
     for i,row in enumerate(result):
-        if row[0]=="R":result[i]=(*row,names.get(row[2],translated.get(row[2],"")))
+        if row[0]=="R":
+            title=names.get(row[2],translated.get(row[2],""))
+            region=translated.get(row[3],"")
+            if not title and region and row[2].startswith(row[3]+" "):
+                title=region+row[2][len(row[3]):]
+            result[i]=(*row[:3],title,row[3],region)
         elif row[0]=="T":result[i]=(*row[:6],translated.get(row[3],""),*row[6:])
     save(code,result)
 lua=LuaRuntime()

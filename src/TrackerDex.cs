@@ -11,6 +11,7 @@ public partial class Pilot {
   readonly string gameGroup;
   sealed class RoutePage {
    internal int layout;
+   internal string region="",regionTitle="";
    internal string title;
    internal string search;
    internal readonly List<string[]> entries=new List<string[]>();
@@ -29,6 +30,10 @@ public partial class Pilot {
      var a=line.Split('\t');
      if(a[0]=="R"){
       route=new RoutePage{layout=int.Parse(a[1]),title=UI.English||a[3]==""?a[2]:a[3],search=a[2]+" "+a[3]};
+      if(a.Length>=6&&a[4]!=""){
+       route.region=a[4];route.regionTitle=UI.English||a[5]==""?a[4]:a[5];
+       route.search+=" "+a[4]+" "+a[5];
+      }
       routes.Add(route);
      }else if(a[0]=="D"){
       string group=UI.English||a[7]==""?a[1]:a[7];
@@ -250,6 +255,25 @@ public partial class Pilot {
     header.SetBounds(36,0,width-61,28);body.Controls.Add(header);y=35;
     if(k=="R"){
      var route=routes[id-1];
+     if(route.region!=""){
+      row(route.regionTitle,gold);
+      var floors=button(body,UI.T("全区训练家  ","Area trainers  ")+AreaProgress(route)+UI.T("    选择地点 ▾","    Locations ▾"),6,y,width,()=>{});
+      y+=32;
+      floors.Click+=(sender,args)=>{
+       var menu=new ContextMenuStrip{ShowCheckMargin=true,ShowImageMargin=false};
+       for(int i=0;i<routes.Count;i++){
+        var other=routes[i];
+        if(other.region!=route.region)continue;
+        int destination=i+1;
+        var item=new ToolStripMenuItem(other.title+"    "+TrainerProgress(other)){Checked=destination==id};
+        item.Click+=(s,e)=>{if(destination!=id)go("R",destination);};
+        menu.Items.Add(item);
+       }
+       menu.Closed+=(s,e)=>menu.Dispose();
+       menu.Show(floors,0,floors.Height);
+      };
+      row(UI.T("本地点训练家  ","Local trainers  ")+TrainerProgress(route),gold);
+     }
      bool trainers=false;
      foreach(var a in route.entries){
       if(a[0]=="D"){
@@ -257,7 +281,7 @@ public partial class Pilot {
        if(a[5]!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(a[5]==""?"":"IV "+a[5]),muted);
       }else if(a[0]=="T"){
        if(a.Length>=9&&a[7]=="1"&&!CountTrainer(a))continue;
-       if(!trainers)row(UI.T("训练家  ","Trainers  ")+TrainerProgress(route),gold);
+       if(!trainers&&route.region=="")row(UI.T("训练家  ","Trainers  ")+TrainerProgress(route),gold);
        trainers=true;
        string result=trainerBits==null||!CountTrainer(a)?"":Defeated(a)?UI.T("已击败  ","Won  "):UI.T("未击败  ","Unbeaten  ");
        row(result+"#"+a[2]+"   "+(UI.English||a[6]==""?a[3].Replace('-',' '):a[6])+(a[4]==""?"":"    ("+a[4]+", "+a[5]+")"),link);
