@@ -1342,7 +1342,8 @@ public partial class Pilot {
    var sideStatus=Array.Find(data,line=>line.StartsWith("side-status "));
    var effects=Array.Find(data,line=>line.StartsWith("volatile "));
    var delayed=Array.Find(data,line=>line.StartsWith("delayed "));
-   var battlers=generation==4||generation==5?Array.FindAll(data,line=>line.StartsWith(generation==4?"active4 ":"active5 ")):new string[0];
+   string activePrefix="active"+generation+" ";
+   var battlers=generation>=3&&generation<=5?Array.FindAll(data,line=>line.StartsWith(activePrefix)):new string[0];
    string key=String.Join("|",battlers)+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
    ReadField(fieldStatus,sideStatus,effects,delayed);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
@@ -1375,10 +1376,10 @@ public partial class Pilot {
     if(parts.Length<20||!Numbers(parts,out a))continue;
     if(a[0]<=0||a[0]>stats.Length||stats[a[0]-1]=="0"||a[4]<=0||a[10]>a[4]||a[1]<0||
        a[2]<1||a[2]>100||a[11]<0||a[11]>(ds?abilities.Length:1))continue;
-    if(a.Length==41)foreach(string row in battlers){
+    if(generation==3?a.Length==40:a.Length==41)foreach(string row in battlers){
      long[] live;
      if(Numbers(row.Substring(8).Split(),out live)&&live.Length==5&&live[0]==i&&live[1]==a[1]&&
-        live[2]>=0&&live[2]<17&&live[3]>=0&&live[3]<17&&(generation==5?live[4]==0:live[4]>0&&live[4]<=10000)){
+        live[2]>=0&&live[2]<17&&live[3]>=0&&live[3]<17&&(generation!=4?live[4]==0:live[4]>0&&live[4]<=10000)){
       liveBattlers[a]=live;
       break;
      }

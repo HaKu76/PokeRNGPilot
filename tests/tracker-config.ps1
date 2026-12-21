@@ -612,6 +612,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $left='1 123 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0'
    $right=$left.Replace('123','456')
    $layout=if($code -match '^BP[RG]'){89}else{17}
+   $battleRow=$left+' '+('0 '*12)+'6 6 6 6 6 6 6 0'
+   $battleRows=[string[]]@('','42',$battleRow,'-','-','-','-','-',$battleRow.Replace('123','456'),'0 0','active3 0 123 9 10 0','active3 6 456 13 14 0')
+   $meta3=$t.GetMethod('MemberData',$f)
+   $mons3=$t.GetField('slots',$f).GetValue($p)
+   $p.UpdateTeam($battleRows,$null)
+   if($meta3.Invoke($p,(,$mons3[0]))[2] -ne 9 -or $meta3.Invoke($p,(,$mons3[6]))[3] -ne 14){throw "GBA battle types $code"}
+   $battleRows[10]='active3 0 999 9 10 0'
+   $p.UpdateTeam($battleRows,$null)
+   if($meta3.Invoke($p,(,$mons3[0]))[2] -ne 11){throw "GBA stale type $code"}
    $walking=[string[]]@('','42',$left,'-','-','-','-','-','-','-1 0',"layout $layout")
    $p.UpdateTeam($walking,$null)
    $t.GetField('footerPage',$f).SetValue($p,2)

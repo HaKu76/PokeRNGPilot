@@ -779,6 +779,12 @@ local function battleStages(battle)
  end
  return " "..table.concat(values," ")
 end
+-- BattlePokemon types use the Gen III mystery slot between Steel and Fire.
+local function battleTypes(battle,slot)
+ local a,b=emu:read8(battle+0x21),emu:read8(battle+0x22)
+ if a==9 or b==9 or a>17 or b>17 then return "" end
+ return string.format("active3 %d %d %d %d 0\n",slot,read(battle+0x48),a>9 and a-1 or a,b>9 and b-1 or b)
+end
 local function partyNames(count)
  local names={"names"}
  for i=0,5 do
@@ -816,7 +822,7 @@ local function member(addr,battle)
  local hp=emu:read16(addr+86)
  local stages=""
  local condition=emu:read8(addr+0x50)
- if battle and emu:read16(battle)==tonumber(row:match("^%d+")) then
+ if battle and emu:read16(battle)==tonumber(row:match("^%d+")) and read(battle+0x48)==pid then
   condition=emu:read8(battle+0x4c)
   stages=battleStages(battle)
   hp=emu:read16(battle+0x28)
@@ -1153,7 +1159,12 @@ local function update()
      local second=right>=0 and member(enemy+100*right,mons+264) or "-"
      f:write("double "..partner.." "..second.."\n")
     end
-    if own>=0 and foe>=0 and foe<6 then f:write(fieldSummary(battlers).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n"..delayedSummary(battlers).."\n") end
+    if own>=0 and foe>=0 and foe<6 then
+     if own<count then f:write(battleTypes(mons,own)) end
+     f:write(battleTypes(mons+88,6))
+     if partner>=0 then f:write(battleTypes(mons+176,partner)) end
+     if right>=0 then f:write(battleTypes(mons+264,7)) end
+     f:write(fieldSummary(battlers).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n"..delayedSummary(battlers).."\n") end
     if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write("pal-keys "..(emu:getKeys()&1023).."\n")
     f:write(partyNames(count).."\n")
