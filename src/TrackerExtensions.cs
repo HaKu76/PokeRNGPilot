@@ -81,14 +81,17 @@ public partial class Pilot {
     return Encoding.UTF8.GetString(raw,0,Array.IndexOf(raw,(byte)0));
    }
    readonly int[] palette=new int[8];
-   internal void Paint(TeamPanel panel,Graphics g){
-    if(!redraw||!started)return;
+   void SyncPalette(TeamPanel panel){
     bool changed=false;
     for(int i=0;i<palette.Length;i++){
      int argb=panel.PanelColor(themeKeys[i]).ToArgb();
      if(palette[i]!=argb){palette[i]=argb;changed=true;}
     }
     if(changed)Call("@palette",palette);
+   }
+   internal void Paint(TeamPanel panel,Graphics g){
+    if(!redraw||!started)return;
+    SyncPalette(panel);
     Dispatch("afterRedraw");
     if(!live)return;
     int count;
@@ -191,6 +194,7 @@ public partial class Pilot {
      }catch(IOException ex){settingsError=ex.Message;}catch(UnauthorizedAccessException ex){settingsError=ex.Message;}
      vm=openTrackerExtension(source,source.Length,saved,saved.Length);
      if(!live){error=UI.T("无法载入 Lua 脚本","Cannot load Lua source");return;}
+     if(owner!=null)SyncPalette(owner);
      requires=Call("@requiredExtKeys",snapshot).Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries);
      title=LocalField("name");author=Call("@author",snapshot);
      version=Call("@version",snapshot);description=LocalField("description");
@@ -202,6 +206,7 @@ public partial class Pilot {
    }
    internal void Tick(string name,int[] data){
     if(!live||(data.Length!=45&&data.Length!=PartyWords))return;
+    if(owner!=null&&name!="unload")SyncPalette(owner);
     if(name!="unload")foreach(var dep in dependencies){
      if(dep.Value.started&&syncTrackerDependency(vm,dep.Value.vm,Encoding.UTF8.GetBytes(dep.Key+"\0"))!=0)continue;
      error=UI.T("读取依赖失败  ","Dependency unavailable  ")+dep.Key;

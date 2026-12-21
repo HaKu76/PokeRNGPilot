@@ -233,6 +233,23 @@ function PilotPalette(bg,box,border,fg,dim,gold,green,red)
  c["Dim text"]=dim
 end
 PilotPalette(0xff111113,0xff212123,0xff97979c,0xffffffff,0xffb9b9c0,0xffffe464,0xff7cf65a,0xffff6161)
+)lua"
+#include "TrackerThemes.inc"
+R"lua(
+function Theme.exportThemeToText()
+ local fields={}
+ for i,key in ipairs(Constants.OrderedLists.THEMECOLORS) do
+  fields[i]=string.format("%06X",Theme.COLORS[key]&0xffffff)
+ end
+ fields[12]=Theme.MOVE_TYPES_ENABLED and "1" or "0"
+ fields[13]=Theme.DRAW_TEXT_SHADOWS and "1" or "0"
+ return table.concat(fields," ")
+end
+function TrackerAPI.getTheme(name)
+ if not name or name=="Active Theme (Custom)" then return Theme.exportThemeToText() end
+ if name=="Default Theme" then return "FFFFFF FFFFFF 00FF00 FF0000 FFFF00 FFFFFF AAAAAA 222222 AAAAAA 222222 000000 1 1" end
+ return Constants.PreloadedThemes[name] or ""
+end
 local function ink(c)
  return type(c)=="number" and c or Theme.COLORS[c] or Theme.COLORS["Default text"]
 end
