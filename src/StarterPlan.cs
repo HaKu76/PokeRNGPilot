@@ -120,11 +120,13 @@ public partial class Pilot {
    var level=new TextBox{ReadOnly=true,TabStop=false,Text="5",TextAlign=HorizontalAlignment.Center,BackColor=Color.WhiteSmoke};
    Control[] fields={mon,level,spread,nature,shiny};
    string[] labels={UI.T("御三家","Starter"),UI.T("等级","Level"),IVPresetTitle,UI.T("性格","Nature"),UI.T("异色","Shiny")};
+   CalcSection(f,0).SetBounds(20,8,185,22);
+   CalcSection(f,1).SetBounds(218,8,468,22);
    int[] edges={20,155,218,402,551,698};
    for(int i=0;i<fields.Length;i++){
     var caption=new Label{Text=labels[i]};
-    caption.SetBounds(edges[i],15,edges[i+1]-edges[i]-12,24);f.Controls.Add(caption);
-    fields[i].SetBounds(edges[i],41,caption.Width,28);f.Controls.Add(fields[i]);
+    caption.SetBounds(edges[i],34,edges[i+1]-edges[i]-12,24);f.Controls.Add(caption);
+    fields[i].SetBounds(edges[i],59,caption.Width,28);f.Controls.Add(fields[i]);
    }
    for(int i=3;i<6;i++)mon.Items.Add(encounters[i]);
    shiny.Items.AddRange(new[]{UI.T("星星/方块","Any shiny"),UI.T("星星","Star"),UI.T("方块","Square")});
@@ -133,17 +135,17 @@ public partial class Pilot {
    var useSid=new CheckBox{Text=UI.T("里 ID","SID")};
    var tidInput=new NumericUpDown{Maximum=65535,Enabled=false,AccessibleName="TID"};
    var sidInput=new NumericUpDown{Maximum=65535,Enabled=false,AccessibleName="SID"};
-   useTid.SetBounds(20,199,75,30);tidInput.SetBounds(98,199,128,30);
-   useSid.SetBounds(247,199,75,30);sidInput.SetBounds(325,199,128,30);
+   useTid.SetBounds(20,207,75,30);tidInput.SetBounds(98,207,128,30);
+   useSid.SetBounds(247,207,75,30);sidInput.SetBounds(325,207,128,30);
    f.Controls.AddRange(new Control[]{useTid,tidInput,useSid,sidInput});
    var useCurrent=ActionBtn(f,UI.T("读取游戏 ID","Read game IDs"),()=>{
     if(!loaded||romCode!="BPEJ"||!HasTid)return;
     tidInput.Value=actualTid;useTid.Checked=true;
     sidInput.Value=data[1]>>16;useSid.Checked=HasTrainerIds;
    });
-   useCurrent.SetBounds(531,196,155,34);
+   useCurrent.SetBounds(531,204,155,34);
    useCurrent.Enabled=loaded&&romCode=="BPEJ"&&HasTid;
-   results.SetBounds(20,242,666,246);results.Font=new Font(f.Font.FontFamily,9);
+   results.SetBounds(20,249,666,239);results.Font=new Font(f.Font.FontFamily,9);
    string[] titles={UI.T("性格","Nature"),UI.T("异色","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID","TID","SID",UI.T("目标帧","Advances")};
    int[] widths={66,61,36,41,41,41,41,41,83,58,58,76};
    for(int i=0;i<titles.Length;i++)results.Columns.Add(titles[i],widths[i]);
@@ -161,7 +163,7 @@ public partial class Pilot {
     debounce.Stop();ResultOrder.Reset(results);results.Items.Clear();apply.Enabled=false;
     statusLabel.Text=UI.T("正在搜索表里 ID…","Searching for trainer IDs…");debounce.Start();
    };
-   var bounds=IVFields(f,20,85,refresh);
+   var bounds=IVFields(f,20,97,refresh);
    SetupIVPresets(spread,bounds);
    spread.SelectedIndexChanged+=refresh;
    shiny.SelectedIndexChanged+=refresh;nature.Changed+=refresh;

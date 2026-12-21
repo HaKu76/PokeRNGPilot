@@ -336,7 +336,36 @@ public partial class Pilot {
     terrain.SelectedIndexChanged+=(o,e)=>LayoutSteps();
     direction.SelectedIndexChanged+=(o,e)=>LayoutSteps();
    }
+   ArrangeCalculator();
    SelectTarget();RefreshGame();
+  }
+  // Rows from the individual game builders are relative to their block.
+  // Keep alternate controls (seed vs dates, PID plan vs live input) in the same row.
+  void ArrangeCalculator(){
+   int top=terrain.Parent==this?terrain.Top-25:species.Top-25;
+   if(Spot)top=place.Top-25;
+   int filterTop=nature.Top-25;
+   int rngTop=seed.Top-25;
+   int oldBottom=table.Bottom;
+   const int sectionHeight=25;
+   bool frameRow=DsStatic||Spot||(Eggs&&!Five);
+   int moveUp=frameRow?64:0;
+   int discard=DsStatic&&!Five?64:0;
+   SuspendLayout();
+   foreach(Control c in Controls){
+    if(c.Top<top||c==table)continue;
+    if(c.Top>=rngTop)c.Top+=3*sectionHeight-discard;
+    else if(c.Top>=filterTop)c.Top+=2*sectionHeight-moveUp;
+    else if(frameRow&&c.Top>=top+64&&c.Top<top+124)
+     c.Top=rngTop-moveUp+3*sectionHeight+(c.Top-top-64);
+    else c.Top+=sectionHeight-(frameRow&&c.Top>=top+124?moveUp:0);
+   }
+   table.Top+=3*sectionHeight-discard;
+   table.Height=oldBottom-table.Top;
+   CalcSection(this,0).SetBounds(16,top,666,22);
+   CalcSection(this,1).SetBounds(16,filterTop+sectionHeight-moveUp,666,22);
+   CalcSection(this,2).SetBounds(16,rngTop+2*sectionHeight-moveUp,666,22);
+   ResumeLayout(false);
   }
   internal void LayoutSteps(){
    bool compact=Cube||DS?cubeParty.Visible:pilot.HasTracker(Steps);

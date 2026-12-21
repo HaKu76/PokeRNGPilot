@@ -98,6 +98,16 @@ public partial class Pilot {
   values[3]=(y>>5)&31;values[4]=(y>>10)&31;values[5]=y&31;
  }
   static readonly string[] IVNames={"HP",UI.T("攻击","Atk"),UI.T("防御","Def"),UI.T("特攻","SpA"),UI.T("特防","SpD"),UI.T("速度","Spe")};
+ // Shared section headings stay on the same baseline across calculator modes.
+ static Control CalcSection(Form host,int kind){
+  var title=new Label{Name="CalcSection"+kind,Text=new[]{UI.T("设置","Settings"),UI.T("筛选项","Filters"),UI.T("乱数信息","RNG info")}[kind],
+   Font=new Font(host.Font,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(39,53,69)};
+  title.Paint+=(o,e)=>{
+   int x=TextRenderer.MeasureText(title.Text,title.Font).Width+10;
+   if(x<title.Width)using(var pen=new Pen(Color.FromArgb(218,225,231)))e.Graphics.DrawLine(pen,x,title.Height/2,title.Width,title.Height/2);
+  };
+  host.Controls.Add(title);return title;
+ }
  static NumericUpDown[,] IVFields(Form f,int left,int top,EventHandler invalidate){
   var ivPanel=new Panel();
   ivPanel.SetBounds(left,top,666,104);f.Controls.Add(ivPanel);
@@ -245,8 +255,9 @@ public partial class Pilot {
    yield return PrevSeed(PrevSeed(PrevSeed(v)));
   }
  }
- static IEnumerable<uint> ForwardSeeds(uint seed){
-  for(int i=0;i<10000000;i++,seed=NextSeed(seed))yield return seed;
+ static IEnumerable<uint> ForwardSeeds(uint seed,uint start,int count){
+  seed=AdvanceSeed(seed,start);
+  for(int i=0;i<count;i++,seed=NextSeed(seed))yield return seed;
  }
  // Local BPEJ rev 0 observations: one bag confirmation per starter.
  static string DefaultOffset(string code,int revision,int species,int options){
@@ -268,6 +279,10 @@ public partial class Pilot {
    DockVisible();
    return;
   }
+  BuildStarter();
+  Attach(starterWindow);starterWindow.Show();staticTools.Show();DockVisible();
+ }
+ void BuildStarter(){
   var entries=StaticTable();
   var f=starterWindow=new Form{Text=Library.GameName(romCode.Substring(0,3))+UI.T("定点乱数"," Static Encounters"),Icon=Icon,ClientSize=new Size(700,650),Font=new Font("Microsoft YaHei UI",10),BackColor=Color.White,StartPosition=FormStartPosition.CenterScreen};
   f.MinimumSize=new Size(590,f.Height);
@@ -307,7 +322,7 @@ public partial class Pilot {
   f.Controls.AddRange(new Control[]{category,species,method,trigger,nature,shiny,find,grid,note,run});
 
   var gen=new RadioButton{Text=UI.T("生成器","Generator"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
-  var all=new RadioButton{Text=UI.T("搜索器","Searcher"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
+  var all=new RadioButton{Text=UI.T("检索器","Searcher"),Appearance=Appearance.Button,TextAlign=ContentAlignment.MiddleCenter};
   gen.SetBounds(16,6,113,38);all.SetBounds(129,6,113,38);
   foreach(var tab in new[]{gen,all}){
    tab.FlatStyle=FlatStyle.Flat;tab.FlatAppearance.BorderSize=0;tab.Cursor=Cursors.Hand;
@@ -320,7 +335,7 @@ public partial class Pilot {
   }
   f.Controls.AddRange(new Control[]{gen,all});
   find.Cursor=run.Cursor=Cursors.Hand;
-  f.Controls.Add(new Panel{BackColor=Color.Gainsboro,Left=16,Top=44,Width=666,Height=1});
+
   IEnumerator<uint> cursor=null;
   bool fetching=false;
   EventHandler invalidate=(o,e)=>{
@@ -339,7 +354,10 @@ public partial class Pilot {
   var trainerLabel=new Label{TextAlign=ContentAlignment.MiddleRight};
   seedLabel.SetBounds(16,54,54,29);seedBox.SetBounds(72,55,142,30);
   fromGame.SetBounds(228,53,174,31);trainerLabel.SetBounds(404,54,278,29);
-  var seedControls=new Control[]{seedLabel,seedBox,fromGame,trainerLabel};
+  var initial=new NumericUpDown{Name="InitialAdvances",Maximum=uint.MaxValue};
+  var maximum=new NumericUpDown{Name="MaxAdvances",Minimum=1,Maximum=10000000,Value=10000000};
+  initial.ValueChanged+=invalidate;maximum.ValueChanged+=invalidate;
+  var seedControls=new Control[]{seedLabel,seedBox,fromGame,initial,maximum};f.Controls.Add(trainerLabel);
   f.Controls.AddRange(seedControls);
   bool seedFrozen=false;
   Action<uint> showSeed=value=>{
@@ -369,22 +387,13 @@ public partial class Pilot {
   var dash=new Label{Text="–",TextAlign=ContentAlignment.MiddleCenter};
   ability.SetBounds(174,111,214,30);power.SetBounds(546,111,136,27);
   nature.SetBounds(16,111,148,27);shiny.SetBounds(398,111,138,30);
-  Action<Control,string> labelFor=(field,label)=>{
-   field.AccessibleName=label;
-   var caption=new Label{Text=label,ForeColor=Color.FromArgb(59,71,80),TextAlign=ContentAlignment.MiddleLeft};
-   caption.SetBounds(field.Left,86,field.Width,24);f.Controls.Add(caption);
-  };
-  labelFor(nature,UI.T("性格","Nature"));labelFor(ability,UI.T("特性","Ability"));
-  labelFor(shiny,UI.T("异色","Shiny"));labelFor(power,UI.T("觉醒力量","Hidden Power"));
-  powerLabel.SetBounds(174,258,55,28);minPower.SetBounds(232,258,68,28);
-  dash.SetBounds(300,258,20,28);maxPower.SetBounds(320,258,68,28);
   f.Controls.AddRange(new Control[]{ability,power,powerLabel,minPower,dash,maxPower});
 
   ability.SelectedIndexChanged+=invalidate;power.Changed+=invalidate;
   minPower.ValueChanged+=invalidate;maxPower.ValueChanged+=invalidate;
   species.SelectedIndexChanged+=(o,e)=>{
    var selected=species.SelectedItem as Encounter;
-   level.Text=selected==null?"":UI.T("等级 ","Lv. ")+selected.Name.Substring(selected.Name.LastIndexOf("Lv.",StringComparison.Ordinal)+3);
+   level.Text=selected==null?"":selected.Name.Substring(selected.Name.LastIndexOf("Lv.",StringComparison.Ordinal)+3);
    ability.Items.Clear();ability.Items.Add(UI.T("全部","Any"));
    if(selected!=null)ability.Items.AddRange(selected.Abilities);
    ability.SelectedIndex=0;
@@ -409,7 +418,7 @@ public partial class Pilot {
   resetIV.SetBounds(398,256,104,34);f.Controls.Add(resetIV);
   resetIV.Click+=(o,e)=>{perfect.SelectedIndex=0;for(int i=0;i<6;i++){bounds[0,i].Value=0;bounds[1,i].Value=31;}};
   Action<bool> enableInputs=enabled=>{
-   fromGame.Enabled=seedBox.Enabled=gen.Enabled=all.Enabled=enabled;
+   initial.Enabled=maximum.Enabled=fromGame.Enabled=seedBox.Enabled=gen.Enabled=all.Enabled=enabled;
    ability.Enabled=power.Enabled=minPower.Enabled=maxPower.Enabled=enabled;
    monitorButton.Enabled=enabled&&NativeRunning;
    offsetField.Enabled=perfect.Enabled=resetIV.Enabled=ivPanel.Enabled=category.Enabled=enabled;
@@ -420,14 +429,14 @@ public partial class Pilot {
   bool known=false;
   gen.CheckedChanged+=(o,e)=>{
    foreach(var control in seedControls)control.Visible=gen.Checked;
-   find.Text=gen.Checked?UI.T("生成结果","Generate"):UI.T("搜索种子","Search seeds");
+   find.Text=gen.Checked?UI.T("生成","Generate"):UI.T("检索","Search");
    grid.Columns[0].Text=gen.Checked?UI.T("推进","Advances"):UI.T("种子","Seed");
    shiny.SelectedIndex=0;
    invalidate(o,e);
   };
   foreach(var control in seedControls)control.Visible=false;
   if(loaded&&HasTrainerIds)gen.Checked=true;
-  else{all.Checked=true;find.Text=UI.T("搜索种子","Search seeds");grid.Columns[0].Text=UI.T("种子","Seed");shiny.SelectedIndex=0;}
+  else{all.Checked=true;find.Text=UI.T("检索","Search");grid.Columns[0].Text=UI.T("种子","Seed");shiny.SelectedIndex=0;}
   var pidMenu=new ContextMenuStrip();
   var lookup=new ToolStripMenuItem(UI.T("用 PID 查表里 ID","Find shiny IDs"));
   pidMenu.Items.Add(lookup);
@@ -477,8 +486,8 @@ public partial class Pilot {
    int required=IVRequirement(perfect);
    if(!EnoughPerfect(high,required)){note.Text=UI.T("个体值预设与上限冲突","Too many perfect IVs for these limits");return;}
    int slot=ability.SelectedIndex-1,element=power.Mask;
-   int minimum=(int)minPower.Value,maximum=(int)maxPower.Value;
-   if(minimum>maximum){note.Text=UI.T("威力下限超过上限","Invalid power range");return;}
+   int minimum=(int)minPower.Value,powerLimit=(int)maxPower.Value;
+   if(minimum>powerLimit){note.Text=UI.T("威力下限超过上限","Invalid power range");return;}
    bool method4=method.SelectedIndex==1;
    var choice=(Encounter)species.SelectedItem;
    bool bugged=choice.Source==3&&(Frlg||RubySapphire);
@@ -499,7 +508,7 @@ public partial class Pilot {
      trainerLabel.Text=known?String.Format("TID {0:D5}    SID {1:D5}",trainer&65535,trainer>>16):"";
     }
     if(!known&&shinyFilter!=0){note.Text=UI.T("请先读取表里 ID，或将闪光设为任意。","No IDs. Select Any.");return;}
-    cursor=(reverse?(bugged?RoamerSeeds(low,high):StaticSeeds(low,high,method4,required)):ForwardSeeds(origin)).GetEnumerator();
+    cursor=(reverse?(bugged?RoamerSeeds(low,high):StaticSeeds(low,high,method4,required)):ForwardSeeds(origin,(uint)initial.Value,(int)maximum.Value)).GetEnumerator();
    }
    if(cursor==null)return;
    guideStep(0);
@@ -521,7 +530,7 @@ public partial class Pilot {
      if(!MatchIVs(values,low,high)||!EnoughPerfect(values,required))continue;
      int strength;
      int hp=HiddenPower(values,out strength);
-     if((element!=0&&(element&(1<<hp))==0)||strength<minimum||strength>maximum)continue;
+     if((element!=0&&(element&(1<<hp))==0)||strength<minimum||strength>powerLimit)continue;
      string first=reverse?seed.ToString("X8"):idDistance(origin,seed).ToString();
      rows.Add(new ListViewItem(new[]{first,pid.ToString("X8"),natures[pid%25],choice.Gender(pid),known?labels[kind]:"—",values[0].ToString(),values[1].ToString(),values[2].ToString(),values[3].ToString(),values[4].ToString(),values[5].ToString(),choice.Abilities[pid&1],powerTypes[hp]+" "+strength}){Tag=seed});
     }
@@ -623,27 +632,94 @@ public partial class Pilot {
   toolsButton.SetBounds(512,596,170,38);toolsButton.Anchor=AnchorStyles.Right|AnchorStyles.Bottom;
   toolsButton.Click+=(o,e)=>{staticTools.Show();staticTools.WindowState=FormWindowState.Normal;DockVisible();staticTools.Activate();};
   f.Controls.Add(toolsButton);
-  var layout=new Dictionary<Control,Rectangle>();
-  foreach(Control c in f.Controls)if(c!=grid&&c!=note&&c!=toolsButton)layout[c]=c.Bounds;
-  foreach(Control c in ivPanel.Controls)layout[c]=c.Bounds;
+  var settings=CalcSection(f,0);
+  var filters=CalcSection(f,1);
+  var rng=CalcSection(f,2);
+  var captions=new Dictionary<Control,Label>();
+  Action<Control,string> caption=(input,title)=>{
+   var l=new Label{Text=title,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(65,76,88)};
+   input.AccessibleName=title;captions.Add(input,l);f.Controls.Add(l);
+  };
+  caption(category,UI.T("分类","Category"));caption(species,UI.T("宝可梦","Pokémon"));
+  caption(level,UI.T("等级","Level"));caption(trigger,UI.T("触发按键","Trigger"));
+  caption(nature,UI.T("性格","Nature"));caption(ability,UI.T("特性","Ability"));
+  caption(shiny,UI.T("异色","Shiny"));caption(power,UI.T("觉醒力量","Hidden Power"));
+  caption(method,UI.T("生成方式","Method"));caption(initial,UI.T("初始帧","Initial frame"));
+  caption(maximum,UI.T("最大帧数","Frame count"));
+  seedLabel.TextAlign=ContentAlignment.MiddleLeft;captions.Add(seedBox,seedLabel);
+  var presetLabel=new Label{Text=IVPresetTitle,TextAlign=ContentAlignment.MiddleLeft};
+  f.Controls.Add(presetLabel);
+  var matrix=new Dictionary<Control,Rectangle>();
+  foreach(Control c in ivPanel.Controls)matrix[c]=c.Bounds;
   Action reflow=()=>{
-   double scale=Math.Min(1.0,f.ClientSize.Width/700.0);
-   int shift=gen.Checked?40:0;
-   foreach(var kv in layout){
-    var r=kv.Value;
-    int width=kv.Key==method&&category.SelectedIndex==0?284:r.Width;
-    int x=r.X;
-    int dy=kv.Key.Parent==f&&r.Y>=55&&Array.IndexOf(seedControls,kv.Key)<0?shift:0;
-    kv.Key.SetBounds((int)(x*scale),r.Y+dy,(int)(width*scale),r.Height);
+   if(f.WindowState==FormWindowState.Minimized)return;
+   f.SuspendLayout();
+   int available=Math.Max(530,f.ClientSize.Width-32);
+   Func<int,int> sx=x=>x*available/666;
+   int shift=0;
+   Action<Control,int,int,int> place=(c,x,y,w)=>{
+    c.SetBounds(16+sx(x),y-shift,sx(x+w)-sx(x),29);
+    Label l;if(captions.TryGetValue(c,out l)){
+     l.SetBounds(c.Left,c.Top-24,c.Width,23);
+     l.Visible=!(c==trigger&&category.SelectedIndex==0)&&(!(c==initial||c==maximum||c==seedBox)||gen.Checked);
+    }
+   };
+   trainerLabel.SetBounds(248,8,available-232,32);
+   int right=16+available;
+   int leftWidth=(available-22)/2;
+   int rightStart=16+leftWidth+22;
+   rng.SetBounds(16,48,leftWidth,22);settings.SetBounds(rightStart,48,right-rightStart,22);
+   Action<Control,int,int,int,int> inline=(c,x,y,total,captionWidth)=>{
+    captions[c].SetBounds(x,y,captionWidth-3,28);
+    c.SetBounds(x+captionWidth,y,total-captionWidth,28);
+   };
+   int labelWidth=UI.English?76:66;
+   inline(method,16,76,leftWidth,labelWidth);
+   inline(category,rightStart,76,right-rightStart,labelWidth);
+   inline(species,rightStart,110,right-rightStart,labelWidth);
+   inline(level,rightStart,144,category.SelectedIndex==0?right-rightStart:labelWidth+52,labelWidth);
+   int triggerLeft=rightStart+labelWidth+60;
+   inline(trigger,triggerLeft,144,right-triggerLeft,UI.English?58:64);
+   captions[trigger].Visible=category.SelectedIndex!=0;
+   int readWidth=UI.English?124:108;
+   inline(seedBox,16,110,leftWidth-readWidth-5,41);
+   fromGame.SetBounds(16+leftWidth-readWidth,110,readWidth,28);
+   int half=(leftWidth-8)/2;
+   inline(initial,16,144,half,UI.English?46:49);
+   inline(maximum,24+half,144,leftWidth-half-8,UI.English?49:62);
+   captions[initial].Text=UI.T("初始帧","Start");
+   captions[maximum].Text=UI.T("最大帧数","Count");
+   captions[initial].Visible=captions[maximum].Visible=gen.Checked;
+   if(!gen.Checked){
+    inline(trigger,16,110,leftWidth,labelWidth);
+    inline(level,right-99,110,99,45);
+    inline(species,rightStart,110,right-rightStart-107,labelWidth);
    }
-   grid.Top=304+shift;grid.Height=note.Top-grid.Top-12;
-   grid.Width=f.ClientSize.Width-grid.Left-18;
+   bool stacked=gen.Checked&&leftWidth<328;
+   if(stacked){
+    captions[initial].SetBounds(16,141,half,22);
+    captions[maximum].SetBounds(24+half,141,leftWidth-half-8,22);
+    initial.SetBounds(16,164,half,28);maximum.SetBounds(24+half,164,leftWidth-half-8,28);
+   }
+   shift=gen.Checked?(stacked?-20:0):34;
+   filters.SetBounds(16,180-shift,available,22);
+   place(nature,0,230,150);place(ability,160,230,171);place(shiny,341,230,151);place(power,502,230,164);
+   ivPanel.SetBounds(16,266-shift,available,98);
+   foreach(var kv in matrix){
+    var r=kv.Value;kv.Key.SetBounds(sx(r.X),r.Y,sx(r.Right)-sx(r.X),r.Height);
+   }
+   place(presetLabel,0,371,88);place(perfect,90,371,134);
+   place(resetIV,232,371,104);place(powerLabel,346,371,55);
+   place(minPower,401,371,62);place(dash,463,371,17);place(maxPower,480,371,62);
+   find.SetBounds(16+sx(554),368-shift,available-sx(554),35);
+   grid.SetBounds(16,414-shift,available,Math.Max(66,note.Top-426+shift));
+   f.ResumeLayout(false);
    // Keep complete hexadecimal seeds, PIDs and IV columns readable at narrow widths.
    int[] compact={77,78,57,43,55,39,42,42,42,42,42,80,83};
    double extra=Math.Max(0,Math.Min(1,(grid.Width-580)/86.0));
    for(int i=0;i<widths.Length;i++)grid.Columns[i].Width=compact[i]+(int)((widths[i]-compact[i])*extra);
   };
-  layout[method]=new Rectangle(398,56,138,32);
+
   category.SelectedIndexChanged+=(o,e)=>reflow();
   f.ClientSizeChanged+=(o,e)=>reflow();
   gen.CheckedChanged+=(o,e)=>{reflow();refreshSeed();};
@@ -668,7 +744,7 @@ public partial class Pilot {
    refreshOffset(null,null);
    guideStep(1);
   };
-  Attach(f);f.Show();staticTools.Show();DockVisible();
+
  }
  void StarterProgress(int stage,long left){
   if(monitoring){
