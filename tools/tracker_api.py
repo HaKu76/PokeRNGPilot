@@ -1,5 +1,6 @@
 """Build the Gen III TrackerAPI reference from Ironmon and vanilla GBA data."""
 import gzip
+import re
 import shutil
 from pathlib import Path
 
@@ -34,7 +35,7 @@ def personal():
         if code not in ("AXVJ", "AXPJ", "BPEJ", "BPRJ", "BPGJ"):
             continue
         base = data.index(bytes([45,49,49,45,65,65,12,3,45,64]))-28
-        tables[code] = [tuple(data[base+28*i+j] for j in (6,7,8,9,18,22,23)) for i in range(412)]
+        tables[code] = [tuple(data[base+28*i+j] for j in (6,7,8,9,18,22,23,16)) for i in range(412)]
     assert len(tables)==5 and all(t==tables["BPEJ"] for t in tables.values())
     return tables["BPEJ"]
 
@@ -92,10 +93,24 @@ def export():
     data = personal()
     for i in range(1,412):
         p = pokemon[i]
-        first, second, p.catchRate, p.expYield, p.friendshipBase, a, b = data[i]
+        first, second, p.catchRate, p.expYield, p.friendshipBase, a, b, _ = data[i]
         p.pokemonID = i
         p.types = lua.table_from([types[first], types[second] if first!=second else ""])
         p.abilities = lua.table_from([a,b])
+    # Keep the panel independent of extension startup and Lua availability.
+    classes = {"STATUS":0, "PHYSICAL":1, "SPECIAL":2}
+    gba = bytes(classes[env.MoveData.Moves[i].category.upper()] for i in range(1,355))
+    (assets/"categories3.bin").write_bytes(gba)
+    (assets/"gender3.bin").write_bytes(bytes(row[-1] for row in data[1:]))
+    move_data = Path("work/ndstracker/ironmon_tracker/constants/MoveData.lua").read_text(encoding="utf8")
+    nds = bytes(classes[c] for c in re.findall(r"category = MoveData\.MOVE_CATEGORIES\.(PHYSICAL|SPECIAL|STATUS),", move_data))
+    assert len(nds)==559
+    for gen, game, stride, offset, count, moves in [(4,"pt",44,16,493,467),(5,"b2w2",76,18,649,559)]:
+        raw = Path(f"work/pf-latest/Core/Resources/Personal/Gen{gen}/personal_{game}.bin").read_bytes()
+        ratios = bytes(raw[n*stride+offset] for n in range(1,count+1))
+        assert [ratios[i-1] for i in (1,25,29,32,81)]==[31,127,254,0,255]
+        (assets/f"gender{gen}.bin").write_bytes(ratios)
+        (assets/f"categories{gen}.bin").write_bytes(nds[:moves])
     rows = []
     for key, table, count in (("P",pokemon,411),("M",env.MoveData.Moves,354),("A",env.AbilityData.Abilities,77)):
         assert len(table)==count

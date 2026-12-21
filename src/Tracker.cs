@@ -59,6 +59,20 @@ public partial class Pilot {
   readonly string[] species=Names("species"),moves=Names("moves"),abilities=Names("abilities");
   internal string CaptureMove(int id){return id>0&&id<moves.Length?moves[id]:"#"+id;}
   readonly string[] stats,info,items;
+  readonly byte[] genderRatios,moveClasses;
+  static readonly byte[] maleIcon={7,3,53,72,132,132,72,48},femaleIcon={112,136,136,136,112,32,112,32};
+  static readonly byte[] physicalIcon={146,84,56,254,56,84,146},specialIcon={56,68,146,170,146,68,56};
+  int MonGender(long[] mon){
+   if(mon==null||mon[0]<1||mon[0]>genderRatios.Length)return 255;
+   int ratio=genderRatios[mon[0]-1];
+   if(ratio==255||ratio==254||ratio==0)return ratio;
+   return (mon[1]&255)<ratio?254:0;
+  }
+  int DamageClass(int move,int type){
+   if(move<1||move>moveClasses.Length)return 0;
+   if(generation==3&&move==237)return type<9?1:2;
+   return moveClasses[move-1];
+  }
   readonly bool ds;
   readonly int[] icons;
   readonly int generation;
@@ -1435,6 +1449,8 @@ public partial class Pilot {
    string suffix=ds?generation.ToString():"";
    stats=File.ReadAllLines(Asset("species"+suffix+".txt"));
    info=File.ReadAllLines(Asset("moves"+suffix+".txt"));
+   genderRatios=generation<=5?File.ReadAllBytes(Asset("gender"+generation+".bin")):new byte[0];
+   moveClasses=generation<=5?File.ReadAllBytes(Asset("categories"+generation+".bin")):new byte[0];
    items=File.ReadAllLines(Asset((ds?"items":"items3")+(UI.English?"_en":"_zh")+".txt"));
    icons=new int[808];
    var original=File.ReadAllLines(Asset("species.txt"));
@@ -2081,10 +2097,15 @@ public partial class Pilot {
      PixelIcon(g,favorite?markedIcon:bookmarkIcon,split-14,56,favorite||hover==53?gold:dim);
     }
     string displayed=DisplayName(pick,meta[0]);
-    int nameSpace=split-(ds?82:67);
+    int gender=displayGender?MonGender(a):255;
+    int nameSpace=split-(ds?82:67)-(gender==255?0:12);
     while(displayed.Length>1&&g.MeasureString(displayed,font,1000,StringFormat.GenericTypographic).Width>nameSpace)
      displayed=displayed.Substring(0,displayed.Length-(displayed.EndsWith("…")?2:1))+"…";
     label(displayed,63,38,IsShiny(a)?gold:white);
+    if(gender!=255){
+     int end=67+(int)Math.Ceiling(g.MeasureString(displayed,font,1000,StringFormat.GenericTypographic).Width);
+     PixelIcon(g,gender==0?maleIcon:femaleIcon,end,41,white);
+    }
     if(IsShiny(a))label("★",8,38,gold);
     label("HP "+a[10]+"/"+a[4],63,ds?66:52,a[10]*5<=a[4]?red:white);
     string levelText="Lv."+a[2]+"  "+natures[nature];
@@ -2169,7 +2190,7 @@ public partial class Pilot {
       }
      }else if(mark!="")label(mark,split+30,y,mark=="+"?green:mark=="−"?red:gold);
      string value=i==6?meta[1].ToString():a[4+i].ToString();
-     label(value,alignRight?split+58-6*value.Length:split+40,y,c);
+     label(value,alignRight?split+58-6*value.Length:split+40,y,natureNumbers?c:white);
      string iv=i==6?"IV":((a[3]>>shifts[i])&31).ToString();
      string ev=i==6?"EV":a.Length>=29?a[23+i].ToString():"-";
      if(hideValues&&pick>=6)continue;
@@ -2216,7 +2237,14 @@ public partial class Pilot {
       label(UI.T("威力 ","Power ")+powerText+"    "+UI.T("命中 ","Accuracy ")+(move[3]=="0"?"-":move[3]),9,195,dim);
       label(UI.T("返回","Back"),w-49,195,green);break;
      }
-     label(moves[m],9,y,color);
+     int category=showCategory?DamageClass(m,type):0;
+     if(category!=0)PixelIcon(g,category==1?physicalIcon:specialIcon,9,y+3,white);
+     int nameX=showCategory&&moveClasses.Length>0?20:9;
+     int limit=w-(showEffect?166+13*Math.Max(0,TargetCount-1):147);
+     string moveName=moves[m];
+     while(moveName.Length>1&&g.MeasureString(moveName,font,1000,StringFormat.GenericTypographic).Width>limit-nameX)
+      moveName=moveName.Substring(0,moveName.Length-(moveName.EndsWith("…")?2:1))+"…";
+     label(moveName,nameX,y,color);
      label(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString(),w-143,y,white);
      if(showEffect){
       int targets=TargetCount;

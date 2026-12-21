@@ -147,7 +147,8 @@ local displayOptions={
  ["Auto swap to enemy"]=1,["Show nicknames"]=2,["Show heals as whole number"]=4,
  ["Right justified numbers"]=8,["Show move effectiveness"]=16,["Count enemy PP usage"]=32,
  ["Show experience points bar"]=64,["Show Poke Ball catch rate"]=128,
- ["Display pedometer"]=256,["Allow carousel rotation"]=512
+ ["Display pedometer"]=256,["Allow carousel rotation"]=512,
+ ["Display gender"]=8192,["Show physical special icons"]=16384,["Color stat numbers by nature"]=32768
 }
 local speeds={"1/2","1","2","3","4"}
 function TrackerAPI.getOption(key)
@@ -514,6 +515,7 @@ function PilotParty(bytes)
  for slot,p in pairs(Party) do
   local base=9+(slot-1)*48
   local function get(i) return word(base+i) end
+  p.gender=word(outcomeIndex+slot)
   p.pokemonID,p.personality,p.curHP=get(0),p.pid,p.hp
   p.trainerID,p.heldItem,p.nature=get(29)&65535,get(20),get(22)
   p.hasPokerus,p.isShiny,p.isEgg=get(21)>0,get(43)==1,(get(3)>>30)&1
@@ -939,7 +941,7 @@ int extensionEvent(lua_State* L){
     }
     lua_setglobal(L,"Party");
     lua_getglobal(L,"PilotParty");
-    lua_pushlstring(L,reinterpret_cast<const char*>(data+45),(9+9*48+377+108+1)*sizeof(int));
+    lua_pushlstring(L,reinterpret_cast<const char*>(data+45),(9+9*48+377+108+1+9)*sizeof(int));
     lua_call(L,1,0);
     int elapsed=0,ms=0,keysHeld=0;
     int platform=0;

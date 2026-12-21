@@ -528,7 +528,7 @@ public partial class Pilot {
   // Preserve the original 9 x 5 words, then battle positions and 9 detail records.
   string extensionBag,extensionBalls;
   int extensionOutcome=-1;
-  const int MapWord=54+9*48, OutcomeWord=MapWord+377+108, PartyWords=OutcomeWord+1;
+  const int MapWord=54+9*48, OutcomeWord=MapWord+377+108, PartyWords=OutcomeWord+1+9;
   void CopyInventory(int[] data){
    data[OutcomeWord]=extensionOutcome;
    if(trainerBits!=null)for(int i=0;i<trainerBits.Length;i++)data[MapWord+377+i]=trainerBits[i];
@@ -573,6 +573,7 @@ public partial class Pilot {
      data[offset+45]=(int)(s[31]-curve[s[2]]);
      data[offset+46]=curve[s[2]+1]-curve[s[2]];
     }
+    data[OutcomeWord+1+i]=MonGender(s);
     data[offset+47]=ds?(meta[4]==s[11]?0:meta[5]==s[11]?1:2):(int)s[11];
    }
    return data;

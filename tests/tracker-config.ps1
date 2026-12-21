@@ -353,12 +353,34 @@ try{
 'Tracker extensions OK'
 $t=$a.GetType('Pilot+TeamPanel')
 $f=[Reflection.BindingFlags]'Instance,Public,NonPublic'
+foreach($sampleCode in 'BPEJ','IREJ'){
+ $previewPanel=[Activator]::CreateInstance($t,@($sampleCode))
+ try{
+  $previewPanel.Size=New-Object Drawing.Size 328,234
+  $t.GetField('displayGender',$f).SetValue($previewPanel,$true)
+  $previewPanel.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','-','-1 0'),$null)
+  $bitmap=New-Object Drawing.Bitmap 328,234
+  try{
+   $previewPanel.DrawToBitmap($bitmap,$previewPanel.ClientRectangle)
+   $white=[Drawing.Color]::White.ToArgb()
+   if($bitmap.GetPixel(9,155).ToArgb() -ne $white -or $bitmap.GetPixel(9,171).ToArgb() -eq $white -or $bitmap.GetPixel(11,187).ToArgb() -ne $white){throw "Move icon rendering $sampleCode"}
+   if(($bitmap.GetPixel(9,203).ToArgb() -eq $white) -ne ($sampleCode -eq 'IREJ')){throw "Crunch category $sampleCode"}
+   $t.GetField('showCategory',$f).SetValue($previewPanel,$false)
+   if($env:PRP_PREVIEW_DIR){$bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "categories-$sampleCode.png"))}
+   $previewPanel.DrawToBitmap($bitmap,$previewPanel.ClientRectangle)
+   if($bitmap.GetPixel(9,155).ToArgb() -eq $white){throw "Hidden icon $sampleCode"}
+  }finally{$bitmap.Dispose()}
+ }finally{$previewPanel.Dispose()}
+}
 $optionSource=[Text.Encoding]::UTF8.GetBytes(@"
 local api=TrackerAPI
 local e={}
 function e.startup()
  assert(api.getOption("Show nicknames")==false)
  assert(api.setOption("Show nicknames",true))
+ assert(api.setOption("Display gender",true))
+ assert(api.setOption("Show physical special icons",false))
+ assert(api.setOption("Color stat numbers by nature",false))
  assert(api.setOption("Allow carousel rotation",false))
  assert(api.setOption("CarouselSpeed","3"))
  assert(api.getOption("CarouselSpeed")=="3" and api.getOption("Show nicknames"))
@@ -379,6 +401,7 @@ try{
  if(!$t.GetField('showNickname',$f).GetValue($optPanel)){throw "Option write $($extType.GetField('error',$ef).GetValue($probe))"}
  $reopened=[Activator]::CreateInstance($t,@('BPEJ'))
  try{
+  if(!$t.GetField('displayGender',$f).GetValue($reopened) -or $t.GetField('showCategory',$f).GetValue($reopened) -or $t.GetField('natureNumbers',$f).GetValue($reopened)){throw 'Battle display settings'}
   if(!$t.GetField('showNickname',$f).GetValue($reopened) -or $t.GetField('rotation',$f).GetValue($reopened) -ne 0 -or $t.GetField('stoppedSpeed',$f).GetValue($reopened) -ne 4){throw 'Option reload'}
  }finally{$reopened.Dispose()}
  $t.GetField('showNickname',$f).SetValue($optPanel,$false)
@@ -401,6 +424,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
  $p=[Activator]::CreateInstance($t,@($code))
  try{
   $t.GetField('recordRoot',$f).SetValue($p,"$tmp/$code")
+  $gen=$t.GetField('generation',$f).GetValue($p)
+  if($gen -le 5){
+   $gender=$t.GetMethod('MonGender',$f)
+   foreach($pair in @(@(1,30,254),@(1,31,0),@(29,255,254),@(32,0,0),@(81,127,255))){
+    $mon=[long[]]@($pair[0],$pair[1])
+    if($gender.Invoke($p,(,$mon)) -ne $pair[2]){throw "Gender threshold $code $pair"}
+   }
+   $class=$t.GetMethod('DamageClass',$f)
+   $beforeSplit=if($gen -eq 3){1}else{2}
+   if($class.Invoke($p,@(237,1)) -ne $beforeSplit -or $class.Invoke($p,@(237,9)) -ne 2 -or $class.Invoke($p,@(45,0)) -ne 0 -or $class.Invoke($p,@(242,16)) -ne (3-$beforeSplit)){throw "Damage category $code"}
+  }
   if($code -in 'CPUJ','IREJ'){
    $ndsClock=[Text.Encoding]::UTF8.GetBytes(@"
 local ext={status=''}
@@ -478,6 +512,7 @@ function ext.afterProgramDataUpdate()
  assert(party[1]==Party[2] and party[2]==Party[7] and party[3]==Party[1] and party[4]==Party[8])
  assert(api.getEnemyPokemon(3)==party[2] and api.getEnemyPokemon(6)==party[4] and not api.getEnemyPokemon(1))
  local p=api.getPlayerPokemon()
+ assert(p.gender==254)
  assert(p==party[1] and p.pokemonID==4 and p.curHP==15 and p.stats.hp==20 and p.stats.spe==11)
  assert(p.moves[1].id==10 and p.moves[1].pp==35 and p.moves[4].pp==7)
  assert(p.ivs.atk==31 and p.evs.spe==13 and p.statStages.atk==8 and p.statStages.eva==4)

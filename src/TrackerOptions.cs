@@ -11,7 +11,7 @@ public partial class Pilot {
   int badgeLayout,badgeRegion;
   bool TwoRegions{get{return gameGroup=="IPK"||gameGroup=="IPG";}}
   bool lockEnemy,showEffect,fastIcons,showHealHP;
-  bool showExperience;
+  bool showExperience,displayGender,showCategory=true,natureNumbers=true;
   bool actualPP=true,showIV=true,showEV=true,showItem=true,showBag=true,showPid=true,alignRight=true;
   static readonly string[] themeKeys={"111113","212123","97979C","FFFFFF","B9B9C0","FFE464","7CF65A","FF6161"};
   readonly Dictionary<string,Color> palette=new Dictionary<string,Color>();
@@ -171,7 +171,7 @@ public partial class Pilot {
    return (followEnemy?1:0)|(showNickname?2:0)|(showHealHP?4:0)|(alignRight?8:0)|
     (showEffect?16:0)|(actualPP?32:0)|(showExperience?64:0)|(showCatchRate?128:0)|
     (pedometer?256:0)|(rotation!=0?512:0)|((rotation==0?stoppedSpeed:rotation)<<10)|
-    (editingOptions?0x10000:0);
+    (displayGender?8192:0)|(showCategory?16384:0)|(natureNumbers?32768:0)|(editingOptions?0x10000:0);
   }
   void SavePanelOptions(){
    Atomic(SettingsFile,System.Text.Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,ExportOptions())));
@@ -183,6 +183,7 @@ public partial class Pilot {
    followEnemy=(flags&1)!=0;showNickname=(flags&2)!=0;showHealHP=(flags&4)!=0;
    alignRight=(flags&8)!=0;showEffect=(flags&16)!=0;actualPP=(flags&32)!=0;
    showExperience=(flags&64)!=0;showCatchRate=(flags&128)!=0;pedometer=(flags&256)!=0;
+   displayGender=(flags&8192)!=0;showCategory=(flags&16384)!=0;natureNumbers=(flags&32768)!=0;
    stoppedSpeed=speed;rotation=(flags&512)!=0?speed:0;
    try{SavePanelOptions();}
    catch{LoadOptions(before);throw;}
@@ -191,6 +192,7 @@ public partial class Pilot {
   string[] ExportOptions(){
    var rows=new List<string>();
    if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
+   rows.Add("gender="+(displayGender?1:0));rows.Add("category="+(showCategory?1:0));rows.Add("natureNumbers="+(natureNumbers?1:0));
    rows.Add("stoppedSpeed="+(rotation==0?stoppedSpeed:rotation));
    rows.Add("nicknames="+(showNickname?1:0));
    rows.Add("showCatchRate="+(showCatchRate?1:0));
@@ -220,6 +222,7 @@ public partial class Pilot {
     return values.TryGetValue(name,out s)&&int.TryParse(s,out n)&&n>=0&&n<=max?n:fallback;
    };
    hideUnbeaten=(hoenn||kanto)&&get("hideUnbeaten",0,1)>0;
+   displayGender=get("gender",0,1)>0;showCategory=get("category",1,1)>0;natureNumbers=get("natureNumbers",1,1)>0;
    stoppedSpeed=Math.Max(1,get("stoppedSpeed",2,5));
    showNickname=get("nicknames",0,1)>0;
    showCatchRate=get("showCatchRate",0,1)>0;
@@ -606,6 +609,8 @@ public partial class Pilot {
      }
      if(hoenn||kanto)toggle(UI.T("同行伙伴跟随方向键","Walk with directional input"),allowWalking,b=>allowWalking=b);
      toggle(UI.T("加快头像动作","Faster animation"),fastIcons,b=>fastIcons=b);
+     if(generation<=5)toggle(UI.T("显示性别","Show gender"),displayGender,b=>displayGender=b);
+     toggle(UI.T("性格修正数值着色","Color stats by nature"),natureNumbers,b=>natureNumbers=b);
      toggle(UI.T("能力数值右对齐","Right-align stats"),alignRight,b=>alignRight=b);
      toggle(UI.T("个体值","IVs"),showIV,b=>showIV=b);
      toggle(UI.T("努力值","EVs"),showEV,b=>showEV=b);
@@ -622,6 +627,7 @@ public partial class Pilot {
      if(hoenn||kanto)toggle(UI.T("隐藏未击败训练家的队员","Hide unbeaten trainers’ teams"),hideUnbeaten,b=>hideUnbeaten=b);
      toggle(UI.T("显示对手剩余 PP","Show remaining enemy PP"),actualPP,b=>actualPP=b);
      if(hoenn||kanto)toggle(UI.T("底栏显示精灵球捕获率","Poké Ball catch rate"),showCatchRate,b=>showCatchRate=b);
+     if(generation<=5)toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);
      toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);
     }else if(index==2){
      var labels=UI.T("背景|信息框|边线|正文|辅助文字|强调|提升|降低","Background|Panel|Border|Text|Secondary|Accent|Boost|Drop").Split('|');
