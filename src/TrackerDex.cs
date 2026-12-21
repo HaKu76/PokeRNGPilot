@@ -1,0 +1,227 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Drawing;
+using System.Windows.Forms;
+using System.Collections.Generic;
+
+public partial class Pilot {
+ internal sealed partial class TeamPanel {
+  readonly int dexVersion;
+  static int DexVersion(string game){
+   switch(game){
+    case "BPE":return 6;
+    case "BPR":return 7;
+    case "BPG":return 107;
+    case "ADA":case "APA":return 8;
+    case "CPU":return 9;
+    case "IPK":case "IPG":return 10;
+    case "IRA":case "IRB":return 11;
+    case "GC6":return 12;
+    case "GXX":return 13;
+    case "IRE":case "IRD":return 14;
+    case "EKJ":case "EK2":return 15;
+    case "ECR":case "ECL":return 16;
+    case "BND":case "BNE":return 17;
+    case "A2A":case "A2B":return 18;
+    default:return 5;
+   }
+  }
+  sealed class DexBook {
+   internal readonly Dictionary<int,string[]> pokemon=new Dictionary<int,string[]>();
+   internal readonly Dictionary<string,string> text=new Dictionary<string,string>();
+   internal readonly Dictionary<string,string> english=new Dictionary<string,string>();
+   internal readonly Dictionary<int,int> slot=new Dictionary<int,int>();
+   internal DexBook(int version,string[] stats){
+    for(int i=0;i<stats.Length;i++)if(stats[i]!="0")slot[int.Parse(stats[i].Split()[0])]=i+1;
+    using(var stream=File.OpenRead(Asset("dex"+version+".gz")))
+    using(var zip=new GZipStream(stream,CompressionMode.Decompress))
+    using(var reader=new StreamReader(zip)){
+     string row;
+     while((row=reader.ReadLine())!=null){
+      var fields=row.Split('\t');
+      if(fields[0]=="P")pokemon.Add(int.Parse(fields[1]),fields);
+      else{
+       string key=fields[0]+fields[1],value=fields[UI.English||fields[2]==""?3:2];
+       if(fields[0]!="E")english[key]=fields[3];
+       if(text.ContainsKey(key))text[key]+=" / "+value;
+       else text.Add(key,value);
+      }
+     }
+    }
+   }
+  }
+  DexBook book;
+  Panel dexPanel;
+  void OpenDex(string kind,int selected){
+   if(dexPanel!=null)return;
+   if(book==null)book=new DexBook(dexVersion,stats);
+   if(selected<1||(kind=="P"?!book.pokemon.ContainsKey(selected):!book.text.ContainsKey(kind+selected)))selected=0;
+   var host=dexPanel=new Panel{Dock=DockStyle.Fill,BackColor=BackColor,ForeColor=Color.White};
+   var pixel=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);host.Font=pixel;
+   host.Disposed+=(o,e)=>{pixel.Dispose();dexPanel=null;};
+   Controls.Add(host);host.BringToFront();
+   var active=Color.FromArgb(63,66,78);
+   var normal=Color.FromArgb(36,36,40);
+   var gold=Color.FromArgb(255,217,96);
+   var muted=Color.FromArgb(186,192,203);
+   var link=Color.FromArgb(147,209,253);
+   var backStack=new Stack<Action>();
+   var body=new Panel{AutoScroll=true,Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom};
+   body.SetBounds(0,32,host.Width,host.Height-32);host.Controls.Add(body);
+   Action back=()=>{if(backStack.Count==0)host.Dispose();else backStack.Pop()();};
+   Action reset=()=>{
+    body.SuspendLayout();body.AutoScrollPosition=Point.Empty;
+    while(body.Controls.Count>0)body.Controls[0].Dispose();
+   };
+   Func<Control,string,int,int,int,Action,Button> button=(parent,title,x,y,width,click)=>{
+    var b=new Button{FlatStyle=FlatStyle.Flat,BackColor=normal,ForeColor=Color.White,
+     Cursor=Cursors.Hand,Text=title,UseMnemonic=false,TabStop=true};
+    b.FlatAppearance.BorderSize=0;b.FlatAppearance.MouseOverBackColor=active;
+    b.SetBounds(x,y,width,28);b.Click+=(o,e)=>click();
+    parent.Controls.Add(b);return b;
+   };
+   var tabs=new Dictionary<string,Button>();
+   Action<string,int> render=null;
+   Action<string,int> go=(k,id)=>{
+    string prev=kind;int old=selected;int pos=-body.AutoScrollPosition.Y;
+    backStack.Push(()=>{render(prev,old);body.AutoScrollPosition=new Point(0,pos);});
+    render(k,id);
+   };
+   Func<string,int,string> name=(k,i)=>k=="P"?species[i-1]:k=="A"?abilities[i-1]:moves[i];
+   var query=new Dictionary<string,string>{{"P",""},{"M",""},{"A",""}};
+   var keys=new[]{"P","M","A"};
+   var titles=new[]{UI.T("宝可梦","Pokémon"),UI.T("招式","Moves"),UI.T("特性","Abilities")};
+   int unit=(host.Width-62)/3;
+   for(int i=0;i<3;i++){
+    string key=keys[i];
+    tabs[key]=button(host,titles[i],i*unit,0,unit-1,()=>{backStack.Clear();render(key,0);});
+   }
+   var exit=button(host,"×",3*unit,0,host.Width-3*unit,back);
+   host.Resize+=(o,e)=>{
+    int n=(host.Width-62)/3;
+    for(int i=0;i<3;i++)tabs[keys[i]].SetBounds(i*n,0,n-1,28);
+    exit.SetBounds(3*n,0,host.Width-3*n,28);
+   };
+   render=(k,id)=>{
+    kind=k;selected=id;
+    reset();
+    exit.Text=backStack.Count>0?UI.T("返回","Back"):"×";
+    foreach(var tab in tabs){tab.Value.BackColor=tab.Key==k?active:normal;tab.Value.ForeColor=tab.Key==k?gold:Color.White;}
+    int width=body.Width-26;
+    if(id==0){
+     var field=new TextBox{BorderStyle=BorderStyle.FixedSingle,BackColor=normal,ForeColor=Color.White,Text=query[k]};
+     field.SetBounds(98,3,body.Width-105,24);field.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
+     var hint=new Label{Text=UI.T("名称或编号","Name or ID"),ForeColor=muted};
+     hint.SetBounds(7,6,90,20);
+     var list=new ListBox{BorderStyle=BorderStyle.None,IntegralHeight=false,BackColor=normal,ForeColor=Color.White,
+      Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom};
+     list.SetBounds(6,29,body.Width-12,body.Height-35);
+     body.Controls.AddRange(new Control[]{field,hint,list});
+     var ids=new List<int>();
+     Action filter=()=>{
+      query[k]=field.Text;string needle=field.Text.Trim().TrimStart('#');
+      list.BeginUpdate();list.Items.Clear();ids.Clear();
+      int max=k=="P"?book.pokemon.Count:k=="M"?Math.Min(info.Length,moves.Length-1):abilities.Length;
+      for(int i=1;i<=max;i++){
+       if(k=="P"?!book.pokemon.ContainsKey(i):!book.text.ContainsKey(k+i))continue;
+       string text=i.ToString("000")+"   "+name(k,i);
+       if(text.IndexOf(needle,StringComparison.OrdinalIgnoreCase)<0)continue;
+       ids.Add(i);list.Items.Add(text);
+      }
+      if(ids.Count>0)list.SelectedIndex=0;
+      list.EndUpdate();
+     };
+     field.TextChanged+=(o,e)=>filter();
+     Action choose=()=>{if(list.SelectedIndex>=0)go(k,ids[list.SelectedIndex]);};
+     list.MouseClick+=(o,e)=>{if(list.IndexFromPoint(e.Location)>=0)choose();};
+     KeyEventHandler navigate=(o,e)=>{
+      if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;choose();}
+      else if(e.KeyCode==Keys.Escape){e.SuppressKeyPress=true;back();}
+      else if(o==field&&e.KeyCode==Keys.Down){e.SuppressKeyPress=true;list.Focus();}
+     };
+     field.KeyDown+=navigate;list.KeyDown+=navigate;
+     filter();body.ResumeLayout();field.Focus();field.SelectAll();return;
+    }
+    int y=4;
+    Action<string,Color> row=(value,color)=>{
+     var l=new Label{Text=value,ForeColor=color,UseMnemonic=false,AutoSize=true,MaximumSize=new Size(width,0)};
+     l.Location=new Point(6,y);body.Controls.Add(l);y+=Math.Max(16,l.GetPreferredSize(new Size(width,0)).Height)+5;
+    };
+    Action<string,int,string> jump=(target,index,prefix)=>{
+     if(index<1||(target=="P"?!book.pokemon.ContainsKey(index):!book.text.ContainsKey(target+index)))return;
+     var b=button(body,prefix+name(target,index)+"   ›",6,y,width,()=>go(target,index));
+     b.TextAlign=ContentAlignment.MiddleLeft;b.ForeColor=link;y+=30;
+    };
+    int last=k=="P"?book.pokemon.Count:k=="M"?info.Length:abilities.Length;
+    while(last>0&&k!="P"&&!book.text.ContainsKey(k+last))last--;
+    int end=last;
+    button(body,"‹",6,0,29,()=>render(k,id==1?end:id-1));
+    button(body,"›",width-24,0,29,()=>render(k,id==end?1:id+1));
+    var header=new Label{Text="#"+id.ToString("000")+"   "+name(k,id),TextAlign=ContentAlignment.MiddleCenter,ForeColor=gold};
+    header.SetBounds(36,0,width-61,28);body.Controls.Add(header);y=35;
+    if(k=="P"){
+     string[] p=book.pokemon[id];int local=book.slot[id];
+     int[] m=Array.ConvertAll(stats[local-1].Split(),int.Parse);
+     var sprite=new Panel();sprite.SetBounds(5,y,44,44);
+     sprite.Paint+=(o,e)=>Sprite(e.Graphics,local,0,0,44);body.Controls.Add(sprite);
+     row("        "+typeNames[m[2]]+(m[2]==m[3]?"":" / "+typeNames[m[3]]),link);
+     int bst=0;foreach(string stat in p[4].Split())bst+=int.Parse(stat);
+     row("        "+UI.T("基础捕获率 ","Catch rate ")+p[2]+"    BST "+bst,muted);
+     y=Math.Max(y,82);
+     var vals=p[4].Split();
+     for(int j=0;j<2;j++){
+      for(int i=0;i<3;i++){
+       int at=i+j*3;
+       var cell=new Label{Text=IVNames[at]+"  "+vals[at],BackColor=normal,TextAlign=ContentAlignment.MiddleCenter};
+       cell.SetBounds(6+i*(width/3),y,width/3-1,21);body.Controls.Add(cell);
+      }
+      y+=22;
+     }
+     y+=4;
+     var skills=p[6].Split(',');
+     for(int i=0;i<skills.Length;i++)if(skills[i]!="")
+      jump("A",int.Parse(skills[i]),i==2?UI.T("隐藏特性   ","Hidden   "):UI.T("特性   ","Ability   "));
+     int parent=int.Parse(p[3]);
+     if(parent>0)jump("P",parent,UI.T("进化前   ","From   "));
+     foreach(var entry in book.pokemon)if(entry.Value[3]==p[1]){
+      jump("P",entry.Key,UI.T("进化为   ","To   "));
+      string condition;if(book.text.TryGetValue("E"+entry.Key,out condition))row(condition,muted);
+     }
+     row(UI.T("升级招式","Level-up moves"),gold);
+     foreach(string token in p[5].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){
+      string[] v=token.Split(':');
+      jump("M",int.Parse(v[1]),v[0]=="0"?UI.T("进化   ","Evo   "):"Lv."+v[0].PadLeft(2)+"   ");
+     }
+    }else{
+     if(k=="M"){
+      string[] move=info[id-1].Split();int type=Array.IndexOf(types,move[0]);
+      row((type>=0?typeNames[type]:move[0])+"   PP "+move[2]+"   "+UI.T("威力 ","Pow ")+move[1]+"   "+UI.T("命中 ","Acc ")+(move[3]=="0"?"—":move[3]),link);
+     }
+     if(!UI.English&&generation<7)row("第七世代中文说明",muted);
+     row(book.text[k+id],Color.White);
+     if(!UI.English&&generation<7){
+      row("早期版本英文说明",gold);
+      row(book.english[k+id],muted);
+     }
+     var matches=new List<int>();
+     foreach(var pair in book.pokemon){
+      string key=id.ToString();
+      if(k=="A"?Array.IndexOf(pair.Value[6].Split(','),key)>=0:
+       Array.Exists(pair.Value[5].Split(','),part=>part.EndsWith(":"+key,StringComparison.Ordinal)))matches.Add(pair.Key);
+     }
+     if(matches.Count>0){
+      row((k=="A"?UI.T("拥有此特性","With this ability"):UI.T("升级习得","Learn by level"))+"   "+matches.Count,gold);
+      var list=new ListBox{IntegralHeight=false,BorderStyle=BorderStyle.None,ForeColor=link,BackColor=normal};
+      list.SetBounds(6,y,width,Math.Min(100,matches.Count*list.ItemHeight+3));
+      foreach(int index in matches)list.Items.Add(index.ToString("000")+"   "+name("P",index));
+      list.MouseClick+=(o,e)=>{int idx=list.IndexFromPoint(e.Location);if(idx>=0)go("P",matches[idx]);};
+      body.Controls.Add(list);
+     }
+    }
+    body.ResumeLayout();
+   };
+   render(kind,selected);
+  }
+ }
+}

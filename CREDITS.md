@@ -99,3 +99,6 @@ Dolphin 键位参考 [GCPadEmu](https://github.com/Real96/dolphin/blob/4f31abb82
 [melonDS 1.1 Windows x64](https://github.com/melonDS-emu/melonDS/releases/tag/1.1) 随附 [GPL-3.0](licenses/melonDS-GPL-3.0.txt)。[对应源码](https://github.com/melonDS-emu/melonDS/tree/1.1)。
 
 [Real96 PokeLua 五代 DeSmuME 脚本](https://github.com/Real96/PokeLua/tree/main/Gen%205/DeSmuMe) 由 scripts/real96 适配至 Lua 5.4，保留 RNG 读取，使用 Pilot 提供的内存快照与窗口，移除模拟器重置与绘图注册。许可见 scripts/real96/LICENSE。
+
+
+战斗面板图鉴由 `tools/tracker_dex.py` 从 [PokéAPI 数据表](https://github.com/PokeAPI/pokeapi/tree/b5b860c21d16c158c53cf5a26bc576fac17ea1e9/data/v2/csv) 整理。收录各版本升级招式、进化条件、种族值与招式和特性说明。旧版缺少简体中文说明时参考第七世代文本。

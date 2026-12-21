@@ -51,7 +51,7 @@ public partial class Pilot {
   if(!trackerHost.Visible)trackerHost.Show();
   trackerHost.WindowState=FormWindowState.Normal;DockVisible();trackerHost.Activate();
  }
- internal sealed class TeamPanel:Panel {
+ internal sealed partial class TeamPanel:Panel {
   public Action ClosePanel;
   static string Asset(string name){return Resource(@"assets\ironmon\"+name);}
   static string[] Names(string name){return File.ReadAllLines(Resource(@"assets\gen3\"+name+(UI.English?"_en":"_zh")+".txt"));}
@@ -286,6 +286,7 @@ public partial class Pilot {
   public TeamPanel(string code){
    recordRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","battle-records",Path.GetFileName(code));
    string group=code.Substring(0,3);
+   dexVersion=DexVersion(group);
    hoenn=group=="BPE"||group=="AXV"||group=="AXP";kanto=group=="BPR"||group=="BPG";
    generation="EKJ EK2 ECR ECL".Contains(group)?6:"BND BNE A2A A2B".Contains(group)?7:group.StartsWith("IR")?5:"ADA APA CPU IPG IPK".Contains(group)?4:3;
    ds=generation!=3;
@@ -308,7 +309,7 @@ public partial class Pilot {
     int hit=Hit(e.X,e.Y);
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
-    string msg=hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    string msg=hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -328,6 +329,13 @@ public partial class Pilot {
     if(e.Y>=207&&page==ViewPage.Coverage){ChooseCoverage();return;}
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
+    if(hit==45){OpenDex("P",0);return;}
+    if(hit==46){OpenDex("P",int.Parse(stats[slots[pick][0]-1].Split()[0]));return;}
+    if(hit==47){
+     var meta=stats[slots[pick][0]-1].Split();
+     OpenDex("A",ds?(int)slots[pick][11]:int.Parse(meta[4+slots[pick][11]]));return;
+    }
+    if(hit==48){OpenDex("M",(int)slots[pick][12+detail*2]);return;}
     if(hit==44){Extras();return;}
     if(hit==28){BrowseRecords();return;}
     if(hit==43){page=ViewPage.Map;Invalidate();return;}
@@ -357,14 +365,15 @@ public partial class Pilot {
    if(y<33){
     if(x>=Width-26)return 8;
     if(x<0)return -1;
-    if(x>=Width-57)return slots[pick]!=null?15:-1;
+    if(x>=Width-57)return slots[pick]!=null?15:45;
     int n=x<198?x/33:6;
     return slots[n]!=null?n:-1;
    }
-   if(slots[pick]==null)return -1;
+   if(slots[pick]==null)return y>=135&&y<167?45:-1;
    if(page==ViewPage.Menu){
     int column=x<Width/2?0:1;
     if(y>=198)return (hoenn||kanto)&&column==0?43:44;
+    if(y>=102&&y<134&&column==1)return 45;
     return y>=38?20+((y-38)/32)*2+column:15;
    }
    if((page==ViewPage.History||page==ViewPage.Seen)&&y>=201)return x<Width/2?41:42;
@@ -375,6 +384,9 @@ public partial class Pilot {
    if(page!=ViewPage.Home)return 16;
    if(bagOpen)return 7;
    if(x<61&&y<110)return y>=81?22:20;
+   if(x>=61&&x<Width-122&&y>=35&&y<52)return 46;
+   if(x>=61&&x<Width-122&&y>=92&&y<110)return 47;
+   if(detail>=0&&!statsOpen&&y>=MovesY&&y<Footer&&x<Width-65)return 48;
    if(y>=Footer)return 24;
    if(x>=Width-122&&y<134)return hideValues&&pick==6?-1:9;
    if(y>=111&&y<134&&bag!=null&&bag[2]>0&&pick!=6)return 7;
@@ -465,7 +477,7 @@ public partial class Pilot {
     for(int i=0;i<3;i++)box(w-50,10+5*i,14,2,white);
     label("×",w-21,10,dim);
     var a=slots[pick];
-    if(a==null){label(UI.T("等待队伍数据","Waiting for party"),w/2-50,110,dim);return;}
+    if(a==null){label(UI.T("等待队伍数据","Waiting for party"),w/2-50,100,dim);box(8,135,w-16,32,hover==45?"41414A":"26262B");label(UI.T("查询图鉴","Look up"),w/2-26,145,gold);return;}
     var meta=Array.ConvertAll(stats[a[0]-1].Split(),int.Parse);
     int nature=a.Length>22&&a[22]>=0&&a[22]<25?(int)a[22]:(int)(a[1]%25);
     if(page==ViewPage.Map){DrawMap(label,w);return;}
@@ -478,8 +490,8 @@ public partial class Pilot {
      label(UI.T("记录与设置","Logs and settings"),more+9,205,gold);
      for(int i=0;i<pages.Length;i++){
       int x=6+i%2*(w/2),y=38+i/2*32;
-      box(x,y,w/2-12,29,hover==20+i?"41414A":"26262B");
-      label(pages[i],x+9,y+10,white);
+      box(x,y,w/2-12,29,hover==(i==5?45:20+i)?"41414A":"26262B");
+      label(i==5?UI.T("查询图鉴","Look up"):pages[i],x+9,y+10,i==5?gold:white);
       label(">",x+w/2-25,y+10,gold);
      }
      return;
@@ -647,7 +659,7 @@ public partial class Pilot {
      string color=colors[type];
      if(detail==i){
       box(6,MovesY+1,w-12,63,"212123");
-      label(moves[m],9,157,color);label(typeNames[type],w-100,157,color);
+      label(moves[m]+"  ›",9,157,color);label(typeNames[type],w-100,157,color);
       label("PP "+a[13+2*i]+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,white);
       label(UI.T("威力 ","Power ")+move[1]+"    "+UI.T("命中 ","Accuracy ")+(move[3]=="0"?"-":move[3]),9,195,dim);
       label(UI.T("返回","Back"),w-49,195,green);break;

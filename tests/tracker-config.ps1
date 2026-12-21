@@ -20,7 +20,7 @@ foreach($key in 'F12','F9'){
 'Shortcuts OK'
 $t=$a.GetType('Pilot+TeamPanel')
 $f=[Reflection.BindingFlags]'Instance,Public,NonPublic'
-foreach($code in 'BPEJ','IRBJ','GC6J','EKJJ','BNDJ'){
+foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ','CPUJ','IPKJ','IPGJ','IRBJ','IRAJ','IREJ','IRDJ','EKJJ','EK2J','ECRJ','ECLJ','BNDJ','BNEJ','A2AJ','A2BJ'){
  $p=[Activator]::CreateInstance($t,@($code))
  try{
   $t.GetField('recordRoot',$f).SetValue($p,"$tmp/$code")
@@ -37,6 +37,21 @@ foreach($code in 'BPEJ','IRBJ','GC6J','EKJJ','BNDJ'){
   $switch.Invoke($p,@('one'))
   if($records.Count -ne 1 -or @(Get-Content "$tmp/$code/one.tsv").Count -ne 1){throw 'restore'}
   if(!$t.GetMethod('IsShiny',$f).Invoke($p,(,$records['1-0000007B']))){throw 'shiny'}
+  $open=$t.GetMethod('OpenDex',$f)
+  foreach($kind in 'P','M','A'){
+   foreach($id in 0,1){
+    $open.Invoke($p,@($kind,$id))
+    $hostPanel=$t.GetField('dexPanel',$f).GetValue($p)
+    if($hostPanel.Controls.Count -lt 5){throw 'dex navigation missing'}
+    $hostPanel.Dispose()
+   }
+  }
+  $book=$t.GetField('book',$f).GetValue($p)
+  $dex=$book.GetType().GetField('pokemon',$f).GetValue($book)
+  $slots=$book.GetType().GetField('slot',$f).GetValue($book)
+  foreach($num in $dex.Keys){
+   if(!$slots.ContainsKey($num) -or !$dex[$num][5]){throw "$code missing dex entry $num"}
+  }
   "$code OK"
  }finally{$p.Dispose()}
 }

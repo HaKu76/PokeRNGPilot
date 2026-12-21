@@ -1,0 +1,108 @@
+"""Build the tracker database from PokeAPI b5b860c21d16c158c53cf5a26bc576fac17ea1e9."""
+import csv
+import gzip
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+root = Path(sys.argv[1] if len(sys.argv)>1 else "work/pokeapi-data/data/v2/csv")
+out = Path("assets/ironmon")
+def rows(name):
+    with (root/(name+".csv")).open(encoding="utf-8",newline="") as f:
+        yield from csv.DictReader(f)
+
+versions = {int(r["id"]):int(r["generation_id"]) for r in rows("version_groups") if 5<=int(r["id"])<=18}
+dex = {int(r["id"]):r for r in rows("pokemon_species") if int(r["generation_id"])<=7}
+def names(name):
+    return {(int(r[name+"_id"]),int(r["local_language_id"])):r["name"] for r in rows(name+"_names") if r["local_language_id"] in ("9","12")}
+items, locations, types, mons, moves = map(names,("item","location","type","pokemon_species","move"))
+learn = defaultdict(list)
+for r in rows("pokemon_moves"):
+    if r["pokemon_move_method_id"]!="1": continue
+    v,p=int(r["version_group_id"]),int(r["pokemon_id"])
+    if v in versions and (p in dex or p in (10001,10002,10003)):
+        learn[v,p].append((int(r["level"]),int(r["order"] or 0),r["move_id"]))
+evo=defaultdict(list)
+for r in rows("pokemon_evolution"):
+    p,v=int(r["evolved_species_id"]),int(r["version_group_id"] or 0)
+    if p in dex and v<=18 and int(r["evolution_trigger_id"])<=4:
+        evo[p].append((v,r))
+def condition(r,lang):
+    def t(c,e):return e if lang==9 else c
+    def lookup(table,key):
+        i=int(r[key])
+        return table.get((i,lang),table.get((i,9),"#"+str(i)))
+    bits=[]
+    trigger=int(r["evolution_trigger_id"])
+    if trigger==2:bits.append(t("通信交换","Trade"))
+    if trigger==4:bits.append(t("队伍留空位并备精灵球","Empty slot and Poke Ball"))
+    if r["minimum_level"]:bits.append("Lv."+r["minimum_level"])
+    if r["gender_id"]:bits.append("♀" if r["gender_id"]=="1" else "♂")
+    if r["time_of_day"]:bits.append({"day":t("白天","Day"),"night":t("夜晚","Night"),"dusk":t("黄昏","Dusk")}.get(r["time_of_day"],r["time_of_day"]))
+    for key,table,prefix in [("trigger_item_id",items,""),("held_item_id",items,t("携带","Hold ")),("location_id",locations,""),("known_move_id",moves,t("学会","Know ")),("known_move_type_id",types,t("招式属性","Move type ")),("party_type_id",types,t("同行属性","Party type ")),("party_species_id",mons,t("同行","Party ")),("trade_species_id",mons,t("交换对象","Trade for "))]:
+        if r[key]:bits.append(prefix+lookup(table,key))
+    for key,prefix in [("minimum_happiness",t("亲密度","Friendship ")),("minimum_beauty",t("美丽度","Beauty ")),("minimum_affection",t("友好度","Affection "))]:
+        if r[key]:bits.append(prefix+r[key])
+    if r["relative_physical_stats"]:bits.append(t("攻击","Atk")+{"1":">","0":"=","-1":"<"}[r["relative_physical_stats"]]+t("防御","Def"))
+    if r["needs_overworld_rain"]=="1":bits.append(t("下雨","Rain"))
+    if r["turn_upside_down"]=="1":bits.append(t("倒置主机","Upside down"))
+    if trigger==1 and not r["minimum_level"]:bits.append(t("升级","Level up"))
+    return " ".join(bits)
+flavor=defaultdict(dict)
+for kind in ["move","ability"]:
+    for r in rows(kind+"_flavor_text"):
+        v,l=int(r["version_group_id"]),int(r["language_id"])
+        if l in (9,12) and v<=18:
+            flavor[kind,int(r[kind+"_id"]),l][v]=" ".join(r["flavor_text"].split())
+def text(kind,i,l,v):
+    data=flavor[kind,i,l]
+    if not data:return ""
+    ordered=[x for x in data if x<=v and x not in (12,13)]
+    return data.get(v,data[max(ordered) if ordered else min(data)])
+base={(int(r["pokemon_id"]),int(r["stat_id"])):r["base_stat"] for r in rows("pokemon_stats")}
+past=sorted((int(r["generation_id"]),int(r["pokemon_id"]),int(r["stat_id"]),r["base_stat"]) for r in rows("pokemon_stats_past") if r["base_stat"])
+abilities={(int(r["pokemon_id"]),int(r["slot"])):r["ability_id"] for r in rows("pokemon_abilities")}
+ability_past=sorted((int(r["generation_id"]),int(r["pokemon_id"]),int(r["slot"]),r["ability_id"]) for r in rows("pokemon_abilities_past"))
+for file_id in [*versions,107]:
+    v=7 if file_id==107 else file_id
+    g=versions[v]
+    lines=[]
+    stats=base.copy()
+    skills=abilities.copy()
+    for gen,p,i,value in reversed(ability_past):
+        if gen>=g:skills[p,i]=value
+    for gen,p,i,value in reversed(past):
+        if gen>=g:stats[p,i]=value
+    table=out/("species"+(str(g) if g>3 else "")+".txt")
+    for line in table.read_text(encoding="utf8").splitlines():
+        if line=="0":continue
+        number,_,_,_,first,second=line.split()
+        skills[int(number),1]=first
+        skills[int(number),2]=second if second!=first else ""
+        if g<5:skills[int(number),3]=""
+    for p,r in dex.items():
+        if int(r["generation_id"])>g or p>(802 if v==17 else 807):continue
+        parent=r["evolves_from_species_id"] or "0"
+        if int(parent) and int(dex[int(parent)]["generation_id"])>g:parent="0"
+        group=5 if v in (12,13) else v
+        form={6:10003,7:10001,107:10002}.get(file_id,p) if p==386 else p
+        levels=learn[v,form] or learn[group,form]
+        lines.append(["P",p,r["capture_rate"],parent," ".join(stats[form,i] for i in (1,2,3,4,5,6)),",".join(str(a)+":"+m for a,b,m in sorted(levels)),",".join(skills.get((p,i),"") for i in (1,2,3))])
+        choices=[(x,e) for x,e in evo[p] if x<=group and x not in (12,13)]
+        if choices and parent!="0":
+            latest=max(x for x,e in choices)
+            for x,e in choices:
+                if x!=latest and not (p==350 and g==6 and v==16 and x==11):continue
+                lines.append(["E",p,condition(e,12),condition(e,9)])
+    for kind,limit in [("move",[354,467,559,621,728][g-3]),("ability",[77,123,164,191,233][g-3])]:
+        for i in range(1,limit+1):
+            lines.append([kind[0].upper(),i,text(kind,i,12,v),text(kind,i,9,v)])
+    keys={line[0]+str(line[1]) for line in lines}
+    for line in lines:
+        if line[0]!="P":continue
+        assert line[5] and all("M"+part.split(":")[1] in keys for part in line[5].split(",")),line
+        assert all("A"+i in keys for i in line[6].split(",") if i and i!="0"),line
+        assert line[3]=="0" or "E"+str(line[1]) in keys,line
+    data="\n".join("\t".join(map(str,line)) for line in lines)
+    (out/("dex"+str(file_id)+".gz")).write_bytes(gzip.compress(data.encode(),mtime=0))
+    print(v,len(lines),sum(1 for l in lines if l[0]=="P" and l[5]))
