@@ -14,6 +14,20 @@ for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,fals
  ctx.emu.read8=function(_,addr)return addr==start+1 and 128 or 0 end
  local flags=assert(load(body.."return trainerFlags","flags","t",ctx))()(save)
  assert(flags:sub(1,13)=="trainers 0080" and #flags==9+2*(case[1] and 87 or case[2] and 96 or 108))
+ local pocket=case[1] and 0x600 or case[2] and 0x430 or 0x650
+ local key=case[1] and 0 or 0x1234
+ local function bagRead(a)
+  if a==0x03000010 then return sb end
+  if a==save+pocket then return ((key~23)<<16)|4 end
+  return 0
+ end
+ ctx.block2=0x03000010
+ ctx.read=bagRead
+ ctx.emu.read16=function(_,a)assert(a==sb+case[4]) return key end
+ local bagBody=assert(source:match("(local heals=.-)local tracking,"))
+ local bag=assert(load(bagBody.."return inventory","inventory","t",ctx))()
+ local items,balls=bag(save)
+ assert(items==" 0" and balls=="balls 0 0 0 23 0 0 0 0 0 0 0 0")
  local mask=case[1] and 0 or 0x97812345
  local ram={[0x03000010]=sb,[sb+case[4]]=mask}
  for i=0,38 do ram[save+case[3]+4*i]=i~mask end

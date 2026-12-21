@@ -238,6 +238,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.UpdateTeam($battle,$null)
    $hit=$t.GetMethod('Hit',$f)
    if($hit.Invoke($p,@(238,52)) -ne 60 -or $hit.Invoke($p,@(238,107)) -ne 64 -or $hit.Invoke($p,@(240,221)) -ne 29){throw "battle stages $code"}
+   $wild=[string[]]($battle+@('balls 0 2 5 30 0 4 0 0 0 12 0 1',('battle 123 1 20 25 6 0 12 3 4 4 0 0 1 0 01'+('00'*48))))
+   $p.UpdateTeam($wild,$null)
+   if($hit.Invoke($p,@(200,219)) -ne 70 -or !$t.GetField('alreadyCaught',$f).GetValue($p)){throw "catch link $code"}
+   $clickCatch=$t.GetMethod('OnMouseDown',$f)
+   foreach($point in @(@(200,219),@(200,60))){
+    $evt=New-Object Windows.Forms.MouseEventArgs ([Windows.Forms.MouseButtons]::Left),1,$point[0],$point[1],0
+    $clickCatch.Invoke($p,@($evt.PSObject.BaseObject))
+   }
+   if($t.GetField('hpAdjust',$f).GetValue($p) -ne -10 -or $t.GetField('catchState',$f).GetValue($p)[2] -ne 20){throw "HP preview $code"}
+   $p.UpdateTeam($battle,$null)
+   if($t.GetField('page',$f).GetValue($p).ToString() -ne 'Home'){throw "catch exit $code"}
    $battle[2]=$battle[8]=$staged.Replace('12 0 5 7','13 0 5 7')
    $p.UpdateTeam($battle,$null)
    if($t.GetProperty('StageView',$f).GetValue($p)){throw "invalid stages $code"}

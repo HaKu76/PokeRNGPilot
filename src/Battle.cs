@@ -173,9 +173,10 @@ public partial class Pilot {
    if(verifiedSlot>=0)goal.Text=UI.T("已核对感染状态","Pokérus verified");
   }
   // Gen III Cmd_handleballthrow rounds after each integer operation.
-  int Threshold(){
+  int Threshold(){return CatchThreshold(state,ball,caught,rates[dex]);}
+  internal static int CatchThreshold(uint[] state,int ball,bool caught,int baseRate){
    int hp=(int)state[2],max=(int)state[3],level=(int)state[4],ailment=(int)state[5];
-   int rate=ball==5?(int)state[11]*1275/100:rates[dex];
+   int rate=ball==5?(int)state[11]*1275/100:baseRate;
    int bonus=10;
    switch(ball){
     case 1:return 65536;

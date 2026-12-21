@@ -62,10 +62,76 @@ public partial class Pilot {
   readonly int generation;
   long[] bag;
   bool bagOpen,statsOpen;
-  enum ViewPage { Home, Menu, Profile, Defense, Coverage, Party, History, Seen, Battle, Map }
+  enum ViewPage { Home, Menu, Profile, Defense, Coverage, Party, History, Seen, Battle, Map, Catch }
   ViewPage page;
   bool hoenn,kanto;
   int partner=-1,thirdPartner=-1;
+  readonly int[] catchRates=Array.ConvertAll(File.ReadAllLines(Resource(@"assets\gen3\rates.txt")),int.Parse);
+  bool showCatchRate;
+  uint[] catchState;
+  double BallPercent(uint[] model,int id){
+   return Math.Pow(Math.Min(1,BattleWindow.CatchThreshold(model,id,alreadyCaught,rateBase)/65536.0),4)*100;
+  }
+  int rateBase,hpAdjust;
+  bool alreadyCaught;
+  long[] stock;
+  void ReadCatch(string line,string inventory){
+   var old=catchState;catchState=null;stock=null;
+   if(line==null||slots[6]==null)return;
+   var fields=line.Split(' ');
+   var values=new uint[14];
+   if(fields.Length!=16||fields[15].Length!=98)return;
+   for(int i=0;i<14;i++)if(!uint.TryParse(fields[1+i],out values[i]))return;
+   if(values[0]!=slots[6][1]||values[1]!=slots[6][0]||values[2]==0||values[2]>values[3]||values[3]>1024)return;
+   int dex=int.Parse(stats[values[1]-1].Split()[0]);
+   if(dex<=0||dex>=catchRates.Length||dex>392)return;
+   byte bits;
+   if(!byte.TryParse(fields[15].Substring((dex-1)/8*2,2),System.Globalization.NumberStyles.HexNumber,null,out bits))return;
+   alreadyCaught=(bits&(1<<((dex-1)%8)))!=0;
+   rateBase=catchRates[dex];
+   if(old==null||old[0]!=values[0])hpAdjust=0;
+   catchState=values;
+   long[] counts;
+   if(inventory!=null&&Numbers(inventory.Substring(6).Split(' '),out counts)&&counts.Length==12&&Array.TrueForAll(counts,n=>n>=0&&n<=999))stock=counts;
+  }
+  void DrawCatch(Action<string,int,int,string> text,Action<int,int,int,int,string> box,int w){
+   var model=(uint[])catchState.Clone();
+   int max=(int)model[3];
+   model[2]=(uint)Math.Max(1,Math.Min(max,(int)model[2]+(int)Math.Round(max*hpAdjust/100.0,MidpointRounding.AwayFromZero)));
+   string white="FFFFFF",gold="FFE464",dim="B9B9C0";
+   text(species[int.Parse(stats[model[1]-1].Split()[0])-1]+"  Lv."+model[4],8,38,gold);
+   text(UI.T("回合 ","Turn ")+(model[8]+1),w/2,38,dim);
+   text(UI.T("返回","Back"),w-42,38,gold);
+   text((hpAdjust==0?"":UI.T("预估 ","Est. "))+"HP "+model[2]+"/"+max+"  "+UI.T("正常|麻痹|睡眠|冰冻|灼伤|中毒|濒死","OK|PAR|SLP|FRZ|BRN|PSN|FNT").Split('|')[Status(slots[6])],8,60,hpAdjust==0?white:gold);
+   for(int i=0;i<3;i++){
+    int x=w-142+i*46;
+    box(x,55,43,22,hover==71+i?"41414A":"28282B");
+    text(i==0?"-10%":i==2?"+10%":UI.T("实际","Live"),x+9,60,i==1&&hpAdjust==0?gold:white);
+   }
+   var ids=new List<int>();
+   var rates=new double[13];
+   for(int id=1;id<=12;id++){
+    if((id==5)!=(model[11]>0))continue;
+    ids.Add(id);
+    rates[id]=BallPercent(model,id);
+   }
+   ids.Sort((a,b)=>{
+    int order=stock==null?0:(stock[b-1]>0).CompareTo(stock[a-1]>0);
+    if(order==0)order=rates[b].CompareTo(rates[a]);
+    return order==0?a.CompareTo(b):order;
+   });
+   for(int i=0;i<ids.Count;i++){
+    int id=ids[i],x=5+(i/6)*(w/2),y=98+i%6*22;
+    if(i%6==0){
+     text(UI.T("球种","Ball"),x+2,81,dim);text(UI.T("数量","Bag"),x+w/2-86,81,dim);text(UI.T("捕获率","Rate"),x+w/2-51,81,dim);
+    }
+    bool owned=stock!=null&&stock[id-1]>0;
+    box(x,y,w/2-8,21,owned?"30363A":"212123");
+    text(Item(id),x+2,y+4,owned?white:dim);
+    text(id==5||stock==null?"—":stock[id-1].ToString(),x+w/2-84,y+4,dim);
+    text(rates[id].ToString("0.00")+"%",x+w/2-55,y+4,owned?gold:white);
+   }
+  }
   int[] mapInfo;
   readonly Timer footerTimer=new Timer();
   bool pedometer,showRoute=true;
@@ -642,6 +708,7 @@ public partial class Pilot {
     Cursor=hit<0||hit==50?Cursors.Default:Cursors.Hand;
     if(hit==51)LearnHeader(int.Parse(stats[slots[pick][0]-1].Split()[0]),(int)slots[pick][2]);
     string msg=hit>=60&&hit<65?StageHint(slots[pick],hit-60):hit==56?routes[currentRoute-1].title+UI.T(" · 查看道路资料"," · Route details"):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?ExperienceHint():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(slots[8]!=null?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    if(hit>=70&&hit<=74)msg=hit==70?(showCatchRate?Item(catchState[11]>0?5:4)+" · ":"")+UI.T("比较精灵球捕获率","Compare catch rates"):hit==74?UI.T("返回","Back"):UI.T("仅预估捕获率，不改变游戏 HP","Preview only. Game HP stays unchanged.");
     if(hit==20){
      var point=BodyPoint(e.X,e.Y);
      int status=Status(slots[pick]);
@@ -671,6 +738,18 @@ public partial class Pilot {
     if(hit<0)return;
     if(hit>=60&&hit<65){if(hideValues&&pick>=6)return;hit=9;}
     if(hit==56){OpenDex("R",currentRoute);return;}
+    if(hit>=70&&hit<=74){
+     if(hit==70){page=ViewPage.Catch;hpAdjust=0;}
+     else if(hit==74)page=ViewPage.Home;
+     else if(hit==72)hpAdjust=0;
+     else if(catchState!=null){
+      int max=(int)catchState[3],hp=(int)catchState[2];
+      int proposed=hpAdjust+(hit-72)*10;
+      if(proposed>=-100*(hp-1)/max-9&&proposed<=100*(max-hp)/max+9)
+       hpAdjust=Math.Max(-90,Math.Min(90,proposed));
+     }
+     Invalidate();return;
+    }
     if(hit==54){ChooseGoal();return;}
     if(hit==55){ResetSteps();return;}
     if(hit==52){ShowOptions(0);return;}
@@ -738,6 +817,10 @@ public partial class Pilot {
     int slot=(y-61)/28;
     if(slots[slot]!=null)return 30+slot;
    }
+   if(page==ViewPage.Catch){
+    if(y>=55&&y<77&&x>=Width-142&&x<Width-4)return 71+(x-Width+142)/46;
+    return y<55&&x>=Width-60?74:-1;
+   }
    if(page!=ViewPage.Home)return 16;
    if(bagOpen)return 7;
    if(pick<6&&x>=61&&x<Width-(ds?142:122)&&y>=(ds?51:65)&&y<(ds?65:81)&&slots[pick].Length>=32)return 50;
@@ -747,6 +830,7 @@ public partial class Pilot {
    if(x>=61&&x<Width-122&&y>=92&&y<110)return 47;
    if(detail>=0&&!statsOpen&&y>=MovesY&&y<Footer&&x<Width-65)return 48;
    if(y>=134&&y<MovesY&&x<Width-148&&!statsOpen)return 51;
+   if(StageView&&y>=Footer&&catchState!=null&&x>=Width-152&&x<Width-82)return 70;
    if(StageView&&y>=Footer)return 29;
    if(StageView&&x>=Width-122&&x<Width-82&&y>=50&&y<120)return 60+(y-50)/14;
    if(y>=Footer&&RouteView)return 56;
@@ -774,11 +858,13 @@ public partial class Pilot {
    else if(uint.TryParse(data[1],out id))SwitchLog(id.ToString("X8"));
    if(hoenn||kanto)ReadCounters(Array.Find(data,line=>line.StartsWith("stats ")));
    var loc=Array.Find(data,line=>line.StartsWith("map "));
+   var fight=Array.Find(data,line=>line.StartsWith("battle "));
+   var inventory=Array.Find(data,line=>line.StartsWith("balls "));
    var pair=Array.Find(data,line=>line.StartsWith("double "));
    var triple=generation==5?Array.Find(data,line=>line.StartsWith("triple ")):null;
    var layout=Array.Find(data,line=>line.StartsWith("layout "));
    var wins=Array.Find(data,line=>line.StartsWith("trainers "));
-   string key=String.Join("|",data,2,8)+loc+pair+triple+layout+wins;if(last==key)return;
+   string key=String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory;if(last==key)return;
    if(hoenn||kanto)SetRoute(layout,wins);
    mapInfo=null;
    if(loc!=null){
@@ -812,6 +898,10 @@ public partial class Pilot {
    else if(followEnemy&&slots[7]!=null&&(previousRight==null||previousRight[1]!=slots[7][1])){pick=7;detail=-1;statsOpen=bagOpen=false;page=ViewPage.Home;}
    else if(followEnemy&&slots[8]!=null&&(previousThird==null||previousThird[1]!=slots[8][1])){pick=8;detail=-1;statsOpen=bagOpen=false;page=ViewPage.Home;}
    if(pick>=6&&slots[pick]==null){pick=slots[6]!=null?6:slots[7]!=null?7:8;detail=-1;}
+   if(hoenn||kanto){
+    ReadCatch(fight,inventory);
+    if(page==ViewPage.Catch&&catchState==null)page=ViewPage.Home;
+   }
    lead=active;last=key;
    if(slots[pick]==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
    Invalidate();
@@ -884,6 +974,7 @@ public partial class Pilot {
     if(a==null){label(UI.T("等待队伍数据","Waiting for party"),w/2-50,100,dim);box(8,135,w-16,32,hover==45?"41414A":"26262B");label(UI.T("查询图鉴","Look up"),w/2-26,145,gold);return;}
     var meta=Array.ConvertAll(stats[a[0]-1].Split(),int.Parse);
     int nature=a.Length>22&&a[22]>=0&&a[22]<25?(int)a[22]:(int)(a[1]%25);
+    if(page==ViewPage.Catch&&catchState!=null){DrawCatch(label,box,w);return;}
     if(page==ViewPage.Map){DrawMap(label,w);return;}
     if(page==ViewPage.Menu){
      if(hoenn||kanto){
@@ -1121,7 +1212,11 @@ public partial class Pilot {
     g.Restore(badgeState);bodyFrame=Rectangle.Empty;
     if(StageView){
      label(StageHint(a,5),9,217,a[37]==6?dim:a[37]>6?green:red);
-     label(StageHint(a,6),w/3,217,a[38]==6?dim:a[38]>6?green:red);
+     label(StageHint(a,6),catchState==null?w/3:88,217,a[38]==6?dim:a[38]>6?green:red);
+     if(catchState!=null){
+      string caption=showCatchRate?BallPercent(catchState,catchState[11]>0?5:4).ToString("0.00")+"% ›":UI.T("捕获率 ›","Catch ›");
+      label(caption,w-145,217,gold);
+     }
      label(UI.T("战斗详情 ›","Battle ›"),w-80,217,gold);
     }else if(RouteView){
      int routeX=w-166;

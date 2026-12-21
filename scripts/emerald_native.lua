@@ -822,7 +822,15 @@ local function inventory(save)
  end
  pocket(frlg and 0x310 or 0x560,rs and 20 or frlg and 42 or 30)
  pocket(rs and 0x740 or frlg and 0x54c or 0x790,frlg and 43 or 46)
- return " "..#items..(#items>0 and " "..table.concat(items," ") or "")
+ local balls={}
+ for i=1,12 do balls[i]=0 end
+ local offset=rs and 0x600 or frlg and 0x430 or 0x650
+ for i=0,(frlg and 12 or 15) do
+  local value=read(save+offset+i*4)
+  local id,qty=value&65535,((value>>16)~key)&65535
+  if id>=1 and id<=12 and qty<1000 then balls[id]=balls[id]+qty end
+ end
+ return " "..#items..(#items>0 and " "..table.concat(items," ") or ""),"balls "..table.concat(balls," ")
 end
 local tracking,check,showBattle=false,0,false
 -- Limit host I/O in fast-forward. Never skip an active search frame.
@@ -1022,10 +1030,10 @@ local function update()
     for i=0,5 do f:write((count<=6 and i<count and member(party+i*100,i==own and mons or i==partner and mons+176) or "-").."\n") end
     local opponent=foe>=0 and foe<6 and emu:read16(mons+88)>0 and member(enemy+100*foe,mons+88) or "-"
     local save=(rs and block1 or read(block1))
-    local badges,bag,stats=-1,"",nil
+    local badges,bag,stats,balls=-1,"",nil,nil
     if save>=0x02000000 and save<0x0203ca00 then
      badges=frlg and emu:read8(save+0xfe4) or (emu:read16(save+(rs and 0x1320 or 0x137c))>>7)&255
-     bag=inventory(save)
+     bag,balls=inventory(save)
      stats=gameStats(save)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
@@ -1033,6 +1041,7 @@ local function update()
      local second=right>=0 and member(enemy+100*right,mons+264) or "-"
      f:write("double "..partner.." "..second.."\n")
     end
+    if balls then f:write(balls.."\n") end
     if stats then f:write(stats.."\n") end
     if badges>=0 then f:write(trainerFlags(save).."\n") end
    end
@@ -1040,8 +1049,8 @@ local function update()
     local info,layout=overworld()
     if info then f:write(info.."\nlayout "..layout.."\n") end
    end
+   if showBattle or tracking then f:write(battleText().."\n") end
    if showBattle then
-    f:write(battleText().."\n")
     if fieldKind==21 and capture then
      f:write(string.format("capture-offset %d %d\n",sampleDelay or capture.offset,capture.tries))
     end
