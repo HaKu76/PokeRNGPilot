@@ -1155,6 +1155,7 @@ local function update()
     end
     if own>=0 and foe>=0 and foe<6 then f:write(fieldSummary(battlers).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n"..delayedSummary(battlers).."\n") end
     if own>=0 and attack.line then f:write(attack.line.."\n") end
+    f:write("pal-keys "..(emu:getKeys()&1023).."\n")
     f:write(partyNames(count).."\n")
     if balls then f:write(balls.."\n") end
     if stats then f:write(stats.."\n") end

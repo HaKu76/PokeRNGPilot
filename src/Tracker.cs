@@ -1068,6 +1068,11 @@ public partial class Pilot {
    var namesLine=Array.Find(data,line=>line.StartsWith("names "));
    var attack=Array.Find(data,line=>line.StartsWith("attack "));
    ReadAttack(attack);
+   if(hoenn||kanto){
+    string keys=Array.Find(data,line=>line.StartsWith("pal-keys "));
+    if(keys==null||!int.TryParse(keys.Substring(9),out palKeys))palKeys=0;
+    if(palKeys!=0)lastInput=Environment.TickCount;
+   }
    var fieldStatus=Array.Find(data,line=>line.StartsWith("field-status "));
    var sideStatus=Array.Find(data,line=>line.StartsWith("side-status "));
    var effects=Array.Find(data,line=>line.StartsWith("volatile "));
@@ -1124,8 +1129,9 @@ public partial class Pilot {
    for(int i=0;i<fields.Length;i++)if(!long.TryParse(fields[i],out values[i]))return false;
    return true;
   }
-  void Sprite(Graphics g,int id,int x,int y,int size,bool shiny=false){
-   if(iconSet!=0&&DrawPortrait(g,id,x,y,size,shiny))return;
+  void Sprite(Graphics g,int id,int x,int y,int size,bool shiny=false,long[] member=null){
+   if(iconSet==7&&DrawPal(g,id,x,y,size,member))return;
+   if(iconSet!=0&&iconSet!=7&&DrawPortrait(g,id,x,y,size,shiny))return;
    Image icon;
    if(!sprites.TryGetValue(id,out icon)){
     int local=ds?icons[id]:id;
@@ -1163,7 +1169,7 @@ public partial class Pilot {
     int w=Width,split=w-122;
     for(int i=0;i<6;i++){
      box(i*33,0,32,32,pick==i?"41414A":"232326");
-     if(slots[i]!=null)Sprite(g,(int)slots[i][0],i*33,0,32,IsShiny(slots[i]));
+     if(slots[i]!=null)Sprite(g,(int)slots[i][0],i*33,0,32,IsShiny(slots[i]),slots[i]);
     }
     if(slots[7]!=null){
      int enemies=slots[8]!=null?3:2,half=(w-256)/enemies;
@@ -1173,7 +1179,7 @@ public partial class Pilot {
       var foe=slots[6+i];
       if(foe==null)continue;
       int size=Math.Min(32,half-1);
-      Sprite(g,(int)foe[0],left+(half-size)/2,(32-size)/2,size,IsShiny(foe));
+      Sprite(g,(int)foe[0],left+(half-size)/2,(32-size)/2,size,IsShiny(foe),foe);
       if(IsShiny(foe))label("★",left,0,gold);
      }
     }else{
@@ -1263,7 +1269,7 @@ public partial class Pilot {
        box(5,top,w-10,27,pick==i||hover==30+i?"34343A":"212123");
        if(mon==null)continue;
        var data=stats[mon[0]-1].Split();
-       Sprite(g,(int)mon[0],8,top,26,IsShiny(mon));
+       Sprite(g,(int)mon[0],8,top,26,IsShiny(mon),mon);
        label((IsShiny(mon)?"★ ":"")+DisplayName(i,int.Parse(data[0])),38,top+7,IsShiny(mon)?gold:white);
        label("Lv."+mon[2],w-157,top+7,dim);
        label(mon[10]+"/"+mon[4],w-107,top+7,white);
@@ -1272,7 +1278,7 @@ public partial class Pilot {
        if(width>0)box(w-61,top+11,width,5,width<10?red:width<24?gold:green);
       }
      }else if(page==ViewPage.Profile){
-      Sprite(g,(int)a[0],10,60,52,IsShiny(a));
+      Sprite(g,(int)a[0],10,60,52,IsShiny(a),a);
       label("No."+meta[0].ToString("D3")+"   Lv."+a[2]+"   "+natures[nature],68,67,white);
       label("PID  "+a[1].ToString("X8"),68,88,dim);
       int skill=ds?(int)a[11]:meta[4+a[11]];
@@ -1329,7 +1335,7 @@ public partial class Pilot {
     g.DrawRectangle(rule,5,34,w-11,100);
     g.DrawLine(rule,split,34,split,134);
     g.DrawLine(rule,5,110,split,110);
-    Sprite(g,(int)a[0],9,34,48,IsShiny(a));
+    Sprite(g,(int)a[0],9,34,48,IsShiny(a),a);
     DrawStatus(g,a,25,36);
     if(ds){
      bool favorite=bookmarks.Contains((int)a[0]);

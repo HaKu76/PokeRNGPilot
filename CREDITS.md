@@ -105,4 +105,4 @@ Dolphin 键位参考 [GCPadEmu](https://github.com/Real96/dolphin/blob/4f31abb82
 
 战斗面板的道路、训练家坐标和重要战斗列表来自两套 Ironmon Tracker 的 RouteData、TrainerRouteData 与 TrainerData，地点名称另参考 PokéAPI location_names。
 
-头像集沿用两套 Ironmon Tracker 的原图。默认头像由 Besteon 等整理，竞技场头像来自 AmberCyprian，探险队头像由 Fellshadow 基于 PMD Sprite Repository 整理，新版由 kittenchilly 基于 PokéSprite 整理，电子宠物来自 Ryastoise。心金魂银动态图集沿用 NDS Tracker 的 hgsssprites。
+头像集沿用两套 Ironmon Tracker 的原图。默认头像由 Besteon 等整理，竞技场头像来自 AmberCyprian，探险队头像由 Fellshadow 基于 PMD Sprite Repository 整理，新版由 kittenchilly 基于 PokéSprite 整理，电子宠物来自 Ryastoise。心金魂银动态图集沿用 NDS Tracker 的 hgsssprites。同行伙伴（Walking Pals）沿用 Ironmon Tracker 中 UTDZac 整理的 [PMD Sprite Repository](https://sprites.pmdcollab.org/) 图集及 SpriteData 帧时长。

@@ -22,7 +22,72 @@ public partial class Pilot {
    Color result;
    return palette.TryGetValue(key,out result)?result:ColorTranslator.FromHtml("#"+key);
   }
+  sealed class PalSheet{
+   internal int width,height,length,total;
+   internal long offset;
+   internal int[] end;
+  }
+  readonly Dictionary<int,PalSheet> palSheets=new Dictionary<int,PalSheet>();
+  readonly Dictionary<long,int> faintStart=new Dictionary<long,int>();
+  int palKeys,lastInput=Environment.TickCount;
+  bool allowWalking=true;
+  static int WalkRow(int keys){
+   bool right=(keys&16)!=0,left=(keys&32)!=0,up=(keys&64)!=0,down=(keys&128)!=0;
+   if(right)return down?1:up?3:2;
+   if(left)return down?7:up?5:6;
+   return up?4:0;
+  }
+  bool DrawPal(Graphics g,int id,int x,int y,int size,long[] mon){
+   string path=Asset("walking.bin");
+   if(palSheets.Count==0){
+    if(!File.Exists(path))return false;
+    using(var r=new BinaryReader(File.OpenRead(path))){
+     int count=r.ReadInt32();
+     for(int i=0;i<count;i++){
+      int k=r.ReadInt32();
+      var sheet=new PalSheet{width=r.ReadInt32(),height=r.ReadInt32(),end=new int[r.ReadInt32()]};
+      for(int j=0;j<sheet.end.Length;j++)sheet.end[j]=sheet.total+=r.ReadInt32();
+      sheet.length=r.ReadInt32();sheet.offset=r.BaseStream.Position;
+      r.BaseStream.Position+=sheet.length;palSheets.Add(k,sheet);
+     }
+    }
+   }
+   int now=Environment.TickCount,status=Status(mon);
+   bool walk=allowWalking&&(palKeys&240)!=0&&slots[6]==null&&page==ViewPage.Home&&!bagOpen&&!statsOpen;
+   int mode=status==6?3:status==2||unchecked((uint)(now-lastInput))>=55000?2:walk?1:0;
+   PalSheet s;
+   if(!palSheets.TryGetValue(mode*1000+id,out s)){
+    mode=0;if(!palSheets.TryGetValue(id,out s))return false;
+   }
+   int key=20000+mode*1000+id;
+   Image image;
+   if(!sprites.TryGetValue(key,out image)){
+    using(var f=File.OpenRead(path)){
+     f.Position=s.offset;
+     using(var r=new BinaryReader(f))
+     using(var ms=new MemoryStream(r.ReadBytes(s.length)))
+     using(var decoded=Image.FromStream(ms))sprites[key]=image=new Bitmap(decoded);
+    }
+   }
+   uint elapsed=unchecked((uint)now);
+   if(mode==3){
+    int start;
+    if(!faintStart.TryGetValue(mon[1],out start))faintStart[mon[1]]=start=now;
+    elapsed=unchecked((uint)(now-start));
+   }else if(mon!=null)faintStart.Remove(mon[1]);
+   long tick=(long)elapsed*(fastIcons?90:60)/1000;
+   tick=mode==3?Math.Min(s.total-1,tick):tick%s.total;
+   int col=0;
+   while(col<s.end.Length-1&&tick>=s.end[col])col++;
+   int row=mode==1?WalkRow(palKeys):0;
+   int side=Math.Max(40,Math.Max(s.width,s.height));
+   int w=s.width*size/side,h=s.height*size/side;
+   g.DrawImage(image,new Rectangle(x+(size-w)/2,y+(size-h)/2,w,h),
+    new Rectangle(col*s.width,row*s.height,s.width,s.height),GraphicsUnit.Pixel);
+   return true;
+  }
   bool DrawPortrait(Graphics g,int id,int x,int y,int size,bool shiny){
+   if(iconSet==7)return DrawPal(g,id,x,y,size,null);
    int dex=int.Parse(stats[id-1].Split()[0]);
    int style=iconSet;
    if(style==6&&dex>386)style=1;
@@ -73,7 +138,7 @@ public partial class Pilot {
    }
    portraitTimer.Tick+=(o,e)=>{
     animation=(animation+1)%4;
-    if(iconSet==5)Invalidate();
+    if(iconSet==5||iconSet==7)Invalidate();
     else Invalidate(new Rectangle(0,214,Width,20));
    };
    VisibleChanged+=(o,e)=>RefreshOptions();
@@ -83,8 +148,8 @@ public partial class Pilot {
    BackColor=PanelColor("111113");
    footerTimer.Interval=new[]{3500,7000,3500,1750,1167,875}[rotation];
    footerTimer.Enabled=Visible&&(pedometer||showRoute||rotateStages||rotateDamage||rotateField)&&rotation!=0&&(hoenn||kanto);
-   portraitTimer.Interval=iconSet==5?(fastIcons?133:167):1000;
-   portraitTimer.Enabled=Visible&&iconSet==5;
+   portraitTimer.Interval=iconSet==7?33:iconSet==5?(fastIcons?133:167):1000;
+   portraitTimer.Enabled=Visible&&(iconSet==5||iconSet==7);
    Invalidate();
   }
   string[] ExportOptions(){
@@ -97,6 +162,7 @@ public partial class Pilot {
    rows.Add("showRoute="+(showRoute?1:0));
    rows.Add("pedometer="+(pedometer?1:0));rows.Add("rotation="+rotation);rows.Add("stepGoal="+stepGoal);
    rows.Add("badgeLayout="+badgeLayout);rows.Add("badgeRegion="+badgeRegion);
+   rows.Add("allowWalking="+(allowWalking?1:0));
    rows.Add("icon="+iconSet);rows.Add("badges="+badgeStyle);rows.Add("direction="+direction);
    string[] names="follow hide lock effect fast hp pp iv ev item bag pid align exp".Split();
    bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience};
@@ -123,7 +189,8 @@ public partial class Pilot {
    showRoute=get("showRoute",1,1)>0;
    pedometer=get("pedometer",0,1)>0;rotation=get("rotation",2,5);stepGoal=get("stepGoal",0,999999);
    badgeLayout=get("badgeLayout",0,TwoRegions?5:3);badgeRegion=get("badgeRegion",0,3);
-   iconSet=get("icon",0,6);badgeStyle=get("badges",0,2);direction=get("direction",0,3);
+   allowWalking=get("allowWalking",1,1)>0;
+   iconSet=get("icon",0,hoenn||kanto?7:6);badgeStyle=get("badges",0,2);direction=get("direction",0,3);
    followEnemy=get("follow",0,1)>0;hideValues=get("hide",0,1)>0;lockEnemy=get("lock",0,1)>0;
    showEffect=get("effect",0,1)>0;fastIcons=get("fast",0,1)>0;
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
@@ -473,11 +540,13 @@ public partial class Pilot {
        Sprite(e.Graphics,mon!=null?(int)mon[0]:1+i,(preview.Width*i)/6,0,40,IsShiny(mon));
       }
      };
-     EventHandler previewFrame=(o,e)=>{if(iconSet==5&&!preview.IsDisposed)preview.Invalidate();};
+     EventHandler previewFrame=(o,e)=>{if((iconSet==5||iconSet==7)&&!preview.IsDisposed)preview.Invalidate();};
      portraitTimer.Tick+=previewFrame;
      preview.Disposed+=(o,e)=>portraitTimer.Tick-=previewFrame;
      area.Controls.Add(preview);y=47;
-     combo(UI.T("头像","Portrait"),UI.T("默认|NDS|竞技场|探险队|新版|心金魂银 · 动态|电子宠物","Default|NDS|Stadium|Explorers|Updated|HGSS animated|V-Pet").Split('|'),iconSet,n=>{iconSet=n;preview.Invalidate();});
+     string portraits=UI.T("默认|NDS|竞技场|探险队|新版|心金魂银 · 动态|电子宠物","Default|NDS|Stadium|Explorers|Updated|HGSS animated|V-Pet");
+     if(hoenn||kanto)portraits+=UI.T("|同行伙伴 · 动态","|Walking Pals");
+     combo(UI.T("头像","Portrait"),portraits.Split('|'),iconSet,n=>{iconSet=n;preview.Invalidate();});
      combo(UI.T("头像朝向","Direction"),UI.T("正面|向左|向右|背面","Front|Left|Right|Back").Split('|'),direction,n=>{direction=n;preview.Invalidate();});
      combo(UI.T("徽章","Badges"),UI.T("全部|已获得|隐藏","All|Earned|Hide").Split('|'),badgeStyle,n=>badgeStyle=n);
      if(hoenn||kanto){
@@ -494,6 +563,7 @@ public partial class Pilot {
       if(TwoRegions)layouts+=UI.T("|分列两侧|分列上下","|Left and right|Above and below");
       combo(UI.T("徽章位置","Position"),layouts.Split('|'),badgeLayout,n=>badgeLayout=n);
      }
+     if(hoenn||kanto)toggle(UI.T("同行伙伴跟随方向键","Walk with directional input"),allowWalking,b=>allowWalking=b);
      toggle(UI.T("加快头像动作","Faster animation"),fastIcons,b=>fastIcons=b);
      toggle(UI.T("能力数值右对齐","Right-align stats"),alignRight,b=>alignRight=b);
      toggle(UI.T("个体值","IVs"),showIV,b=>showIV=b);

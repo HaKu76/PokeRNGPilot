@@ -30,3 +30,31 @@ with dest.open("wb") as f:
         pos+=size
     for path in files.values():f.write(path.read_bytes())
 print(len(files),dest.stat().st_size)
+
+# Walking Pals uses internal GBA species slots, including the gap before Treecko.
+import re
+source=(gba.parent/"data/SpriteData.lua").read_text(encoding="utf8").split("SpriteData.WalkingPals = {",1)[1]
+entries=[]
+for line in source.splitlines():
+    slot_match=re.search(r"^\s*\[(\d+)\] = \{",line)
+    if slot_match:slot=int(slot_match[1])
+    if "PokemonData and" in line:break
+    frame=re.search(r"Types\.(\w+)\] = \{ w = (\d+), h = (\d+), .*durations = \{ (.*?) \}",line)
+    if not frame or slot>len(species) or not species[slot-1]:continue
+    state,w,h,delays=frame.groups()
+    w,h=int(w),int(h)
+    durations=list(map(int,delays.split(",")))
+    image=(gba/"spritesWalkingPals"/state.lower()/f"{slot}.png").read_bytes()
+    width,height=struct.unpack(">II",image[16:24])
+    assert width>=w*len(durations) and height>=h*(8 if state=="Walk" else 1),(slot,state,width,height,w,h)
+    key=slot+1000*("Idle","Walk","Sleep","Faint").index(state)
+    entries.append((key,w,h,durations,image))
+assert len(set(e[0] for e in entries))==len(entries)
+with dest.with_name("walking.bin").open("wb") as f:
+    f.write(struct.pack("<i",len(entries)))
+    for key,w,h,durations,image in entries:
+        f.write(struct.pack("<iiii",key,w,h,len(durations)))
+        for delay in durations:f.write(struct.pack("<i",delay))
+        f.write(struct.pack("<i",len(image)))
+        f.write(image)
+print("Walking Pals",len(entries))

@@ -245,6 +245,27 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $image=New-Object Drawing.Bitmap(64,64)
   $graphics=[Drawing.Graphics]::FromImage($image)
   try{
+   if($code -match '^(AX|BP)'){
+    $t.GetField('iconSet',$f).SetValue($p,7)
+    $pal=$t.GetMethod('DrawPal',$f)
+    $member=[long[]]::new(33)
+    $member[1]=123
+    $member[10]=10
+    $dir=$t.GetMethod('WalkRow',$flags)
+    $row=0
+    foreach($key in 128,144,16,80,64,96,32,160){
+     if($dir.Invoke($null,@($key)) -ne $row){throw "Pal direction $key"}
+     $row++
+    }
+    foreach($state in 0,1,2,3){
+     $member[32]=if($state -eq 2){1}else{0}
+     $member[10]=if($state -eq 3){0}else{10}
+     $t.GetField('palKeys',$f).SetValue($p,[int](16*($state -eq 1)))
+     if(!$pal.Invoke($p,@($graphics,1,0,0,40,$member))){throw "Pal state $state"}
+     if(!$t.GetField('sprites',$f).GetValue($p).ContainsKey([int](20001+1000*$state))){throw "Pal frame $state"}
+    }
+    if($t.GetField('palSheets',$f).GetValue($p).Count -ne 1222){throw 'Missing animation sheets'}
+   }
    foreach($style in 1,2,3,4,5,6){
     $t.GetField('iconSet',$f).SetValue($p,[int]$style)
     if(!$t.GetMethod('DrawPortrait',$f).Invoke($p,@($graphics,1,0,0,40,$true))){throw "portrait $style"}
