@@ -367,33 +367,23 @@ public partial class Pilot {
    Game=process;platform=kind;code=id;folder=session;
    if(kind=="NDS"){nds=new PlatinumRam(process,code);ram=new byte[0x400000];}
    reader=new PartyReader(code);
-   Text=Library.GameName(code.Substring(0,3))+UI.T("队伍面板  #"," Party #")+process.Id;
+   Text=Library.GameName(code.Substring(0,3))+UI.T("队伍面板"," Party");
    Font=new Font("Microsoft YaHei UI",10);Icon=icon;BackColor=Color.White;
    FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
    ClientSize=new Size(355,307);
    tracker=new TeamPanel(code){Dock=DockStyle.Bottom};tracker.ClosePanel=Close;
    Controls.AddRange(new Control[]{state,ids,follow,tracker});
-   state.SetBounds(12,10,237,27);state.Text=UI.T("连接中","Connecting");
-   follow.Location=new Point(244,10);ids.SetBounds(12,39,337,26);
+   state.SetBounds(12,10,210,27);state.Text=UI.T("连接中","Connecting");
+   follow.Location=new Point(228,10);ids.SetBounds(12,39,337,26);
    poll.Tick+=(o,e)=>RefreshParty();
    FormClosed+=(o,e)=>poll.Dispose();
    Shown+=(o,e)=>{poll.Start();RefreshParty();};
   }
+  readonly ToolGroup group=new ToolGroup();
   void AttachWindow(){
-   if(!follow.Checked||WindowState!=FormWindowState.Normal)return;
    if(platform!="GC")Game.Refresh();
    var h=platform=="GC"?Library.DolphinWindow(Game,code):Game.MainWindowHandle;
-   if(h==IntPtr.Zero||IsIconic(h)||IsZoomed(h))return;
-   var dpi=SetThreadDpiAwarenessContext(new IntPtr(-4));
-   try{
-    var a=BoundsOf(h,true);var b=BoundsOf(Handle,true);
-    if(a.IsEmpty||b.IsEmpty)return;
-    var area=Screen.FromHandle(h).WorkingArea;
-    if(a.Right+b.Width<=area.Right)MoveVisible(Handle,a.Right,a.Top);
-    else if(a.Left-b.Width>=area.Left)MoveVisible(Handle,a.Left-b.Width,a.Top);
-    else if(a.Bottom+b.Height<=area.Bottom)MoveVisible(Handle,a.Left,a.Bottom);
-    else follow.Checked=false;
-   }finally{SetThreadDpiAwarenessContext(dpi);}
+   group.Update(h,this,null,follow.Checked);
   }
   string[] Snapshot(){
    if(platform=="NDS")return nds.Snapshot(ram)?reader.NdsPanel(ram):null;

@@ -182,6 +182,7 @@ public partial class Pilot {
   bool active,minimized;
   Rectangle gameRect,calcRect,toolRect;
   public void Plan(Form calc,Form tools,bool linked){
+   if(calc.Visible&&!calc.ShowInTaskbar)Update(IntPtr.Zero,calc,tools,false);
    if(!linked||!calc.Visible||!tools.Visible||calc.WindowState!=FormWindowState.Normal||tools.WindowState!=FormWindowState.Normal)return;
    var old=SetThreadDpiAwarenessContext(new IntPtr(-4));
    try{
@@ -197,7 +198,14 @@ public partial class Pilot {
    }finally{SetThreadDpiAwarenessContext(old);}
   }
   public void Update(IntPtr h,Form calc,Form tools,bool linked){
-   if(h==IntPtr.Zero||!calc.Visible)return;
+   if(!calc.Visible)return;
+   bool standalone=!linked||h==IntPtr.Zero;
+   if(calc.ShowInTaskbar!=standalone){
+    calc.ShowInTaskbar=standalone;
+    calc.MinimizeBox=standalone;
+   }
+   if(tools!=null&&!tools.IsDisposed&&tools.ShowInTaskbar)tools.ShowInTaskbar=false;
+   if(h==IntPtr.Zero)return;
    if(!linked){gameRect=Rectangle.Empty;active=false;return;}
    if(IsIconic(h)){
     if(minimized&&(calc.ContainsFocus||tools!=null&&tools.ContainsFocus)){
