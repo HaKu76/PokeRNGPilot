@@ -481,6 +481,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $sample=New-Object long[] 32
    $sample[0]=133;$sample[2]=20;$sample[4]=50;$sample[10]=50;$sample[30]=230
    $coverageSlots[0]=$sample
+   $progress=$t.GetMethod('FriendshipProgress',$f)
+   if($progress.Invoke($p,@(427,110)) -ne 50 -or $progress.Invoke($p,@(113,180)) -ne 50 -or $progress.Invoke($p,@(433,145)) -ne 50 -or $progress.Invoke($p,@(133,230)) -ne 100){throw 'Friendship thresholds'}
+   if($t.GetMethod('LevelTooltip',$f).Invoke($p,@()) -notmatch '230 / 220'){throw 'Home friendship tooltip'}
    $view=$t.GetField('page',$f)
    $view.SetValue($p,[Enum]::Parse($view.FieldType,'Profile'))
    $preview=New-Object Drawing.Bitmap 328,234
@@ -489,6 +492,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($env:PRP_PREVIEW_DIR){$preview.Save((Join-Path $env:PRP_PREVIEW_DIR "friendship.png"))}
     if($preview.GetPixel(310,214).G -lt 130){throw 'Friendship bar'}
    }finally{$preview.Dispose()}
+   $view.SetValue($p,[Enum]::Parse($view.FieldType,'Home'))
+   $preview=New-Object Drawing.Bitmap 328,234
+   try{
+    $p.DrawToBitmap($preview,$p.ClientRectangle)
+    if($env:PRP_PREVIEW_DIR){$preview.Save((Join-Path $env:PRP_PREVIEW_DIR 'friendship-home.png'))}
+    if($preview.GetPixel(185,57).G -lt 130){throw 'Home friendship bar'}
+   }finally{$preview.Dispose()}
+   $view.SetValue($p,[Enum]::Parse($view.FieldType,'Profile'))
    foreach($where in @(@(264,92),@(76,55))){
     & $pressPanel $where[0] $where[1]
     $evoHost=$t.GetField('dexPanel',$f).GetValue($p)
@@ -683,6 +694,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   }
   if($evoText['E169'] -notmatch '220'){throw "Friendship threshold $code"}
   $friend=$t.GetMethod('FriendshipEvolution',$f)
+  if($code -eq 'CPUJ' -and (!$friend.Invoke($p,@(433)) -or $friend.Invoke($p,@(541)))){throw 'Gen 4 friendship'}
+  if($code -eq 'IRBJ' -and !$friend.Invoke($p,@(541))){throw 'Gen 5 friendship'}
   if(!$friend.Invoke($p,@(42)) -or $friend.Invoke($p,@(1)) -or $friend.Invoke($p,@(133)) -eq ($code -in 'BPRJ','BPGJ')){throw "Friendship evolution $code"}
   $dex=$book.GetType().GetField('pokemon',$f).GetValue($book)
   $slots=$book.GetType().GetField('slot',$f).GetValue($book)

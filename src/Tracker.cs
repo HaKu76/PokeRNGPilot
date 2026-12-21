@@ -575,9 +575,32 @@ public partial class Pilot {
   bool FriendshipEvolution(int dex){
    if(dex==133)return gameGroup!="BPR"&&gameGroup!="BPG";
    if(generation>=7&&dex==772)return true;
-   if(generation>=5&&dex==527)return true;
-   if(generation>=4&&(dex==406||dex==427||dex==446||dex==447))return true;
+   if(generation>=5&&(dex==527||dex==541))return true;
+   if(generation>=4&&(dex==406||dex==427||dex==433||dex==446||dex==447))return true;
    return dex==42||dex==113||dex==172||dex==173||dex==174||dex==175||dex==298;
+  }
+  bool HasFriendship(long[] a){
+   return pick<6&&a.Length>30&&a[30]>=0&&a[30]<=255&&(ds||hoenn||kanto);
+  }
+  bool UsesFriendship(int dex,long[] a){
+   return FriendshipEvolution(dex)||(generation==7&&dex==52&&a.Length==34&&a[33]==1);
+  }
+  string FriendshipTime(int dex){
+   if(dex==133)return UI.T("分昼夜","Day/night");
+   if(dex==433)return UI.T("夜间","Night");
+   return dex==406||dex==447?UI.T("白天","Day"):"";
+  }
+  int FriendshipProgress(int dex,int value){
+   int start=dex==427||dex==772?0:dex==113||dex==173?140:70;
+   return Math.Max(0,Math.Min(100,(value-start)*100/(220-start)));
+  }
+  string LevelTooltip(){
+   long[] mon=slots[pick];
+   int dex=MemberData(mon)[0];
+   string hint=page==ViewPage.Home?ExperienceHint()+Environment.NewLine:"";
+   if(HasFriendship(mon)&&UsesFriendship(dex,mon))
+    hint+=UI.T("亲密度 ","Friendship ")+mon[30]+" / 220  "+FriendshipTime(dex)+Environment.NewLine;
+   return hint+UI.T("点击查看进化路线","Click for evolution");
   }
   int coverageAbility;
   void CurrentCoverage(){
@@ -1185,7 +1208,7 @@ public partial class Pilot {
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
     if(hit==51)LearnHeader(int.Parse(stats[slots[pick][0]-1].Split()[0]),(int)slots[pick][2]);
-    string msg=hit>=60&&hit<65?StageHint(slots[pick],hit-60):hit==56?routes[currentRoute-1].title+UI.T(" · 查看道路资料"," · Route details"):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?(page==ViewPage.Home?ExperienceHint()+Environment.NewLine:"")+UI.T("点击查看进化路线","Click for evolution"):hit==57?UI.T("右侧对手","Right opponent"):hit==49?(slots[8]!=null?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    string msg=hit>=60&&hit<65?StageHint(slots[pick],hit-60):hit==56?routes[currentRoute-1].title+UI.T(" · 查看道路资料"," · Route details"):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?LevelTooltip():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(slots[8]!=null?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(page==ViewPage.Home&&slots[pick]!=null){
      if(hit==20||hit==22)msg=DefenseHint(slots[pick])+Environment.NewLine+msg;
      if(hit==47){
@@ -1648,15 +1671,15 @@ public partial class Pilot {
       string[] values={skill>0&&skill<=abilities.Length?abilities[skill-1]:"-",a.Length>20?Item(a[20]):"-",
        typeNames[1+bits*15/63]+"  "+HiddenStrength(a[3]),meta[1].ToString(),a.Length>=29?Effort(a)+" / 510":"-"};
       if(pick>=6&&hideValues){values[2]="—";values[4]="—";}
-      bool friendship=pick<6&&a.Length>30&&a[30]>=0&&a[30]<=255&&(ds||hoenn||kanto);
+      bool friendship=HasFriendship(a);
       int step=friendship?20:22,topY=friendship?108:118;
       for(int i=0;i<5;i++){label(captions[i],12,topY+i*step,dim);label(values[i],110,topY+i*step,white);}
       if(friendship){
-       bool evolves=FriendshipEvolution(meta[0])||(generation==7&&meta[0]==52&&a.Length==34&&a[33]==1);
+       bool evolves=UsesFriendship(meta[0],a);
        int cap=evolves?220:255;
        label(UI.T("亲密度","Friendship"),12,208,dim);
        label(a[30]+" / 255",110,208,white);
-       string hint=meta[0]==133?UI.T("分昼夜","Day/night"):meta[0]==406||meta[0]==447?UI.T("白天","Day"):"";
+       string hint=FriendshipTime(meta[0]);
        if(evolves)label((a[30]>=cap?UI.T("达标","Ready"):"≥220")+" "+hint,181,208,a[30]>=cap?green:dim);
        int span=w-269;
        if(span>0){
@@ -1724,7 +1747,24 @@ public partial class Pilot {
     label(displayed,63,38,IsShiny(a)?gold:white);
     if(IsShiny(a))label("★",8,38,gold);
     label("HP "+a[10]+"/"+a[4],63,ds?66:52,a[10]*5<=a[4]?red:white);
-    label("Lv."+a[2]+"  "+natures[nature],63,ds?52:66,white);
+    string levelText="Lv."+a[2]+"  "+natures[nature];
+    label(levelText,63,ds?52:66,white);
+    if(HasFriendship(a)&&UsesFriendship(meta[0],a)){
+     int left=69+(int)Math.Ceiling(g.MeasureString(levelText,font,1000,StringFormat.GenericTypographic).Width);
+     int space=split-(ds?18:4)-left;
+     int ready=FriendshipProgress(meta[0],(int)a[30]);
+     string status=ready==100?UI.T("达标","Ready"):"♥";
+     int caption=(int)Math.Ceiling(g.MeasureString(status,font,1000,StringFormat.GenericTypographic).Width);
+     if(space>=caption){
+      label(status,left,ds?52:66,ready==100?green:gold);
+      left+=caption+3;
+      space-=caption+3;
+     }
+     if(space>=10){
+      box(left,ds?56:70,space,4,"41414A");
+      if(ready>0)box(left,ds?56:70,Math.Max(1,space*ready/100),4,ready==100?green:gold);
+     }
+    }
     if(pick<6&&(showExperience||hover==50)){
      long remaining;
      int progress=Experience(a,out remaining);
