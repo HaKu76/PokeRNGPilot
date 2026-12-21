@@ -442,10 +442,10 @@ public sealed partial class Library {
  bool DsGame{get{return Current!=null&&Platform(GroupOf(Current))=="NDS";}}
  bool RunningPt{get{return nds!=null&&!nds.HasExited;}}
  string PtDir{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",codes[Current]);}}
- string PtSaveDir{get{return Path.Combine(PtDir,"Battery");}}
+ string PtSaveDir{get{return GameFolder("saves",codes[Current]);}}
  void OpenSaves(){
   Directory.CreateDirectory(PtSaveDir);
-  var sav=Path.Combine(PtSaveDir,Path.GetFileNameWithoutExtension(Current)+".sav");
+  var sav=ExistingSave(Current,codes[Current]);
   Process.Start("explorer.exe",File.Exists(sav)?"/select,\""+sav+"\"":"\""+PtSaveDir+"\"");
  }
  void ShowDsPanel(){
@@ -505,12 +505,15 @@ public sealed partial class Library {
      string bundled=Path.Combine(Pilot.Resource("melonDS"),"melonDS.exe");
      if(!File.Exists(bundled))throw new IOException(UI.T("请先构建随包版 melonDS","Build the bundled melonDS first."));
      exe=bundled;
-     string location="SaveFilePath = \""+PtSaveDir.Replace('\\','/')+"\"";
-     if(!File.Exists(config))File.WriteAllText(config,"[Instance0]\n"+location+"\n\n[Instance0.Window0]\nScreenLayout = 0\n",new System.Text.UTF8Encoding(false));
-     string content=File.ReadAllText(config);
-     var section=System.Text.RegularExpressions.Regex.Match(content,@"(?ms)^\[Instance0\]\s*([^\[]*)");
-     if(!section.Success||Array.IndexOf(section.Groups[1].Value.Replace("\r","").Split('\n'),location)<0)
-      throw new IOException(UI.T("melonDS 的存档路径已改变，请在路径设置中核对 ","Check the save directory ")+PtSaveDir);
+     var states=PrepareStorage(Current,codes[Current]);
+     string content=File.Exists(config)?File.ReadAllText(config):"[Instance0]\n\n[Instance0.Window0]\nScreenLayout = 0\n";
+     var section=System.Text.RegularExpressions.Regex.Match(content,@"(?ms)^\[Instance0\][ \t]*\r?\n(?<body>.*?)(?=^\[|\z)");
+     if(!section.Success)throw new IOException(UI.T("无法读取 melonDS 配置","Invalid melonDS configuration"));
+     var body=section.Groups["body"];
+     string rest=System.Text.RegularExpressions.Regex.Replace(body.Value,@"(?m)^[ \t]*(SaveFilePath|SavestatePath)[ \t]*=.*(\n|\z)","");
+     string paths="SaveFilePath = \""+PtSaveDir.Replace('\\','/')+"\"\nSavestatePath = \""+states.Replace('\\','/')+"\"\n";
+     string updated=content.Remove(body.Index,body.Length).Insert(body.Index,paths+rest);
+     if(updated!=content)Pilot.Atomic(config,new System.Text.UTF8Encoding(false).GetBytes(updated));
      string sav=Path.Combine(PtSaveDir,Path.GetFileNameWithoutExtension(Current)+".sav");
      if(File.Exists(sav)){
       if(new FileInfo(sav).Length!=524288)throw new InvalidDataException(UI.T("电池存档不是 512 KiB，已取消启动。请核对 ","Expected a 512 KiB save: ")+sav);

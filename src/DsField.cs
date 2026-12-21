@@ -691,7 +691,7 @@ public partial class Pilot {
   async void AdvanceBySaving(uint remaining){
    var channel=pilot.Home.DsChannel;
    if(String.IsNullOrEmpty(channel)||saving)return;
-   string sav=Path.Combine(Path.GetDirectoryName(channel),"Battery",Path.GetFileNameWithoutExtension(GamePath)+".sav");
+   string sav=Library.Battery(GamePath,ds.Code);
    if(!File.Exists(sav)){status.Text=UI.T("找不到电池存档，未发送按键","Battery save missing.");return;}
    if(MessageBox.Show(Steps,UI.T("请打开游戏菜单，光标停在存档。\n将备份当前电池存档，然后在游戏内覆盖存档 ","Open the game menu and highlight Save.\nBack up the battery save and save in game ")+remaining+UI.T(" 次。继续吗？"," times?"),autoSave.Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
    saving=true;stopSaving=false;LockDs(true);

@@ -111,7 +111,7 @@ public partial class Pilot {
   }
   savedTrainer=null;saveText=romCode+"    "+UI.T("无存档","No save");
   try{
-   string file=Path.ChangeExtension(path,".sav");
+   string file=Library.ExistingSave(path,romCode);
    if(!File.Exists(file)||!EmeraldSaveSize(new FileInfo(file).Length))return;
    byte[] bytes=File.ReadAllBytes(file);
    uint latest=0;

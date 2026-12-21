@@ -27,7 +27,8 @@ public partial class Pilot {
    using(var stream=File.OpenRead(path)){stream.Position=175;nativeJapanese=stream.ReadByte()==74;}
    string exe=Resource(@"mGBA\mGBA.exe");
    if(!File.Exists(exe))throw new FileNotFoundException(UI.T("请使用包含 mGBA 的完整发布目录。","mGBA is missing."),exe);
-   var batteryPath=Path.ChangeExtension(path,".sav");
+   var states=Library.PrepareStorage(path,romCode);
+   var batteryPath=Library.Battery(path,romCode);
    if(File.Exists(batteryPath)){
     long length=new FileInfo(batteryPath).Length;
     if(!EmeraldSaveSize(length)&&!(RubySapphire&&length==131072))throw new InvalidDataException(UI.T("存档大小为 ","Save size ")+length+UI.T(" 字节。支持 128 KiB 或附带 16 字节 RTC 的存档。\n"," bytes. Expected 128 KiB with optional 16-byte RTC.\n")+batteryPath);
@@ -40,6 +41,7 @@ public partial class Pilot {
    var script=(Program.DebugMode?"local pilotDebug=true\n":"")+"local pilotDir=[["+bridgeDir.Replace('\\','/')+"/]]\n"+File.ReadAllText(Resource(@"scripts\emerald_native.lua"));
    File.WriteAllText(Path.Combine(bridgeDir,"Pilot.lua"),script,new UTF8Encoding(false));
    var launch=new ProcessStartInfo(exe,"\""+path+"\""){WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false};
+   launch.Arguments="-C \"savegamePath="+Path.GetDirectoryName(batteryPath)+"\" -C \"savestatePath="+states+"\" "+launch.Arguments;
    launch.EnvironmentVariables["PRP_SESSION"]=bridgeDir;
    ConfigureShortcuts(launch);
    if(UI.English)launch.EnvironmentVariables["PRP_EN"]="1";

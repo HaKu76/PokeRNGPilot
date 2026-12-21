@@ -457,6 +457,80 @@ public sealed partial class Library:Form {
    proc.EnableRaisingEvents=true;UpdateState();if(mode==5)ShowConsole();
   }catch(Exception e){MessageBox.Show(this,e.Message);}
  }
+ static readonly string RomFolder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"roms");
+ static string GameFolder(string kind,string code){
+  return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,kind,Platform(code.Substring(0,3)),code);
+ }
+ internal static string Battery(string rom,string code){
+  return Path.Combine(GameFolder("saves",code),Path.GetFileNameWithoutExtension(rom)+".sav");
+ }
+ static string LegacySave(string rom,string code){
+  return Platform(code.Substring(0,3))=="GBA"?Path.ChangeExtension(rom,".sav"):
+   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",code,"Battery",Path.GetFileNameWithoutExtension(rom)+".sav");
+ }
+ internal static string ExistingSave(string rom,string code){
+  string dest=Battery(rom,code),old=LegacySave(rom,code);
+  if(File.Exists(dest))return dest;
+  if(File.Exists(old))return old;
+  var adjacent=Path.ChangeExtension(rom,".sav");
+  return File.Exists(adjacent)?adjacent:dest;
+ }
+ static void CopyNew(string file,string dest){
+  Directory.CreateDirectory(Path.GetDirectoryName(dest));
+  string temp=dest+"."+Guid.NewGuid()+".tmp";
+  try{File.Copy(file,temp,false);File.Move(temp,dest);}
+  finally{if(File.Exists(temp))File.Delete(temp);}
+ }
+ internal static string PrepareStorage(string rom,string code){
+  string save=Battery(rom,code),old=ExistingSave(rom,code),states=GameFolder("states",code);
+  Directory.CreateDirectory(Path.GetDirectoryName(save));
+  Directory.CreateDirectory(states);
+  string prefix=Path.GetFileNameWithoutExtension(rom);
+  bool gba=Platform(code.Substring(0,3))=="GBA";
+  if(old!=save)CopyNew(old,save);
+  for(int i=0;i<=9;i++){
+   string name=prefix+(gba?".ss":".ml")+i;
+   string source=Path.Combine(Path.GetDirectoryName(rom),name),dest=Path.Combine(states,name);
+   if(File.Exists(source)&&!File.Exists(dest))CopyNew(source,dest);
+  }
+  return states;
+ }
+ static string ImportRom(string file){
+  string dest=Path.Combine(RomFolder,Path.GetFileName(file));
+  if(String.Equals(dest,file,StringComparison.OrdinalIgnoreCase))return dest;
+  if(File.Exists(dest)){
+   using(var hash=System.Security.Cryptography.SHA256.Create())
+   using(var a=File.OpenRead(file))
+   using(var b=File.OpenRead(dest)){
+    if(!Convert.ToBase64String(hash.ComputeHash(a)).Equals(Convert.ToBase64String(hash.ComputeHash(b))))
+     throw new IOException(UI.T("同名 ROM 内容不同，请改名后再添加。","Different ROM with the same name. Rename it first.")+"\n"+dest);
+   }
+  }else CopyNew(file,dest);
+  string code=Code(file);
+  if(code!=null&&(Platform(code.Substring(0,3))=="GBA"||Platform(code.Substring(0,3))=="NDS"))
+   PrepareStorage(file,code);
+  return dest;
+ }
+ string HiddenFile{get{return index+".hidden";}}
+ static bool IsRomFile(string path){
+  switch(Path.GetExtension(path).ToLowerInvariant()){
+   case ".gba":case ".nds":case ".iso":case ".gcm":case ".rvz":case ".wia":case ".cci":case ".cxi":case ".3ds":return true;
+   default:return false;
+  }
+ }
+ bool ScanRoms(){
+  if(!Directory.Exists(RomFolder))return false;
+  int before=games.Count;
+  try{
+   var hidden=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+   if(File.Exists(HiddenFile))hidden.UnionWith(File.ReadAllLines(HiddenFile));
+   foreach(string file in Directory.GetFiles(RomFolder)){
+    if(hidden.Contains(file)||codes.ContainsKey(file)||!IsRomFile(file))continue;
+    try{Register(file);}catch(IOException){}catch(UnauthorizedAccessException){}
+   }
+  }catch(IOException){}catch(UnauthorizedAccessException){}
+  return games.Count!=before;
+ }
  void Register(string path){
   path=Path.GetFullPath(path);
   string code=Code(path);
@@ -474,7 +548,12 @@ public sealed partial class Library:Form {
  void ChangeLibrary(string path,bool add){
   var entries=File.Exists(index)?new List<string>(File.ReadAllLines(index)):new List<string>();
   entries.RemoveAll(f=>String.Equals(f,path,StringComparison.OrdinalIgnoreCase));
-  if(add)entries.Add(path);
+  if(String.Equals(Path.GetDirectoryName(path),RomFolder,StringComparison.OrdinalIgnoreCase)){
+   var hidden=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+   if(File.Exists(HiddenFile))hidden.UnionWith(File.ReadAllLines(HiddenFile));
+   if(add)hidden.Remove(path);else hidden.Add(path);
+   Pilot.Atomic(HiddenFile,new UTF8Encoding(false).GetBytes(string.Join(Environment.NewLine,hidden)));
+  }else if(add)entries.Add(path);
   Pilot.Atomic(index,new UTF8Encoding(false).GetBytes(string.Join(Environment.NewLine,entries)));
   string group=add?null:GroupOf(path);
   if(add)Register(path);
@@ -529,7 +608,11 @@ public sealed partial class Library:Form {
     foreach(string file in dialog.FileNames){
      if(Code(file)==null){rejected.Add(Path.GetFileName(file));continue;}
      Text=Program.Title+"   "+UI.T("校验中  ","Checking  ")+Path.GetFileName(file);
-     if(await CheckImport(file)&&!IsDisposed)ChangeLibrary(file,true);
+     if(await CheckImport(file)&&!IsDisposed){
+      Text=Program.Title+"   "+UI.T("正在导入  ","Importing  ")+Path.GetFileName(file);
+      var dest=await System.Threading.Tasks.Task.Run(()=>ImportRom(file));
+      if(!IsDisposed)ChangeLibrary(dest,true);
+     }
      if(IsDisposed)return;
     }
     if(rejected.Count>0)MessageBox.Show(this,UI.T("未识别的游戏文件","Unrecognized games")+"\n"+String.Join("\n",rejected));
@@ -792,7 +875,12 @@ public sealed partial class Library:Form {
    if(row<0)return;
    list.SelectedIndex=row;
    var menu=new ContextMenuStrip();
-   if(DsGame)menu.Items.Add(UI.T("打开存档位置","Show save in folder"),null,(sender,args)=>OpenSaves());
+   if(Current!=null&&(DsGame||Platform(GroupOf(Current))=="GBA"))menu.Items.Add(UI.T("打开存档位置","Show save in folder"),null,(sender,args)=>OpenSaves());
+   if(Current!=null&&(DsGame||Platform(GroupOf(Current))=="GBA"))
+    menu.Items.Add(UI.T("打开即时存档位置","Open save states folder"),null,(sender,args)=>{
+     var dir=GameFolder("states",codes[Current]);Directory.CreateDirectory(dir);
+     Process.Start("explorer.exe","\""+dir+"\"");
+    });
    if(DsGame&&RunningPt&&Current==ptGame)menu.Items.Add(UI.T("自动驾驶","Autopilot"),null,(sender,args)=>DsToolsMenu());
    menu.Items.Add(UI.T("从游戏列表移除    Del","Remove from library    Del"),null,(sender,args)=>RemoveGame());
    menu.Closed+=(sender,args)=>BeginInvoke(new MethodInvoker(menu.Dispose));
@@ -851,6 +939,17 @@ public sealed partial class Library:Form {
   tracker=Action(UI.T("队伍面板","Party tracker"),290,433,654,45,Color.White,ink,()=>Launch(5),"tracker");
   remove=Action(UI.T("移除当前版本","Remove version"),16,554,234,44,Color.White,ink,RemoveGame);
   empty=Action(UI.T("请添加游戏 ROM","Add a game ROM"),374,324,220,48,Color.White,gameAccent,AddGame);
+  ScanRoms();
+  var rescan=new Timer{Interval=2500};
+  EventHandler refreshRoms=(o,e)=>{
+   if(importing||sessions||!Visible||IsDisposed)return;
+   var selected=Current;
+   if(ScanRoms()){Populate(false);if(selected!=null)SelectRom(selected);}
+  };
+  Activated+=refreshRoms;
+  rescan.Tick+=refreshRoms;
+  rescan.Start();
+  FormClosed+=(o,e)=>rescan.Dispose();
   Populate(false);ActiveControl=games.Count==0?empty:play;
   FormClosing+=(o,e)=>{if(active!=null&&pilot.Visible&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();pilot.Activate();}};
   FormClosed+=(o,e)=>{foreach(var cover in covers.Values)if(cover!=null)cover.Dispose();tip.Dispose();pilot.CloseStaticWindow();pilot.Dispose();};
