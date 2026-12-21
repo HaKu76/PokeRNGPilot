@@ -62,7 +62,14 @@ public partial class Pilot {
   readonly byte[] genderRatios,moveClasses;
   static readonly byte[] maleIcon={7,3,53,72,132,132,72,48},femaleIcon={112,136,136,136,112,32,112,32};
   static readonly byte[] physicalIcon={146,84,56,254,56,84,146},specialIcon={56,68,146,170,146,68,56};
+  string[] partyGenders=new string[0];
   int MonGender(long[] mon){
+   if(generation>=6){
+    int slot=mon==null?-1:Array.IndexOf(slots,mon);
+    if(slot<0||slot>=6||partyGenders.Length!=7)return 255;
+    string sex=partyGenders[slot+1];
+    return sex=="0"?0:sex=="254"?254:255;
+   }
    if(mon==null||mon[0]<1||mon[0]>genderRatios.Length)return 255;
    int ratio=genderRatios[mon[0]-1];
    if(ratio==255||ratio==254||ratio==0)return ratio;
@@ -1450,7 +1457,7 @@ public partial class Pilot {
    stats=File.ReadAllLines(Asset("species"+suffix+".txt"));
    info=File.ReadAllLines(Asset("moves"+suffix+".txt"));
    genderRatios=generation<=5?File.ReadAllBytes(Asset("gender"+generation+".bin")):new byte[0];
-   moveClasses=generation<=5?File.ReadAllBytes(Asset("categories"+generation+".bin")):new byte[0];
+   moveClasses=File.ReadAllBytes(Asset("categories"+generation+".bin"));
    items=File.ReadAllLines(Asset((ds?"items":"items3")+(UI.English?"_en":"_zh")+".txt"));
    icons=new int[808];
    var original=File.ReadAllLines(Asset("species.txt"));
@@ -1759,9 +1766,10 @@ public partial class Pilot {
    var battlers=generation>=3&&generation<=5?Array.FindAll(data,line=>line.StartsWith(activePrefix)):new string[0];
    var trainerParty=Array.Find(data,line=>line.StartsWith("trainer-party "));
    var contents=Array.Find(data,line=>line.StartsWith("bag "));
+   var genderLine=Array.Find(data,line=>line.StartsWith("genders "));
    var rivalLine=Array.Find(data,line=>line.StartsWith("rival-name "));
    var resultLine=Array.Find(data,line=>line.StartsWith("battle-result "));
-   string key=String.Join("|",battlers)+resultLine+rivalLine+contents+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty+Array.Find(data,line=>line.StartsWith("foe-slots "));
+   string key=String.Join("|",battlers)+resultLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty+Array.Find(data,line=>line.StartsWith("foe-slots "));
    if(last==key){AdvanceExtensions(data[0],Environment.TickCount);return;}
    ReadField(fieldStatus,sideStatus,effects,delayed);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
@@ -1797,6 +1805,7 @@ public partial class Pilot {
    if(bag==null||bag[2]==0)bagOpen=false;
    else if(bagOpen)FilterBag(bagFilter);
    liveBattlers.Clear();
+   partyGenders=genderLine==null?new string[0]:genderLine.Split();
    var previousFoe=slots[6];
    var previousRight=slots[7];
    var previousThird=slots[8];

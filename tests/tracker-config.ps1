@@ -11,7 +11,7 @@ foreach($generation in 6,7){
   $raw=New-Object byte[] 254
   $key=[uint32](16 -shl 13)
   [BitConverter]::GetBytes($key).CopyTo($raw,0)
-  $raw[120]=1;$raw[141]=25;$raw[232]=4
+  $raw[120]=1;$raw[141]=25 -bor ($handler -shl 1);$raw[232]=4
   $raw[35]=$handler
   $raw[50]=37
   $raw[90]=242
@@ -24,6 +24,9 @@ foreach($generation in 6,7){
   $words.Invoke($null,@($raw.PSObject.BaseObject,8,224,$key))
   $words.Invoke($null,@($raw.PSObject.BaseObject,232,22,$key))
   $row=$partyType.GetMethod('Member',$flags).Invoke($null,@($raw.PSObject.BaseObject,0,$generation,$false))
+  $params=[object[]]@($raw.PSObject.BaseObject,0,$generation,$false,0)
+  $decoded=$partyType.GetMethod('MemberWithGender',$flags).Invoke($null,$params)
+  if($decoded -ne $row -or $params[4] -ne @(0,254,255)[$handler]){throw "PK$generation gender"}
   if($row -notmatch ' 4 3$'){throw "PK$generation status and form"}
   if(($row -split ' ')[30] -ne @(242,37,-1)[$handler]){throw "PK$generation friendship $handler $row"}
  }
@@ -353,18 +356,28 @@ try{
 'Tracker extensions OK'
 $t=$a.GetType('Pilot+TeamPanel')
 $f=[Reflection.BindingFlags]'Instance,Public,NonPublic'
-foreach($sampleCode in 'BPEJ','IREJ'){
+foreach($sampleCode in 'BPEJ','IREJ','EKJJ','A2AJ'){
  $previewPanel=[Activator]::CreateInstance($t,@($sampleCode))
  try{
   $previewPanel.Size=New-Object Drawing.Size 328,234
   $t.GetField('displayGender',$f).SetValue($previewPanel,$true)
-  $previewPanel.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','-','-1 0'),$null)
+  $sampleRows=[string[]]@('10 0 0 0 0 0 0 0','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','-','-1 0')
+  $previewPanel.UpdateTeam($sampleRows,$null)
+  if($sampleCode -in 'EKJJ','A2AJ'){
+   foreach($sex in 254,0,255){
+    $packet=$sampleRows
+    if($sex -ne 255){$packet+="genders $sex 255 255 255 255 255"}
+    $previewPanel.UpdateTeam([string[]]$packet,$null)
+    $first=$t.GetField('slots',$f).GetValue($previewPanel)[0]
+    if($t.GetMethod('MonGender',$f).Invoke($previewPanel,(,$first)) -ne $sex){throw "Gender refresh $sampleCode $sex"}
+   }
+  }
   $bitmap=New-Object Drawing.Bitmap 328,234
   try{
    $previewPanel.DrawToBitmap($bitmap,$previewPanel.ClientRectangle)
    $white=[Drawing.Color]::White.ToArgb()
    if($bitmap.GetPixel(9,155).ToArgb() -ne $white -or $bitmap.GetPixel(9,171).ToArgb() -eq $white -or $bitmap.GetPixel(11,187).ToArgb() -ne $white){throw "Move icon rendering $sampleCode"}
-   if(($bitmap.GetPixel(9,203).ToArgb() -eq $white) -ne ($sampleCode -eq 'IREJ')){throw "Crunch category $sampleCode"}
+   if(($bitmap.GetPixel(9,203).ToArgb() -eq $white) -ne ($sampleCode -ne 'BPEJ')){throw "Crunch category $sampleCode"}
    $t.GetField('showCategory',$f).SetValue($previewPanel,$false)
    if($env:PRP_PREVIEW_DIR){$bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "categories-$sampleCode.png"))}
    $previewPanel.DrawToBitmap($bitmap,$previewPanel.ClientRectangle)

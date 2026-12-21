@@ -609,7 +609,7 @@ public partial class Pilot {
      }
      if(hoenn||kanto)toggle(UI.T("同行伙伴跟随方向键","Walk with directional input"),allowWalking,b=>allowWalking=b);
      toggle(UI.T("加快头像动作","Faster animation"),fastIcons,b=>fastIcons=b);
-     if(generation<=5)toggle(UI.T("显示性别","Show gender"),displayGender,b=>displayGender=b);
+     toggle(UI.T("显示性别","Show gender"),displayGender,b=>displayGender=b);
      toggle(UI.T("性格修正数值着色","Color stats by nature"),natureNumbers,b=>natureNumbers=b);
      toggle(UI.T("能力数值右对齐","Right-align stats"),alignRight,b=>alignRight=b);
      toggle(UI.T("个体值","IVs"),showIV,b=>showIV=b);
@@ -627,7 +627,7 @@ public partial class Pilot {
      if(hoenn||kanto)toggle(UI.T("隐藏未击败训练家的队员","Hide unbeaten trainers’ teams"),hideUnbeaten,b=>hideUnbeaten=b);
      toggle(UI.T("显示对手剩余 PP","Show remaining enemy PP"),actualPP,b=>actualPP=b);
      if(hoenn||kanto)toggle(UI.T("底栏显示精灵球捕获率","Poké Ball catch rate"),showCatchRate,b=>showCatchRate=b);
-     if(generation<=5)toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);
+     toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);
      toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);
     }else if(index==2){
      var labels=UI.T("背景|信息框|边线|正文|辅助文字|强调|提升|降低","Background|Panel|Border|Text|Secondary|Accent|Boost|Drop").Split('|');

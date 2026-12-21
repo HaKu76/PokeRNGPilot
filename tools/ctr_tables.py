@@ -35,6 +35,8 @@ for gen, game, size, count, moves, group in [(6,"ao",80,721,621,16),(7,"uu",84,8
                 for key in ("type_id","power","pp","accuracy"):
                     if row[key]:
                         data[int(row["move_id"])][key]=row[key]
+    classes=bytes(int(data[i]["damage_class_id"])-1 for i in range(1,moves+1))
+    (out/f"categories{gen}.bin").write_bytes(classes)
     with (out/f"moves{gen}.txt").open("w") as f:
         for i in range(1,moves+1):
             row=data[i]

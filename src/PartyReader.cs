@@ -29,6 +29,11 @@ internal sealed class PartyReader {
   }
  }
  static string Member(byte[] raw,int offset,int gen,bool egg=false){
+  int gender;
+  return MemberWithGender(raw,offset,gen,egg,out gender);
+ }
+ static string MemberWithGender(byte[] raw,int offset,int gen,bool egg,out int gender){
+  gender=255;
   bool ctr=gen>5;
   int size=ctr?56:32,tail=8+4*size,length=tail+(ctr?22:20);
   if(offset<0||offset>raw.Length-length)return "-";
@@ -53,6 +58,8 @@ internal sealed class PartyReader {
   int ev=a+(ctr?22:16);
   int friendship=b[a+12];
   if(ctr){
+   int sex=(b[a+21]>>1)&3;
+   gender=sex==0?0:sex==1?254:255;
    int c=8+size*layout.IndexOf('C');
    int handler=b[c+0x1b];
    friendship=handler==0?b[d+0x1a]:handler==1?b[c+0x2a]:-1;
@@ -476,6 +483,7 @@ internal sealed class PartyReader {
   string prefix=code.Substring(0,3);
   int gen="EKJ EK2 ECR ECL".Contains(prefix)?6:7;
   int party=prefix.StartsWith("EK")?0x8ce1ce8:prefix.StartsWith("EC")?0x8cf727c:prefix.StartsWith("BN")?0x34195e10:0x33f7fa44;
+  var genders=new int[6];
   using(var client=new UdpClient()){
    client.Connect(IPAddress.Loopback,45987);
    client.Client.ReceiveTimeout=250;
@@ -484,9 +492,11 @@ internal sealed class PartyReader {
     var raw=new byte[254];
     Buffer.BlockCopy(block,16,raw,0,232);
     Buffer.BlockCopy(block,16+344,raw,232,22);
-    result[2+i]=Member(raw,0,gen);
+    result[2+i]=MemberWithGender(raw,0,gen,false,out genders[i]);
    }
   }
+  Array.Resize(ref result,result.Length+1);
+  result[result.Length-1]="genders "+String.Join(" ",genders);
   return result;
  }
 }
