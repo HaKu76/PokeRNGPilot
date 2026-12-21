@@ -128,6 +128,28 @@ try{
  }
 }finally{$hostPanel.Dispose()}
 'Library startup OK'
+$foilDraw=$lib.GetMethod('DrawCoverFoil',$flags)
+foreach($size in @(@(363,232),@(260,232),@(180,232))){
+ $canvas=New-Object Drawing.Bitmap ($size[0]+8),($size[1]+8)
+ $surface=[Drawing.Graphics]::FromImage($canvas)
+ try{
+  $rect=New-Object Drawing.Rectangle 4,4,$size[0],$size[1]
+  foreach($amount in 0,1){
+   $surface.Clear([Drawing.Color]::Transparent)
+   $foilDraw.Invoke($null,@($surface,$rect,[single]0.6,[single]-0.3,[single]$amount))
+   $regions=0
+   for($x=0;$x -lt $canvas.Width;$x+=2){
+    for($y=0;$y -lt $canvas.Height;$y+=2){
+     if(!$canvas.GetPixel($x,$y).A){continue}
+     if(!$amount -or !$rect.Contains($x,$y)){throw 'Foil leaked outside cover or visible at rest'}
+     $regions=$regions -bor (1 -shl ([int]($x -gt $canvas.Width/2)+2*[int]($y -gt $canvas.Height/2)))
+    }
+   }
+   if($amount -and $regions -ne 15){throw 'Missing cover quadrant'}
+  }
+ }finally{$surface.Dispose();$canvas.Dispose()}
+}
+'Cover foil OK'
 foreach($code in 'BPEJ','BPRE','IRBJ','CPUJ'){
  $platform=if($code.StartsWith('B')){'GBA'}else{'NDS'}
  foreach($kind in 'saves','states','screenshots'){

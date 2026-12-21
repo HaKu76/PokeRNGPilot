@@ -125,92 +125,57 @@ public sealed partial class Library:Form {
   }
   if(Current==null)return;
   string group=GroupOf(Current);
-  if(CoverName(group)=="BPEJ")
-   DrawEmeraldFoil(g,dest,tiltX,tiltY,lift);
-  else if(lift>0&&(Platform(group)=="GBA"||Generation(group)==4))
-   DrawFlakes(g,new[]{new PointF(dest.Left,dest.Top),new PointF(dest.Right,dest.Top),new PointF(dest.Left,dest.Bottom)},w,h);
+  if(Platform(group)=="GBA"||Generation(group)==4)
+   DrawCoverFoil(g,dest,tiltX,tiltY,lift);
  }
- // Each flake keeps its position on the printed surface and has its own reflection angle.
- struct Flake{internal float u,v,angle,size;}
- static Flake[] MakeFlakes(){
-  var rand=new Random(413);
-  var result=new Flake[5900];
-  for(int i=0;i<result.Length;i++)result[i]=new Flake{
-   u=.015f+.97f*(float)rand.NextDouble(),v=.02f+.96f*(float)rand.NextDouble(),
-   angle=(float)rand.NextDouble(),size=.5f+1.4f*(float)Math.Pow(rand.NextDouble(),3)};
-  return result;
+ // One transparent layer in print coordinates. Only the reflection changes.
+ sealed class FoilFacet {
+  internal PointF[] outline;
+  internal float angle,phase;
+  internal RectangleF bounds;
  }
- static readonly Flake[] flakes=MakeFlakes();
- static readonly Color[] glints={Color.White,Color.FromArgb(177,242,255),Color.FromArgb(255,239,175),Color.FromArgb(226,211,255)};
- void DrawFlakes(Graphics g,PointF[] corners,int width,int height){
-  var a=corners[0];float ux=corners[1].X-a.X,uy=corners[1].Y-a.Y,vx=corners[2].X-a.X,vy=corners[2].Y-a.Y;
-  var points=new PointF[3];
-  using(var brush=new SolidBrush(Color.White)){
-   for(int i=0;i<Math.Min(flakes.Length,flakes.Length*width*height/(363*232));i++){
-    var f=flakes[i];
-    float phase=f.angle+.35f*tiltX+.21f*tiltY+.32f*f.u-.12f*f.v;
-    float reflection=1-12*Math.Abs(phase-(float)Math.Round(phase));
-    if(reflection<=0)continue;
-    float x=a.X+ux*f.u+vx*f.v,y=a.Y+uy*f.u+vy*f.v,r=f.size;
-    float energy=reflection*lift;
-    brush.Color=Color.FromArgb((int)(222*energy),glints[i%4]);
-    points[0]=new PointF(x-r,y);points[1]=new PointF(x+r*.7f,y-r);points[2]=new PointF(x+r,y+r);
-    g.FillPolygon(brush,points);
-    if(energy>.84f&&r>1.6f){
-     brush.Color=Color.FromArgb((int)((energy-.84f)*750),Color.White);
-     g.FillRectangle(brush,x-3,y-.4f,6,.8f);g.FillRectangle(brush,x-.4f,y-3,.8f,6);
-    }
+ static readonly Color[] foilSpectrum={Color.DeepSkyBlue,Color.Aquamarine,Color.PaleGreen,Color.LemonChiffon,Color.Gold,Color.LightSalmon,Color.Violet,Color.CornflowerBlue};
+ static readonly FoilFacet[] foil=MakeFoil();
+ static FoilFacet[] MakeFoil(){
+  var rng=new Random(413);
+  var facets=new List<FoilFacet>();
+  for(int row=0;row<14;row++)for(int col=0;col<23;col++){
+   float u=16*col+12*(float)rng.NextDouble(),v=16*row+12*(float)rng.NextDouble();
+   float radius=4+11*(float)rng.NextDouble(),angle=6.28f*(float)rng.NextDouble();
+   var shape=new PointF[rng.Next(3,6)];
+   for(int k=0;k<shape.Length;k++){
+    double a=angle+Math.PI*2*(k+.3*rng.NextDouble())/shape.Length;
+    float length=radius*(.6f+.4f*(float)rng.NextDouble());
+    shape[k]=new PointF(u+length*(float)Math.Cos(a),v+length*(float)Math.Sin(a));
    }
+   facets.Add(new FoilFacet{outline=shape,bounds=new RectangleF(u-radius,v-radius,radius*2,radius*2),
+    angle=angle,phase=(float)rng.NextDouble()});
   }
+  return facets.ToArray();
  }
- // Coordinates on the 797 x 508 BPEJ print. Keep the ink and logos opaque.
- static void DrawEmeraldFoil(Graphics g,Rectangle dest,float x,float y,float light){
+ static void DrawCoverFoil(Graphics g,Rectangle dest,float x,float y,float light){
+  if(light<=0||dest.Width<=0||dest.Height<=0)return;
   var state=g.Save();
   try{
+   g.SetClip(dest,CombineMode.Intersect);
    g.TranslateTransform(dest.X,dest.Y);
-   g.ScaleTransform(dest.Width/797f,dest.Height/508f);
-   using(var mask=new GraphicsPath(FillMode.Winding)){
-    foreach(var outline in foilWindows){
-     var points=new Point[outline.Length/2];
-     for(int i=0;i<points.Length;i++)points[i]=new Point(outline[i*2],outline[i*2+1]);
-     mask.AddPolygon(points);
-    }
-    g.SetClip(mask,CombineMode.Intersect);
-   }
-   using(var baseTint=new SolidBrush(Color.FromArgb(96,32,58,67)))g.FillRectangle(baseTint,0,0,797,508);
+   float scale=Math.Max(dest.Height/216f,dest.Width/360f);
+   g.ScaleTransform(scale,scale);
    g.SmoothingMode=SmoothingMode.AntiAlias;
-   var rand=new Random(413);
-   var shard=new PointF[5];
-   for(int i=0;i<465;i++){
-    float u=805f*(float)rand.NextDouble(),v=100+305f*(float)rand.NextDouble();
-    float r=7+29f*(float)rand.NextDouble(),angle=6.28f*(float)rand.NextDouble();
-    for(int k=0;k<5;k++){
-     double a=angle+1.257*k;
-     float size=r*(.55f+.65f*(float)rand.NextDouble());
-     shard[k]=new PointF(u+size*(float)Math.Cos(a),v+size*(float)Math.Sin(a));
-    }
-    if(v<118)continue;
-    double phase=angle+u*.007+v*.009+x*2.3+y*1.6;
-    int alpha=(int)((158+62*light)*Math.Pow(.5+.5*Math.Cos(phase),1.6));
-    if(alpha<6)continue;
-    int index=(int)(32+phase*1.45+i*3)%foilSpectrum.Length;
-    using(var brush=new LinearGradientBrush(new RectangleF(u-1.3f*r,v-1.3f*r,2.6f*r,2.6f*r),
-      Color.FromArgb(alpha,foilSpectrum[index]),Color.FromArgb(alpha,foilSpectrum[(index+2)%foilSpectrum.Length]),angle*57.3f))
-     g.FillPolygon(brush,shard);
+   foreach(var facet in foil){
+    var b=facet.bounds;
+    if(b.Left*scale>=dest.Width)continue;
+    double phase=facet.phase+.31*x+.22*y+.0017*b.X-.001*b.Y;
+    double incidence=Math.Max(0,1-4*Math.Abs(phase-Math.Round(phase)));
+    int alpha=(int)(light*incidence*incidence*162);
+    if(alpha<3)continue;
+    int hue=(int)(16+facet.angle*2+2*x-y)%foilSpectrum.Length;
+    using(var gradient=new LinearGradientBrush(b,Color.FromArgb(alpha,foilSpectrum[hue]),
+     Color.FromArgb(alpha/2,foilSpectrum[(hue+2)%foilSpectrum.Length]),facet.angle*57.3f))
+     g.FillPolygon(gradient,facet.outline);
    }
   }finally{g.Restore(state);}
  }
- static readonly Color[] foilSpectrum={Color.RoyalBlue,Color.Aqua,Color.SpringGreen,Color.LightYellow,Color.Gold,Color.Coral,Color.Plum,Color.MediumSlateBlue};
- static readonly int[][] foilWindows={
-  new[]{0,113,21,113,16,149,26,178,61,198,100,190,124,152,114,113,175,113,190,153,118,214,134,235,107,299,107,348,127,398,0,398},
-  new[]{176,301,249,251,262,301,298,332,206,334,201,354,179,355},
-  new[]{328,332,371,305,401,234,457,274,440,307,409,336},
-  new[]{430,189,456,221,449,249,432,226},
-  new[]{531,331,562,251,597,214,660,268,656,335},
-  new[]{602,143,613,124,645,137,656,162,638,191},
-  new[]{691,217,743,204,775,195,797,172,797,399,741,399,740,355,779,349},
-  new[]{641,349,660,338,660,390,690,378,699,398,642,399}
- };
  readonly Dictionary<string,string> codes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  readonly List<string> games=new List<string>();
  const int playWidth=208;
