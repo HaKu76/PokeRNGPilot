@@ -127,7 +127,18 @@ public partial class Pilot {
    return Color.FromArgb((a.R*f+b.R*percent)/100,(a.G*f+b.G*percent)/100,(a.B*f+b.B*percent)/100);
   }
   readonly Dictionary<string,Color> palette=new Dictionary<string,Color>();
-  readonly Keys[] shortcuts={Keys.D1,Keys.D2,Keys.D3,Keys.D4,Keys.D5,Keys.D6,Keys.D0,Keys.M,Keys.D,Keys.B};
+  bool doublesMode;
+  void CycleBattler(int direction){
+   int[] order=pick>=6?new[]{6,7,8}:slots[6]!=null?new[]{lead,partner,thirdPartner}:doublesMode?new[]{0,1}:new[]{0,1,2,3,4,5};
+   int start=Array.IndexOf(order,pick);
+   if(start<0&&direction<0)start=0;
+   for(int i=1;i<=order.Length;i++){
+    int slot=order[(start+direction*i+order.Length)%order.Length];
+    if(slot<0||slots[slot]==null)continue;
+    pick=slot;detail=-1;hover=-1;Invalidate();return;
+   }
+  }
+  readonly Keys[] shortcuts={Keys.D1,Keys.D2,Keys.D3,Keys.D4,Keys.D5,Keys.D6,Keys.D0,Keys.M,Keys.D,Keys.B,Keys.N};
   readonly Dictionary<int,int[]> portraitIndex=new Dictionary<int,int[]>();
   string SettingsFile{get{return Path.Combine(Pilot.root,"tracker",gameGroup+".ini");}}
   Color PanelColor(string key){
@@ -323,6 +334,7 @@ public partial class Pilot {
   string[] ExportOptions(){
    var rows=new List<string>();
    if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
+   rows.Add("doublesMode="+(doublesMode?1:0));
    rows.Add("variablePower="+(variablePower?1:0));
    rows.Add("gender="+(displayGender?1:0));rows.Add("category="+(showCategory?1:0));rows.Add("natureNumbers="+(natureNumbers?1:0));
    rows.Add("stoppedSpeed="+(rotation==0?stoppedSpeed:rotation));
@@ -367,6 +379,7 @@ public partial class Pilot {
     return values.TryGetValue(name,out s)&&int.TryParse(s,out n)&&n>=0&&n<=max?n:fallback;
    };
    hideUnbeaten=(hoenn||kanto)&&get("hideUnbeaten",0,1)>0;
+   doublesMode=get("doublesMode",0,1)>0;
    variablePower=get("variablePower",1,1)>0;
    displayGender=get("gender",0,1)>0;showCategory=get("category",1,1)>0;natureNumbers=get("natureNumbers",1,1)>0;
    stoppedSpeed=Math.Max(1,get("stoppedSpeed",2,5));
@@ -407,6 +420,10 @@ public partial class Pilot {
    if(keyData==Keys.Escape){page=ViewPage.Home;bagOpen=statsOpen=false;detail=-1;Invalidate();return true;}
    int which=Array.IndexOf(shortcuts,keyData);
    if(which<0)return base.ProcessCmdKey(ref msg,keyData);
+   if(which==10){
+    if(generation<4||generation>5||page!=ViewPage.Home||bagOpen||statsOpen||detail>=0)return base.ProcessCmdKey(ref msg,keyData);
+    CycleBattler(1);return true;
+   }
    if(which<7){
     if(which==6){
      for(int i=0;i<3;i++){
@@ -776,6 +793,7 @@ public partial class Pilot {
      toggle(UI.T("用 HP 显示回复量","Show healing as HP"),showHealHP,b=>showHealHP=b);
      toggle(UI.T("没有背包数据时显示 PID","Show PID without bag data"),showPid,b=>showPid=b);
     }else if(index==1){
+     if(generation==4||generation==5)toggle(UI.T("双打模式（战斗外只轮换前两位）","Cycle first two outside battle"),doublesMode,b=>doublesMode=b);
      toggle(UI.T("遇敌时切换到对手","Switch to new opponent"),followEnemy,b=>followEnemy=b);
      toggle(UI.T("换队员时继续查看对手","Keep opponent selected"),lockEnemy,b=>lockEnemy=b);
      toggle(UI.T("隐藏对手个体值和努力值","Hide opponent IVs and EVs"),hideValues,b=>{hideValues=b;SyncCoverage(false);});
@@ -863,8 +881,9 @@ public partial class Pilot {
      var resetColors=button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();if(NdsTheme)showCategory=true;moveIcons=tintIcons=blackBoxes=autoPartyTheme=false;typeInk=themeShadow=true;RefreshOptions();draw(2);});
      resetColors.Name="resetColors";resetColors.SetBounds(0,y,w-3,26);
     }else{
-     var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle").Split('|');
+     var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情|轮换查看","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle|Cycle slot").Split('|');
      for(int i=0;i<names.Length;i++){
+      if(i==10&&(generation<4||generation>5))break;
       int n=i;
       var title=new Label{Text=names[i],TextAlign=ContentAlignment.MiddleLeft};title.SetBounds(6,y,102,25);area.Controls.Add(title);
       var b=button(area,shortcuts[n].ToString(),()=>{});
@@ -875,7 +894,7 @@ public partial class Pilot {
        e.SuppressKeyPress=true;
        if(e.KeyCode==Keys.Escape){b.Text=shortcuts[n].ToString();return;}
        if(e.KeyCode==Keys.ControlKey||e.KeyCode==Keys.ShiftKey||e.KeyCode==Keys.Menu)return;
-       int old=Array.IndexOf(shortcuts,e.KeyData);
+       int old=Array.IndexOf(shortcuts,e.KeyData,0,generation==4||generation==5?shortcuts.Length:10);
        if(old!=-1&&old!=n){b.Text=UI.T("已占用","In use");return;}
        shortcuts[n]=e.KeyData;b.Text=e.KeyData.ToString();
       };

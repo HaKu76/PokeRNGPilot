@@ -1529,6 +1529,9 @@ public partial class Pilot {
      if(e.Delta<0&&(bagPage+1)*6<bagRows.Count)bagPage++;
      Invalidate();return;
     }
+    if((generation==4||generation==5)&&page==ViewPage.Home&&!statsOpen&&detail<0&&e.Delta!=0){
+     CycleBattler(e.Delta<0?1:-1);return;
+    }
     if(page!=ViewPage.Coverage||!coverageList)return;
     if(e.Delta>0&&coverageStart>0)CoverageClick(134);
     if(e.Delta<0&&coverageStart+RowCount<coverageGroups[coverageGroup].Count)CoverageClick(135);

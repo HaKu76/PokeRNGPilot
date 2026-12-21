@@ -1011,6 +1011,33 @@ return {afterRedraw=function()
   $groups=$t.GetField('coverageGroups',$f).GetValue($p)
   if($code -match '^IR' -and !$groups[3].Contains((479*32+4))){throw "Fan Rotom coverage $code"}
   if(!$groups[0].Contains(292) -or !$groups[0].Contains(74) -or !$groups[5].Contains(130)){throw "Electric coverage $code"}
+  if($gen -in 4,5){
+   $cycle=$t.GetMethod('CycleBattler',$f)
+   $sel=$t.GetField('pick',$f)
+   $mode=$t.GetField('doublesMode',$f)
+   $savedSlots=$coverageSlots.Clone()
+   $savedPick=$sel.GetValue($p)
+   $savedMode=$mode.GetValue($p)
+   $coverageSlots[6]=$null
+   $coverageSlots[1]=$coverageSlots[2]=$coverageSlots[0]
+   $mode.SetValue($p,$true)
+   $sel.SetValue($p,1)
+   $cycle.Invoke($p,@(1))
+   if($sel.GetValue($p) -ne 0){throw "Double wrap $code"}
+   $cycle.Invoke($p,@(-1))
+   if($sel.GetValue($p) -ne 1){throw "Double reverse $code"}
+   $mode.SetValue($p,$false)
+   $cycle.Invoke($p,@(1))
+   if($sel.GetValue($p) -ne 2){throw "Party cycle $code"}
+   $coverageSlots[6]=$coverageSlots[7]=$coverageSlots[0]
+   $coverageSlots[8]=$null
+   $sel.SetValue($p,7)
+   $cycle.Invoke($p,@(1))
+   if($sel.GetValue($p) -ne 6){throw "Foe cycle $code"}
+   $savedSlots.CopyTo($coverageSlots,0)
+   $sel.SetValue($p,$savedPick)
+   $mode.SetValue($p,$savedMode)
+  }
   $sync=$t.GetMethod('SyncCoverage',$f)
   if($gen -ge 4){
    $plainMon=$coverageSlots[0]
@@ -2393,7 +2420,7 @@ return {afterRedraw=function()
    $snapshot[2]='1 123 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0'
    $p.UpdateTeam($snapshot,$null)
    $p.Width=328
-   if($t.GetField('shortcuts',$f).GetValue($p).Length -ne 10){throw 'shortcut count'}
+   if($t.GetField('shortcuts',$f).GetValue($p).Length -ne 11){throw 'shortcut count'}
    foreach($region in 0..3){
     $t.GetField('badgeRegion',$f).SetValue($p,$region)
     foreach($layout in 0..5){
