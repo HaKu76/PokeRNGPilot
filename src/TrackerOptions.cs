@@ -43,6 +43,72 @@ public partial class Pilot {
    cachedTheme=id;
    return true;
   }
+  bool NdsTheme{get{return generation==4||generation==5;}}
+  bool moveIcons,tintIcons,blackBoxes;
+  static readonly string[] ndsIconKeys={"physical","special","gear"};
+  string ExchangeCode(){
+   string code=ThemeCode();
+   if(!NdsTheme)return code;
+   var fields=new List<string>(code.Substring(0,76).Split(' '));
+   foreach(string key in ndsIconKeys)fields.Add((PanelColor(key).ToArgb()&0xffffff).ToString("X6"));
+   foreach(bool flag in new[]{typeInk,themeShadow,moveIcons,tintIcons,blackBoxes,showCategory})fields.Add(flag?"1":"0");
+   return String.Join(" ",fields);
+  }
+  bool ImportTheme(string input){
+   if(String.IsNullOrWhiteSpace(input)||input.Length>1024)return false;
+   var fields=new List<string>(input.ToUpperInvariant().Split((char[])null,StringSplitOptions.RemoveEmptyEntries));
+   int count=fields.FindIndex(v=>v.Length==1);
+   if(count!=10&&count!=11&&count!=13&&count!=14)return false;
+   int flags=fields.Count-count;
+   if(count>=13?(!NdsTheme||flags!=6):(flags<1||flags>2))return false;
+   for(int i=0;i<count;i++)if(!System.Text.RegularExpressions.Regex.IsMatch(fields[i],"^[A-F0-9]{6}$"))return false;
+   for(int i=count;i<fields.Count;i++)if(fields[i]!="0"&&fields[i]!="1")return false;
+   if(count==10||count==13){fields.Insert(0,fields[0]);count++;}
+   if(flags==1)fields.Add("1");
+   UseTheme(String.Join(" ",fields.GetRange(0,11))+" "+fields[count]+" "+fields[count+1]);
+   autoPartyTheme=false;
+   if(NdsTheme){
+    for(int i=0;i<3;i++)palette[ndsIconKeys[i]]=ColorTranslator.FromHtml("#"+fields[count==14?11+i:i==2?0:1]);
+    moveIcons=count==14&&fields[16]=="1";tintIcons=count==14&&fields[17]=="1";
+    blackBoxes=count==14&&fields[18]=="1";showCategory=count!=14||fields[19]=="1";
+   }
+   return true;
+  }
+  bool ExchangeTheme(bool import){
+   using(var form=new Form{Text=import?UI.T("导入主题","Import theme"):UI.T("导出主题","Export theme"),
+    ClientSize=new Size(432,167),StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,
+    FormBorderStyle=FormBorderStyle.FixedDialog,ShowInTaskbar=false,Font=Font}){
+    var text=new TextBox{Multiline=true,ReadOnly=!import,Text=import?"":ExchangeCode(),MaxLength=1024,ScrollBars=ScrollBars.Vertical};
+    text.SetBounds(12,12,408,76);
+    var hint=new Label{Text=import?UI.T("粘贴主题码或打开主题文件","Paste a theme code or open a file"):UI.T("可复制主题码或保存为文本文件","Copy the code or save it as text"),AutoEllipsis=true};
+    hint.SetBounds(12,96,408,23);
+    var file=new Button{Text=import?UI.T("打开文件","Open file"):UI.T("保存文件","Save file")};
+    var action=new Button{Text=import?UI.T("应用","Apply"):UI.T("复制","Copy")};
+    var cancel=new Button{Text=UI.T("关闭","Close"),DialogResult=DialogResult.Cancel};
+    file.SetBounds(12,122,110,32);action.SetBounds(226,122,94,32);cancel.SetBounds(326,122,94,32);
+    form.Controls.AddRange(new Control[]{text,hint,file,action,cancel});form.CancelButton=cancel;
+    file.Click+=(o,e)=>{
+     using(FileDialog dialog=import?(FileDialog)new OpenFileDialog():new SaveFileDialog{FileName=gameGroup+"-theme.txt"}){
+      dialog.Filter="Text (*.txt)|*.txt";
+      if(dialog.ShowDialog(form)!=DialogResult.OK)return;
+      try{
+       if(import){
+        if(new FileInfo(dialog.FileName).Length>4096){hint.Text=UI.T("文件过大","File too large");return;}
+        text.Text=File.ReadAllText(dialog.FileName);
+       }else{File.WriteAllText(dialog.FileName,text.Text);hint.Text=UI.T("已保存","Saved");}
+      }catch(IOException ex){hint.Text=ex.Message;}catch(UnauthorizedAccessException ex){hint.Text=ex.Message;}
+     }
+    };
+    action.Click+=(o,e)=>{
+     if(!import){
+      try{Clipboard.SetText(text.Text);hint.Text=UI.T("已复制","Copied");}
+      catch(System.Runtime.InteropServices.ExternalException ex){hint.Text=ex.Message;}
+     }else if(ImportTheme(text.Text))form.DialogResult=DialogResult.OK;
+     else hint.Text=UI.T("主题码格式有误，请检查颜色和开关数量","Invalid theme code. Check the colors and switches.");
+    };
+    return form.ShowDialog(this)==DialogResult.OK;
+   }
+  }
   string ThemeCode(){
    var fields=new string[13];
    for(int i=0;i<themeKeys.Length;i++)if(presetOrder[i]>=0)fields[presetOrder[i]]=(PanelColor(themeKeys[i]).ToArgb()&0xffffff).ToString("X6");
@@ -68,6 +134,7 @@ public partial class Pilot {
    var colors=drawingPartyTheme?partyColors:palette;
    Color result;
    if(colors.TryGetValue(key,out result))return result;
+   if(key=="physical"||key=="special"||key=="gear")return PanelColor("FFFFFF");
    if(key=="lowerText"||key=="heading")return PanelColor("FFFFFF");
    if(key=="lowerBorder")return PanelColor("97979C");
    if(key=="lowerBox")return PanelColor("212123");
@@ -274,6 +341,10 @@ public partial class Pilot {
    foreach(var pair in savedThemes)rows.Add("preset="+pair.Key+"|"+pair.Value);
    if(generation==4||generation==5)rows.Add("autoPartyTheme="+(autoPartyTheme?1:0));
    rows.Add("typeInk="+(typeInk?1:0));rows.Add("themeShadow="+(themeShadow?1:0));
+   if(NdsTheme){
+    rows.Add("moveIcons="+(moveIcons?1:0));rows.Add("tintIcons="+(tintIcons?1:0));rows.Add("blackBoxes="+(blackBoxes?1:0));
+    foreach(string key in ndsIconKeys)rows.Add("color"+key+"="+(PanelColor(key).ToArgb()&0xffffff).ToString("X6"));
+   }
    foreach(string key in themeKeys)rows.Add("color"+key+"="+(PanelColor(key).ToArgb()&0xffffff).ToString("X6"));
    for(int i=0;i<shortcuts.Length;i++)rows.Add("key"+i+"="+(int)shortcuts[i]);
    return rows.ToArray();
@@ -311,10 +382,13 @@ public partial class Pilot {
    showEffect=get("effect",0,1)>0;fastIcons=get("fast",0,1)>0;
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
    showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;
+   moveIcons=NdsTheme&&get("moveIcons",0,1)>0;tintIcons=NdsTheme&&get("tintIcons",0,1)>0;blackBoxes=NdsTheme&&get("blackBoxes",0,1)>0;
    autoPartyTheme=get("autoPartyTheme",0,1)>0;
    typeInk=get("typeInk",1,1)>0;themeShadow=get("themeShadow",1,1)>0;
    palette.Clear();
-   foreach(string key in themeKeys){
+   var keys=new List<string>(themeKeys);
+   if(NdsTheme)keys.AddRange(ndsIconKeys);
+   foreach(string key in keys){
     string hex;int number;
     if(values.TryGetValue("color"+key,out hex)&&hex.Length==6&&int.TryParse(hex,System.Globalization.NumberStyles.HexNumber,null,out number))
      palette[key]=Color.FromArgb(255,Color.FromArgb(number));
@@ -730,6 +804,11 @@ public partial class Pilot {
      }
      var custom=new Dictionary<string,Color>(palette);
      bool customInk=typeInk,customShadow=themeShadow;
+     var swatchKeys=new List<string>(themeKeys);
+     if(NdsTheme){
+      swatchKeys.AddRange(ndsIconKeys);
+      labels=(String.Join("|",labels)+UI.T("|物理图标|特殊图标|设置图标","|Physical icon|Special icon|Gear icon")).Split('|');
+     }
      var repaintAll=new List<Action>();
      combo(UI.T("主题预设","Theme"),presets.ToArray(),Math.Max(0,codes.IndexOf(ThemeCode())),n=>{
       if(n<0)return;
@@ -742,8 +821,11 @@ public partial class Pilot {
       foreach(var paint in repaintAll)paint();
      });
      var selector=(ComboBox)area.Controls[area.Controls.Count-1];
-     for(int i=0;i<themeKeys.Length;i++){
-      string key=themeKeys[i];
+     button(area,UI.T("导入主题","Import theme"),()=>{if(ExchangeTheme(true)){RefreshOptions();draw(2);}}).SetBounds(0,y,w/2-3,26);
+     button(area,UI.T("导出主题","Export theme"),()=>ExchangeTheme(false)).SetBounds(w/2,y,w/2-3,26);
+     y+=30;
+     for(int i=0;i<swatchKeys.Count;i++){
+      string key=swatchKeys[i];
       Button swatch=null;
       Action repaint=()=>{swatch.BackColor=PanelColor(key);swatch.ForeColor=swatch.BackColor.GetBrightness()>.53?Color.Black:Color.White;};
       swatch=button(area,labels[i],()=>{
@@ -757,8 +839,26 @@ public partial class Pilot {
       });
       swatch.SetBounds(i%2*(w/2),y+i/2*28,w/2-3,25);repaintAll.Add(repaint);repaint();
      }
-     var resetColors=button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();autoPartyTheme=false;typeInk=themeShadow=true;RefreshOptions();draw(2);});
-     resetColors.Name="resetColors";resetColors.SetBounds(0,y+168,w-3,26);
+     y+=((swatchKeys.Count+1)/2)*28;
+     bool syncing=false;
+     Action changed=()=>{
+      if(follow!=null)follow.Checked=false;
+      custom=new Dictionary<string,Color>(palette);customInk=typeInk;customShadow=themeShadow;
+      selector.SelectedIndex=0;
+     };
+     toggle(UI.T("按属性着色招式名","Color moves by type"),typeInk,b=>{if(!syncing){typeInk=b;changed();}});
+     var inkToggle=(CheckBox)area.Controls[area.Controls.Count-1];
+     toggle(UI.T("文字阴影","Text shadows"),themeShadow,b=>{if(!syncing){themeShadow=b;changed();}});
+     var shadowToggle=(CheckBox)area.Controls[area.Controls.Count-1];
+     repaintAll.Add(()=>{syncing=true;inkToggle.Checked=typeInk;shadowToggle.Checked=themeShadow;syncing=false;});
+     if(NdsTheme){
+      toggle(UI.T("显示招式属性图标","Move type icons"),moveIcons,b=>{moveIcons=b;follow.Checked=false;});
+      toggle(UI.T("彩色属性图标","Color type icons"),tintIcons,b=>{tintIcons=b;follow.Checked=false;});
+      toggle(UI.T("纯黑背景","Black backgrounds"),blackBoxes,b=>{blackBoxes=b;follow.Checked=false;});
+      toggle(UI.T("显示物理与特殊图标","Physical and special icons"),showCategory,b=>{showCategory=b;follow.Checked=false;});
+     }
+     var resetColors=button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();if(NdsTheme)showCategory=true;moveIcons=tintIcons=blackBoxes=autoPartyTheme=false;typeInk=themeShadow=true;RefreshOptions();draw(2);});
+     resetColors.Name="resetColors";resetColors.SetBounds(0,y,w-3,26);
     }else{
      var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle").Split('|');
      for(int i=0;i<names.Length;i++){

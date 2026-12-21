@@ -1913,6 +1913,7 @@ public partial class Pilot {
     drawingPartyTheme=PreparePartyTheme();
     try{
      if(drawingPartyTheme)e.Graphics.Clear(PanelColor("111113"));
+     else if(blackBoxes)e.Graphics.Clear(Color.Black);
      DrawTracker(e);
     }finally{drawingPartyTheme=false;}
    }
@@ -1926,11 +1927,11 @@ public partial class Pilot {
    g.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
    using(var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel))
    using(var rule=new Pen(PanelColor("97979C"))){
-    Action<int,int,int,int,string> box=(x,y,width,h,c)=>{using(var b=new SolidBrush(PanelColor(c)))g.FillRectangle(b,x,y,width,h);};
+    Action<int,int,int,int,string> box=(x,y,width,h,c)=>{using(var b=new SolidBrush(blackBoxes&&!drawingPartyTheme&&(c=="212123"||c=="lowerBox"||c=="111113")?Color.Black:PanelColor(c)))g.FillRectangle(b,x,y,width,h);};
     Rectangle bodyFrame=Rectangle.Empty;
     Action<string,int,int,string> label=(s,x,y,c)=>{
      using(var b=new SolidBrush(PanelColor(c))){
-      bool shadow=drawingPartyTheme&&b.Color.GetBrightness()>.55;
+      bool shadow=(drawingPartyTheme||(themeShadow&&!blackBoxes))&&b.Color.GetBrightness()>.55;
       if(bodyFrame.IsEmpty){
        if(shadow)g.DrawString(s,font,Brushes.Black,x+1,y+1,StringFormat.GenericTypographic);
        g.DrawString(s,font,b,x,y,StringFormat.GenericTypographic);return;
@@ -2144,7 +2145,7 @@ public partial class Pilot {
     DrawStatus(g,a,25,36);
     if(ds){
      bool favorite=bookmarks.Contains((int)a[0]);
-     PixelIcon(g,gearIcon,split-14,39,hover==52?gold:white);
+     PixelIcon(g,gearIcon,split-14,39,hover==52?gold:drawingPartyTheme?white:"gear");
      PixelIcon(g,favorite?markedIcon:bookmarkIcon,split-14,56,favorite||hover==53?gold:dim);
     }
     string displayed=DisplayName(pick,meta[0]);
@@ -2291,15 +2292,16 @@ public partial class Pilot {
      }
      bool categories=showCategory||drawingPartyTheme;
      int category=categories?DamageClass(m,type):0;
-     if(category!=0)PixelIcon(g,category==1?physicalIcon:specialIcon,9,y+3,drawingPartyTheme?"lowerText":white);
+     if(category!=0)PixelIcon(g,category==1?physicalIcon:specialIcon,9,y+3,drawingPartyTheme?"lowerText":category==1?"physical":"special");
      int nameX=categories&&moveClasses.Length>0?20:9;
-     if(drawingPartyTheme){
-      if(DrawTypeIcon(g,type,nameX,y+2))nameX+=35;
+     if(drawingPartyTheme||moveIcons){
+      bool colored=drawingPartyTheme||tintIcons;
+      if(colored&&DrawTypeIcon(g,type,nameX,y+2))nameX+=35;
       else{
        string tag=typeNames[type];
        int width=Math.Max(28,tag.Length*12+4);
-       box(nameX,y,width,13,colors[type]);
-       label(tag,nameX+width/2-tag.Length*6,y,"121212");
+       box(nameX,y,width,13,colored?colors[type]:"lowerText");
+       label(tag,nameX+width/2-tag.Length*6,y,colored?"121212":"lowerBox");
        nameX+=width+4;
       }
      }

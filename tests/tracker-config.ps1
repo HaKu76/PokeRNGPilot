@@ -1625,6 +1625,33 @@ return {afterRedraw=function()
   $click=[Windows.Forms.Control].GetMethod('OnClick',$f)
   $themeMethod=$t.GetMethod('ThemeCode',$f)
   $baseline=$themeMethod.Invoke($p,@())
+  $beforeTheme=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
+  $exchange=$t.GetMethod('ExchangeCode',$f)
+  $import=$t.GetMethod('ImportTheme',$f)
+  $ndsDefault='FFFFFF FFFFFF 00FF00 FF0000 FFFF00 FFFFFF AAAAAA 222222 AAAAAA 222222 000000 FFC631 7DB6FF DBDBDB 1 1 0 0 0 1'
+  $isNds=$gen -in 4,5
+  if($import.Invoke($p,@($ndsDefault)) -ne $isNds){throw "NDS format gate $code"}
+  if($isNds){
+   if($exchange.Invoke($p,@()) -ne $ndsDefault){throw "NDS default theme $code"}
+   if(!$import.Invoke($p,@($ndsDefault.Substring(7))) -or $exchange.Invoke($p,@()) -ne $ndsDefault){throw "Legacy NDS theme $code"}
+   $customCode=$ndsDefault.Replace('1 1 0 0 0 1','0 0 1 1 1 0')
+   if(!$import.Invoke($p,@($customCode.ToLowerInvariant()))){throw "NDS custom theme $code"}
+   $values=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
+   $t.GetMethod('LoadOptions',$f).Invoke($p,(,$beforeTheme))
+   $t.GetMethod('LoadOptions',$f).Invoke($p,(,$values))
+   if($exchange.Invoke($p,@()) -ne $customCode){throw "Lost theme values $code"}
+   $preview=New-Object Drawing.Bitmap $p.Width,$p.Height
+   try{
+    $p.DrawToBitmap($preview,$p.ClientRectangle)
+    if($preview.GetPixel(0,100).ToArgb() -ne [Drawing.Color]::Black.ToArgb()){throw "Black background $code"}
+   }finally{$preview.Dispose()}
+  }
+  if(!$import.Invoke($p,@($baseline)) -or $themeMethod.Invoke($p,@()) -ne $baseline){throw "GBA import $code"}
+  $unchanged=$exchange.Invoke($p,@())
+  foreach($bad in 'bad',($baseline+' 1'),('XX'+$baseline.Substring(2)),($ndsDefault+'2')){
+   if($import.Invoke($p,@($bad)) -or $exchange.Invoke($p,@()) -ne $unchanged){throw "Invalid theme accepted $code"}
+  }
+  $t.GetMethod('LoadOptions',$f).Invoke($p,(,$beforeTheme))
   foreach($tab in 0,1,2,3){
    $show.Invoke($p,@([int]$tab))
    $pane=$t.GetField('optionsPanel',$f).GetValue($p)
