@@ -588,7 +588,7 @@ public partial class Pilot {
     }else if(index==1){
      toggle(UI.T("遇敌时切换到对手","Switch to new opponent"),followEnemy,b=>followEnemy=b);
      toggle(UI.T("换队员时继续查看对手","Keep opponent selected"),lockEnemy,b=>lockEnemy=b);
-     toggle(UI.T("隐藏对手个体值和努力值","Hide opponent IVs and EVs"),hideValues,b=>hideValues=b);
+     toggle(UI.T("隐藏对手个体值和努力值","Hide opponent IVs and EVs"),hideValues,b=>{hideValues=b;SyncCoverage(false);});
      toggle(UI.T("显示对手剩余 PP","Show remaining enemy PP"),actualPP,b=>actualPP=b);
      if(hoenn||kanto)toggle(UI.T("底栏显示精灵球捕获率","Poké Ball catch rate"),showCatchRate,b=>showCatchRate=b);
      toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);

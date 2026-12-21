@@ -558,8 +558,7 @@ public partial class Pilot {
     var m=entry.Value;
     double best=0;
     foreach(int type in customTypes){
-     double v=Factor(type,m[2])*(m[2]==m[3]?1:Factor(type,m[3]));
-     if(id==292&&v<2)v=0;
+     double v=MoveMatchup(type,manualCoverage?0:coverageAbility,id==292?25:0,m[2],m[3]);
      best=Math.Max(best,v);
     }
     coverageGroups[Array.IndexOf(coverageFactors,best)].Add(id);
@@ -569,15 +568,31 @@ public partial class Pilot {
     return cmp==0?a.CompareTo(b):cmp;
    });
   }
+  int coverageAbility;
   void CurrentCoverage(){
-   manualCoverage=false;customTypes.Clear();
+   manualCoverage=false;
+   SyncCoverage(true);
+  }
+  void SyncCoverage(bool force){
+   if(manualCoverage||page!=ViewPage.Coverage)return;
    var mon=slots[pick];
+   int mask=0,ability=0;
+   if(includeAbility&&mon!=null){
+    int skill=ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
+    if(skill==104||skill==113||skill==163||skill==164)ability=skill;
+   }
    if(mon!=null)for(int i=0;i<4;i++){
     int move=(int)mon[12+i*2];
     if(move==237&&pick>=6&&hideValues)continue;
     int type=MoveType(move,mon);
-    if(type>=0&&type<(generation>=6?18:17))customTypes.Add(type);
+    if(type>=0&&type<(generation>=6?18:17))mask|=1<<type;
    }
+   int old=0;
+   foreach(int type in customTypes)old|=1<<type;
+   if(!force&&mask==old&&ability==coverageAbility)return;
+   coverageAbility=ability;
+   customTypes.Clear();
+   for(int i=0;i<18;i++)if((mask&(1<<i))!=0)customTypes.Add(i);
    BuildCoverage();
   }
   int CoverageHit(int x,int y){
@@ -1403,6 +1418,7 @@ public partial class Pilot {
    UpdateExtensions();
    if(refreshChart!=null)refreshChart();
    if(slots[pick]==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
+   SyncCoverage(false);
    Invalidate();
   }
   static bool Numbers(string[] fields,out long[] values){
@@ -1593,7 +1609,7 @@ public partial class Pilot {
       for(int i=0;i<(generation<6?17:18);i++){
        double factor=0;
        if(defense)factor=DefenseMultiplier(i,activeSkill,Factor(i,meta[2])*(meta[2]==meta[3]?1:Factor(i,meta[3])));
-       else foreach(int attack in attacks)if(attack>=0)factor=Math.Max(factor,Factor(attack,i));
+       else foreach(int attack in attacks)if(attack>=0)factor=Math.Max(factor,MoveMatchup(attack,manualCoverage?0:coverageAbility,0,i,i));
        int x=6+i%3*(w/3),y=65+i/3*24;
        box(x,y,w/3-8,22,"212123");
        label(typeNames[i],x+3,y+5,colors[i]);

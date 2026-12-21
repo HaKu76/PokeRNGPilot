@@ -377,13 +377,31 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $groups=$t.GetField('coverageGroups',$f).GetValue($p)
   if($code -match '^IR' -and !$groups[3].Contains((479*32+4))){throw "Fan Rotom coverage $code"}
   if(!$groups[0].Contains(292) -or !$groups[0].Contains(74) -or !$groups[5].Contains(130)){throw "Electric coverage $code"}
+  $sync=$t.GetMethod('SyncCoverage',$f)
+  $coverageSlots[0][12]=1
+  $sync.Invoke($p,@($false))
+  if(!$groups[0].Contains(92) -or !$groups[2].Contains(74)){throw "Coverage move refresh $code"}
+  if($code -match '^(AD|AP|CP|IP|IR|EK|EC|BN|A2)'){
+   $coverageSlots[0][11]=113
+   $sync.Invoke($p,@($false))
+   if(!$groups[3].Contains(92) -or !$groups[0].Contains(292)){throw "Coverage Scrappy $code"}
+   $coverageSlots[0][11]=104
+   $coverageSlots[0][12]=85
+   $sync.Invoke($p,@($false))
+   if(!$groups[3].Contains(292)){throw "Coverage Mold Breaker $code"}
+  }
+  $coverageSlots[0][11]=0
+  $coverageSlots[0][12]=85
+  $sync.Invoke($p,@($false))
   & $pressPanel 20 67
+  $sync.Invoke($p,@($false))
   if($groups[0].Contains(74) -or !$groups[0].Contains(292)){throw "Dual coverage $code"}
   & $pressPanel ($p.Width-100) 42
   if(($groups|ForEach-Object {$_}) -contains 1 -or !(($groups|ForEach-Object {$_}) -contains 3)){throw "Final only $code"}
   & $pressPanel 180 121
   if($groups[3].Count -lt 13){throw "Coverage neutral list $code"}
   & $pressPanel 290 220
+  $sync.Invoke($p,@($false))
   if($t.GetField('coverageStart',$f).GetValue($p) -ne 12){throw "Coverage next $code"}
   $screen=New-Object Drawing.Bitmap 328,234
   try{
