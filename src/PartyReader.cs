@@ -236,7 +236,22 @@ internal sealed class PartyReader {
    }
    if(!four){
     int hp=U16(ram,live+0x10),max=U16(ram,live+14);
-    if(max<1||max>1024||hp>max||ram[live+24]!=int.Parse(fields[2]))continue;
+    int level=ram[live+0x18];
+    if(max<1||max>1024||hp>max||level<1||level>100)continue;
+    if(opponent&&level!=int.Parse(fields[2]))continue;
+    // BattleHandlerGen5._readBattleStats: only player stats are exposed.
+    // During a switch the battle block can be partially populated.
+    if(!opponent){
+     bool complete=true;
+     for(int j=0;j<5;j++){
+      int stat=U16(ram,live+0xee+2*j);
+      if(stat<1||stat>999){complete=false;break;}
+     }
+     if(complete){
+      fields[2]=level.ToString();
+      for(int j=0;j<5;j++)fields[5+j]=U16(ram,live+0xee+2*j).ToString();
+     }else if(level!=int.Parse(fields[2]))continue;
+    }
     fields[4]=max.ToString();fields[10]=hp.ToString();
     for(int j=0;j<4;j++){
      int move=live+0x104+14*j;

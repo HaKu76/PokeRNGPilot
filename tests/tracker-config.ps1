@@ -506,6 +506,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      [BitConverter]::GetBytes((0x2000000+$live)).CopyTo($ram,($rootAt+28*$side))
      [BitConverter]::GetBytes((0x2000000+$source)).CopyTo($ram,$live)
      $ram[$live+14]=20;$ram[$live+16]=9;$ram[$live+24]=5
+     if(!$side){$ram[$live+24]=6}
+     ([byte[]](24,1,32,0,44,0,51,0,67,0)).CopyTo($ram,($live+0xee))
      $at=$live+0xfc
      ([byte[]](12,0,5,7,4,6,11)).CopyTo($ram,$at)
     }
@@ -514,10 +516,26 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $plain=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
    $liveRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
    if($liveRows[9] -notmatch '^1 ' -or $liveRows[3] -notmatch ' 12 0 5 7 4 6 11 (16|4) 1$' -or $liveRows[8].Split().Count -ne 41 -or $plain[3].Split().Count -ne 32){throw "NDS active slots $code"}
+   if(!$four){
+    if($liveRows[3] -notmatch '^1 22 6 0 20 280 32 44 51 67 9 ' -or $liveRows[8] -match ' 280 32 ' -or $plain[3] -notmatch '^1 22 5 0 20 0 0 0 0 0 12 '){throw "Gen5 player battle stats $code"}
+    $ram[0x300018]=5
+    $ram[0x3000f2]=0
+    $partial=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
+    if($partial[3] -notmatch '^1 22 5 0 20 0 0 0 0 0 9 '){throw "Gen5 partial stats $code"}
+    $ram[0x3000f2]=44
+   }
    $p.UpdateTeam($liveRows,$null)
    $counts=$t.GetField('encounterStats',$f).GetValue($p)[1]
    $individuals=$counts.GetType().GetField('individuals',$f).GetValue($counts)
    $before=$individuals.Count
+   if(!$four){
+    if($liveRows[3] -notmatch '^1 22 6 0 20 280 32 44 51 67 9 ' -or $liveRows[8] -match ' 280 32 ' -or $plain[3] -notmatch '^1 22 5 0 20 0 0 0 0 0 12 '){throw "Gen5 player battle stats $code"}
+    $ram[0x300018]=5
+    $ram[0x3000f2]=0
+    $partial=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
+    if($partial[3] -notmatch '^1 22 5 0 20 0 0 0 0 0 9 '){throw "Gen5 partial stats $code"}
+    $ram[0x3000f2]=44
+   }
    $p.UpdateTeam($liveRows,$null)
    if(!$before -or $before -ne $individuals.Count){throw "Encounter count $code"}
    $t.GetMethod('ShowEncounterStats',$f).Invoke($p,$null)
