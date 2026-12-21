@@ -320,9 +320,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($t.GetField('fieldPage',$f).GetValue($p) -ne $i){throw "Battle page $code $i"}
    }
    $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,100,90,0)))
+   $links=$t.GetField('fieldMoves',$f).GetValue($p)
+   $delayed='delayed 0 0 0 1 4 0 2 0 248 0 0 0 0 0 0 0 0 0 3 2 353 0 0 1'
+   $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0',$delayed)),$null)
+   if(($links.Values -join ',') -ne '273,248,353,282' -or $effects[0] -notlike '*1*5*' -or $effects[2] -notlike '*3*'){throw "Delayed move $code"}
+   $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0',($delayed -replace '3 2 353 0 0 1','0 2 353 0 0 0'))),$null)
+   if($effects.Count -ne 2){throw "Expired move $code"}
    $extraStatus='volatile '+('0 '*33)+'36 33 0 0 0 2 0 3 301 2 0'
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0',$extraStatus)),$null)
-   $links=$t.GetField('fieldMoves',$f).GetValue($p)
    if($effects.Count -ne 5 -or $effects[1] -notlike '*3*' -or ($links.Values -join ',') -ne '73,195,50,301,269'){throw "Volatile effects $code"}
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0','volatile 1')),$null)
    if($effects.Count -or $links.Count){throw "Stale volatile effects $code"}

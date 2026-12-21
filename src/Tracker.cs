@@ -219,7 +219,29 @@ public partial class Pilot {
     if(data[p+9]>0&&data[p+9]<=2)add(269,turns(data[p+9]));
    }
   }
-  void ReadField(string line,string sides,string effects){
+  void ReadDelayed(string line,string[] positions){
+   long[] data;
+   if(line==null||!Numbers(line.Substring(8).Split(' '),out data)||data.Length!=6*positions.Length||
+      Array.Exists(data,v=>v<0||v>65535))return;
+   for(int i=0;i<positions.Length;i++){
+    int p=i*6;
+    Action<int,long,string> add=(move,count,source)=>{
+     fieldMoves.Add(fieldEffects.Count,move);
+     string time=count==0?"":" · "+count+UI.T(" 回合",count==1?" turn":" turns");
+     fieldEffects.Add(positions[i]+"    "+moves[move]+time+source);
+    };
+    if(data[p]>0&&data[p]<=3&&(data[p+2]==248||data[p+2]==353)){
+     long from=data[p+1];
+     add((int)data[p+2],data[p],from<positions.Length?" ← "+positions[from]:"");
+    }
+    if(data[p+3]>0&&data[p+3]<=2){
+     long slot=data[p+4];
+     add(273,data[p+3],slot<6?UI.T(" ← 队伍 "," ← Slot ")+(slot+1):"");
+    }
+    if(data[p+5]==1)add(282,0,"");
+   }
+  }
+  void ReadField(string line,string sides,string effects,string delayed){
    fieldMoves.Clear();
    fieldEffects.Clear();weatherCaption=null;
    long[] values;
@@ -232,6 +254,7 @@ public partial class Pilot {
    if(weather!=0&&(weather&0x56)==0&&values[1]>0)weatherCaption+=" · "+values[1]+UI.T(" 回合"," turns");
    ReadSides(sides);
    string[] positions=values.Length==4?UI.T("我方|对手","Ally|Foe").Split('|'):UI.T("我方左|对手左|我方右|对手右","Ally L|Foe L|Ally R|Foe R").Split('|');
+   ReadDelayed(delayed,positions);
    int[] moveIds={116,144,0,99,164,194,0,171,174,193,111,259};
    for(int i=2;i<values.Length;i++){
     long bits=values[i];
@@ -847,7 +870,7 @@ public partial class Pilot {
      string shown=DisplayName(slot,int.Parse(stats[slots[slot][0]-1].Split()[0]));
      if(shown!=speciesName)msg=shown+" · "+speciesName;
     }
-    if(hit>=1000)msg=UI.T("查看招式 · ","Move details · ")+moves[hit-1000];
+    if(hit>=1000)msg=fieldEffects[(fieldPage-1)*6+(e.Y-66)/23]+Environment.NewLine+UI.T("查看招式 · ","Move details · ")+moves[hit-1000];
     if(hit==76)msg=UI.T("切换招式与场上状态","Cycle moves and field effects");
     if(hit==75)msg=moves[enemyMove]+UI.T(" · 查看招式"," · Move details");
     if(hit>=70&&hit<=74)msg=hit==70?(showCatchRate?Item(catchState[11]>0?5:4)+" · ":"")+UI.T("比较精灵球捕获率","Compare catch rates"):hit==74?UI.T("返回","Back"):UI.T("仅预估捕获率，不改变游戏 HP","Preview only. Game HP stays unchanged.");
@@ -1022,8 +1045,9 @@ public partial class Pilot {
    var fieldStatus=Array.Find(data,line=>line.StartsWith("field-status "));
    var sideStatus=Array.Find(data,line=>line.StartsWith("side-status "));
    var effects=Array.Find(data,line=>line.StartsWith("volatile "));
-   string key=effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
-   ReadField(fieldStatus,sideStatus,effects);
+   var delayed=Array.Find(data,line=>line.StartsWith("delayed "));
+   string key=delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
+   ReadField(fieldStatus,sideStatus,effects,delayed);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
    for(int i=0;i<6;i++)nicknames[i]=words.Length==7?DecodeName(words[i+1]):"";
    if(hoenn||kanto)SetRoute(layout,wins);
@@ -1175,7 +1199,12 @@ public partial class Pilot {
        for(int j=start;j<Math.Min(start+6,fieldEffects.Count);j++){
         int y=69+(j-start)*23;
         bool clickable=fieldMoves.ContainsKey(j);
-        label(fieldEffects[j],10,y,clickable?gold:white);
+        using(var format=new StringFormat(StringFormat.GenericTypographic))
+        using(var brush=new SolidBrush(PanelColor(clickable?gold:white))){
+         format.FormatFlags|=StringFormatFlags.NoWrap;
+         format.Trimming=StringTrimming.EllipsisCharacter;
+         g.DrawString(fieldEffects[j],font,brush,new RectangleF(10,y,w-38,22),format);
+        }
         if(clickable)label("›",w-23,y,gold);
        }
        if(lastPage>1)label(fieldPage+" / "+lastPage,w-65,214,dim);

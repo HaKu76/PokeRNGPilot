@@ -854,6 +854,21 @@ local tracking,check,showBattle=false,0,false
 local nextPoll,nextCommand=0,0
 local hint,replay,resume
 -- Ironmon Battle.update: only reveal damage after the turn changes.
+local function delayedSummary(n)
+ local base=mons+((rs or frlg) and 0x33c or 0x34c)
+ local values={}
+ for i=0,n-1 do
+  local slot=emu:read16(mons-22+i*2)
+  local knocked=emu:read8(base+0x29+i%2)
+  values[#values+1]=emu:read8(base+i)
+  values[#values+1]=emu:read8(base+4+i)
+  values[#values+1]=emu:read16(base+0x18+i*2)
+  values[#values+1]=emu:read8(base+0x20+i)
+  values[#values+1]=emu:read8(base+0x24+i)
+  values[#values+1]=slot<6 and ((knocked>>slot)&1) or 0
+ end
+ return "delayed "..table.concat(values," ")
+end
 local function volatileSummary(n)
  local base=mons+((rs or frlg) and 0x218 or 0x228)
  local fields={}
@@ -1127,7 +1142,7 @@ local function update()
      local second=right>=0 and member(enemy+100*right,mons+264) or "-"
      f:write("double "..partner.." "..second.."\n")
     end
-    if own>=0 and foe>=0 and foe<6 then f:write(fieldSummary(battlers).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n") end
+    if own>=0 and foe>=0 and foe<6 then f:write(fieldSummary(battlers).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n"..delayedSummary(battlers).."\n") end
     if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write(partyNames(count).."\n")
     if balls then f:write(balls.."\n") end
