@@ -17,6 +17,40 @@ public partial class Pilot {
    internal readonly List<string[]> entries=new List<string[]>();
   }
   readonly List<RoutePage> routes=new List<RoutePage>();
+  readonly Dictionary<int,int> mapRoutes=new Dictionary<int,int>();
+  void NdsLocation(string line){
+   int map,index;
+   if(line==null||!int.TryParse(line.Substring(9),out map)){currentRoute=0;return;}
+   ReadRoutes();
+   if(!mapRoutes.TryGetValue(map,out index)){currentRoute=0;return;}
+   if(currentRoute==index)return;
+   currentRoute=index;
+   var wild=new HashSet<string>();
+   foreach(var entry in routes[index-1].entries)wild.Add(entry[3]);
+   routeSummary=UI.T("野生 ","Wild ")+wild.Count+UI.T(" 种  ›"," species  ›");
+  }
+  void ReadWildRoutes(){
+   string file=Asset("wild"+gameGroup+".gz");
+   if(!File.Exists(file))return;
+   using(var zip=new GZipStream(File.OpenRead(file),CompressionMode.Decompress))
+   using(var reader=new StreamReader(zip)){
+    RoutePage route=null;
+    string line;
+    while((line=reader.ReadLine())!=null){
+     var a=line.Split('	');
+     if(a[0]=="A"){
+      route=new RoutePage{title=UI.English?a[1]:a[2],search=a[1]+" "+a[2]};
+      routes.Add(route);
+      foreach(string key in a[3].Split(',')){
+       int map;if(int.TryParse(key,out map))mapRoutes[map]=routes.Count;
+      }
+     }else if(route!=null){
+      route.entries.Add(a);
+      route.search+=" "+species[int.Parse(a[3])-1];
+     }
+    }
+   }
+  }
   void ReadRoutes(){
    if(routes.Count!=0||generation>5||gameGroup=="GC6"||gameGroup=="GXX")return;
    string code=gameGroup=="APA"?"ADA":gameGroup=="IPG"?"IPK":gameGroup=="IRD"?"IRE":gameGroup;
@@ -48,8 +82,18 @@ public partial class Pilot {
      }
     }
    }
+   if(ds)ReadWildRoutes();
   }
   string EncounterName(string key){
+   if(ds&&key.Contains(":")){
+    var parts=key.Split(':');
+    bool five=generation==5;
+    string method=(five?UI.T("草丛|深色草丛|摇动草丛|冲浪|水纹冲浪|钓鱼|水纹钓鱼","Grass|Dark grass|Rustling grass|Surf|Ripple surf|Fishing|Ripple fishing"):
+     UI.T("草丛|冲浪|破旧钓竿|好钓竿|厉害钓竿|碎岩","Grass|Surf|Old Rod|Good Rod|Super Rod|Rock Smash")).Split('|')[int.Parse(parts[0])];
+    if(parts[1].Length==(five?4:3))return method;
+    var periods=(five?UI.T("春|夏|秋|冬","Spring|Summer|Fall|Winter"):UI.T("早晨|白天|夜晚","Morning|Day|Night")).Split('|');
+    return method+"  "+String.Join("/",Array.ConvertAll(parts[1].ToCharArray(),c=>periods[c-'0']));
+   }
    switch(key){
     case "Walking":return UI.T("草丛 / 洞窟","Walking");
     case "Surfing":return UI.T("冲浪","Surfing");
@@ -234,7 +278,7 @@ public partial class Pilot {
    Func<string,int,string> name=(k,i)=>k=="R"?routes[i-1].title:k=="P"?species[i-1]:k=="A"?abilities[i-1]:moves[i];
    var query=new Dictionary<string,string>{{"P",""},{"M",""},{"A",""},{"R",""}};
    var keys=routes.Count==0?new[]{"P","M","A"}:new[]{"P","M","A","R"};
-   var titles=new[]{UI.T("宝可梦","Pokémon"),UI.T("招式","Moves"),UI.T("特性","Abilities"),generation==3?UI.T("道路","Routes"):UI.T("训练家","Trainers")};
+   var titles=new[]{UI.T("宝可梦","Pokémon"),UI.T("招式","Moves"),UI.T("特性","Abilities"),UI.T("道路","Routes")};
    int unit=(host.Width-50)/keys.Length;
    for(int i=0;i<keys.Length;i++){
     string key=keys[i];
@@ -279,8 +323,10 @@ public partial class Pilot {
         var route=routes[i-1];
         if(route.search.IndexOf(needle,StringComparison.OrdinalIgnoreCase)<0)continue;
         text=route.title;
+        if(ds&&route.entries.Count!=0)
+         text=(route.entries[0][0]=="D"?UI.T("训练家  ","Trainer  "):UI.T("遇敌    ","Wild  "))+text;
         if(currentRoute==i){
-         ids.Insert(0,i);list.Items.Insert(0,UI.T("当前位置  ","Here  ")+text);continue;
+         ids.Insert(0,i);list.Items.Insert(0,UI.T("当前位置  ","Here  ")+route.title);continue;
         }
        }else if(text.IndexOf(needle,StringComparison.OrdinalIgnoreCase)<0)continue;
        ids.Add(i);list.Items.Add(text);
@@ -356,7 +402,7 @@ public partial class Pilot {
      foreach(var a in route.entries)if(a[0]=="W"){
       if(area!=a[2]){area=a[2];row(EncounterName(area),gold);}
       string rate=a[6].EndsWith(".0")?a[6].Substring(0,a[6].Length-2):a[6];
-      jump("P",int.Parse(a[3]),"Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5])+"   "+rate+"%   ");
+      jump("P",int.Parse(a[3]),"Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5])+(rate==""?"   ":"   "+rate+"%   "));
      }
      if(route.entries.Count==0)row(UI.T("暂无训练家或遇敌资料","No encounter data"),muted);
     }else if(k=="P"){

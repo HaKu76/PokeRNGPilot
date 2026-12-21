@@ -158,7 +158,7 @@ public partial class Pilot {
   void RefreshOptions(){
    BackColor=PanelColor("111113");
    footerTimer.Interval=new[]{3500,7000,3500,1750,1167,875}[rotation];
-   footerTimer.Enabled=Visible&&(pedometer||showRoute||rotateStages||rotateDamage||rotateField)&&rotation!=0&&(hoenn||kanto);
+   footerTimer.Enabled=Visible&&(pedometer||showRoute||rotateStages||rotateDamage||rotateField)&&rotation!=0&&HasRoamers;
    portraitTimer.Interval=iconSet==7?33:iconSet==5?(fastIcons?133:167):1000;
    portraitTimer.Enabled=Visible&&(iconSet==5||iconSet==7);
    Invalidate();
@@ -560,14 +560,14 @@ public partial class Pilot {
      combo(UI.T("头像","Portrait"),portraits.Split('|'),iconSet,n=>{iconSet=n;preview.Invalidate();});
      combo(UI.T("头像朝向","Direction"),UI.T("正面|向左|向右|背面","Front|Left|Right|Back").Split('|'),direction,n=>{direction=n;preview.Invalidate();});
      combo(UI.T("徽章","Badges"),UI.T("全部|已获得|隐藏","All|Earned|Hide").Split('|'),badgeStyle,n=>badgeStyle=n);
+     if(HasRoamers)toggle(UI.T("当前位置","Current location"),showRoute,b=>showRoute=b);
      if(hoenn||kanto){
-      toggle(UI.T("当前位置","Current location"),showRoute,b=>showRoute=b);
       toggle(UI.T("场上状态","Field effects"),rotateField,b=>rotateField=b);
       toggle(UI.T("最近受到的伤害","Last damage taken"),rotateDamage,b=>rotateDamage=b);
       toggle(UI.T("战斗能力变化","Battle stat changes"),rotateStages,b=>rotateStages=b);
       toggle(UI.T("计步器","Pedometer"),pedometer,b=>pedometer=b);
-      combo(UI.T("底栏轮播","Rotation"),UI.T("关闭|0.5×|1×|2×|3×|4×","Off|0.5×|1×|2×|3×|4×").Split('|'),rotation,n=>rotation=n);
      }
+     if(HasRoamers)combo(UI.T("底栏轮播","Rotation"),UI.T("关闭|0.5×|1×|2×|3×|4×","Off|0.5×|1×|2×|3×|4×").Split('|'),rotation,n=>rotation=n);
      if(TwoRegions)combo(UI.T("地区","Regions"),UI.T("城都和关都|关都和城都|仅城都|仅关都","Johto + Kanto|Kanto + Johto|Johto|Kanto").Split('|'),badgeRegion,n=>badgeRegion=n);
      if(generation<=5&&(ds||hoenn||kanto)){
       string layouts=UI.T("下方|上方|左侧|右侧","Below|Above|Left|Right");

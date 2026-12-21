@@ -219,7 +219,8 @@ internal sealed class PartyReader {
   return "stats "+String.Join(" ",values);
  }
  // Gen IV Real96 scripts use 20-byte slots. Platinum skips the unused Darkrai slot.
- string Roamers4(byte[] ram,int team,bool hg,bool pt){
+ string Roamers4(byte[] ram,int team,bool hg,bool pt,out int player){
+  player=-1;
   int at=team+(hg?0x681c:pt?0x7f54:0x7308);
   int[] expected=hg?(code.StartsWith("IPK")?new[]{243,244,380,0}:new[]{243,244,0,381}):pt?new[]{481,488,0,146,145,144}:new[]{481,488};
   if(at<0||at>ram.Length-20*expected.Length)return null;
@@ -227,7 +228,7 @@ internal sealed class PartyReader {
   int[] profile;
   if(!profiles.TryGetValue(code+(rev?"*":""),out profile))return null;
   int root=Pointer(ram,profile[3]),pos=root+(hg?0x1244:pt?0x1294:0x144c);
-  int player=root>=0&&pos<=ram.Length-2?U16(ram,pos):-1;
+  player=root>=0&&pos<=ram.Length-2?U16(ram,pos):-1;
   var active=new List<string>();
   bool invalid=false;
   foreach(int dex in expected){
@@ -298,7 +299,9 @@ internal sealed class PartyReader {
   rows[rows.Length-2]="stones "+(medicine==null?0:EvolutionStones(ram,medicineAt,four,hg));
   rows[rows.Length-1]="names "+String.Join(" ",names);
   if(four||code.StartsWith("IRB")||code.StartsWith("IRA")){
-   string roam=four?Roamers4(ram,team,hg,pt):Roamer5(ram,team);
+   int player=team+0x1af58<=ram.Length-2?U16(ram,team+0x1af58):-1;
+   string roam=four?Roamers4(ram,team,hg,pt,out player):Roamer5(ram,team);
+   if(player>=0){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]="location "+player;}
    if(roam!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=roam;}
   }
   if(pt||hg){

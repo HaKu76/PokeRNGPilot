@@ -374,7 +374,7 @@ public partial class Pilot {
   long Steps{get{return gameCounters==null?0:Math.Max(0L,gameCounters[1]-stepsBase);}}
   int CurrentFooter{
    get{
-    if(!(hoenn||kanto)||page!=ViewPage.Home||statsOpen||bagOpen||pick>=6||slots[pick]==null||slots[6]!=null)return -1;
+    if(!HasRoamers||page!=ViewPage.Home||statsOpen||bagOpen||pick>=6||slots[pick]==null||slots[6]!=null)return -1;
     for(int i=0;i<3;i++){
      int n=((rotation==0?0:footerPage)+i)%3;
      if(n==0&&pedometer&&gameCounters!=null&&mapInfo!=null)return 0;
@@ -1673,6 +1673,7 @@ public partial class Pilot {
    else if(uint.TryParse(data[1],out id))SwitchLog(id.ToString("X8"));
    if(hoenn||kanto||records4)ReadCounters(Array.Find(data,line=>line.StartsWith("stats ")));
    var loc=Array.Find(data,line=>line.StartsWith("map "));
+   string location=Array.Find(data,r=>r.StartsWith("location "));
    string roamLine=Array.Find(data,r=>r.StartsWith("roam "));
    var fight=Array.Find(data,line=>line.StartsWith("battle "));
    var inventory=Array.Find(data,line=>line.StartsWith("balls "));
@@ -1696,11 +1697,12 @@ public partial class Pilot {
    var delayed=Array.Find(data,line=>line.StartsWith("delayed "));
    string activePrefix="active"+generation+" ";
    var battlers=generation>=3&&generation<=5?Array.FindAll(data,line=>line.StartsWith(activePrefix)):new string[0];
-   string key=String.Join("|",battlers)+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones;if(last==key)return;
+   string key=String.Join("|",battlers)+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location;if(last==key)return;
    ReadField(fieldStatus,sideStatus,effects,delayed);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
    for(int i=0;i<6;i++)nicknames[i]=words.Length==7?DecodeName(words[i+1]):"";
    if(hoenn||kanto)SetRoute(layout,wins);
+   else if(ds&&HasRoamers)NdsLocation(location);
    if(generation>=4&&HasRoamers)ReadRoamers(roamLine);
    mapInfo=null;
    if(loc!=null){
@@ -2186,7 +2188,7 @@ public partial class Pilot {
      }
      label(UI.T("战斗详情 ›","Battle ›"),w-80,217,gold);
     }else if(RouteView){
-     int routeX=w-166;
+     int routeX=w-(ds?120:166);
      var clip=g.Save();g.SetClip(new Rectangle(5,Footer,routeX-10,20));
      label(routes[currentRoute-1].title,8,217,gold);g.Restore(clip);
      label(routeSummary,routeX,217,white);

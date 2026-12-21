@@ -747,6 +747,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   }
   if($code -match '^(AXV|AXP|BPE|BPR|BPG|ADA|APA|CPU|IPK|IPG|IRB|IRA|IRE|IRD)'){
    $routes=$t.GetField('routes',$f).GetValue($p)
+   if($code -match '^(ADA|APA|CPU|IPK|IPG|IR.)' -and $t.GetField('mapRoutes',$f).GetValue($p).Count -lt 70){throw "NDS missing wild locations $code"}
    if(!$routes.Count){throw "$code missing routes"}
    foreach($route in $routes){
     $entries=$route.GetType().GetField('entries',$f).GetValue($route)
@@ -1128,6 +1129,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }
     $readRoam4={ $p.UpdateTeam([string[]]$panelRead.Invoke($reader,@($roamRam.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null) }
     & $readRoam4
+    if($t.GetField('currentRoute',$f).GetValue($p) -le 0){throw "Live route $code"}
     $group4=$t.GetField('roamers',$f).GetValue($p)
     $count4=if($pt){5}elseif($hg){3}else{$ids4.Count}
     $lastRoamer=if($code -eq "IPKJ"){380}else{$ids4[-1]}
@@ -1166,6 +1168,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $roamRows=[string[]](& $roamRead)
     if($roamRows -notcontains "roam $species5 337 337 40 71 2 10 4294967295 1040187423"){throw "roam read $code $($roamRows[-1])"}
     $p.UpdateTeam($roamRows,$null)
+    if($t.GetField('currentRoute',$f).GetValue($p) -le 0){throw "Live BW route $code"}
     $view=$t.GetField('page',$f)
     $oldView=$view.GetValue($p)
     $view.SetValue($p,[Enum]::Parse($view.FieldType,'Menu'))
@@ -1326,6 +1329,31 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }
    $ram[$at+2]=13
    if($panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))[8].Split().Count -ne 34){throw "invalid NDS stages $code"}
+   if($four -or $bw){
+    $locId=if($hg){33}elseif($four){342}else{337}
+    $routeName=if($hg){'29'}elseif($four){'201'}else{'7'}
+    $fieldRows=[string[]]$plain.Clone()
+    $fieldRows[8]='-'
+    $p.UpdateTeam([string[]]($fieldRows+@("location $locId")),$null)
+    $routeIndex=$t.GetField('currentRoute',$f).GetValue($p)
+    $here=$routes[$routeIndex-1]
+    if($routeIndex -le 0 -or $here.GetType().GetField('title',$f).GetValue($here) -notmatch $routeName){throw "NDS wrong location $code"}
+    $t.GetField('pick',$f).SetValue($p,1)
+    $t.GetField('footerPage',$f).SetValue($p,2)
+    $t.GetField('showRoute',$f).SetValue($p,$true)
+    $t.GetField('page',$f).SetValue($p,[Enum]::Parse($t.GetField('page',$f).FieldType,'Home'))
+    if($hit.Invoke($p,@(38,220)) -ne 56){throw "NDS route footer $code"}
+    & $pressPanel 38 220
+    $wildDex=$t.GetField('dexPanel',$f).GetValue($p)
+    if(!$wildDex -or $wildDex.IsDisposed){throw "NDS route jump $code"}
+    $preview=New-Object Drawing.Bitmap 328,234
+    try{
+     $p.DrawToBitmap($preview,$p.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$preview.Save((Join-Path $env:PRP_PREVIEW_DIR "route-$code.png"))}
+    }finally{$preview.Dispose();$wildDex.Dispose()}
+    $p.UpdateTeam([string[]]($fieldRows+@('location 65535')),$null)
+    if($t.GetField('currentRoute',$f).GetValue($p)){throw "Stale NDS location $code"}
+   }
   }
   if($code -in 'IPKJ','IPGJ'){
    $readerType=$a.GetType('PartyReader')
