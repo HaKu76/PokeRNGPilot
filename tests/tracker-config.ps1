@@ -790,6 +790,36 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }
    if($table.HM01 -ne 15 -or ($code -match '^IP' -and $table.HM05 -ne 250) -or ($code -match '^IR' -and $table.TM95 -ne 555)){throw "Machine order $code"}
    if($expectedMachines -ge 100){
+    $variants=$t.GetField('formLevels',$f).GetValue($p)
+    if($variants.Count -ne $t.GetField('formStats',$f).GetValue($p).Count -or $variants[13217] -notmatch '26:350,' -or $variants[13218] -notmatch '26:429,'){throw "Variant table $code"}
+    $sampleForm=New-Object long[] 34
+    $sampleForm[0]=413;$sampleForm[33]=1
+    $keyForm=$t.GetMethod('LearnKey',$f).Invoke($p,(,$sampleForm.PSObject.BaseObject))
+    if($keyForm -ne 13217){throw "Learn key $code"}
+    $header.Invoke($p,@(13217,10))
+    $expectedNext=if($code -match '^(ADA|APA)'){20}else{15}
+    if($t.GetField('upcoming',$f).GetValue($p) -ne $expectedNext){throw "Variant next move $code"}
+    $open.Invoke($p,@('P',413))
+    $vh=$t.GetField('dexPanel',$f).GetValue($p)
+    $tapGym.Invoke($vh.Controls.Find('FormLevels13218',$true)[0],@([EventArgs]::Empty))
+    $vb=$vh.Controls | Where-Object {$_.AutoScroll} | Select-Object -First 1
+    $variantMove=$t.GetField('moves',$f).GetValue($p)[429]
+    $variantLink=$vb.Controls | Where-Object {$_.Text -like "Lv.26*$variantMove*"} | Select-Object -First 1
+    if(!$variantLink){throw "Missing level 26 $code"}
+    if($env:PRP_PREVIEW_DIR){
+     $vp=New-Object Drawing.Bitmap 328,234
+     try{$p.DrawToBitmap($vp,$p.ClientRectangle);$vp.Save((Join-Path $env:PRP_PREVIEW_DIR "variant-$code.png"))}finally{$vp.Dispose()}
+    }
+    $tapGym.Invoke($variantLink,@([EventArgs]::Empty))
+    $trash=$t.GetField('formNames',$f).GetValue($p)[13218]
+    if(!@($vb.Controls['DexMatches'].Items | Where-Object {$_ -like "413 *$trash"}).Count){throw "Reverse form move $code"}
+    $vh.Dispose()
+    if($code -match '^IR'){
+     $open.Invoke($p,@('A',142))
+     $vh=$t.GetField('dexPanel',$f).GetValue($p)
+     if(!@($vh.Controls.Find('DexMatches',$true)[0].Items | Where-Object {$_ -like "413 *$trash"}).Count){throw "Reverse hidden ability $code"}
+     $vh.Dispose()
+    }
     $open.Invoke($p,@('P',413))
     $formHost=$t.GetField('dexPanel',$f).GetValue($p)
     $formBody=$formHost.Controls | Where-Object {$_.AutoScroll} | Select-Object -First 1

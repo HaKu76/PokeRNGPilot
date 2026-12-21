@@ -342,8 +342,10 @@ public partial class Pilot {
    var levels=new List<string>();
    int reached=0;
    string[] row;
-   if(book.pokemon.TryGetValue(dex,out row)){
-    foreach(var pair in row[5].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){
+   string learned;
+   if(!formLevels.TryGetValue(dex,out learned)&&book.pokemon.TryGetValue(dex,out row))learned=row[5];
+   if(learned!=null){
+    foreach(var pair in learned.Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){
      int at=int.Parse(pair.Split(':')[0]);
      if(at==0)continue;
      if(at<=level)reached++;
@@ -361,7 +363,8 @@ public partial class Pilot {
    if(dexPanel!=null)return;
    ReadRoutes();
    if(book==null)book=new DexBook(dexVersion,stats);
-   if(kind=="T"){if(!trainerTeams.ContainsKey(selected)){kind="R";selected=0;}}
+   if(kind=="F"){if(!formLevels.ContainsKey(selected)){kind="P";selected=0;}}
+   else if(kind=="T"){if(!trainerTeams.ContainsKey(selected)){kind="R";selected=0;}}
    else if(selected<1||(kind=="R"?selected>routes.Count:kind=="P"?!book.pokemon.ContainsKey(selected):!book.text.ContainsKey(kind+selected)))selected=0;
    ReadMachines();
    bool showRanks=false;
@@ -416,7 +419,7 @@ public partial class Pilot {
     kind=k;selected=id;
     reset();
     exit.Text=backStack.Count>0?UI.T("返回","Back"):"×";
-    string tabKey=k=="T"?"R":k=="G"?"M":k=="L"||k=="H"?"P":k;
+    string tabKey=k=="T"?"R":k=="G"?"M":k=="L"||k=="H"||k=="F"?"P":k;
     foreach(var tab in tabs){tab.Value.BackColor=tab.Key==tabKey?active:normal;tab.Value.ForeColor=tab.Key==tabKey?gold:Color.White;}
     int width=body.Width-26;
     if(id==0){
@@ -482,6 +485,33 @@ public partial class Pilot {
      var b=button(body,prefix+name(target,index)+"   ›",6,y,width,()=>go(target,index));
      b.TextAlign=ContentAlignment.MiddleLeft;b.ForeColor=link;y+=30;
     };
+    int levelScroll=-1;
+    Action<string> drawLevels=learned=>{
+     if(jumpToLevels)levelScroll=y;
+     row(UI.T("升级招式","Level-up moves"),gold);
+     foreach(string token in learned.Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){
+      string[] v=token.Split(':');
+      if(jumpToLevels&&upcoming>0&&int.Parse(v[0])==upcoming){
+       levelScroll=y;
+       row(UI.T("下次学习","Next level-up moves"),gold);
+       jumpToLevels=false;
+      }
+      jump("M",int.Parse(v[1]),v[0]=="0"?UI.T("进化   ","Evo   "):"Lv."+v[0].PadLeft(2)+"   ");
+     }
+    };
+    if(k=="F"){
+     var form=formStats[id];
+     var title=button(body,species[form[0]-1]+" · "+formNames[id]+"  ›",6,y,width,()=>go("P",form[0]));
+     title.ForeColor=gold;title.Name="VariantSpecies";y+=31;
+     jump("A",form[4],UI.T("特性   ","Ability   "));
+     if(form[5]!=form[4])jump("A",form[5],UI.T("特性   ","Ability   "));
+     if(formHidden[id]>0&&formHidden[id]!=form[4]&&formHidden[id]!=form[5])
+      jump("A",formHidden[id],UI.T("隐藏特性   ","Hidden   "));
+     drawLevels(formLevels[id]);
+     body.ResumeLayout();
+     if(levelScroll>=0)body.AutoScrollPosition=new Point(0,levelScroll);
+     return;
+    }
     if(k=="L"||k=="H"){
      bool gym=k=="H";
      var all=button(body,UI.T("可学招式","Compatible"),6,0,width/2-1,()=>render("L",id));
@@ -847,6 +877,10 @@ public partial class Pilot {
        cell.SetBounds(45+cellWidth*column,y+18*(stat/3),cellWidth,18);body.Controls.Add(cell);
       }
       y+=41;
+      if(formLevels.ContainsKey(formId)){
+       var details=button(body,formNames[formId]+UI.T(" · 特性与升级招式 ›"," · Abilities and moves ›"),6,y,width,()=>go("F",formId));
+       details.Name="FormLevels"+formId;details.ForeColor=link;y+=31;
+      }
       if(uniqueMachineForms.Contains(formId)){
        var variantTM=button(body,formNames[formId]+UI.T(" · 招式学习器 ›"," · TM / HM ›"),6,y,width,()=>go("L",formId));
        variantTM.Name="FormMachines"+formId;variantTM.ForeColor=link;y+=31;
@@ -870,17 +904,8 @@ public partial class Pilot {
       string condition;if(book.text.TryGetValue("E"+entry.Key,out condition))row(condition,muted);
      }
      if(branches==0)row(parent>0?UI.T("已是最终进化","Fully evolved"):UI.T("本作无进化路线","No evolution in this game"),muted);
-     if(jumpToLevels)scrollTo=y;
-     row(UI.T("升级招式","Level-up moves"),gold);
-     foreach(string token in p[5].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){
-      string[] v=token.Split(':');
-      if(jumpToLevels&&upcoming>0&&int.Parse(v[0])==upcoming){
-       scrollTo=y;
-       row(UI.T("下次学习","Next level-up moves"),gold);
-       jumpToLevels=false;
-      }
-      jump("M",int.Parse(v[1]),v[0]=="0"?UI.T("进化   ","Evo   "):"Lv."+v[0].PadLeft(2)+"   ");
-     }
+     drawLevels(p[5]);
+     if(levelScroll>=0)scrollTo=levelScroll;
     }else{
      if(k=="M"){
       string[] move=info[id-1].Split();int type=Array.IndexOf(types,move[0]);
@@ -897,6 +922,11 @@ public partial class Pilot {
       string key=id.ToString();
       if(k=="A"?Array.IndexOf(pair.Value[6].Split(','),key)>=0:
        Array.Exists(pair.Value[5].Split(','),part=>part.EndsWith(":"+key,StringComparison.Ordinal)))matches.Add(pair.Key);
+     }
+     foreach(var variant in formLevels){
+      var data=formStats[variant.Key];
+      if(k=="A"?data[4]==id||data[5]==id||formHidden[variant.Key]==id:
+       Array.Exists(variant.Value.Split(','),part=>part.EndsWith(":"+id,StringComparison.Ordinal)))matches.Add(variant.Key);
      }
      if(k=="M")foreach(var machine in machineList){
       if(machine.move!=id)continue;
@@ -919,8 +949,13 @@ public partial class Pilot {
       row((k=="A"?UI.T("拥有此特性","With this ability"):UI.T("升级习得","Learn by level"))+"   "+matches.Count,gold);
       var list=new ListBox{IntegralHeight=false,BorderStyle=BorderStyle.None,ForeColor=link,BackColor=normal};
       list.SetBounds(6,y,width,Math.Min(100,matches.Count*list.ItemHeight+3));
-      foreach(int index in matches)list.Items.Add(index.ToString("000")+"   "+name("P",index));
-      list.MouseClick+=(o,e)=>{int idx=list.IndexFromPoint(e.Location);if(idx>=0)go("P",matches[idx]);};
+      list.Name="DexMatches";
+      matches.Sort((a,b)=>(formLevels.ContainsKey(a)?a:a*32).CompareTo(formLevels.ContainsKey(b)?b:b*32));
+      foreach(int index in matches){
+       int dex=formLevels.ContainsKey(index)?index/32:index;
+       list.Items.Add(dex.ToString("000")+"   "+name("P",dex)+(dex==index?"":" · "+formNames[index]));
+      }
+      list.MouseClick+=(o,e)=>{int idx=list.IndexFromPoint(e.Location);if(idx>=0)go(formLevels.ContainsKey(matches[idx])?"F":"P",matches[idx]);};
       body.Controls.Add(list);
      }
     }

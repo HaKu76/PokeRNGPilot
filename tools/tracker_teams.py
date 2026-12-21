@@ -106,6 +106,7 @@ def ds_teams(f, game, ids):
     profile = {"CPU":"pt","ADA":"d","APA":"d","IPK":"hgss","IPG":"hgss",
                "IRB":"bw","IRA":"bw","IRE":"b2w2","IRD":"b2w2"}[game]
     fixed = {386:496,413:499,487:501,492:502,479:503}
+    variants = {}
     for line in (assets/"forms/nds.txt").read_text(encoding="utf8").splitlines():
         fields = line.split()
         if fields[0] != profile:
@@ -113,6 +114,7 @@ def ds_teams(f, game, ids):
         dex, form = int(fields[4]), int(fields[1])
         start = unpack_from("<H",personal[dex],28)[0] if fifth else fixed[dex]
         index = start+form-1
+        variants[dex*32+form] = index
         ability = 24 if fifth else 22
         a,b = personal[index][ability:ability+2]
         assert [a,b or a] == list(map(int,fields[8:10])), (game,dex,form,a,b)
@@ -130,6 +132,20 @@ def ds_teams(f, game, ids):
     else:
         learn = archive("poketool/personal/wotbl.narc")
         meta, teams = archive("poketool/trainer/trdata.narc"), archive("poketool/trainer/trpoke.narc")
+    records = []
+    for key,index in variants.items():
+        moves = []
+        data = learn[index]
+        for pos in range(0,len(data),4 if fifth else 2):
+            raw = unpack_from("<H",data,pos)[0]
+            if raw == 0xffff:
+                break
+            move, level = unpack_from("<HH",data,pos) if fifth else (raw&511,raw>>9)
+            assert 1 <= level <= 100 and 1 <= move <= (559 if fifth else 467), (game,key,level,move)
+            moves.append(f"{level}:{move}")
+        hidden = personal[index][26] if fifth else 0
+        records.append(f"{key} {hidden} "+",".join(moves))
+    (assets/f"variants{game}.txt").write_text("\n".join(records)+"\n",encoding="ascii",newline="\n")
     for tid in ids:
         flags, count = meta[tid][0], meta[tid][3]
         assert flags <= 3 and 1 <= count <= 6, (game, tid, flags, count)

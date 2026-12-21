@@ -652,6 +652,8 @@ public partial class Pilot {
   }
   readonly Dictionary<int,int[]> formStats=new Dictionary<int,int[]>();
   readonly Dictionary<int,string> formNames=new Dictionary<int,string>(),formImages=new Dictionary<int,string>();
+  readonly Dictionary<int,string> formLevels=new Dictionary<int,string>();
+  readonly Dictionary<int,int> formHidden=new Dictionary<int,int>();
   void LoadForms(){
    if(generation!=4&&generation!=5)return;
    string game=dexVersion==8?"d":dexVersion==9?"pt":dexVersion==10?"hgss":dexVersion==11?"bw":"b2w2";
@@ -665,6 +667,18 @@ public partial class Pilot {
     formNames.Add(key,UI.English?fields[3].Replace('-',' '):fields[2]);
     formImages.Add(key,"forms/"+dex+"-"+fields[3]+".png");
    }
+   string file=Asset("variants"+gameGroup+".txt");
+   if(File.Exists(file))foreach(var line in File.ReadAllLines(file)){
+    var parts=line.Split(' ');
+    int key=int.Parse(parts[0]);
+    if(!formStats.ContainsKey(key))continue;
+    formHidden[key]=int.Parse(parts[1]);
+    formLevels[key]=parts[2];
+   }
+  }
+  int LearnKey(long[] mon){
+   int key=FormKey(mon);
+   return formLevels.ContainsKey(key)?key:int.Parse(stats[mon[0]-1].Split()[0]);
   }
   int FormKey(long[] mon){
    if(formStats.Count==0||mon==null||(mon.Length!=34&&mon.Length!=41))return 0;
@@ -1452,7 +1466,7 @@ public partial class Pilot {
     int hit=Hit(e.X,e.Y);
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
-    if(hit==51)LearnHeader(int.Parse(stats[slots[pick][0]-1].Split()[0]),(int)slots[pick][2]);
+    if(hit==51)LearnHeader(LearnKey(slots[pick]),(int)slots[pick][2]);
     string msg=hit>=60&&hit<65?StageHint(slots[pick],hit-60):hit==56?routes[currentRoute-1].title+UI.T(" · 查看道路资料"," · Route details"):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?LevelTooltip():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(slots[8]!=null?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(page==ViewPage.Home&&slots[pick]!=null){
      if(hit==20||hit==22)msg=DefenseHint(slots[pick])+Environment.NewLine+msg;
@@ -1544,10 +1558,10 @@ public partial class Pilot {
     if(hit==52){ShowOptions(0);return;}
     if(hit==53){ToggleBookmark((int)slots[pick][0]);return;}
     if(hit==51){
-     int dex=int.Parse(stats[slots[pick][0]-1].Split()[0]);
+     int dex=LearnKey(slots[pick]);
      LearnHeader(dex,(int)slots[pick][2]);
      jumpToLevels=true;
-     OpenDex("P",dex);return;
+     OpenDex(formLevels.ContainsKey(dex)?"F":"P",dex);return;
     }
     if(hit==50){
      jumpToEvolution=true;
@@ -2143,7 +2157,7 @@ public partial class Pilot {
      label("PID "+a[1].ToString("X8"),9,218,dim);
      return;
     }
-    LearnHeader(meta[0],(int)a[2]);
+    LearnHeader(LearnKey(a),(int)a[2]);
     label(learnedHeader,9,136,hover==51?gold:white);
     if(upcoming>0){
      int headerEnd=22+(int)Math.Ceiling(g.MeasureString(learnedHeader,font,Width,StringFormat.GenericTypographic).Width);
