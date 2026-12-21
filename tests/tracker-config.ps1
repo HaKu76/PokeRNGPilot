@@ -326,6 +326,24 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if(($links.Values -join ',') -ne '273,248,353,282' -or $effects[0] -notlike '*1*5*' -or $effects[2] -notlike '*3*'){throw "Delayed move $code"}
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0',($delayed -replace '3 2 353 0 0 1','0 2 353 0 0 0'))),$null)
    if($effects.Count -ne 2){throw "Expired move $code"}
+   $summary=$t.GetProperty('FieldSummary',$f)
+   $index=$t.GetProperty('SummaryIndex',$f)
+   $p.UpdateTeam([string[]]($battle+@('field-status 32 4 1 1','side-status 4 2 1 3 1 2 1 3 2 1')),$null)
+   $selected=$t.GetField('pick',$f).GetValue($p)
+   $expected=if($selected -eq 6){11}else{10}
+   if($index.GetValue($p) -ne $expected){throw "Personal effect priority $code"}
+   $t.GetField('battleStat',$f).SetValue($p,5)
+   $rotate.Invoke($p,@())
+   if($hit.Invoke($p,@(20,221)) -ne 77){throw "Field footer $code"}
+   $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,20,221,0)))
+   if($t.GetField('fieldPage',$f).GetValue($p) -ne 2){throw "Field deep link $code"}
+   $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,100,90,0)))
+   $p.UpdateTeam([string[]]($battle+@('field-status 32 4 0 0','side-status 4 0 0 0 0 2 0 0 0 0')),$null)
+   if($index.GetValue($p) -ne ($expected-10)){throw "Side effect priority $code"}
+   $p.UpdateTeam([string[]]($battle+@('field-status 32 4 0 0')),$null)
+   if($summary.GetValue($p) -ne $caption.GetValue($p)){throw "Weather summary $code"}
+   $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0')),$null)
+   if($summary.GetValue($p)){throw "Clear weather summary $code"}
    $extraStatus='volatile '+('0 '*33)+'36 33 0 0 0 2 0 3 301 2 0'
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0',$extraStatus)),$null)
    if($effects.Count -ne 5 -or $effects[1] -notlike '*3*' -or ($links.Values -join ',') -ne '73,195,50,301,269'){throw "Volatile effects $code"}

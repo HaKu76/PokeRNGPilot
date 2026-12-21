@@ -82,7 +82,7 @@ public partial class Pilot {
   void RefreshOptions(){
    BackColor=PanelColor("111113");
    footerTimer.Interval=new[]{3500,7000,3500,1750,1167,875}[rotation];
-   footerTimer.Enabled=Visible&&(pedometer||showRoute||rotateStages||rotateDamage)&&rotation!=0&&(hoenn||kanto);
+   footerTimer.Enabled=Visible&&(pedometer||showRoute||rotateStages||rotateDamage||rotateField)&&rotation!=0&&(hoenn||kanto);
    portraitTimer.Interval=iconSet==5?(fastIcons?133:167):1000;
    portraitTimer.Enabled=Visible&&iconSet==5;
    Invalidate();
@@ -91,6 +91,7 @@ public partial class Pilot {
    var rows=new List<string>();
    rows.Add("nicknames="+(showNickname?1:0));
    rows.Add("showCatchRate="+(showCatchRate?1:0));
+   rows.Add("rotateField="+(rotateField?1:0));
    rows.Add("rotateDamage="+(rotateDamage?1:0));
    rows.Add("rotateStages="+(rotateStages?1:0));
    rows.Add("showRoute="+(showRoute?1:0));
@@ -116,6 +117,7 @@ public partial class Pilot {
    };
    showNickname=get("nicknames",0,1)>0;
    showCatchRate=get("showCatchRate",0,1)>0;
+   rotateField=get("rotateField",1,1)>0;
    rotateDamage=get("rotateDamage",1,1)>0;
    rotateStages=get("rotateStages",1,1)>0;
    showRoute=get("showRoute",1,1)>0;
@@ -480,6 +482,7 @@ public partial class Pilot {
      combo(UI.T("徽章","Badges"),UI.T("全部|已获得|隐藏","All|Earned|Hide").Split('|'),badgeStyle,n=>badgeStyle=n);
      if(hoenn||kanto){
       toggle(UI.T("当前位置","Current location"),showRoute,b=>showRoute=b);
+      toggle(UI.T("场上状态","Field effects"),rotateField,b=>rotateField=b);
       toggle(UI.T("最近受到的伤害","Last damage taken"),rotateDamage,b=>rotateDamage=b);
       toggle(UI.T("战斗能力变化","Battle stat changes"),rotateStages,b=>rotateStages=b);
       toggle(UI.T("计步器","Pedometer"),pedometer,b=>pedometer=b);
