@@ -271,7 +271,8 @@ public partial class Pilot {
    if(dexPanel!=null)return;
    ReadRoutes();
    if(book==null)book=new DexBook(dexVersion,stats);
-   if(selected<1||(kind=="R"?selected>routes.Count:kind=="P"?!book.pokemon.ContainsKey(selected):!book.text.ContainsKey(kind+selected)))selected=0;
+   if(kind=="T"){if(!trainerTeams.ContainsKey(selected)){kind="R";selected=0;}}
+   else if(selected<1||(kind=="R"?selected>routes.Count:kind=="P"?!book.pokemon.ContainsKey(selected):!book.text.ContainsKey(kind+selected)))selected=0;
    bool showRanks=false;
    var host=dexPanel=new Panel{Dock=DockStyle.Fill,BackColor=BackColor,ForeColor=Color.White};
    var pixel=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);host.Font=pixel;
@@ -283,6 +284,7 @@ public partial class Pilot {
    var muted=Color.FromArgb(186,192,203);
    var link=Color.FromArgb(147,209,253);
    var backStack=new Stack<Action>();
+   var trainerPicks=new Dictionary<int,int>();
    var body=new Panel{AutoScroll=true,Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom};
    body.SetBounds(0,32,host.Width,host.Height-32);host.Controls.Add(body);
    Action back=()=>{if(backStack.Count==0)host.Dispose();else backStack.Pop()();};
@@ -387,16 +389,61 @@ public partial class Pilot {
     };
     if(k=="T"){
      var team=trainerTeams[id];
-     row(UI.T("训练家队伍  #","Trainer team  #")+id+"    "+team.Count+UI.T(" 只"," Pokémon"),gold);
      if(ds){
       foreach(var group in routes){
        var entry=group.entries.Find(a=>a[0]=="D"&&int.Parse(a[2])==id);
        if(entry==null)continue;
+       var battles=group.entries.FindAll(a=>a[0]=="D"&&trainerTeams.ContainsKey(int.Parse(a[2])));
+       int index=battles.IndexOf(entry);
+       Action<int> cycleTrainer=delta=>render("T",int.Parse(battles[(index+delta+battles.Count)%battles.Count][2]));
+       button(body,"‹",6,0,28,()=>cycleTrainer(-1)).Name="PrevTrainer";
+       button(body,"›",width-22,0,28,()=>cycleTrainer(1)).Name="NextTrainer";
        string title=entry[3]==""?group.title:UI.English?entry[3]:entry[9];
-       row(title+(entry[5]==""?"":"    "+UI.T("个体值 ","IV ")+entry[5]),link);
-       break;
+       var caption=new Label{Text=title+"  #"+id+"    "+UI.T("个体值 ","IV ")+entry[5],ForeColor=gold,
+        AutoEllipsis=true,TextAlign=ContentAlignment.MiddleCenter,Name="TrainerName"};
+       caption.SetBounds(35,0,width-58,28);body.Controls.Add(caption);
+       int pickIndex;
+       trainerPicks.TryGetValue(id,out pickIndex);
+       Action<int> selectMember=next=>{trainerPicks[id]=(next+team.Count)%team.Count;render("T",id);};
+       button(body,"‹",6,30,28,()=>selectMember(pickIndex-1)).Name="PrevMember";
+       button(body,"›",width-22,30,28,()=>selectMember(pickIndex+1)).Name="NextMember";
+       int step=(width-58)/team.Count;
+       for(int i=0;i<team.Count;i++){
+        int target=i;
+        var ball=button(body,"",35+i*step,30,step-1,()=>selectMember(target));
+        ball.Name="Member"+i;ball.AccessibleName=species[team[i][1]-1];
+        if(i==pickIndex)ball.BackColor=active;
+        var icon=Image.FromFile(Asset(i==pickIndex?"pokeball_large.png":"pokeball_large_off.png"));
+        ball.Image=icon;ball.Disposed+=(sender,args)=>icon.Dispose();
+       }
+       var selectedMon=team[pickIndex];
+       int speciesId=selectedMon[1],level=selectedMon[2];
+       var speciesButton=button(body,"Lv."+level+"  "+species[speciesId-1]+"  ›",6,60,width/2,()=>go("P",speciesId));
+       speciesButton.ForeColor=link;speciesButton.Name="TeamSpecies";
+       var held=new Label{Text=selectedMon[3]>0?Item(selectedMon[3]):UI.T("无携带物","No item"),ForeColor=muted,
+        AutoEllipsis=true,TextAlign=ContentAlignment.MiddleCenter};
+       held.SetBounds(7+width/2,60,width/2-1,28);body.Controls.Add(held);
+       var baseValues=book.pokemon[speciesId][4].Split();
+       int iv;
+       bool known=int.TryParse(entry[5],out iv);
+       var estimate=new Label{Text=UI.T("能力值估算","Estimated stats"),ForeColor=gold,TextAlign=ContentAlignment.MiddleCenter};
+       estimate.SetBounds(6,89,width,17);body.Controls.Add(estimate);
+       for(int i=0;i<6;i++){
+        int value=((2*int.Parse(baseValues[i])+iv)*level+50)/100+(i==0?level+10:5);
+        if(i==0&&speciesId==292)value=1;
+        var cell=new Label{Text=IVNames[i]+"\n"+(known?value.ToString():"—"),BackColor=normal,Name="Estimate"+i,
+         TextAlign=ContentAlignment.MiddleCenter};
+        cell.SetBounds(6+i*(width/6),107,width/6-1,32);body.Controls.Add(cell);
+       }
+       for(int j=5;j<selectedMon.Length;j++){
+        int move=selectedMon[j],column=(j-5)%2;
+        var action=button(body,moves[move]+"  PP "+info[move-1].Split()[2],6+column*(width/2+1),141+(j-5)/2*30,width/2-1,()=>go("M",move));
+        action.Name="TeamMove"+(j-5);action.AutoEllipsis=true;
+       }
+       body.ResumeLayout();return;
       }
      }
+     row(UI.T("训练家队伍  #","Trainer team  #")+id+"    "+team.Count+UI.T(" 只"," Pokémon"),gold);
      foreach(var mon in team){
       int dex=mon[1];
       var member=button(body,"Lv."+mon[2]+"   "+species[dex-1]+"   ›",6,y,width,()=>go("P",dex));

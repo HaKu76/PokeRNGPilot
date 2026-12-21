@@ -810,7 +810,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
         $bodyDex.ScrollControlIntoView($link)
         $oldY=$bodyDex.AutoScrollPosition.Y
         [Windows.Forms.Control].GetMethod('OnClick',$f).Invoke($link,@([EventArgs]::Empty))
-        if(@($bodyDex.Controls | Where-Object {$_.Text -like 'Lv.*'}).Count -ne $team.Count){throw "Roster view $code"}
+        $isDsTeam=$r[0] -eq 'D'
+        if($isDsTeam){
+         if(@($bodyDex.Controls | Where-Object {$_.Name -like 'Member*'}).Count -ne $team.Count){throw "Team slots $code"}
+         $activate=[Windows.Forms.Control].GetMethod('OnClick',$f)
+         $activate.Invoke($bodyDex.Controls['NextTrainer'],@([EventArgs]::Empty))
+         $activate.Invoke($bodyDex.Controls['PrevTrainer'],@([EventArgs]::Empty))
+         if($bodyDex.Controls['TrainerName'].Text -notlike "*#$tid *"){throw "Trainer cycle $code"}
+         $activate.Invoke($bodyDex.Controls['PrevMember'],@([EventArgs]::Empty))
+         $picked=$bodyDex.Controls['TeamSpecies'].Text
+         if(!$picked -or !$bodyDex.Controls['Estimate5']){throw "Team stats $code"}
+        }elseif(@($bodyDex.Controls | Where-Object {$_.Text -like 'Lv.*'}).Count -ne $team.Count){throw "Roster view $code"}
         $teamSeen=$true
         if($env:PRP_PREVIEW_DIR){
          $pic=New-Object Drawing.Bitmap 328,234
@@ -819,8 +829,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
         $pressDex=[Windows.Forms.Control].GetMethod('OnClick',$f)
         $returnLink=$hostDex.Controls | Sort-Object Left -Descending | Select-Object -First 1
         $moveLink=$bodyDex.Controls | Where-Object {$_ -is [Windows.Forms.Button] -and $_.Text -notlike 'Lv.*'} | Select-Object -First 1
+        if($isDsTeam){$moveLink=$bodyDex.Controls['TeamMove0']}
         $pressDex.Invoke($moveLink,@([EventArgs]::Empty))
         $pressDex.Invoke($returnLink,@([EventArgs]::Empty))
+        if($isDsTeam -and $picked -ne $bodyDex.Controls['TeamSpecies'].Text){throw "Member lost $code"}
         $pressDex.Invoke($returnLink,@([EventArgs]::Empty))
         if($hostDex.IsDisposed -or $oldY -ne $bodyDex.AutoScrollPosition.Y){throw "Team return $code"}
        }
@@ -837,6 +849,23 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($code -eq 'CPUJ' -and $swarmMaps -ne 22){throw 'Platinum swarm locations'}
    if($code -match '^IR' -and !$swarmMaps){throw 'Unova swarms'}
    if(!$teamSeen){throw "Missing team links $code"}
+   if($code -match '^(ADA|APA|CPU|IPK|IPG|IR.)'){
+    $fullId=$teams.Keys | Sort-Object {1000*$teams[$_].Count+$teams[$_][0][2]} -Descending | Select-Object -First 1
+    $open.Invoke($p,@('T',[int]$fullId))
+    $fullHost=$t.GetField('dexPanel',$f).GetValue($p)
+    $fullBody=$fullHost.Controls | Where-Object {$_.AutoScroll} | Select-Object -First 1
+    $fullPic=New-Object Drawing.Bitmap 328,234
+    try{
+     $p.DrawToBitmap($fullPic,$p.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$fullPic.Save((Join-Path $env:PRP_PREVIEW_DIR "full-$code.png"))}
+     $firstName=$fullBody.Controls['TeamSpecies'].Text
+     if(!$firstName){throw "No team $fullId"}
+     $lastIndex=$teams[$fullId].Count-1
+     $activate.Invoke($fullBody.Controls["Member$lastIndex"],@([EventArgs]::Empty))
+     $activate.Invoke($fullBody.Controls['NextMember'],@([EventArgs]::Empty))
+     if($fullBody.Controls['TeamSpecies'].Text -ne $firstName){throw "Member cycle $code"}
+    }finally{$fullPic.Dispose();$fullHost.Dispose()}
+   }
    foreach($id in 0,1,$routes.Count,$specialPreview){
     $open.Invoke($p,@('R',[int]$id))
     $t.GetField('dexPanel',$f).GetValue($p).Dispose()
