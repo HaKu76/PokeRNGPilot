@@ -389,6 +389,11 @@ return ext
    }finally{$writer.Dispose();$map.Dispose();$session.Dispose();[void]$running.Remove($probe);$probe.Dispose()}
   }
   if($code -in 'BPEJ','BPRJ'){
+   $tidProbe=if($code -eq 'BPEJ'){656}else{150}
+   $mapProbe=if($code -eq 'BPEJ'){3}else{12}
+   $winBytes=New-Object byte[] $(if($code -eq 'BPEJ'){108}else{96})
+   $winBytes[$tidProbe -shr 3]=1 -shl ($tidProbe % 8)
+   $flagProbe='trainers '+[BitConverter]::ToString($winBytes).Replace('-','')
    $lookupSource=[Text.Encoding]::UTF8.GetBytes(@"
 local api=TrackerAPI
 local ext={status=''}
@@ -396,6 +401,7 @@ function ext.afterProgramDataUpdate()
  if not api.inActiveBattle() then
   assert(next(api.getActiveBattlePokemon())==nil and not api.getEnemyPokemon())
   assert(api.getPlayerPokemon().pokemonID==1 and not api.getBadgeList()[2])
+  assert(not api.hasDefeatedTrainer($tidProbe))
   assert(api.getMapId()==0 and not next(api.getBagItems().Other) and not next(api.getBagItems().PokeBalls))
   ext.status='field'
   return
@@ -410,8 +416,16 @@ function ext.afterProgramDataUpdate()
  assert(p.status==1 and p.sleep_turns==3 and api.hasPokerus() and api.isShiny())
  assert(api.getAbilityIdOfPokemon(p)==66 and api.getPokemonTypes()[1]=='fire')
  assert(api.getPokemonTypes(true,false)[1]=='grass' and api.getBadgeList()[2])
+ assert(api.getMoveIdFromTMHMNumber(1)==264 and api.getMoveIdFromTMHMNumber(1,true)==15)
+ local trainer=api.getTrainerGameData($tidProbe)
+ assert(trainer and trainer.defeated and trainer.partySize==1 and trainer.party[1].level==($tidProbe==656 and 16 or 19))
+ assert(trainer.party[1].pokemonID==($tidProbe==656 and 392 or 118))
+ trainer.party[1].level=99
+ local found=false
+ for _,t in ipairs(api.getTrainersOnRoute()) do if t.trainerId==$tidProbe and t.party[1].level~=99 then found=true end end
+ assert(found and #api.getTrainersOnRoute(99999)==0)
  local bag=api.getBagItems()
- assert(api.getMapId()==42 and bag.PokeBalls[4]==7 and bag.HPHeals[19]==2 and bag.StatusHeals[19]==2)
+ assert(api.getMapId()==$mapProbe and bag.PokeBalls[4]==7 and bag.HPHeals[19]==2 and bag.StatusHeals[19]==2)
  assert(bag.PPHeals[138]==1 and bag.EvoStones[93]==3 and bag.Other[79]==5)
  assert(bag.healingTotal==6 and bag.healingPercentage==250 and bag.healingValue==50)
  ext.status='double'
@@ -426,7 +440,7 @@ return ext
    try{
     $ally='1 3 5 0 20 12 13 14 10 11 15 0 10 35 0 0 0 0 0 0'
     $activeMon='4 2 5 992 20 12 13 14 10 11 15 0 10 35 45 30 0 0 9 7 0 17 2 0 0 0 0 0 13 2 70 135 8 6 6 6 6 6 4 3'
-    $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'foe-slots 2 5','layout 42','balls 0 0 0 7 0 0 0 0 0 0 0 0','bag 19 2 138 1 93 3 143 4 79 5'),$null)
+    $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'foe-slots 2 5',"layout $mapProbe",$flagProbe,'balls 0 0 0 7 0 0 0 0 0 0 0 0','bag 19 2 138 1 93 3 143 4 79 5'),$null)
     if($extType.GetField('status',$ef).GetValue($probe) -ne 'double'){throw "Double API $code $($extType.GetField('error',$ef).GetValue($probe))"}
     $p.UpdateTeam([string[]]@('11 0 0 0 0 0 0 0','',$ally,'-','-','-','-','-','-','-1 -1'),$null)
     if($extType.GetField('status',$ef).GetValue($probe) -ne 'field'){throw "Stale opponent $code"}

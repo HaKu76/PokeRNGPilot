@@ -324,6 +324,46 @@ local active,enemy,viewed,trainer,badgeMask={},{},1,0,0
 local statKeys={"hp","atk","def","spa","spd","spe"}
 local shifts={0,5,10,20,25,15}
 local mapId,bag=0,{}
+local directory,wins="",""
+function PilotDirectory(data) directory="\n"..data end
+local function numbers(s)
+ local values={}
+ for token in s:gmatch("%d+") do values[#values+1]=tonumber(token) end
+ return values
+end
+function TrackerAPI.hasDefeatedTrainer(id)
+ if math.type(id)~="integer" or id<=0 or id>=864 then return false end
+ return ((wins:byte(1+(id//8)*4) or 0)&(1<<(id%8)))~=0
+end
+function TrackerAPI.getTrainerGameData(id)
+ id=id or TrackerAPI.getOpponentTrainerId()
+ if math.type(id)~="integer" or id<=0 then return nil end
+ local row=directory:match("\nT "..id.." ([^\n]+)")
+ if not row then return nil end
+ local profile=numbers(row:match("^[^|]+"))
+ local t={trainerId=id,defeated=TrackerAPI.hasDefeatedTrainer(id),doubleBattle=profile[1]==1,
+  aiFlags=profile[2],items={},party={}}
+ for i=4,#profile do t.items[#t.items+1]=profile[i] end
+ for member in row:gmatch("|([^|]+)") do
+  local m=numbers(member)
+  t.party[#t.party+1]={pokemonID=m[1],level=m[2],heldItem=m[3],ivs=m[4],moves={m[5] or 0,m[6] or 0,m[7] or 0,m[8] or 0}}
+ end
+ t.partySize=#t.party
+ return t
+end
+function TrackerAPI.getTrainersOnRoute(id)
+ id=id or mapId
+ local list={}
+ if math.type(id)~="integer" or id<=0 then return list end
+ for _,trainerId in ipairs(numbers(directory:match("\nR "..id.." ([^\n]*)") or "")) do
+  list[#list+1]=TrackerAPI.getTrainerGameData(trainerId)
+ end
+ return list
+end
+function TrackerAPI.getMoveIdFromTMHMNumber(n,hm)
+ if math.type(n)~="integer" or n<1 or n>(hm and 8 or 50) then return 0 end
+ return tonumber(directory:match(("\n%s%02d (%%d+)"):format(hm and "HM" or "TM",n))) or 0
+end
 local recovery={[13]=20,[19]=-100,[20]=-100,[21]=200,[22]=50,[26]=50,[27]=60,[28]=80,[29]=100,[30]=50,[31]=200,[44]=20,[139]=10,[142]=30,[175]=-12.5}
 for id=143,147 do recovery[id]=-12.5 end
 local function readInventory(word,hp)
@@ -355,6 +395,7 @@ function TrackerAPI.getMapId() return mapId end
 function TrackerAPI.getBagItems() return bag end
 function PilotParty(bytes)
  local function word(index) return (string.unpack("<I4",bytes,1+index*4)) end
+ wins=bytes:sub(1+(9+9*48+377)*4)
  local left,partner,third=word(0),word(1),word(2)
  viewed,trainer,badgeMask=word(3),word(4),word(7)
  active,enemy={},{}
@@ -708,6 +749,13 @@ int extensionEvent(lua_State* L){
         lua_replace(L,1);
     }
     const auto event=static_cast<const char*>(lua_touserdata(L,2));
+    if(!strncmp(event,"@catalog:",9)){
+        lua_getglobal(L,"PilotDirectory");
+        lua_pushstring(L,event+9);
+        lua_call(L,1,0);
+        lua_pushvalue(L,1);lua_pushnil(L);
+        return 2;
+    }
     if(!strcmp(event,"@palette")){
         auto colors=static_cast<const int*>(lua_touserdata(L,3));
         lua_getglobal(L,"PilotPalette");
@@ -778,7 +826,7 @@ int extensionEvent(lua_State* L){
     }
     lua_setglobal(L,"Party");
     lua_getglobal(L,"PilotParty");
-    lua_pushlstring(L,reinterpret_cast<const char*>(data+45),(9+9*48+377)*sizeof(int));
+    lua_pushlstring(L,reinterpret_cast<const char*>(data+45),(9+9*48+377+108)*sizeof(int));
     lua_call(L,1,0);
     int elapsed=0,ms=0,keysHeld=0;
     int platform=0;

@@ -153,6 +153,12 @@ public partial class Pilot {
    }
    internal bool live{get{return vm!=IntPtr.Zero;}}
    internal bool fighting,started;
+   string directory;
+   internal void SetDirectory(string catalog){
+    if(directory==catalog)return;
+    Call(catalog,snapshot);
+    directory=catalog;
+   }
    internal string[] requires=new string[0];
    internal void Start(){
     if(started||!live)return;
@@ -507,8 +513,9 @@ public partial class Pilot {
   }
   // Preserve the original 9 x 5 words, then battle positions and 9 detail records.
   string extensionBag,extensionBalls;
-  const int MapWord=54+9*48, PartyWords=MapWord+377;
+  const int MapWord=54+9*48, PartyWords=MapWord+377+108;
   void CopyInventory(int[] data){
+   if(trainerBits!=null)for(int i=0;i<trainerBits.Length;i++)data[MapWord+377+i]=trainerBits[i];
    int layout;
    if(lastLayout!=null&&int.TryParse(lastLayout.Substring(7),out layout)&&layout>0)data[MapWord]=layout;
    long[] quantities;
@@ -553,12 +560,41 @@ public partial class Pilot {
    }
    return data;
   }
+  string extensionDirectory,directoryBranch;
+  string TrainerDirectory(){
+   if(extensionDirectory!=null&&directoryBranch==rivalBranch)return extensionDirectory;
+   ReadRoutes();ReadMachines();
+   var text=new StringBuilder("@catalog:");
+   var ids=new Dictionary<int,int>();
+   for(int i=0;i<stats.Length;i++)if(stats[i]!="0")ids[int.Parse(stats[i].Split()[0])]=i+1;
+   foreach(var machine in machineList)text.Append(machine.code).Append(' ').Append(machine.move).Append('\n');
+   foreach(var route in routes){
+    text.Append("R ").Append(route.layout);
+    foreach(var entry in route.entries)if(entry[0]=="T"&&CountTrainer(entry))text.Append(' ').Append(entry[2]);
+    text.Append('\n');
+   }
+   foreach(var pair in trainerTeams){
+    int[] profile;
+    if(!trainerProfiles.TryGetValue(pair.Key,out profile))continue;
+    text.Append("T ").Append(String.Join(" ",profile));
+    foreach(var member in pair.Value){
+     int slot;
+     if(!ids.TryGetValue(member[1],out slot))continue;
+     text.Append('|').Append(slot);
+     for(int j=2;j<member.Length;j++)text.Append(' ').Append(member[j]);
+    }
+    text.Append('\n');
+   }
+   directoryBranch=rivalBranch;
+   return extensionDirectory=text.ToString();
+  }
   void UpdateExtensions(){
    if(extensions.Count==0)return;
    var data=ExtensionParty();
    foreach(var ext in running){
     if(!ext.live){ResolveActive();break;}
     bool battle=slots[6]!=null;
+    if(hoenn||kanto)ext.SetDirectory(TrainerDirectory());
     ext.Tick("afterProgramDataUpdate",data);
     if(ext.fighting!=battle)ext.Tick(battle?"afterBattleBegins":"afterBattleEnds",data);
     if(battle)ext.Tick("afterBattleDataUpdate",data);
