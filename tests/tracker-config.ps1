@@ -170,10 +170,16 @@ foreach($sample in 'BattleHP','loop','bad','memory'){
   $tick.Invoke($ext,@('afterBattleBegins',$data.PSObject.BaseObject))
   foreach($hp in 21,12,18){$data[32]=$hp;$tick.Invoke($ext,@('afterBattleDataUpdate',$data.PSObject.BaseObject))}
   $value=$extType.GetField('status',$ef).GetValue($ext)
+  if($extType.GetField('version',$ef).GetValue($ext) -ne '1.1' -or $extType.GetField('author',$ef).GetValue($ext) -ne 'PokeRNGPilot'){throw 'Extension metadata'}
+  $configure=$extType.GetMethod('Configure',$ef)
+  $configure.Invoke($ext,$null)
+  if($extType.GetField('status',$ef).GetValue($ext) -match ' HP'){throw 'Enemy HP leaked into party filter'}
+  $configure.Invoke($ext,$null)
+  if($extType.GetField('status',$ef).GetValue($ext) -notmatch '6 HP'){throw 'Lost HP on filter change'}
   if($value -notmatch '\+6 HP' -or $value -notmatch '-9 HP'){throw "Extension HP $value"}
   $tick.Invoke($ext,@('afterBattleBegins',$data.PSObject.BaseObject))
   $tick.Invoke($ext,@('afterBattleDataUpdate',$data.PSObject.BaseObject))
-  if($extType.GetField('status',$ef).GetValue($ext)){throw 'Extension battle reset'}
+  if($extType.GetField('status',$ef).GetValue($ext) -match ' HP'){throw 'Extension battle reset'}
  }finally{$ext.Dispose()}
 }
 'Tracker extensions OK'

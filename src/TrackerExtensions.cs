@@ -17,7 +17,14 @@ public partial class Pilot {
    static extern void closeTrackerExtension(IntPtr vm);
    IntPtr vm;
    readonly byte[] buffer=new byte[2048];
-   internal string status="",error="";
+   internal string status="",error="",title,author,version,description;
+   internal bool configurable;
+   readonly int[] snapshot=new int[45];
+   internal void Configure(){if(configurable)Tick("configureOptions",snapshot);}
+   string LocalField(string name){
+    string local=UI.English?"":Call("@"+name+"Zh",snapshot);
+    return String.IsNullOrWhiteSpace(local)?Call("@"+name,snapshot):local;
+   }
    internal bool live{get{return vm!=IntPtr.Zero;}}
    internal bool fighting;
    internal TrackerExtension(byte[] source){
@@ -26,15 +33,23 @@ public partial class Pilot {
      if(!live){error=UI.T("无法载入 Lua 脚本","Cannot load Lua source");return;}
      Tick("beforeGameDataLoad",new int[45]);
      Tick("startup",new int[45]);
+     title=LocalField("name");author=Call("@author",snapshot);
+     version=Call("@version",snapshot);description=LocalField("description");
+     configurable=Call("@configureOptions",snapshot)=="enabled";
     }catch(Exception ex){error=ex.Message;Dispose();}
    }
    internal void Tick(string name,int[] data){
     if(!live||data.Length!=45)return;
+    if(data!=snapshot)Array.Copy(data,snapshot,45);
+    status=Call(name,data);
+   }
+   string Call(string name,int[] data){
+    if(!live)return "";
     int rc=tickTrackerExtension(vm,name,data,buffer,buffer.Length);
     string value=Encoding.UTF8.GetString(buffer,0,Array.IndexOf(buffer,(byte)0));
-    if(rc==0){status=value;return;}
+    if(rc==0)return value;
     error=value.Length>0?value:UI.T("扩展执行失败","Extension failed");
-    closeTrackerExtension(vm);vm=IntPtr.Zero;
+    closeTrackerExtension(vm);vm=IntPtr.Zero;return "";
    }
    public void Dispose(){
     if(!live)return;
@@ -80,16 +95,19 @@ public partial class Pilot {
    }
   }
   void ShowExtensions(){
-   using(var form=new Form{Text=UI.T("战斗面板扩展","Tracker extensions"),StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(530,350),BackColor=BackColor,ForeColor=PanelColor("FFFFFF"),MinimizeBox=false,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog})
+   using(var form=new Form{Text=UI.T("战斗面板扩展","Tracker extensions"),StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(562,410),BackColor=BackColor,ForeColor=PanelColor("FFFFFF"),MinimizeBox=false,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog})
    using(var timer=new Timer{Interval=250}){
     var list=new ListBox{BackColor=PanelColor("212123"),ForeColor=form.ForeColor,BorderStyle=BorderStyle.None,IntegralHeight=false};
     var header=new Label{ForeColor=PanelColor("FFE464"),AutoEllipsis=true};
     var output=new TextBox{Multiline=true,ReadOnly=true,BackColor=form.BackColor,ForeColor=form.ForeColor,BorderStyle=BorderStyle.None,ScrollBars=ScrollBars.Vertical};
+    var credits=new Label{ForeColor=PanelColor("FFFFFF"),AutoEllipsis=true};
+    var options=new Button{Text=UI.T("选项","Options"),FlatStyle=FlatStyle.Flat};
     var toggle=new Button{FlatStyle=FlatStyle.Flat};
     var folder=new Button{Text=UI.T("打开扩展目录","Open folder"),FlatStyle=FlatStyle.Flat};
-    list.SetBounds(14,14,160,280);header.SetBounds(190,14,326,26);output.SetBounds(190,46,326,248);
-    folder.SetBounds(14,304,160,32);toggle.SetBounds(380,304,136,32);
-    form.Controls.AddRange(new Control[]{list,header,output,folder,toggle});
+    list.SetBounds(14,14,160,336);header.SetBounds(190,14,358,24);credits.SetBounds(190,40,358,24);
+    output.SetBounds(190,72,358,278);
+    folder.SetBounds(14,364,160,32);options.SetBounds(294,364,120,32);toggle.SetBounds(426,364,122,32);
+    form.Controls.AddRange(new Control[]{list,header,credits,output,folder,options,toggle});
     folder.Click+=(o,e)=>{try{Directory.CreateDirectory(ExtensionDir);System.Diagnostics.Process.Start("explorer.exe","\""+ExtensionDir+"\"");}catch(Exception ex){MessageBox.Show(form,ex.Message);}};
     if(Directory.Exists(ExtensionDir))foreach(var file in Directory.GetFiles(ExtensionDir,"*.lua"))list.Items.Add(Path.GetFileName(file));
     Action render=()=>{
@@ -97,12 +115,20 @@ public partial class Pilot {
      toggle.Enabled=file!=null;
      TrackerExtension ext;
      extensions.TryGetValue(Path.Combine(ExtensionDir,file??""),out ext);
-     header.Text=(file=="BattleHP.lua"?UI.T("双方 HP 变化","HP history"):file)+"   "+(ext==null?UI.T("未启用","Disabled"):ext.live?UI.T("运行中","Active"):UI.T("已停止","Stopped"));
+     options.Visible=ext!=null&&ext.live&&ext.configurable;
+     credits.Text=ext==null?file:UI.T("作者  ","By  ")+(String.IsNullOrEmpty(ext.author)?"—":ext.author)+"       "+UI.T("版本  ","Version  ")+(String.IsNullOrEmpty(ext.version)?"—":ext.version);
+     header.Text=(ext!=null&&!String.IsNullOrWhiteSpace(ext.title)?ext.title:file=="BattleHP.lua"?UI.T("双方 HP 变化","HP history"):Path.GetFileNameWithoutExtension(file))+"   "+(ext==null?UI.T("未启用","Disabled"):ext.live?UI.T("运行中","Active"):UI.T("已停止","Stopped"));
      toggle.Text=ext==null?UI.T("启用","Enable"):UI.T("停用","Disable");
      string message=ext==null?UI.T("仅启用可信的 Lua 文件。脚本更新后需重新启用。","Enable only trusted Lua files. Re-enable after updates."):ext.live?ext.status:ext.error;
-     if(file=="BattleHP.lua")message=UI.T("1–6 我方队伍    7–9 对手\n最近 12 次变化，最新在上\n\n","1–6 Party    7–9 Opponents\nLast 12 changes, newest first\n\n")+message;
+     if(ext!=null&&!String.IsNullOrEmpty(ext.description))message=ext.description+"\n\n"+message;
      message=message.Replace("\r","").Replace("\n",Environment.NewLine);
      if(output.Text!=message)output.Text=message;
+    };
+    options.Click+=(o,e)=>{
+     TrackerExtension current;
+     if(list.SelectedItem!=null&&extensions.TryGetValue(Path.Combine(ExtensionDir,(string)list.SelectedItem),out current)){
+      current.Configure();render();
+     }
     };
     toggle.Click+=(o,e)=>{
      string file=(string)list.SelectedItem,path=Path.Combine(ExtensionDir,file);

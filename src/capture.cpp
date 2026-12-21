@@ -90,6 +90,14 @@ int extensionEvent(lua_State* L){
         lua_pop(L,1);
         lua_replace(L,1);
     }
+    const auto event=static_cast<const char*>(lua_touserdata(L,2));
+    if(event[0]=='@'){
+        lua_pushvalue(L,1);
+        lua_getfield(L,1,event+1);
+        if(lua_isfunction(L,-1)){lua_pop(L,1);lua_pushliteral(L,"enabled");}
+        else if(lua_isnumber(L,-1))lua_tolstring(L,-1,nullptr);
+        return 2;
+    }
     lua_newtable(L);
     auto data=static_cast<const int*>(lua_touserdata(L,3));
     const char* keys[]={"species","level","hp","maxHP","pid"};
@@ -102,7 +110,7 @@ int extensionEvent(lua_State* L){
         lua_rawseti(L,-2,i+1);
     }
     lua_setglobal(L,"Party");
-    lua_getfield(L,1,static_cast<const char*>(lua_touserdata(L,2)));
+    lua_getfield(L,1,event);
     if(lua_isfunction(L,-1))lua_call(L,0,0);else lua_pop(L,1);
     lua_pushvalue(L,1);
     lua_getfield(L,1,"status");
