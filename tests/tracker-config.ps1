@@ -85,6 +85,16 @@ $tmp=Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 New-Item -Type Directory "$tmp/user/config" | Out-Null
 $pilot.GetField('root',$flags).SetValue($null,$tmp)
 $captureFile=Join-Path $tmp "capture/test.tsv"
+$captureType=$a.GetType("CapturePanel")
+$debugMode=$a.GetType("Program").GetField("DebugMode",$flags)
+$originalMode=$debugMode.GetValue($null)
+$privateInstance=[Reflection.BindingFlags]'Instance,NonPublic'
+try{
+ $debugMode.SetValue($null,$false)
+ $stub=[Runtime.Serialization.FormatterServices]::GetUninitializedObject($captureType)
+ $captureType.GetMethod("LogCapture",$privateInstance).Invoke($stub,@("open","",0,"","",$null))
+ if($captureType.GetField("captureLog",$privateInstance).GetValue($stub)){throw "Release capture logging"}
+}finally{$debugMode.SetValue($null,$originalMode)}
 $append=$a.GetType("CapturePanel").GetMethod("AppendCapture",$flags)
 foreach($eventName in "start","change"){
  $cols=[string[]]@($eventName,"279 42","3","FC11235C","413A769F","1",("test"+[char]9+"value"+[char]10+"line"),"Poke","X0","12","4","","HP","Poke:X0:12")

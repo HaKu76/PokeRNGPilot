@@ -147,9 +147,10 @@ internal sealed class CapturePanel:DsTool {
  bool manualSample;
  string sentBall;
  readonly ComboBox actionTag=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
- string previousSeed,captureLog,logError,lastSample;
+ string previousSeed,captureLog,logError,lastSample,lastGap;
  int loggedChanges;
  void LogTitle(bool match){
+  if(!Program.DebugMode){changeTitle.Text=match?UI.T("黄色 · 推进相同","Gold · Match"):UI.T("本场推进记录","Battle RNG log");return;}
   changeTitle.Text=logError!=null?UI.T("日志写入失败","Log failed"):
    match?UI.T("黄色 · 推进相同","Gold · Match"):
    UI.T("推进记录 · ","RNG log · ")+loggedChanges;
@@ -162,6 +163,7 @@ internal sealed class CapturePanel:DsTool {
   File.AppendAllText(path,header+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")+"\t"+line+"\r\n",new System.Text.UTF8Encoding(true));
  }
  void LogCapture(string kind,string identity,int turn,string state,string action,string[] snapshot){
+  if(!Program.DebugMode)return;
   if(captureLog==null)captureLog=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",code,"capture-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+game.Id+".tsv");
   var ball=snapshot!=null&&snapshot.Length>4+selection?snapshot[4+selection].Split('|'):new string[0];
   var predictions=new System.Collections.Generic.List<string>();
@@ -180,8 +182,16 @@ internal sealed class CapturePanel:DsTool {
   changeTitle.AccessibleDescription=logError??captureLog;
   LogTitle(false);
  }
+ void Gap(string reason){
+  stable.Interrupt();
+  if(!Program.DebugMode||reason==lastGap)return;
+  lastGap=reason;
+  LogCapture("gap","",0,previousSeed,reason,null);
+ }
  void RecordChange(string identity,int turn,ulong state,string[] rows,string[] snapshot){
+  lastGap=null;
   if(!stable.Ready(identity,turn,state)&&!manualSample){
+   if(!Program.DebugMode)return;
    string signature=identity+" "+turn+" "+state;
    if(signature!=lastSample){
     LogCapture("sample",identity,turn,state.ToString(gen5?"X16":"X8"),"",snapshot);
@@ -406,13 +416,15 @@ internal sealed class CapturePanel:DsTool {
   Resize+=(o,e)=>Reflow();
   Session=()=>game;Team=tracker;Link=follow;SetTeam=ToggleTeam;
   Shown+=(o,e)=>ToggleTeam(true);
-  changeTitle.Cursor=Cursors.Hand;
+  if(Program.DebugMode){
+   changeTitle.Cursor=Cursors.Hand;
   changeTitle.Font=new Font(changeTitle.Font,FontStyle.Underline);
   changeTitle.Click+=(o,e)=>{
    if(logError!=null){MessageBox.Show(this,logError);return;}
    if(File.Exists(captureLog))Process.Start("explorer.exe","/select,\""+captureLog+"\"");
   };
-  LogCapture("open","",0,"","",null);
+   LogCapture("open","",0,"","",null);
+  }
   tick.Tick+=(o,e)=>RefreshBattle();tick.Start();
   FormClosed+=(o,e)=>{tick.Dispose();endCapture();};
  }
@@ -549,11 +561,11 @@ internal sealed class CapturePanel:DsTool {
    if(int.TryParse(lines[0].Substring(lines[0].LastIndexOf('T')+1),out turn)&&
       ulong.TryParse(lines[1].Split(' ')[0],System.Globalization.NumberStyles.HexNumber,System.Globalization.CultureInfo.InvariantCulture,out state)){
     RecordChange(Person(members[8])??lines[0].Split(' ')[0],turn,state,battleRows,lines);
-   }else stable.Interrupt();
+   }else Gap("parse");
   }else{
    // A missed snapshot is not proof of a new battle. Compare identity, turn
    // and RNG continuity on the next stable command menu instead.
-   stable.Interrupt();
+   Gap(result.StartsWith("#")?"invalid rows "+lines.Length:result);
    if(result!="busy"&&result!="bag")measured=-1;
   }
   UpdateReadings();
