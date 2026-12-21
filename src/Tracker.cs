@@ -93,6 +93,32 @@ public partial class Pilot {
    char v=matchup[attack][defense];
    return v=='h'?0.5:v-'0';
   }
+  readonly HashSet<int> customTypes=new HashSet<int>();
+  bool includeAbility=true;
+  double DefenseMultiplier(int type,int skill,double value){
+   if(!includeAbility)return value;
+   if(skill==25&&value<=1)return 0;
+   if((type==4&&skill==26)||(type==9&&skill==18)||(type==10&&(skill==11||skill==87||(generation>=5&&skill==114)))||
+      (type==12&&(skill==10||skill==78||(generation>=5&&skill==31)))||(type==11&&skill==157))return 0;
+   if((skill==47&&(type==9||type==14))||(skill==85&&type==9)||(skill==199&&type==10))return value/2;
+   if(skill==218&&type==9)return value*2;
+   if(skill==87&&type==9)return value*1.25;
+   if(value>1&&(skill==111||skill==116||skill==232))return value*.75;
+   return value;
+  }
+  void ChooseCoverage(){
+   var menu=new ContextMenuStrip{Font=Font};
+   menu.Items.Add(UI.T("使用当前招式","Use current moves"),null,(o,e)=>{customTypes.Clear();Invalidate();});
+   menu.Items.Add(new ToolStripSeparator());
+   for(int i=0;i<(generation>=6?18:17);i++){
+    int index=i;
+    var item=new ToolStripMenuItem(typeNames[i]){Checked=customTypes.Contains(i)};
+    item.Click+=(o,e)=>{if(!customTypes.Remove(index))customTypes.Add(index);Invalidate();};
+    menu.Items.Add(item);
+   }
+   menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
+   menu.Show(this,new Point(8,206));
+  }
   int MoveType(int id,long[] mon){
    if(id<=0||id>info.Length)return -1;
    var move=info[id-1].Split();
@@ -298,6 +324,8 @@ public partial class Pilot {
      page=ViewPage.Home;bagOpen=statsOpen=false;detail=-1;Invalidate();return;
     }
     if(e.Button!=MouseButtons.Left)return;
+    if(e.Y>=207&&page==ViewPage.Defense){includeAbility=!includeAbility;Invalidate();return;}
+    if(e.Y>=207&&page==ViewPage.Coverage){ChooseCoverage();return;}
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
     if(hit==44){Extras();return;}
@@ -519,17 +547,20 @@ public partial class Pilot {
       bool defense=page==ViewPage.Defense;
       var attacks=new int[4];
       for(int i=0;i<4;i++)attacks[i]=MoveType((int)a[12+i*2],a);
+      if(customTypes.Count>0){attacks=new int[customTypes.Count];customTypes.CopyTo(attacks);}
+      int activeSkill=ds?(int)a[11]:meta[4+a[11]];
       for(int i=0;i<(generation<6?17:18);i++){
        double factor=0;
-       if(defense)factor=Factor(i,meta[2])*(meta[2]==meta[3]?1:Factor(i,meta[3]));
+       if(defense)factor=DefenseMultiplier(i,activeSkill,Factor(i,meta[2])*(meta[2]==meta[3]?1:Factor(i,meta[3])));
        else foreach(int attack in attacks)if(attack>=0)factor=Math.Max(factor,Factor(attack,i));
        int x=6+i%3*(w/3),y=65+i/3*24;
        box(x,y,w/3-8,22,"212123");
        label(typeNames[i],x+3,y+5,colors[i]);
-       label(!defense&&Array.TrueForAll(attacks,v=>v<0)?"-":factor==0.25?"¼":factor==0.5?"½":factor+"x",x+w/3-30,y+5,
+       label(!defense&&Array.TrueForAll(attacks,v=>v<0)?"-":factor==0.25?"¼":factor==0.5?"½":factor+"x",x+w/3-46,y+5,
         factor==1?dim:(factor>1)==defense?red:green);
       }
-      label(defense?UI.T("属性倍率，不计特性","Type matchups before abilities"):UI.T("攻击招式对单属性的最高倍率","Best move type vs. each single type"),9,214,dim);
+      label(defense?(includeAbility?UI.T("计入常驻特性  ·  点击忽略","Passive abilities on · Click to ignore"):UI.T("仅看属性  ·  点击计入特性","Types only · Include abilities")):
+       (customTypes.Count==0?UI.T("当前招式  ·  自选攻击属性","Current moves · Choose types"):UI.T("自选攻击属性  ","Custom types  ")+customTypes.Count+UI.T(" 种  ·  修改"," · Edit")),9,212,gold);
      }
      return;
     }

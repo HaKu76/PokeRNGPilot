@@ -24,6 +24,8 @@ foreach($code in 'BPEJ','IRBJ','GC6J','EKJJ','BNDJ'){
  $p=[Activator]::CreateInstance($t,@($code))
  try{
   $t.GetField('recordRoot',$f).SetValue($p,"$tmp/$code")
+  $defense=$t.GetMethod('DefenseMultiplier',$f)
+  if($defense.Invoke($p,@(4,26,2.0)) -ne 0 -or $defense.Invoke($p,@(14,47,2.0)) -ne 1){throw 'ability'}
   $switch=$t.GetMethod('SwitchLog',$f)
   $switch.Invoke($p,@('one'))
   $mon=New-Object long[] 30
