@@ -133,6 +133,7 @@ public partial class Pilot {
   }
   IEnumerable<string> EntriesWithMarks(){
    foreach(string line in orderedLog)yield return line;
+   foreach(int slot in bookmarks)yield return "B\t"+slot;
    foreach(var pair in marks)yield return "M\t"+pair.Key+"\t"+new string(pair.Value).Replace('\0','.').Replace('−','-');
   }
   void WriteMarks(){

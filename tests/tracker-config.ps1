@@ -103,9 +103,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $change=$t.GetMethod('ChangeMark',$f)
   $change.Invoke($p,@(1,0))
   $change.Invoke($p,@(1,5))
+  $t.GetMethod('ToggleBookmark',$f).Invoke($p,@(1))
   $switch.Invoke($p,@('two'))
   $t.GetMethod('ReadRecords',$f).Invoke($p,@("$tmp/$code/one.tsv",$true))
   $switch.Invoke($p,@('one'))
+  if(!$t.GetField('bookmarks',$f).GetValue($p).Contains(1)){throw 'bookmark missing'}
   $marks=$t.GetField('marks',$f).GetValue($p)
   if($marks[1][0] -ne '+' -or $marks[1][5] -ne '+'){throw 'marks missing'}
   $t.GetMethod('ShowScores',$f).Invoke($p,$null)

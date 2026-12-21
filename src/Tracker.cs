@@ -268,6 +268,20 @@ public partial class Pilot {
   }
   string Identity(long[] mon){return mon[0]+"-"+mon[1].ToString("X8");}
   readonly Dictionary<string,long[]> records=new Dictionary<string,long[]>();
+  readonly HashSet<int> bookmarks=new HashSet<int>();
+  void ToggleBookmark(int id){
+   if(!bookmarks.Add(id))bookmarks.Remove(id);
+   WriteMarks();Invalidate();
+  }
+  // ndstracker IconDrawer.lua
+  static readonly byte[] gearIcon={24,126,126,231,231,126,126,24};
+  static readonly byte[] bookmarkIcon={126,129,129,129,129,129,153,165,195};
+  static readonly byte[] markedIcon={126,255,255,255,255,255,255,231,195};
+  void PixelIcon(Graphics g,byte[] rows,int x,int y,string color){
+   using(var ink=new SolidBrush(PanelColor(color)))
+    for(int j=0;j<rows.Length;j++)for(int i=0;i<8;i++)
+     if((rows[j]&(128>>i))!=0)g.FillRectangle(ink,x+i,y+j,1,1);
+  }
   readonly Dictionary<int,char[]> marks=new Dictionary<int,char[]>();
   readonly System.Diagnostics.Stopwatch stopwatch=System.Diagnostics.Stopwatch.StartNew();
   bool followEnemy,hideValues;
@@ -278,7 +292,7 @@ public partial class Pilot {
   void SwitchLog(string key){
    string file=Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
-   records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();logged.Clear();orderedLog.Clear();logError="";
+   records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
    recordFile=file;last=null;scroll=0;
    if(File.Exists(file))ReadRecords(file,false);
   }
@@ -288,6 +302,11 @@ public partial class Pilot {
    try{
     foreach(var line in File.ReadLines(file)){
      var fields=line.Split('\t');
+     if(fields.Length==2&&fields[0]=="B"){
+      int id;
+      if(int.TryParse(fields[1],out id)&&id>0&&id<=stats.Length&&stats[id-1]!="0")bookmarks.Add(id);
+      continue;
+     }
      if(fields.Length==3&&fields[0]=="M"){
       int slot;
       if(int.TryParse(fields[1],out slot)&&slot>0&&slot<=stats.Length&&stats[slot-1]!="0"&&
@@ -326,7 +345,9 @@ public partial class Pilot {
    using(var dialog=new Form{Text=UI.T("对战记录","Battle log"),Icon=FindForm().Icon,StartPosition=FormStartPosition.CenterParent,Font=Font,ClientSize=new Size(610,405)}){
     var search=new TextBox{AccessibleName=UI.T("搜索名字、PID 或招式","Search name, PID or move")};
     var list=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false};
-    search.SetBounds(14,14,582,28);list.SetBounds(14,52,582,292);
+    var only=new CheckBox{Text=UI.T("只看收藏","Favorites"),AutoSize=true,Anchor=AnchorStyles.Right|AnchorStyles.Top};
+    only.Location=new Point(482,16);dialog.Controls.Add(only);
+    search.SetBounds(14,14,455,28);list.SetBounds(14,52,582,292);
     search.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
     list.Anchor=search.Anchor|AnchorStyles.Bottom;
     list.Columns.Add(UI.T("宝可梦","Pokémon"),108);list.Columns.Add("PID",94);
@@ -342,7 +363,9 @@ public partial class Pilot {
      try{
       foreach(var pair in records){
        var mon=pair.Value;
-       string[] cols={species[int.Parse(stats[mon[0]-1].Split()[0])-1],mon[1].ToString("X8"),
+       bool marked=bookmarks.Contains((int)mon[0]);
+       if(only.Checked&&!marked)continue;
+       string[] cols={(marked?"★ ":"")+species[int.Parse(stats[mon[0]-1].Split()[0])-1],mon[1].ToString("X8"),
         encountered.Contains(pair.Key)?UI.T("对手","Foe"):UI.T("队伍","Party"),String.Join("  ",history[pair.Key])};
        if(String.Join(" ",cols).IndexOf(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0)
         list.Items.Add(new ListViewItem(cols));
@@ -357,6 +380,7 @@ public partial class Pilot {
      if(picker.ShowDialog(dialog)!=DialogResult.OK)return;
      try{File.WriteAllLines(picker.FileName,EntriesWithMarks());}catch(Exception ex){MessageBox.Show(dialog,ex.Message);}
     }};
+    only.CheckedChanged+=(o,e)=>populate();
     search.TextChanged+=(o,e)=>populate();populate();dialog.ShowDialog(this);
    }
   }
@@ -426,7 +450,7 @@ public partial class Pilot {
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0||hit==50?Cursors.Default:Cursors.Hand;
     if(hit==51)LearnHeader(int.Parse(stats[slots[pick][0]-1].Split()[0]),(int)slots[pick][2]);
-    string msg=hit==51?levelHint:hit==50?ExperienceHint():hit==49?UI.T("右侧对手","Right opponent"):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    string msg=hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?ExperienceHint():hit==49?UI.T("右侧对手","Right opponent"):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -444,6 +468,8 @@ public partial class Pilot {
     if(e.Y>=207&&page==ViewPage.Coverage){ChooseCoverage();return;}
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
+    if(hit==52){ShowOptions(0);return;}
+    if(hit==53){ToggleBookmark((int)slots[pick][0]);return;}
     if(hit==51){
      int dex=int.Parse(stats[slots[pick][0]-1].Split()[0]);
      LearnHeader(dex,(int)slots[pick][2]);
@@ -507,7 +533,8 @@ public partial class Pilot {
    }
    if(page!=ViewPage.Home)return 16;
    if(bagOpen)return 7;
-   if(pick<6&&x>=61&&x<Width-122&&y>=65&&y<81&&slots[pick].Length>=32)return 50;
+   if(pick<6&&x>=61&&x<Width-(ds?142:122)&&y>=(ds?51:65)&&y<(ds?65:81)&&slots[pick].Length>=32)return 50;
+   if(ds&&x>=Width-142&&x<Width-122&&y>=35&&y<71)return y<53?52:53;
    if(x<61&&y<110)return y>=81?22:20;
    if(x>=61&&x<Width-122&&y>=35&&y<52)return 46;
    if(x>=61&&x<Width-122&&y>=92&&y<110)return 47;
@@ -740,17 +767,22 @@ public partial class Pilot {
     g.DrawLine(rule,split,34,split,134);
     g.DrawLine(rule,5,110,split,110);
     Sprite(g,(int)a[0],9,34,48,IsShiny(a));
+    if(ds){
+     bool favorite=bookmarks.Contains((int)a[0]);
+     PixelIcon(g,gearIcon,split-14,39,hover==52?gold:white);
+     PixelIcon(g,favorite?markedIcon:bookmarkIcon,split-14,56,favorite||hover==53?gold:dim);
+    }
     label(species[meta[0]-1],63,38,IsShiny(a)?gold:white);
     if(IsShiny(a))label("★",8,38,gold);
-    label("HP "+a[10]+"/"+a[4],63,52,a[10]*5<=a[4]?red:white);
-    label("Lv."+a[2]+"  "+natures[nature],63,66,white);
+    label("HP "+a[10]+"/"+a[4],63,ds?66:52,a[10]*5<=a[4]?red:white);
+    label("Lv."+a[2]+"  "+natures[nature],63,ds?52:66,white);
     if(pick<6&&(showExperience||hover==50)){
      long remaining;
      int progress=Experience(a,out remaining);
      if(progress>=0){
-      int length=split-68;
-      box(64,79,length,2,"41414A");
-      if(progress>0)box(64,79,Math.Max(1,length*progress/100),2,"69C7FF");
+      int length=split-(ds?84:68);
+      box(64,ds?64:79,length,2,"41414A");
+      if(progress>0)box(64,ds?64:79,Math.Max(1,length*progress/100),2,"69C7FF");
      }
     }
     if(showItem&&a.Length>20)label(Item(a[20]),63,80,gold);
