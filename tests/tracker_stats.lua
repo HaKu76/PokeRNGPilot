@@ -50,6 +50,17 @@ local nameBody=assert(source:match("(local function partyNames.-\nend)"))
 local ram={[18]=1,[8]=0x51,[9]=0x52,[10]=255,[118]=2,[108]=0xbb,[109]=255}
 local names=assert(load(nameBody.." return partyNames","names","t",setmetatable({party=0,emu={read8=function(_,addr)return assert(ram[addr])end}},{__index=_G})))()
 assert(names(2)=="names J00510052 L00BB - - - -")
+local sides=assert(source:match("(local function sideSummary.-)local function fieldSummary"))
+for _,cfg in ipairs{{true,false,512},{false,true,512},{false,false,528}} do
+ local b=cfg[3]
+ local mem={[b-6]=3,[b-4]=304,[b]=4,[b+2]=2,[b+12+10]=3,[b+12+6]=5,[b+12+4]=1}
+ local function read(_,addr)return assert(mem[addr])end
+ local env={mons=0,rs=cfg[1],frlg=cfg[2],emu={read8=read,read16=read},table=table,ipairs=ipairs}
+ local summarize=assert(load(sides.." return sideSummary","sides","t",env))()
+ assert(summarize()=="side-status 4 2 0 0 0 0 0 3 5 1")
+ mem[b-6],mem[b-4]=0,0
+ assert(summarize()=="side-status 0 0 0 0 0 0 0 0 0 0")
+end
 local field=assert(source:match("(local function fieldSummary.-)local attack="))
 for _,cfg in ipairs{{true,false,0x338},{false,true,0x338},{false,false,0x348}} do
  local data={[cfg[3]]=32,[cfg[3]+44]=4,[80]=1,[168]=0,[256]=0,[344]=0x80000000}

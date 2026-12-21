@@ -170,7 +170,22 @@ public partial class Pilot {
   readonly List<string> fieldEffects=new List<string>();
   string weatherCaption;
   int fieldPage;
-  void ReadField(string line){
+  readonly Dictionary<int,int> fieldMoves=new Dictionary<int,int>();
+  void ReadSides(string line){
+   long[] values;
+   if(line==null||!Numbers(line.Substring(12).Split(' '),out values)||values.Length!=10)return;
+   int[] ids={115,113,191,219,54};
+   for(int i=0;i<10;i++){
+    int move=ids[i%5];
+    if(values[i]<=0||values[i]>(move==191?3:5))continue;
+    string side=i<5?UI.T("我方","Ally"):UI.T("对手","Foe");
+    string unit=move==191?UI.T(" 层",values[i]==1?" layer":" layers"):UI.T(" 回合",values[i]==1?" turn":" turns");
+    fieldMoves.Add(fieldEffects.Count,move);
+    fieldEffects.Add(side+"    "+moves[move]+" · "+values[i]+unit);
+   }
+  }
+  void ReadField(string line,string sides){
+   fieldMoves.Clear();
    fieldEffects.Clear();weatherCaption=null;
    long[] values;
    if(line==null||!(hoenn||kanto)||!Numbers(line.Substring(13).Split(' '),out values)||
@@ -180,19 +195,23 @@ public partial class Pilot {
    int weather=(int)values[0];
    weatherCaption=weather>=128?UI.T("冰雹","Hail"):weather>=32?UI.T("大晴天","Sun"):weather>=8?UI.T("沙暴","Sandstorm"):weather>0?UI.T("下雨","Rain"):UI.T("无特殊天气","Clear");
    if(weather!=0&&(weather&0x56)==0&&values[1]>0)weatherCaption+=" · "+values[1]+UI.T(" 回合"," turns");
+   ReadSides(sides);
    string[] positions=values.Length==4?UI.T("我方|对手","Ally|Foe").Split('|'):UI.T("我方左|对手左|我方右|对手右","Ally L|Foe L|Ally R|Foe R").Split('|');
    int[] moveIds={116,144,0,99,164,194,0,171,174,193,111,259};
    for(int i=2;i<values.Length;i++){
     long bits=values[i];
     Action<string> add=text=>fieldEffects.Add(positions[i-2]+"    "+text);
     if((bits&7)!=0)add(UI.T("混乱","Confusion"));
-    if((bits&112)!=0)add(moves[253]);
+    if((bits&112)!=0){fieldMoves.Add(fieldEffects.Count,253);add(moves[253]);}
+    if((bits&768)!=0)fieldMoves.Add(fieldEffects.Count,117);
     if((bits&768)!=0)add(moves[117]+" · "+((bits>>8)&3)+UI.T(" 回合"," turns"));
     else if((bits&4096)!=0)add(UI.T("必须继续攻击","Locked into move"));
     if((bits&57344)!=0)add(UI.T("束缚","Bound"));
     if((bits&983040)!=0)add(UI.T("着迷","Infatuated"));
-    for(int j=0;j<moveIds.Length;j++)if((bits&(1L<<(20+j)))!=0)
+    for(int j=0;j<moveIds.Length;j++)if((bits&(1L<<(20+j)))!=0){
+     if(moveIds[j]!=0)fieldMoves.Add(fieldEffects.Count,moveIds[j]);
      add(moveIds[j]!=0?moves[moveIds[j]]:j==2?UI.T("无法行动","Cannot act"):UI.T("无法逃走","Cannot escape"));
+    }
    }
    fieldPage=Math.Min(fieldPage,Math.Max(1,(fieldEffects.Count+5)/6));
   }
@@ -792,6 +811,7 @@ public partial class Pilot {
      string shown=DisplayName(slot,int.Parse(stats[slots[slot][0]-1].Split()[0]));
      if(shown!=speciesName)msg=shown+" · "+speciesName;
     }
+    if(hit>=1000)msg=UI.T("查看招式 · ","Move details · ")+moves[hit-1000];
     if(hit==76)msg=UI.T("切换招式与场上状态","Cycle moves and field effects");
     if(hit==75)msg=moves[enemyMove]+UI.T(" · 查看招式"," · Move details");
     if(hit>=70&&hit<=74)msg=hit==70?(showCatchRate?Item(catchState[11]>0?5:4)+" · ":"")+UI.T("比较精灵球捕获率","Compare catch rates"):hit==74?UI.T("返回","Back"):UI.T("仅预估捕获率，不改变游戏 HP","Preview only. Game HP stays unchanged.");
@@ -854,6 +874,7 @@ public partial class Pilot {
      var meta=stats[slots[pick][0]-1].Split();
      OpenDex("A",ds?(int)slots[pick][11]:int.Parse(meta[4+slots[pick][11]]));return;
     }
+    if(hit>=1000){OpenDex("M",hit-1000);return;}
     if(hit==76){fieldPage=(fieldPage+1)%(2+Math.Max(0,fieldEffects.Count-1)/6);Invalidate();return;}
     if(hit==29)fieldPage=0;
     if(hit==75){OpenDex("M",enemyMove);return;}
@@ -910,6 +931,10 @@ public partial class Pilot {
     if(y>=55&&y<77&&x>=Width-142&&x<Width-4)return 71+(x-Width+142)/46;
     return y<55&&x>=Width-60?74:-1;
    }
+   if(page==ViewPage.Battle&&fieldPage>0&&y>=66&&y<204){
+    int move;
+    return fieldMoves.TryGetValue((fieldPage-1)*6+(y-66)/23,out move)?1000+move:-1;
+   }
    if(page==ViewPage.Battle&&weatherCaption!=null&&x>=Width-132&&y>=33&&y<65)return 76;
    if(page!=ViewPage.Home)return 16;
    if(bagOpen)return 7;
@@ -959,8 +984,9 @@ public partial class Pilot {
    var attack=Array.Find(data,line=>line.StartsWith("attack "));
    ReadAttack(attack);
    var fieldStatus=Array.Find(data,line=>line.StartsWith("field-status "));
-   string key=fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
-   ReadField(fieldStatus);
+   var sideStatus=Array.Find(data,line=>line.StartsWith("side-status "));
+   string key=sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine;if(last==key)return;
+   ReadField(fieldStatus,sideStatus);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
    for(int i=0;i<6;i++)nicknames[i]=words.Length==7?DecodeName(words[i+1]):"";
    if(hoenn||kanto)SetRoute(layout,wins);
@@ -1109,7 +1135,12 @@ public partial class Pilot {
        label(weatherCaption,10,42,gold);
        if(fieldEffects.Count==0)label(UI.T("暂无临时状态","No temporary effects"),10,77,dim);
        int start=(fieldPage-1)*6;
-       for(int j=start;j<Math.Min(start+6,fieldEffects.Count);j++)label(fieldEffects[j],10,69+(j-start)*23,white);
+       for(int j=start;j<Math.Min(start+6,fieldEffects.Count);j++){
+        int y=69+(j-start)*23;
+        bool clickable=fieldMoves.ContainsKey(j);
+        label(fieldEffects[j],10,y,clickable?gold:white);
+        if(clickable)label("›",w-23,y,gold);
+       }
        if(lastPage>1)label(fieldPage+" / "+lastPage,w-65,214,dim);
        return;
       }

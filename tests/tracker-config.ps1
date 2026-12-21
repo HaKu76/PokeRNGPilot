@@ -302,13 +302,21 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $caption=$t.GetField('weatherCaption',$f)
    $p.UpdateTeam([string[]]($battle+@('field-status 32 4 1 0 0 2147483648')),$null)
    if($effects.Count -ne 2 -or $caption.GetValue($p) -notlike '*4*'){throw "Weather or effects $code"}
-   $p.UpdateTeam([string[]]($battle+@('field-status 32 4 4294967295 0')),$null)
+   $p.UpdateTeam([string[]]($battle+@('field-status 32 4 4294967295 0','side-status 4 2 0 0 0 0 0 3 5 1')),$null)
    $clickField=$t.GetMethod('OnMouseDown',$f)
    $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,240,221,0)))
    $lastPage=[int][Math]::Ceiling($effects.Count/6.0)
    if($lastPage -lt 2){throw 'Missing battle effects'}
    foreach($i in ((1..$lastPage)+@(0))){
     $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,($p.Width-80),45,0)))
+    if($i -eq 1){
+     if($hit.Invoke($p,@(20,70)) -ne 1115 -or $hit.Invoke($p,@(20,116)) -ne 1191){throw "Side links $code"}
+     $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,20,116,0)))
+     $effectDex=$t.GetField('dexPanel',$f).GetValue($p)
+     if(!$effectDex -or $effectDex.IsDisposed){throw "Side dex jump $code"}
+     $effectDex.Dispose()
+     if($effects[2] -notlike '*3*'){throw "Spikes $code"}
+    }
     if($t.GetField('fieldPage',$f).GetValue($p) -ne $i){throw "Battle page $code $i"}
    }
    $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,100,90,0)))
