@@ -285,6 +285,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.UpdateTeam($battle,$null)
    $hit=$t.GetMethod('Hit',$f)
    if($hit.Invoke($p,@(238,52)) -ne 60 -or $hit.Invoke($p,@(238,107)) -ne 64 -or $hit.Invoke($p,@(240,221)) -ne 29){throw "battle stages $code"}
+   $rotate=$t.GetMethod('AdvanceBattleStat',$f)
+   $stat=$t.GetProperty('ActiveBattleStat',$f)
+   foreach($index in @(0,1,2,3,4,-1)){
+    $rotate.Invoke($p,@())
+    if($stat.GetValue($p) -ne $index){throw "Battle rotation $code $index"}
+   }
    $wild=[string[]]($battle+@('balls 0 2 5 30 0 4 0 0 0 12 0 1',('battle 123 1 20 25 6 0 12 3 4 4 0 0 1 0 01'+('00'*48))))
    $p.UpdateTeam($wild,$null)
    if($hit.Invoke($p,@(200,219)) -ne 70 -or !$t.GetField('alreadyCaught',$f).GetValue($p)){throw "catch link $code"}

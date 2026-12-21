@@ -163,7 +163,16 @@ public partial class Pilot {
   }
   int[] mapInfo;
   readonly Timer footerTimer=new Timer();
-  bool pedometer,showRoute=true;
+  bool pedometer,showRoute=true,rotateStages=true;
+  int battleStat=-1;
+  int ActiveBattleStat{
+   get{return (hoenn||kanto)&&rotateStages&&rotation!=0&&StageView&&battleStat>=0&&slots[pick][32+battleStat]!=6?battleStat:-1;}
+  }
+  void AdvanceBattleStat(){
+   int next=ActiveBattleStat+1;
+   while(next<5&&slots[pick][32+next]==6)next++;
+   battleStat=next<5?next:-1;
+  }
   int currentRoute,footerPage=1;
   string routeSummary="";
   string lastLayout;
@@ -722,9 +731,12 @@ public partial class Pilot {
    for(int i=0;i<16;i++)badges[i]=Image.FromFile(Asset(set+"_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
    if(TwoRegions)for(int i=0;i<16;i++)badges[16+i]=Image.FromFile(Asset("HGSS_K_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
    footerTimer.Tick+=(o,e)=>{
-    int shown=CurrentFooter;if(shown<0)return;
     var cursor=PointToClient(MousePosition);
     if(ClientRectangle.Contains(cursor)&&cursor.Y>=Footer)return;
+    if(StageView&&rotateStages){
+     AdvanceBattleStat();Invalidate();return;
+    }
+    int shown=CurrentFooter;if(shown<0)return;
     footerPage=(shown+1)%3;if(CurrentFooter!=shown)Invalidate();
    };
    SetupOptions();
@@ -938,6 +950,7 @@ public partial class Pilot {
     ReadCatch(fight,inventory);
     if(page==ViewPage.Catch&&catchState==null)page=ViewPage.Home;
    }
+   if(active!=lead||!StageView)battleStat=-1;
    lead=active;last=key;
    if(refreshChart!=null)refreshChart();
    if(slots[pick]==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
@@ -1252,8 +1265,14 @@ public partial class Pilot {
     }
     g.Restore(badgeState);bodyFrame=Rectangle.Empty;
     if(StageView){
-     label(StageHint(a,5),9,217,a[37]==6?dim:a[37]>6?green:red);
-     label(StageHint(a,6),catchState==null?w/3:88,217,a[38]==6?dim:a[38]>6?green:red);
+     int stat=ActiveBattleStat;
+     if(stat>=0){
+      label(StageHint(a,stat),9,217,a[32+stat]>6?green:red);
+      label("×"+(a[32+stat]>=6?(a[32+stat]-4)/2.0:2.0/(8-a[32+stat])).ToString("0.##"),catchState==null?w/3:88,217,white);
+     }else{
+      label(StageHint(a,5),9,217,a[37]==6?dim:a[37]>6?green:red);
+      label(StageHint(a,6),catchState==null?w/3:88,217,a[38]==6?dim:a[38]>6?green:red);
+     }
      if(catchState!=null){
       string caption=showCatchRate?BallPercent(catchState,catchState[11]>0?5:4).ToString("0.00")+"% ›":UI.T("捕获率 ›","Catch ›");
       label(caption,w-145,217,gold);
