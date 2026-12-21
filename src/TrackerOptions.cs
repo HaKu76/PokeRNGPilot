@@ -13,14 +13,41 @@ public partial class Pilot {
   bool lockEnemy,showEffect,fastIcons,showHealHP;
   bool showExperience,displayGender,showCategory=true,natureNumbers=true;
   bool actualPP=true,showIV=true,showEV=true,showItem=true,showBag=true,showPid=true,alignRight=true;
-  static readonly string[] themeKeys={"111113","212123","97979C","FFFFFF","B9B9C0","FFE464","7CF65A","FF6161"};
+  static readonly string[] themeKeys={"111113","212123","97979C","FFFFFF","B9B9C0","FFE464","7CF65A","FF6161","lowerText","lowerBorder","lowerBox","heading"};
+  static readonly int[] presetOrder={10,7,6,0,-1,4,2,3,1,8,9,5};
+  bool typeInk=true,themeShadow=true;
+  string ThemeCode(){
+   var fields=new string[13];
+   for(int i=0;i<themeKeys.Length;i++)if(presetOrder[i]>=0)fields[presetOrder[i]]=(PanelColor(themeKeys[i]).ToArgb()&0xffffff).ToString("X6");
+   fields[11]=typeInk?"1":"0";fields[12]=themeShadow?"1":"0";
+   return String.Join(" ",fields);
+  }
+  void UseTheme(string code){
+   var fields=code.Split(' ');
+   for(int i=0;i<themeKeys.Length;i++)if(presetOrder[i]>=0)palette[themeKeys[i]]=ColorTranslator.FromHtml("#"+fields[presetOrder[i]]);
+   var text=palette["FFFFFF"];var box=palette["212123"];
+   palette["B9B9C0"]=Blend(box,text,80);
+   typeInk=fields[11]=="1";themeShadow=fields[12]=="1";
+  }
+  static Color Blend(Color a,Color b,int percent){
+   int f=100-percent;
+   return Color.FromArgb((a.R*f+b.R*percent)/100,(a.G*f+b.G*percent)/100,(a.B*f+b.B*percent)/100);
+  }
   readonly Dictionary<string,Color> palette=new Dictionary<string,Color>();
   readonly Keys[] shortcuts={Keys.D1,Keys.D2,Keys.D3,Keys.D4,Keys.D5,Keys.D6,Keys.D0,Keys.M,Keys.D,Keys.B};
   readonly Dictionary<int,int[]> portraitIndex=new Dictionary<int,int[]>();
   string SettingsFile{get{return Path.Combine(Pilot.root,"tracker",gameGroup+".ini");}}
   Color PanelColor(string key){
    Color result;
-   return palette.TryGetValue(key,out result)?result:ColorTranslator.FromHtml("#"+key);
+   if(palette.TryGetValue(key,out result))return result;
+   if(key=="lowerText"||key=="heading")return PanelColor("FFFFFF");
+   if(key=="lowerBorder")return PanelColor("97979C");
+   if(key=="lowerBox")return PanelColor("212123");
+   if(palette.ContainsKey("212123")&&palette["212123"].ToArgb()!=unchecked((int)0xff212123)){
+    if(key=="232326"||key=="26262B"||key=="29292F")return palette["212123"];
+    if(key=="41414A"||key=="34343A"||key=="303036"||key=="613B44")return Blend(palette["212123"],PanelColor("FFFFFF"),18);
+   }
+   return ColorTranslator.FromHtml("#"+key);
   }
   sealed class PalSheet{
    internal int width,height,length,total;
@@ -207,6 +234,7 @@ public partial class Pilot {
    string[] names="follow hide lock effect fast hp pp iv ev item bag pid align exp".Split();
    bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience};
    for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
+   rows.Add("typeInk="+(typeInk?1:0));rows.Add("themeShadow="+(themeShadow?1:0));
    foreach(string key in themeKeys)rows.Add("color"+key+"="+(PanelColor(key).ToArgb()&0xffffff).ToString("X6"));
    for(int i=0;i<shortcuts.Length;i++)rows.Add("key"+i+"="+(int)shortcuts[i]);
    return rows.ToArray();
@@ -238,6 +266,7 @@ public partial class Pilot {
    showEffect=get("effect",0,1)>0;fastIcons=get("fast",0,1)>0;
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
    showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;
+   typeInk=get("typeInk",1,1)>0;themeShadow=get("themeShadow",1,1)>0;
    palette.Clear();
    foreach(string key in themeKeys){
     string hex;int number;
@@ -630,7 +659,27 @@ public partial class Pilot {
      toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);
      toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);
     }else if(index==2){
-     var labels=UI.T("背景|信息框|边线|正文|辅助文字|强调|提升|降低","Background|Panel|Border|Text|Secondary|Accent|Boost|Drop").Split('|');
+     var labels=UI.T("背景|上框背景|上框边线|正文|辅助文字|强调|提升|降低|招式文字|下框边线|下框背景|标题","Background|Upper box|Upper border|Text|Secondary|Accent|Boost|Drop|Move text|Lower border|Lower box|Heading").Split('|');
+     var presets=new List<string>{UI.T("自定义","Custom"),UI.T("默认主题","Default Theme")};
+     var codes=new List<string>{"","FFFFFF FFFFFF 00FF00 FF0000 FFFF00 FFFFFF AAAAAA 222222 AAAAAA 222222 000000 1 1"};
+     foreach(string line in File.ReadAllLines(Asset("themes.txt"))){
+      string[] parts=line.Split('|');
+      if(parts.Length!=2||!System.Text.RegularExpressions.Regex.IsMatch(parts[1],@"^([0-9A-F]{6} ){11}[01] [01]$"))continue;
+      presets.Add(parts[0]);codes.Add(parts[1]);
+     }
+     var custom=new Dictionary<string,Color>(palette);
+     bool customInk=typeInk,customShadow=themeShadow;
+     var repaintAll=new List<Action>();
+     combo(UI.T("主题预设","Theme"),presets.ToArray(),Math.Max(0,codes.IndexOf(ThemeCode())),n=>{
+      if(n<0)return;
+      if(n==0){
+       palette.Clear();
+       foreach(var pair in custom)palette[pair.Key]=pair.Value;
+       typeInk=customInk;themeShadow=customShadow;
+      }else UseTheme(codes[n]);
+      foreach(var paint in repaintAll)paint();
+     });
+     var selector=(ComboBox)area.Controls[area.Controls.Count-1];
      for(int i=0;i<themeKeys.Length;i++){
       string key=themeKeys[i];
       Button swatch=null;
@@ -638,12 +687,15 @@ public partial class Pilot {
       swatch=button(area,labels[i],()=>{
        using(var picker=new ColorDialog{Color=PanelColor(key),FullOpen=true}){
         if(picker.ShowDialog(this)!=DialogResult.OK)return;
-        palette[key]=picker.Color;repaint();RefreshOptions();
+        palette[key]=picker.Color;
+        custom=new Dictionary<string,Color>(palette);customInk=typeInk;customShadow=themeShadow;
+        selector.SelectedIndex=0;repaint();RefreshOptions();
        }
       });
-      swatch.SetBounds(i%2*(w/2),i/2*30,w/2-3,27);repaint();
+      swatch.SetBounds(i%2*(w/2),y+i/2*28,w/2-3,25);repaintAll.Add(repaint);repaint();
      }
-     button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();RefreshOptions();draw(2);}).SetBounds(0,120,w-3,26);
+     var resetColors=button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();typeInk=themeShadow=true;RefreshOptions();draw(2);});
+     resetColors.Name="resetColors";resetColors.SetBounds(0,y+168,w-3,26);
     }else{
      var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle").Split('|');
      for(int i=0;i<names.Length;i++){

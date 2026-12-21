@@ -80,14 +80,14 @@ public partial class Pilot {
     byte[] raw=new byte[384];Marshal.Copy(IntPtr.Add(op,28),raw,0,384);
     return Encoding.UTF8.GetString(raw,0,Array.IndexOf(raw,(byte)0));
    }
-   readonly int[] palette=new int[8];
+   readonly int[] palette=new int[14];
    void SyncPalette(TeamPanel panel){
     bool changed=false;
     for(int i=0;i<palette.Length;i++){
-     int argb=panel.PanelColor(themeKeys[i]).ToArgb();
+     int argb=i<themeKeys.Length?panel.PanelColor(themeKeys[i]).ToArgb():((i==12?panel.typeInk:panel.themeShadow)?1:0);
      if(palette[i]!=argb){palette[i]=argb;changed=true;}
     }
-    if(changed)Call("@palette",palette);
+    if(changed)Call("@theme14",palette);
    }
    internal void Paint(TeamPanel panel,Graphics g){
     if(!redraw||!started)return;

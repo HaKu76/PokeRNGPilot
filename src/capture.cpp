@@ -223,7 +223,7 @@ gui={}
 Drawing={allowCachedImages=true}
 Constants.BLANKLINE="---"
 Theme={COLORS={},DRAW_TEXT_SHADOWS=true,MOVE_TYPES_ENABLED=true}
-function PilotPalette(bg,box,border,fg,dim,gold,green,red)
+function PilotPalette(bg,box,border,fg,dim,gold,green,red,lowerText,lowerBorder,lowerBox,heading,types,shadows)
  local c=Theme.COLORS
  c["Main background"]=bg
  c["Upper box background"],c["Lower box background"]=box,box
@@ -231,6 +231,9 @@ function PilotPalette(bg,box,border,fg,dim,gold,green,red)
  c["Default text"],c["Lower box text"],c["Header text"]=fg,fg,fg
  c["Positive text"],c["Negative text"],c["Intermediate text"]=green,red,gold
  c["Dim text"]=dim
+ c["Lower box text"],c["Lower box border"],c["Lower box background"]=lowerText or fg,lowerBorder or border,lowerBox or box
+ c["Header text"]=heading or fg
+ Theme.MOVE_TYPES_ENABLED,Theme.DRAW_TEXT_SHADOWS=types~=0,shadows~=0
 end
 PilotPalette(0xff111113,0xff212123,0xff97979c,0xffffffff,0xffb9b9c0,0xffffe464,0xff7cf65a,0xffff6161)
 )lua"
@@ -888,11 +891,11 @@ int extensionEvent(lua_State* L){
         lua_pushvalue(L,1);lua_pushnil(L);
         return 2;
     }
-    if(!strcmp(event,"@palette")){
+    if(!strcmp(event,"@theme14")){
         auto colors=static_cast<const int*>(lua_touserdata(L,3));
         lua_getglobal(L,"PilotPalette");
-        for(int i=0;i<8;i++)lua_pushinteger(L,uint32_t(colors[i]));
-        lua_call(L,8,0);
+        for(int i=0;i<14;i++)lua_pushinteger(L,uint32_t(colors[i]));
+        lua_call(L,14,0);
         lua_pushvalue(L,1);lua_pushnil(L);
         return 2;
     }

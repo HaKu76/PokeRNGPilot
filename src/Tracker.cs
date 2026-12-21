@@ -2239,13 +2239,14 @@ public partial class Pilot {
      return;
     }
     LearnHeader(LearnKey(a),(int)a[2]);
-    label(learnedHeader,9,136,hover==51?gold:white);
+    label(learnedHeader,9,136,hover==51?gold:"heading");
     if(upcoming>0){
      int headerEnd=22+(int)Math.Ceiling(g.MeasureString(learnedHeader,font,Width,StringFormat.GenericTypographic).Width);
      label("("+upcoming+")",headerEnd,136,pick<6&&upcoming==a[2]+1?gold:dim);
     }
-    label("PP",w-143,136,white);label(UI.T("威力","Pow"),w-92,136,white);label(UI.T("命中","Acc"),w-41,136,white);
-    box(5,MovesY,w-10,64,"212123");g.DrawRectangle(rule,5,MovesY,w-11,64);
+    label("PP",w-143,136,"heading");label(UI.T("威力","Pow"),w-92,136,"heading");label(UI.T("命中","Acc"),w-41,136,"heading");
+    rule.Color=PanelColor("lowerBorder");
+    box(5,MovesY,w-10,64,"lowerBox");g.DrawRectangle(rule,5,MovesY,w-11,64);
     for(int i=0;i<4;i++){
      int m=(int)a[12+i*2],y=MovesY+2+16*i;
      if(m<1||m>info.Length||m>=moves.Length){if(detail==i)detail=-1;continue;}
@@ -2253,11 +2254,11 @@ public partial class Pilot {
      string powerText=MovePower(m,a,i,move[1]);
      int type=m==237?MoveType(m,a):Array.IndexOf(types,move[0]);
      if(type<0)type=types.Length-1;
-     string color=colors[type];
+     string color=typeInk?colors[type]:"lowerText";
      if(detail==i){
-      box(6,MovesY+1,w-12,63,"212123");
+      box(6,MovesY+1,w-12,63,"lowerBox");
       label(moves[m]+"  ›",9,157,color);label(typeNames[type],w-100,157,color);
-      label("PP "+(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString())+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,white);
+      label("PP "+(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString())+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,"lowerText");
       label(TripleRange(m),w-100,176,gold);
       label(UI.T("威力 ","Power ")+powerText+"    "+UI.T("命中 ","Accuracy ")+(move[3]=="0"?"-":move[3]),9,195,dim);
       label(UI.T("返回","Back"),w-49,195,green);break;
@@ -2270,7 +2271,7 @@ public partial class Pilot {
      while(moveName.Length>1&&g.MeasureString(moveName,font,1000,StringFormat.GenericTypographic).Width>limit-nameX)
       moveName=moveName.Substring(0,moveName.Length-(moveName.EndsWith("…")?2:1))+"…";
      label(moveName,nameX,y,color);
-     label(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString(),w-143,y,white);
+     label(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString(),w-143,y,"lowerText");
      if(showEffect){
       int targets=TargetCount;
       for(int j=0;j<targets;j++){
@@ -2278,8 +2279,8 @@ public partial class Pilot {
        if(target>=0)DrawEffect(label,m,target,w-163-13*(targets-1-j),y);
       }
      }
-     label(powerText,w-(powerText.Length>7?115:powerText.Length>3?104:92),y,white);
-     label(move[3]=="0"?"-":move[3],w-41,y,white);
+     label(powerText,w-(powerText.Length>7?115:powerText.Length>3?104:92),y,"lowerText");
+     label(move[3]=="0"?"-":move[3],w-41,y,"lowerText");
     }
     g.Restore(badgeState);bodyFrame=Rectangle.Empty;
     if(StageView){

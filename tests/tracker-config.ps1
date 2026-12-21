@@ -1484,22 +1484,45 @@ return {afterRedraw=function()
   }
   $show=$t.GetMethod('ShowOptions',$f)
   $click=[Windows.Forms.Control].GetMethod('OnClick',$f)
+  $themeMethod=$t.GetMethod('ThemeCode',$f)
+  $baseline=$themeMethod.Invoke($p,@())
   foreach($tab in 0,1,2,3){
    $show.Invoke($p,@([int]$tab))
    $pane=$t.GetField('optionsPanel',$f).GetValue($p)
    if(!$pane -or $pane.Controls.Count -ne 7){throw "$code options layout"}
+   if($tab -eq 2){
+    $selector=@($pane.Controls[0].Controls | Where-Object {$_ -is [Windows.Forms.ComboBox]})[0]
+    $presets=Get-Content assets/ironmon/themes.txt
+    if($selector.Items.Count -ne 16){throw "Theme count $code"}
+    for($i=0;$i -lt 14;$i++){
+     $selector.SelectedIndex=$i+2
+     if(($selector.SelectedItem+'|'+$themeMethod.Invoke($p,@())) -ne $presets[$i]){throw "Theme $code $i $($selector.SelectedItem) $($themeMethod.Invoke($p,@()))"}
+    }
+    $selector.SelectedIndex=0
+    if($themeMethod.Invoke($p,@()) -ne $baseline){throw "Custom theme $code"}
+    $selector.SelectedIndex=3
+   }
    $t.GetField('iconSet',$f).SetValue($p,5)
    $click.Invoke($pane.Controls[1],@([EventArgs]::Empty))
    if($t.GetField('iconSet',$f).GetValue($p) -ne 0){throw 'Cancel did not restore settings'}
   }
-  $show.Invoke($p,@(0))
+  if($themeMethod.Invoke($p,@()) -ne $baseline){throw "Theme cancel $code"}
+  $show.Invoke($p,@(2))
   $pane=$t.GetField('optionsPanel',$f).GetValue($p)
+  $selector=@($pane.Controls[0].Controls | Where-Object {$_ -is [Windows.Forms.ComboBox]})[0]
+  $selector.SelectedIndex=4
+  $savedTheme=$themeMethod.Invoke($p,@())
   $t.GetField('iconSet',$f).SetValue($p,5)
   $click.Invoke($pane.Controls[2],@([EventArgs]::Empty))
   $other=[Activator]::CreateInstance($t,@($code))
   try{
    if($t.GetField('iconSet',$f).GetValue($other) -ne 5){throw 'settings missing'}
+   if($themeMethod.Invoke($other,@()) -ne $savedTheme){throw "Theme save $code"}
   }finally{$other.Dispose()}
+  $show.Invoke($p,@(2))
+  $pane=$t.GetField('optionsPanel',$f).GetValue($p)
+  $click.Invoke($pane.Controls[0].Controls['resetColors'],@([EventArgs]::Empty))
+  $click.Invoke($pane.Controls[2],@([EventArgs]::Empty))
   $image=New-Object Drawing.Bitmap(64,64)
   $graphics=[Drawing.Graphics]::FromImage($image)
   try{
