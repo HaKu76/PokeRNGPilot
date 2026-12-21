@@ -265,8 +265,13 @@ for id,key in pairs({
  screenIds[screen]=id
 end
 function TrackerAPI.changeScreen(screen)
+ if type(screen)~="table" then return false end
  local id=screenIds[screen]
- return id~=nil and panelScreen(id)==true
+ if not id and type(screen.drawScreen)~="function" then return false end
+ if not panelScreen(id or 110) then return false end
+ if not id and type(screen.refreshButtons)=="function" then screen:refreshButtons() end
+ Program.currentScreen=screen
+ return true
 end
 function PilotPalette(bg,box,border,fg,dim,gold,green,red,lowerText,lowerBorder,lowerBox,heading,types,shadows)
  local c=Theme.COLORS
@@ -334,7 +339,8 @@ end
 function gui.clearImageCache() emit(7,240,0,0,0) end
 function Drawing.drawImage(...) if Drawing.allowCachedImages then gui.drawImage(...) end end
 function Drawing.drawImageRegion(...) if Drawing.allowCachedImages then gui.drawImageRegion(...) end end
-Program={Frames={Others={}},clientFpsMultiplier=1}
+Program={Frames={Others={}},clientFpsMultiplier=1,currentScreen=TrackerScreen}
+Program.changeScreenView=TrackerAPI.changeScreen
 local function step(self)
  if self.paused or self.finished then return end
  self.framesElapsed=self.framesElapsed+(self.scaled and 1/Program.clientFpsMultiplier or 1)
@@ -916,6 +922,23 @@ function Drawing.drawButton(b,shadow)
  else Drawing.drawText(x+1,y,text,color,shadow) end
  if b.draw then b:draw(shadow) end
 end
+function PilotScreenEvent(ext,event)
+ local screen=Program.currentScreen
+ if event=="@leaveScreen" then
+  buttons={}
+  if not screenIds[screen] then Program.currentScreen=TrackerScreen end
+ elseif event=="@screenBack" then
+  local back=screen.Buttons and (screen.Buttons.Back or screen.Buttons.BackTop)
+  if back and type(back.onClick)=="function" then back:onClick()
+  else TrackerAPI.changeScreen(TrackerScreen) end
+ else
+  PilotClearButtons()
+  if type(screen.drawScreen)~="function" then return end
+  screen.drawScreen()
+  if type(ext.afterRedraw)=="function" then ext.afterRedraw() end
+  if type(screen.drawAnimations)=="function" then screen.drawAnimations() end
+ end
+end
 function PilotPointer(ext,x,y)
  local queue={}
  for _,b in ipairs(buttons) do
@@ -980,6 +1003,15 @@ int extensionEvent(lua_State* L){
         lua_pushinteger(L,mouseX);
         lua_pushinteger(L,mouseY);
         lua_call(L,3,1);
+        return 2;
+    }
+    if(!strcmp(event,"@drawScreen")||!strcmp(event,"@leaveScreen")||!strcmp(event,"@screenBack")){
+        lua_pushvalue(L,1);
+        lua_getglobal(L,"PilotScreenEvent");
+        lua_pushvalue(L,1);
+        lua_pushstring(L,event);
+        lua_call(L,2,0);
+        lua_pushnil(L);
         return 2;
     }
     if(!strcmp(event,"afterRedraw")){

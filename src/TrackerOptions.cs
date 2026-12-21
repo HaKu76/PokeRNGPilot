@@ -293,6 +293,10 @@ public partial class Pilot {
   }
   protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
    if(dexPanel!=null||optionsPanel!=null)return base.ProcessCmdKey(ref msg,keyData);
+   if(customScreen!=null){
+    if(keyData==Keys.Escape){CloseCustomScreen();return true;}
+    return base.ProcessCmdKey(ref msg,keyData);
+   }
    if(slots[pick]==null&&keyData==shortcuts[7]){Extras();return true;}
    if(keyData==Keys.Escape){page=ViewPage.Home;bagOpen=statsOpen=false;detail=-1;Invalidate();return true;}
    int which=Array.IndexOf(shortcuts,keyData);

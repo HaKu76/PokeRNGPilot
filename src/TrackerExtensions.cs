@@ -121,9 +121,10 @@ public partial class Pilot {
     if(changed)Call("@theme14",palette);
    }
    internal void Paint(TeamPanel panel,Graphics g){
-    if(!redraw||!started)return;
+    bool custom=panel.customScreen==this;
+    if((!custom&&!redraw)||!started)return;
     SyncPalette(panel);
-    Dispatch("afterRedraw");
+    Dispatch(custom?"@drawScreen":"afterRedraw");
     if(!live)return;
     int count;
     IntPtr ops=trackerDrawOps(vm,out count);
@@ -176,7 +177,7 @@ public partial class Pilot {
     return started&&Call(sample,snapshot)=="hover";
    }
    internal bool Pointer(int x,int y){
-    return started&&redraw&&Call("@pointer:"+x+":"+y,snapshot)=="clicked";
+    return started&&(redraw||(owner!=null&&owner.customScreen==this))&&Call("@pointer:"+x+":"+y,snapshot)=="clicked";
    }
    internal void Dispatch(string name){if(started)Tick(name,snapshot);}
    readonly int[] snapshot=new int[PartyWords];
@@ -292,16 +293,17 @@ public partial class Pilot {
    int requestedScreen;
    void RequestScreen(int screen){
     if(owner.Disposing||owner.IsDisposed)return;
-    if(!owner.IsHandleCreated){owner.ExtensionScreen(screen);return;}
+    if(!owner.IsHandleCreated){owner.ExtensionScreen(screen,this);return;}
     // Leave the current paint or mouse event before opening another view.
     if(requestedScreen!=0){requestedScreen=screen;return;}
     requestedScreen=screen;
     owner.BeginInvoke(new Action(()=>{
      int next=requestedScreen;requestedScreen=0;
-     if(live)owner.ExtensionScreen(next);
+     if(live&&started)owner.ExtensionScreen(next,this);
     }));
    }
    public void Dispose(){
+    if(owner!=null&&owner.customScreen==this)owner.CloseCustomScreen();
     ClearImages();
     if(!live)return;
     Stop();
@@ -337,6 +339,7 @@ public partial class Pilot {
   void ResolveActive(){
    running.Clear();
    running.AddRange(ResolveExtensions(extensions));
+   if(customScreen!=null&&!running.Contains(customScreen))CloseCustomScreen();
   }
   string ExtensionConfig{get{return SettingsFile+".extensions";}}
   string ExtensionDir{get{return Pilot.Resource(@"scripts\extensions");}}
@@ -347,8 +350,20 @@ public partial class Pilot {
   TrackerExtension LoadExtension(string path,byte[] source){
    return new TrackerExtension(source,ExtensionConfig+"."+Path.GetFileName(path)+".settings",this);
   }
-  void ExtensionScreen(int screen){
+  TrackerExtension customScreen;
+  void CloseCustomScreen(){
+   var previous=customScreen;
+   customScreen=null;
+   if(previous!=null&&previous.live&&!Disposing&&!IsDisposed)previous.Dispatch("@leaveScreen");
+   if(!IsDisposed&&!Disposing)Invalidate();
+  }
+  void ExtensionScreen(int screen,TrackerExtension source){
    if(IsDisposed||Disposing||editingOptions||optionsPanel!=null||dexPanel!=null||counterPanel!=null)return;
+   if(screen==110){
+    if(customScreen!=null&&customScreen!=source)CloseCustomScreen();
+    customScreen=source;hover=-1;tip.SetToolTip(this,"");Invalidate();return;
+   }
+   if(customScreen!=null)CloseCustomScreen();
    switch(screen){
     case 101:OpenDex("P",slots[pick]==null?0:int.Parse(stats[slots[pick][0]-1].Split()[0]));return;
     case 102:OpenDex("R",currentRoute);return;
@@ -460,7 +475,8 @@ public partial class Pilot {
    string sample="@mouse:"+(x<0?-1:x+240)+":"+y+":"+held+":"+wheel+":"+(ds?1:0);
    bool over=false,paint=false;
    foreach(var ext in running){
-    over|=ext.Hover(sample);paint|=ext.redraw;
+    if(customScreen!=null&&customScreen!=ext)continue;
+    over|=ext.Hover(sample);paint|=ext.redraw||customScreen==ext;
     if(!ext.live){ResolveActive();break;}
    }
    if(paint)Invalidate();
@@ -469,6 +485,7 @@ public partial class Pilot {
   bool ExtensionPointer(int x,int y){
    bool handled=false;
    foreach(var ext in running){
+    if(customScreen!=null&&customScreen!=ext)continue;
     handled|=ext.Pointer(x+240,y);
     if(!ext.live){ResolveActive();handled=true;break;}
    }
@@ -486,7 +503,7 @@ public partial class Pilot {
   }
   void ExtensionRedraw(Graphics graphics){
    foreach(var ext in running){
-    if(!ext.redraw)continue;
+    if(customScreen!=null?customScreen!=ext:!ext.redraw)continue;
     var saved=graphics.Save();
     try{graphics.ResetTransform();ext.Paint(this,graphics);}
     finally{graphics.Restore(saved);}

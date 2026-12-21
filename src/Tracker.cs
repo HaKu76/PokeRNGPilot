@@ -1506,7 +1506,7 @@ public partial class Pilot {
    MouseLeave+=(o,e)=>{hover=-1;extensionButtons=MouseButtons.None;ExtensionMouse(-1,-1,0);Invalidate();};
    MouseUp+=(o,e)=>{extensionButtons&=~e.Button;ExtensionMouse(e.X,e.Y,0);};
    MouseWheel+=(o,e)=>{
-    if(ExtensionMouse(e.X,e.Y,e.Delta))return;
+    if(ExtensionMouse(e.X,e.Y,e.Delta)||customScreen!=null)return;
     if(bagOpen){
      if(e.Delta>0&&bagPage>0)bagPage--;
      if(e.Delta<0&&(bagPage+1)*6<bagRows.Count)bagPage++;
@@ -1521,6 +1521,7 @@ public partial class Pilot {
     if(ExtensionMouse(e.X,e.Y,0)){
      hover=-1;Cursor=Cursors.Hand;tip.SetToolTip(this,"");return;
     }
+    if(customScreen!=null){Cursor=Cursors.Default;return;}
     int hit=Hit(e.X,e.Y);
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
@@ -1572,6 +1573,12 @@ public partial class Pilot {
    MouseDown+=(o,e)=>{
     Focus();
     extensionButtons|=e.Button;
+    if(customScreen!=null){
+     ExtensionMouse(e.X,e.Y,0);
+     if(e.Button==MouseButtons.Right&&customScreen!=null)customScreen.Dispatch("@screenBack");
+     else if(e.Button==MouseButtons.Left&&customScreen!=null)ExtensionPointer(e.X,e.Y);
+     return;
+    }
     if(ExtensionMouse(e.X,e.Y,0)&&e.Button!=MouseButtons.Left)return;
     int hit=Hit(e.X,e.Y);
     if(e.Button==MouseButtons.Right){
@@ -1902,7 +1909,8 @@ public partial class Pilot {
   }
   internal string Item(long id){return id<=0?"—":id<items.Length?items[id]:"#"+id;}
   protected override void OnPaint(PaintEventArgs e){
-   DrawTracker(e);
+   if(customScreen==null)DrawTracker(e);
+   else e.Graphics.Clear(BackColor);
    if(running.Count!=0)ExtensionRedraw(e.Graphics);
   }
   void DrawTracker(PaintEventArgs e){

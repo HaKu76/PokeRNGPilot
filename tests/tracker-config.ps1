@@ -527,6 +527,55 @@ end}
   [Windows.Forms.Application]::DoEvents()
   if($t.GetField('page',$f).GetValue($optPanel).ToString() -ne 'Coverage' -or !$t.GetField('expandedRows',$f).GetValue($optPanel)){throw 'Duplicate navigation reset coverage'}
  }finally{$nav.Dispose()}
+ $screenSource=[Text.Encoding]::UTF8.GetBytes(@"
+local page={Buttons={}}
+function page:refreshButtons()
+ self.Buttons.Back={box={248,10,40,20},text="Back",onClick=function() Program.changeScreenView(TrackerScreen) end}
+end
+function page.drawScreen()
+ assert(Program.currentScreen==page)
+ gui.drawRectangle(240,0,150,160,0,0xff224488)
+ Drawing.drawButton(page.Buttons.Back)
+end
+function page.drawAnimations() gui.drawPixel(250,42,0xffabcdef) end
+return {configureOptions=function() assert(TrackerAPI.changeScreen(page)) end}
+"@)
+ $custom=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('custom.lua',$screenSource))
+ $runtime=$t.GetField('running',$f).GetValue($optPanel)
+ $runtime.Add($custom)
+ $screenBitmap=New-Object Drawing.Bitmap 328,234
+ try{
+  $optPanel.Size=$screenBitmap.Size
+  foreach($exit in 'button','back','escape'){
+   $extType.GetMethod('Configure',$ef).Invoke($custom,@())
+   [Windows.Forms.Application]::DoEvents()
+   $optPanel.DrawToBitmap($screenBitmap,$optPanel.ClientRectangle)
+   if($screenBitmap.GetPixel(10,42).ToArgb() -ne 0xffabcdef -or $screenBitmap.GetPixel(10,43).ToArgb() -ne 0xff224488){throw "Custom draw $($extType.GetField('error',$ef).GetValue($custom))"}
+   if($exit -eq 'escape'){
+    $t.GetMethod('ProcessCmdKey',$f).Invoke($optPanel,@((New-Object Windows.Forms.Message).PSObject.BaseObject,[Windows.Forms.Keys]::Escape))|Out-Null
+   }else{
+    $mouseButton=if($exit -eq 'button'){'Left'}else{'Right'}
+    $ev=New-Object Windows.Forms.MouseEventArgs ([Windows.Forms.MouseButtons]$mouseButton),1,12,16,0
+    $t.GetMethod('OnMouseDown',$f).Invoke($optPanel,@($ev.PSObject.BaseObject))
+    $t.GetMethod('OnMouseUp',$f).Invoke($optPanel,@($ev.PSObject.BaseObject))
+   }
+   [Windows.Forms.Application]::DoEvents()
+   if($t.GetField('customScreen',$f).GetValue($optPanel) -or !$extType.GetProperty('live',$ef).GetValue($custom)){throw "Custom screen exit $exit"}
+  }
+  $extType.GetMethod('Configure',$ef).Invoke($custom,@())
+  [Windows.Forms.Application]::DoEvents()
+ }finally{$screenBitmap.Dispose();$null=$runtime.Remove($custom);$custom.Dispose()}
+ if($t.GetField('customScreen',$f).GetValue($optPanel)){throw 'Unloaded screen still active'}
+ $faultSource=[Text.Encoding]::UTF8.GetBytes("return {startup=function() TrackerAPI.changeScreen({drawScreen=function() error('page failed') end}) end}")
+ $fault=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('fault.lua',$faultSource))
+ $runtime.Add($fault)
+ $faultBitmap=New-Object Drawing.Bitmap 328,234
+ try{
+  [Windows.Forms.Application]::DoEvents()
+  $optPanel.DrawToBitmap($faultBitmap,$optPanel.ClientRectangle)
+  if($t.GetField('customScreen',$f).GetValue($optPanel) -or $extType.GetField('error',$ef).GetValue($fault) -notmatch 'page failed'){throw 'Broken view not released'}
+  $optPanel.DrawToBitmap($faultBitmap,$optPanel.ClientRectangle)
+ }finally{$faultBitmap.Dispose();$null=$runtime.Remove($fault);$fault.Dispose()}
 }finally{
  $probe.Dispose()
  $optPanel.Dispose()
