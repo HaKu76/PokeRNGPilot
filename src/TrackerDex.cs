@@ -122,6 +122,44 @@ public partial class Pilot {
    }
   }
   DexBook book;
+  string DexHint(string kind,int id,string fallback){
+   if(id<=0)return fallback;
+   if(book==null)book=new DexBook(dexVersion,stats);
+   string text;
+   if(!book.text.TryGetValue(kind+id,out text)||String.IsNullOrWhiteSpace(text))return fallback;
+   string name=kind=="M"?CaptureMove(id):id<=abilities.Length?abilities[id-1]:"";
+   string source=!UI.English&&generation<7?"  ·  第七世代说明":"";
+   var lines=new List<string>{name+source};
+   int limit=UI.English?52:26;
+   while(text.Length>limit){
+    int cut=UI.English?text.LastIndexOf(' ',limit):limit;
+    if(cut<=0)cut=limit;
+    if(char.IsHighSurrogate(text[cut-1]))cut--;
+    lines.Add(text.Substring(0,cut));
+    text=text.Substring(cut).TrimStart();
+   }
+   lines.Add(text);lines.Add(fallback);
+   return String.Join(Environment.NewLine,lines);
+  }
+  string DefenseHint(long[] mon){
+   var meta=Array.ConvertAll(stats[mon[0]-1].Split(),int.Parse);
+   int skill=ds?(int)mon[11]:meta[4+mon[11]];
+   var groups=new SortedDictionary<double,List<string>>();
+   for(int i=0;i<(generation<6?17:18);i++){
+    double multiplier=DefenseMultiplier(i,skill,Factor(i,meta[2])*(meta[2]==meta[3]?1:Factor(i,meta[3])));
+    if(multiplier==1)continue;
+    if(!groups.ContainsKey(multiplier))groups.Add(multiplier,new List<string>());
+    groups[multiplier].Add(typeNames[i]);
+   }
+   var lines=new List<string>();
+   lines.Add(species[meta[0]-1]+" · "+(includeAbility&&skill>0&&skill<=abilities.Length?abilities[skill-1]:UI.T("仅看属性","Types only")));
+   foreach(var group in groups){
+    string tag=group.Key==0?UI.T("免疫","Immune"):group.Key>1?UI.T("弱点","Weak"):UI.T("抵抗","Resists");
+    lines.Insert(1,tag+" ×"+group.Key.ToString("0.###")+"   "+String.Join("  ",group.Value));
+   }
+   if(groups.Count==0)lines.Add(UI.T("所有属性均为等倍","All types deal neutral damage"));
+   return String.Join(Environment.NewLine,lines);
+  }
   int headerDex,headerLevel,upcoming;
   string learnedHeader,levelHint;
   bool jumpToLevels;

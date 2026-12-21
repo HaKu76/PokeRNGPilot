@@ -198,6 +198,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $weighed[11]=135
    if($readWeight.Invoke($p,(,$weighed.PSObject.BaseObject)) -ne 1){throw "minimum weight $code"}
   }
+  $hintMon=New-Object long[] 32
+  $hintMon[0]=1
+  $hint=$t.GetMethod('DefenseHint',$f).Invoke($p,(,$hintMon.PSObject.BaseObject))
+  if($hint -notmatch '2' -or $hint -notmatch '0[.,]25'){throw "Bulbasaur defense $code $hint"}
+  foreach($kind in 'A','M'){
+   $msg=$t.GetMethod('DexHint',$f).Invoke($p,@($kind,1,'fallback'))
+   if($msg -eq 'fallback' -or !$msg.EndsWith('fallback')){throw "dex hover $kind $code"}
+  }
   $weight=$t.GetMethod('WeightPower',$flags)
   foreach($case in @(@(67,0,99,'20'),@(447,0,100,'40'),@(447,0,2000,'120'),@(484,500,100,'120'),@(535,499,100,'100'))){
    if($weight.Invoke($null,@($case[0],$case[1],$case[2])) -ne $case[3]){throw "weight $case"}
@@ -627,6 +635,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne '200/80/120'){throw "triple punishment $code"}
     $p.Width=328
     $hit=$t.GetMethod('Hit',$f)
+    foreach($pair in @(@(230,7),@(258,8),@(208,6),@(10,0))){
+     $t.GetField('statsOpen',$f).SetValue($p,$true)
+     $t.GetField('detail',$f).SetValue($p,1)
+     $t.GetMethod('OnMouseDown',$f).Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,$pair[0],10,0)))
+     if($t.GetField('pick',$f).GetValue($p) -ne $pair[1] -or $t.GetField('statsOpen',$f).GetValue($p) -or $t.GetField('detail',$f).GetValue($p) -ne -1){throw "tab switch $code $pair"}
+    }
     if($hit.Invoke($p,@(208,10)) -ne 6 -or $hit.Invoke($p,@(230,10)) -ne 49 -or $hit.Invoke($p,@(258,10)) -ne 57){throw "triple tabs $code"}
     $t.GetField('pick',$f).SetValue($p,8)
     $p.UpdateTeam($pairRows,$null)
