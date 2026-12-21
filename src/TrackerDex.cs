@@ -102,6 +102,14 @@ public partial class Pilot {
     }
     return ranks[speciesId];
    }
+   internal readonly Dictionary<int,List<int>> parents=new Dictionary<int,List<int>>();
+   internal readonly Dictionary<int,List<int>> children=new Dictionary<int,List<int>>();
+   internal void Link(int source,int target){
+    if(!children.ContainsKey(source))children[source]=new List<int>();
+    if(!parents.ContainsKey(target))parents[target]=new List<int>();
+    if(children[source].Contains(target))return;
+    children[source].Add(target);parents[target].Add(source);
+   }
    internal DexBook(int version,string[] stats){
     for(int i=0;i<stats.Length;i++)if(stats[i]!="0")slot[int.Parse(stats[i].Split()[0])]=i+1;
     using(var stream=File.OpenRead(Asset("dex"+version+".gz")))
@@ -118,6 +126,10 @@ public partial class Pilot {
        else text.Add(key,value);
       }
      }
+    }
+    foreach(var entry in pokemon){
+     int source=int.Parse(entry.Value[3]);
+     if(source>0)Link(source,entry.Key);
     }
    }
   }
@@ -160,6 +172,47 @@ public partial class Pilot {
    if(slots[0]=="")throw new InvalidDataException(UI.T("缺少第一特性 ","Missing first ability ")+id);
    meta[4]=slots[0];meta[5]=slots[1]==""?slots[0]:slots[1];
    dex[6]=String.Join(",",slots);
+  }
+  static string SpeciesKey(string name){
+   return LogKey(name.Replace("♀","F").Replace("♂","M"));
+  }
+  static void ReadEvolutions(string file,DexBook next,Dictionary<string,int> names){
+   bool reading=false,started=false;
+   int nidoran=0;
+   Func<string,int> resolve=name=>{
+    string key=SpeciesKey(name);
+    if(key=="NIDORAN")key+=nidoran++%2==0?"F":"M";
+    int id;
+    if(!names.TryGetValue(key,out id)||id<=0)throw new InvalidDataException(UI.T("进化表无法识别宝可梦 ","Unknown evolution species ")+name.Trim());
+    return id;
+   };
+   foreach(string raw in File.ReadLines(file)){
+    string line=raw.Trim();
+    if(line=="--Randomized Evolutions--"){reading=true;continue;}
+    if(!reading)continue;
+    if(line.StartsWith("--")||line.StartsWith("Randomization of "))break;
+    if(line.Length==0){if(started)break;continue;}
+    int arrow=line.IndexOf("->",StringComparison.Ordinal);
+    if(arrow<1)throw new InvalidDataException(UI.T("进化表格式错误 ","Invalid evolution row ")+line);
+    int source=resolve(line.Substring(0,arrow));
+    if(!started){
+     next.parents.Clear();next.children.Clear();
+     foreach(int id in next.pokemon.Keys)next.text.Remove("E"+id);
+     started=true;
+    }
+    var destinations=line.Substring(arrow+2).Replace(" and ",",").Split(',');
+    foreach(string part in destinations){
+     if(part.Trim().Length==0)continue;
+     int target;
+     if(names.TryGetValue(SpeciesKey(part),out target)&&target>0)next.Link(source,target);
+     else{
+      string normalized=part.Replace(". ",".");
+      foreach(string token in normalized.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries))
+       next.Link(source,resolve(token));
+     }
+    }
+   }
+   if(reading&&!started)throw new InvalidDataException(UI.T("进化表为空","Empty evolution table"));
   }
   void ReadLogMoves(string file,DexBook next,string[] details){
    var names=File.ReadAllLines(Resource(@"assets\gen3\moves_en.txt"));
@@ -234,6 +287,7 @@ public partial class Pilot {
    if(file!=null){
     var found=new HashSet<int>();
     var abilityIds=LogAbilities();
+    var names=new Dictionary<string,int>();
     bool reading=false,header=false;
     foreach(string raw in File.ReadLines(file)){
      string line=raw.Trim().Replace("Pokémon","Pokemon");
@@ -265,6 +319,9 @@ public partial class Pilot {
        throw new InvalidDataException(UI.T("种族值超出范围 ","Invalid base stat for ")+id);
       total+=values[i];
      }
+     string key=SpeciesKey(fields[1]);
+     if(key=="NIDORAN"&&(id==29||id==32))key+=id==29?"F":"M";
+     names[key]=names.ContainsKey(key)?0:id;
      next.pokemon[id][4]=String.Join(" ",values);
      int slot=next.slot[id]-1;
      var meta=defaults[slot].Split();meta[1]=total.ToString();
@@ -273,6 +330,7 @@ public partial class Pilot {
     }
     if(found.Count!=next.pokemon.Count)
      throw new InvalidDataException(UI.T("种族值资料不完整 ","Incomplete base stats ")+found.Count+" / "+next.pokemon.Count);
+    ReadEvolutions(file,next,names);
     ReadLogMoves(file,next,details);
    }
    Array.Copy(details,info,info.Length);headerDex=-1;
@@ -522,11 +580,11 @@ public partial class Pilot {
      var skills=p[6].Split(',');
      for(int i=0;i<skills.Length;i++)if(skills[i]!="")
       jump("A",int.Parse(skills[i]),i==2?UI.T("隐藏特性   ","Hidden   "):UI.T("特性   ","Ability   "));
-     int parent=int.Parse(p[3]);
-     if(parent>0)jump("P",parent,UI.T("进化前   ","From   "));
-     foreach(var entry in book.pokemon)if(entry.Value[3]==p[1]){
-      jump("P",entry.Key,UI.T("进化为   ","To   "));
-      string condition;if(book.text.TryGetValue("E"+entry.Key,out condition))row(condition,muted);
+     List<int> links;
+     if(book.parents.TryGetValue(id,out links))foreach(int parent in links)jump("P",parent,UI.T("进化前   ","From   "));
+     if(book.children.TryGetValue(id,out links))foreach(int child in links){
+      jump("P",child,UI.T("进化为   ","To   "));
+      string condition;if(book.text.TryGetValue("E"+child,out condition))row(condition,muted);
      }
      if(jumpToLevels)scrollTo=y;
      row(UI.T("升级招式","Level-up moves"),gold);

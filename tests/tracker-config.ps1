@@ -201,7 +201,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $gameName=if($code -eq 'IRBJ'){'Black'}elseif($code -eq 'ADAJ'){'Diamond'}else{'Emerald'}
    $lines=@('--Pokemon Base Stats & Types--','NUM|NAME|TYPE|HP|ATK|DEF|SPA|SPD|SPE')
    $abilityCols=if($code -eq 'IRBJ'){'SpeedBoost|Static|Drizzle|None'}else{'Speed Boost|-------|Leftovers'}
-   $lines+=foreach($n in $dex.Keys){"$n|test|FIRE / ICE|12|15|16|23|25|31|$abilityCols"}
+   $lines+=foreach($n in $dex.Keys){"$n|test$n|FIRE / ICE|12|15|16|23|25|31|$abilityCols"}
+   $lines+=@('--Randomized Evolutions--','test1 -> test4, test5 and test6','test7 -> test4')
    $lines+=@('--Pokemon Movesets--','001 Test -> Other','Learned upon evolution: Pound','Level 1: Test Punch','Level 10 : Double Slap','Egg Moves:','Level 12: Pound','--Move Data--','NUM|NAME|TYPE|POWER|ACC|PP','2|Test Punch|WATER|85|95|15')
    $lines+="Randomization of Pokemon $gameName completed."
    Set-Content -Encoding Ascii $file $lines
@@ -220,6 +221,13 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($loaded.GetType().GetField('pokemon',$f).GetValue($loaded)[1][6] -ne $expectedAbilities){throw "Ability slots $code"}
    $open.Invoke($p,@('P',1))
    $t.GetField('dexPanel',$f).GetValue($p).Dispose()
+   $parents=$loaded.GetType().GetField('parents',$f).GetValue($loaded)
+   $children=$loaded.GetType().GetField('children',$f).GetValue($loaded)
+   if(($parents[4] -join ',') -ne '1,7' -or ($children[1] -join ',') -ne '4,5,6' -or $parents.ContainsKey(2)){throw "Evolution graph $code"}
+   if($loaded.GetType().GetField('text',$f).GetValue($loaded).ContainsKey('E2')){throw 'stale evolution method'}
+   Set-Content -Encoding Ascii $file ($lines -replace 'test7 -> test4','test7 -> MissingName')
+   try{$import.Invoke($p,@($file));throw 'invalid evolution accepted'}catch {if($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]){throw}}
+   if($t.GetField('book',$f).GetValue($p) -ne $loaded){throw 'invalid evolution replaced book'}
    $learnset=$loaded.GetType().GetField('pokemon',$f).GetValue($loaded)[1][5]
    if($learnset -ne '0:1,1:2,10:3'){throw "Move aliases or egg moves $code"}
    Set-Content -Encoding Ascii $file ($lines -replace 'Double Slap','UnknownMove')
@@ -236,6 +244,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($customBook.GetType().GetField('pokemon',$f).GetValue($customBook)[1][4] -ne '12 15 16 23 25 31'){throw 'dex stat order'}
    if($statField.GetValue($p)[0].Split()[1] -ne '122'){throw 'failed import changed stats'}
    $import.Invoke($p,(,$null))
+   $restored=$t.GetField('book',$f).GetValue($p)
+   if($restored.GetType().GetField('parents',$f).GetValue($restored)[2][0] -ne 1){throw 'restore evolution'}
+   if($restored.GetType().GetField('text',$f).GetValue($restored)['E2'] -ne $book.GetType().GetField('text',$f).GetValue($book)['E2']){throw 'restore condition'}
    if($moveField.GetValue($p)[1] -ne 'FIGHTING 50 25 100'){throw "Restore move $code"}
    if($statField.GetValue($p)[0].Split()[1] -ne '318'){throw 'restore BST'}
   }
