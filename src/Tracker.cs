@@ -164,6 +164,50 @@ public partial class Pilot {
    menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
    menu.Show(this,new Point(8,206));
   }
+  static readonly int[] speciesWeights=Array.ConvertAll(File.ReadAllLines(Asset("weights.txt")),int.Parse);
+  int Weight(long[] mon){
+   if(mon==null)return 0;
+   int dex=int.Parse(stats[mon[0]-1].Split()[0]);
+   return dex>0&&dex<=speciesWeights.Length?speciesWeights[dex-1]:0;
+  }
+  static bool WeightMove(int move){return move==67||move==447||move==484||move==535;}
+  static string WeightPower(int move,int user,int target){
+   if(target<=0)return "—";
+   if(move==67||move==447)return target<100?"20":target<250?"40":target<500?"60":target<1000?"80":target<2000?"100":"120";
+   if(user<=0)return "—";
+   return user>=5*target?"120":user>=4*target?"100":user>=3*target?"80":user>=2*target?"60":"40";
+  }
+  int HiddenStrength(long iv){
+   if(generation>=6)return 60;
+   int bits=0;
+   for(int i=0;i<6;i++)bits|=(int)((iv>>(5*i+1))&1)<<i;
+   return 30+bits*40/63;
+  }
+  string MovePower(int move,long[] mon,int index,string original){
+   if(WeightMove(move)){
+    int first=pick<6?6:lead,second=pick<6?7:partner;
+    int user=Weight(mon);
+    string left=WeightPower(move,user,first<0?0:Weight(slots[first]));
+    if(second<0||slots[second]==null)return left;
+    string right=WeightPower(move,user,Weight(slots[second]));
+    return left==right?left:left+"/"+right;
+   }
+   switch(move){
+    case 175:case 179:
+     long hp=48*mon[10]/mon[4];
+     return hp<=1?"200":hp<=4?"150":hp<=9?"100":hp<=16?"80":hp<=32?"40":"20";
+    case 284:case 323:return Math.Max(1,(150*mon[10]+mon[4]/2)/mon[4]).ToString();
+    case 216:case 218:
+     if(mon.Length<=30||mon[30]<0||mon[30]>255)return "—";
+     return Math.Max(1,(move==216?mon[30]:255-mon[30])*2/5).ToString();
+    case 237:return hideValues&&pick>=6?"—":HiddenStrength(mon[3]).ToString();
+    case 376:
+     if(pick>=6&&!actualPP)return "—";
+     long pp=mon[13+index*2];
+     return pp<=0?"—":pp==1?"200":pp==2?"80":pp==3?"60":pp==4?"50":"40";
+   }
+   return original=="0"?"-":original;
+  }
   int MoveType(int id,long[] mon){
    if(id<=0||id>info.Length)return -1;
    var move=info[id-1].Split();
@@ -173,7 +217,7 @@ public partial class Pilot {
     return 1+bits*15/63;
    }
    int power;
-   return int.TryParse(move[1],out power)&&power>0?Array.IndexOf(types,move[0]):-1;
+   return WeightMove(id)||id==175||id==179||id==216||id==218||id==284||id==323||id==376||int.TryParse(move[1],out power)&&power>0?Array.IndexOf(types,move[0]):-1;
   }
   static int Effort(long[] a){
    int total=0;
@@ -620,14 +664,13 @@ public partial class Pilot {
       label("No."+meta[0].ToString("D3")+"   Lv."+a[2]+"   "+natures[nature],68,67,white);
       label("PID  "+a[1].ToString("X8"),68,88,dim);
       int skill=ds?(int)a[11]:meta[4+a[11]];
-      int bits=0,strength=0;
+      int bits=0;
       for(int i=0;i<6;i++){
        bits|=(int)((a[3]>>(5*i))&1)<<i;
-       strength|=(int)((a[3]>>(5*i+1))&1)<<i;
       }
       string[] captions=UI.T("特性 携带道具 觉醒力量 种族值总和 努力值合计","Ability Item HiddenPower BST EVs").Split();
       string[] values={skill>0&&skill<=abilities.Length?abilities[skill-1]:"-",a.Length>20?Item(a[20]):"-",
-       typeNames[1+bits*15/63]+"  "+(generation>=6?60:30+strength*40/63),meta[1].ToString(),a.Length>=29?Effort(a)+" / 510":"-"};
+       typeNames[1+bits*15/63]+"  "+HiddenStrength(a[3]),meta[1].ToString(),a.Length>=29?Effort(a)+" / 510":"-"};
       if(pick>=6&&hideValues){values[2]="—";values[4]="—";}
       for(int i=0;i<5;i++){label(captions[i],12,118+i*22,dim);label(values[i],110,118+i*22,white);}
      }else{
@@ -730,6 +773,7 @@ public partial class Pilot {
      int m=(int)a[12+i*2],y=MovesY+2+16*i;
      if(m<1||m>info.Length||m>=moves.Length){if(detail==i)detail=-1;continue;}
      var move=info[m-1].Split();
+     string powerText=MovePower(m,a,i,move[1]);
      int type=m==237?MoveType(m,a):Array.IndexOf(types,move[0]);
      if(type<0)type=types.Length-1;
      string color=colors[type];
@@ -737,7 +781,7 @@ public partial class Pilot {
       box(6,MovesY+1,w-12,63,"212123");
       label(moves[m]+"  ›",9,157,color);label(typeNames[type],w-100,157,color);
       label("PP "+(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString())+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,white);
-      label(UI.T("威力 ","Power ")+move[1]+"    "+UI.T("命中 ","Accuracy ")+(move[3]=="0"?"-":move[3]),9,195,dim);
+      label(UI.T("威力 ","Power ")+powerText+"    "+UI.T("命中 ","Accuracy ")+(move[3]=="0"?"-":move[3]),9,195,dim);
       label(UI.T("返回","Back"),w-49,195,green);break;
      }
      label(moves[m],9,y,color);
@@ -749,7 +793,7 @@ public partial class Pilot {
       DrawEffect(label,m,first,w-(both?176:165),y);
       if(both)DrawEffect(label,m,second,w-163,y);
      }
-     label(move[1]=="0"?"-":move[1],w-92,y,white);
+     label(powerText,w-(powerText.Length>3?104:92),y,white);
      label(move[3]=="0"?"-":move[3],w-41,y,white);
     }
     if(showClock)label(stopwatch.Elapsed.ToString(@"hh\:mm\:ss"),8,217,gold);

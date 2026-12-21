@@ -60,6 +60,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($null -ne $counts.GetValue($p)){throw 'stale counters'}
    $view.Dispose()
   }
+  $power=$t.GetMethod('MovePower',$f)
+  $sample=New-Object long[] 31
+  $sample[0]=1;$sample[4]=48;$sample[10]=1;$sample[13]=1;$sample[30]=255
+  foreach($case in @(@(175,'200'),@(179,'200'),@(284,'3'),@(323,'3'),@(216,'102'),@(218,'1'),@(376,'200'))){
+   if($power.Invoke($p,@($case[0],$sample.PSObject.BaseObject,0,'0')) -ne $case[1]){throw "move $case"}
+  }
+  $sample[3]=1073741823
+  $expected=if($code -match '^(EK|EC|BN|A2)'){'60'}else{'70'}
+  if($power.Invoke($p,@(237,$sample.PSObject.BaseObject,0,'0')) -ne $expected){throw "hidden power $code"}
+  $weight=$t.GetMethod('WeightPower',$flags)
+  foreach($case in @(@(67,0,99,'20'),@(447,0,100,'40'),@(447,0,2000,'120'),@(484,500,100,'120'),@(535,499,100,'100'))){
+   if($weight.Invoke($null,@($case[0],$case[1],$case[2])) -ne $case[3]){throw "weight $case"}
+  }
   $defense=$t.GetMethod('DefenseMultiplier',$f)
   if($defense.Invoke($p,@(4,26,2.0)) -ne 0 -or $defense.Invoke($p,@(14,47,2.0)) -ne 1){throw 'ability'}
   $switch=$t.GetMethod('SwitchLog',$f)

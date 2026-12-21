@@ -11,6 +11,11 @@ def rows(name):
     with (root/(name+".csv")).open(encoding="utf-8",newline="") as f:
         yield from csv.DictReader(f)
 
+# The battle panel uses hectograms, indexed by National Dex number.
+weights = {int(r["species_id"]):int(r["weight"]) for r in rows("pokemon")
+           if r["is_default"]=="1" and int(r["species_id"])<=807}
+(out/"weights.txt").write_bytes(("\n".join(str(weights[i]) for i in range(1,808))+"\n").encode())
+
 versions = {int(r["id"]):int(r["generation_id"]) for r in rows("version_groups") if 5<=int(r["id"])<=18}
 dex = {int(r["id"]):r for r in rows("pokemon_species") if int(r["generation_id"])<=7}
 def names(name):
