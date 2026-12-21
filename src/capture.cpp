@@ -73,7 +73,15 @@ struct DrawOp {
     int kind,x,y,w,h,ink,fill;
     char text[384];
 };
-struct ExtensionState { lua_State* L; size_t used; int count; DrawOp ops[128]; };
+struct ExtensionState { lua_State* L; size_t used; int count; DrawOp ops[128];
+    lua_Integer serial;
+    ExtensionState* next;
+};
+// Extensions are owned and dispatched by the panel UI thread. Cached Lua
+// closures carry a serial, never a pointer to a potentially closed VM.
+thread_local ExtensionState* openExtensions=nullptr;
+thread_local lua_Integer nextSerial=0;
+thread_local int callsLeft=0;
 int queueDrawing(lua_State* L){
     void* context=nullptr;
     lua_getallocf(L,&context);
@@ -212,6 +220,7 @@ int extensionEvent(lua_State* L){
 // stacks, and restores them even if the recipient runs out of memory.
 bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget){
     switch(lua_type(src,index)){
+    case LUA_TNIL: lua_pushnil(dst);return true;
     case LUA_TBOOLEAN: lua_pushboolean(dst,lua_toboolean(src,index));return true;
     case LUA_TNUMBER:
         if(lua_isinteger(src,index))lua_pushinteger(dst,lua_tointeger(src,index));
@@ -241,6 +250,63 @@ bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget){
     default:return false;
     }
 }
+// Run each allocation in the destination VM under its own protected call.
+int invokeExport(lua_State* dst){
+    auto caller=static_cast<lua_State*>(lua_touserdata(dst,2));
+    luaL_checkstack(dst,64,"dependency arguments");
+    lua_pushstring(dst,static_cast<const char*>(lua_touserdata(dst,3)));
+    lua_rawget(dst,1);
+    luaL_checktype(dst,-1,LUA_TFUNCTION);
+    int budget=512,n=lua_gettop(caller);
+    for(int i=1;i<=n;i++){
+        if(i==1 && lua_toboolean(dst,4))lua_pushvalue(dst,1);
+        else if(!copyValue(caller,dst,i,0,budget)||budget<0)
+            return luaL_error(dst,"Invalid dependency argument");
+    }
+    lua_call(dst,n,LUA_MULTRET);
+    return lua_gettop(dst)-4;
+}
+int copyResults(lua_State* caller){
+    auto dst=static_cast<lua_State*>(lua_touserdata(caller,1));
+    int budget=512,n=lua_gettop(dst)-1;
+    if(n>16)return luaL_error(caller,"Too many dependency results");
+    luaL_checkstack(caller,64,"dependency results");
+    for(int i=2;i<=n+1;i++){
+        if(!copyValue(dst,caller,i,0,budget)||budget<0)
+            return luaL_error(caller,"Invalid dependency result");
+    }
+    return n;
+}
+int callDependency(lua_State* L){
+    if(--callsLeft<0)return luaL_error(L,"Dependency call limit");
+    auto base=openExtensions;
+    auto id=lua_tointeger(L,lua_upvalueindex(1));
+    while(base&&base->serial!=id)base=base->next;
+    if(!base)return luaL_error(L,"Dependency closed");
+    auto dst=base->L;
+    int n=lua_gettop(L);
+    if(n>16||lua_gettop(dst)!=1||!lua_checkstack(dst,64))
+        return luaL_error(L,"Dependency busy or too many arguments");
+    luaL_checkstack(L,64,"dependency call");
+    lua_pushcfunction(dst,invokeExport);
+    lua_pushvalue(dst,1);
+    lua_pushlightuserdata(dst,L);
+    lua_pushlightuserdata(dst,const_cast<char*>(lua_tostring(L,lua_upvalueindex(2))));
+    lua_pushboolean(dst,n>0&&lua_rawequal(L,1,lua_upvalueindex(3)));
+    int rc=lua_pcall(dst,4,LUA_MULTRET,0);
+    if(rc){
+        char msg[256];
+        snprintf(msg,sizeof(msg),"%s",lua_type(dst,-1)==LUA_TSTRING?lua_tostring(dst,-1):"Call failed");
+        lua_settop(dst,1);
+        return luaL_error(L,"Dependency: %s",msg);
+    }
+    lua_pushcfunction(L,copyResults);
+    lua_pushlightuserdata(L,dst);
+    rc=lua_pcall(L,1,LUA_MULTRET,0);
+    lua_settop(dst,1);
+    if(rc)return lua_error(L);
+    return lua_gettop(L)-n;
+}
 int importDependency(lua_State* L){
     auto src=static_cast<lua_State*>(lua_touserdata(L,1));
     auto key=static_cast<const char*>(lua_touserdata(L,2));
@@ -259,6 +325,23 @@ int importDependency(lua_State* L){
     lua_pushboolean(L,1);lua_setfield(L,-2,"isLoaded");
     int budget=512;
     if(!copyValue(src,L,1,0,budget))return luaL_error(L,"Missing dependency data");
+    void* owner=nullptr;
+    lua_getallocf(src,&owner);
+    auto serial=static_cast<ExtensionState*>(owner)->serial;
+    lua_pushnil(src);
+    while(lua_next(src,1)){
+        if(--budget<0){lua_pop(src,2);break;}
+        if(lua_type(src,-2)==LUA_TSTRING&&lua_isfunction(src,-1)&&
+           lua_rawlen(src,-2)<=256&&strlen(lua_tostring(src,-2))==lua_rawlen(src,-2)){
+            lua_pushstring(L,lua_tostring(src,-2));
+            lua_pushinteger(L,serial);
+            lua_pushvalue(L,-2);
+            lua_pushvalue(L,-4);
+            lua_pushcclosure(L,callDependency,3);
+            lua_rawset(L,-3);
+        }
+        lua_pop(src,1);
+    }
     lua_setfield(L,-2,"selfObject");
     if(fresh){
         lua_pushvalue(L,-1);lua_rawseti(L,-3,lua_rawlen(L,-3)+1);
@@ -280,7 +363,12 @@ CAPTURE int syncTrackerDependency(ExtensionState* ext,ExtensionState* base,const
     return rc==0;
 }
 CAPTURE void closeTrackerExtension(ExtensionState* ext){
-    if(ext){if(ext->L)lua_close(ext->L);delete ext;}
+    if(!ext)return;
+    auto link=&openExtensions;
+    while(*link&&*link!=ext)link=&(*link)->next;
+    if(*link)*link=ext->next;
+    if(ext->L)lua_close(ext->L);
+    delete ext;
 }
 CAPTURE ExtensionState* openTrackerExtension(const char* src,int size){
     auto ext=new ExtensionState{};
@@ -297,10 +385,12 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size){
     lua_pushcfunction(L,queueDrawing);
     if(lua_pcall(L,1,0,0)){closeTrackerExtension(ext);return nullptr;}
     if(luaL_loadbufferx(L,src,size,"tracker","t")){closeTrackerExtension(ext);return nullptr;}
+    ext->serial=++nextSerial;ext->next=openExtensions;openExtensions=ext;
     return ext;
 }
 CAPTURE int tickTrackerExtension(ExtensionState* ext,const char* event,const int* party,char* result,int capacity){
     auto L=ext->L;
+    callsLeft=64;
     ext->count=0;
     lua_sethook(L,limit,LUA_MASKCOUNT,200000);
     lua_pushcfunction(L,extensionEvent);

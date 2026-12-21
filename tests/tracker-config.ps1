@@ -207,8 +207,8 @@ try{
  foreach($spec in 'Child:Middle','Middle:Base','LoopA:LoopB','LoopB:LoopA','Base:'){
   $name,$required=$spec.Split(':')
   $lua="local x={requiredExtKeys={'$required'}} function x.startup() x.status='ready' end return x"
-  if($name -eq 'Base'){$lua="local x={data={true,4.5,'ready'},count=0} function x.afterProgramDataUpdate() x.count=x.count+1 end return x"}
-  if($name -eq 'Middle'){$lua="local x={requiredExtKeys={'Base'}} function x.startup() local b=CustomCode.ExtensionLibrary.Base.selfObject assert(b.data[1] and b.data[2]==4.5 and b.startup==nil) x.status=b.data[3] end function x.afterProgramDataUpdate() local b=CustomCode.EnabledExtensions[1].selfObject x.status=tostring(b.count) b.count=999 end return x"}
+  if($name -eq 'Base'){$lua="local x={data={true,4.5,'ready'},count=0} function x:plus(v) return self.count+v,nil,{self.count} end function x.echo(v) return v end function x.fail() error('base error') end function x.afterProgramDataUpdate() x.count=x.count+1 end return x"}
+  if($name -eq 'Middle'){$lua="local x={requiredExtKeys={'Base'}} function x.startup() local b=CustomCode.ExtensionLibrary.Base.selfObject assert(b.data[1] and b.data[2]==4.5 and b.startup==nil) x.status=b.data[3] end function x.testFailure() CustomCode.ExtensionLibrary.Base.selfObject.fail() end function x.afterProgramDataUpdate() local b=CustomCode.EnabledExtensions[1].selfObject local sum,gap,t=b:plus(7) assert(sum==b.count+7 and gap==nil and t[1]==b.count and b.echo(true)) x.status=tostring(b.count) b.count=999 end return x"}
   if($name -eq 'Child'){$lua="local x={requiredExtKeys={'Middle'}} function x.startup() x.status=CustomCode.ExtensionLibrary.Middle.selfObject.status end return x"}
   $scriptBytes=[Text.Encoding]::UTF8.GetBytes($lua)
   $entry=[Activator]::CreateInstance($extType,$ef,$null,@(,$scriptBytes),$null)
@@ -226,13 +226,16 @@ try{
  $second=[Activator]::CreateInstance($resolve.GetParameters()[0].ParameterType)
  try{
   foreach($key in 'Base.lua','Middle.lua'){
-   $body=if($key -eq 'Base.lua'){"return {count=77}"}else{"local x={requiredExtKeys={'Base'}} function x.startup() x.status=tostring(CustomCode.ExtensionLibrary.Base.selfObject.count) end return x"}
+   $body=if($key -eq 'Base.lua'){"return {count=77, check=function() return 77 end, fail=function() error('base error') end}"}else{"local x={requiredExtKeys={'Base'}} function x.startup() x.cached=CustomCode.ExtensionLibrary.Base.selfObject.check x.status=tostring(x.cached()) end function x.unload() x.cached() end return x"}
    $b=[Text.Encoding]::UTF8.GetBytes($body)
    $second.Add($key,[Activator]::CreateInstance($extType,$ef,$null,@(,$b),$null))
   }
   [void]$resolve.Invoke($null,@(,$second))
   $dispatch.Invoke($created[1],@('afterProgramDataUpdate'))
   if($extType.GetField('status',$ef).GetValue($second['Middle.lua']) -ne '77' -or $extType.GetField('status',$ef).GetValue($created[1]) -ne '2'){throw 'Cross-panel extension state'}
+  $second['Base.lua'].Dispose()
+  $dispatch.Invoke($second['Middle.lua'],@('unload'))
+  if($extType.GetField('error',$ef).GetValue($second['Middle.lua']) -notmatch 'Dependency closed'){throw 'Stale dependency method'}
  }finally{foreach($other in $second.Values){$other.Dispose()}}
  [void]$registry.Remove('Base.lua')
  $order=$resolve.Invoke($null,@(,$registry))
@@ -240,6 +243,10 @@ try{
  $registry.Add('Base.lua',$created[4])
  $order=$resolve.Invoke($null,@(,$registry))
  if($order.Count -ne 3 -or $extType.GetField('status',$ef).GetValue($created[0]) -ne 'ready'){throw 'Dependency recovery'}
+ $dispatch.Invoke($created[1],@('testFailure'))
+ if($extType.GetField('error',$ef).GetValue($created[1]) -notmatch 'base error'){throw 'Missing dependency error'}
+ $dispatch.Invoke($created[4],@('afterProgramDataUpdate'))
+ if($extType.GetField('error',$ef).GetValue($created[4])){throw 'Dependency stack not restored'}
 }finally{foreach($entry in $created){$entry.Dispose()}}
 'Tracker extensions OK'
 $t=$a.GetType('Pilot+TeamPanel')
