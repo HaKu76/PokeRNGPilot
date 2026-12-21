@@ -218,6 +218,17 @@ internal sealed class PartyReader {
   if(Array.Exists(values,v=>v>999999999))return null;
   return "stats "+String.Join(" ",values);
  }
+ // Real96 BW_RNG_DeSmuMe.lua, relative to partyAddr for all seven languages.
+ string Roamer5(byte[] ram,int team){
+  int at=team+(code.StartsWith("IRB")?0x8d10:0x8cfc),player=team+0x1af58;
+  if(team<0||player>ram.Length-2)return null;
+  if(ram[at+18]==0)return "roam 0";
+  int dex=U16(ram,at+12),map=U16(ram,at),hp=U16(ram,at+14);
+  if(ram[at+18]!=1||dex!=(code.StartsWith("IRB")?641:642)||map<1||map>427||
+     hp>999||ram[at+16]<1||ram[at+16]>100||ram[at+17]>5||ram[at+2]>=25)return null;
+  return "roam "+dex+" "+map+" "+U16(ram,player)+" "+ram[at+16]+" "+hp+" "+ram[at+17]+
+   " "+ram[at+2]+" "+U32(ram,at+8)+" "+U32(ram,at+4);
+ }
  internal string[] NdsPanel(byte[] ram,string[] snapshot=null){
   int team;
   var rows=BattleRows(ram,snapshot??Nds(ram),out team);
@@ -259,6 +270,10 @@ internal sealed class PartyReader {
   Array.Resize(ref rows,rows.Length+2);
   rows[rows.Length-2]="stones "+(medicine==null?0:EvolutionStones(ram,medicineAt,four,hg));
   rows[rows.Length-1]="names "+String.Join(" ",names);
+  if(code.StartsWith("IRB")||code.StartsWith("IRA")){
+   string roam=Roamer5(ram,team);
+   if(roam!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=roam;}
+  }
   if(pt||hg){
    string records=Records4(ram,team,hg);
    if(records!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=records;}

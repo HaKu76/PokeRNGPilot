@@ -1106,6 +1106,38 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[0x3000f2]=44
    }
    $p.UpdateTeam($liveRows,$null)
+   if($bw){
+    $roamAt=if($code -eq 'IRBJ'){0x23d524}else{0x23d530}
+    $playerMap=if($code -eq 'IRBJ'){0x24f76c}else{0x24f78c}
+    $species5=if($code -eq 'IRBJ'){641}else{642}
+    ([byte[]](81,1,10,0,31,0,0,62,255,255,255,255,129,2,71,0,40,2,1)).CopyTo($ram,$roamAt)
+    $ram[$roamAt+12]=$species5-512
+    ([byte[]](81,1)).CopyTo($ram,$playerMap)
+    $roamRead={ $panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject)) }
+    $roamRows=[string[]](& $roamRead)
+    if($roamRows -notcontains "roam $species5 337 337 40 71 2 10 4294967295 1040187423"){throw "roam read $code $($roamRows[-1])"}
+    $p.UpdateTeam($roamRows,$null)
+    $view=$t.GetField('page',$f)
+    $oldView=$view.GetValue($p)
+    $view.SetValue($p,[Enum]::Parse($view.FieldType,'Menu'))
+    & $pressPanel 35 207
+    if($view.GetValue($p).ToString() -ne 'Map'){throw "roam menu $code"}
+    $preview=New-Object Drawing.Bitmap 328,234
+    try{
+     $p.DrawToBitmap($preview,$p.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$preview.Save((Join-Path $env:PRP_PREVIEW_DIR "roam-$code.png"))}
+    }finally{$preview.Dispose()}
+    $view.SetValue($p,$oldView)
+    $ram[$roamAt]=89
+    $p.UpdateTeam([string[]](& $roamRead),$null)
+    if($t.GetField('roaming',$f).GetValue($p)[1] -ne 345){throw "roam update $code"}
+    $ram[$roamAt+17]=99
+    $p.UpdateTeam([string[]](& $roamRead),$null)
+    if($null -ne $t.GetField('roaming',$f).GetValue($p)){throw "stale roamer $code"}
+    $ram[$roamAt+18]=0
+    if((& $roamRead) -notcontains 'roam 0'){throw 'inactive roamer'}
+    $p.UpdateTeam($liveRows,$null)
+   }
    $stoneCheck=$t.GetMethod('EvolutionBadge',$f)
    foreach($stoneSpecies in 25,176,198,200,361){
     $stoneArgs=[object[]]@($stoneSpecies,(New-Object long[] 32).PSObject.BaseObject,$false)
