@@ -1228,6 +1228,7 @@ public partial class Pilot {
      page=ViewPage.Home;bagOpen=statsOpen=false;detail=-1;Invalidate();return;
     }
     if(e.Button!=MouseButtons.Left)return;
+    if(running.Count!=0&&ExtensionPointer(e.X,e.Y))return;
     if(hit>=0&&running.Count!=0){
      ExtensionInput(hit,e.X,e.Y);
     }

@@ -266,6 +266,42 @@ function Drawing.drawPercentageBar(x,y,w,h,p,c,rtl)
  if fill>0 then gui.drawRectangle(x+(rtl and w-fill or 0),y,fill,h,0,ink(c[1])) end
 end
 function Drawing.drawPokemonIcon(id,x,y,w,h) emit(4,x,y,w or 32,h or w or 32,id) end
+local buttons={}
+function PilotClearButtons() buttons={} end
+Input={}
+function Input.isMouseInArea(mx,my,x,y,w,h)
+ return mx>=x and mx<=x+w and my>=y and my<=y+h
+end
+function Drawing.drawButton(b,shadow)
+ if not b or not b.box or (b.isVisible and not b:isVisible()) then return end
+ if b.onClick and #buttons<128 then buttons[#buttons+1]=b end
+ local x,y,w,h=table.unpack(b.box)
+ local c=b.boxColors or {"Upper box border","Upper box background"}
+ local t=Constants.ButtonTypes
+ if b.type==t.FULL_BORDER or b.type==t.CHECKBOX or b.type==t.ICON_BORDER then
+  if shadow and not b.noShadowBorder then gui.drawRectangle(x+1,y+1,w,h,ink(shadow),ink(c[2])) end
+  gui.drawRectangle(x,y,w,h,ink(c[1]),ink(c[2]))
+ end
+ local text=b.getText and b:getText() or b.text
+ if b.type==t.POKEMON_ICON and b.getIconId then Drawing.drawPokemonIcon(b:getIconId(),x,y,w,h)
+ elseif b.type==t.CHECKBOX then
+  if b.toggleState then Drawing.drawText(x+1,y,"X",b.textColor,shadow) end
+  Drawing.drawText(x+w+3,y,text,b.textColor,shadow)
+ else Drawing.drawText(x+1,y,text,b.textColor,shadow) end
+end
+function PilotPointer(ext,x,y)
+ local queue={}
+ for _,b in ipairs(buttons) do
+  if (not b.isVisible or b:isVisible()) and Input.isMouseInArea(x,y,table.unpack(b.clickableArea or b.box)) then
+   queue[#queue+1]=b
+  end
+ end
+ for _,b in ipairs(queue) do
+  if ext.onButtonClicked then ext.onButtonClicked(b) end
+  b:onClick()
+ end
+ return #queue>0 and "clicked" or ""
+end
 )lua";
 void* extensionAlloc(void* ctx,void* ptr,size_t old,size_t size){
     auto& used=static_cast<ExtensionState*>(ctx)->used;
@@ -292,6 +328,20 @@ int extensionEvent(lua_State* L){
         lua_call(L,8,0);
         lua_pushvalue(L,1);lua_pushnil(L);
         return 2;
+    }
+    int mouseX=0,mouseY=0;
+    if(sscanf(event,"@pointer:%d:%d",&mouseX,&mouseY)==2){
+        lua_pushvalue(L,1);
+        lua_getglobal(L,"PilotPointer");
+        lua_pushvalue(L,1);
+        lua_pushinteger(L,mouseX);
+        lua_pushinteger(L,mouseY);
+        lua_call(L,3,1);
+        return 2;
+    }
+    if(!strcmp(event,"afterRedraw")){
+        lua_getglobal(L,"PilotClearButtons");
+        lua_call(L,0,0);
     }
     if(event[0]=='@'){
         lua_pushvalue(L,1);

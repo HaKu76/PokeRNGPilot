@@ -227,6 +227,27 @@ try{
  $dispatch.Invoke($callbacks,@("onButtonClicked:45:12:9:240:0:33:33:2:0:0:252:9:Menu:$caption"))
  if($extType.GetField('status',$ef).GetValue($callbacks) -ne $caption){throw 'Extension UTF8 button text'}
 }finally{$callbacks.Dispose()}
+$buttonSource=[Text.Encoding]::UTF8.GetBytes(@"
+local x={status=''}
+function x.onButtonClicked(b) x.status=x.status..b.text end
+function x.afterRedraw()
+ if x.done then return end
+ for i=1,3 do
+  Drawing.drawButton{box={245,10,12,12},clickableArea={250,20,20,20},text=tostring(i),
+   type=Constants.ButtonTypes.FULL_BORDER,isVisible=function() return i~=2 and not x.done end,
+   onClick=function(self) x.done=true x.status=x.status..'!' end}
+ end
+end
+return x
+"@)
+$custom=[Activator]::CreateInstance($extType,$ef,$null,@(,$buttonSource),$null)
+try{
+ $pointer=$extType.GetMethod('Pointer',$ef)
+ $dispatch.Invoke($custom,@('afterRedraw'))
+ if($pointer.Invoke($custom,@(245,10)) -or !$pointer.Invoke($custom,@(270,40))){throw 'Custom click area'}
+ $dispatch.Invoke($custom,@('afterRedraw'))
+ if($extType.GetField('status',$ef).GetValue($custom) -ne '1!3!' -or $pointer.Invoke($custom,@(260,30))){throw 'Custom button queue'}
+}finally{$custom.Dispose()}
 $resolve=$a.GetType('Pilot+TeamPanel').GetMethod('ResolveExtensions',$flags)
 $registry=[Activator]::CreateInstance($resolve.GetParameters()[0].ParameterType)
 $created=@()

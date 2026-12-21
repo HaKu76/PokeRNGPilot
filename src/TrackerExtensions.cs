@@ -132,6 +132,9 @@ public partial class Pilot {
    readonly byte[] buffer=new byte[2048];
    internal string status="",error="",title,author,version,description;
    internal bool configurable,clicks,redraw;
+   internal bool Pointer(int x,int y){
+    return started&&redraw&&Call("@pointer:"+x+":"+y,snapshot)=="clicked";
+   }
    internal void Dispatch(string name){if(started)Tick(name,snapshot);}
    readonly int[] snapshot=new int[45];
    internal void Configure(){if(configurable)Tick("configureOptions",snapshot);}
@@ -305,6 +308,15 @@ public partial class Pilot {
    string caption=ExtensionText(hit);
    return String.Format("onButtonClicked:{0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}:{9}:{10}:{11}:{12}",
     hit,point.X,point.Y,box.X,box.Y,box.Width,box.Height,type,icon,slot==pick?1:0,x+240,y,page)+(caption.Length==0?"":":"+caption);
+  }
+  bool ExtensionPointer(int x,int y){
+   bool handled=false;
+   foreach(var ext in running){
+    handled|=ext.Pointer(x+240,y);
+    if(!ext.live){ResolveActive();handled=true;break;}
+   }
+   if(handled)Invalidate();
+   return handled;
   }
   void ExtensionInput(int hit,int x,int y){
    string input=null;
