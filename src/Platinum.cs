@@ -278,7 +278,7 @@ internal sealed class CapturePanel:DsTool {
   if(reader.Snapshot(ram)){
    tick.Interval=125;
    members=party.Nds(ram);
-   if(tracker.Visible)tracker.UpdateTeam(members);
+   if(tracker.Visible)tracker.UpdateTeam(party.NdsPanel(ram,members));
    uint ids;
    trainer.Text=uint.TryParse(members[1],out ids)&&ids!=0?String.Format("TID {0:D5}   SID {1:D5}",ids&65535,ids>>16):code;
    result=Predict();
@@ -373,7 +373,7 @@ public sealed partial class Library {
     standalone.Update(game.MainWindowHandle,floating,null,snap??true);
     if(DateTime.UtcNow>=refresh){
      refresh=DateTime.UtcNow.AddMilliseconds(450);
-     team.UpdateTeam(memory.Snapshot(buffer)?party.Nds(buffer):PartyReader.Empty());
+     team.UpdateTeam(memory.Snapshot(buffer)?party.NdsPanel(buffer):PartyReader.Empty());
     }
    }
    string flags=((current!=null?current.Team.Visible:floating!=null&&floating.Visible)?"1":"0")+((snap??true)?"1":"0");

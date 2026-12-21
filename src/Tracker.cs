@@ -298,6 +298,14 @@ public partial class Pilot {
     return left==right?left:left+"/"+right;
    }
    switch(move){
+    case 500:return StagePower(mon,false);
+    case 386:{
+     int target=pick<6?6:lead,other=pick<6?7:partner;
+     string p=StagePower(target<0?null:slots[target],true);
+     if(other<0||slots[other]==null)return p;
+     string q=StagePower(slots[other],true);
+     return p==q?p:p+"/"+q;
+    }
     case 175:case 179:
      long hp=48*mon[10]/mon[4];
      return hp<=1?"200":hp<=4?"150":hp<=9?"100":hp<=16?"80":hp<=32?"40":"20";
@@ -339,12 +347,18 @@ public partial class Pilot {
   readonly string[] colors="C5C2B9 FF896C B2C1FF DC94FF F1CC87 D4B76B C7DB68 BD9BF7 CADAE7 FF8866 76BFFF 83E398 FFE470 FF8EBD 93ECEB B39AFF C5AAA1 FFA4D3 C5C5C5".Split();
   readonly long[][] slots=new long[8][];
   readonly Image[] badges=new Image[32];
+  static string StagePower(long[] mon,bool punishment){
+   if(!HasStages(mon))return "—";
+   int boosts=0;
+   for(int i=32;i<39;i++)boosts+=Math.Max(0,(int)mon[i]-6);
+   return (punishment?Math.Min(200,60+20*boosts):20+20*boosts).ToString();
+  }
   static bool HasStages(long[] mon){
    if(mon==null||mon.Length!=39)return false;
    for(int i=32;i<39;i++)if(mon[i]<0||mon[i]>12)return false;
    return true;
   }
-  bool StageView{get{return (hoenn||kanto)&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&HasStages(slots[pick]);}}
+  bool StageView{get{return (hoenn||kanto||generation==4||generation==5)&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&HasStages(slots[pick]);}}
   static string StageText(long raw){return (raw-6).ToString("+0;-0;0");}
   static string StageHint(long[] mon,int index){
    return UI.T("攻击 防御 特攻 特防 速度 命中 闪避","Attack Defense Sp.Atk Sp.Def Speed Accuracy Evasion").Split()[index]+" "+StageText(mon[32+index]);

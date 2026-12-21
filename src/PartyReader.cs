@@ -132,6 +132,80 @@ internal sealed class PartyReader {
   data[9]="-1 "+badgeBits;
   return data;
  }
+ // Keep battle-only fields out of the snapshots used for RNG verification.
+ internal string[] NdsPanel(byte[] ram,string[] snapshot=null){
+  var rows=snapshot??Nds(ram);
+  if(rows[2]=="-"||rows[8]=="-")return rows;
+  int[] profile;
+  bool rev=(code=="ADAJ"||code=="APAJ")&&(ram[0x3ffe6c]&15)==12;
+  if(!profiles.TryGetValue(code+(rev?"*":""),out profile))return rows;
+  bool four=profile[0]!=0;
+  int baseAt=four?Pointer(ram,profile[0]):0;
+  if(baseAt<0)return rows;
+  int enemy=four?baseAt+profile[2]:profile[2]-0x2000000;
+  bool hg=code.StartsWith("IP"),bw=code.StartsWith("IRB")||code.StartsWith("IRA");
+  int own=enemy-(four?(hg?0x5d0:0x5b0):(bw?0xac0:0x560));
+  if(own<0||enemy>ram.Length-236||U32(ram,own)==0||U32(ram,own)!=U32(ram,four?baseAt+profile[1]:profile[1]-0x2000000))return rows;
+  int root=enemy-(four?(hg?0x523c:code.StartsWith("CPU")?0x488c:0x47f0):(bw?0x1a1c:0x14c8));
+  if(root<0)return rows;
+  int stride=4,active=2;
+  if(!four){
+   int mode=enemy+(bw?0x3b0a4:0x3c530);
+   if(mode>=ram.Length||ram[mode]>3)return rows;
+   active=ram[mode]==0?1:2;
+   if(U32(ram,root+0x50)!=0){stride=0x38;active=2;}
+  }
+  var result=(string[])rows.Clone();
+  int first=-1,second=-1;
+  for(int position=0;position<active*2;position++){
+   bool opponent=(position&1)!=0;
+   int stage,member=-1,live=-1;
+   if(four){
+    stage=root+position*0xc0;
+    if(ram[stage]!=6)continue;
+    uint pid=U32(ram,stage+0x50);
+    if(pid==0)continue;
+    for(int j=0;j<6;j++){
+     int at=(opponent?enemy:own)+j*236;
+     if(at<=ram.Length-236&&U32(ram,at)==pid){member=at;break;}
+    }
+   }else{
+    live=Pointer(ram,0x2000000+root+(opponent?0x1c:0)+position/2*stride);
+    if(live<0||live>ram.Length-0x138)continue;
+    member=Pointer(ram,0x2000000+live+(opponent&&U32(ram,live+4)!=0?4:0));
+    stage=live+0xfc;
+   }
+   if(member<0)continue;
+   string mon=Member(ram,member,four?4:5);
+   if(mon=="-")continue;
+   var fields=mon.Split();
+   int slot=opponent?8:-1;
+   if(!opponent){
+    for(int j=2;j<8;j++)if(rows[j].StartsWith(fields[0]+" "+fields[1]+" ")){slot=j;break;}
+    if(slot<0||slot==first+2&&first>=0)continue;
+   }
+   if(!four){
+    int hp=U16(ram,live+0x10),max=U16(ram,live+14);
+    if(max<1||max>1024||hp>max||ram[live+24]!=int.Parse(fields[2]))continue;
+    fields[4]=max.ToString();fields[10]=hp.ToString();
+    for(int j=0;j<4;j++){
+     int move=live+0x104+14*j;
+     fields[12+j*2]=U16(ram,move).ToString();fields[13+j*2]=ram[move+2].ToString();
+    }
+   }
+   int[] offsets=four?new[]{1,2,4,5,3,6,7}:new[]{0,1,2,3,4,5,6};
+   if(Array.Exists(offsets,n=>ram[stage+n]>12))continue;
+   mon=String.Join(" ",fields)+" "+String.Join(" ",Array.ConvertAll(offsets,n=>ram[stage+n].ToString()));
+   if(!opponent){
+    if(position==0)first=slot-2;else second=slot-2;
+    result[slot]=mon;
+   }else if(position==1)result[8]=mon;
+   else if(second>=0){Array.Resize(ref result,11);result[10]="double "+second+" "+mon;}
+  }
+  if(first<0||result[8]==rows[8])return rows;
+  result[9]=first+rows[9].Substring(rows[9].IndexOf(' '));
+  return result;
+ }
  // Azahar RPC v2, local read requests only. No global process/target changes.
  static byte[] Read(UdpClient client,int id,int address,int length){
   var request=new byte[24];
@@ -208,7 +282,7 @@ public partial class Pilot {
    }finally{SetThreadDpiAwarenessContext(dpi);}
   }
   string[] Snapshot(){
-   if(platform=="NDS")return nds.Snapshot(ram)?reader.Nds(ram):null;
+   if(platform=="NDS")return nds.Snapshot(ram)?reader.NdsPanel(ram):null;
    if(platform=="3DS")return reader.Azahar();
    string file=Path.Combine(folder,"frame");
    if(!File.Exists(file))return null;

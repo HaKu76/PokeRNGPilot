@@ -239,6 +239,91 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.UpdateTeam([string[]]$rows[0..9],$null)
    if($null -ne $slots[7] -or $t.GetField('pick',$f).GetValue($p) -ne 6){throw 'double to single'}
   }
+  if($code -match '^(ADA|APA|CPU|IPK|IPG|IR.)'){
+   $readerType=$a.GetType('PartyReader')
+   $reader=[Activator]::CreateInstance($readerType,$f,$null,@($code),$null)
+   $profile=$readerType.GetField('profiles',$f).GetValue($reader)[$code]
+   $ram=New-Object byte[] 4194304
+   $four=$profile[0] -ne 0
+   $bw=$code -match '^IR[AB]'
+   $hg=$code -match '^IP'
+   if($four){
+    [BitConverter]::GetBytes(0x02010000).CopyTo($ram,($profile[0]-0x2000000))
+    $partyAt=0x10000+$profile[1];$enemyAt=0x10000+$profile[2]
+    $step=236
+    $delta=if($hg){0x5d0}else{0x5b0}
+    $stageDelta=if($hg){0x523c}elseif($code -eq 'CPUJ'){0x488c}else{0x47f0}
+   }else{
+    $partyAt=$profile[1]-0x2000000;$enemyAt=$profile[2]-0x2000000
+    $step=220
+    $delta=if($bw){0xac0}else{0x560}
+    $stageDelta=if($bw){0x1a1c}else{0x14c8}
+   }
+   $ownAt=$enemyAt-$delta
+   $ram[$partyAt-4]=2
+   $words=$readerType.GetMethod('Words',$flags)
+   foreach($j in 0,1,2){
+    $raw=New-Object byte[] $step
+    $raw[0]=21+$j;$raw[6]=1;$raw[8]=1;$raw[140]=5;$raw[142]=12;$raw[144]=20
+    $words.Invoke($null,@($raw.PSObject.BaseObject,8,128,[uint32]1))
+    $words.Invoke($null,@($raw.PSObject.BaseObject,136,20,[uint32](21+$j)))
+    if($j -lt 2){$raw.CopyTo($ram,($partyAt+$step*$j));$raw.CopyTo($ram,($ownAt+$step*$j))}
+    else{$raw.CopyTo($ram,$enemyAt)}
+   }
+   $rootAt=$enemyAt-$stageDelta
+   foreach($side in 0,1){
+    if($four){
+     $at=$rootAt+192*$side
+     ([byte[]](6,12,0,4,5,7,6,11)).CopyTo($ram,$at)
+     $ram[$at+0x50]=22+$side
+    }else{
+     $live=0x300000+512*$side
+     $source=if($side){$enemyAt}else{$ownAt+$step}
+     [BitConverter]::GetBytes((0x2000000+$live)).CopyTo($ram,($rootAt+28*$side))
+     [BitConverter]::GetBytes((0x2000000+$source)).CopyTo($ram,$live)
+     $ram[$live+14]=20;$ram[$live+16]=9;$ram[$live+24]=5
+     $at=$live+0xfc
+     ([byte[]](12,0,5,7,4,6,11)).CopyTo($ram,$at)
+    }
+   }
+   $panelRead=$readerType.GetMethod('NdsPanel',$f)
+   $plain=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
+   $liveRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
+   if($liveRows[9] -notmatch '^1 ' -or !$liveRows[3].EndsWith(' 12 0 5 7 4 6 11') -or $liveRows[8].Split().Count -ne 39 -or $plain[3].Split().Count -ne 32){throw "NDS active slots $code"}
+   $p.UpdateTeam($liveRows,$null)
+   $activeMon=[long[]]$liveRows[3].Split()
+   if($power.Invoke($p,@(500,$activeMon.PSObject.BaseObject,0,'0')) -ne '260' -or $power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne '200'){throw "stage power $code"}
+   # A second foe with a distinct PID and one positive stage.
+   $raw[0]=24
+   $words.Invoke($null,@($raw.PSObject.BaseObject,136,20,[uint32]23))
+   $words.Invoke($null,@($raw.PSObject.BaseObject,136,20,[uint32]24))
+   $raw.CopyTo($ram,($enemyAt+$step))
+   if($four){
+    foreach($pos in 2,3){
+     $addr=$rootAt+192*$pos
+     ([byte[]](6,7,6,6,6,6,6,6)).CopyTo($ram,$addr)
+     $ram[$addr+0x50]=if($pos -eq 2){21}else{24}
+    }
+   }else{
+    $modeAt=if($bw){$enemyAt+0x3b0a4}else{$enemyAt+0x3c530}
+    $ram[$modeAt]=1
+    foreach($pos in 2,3){
+     $addr=0x300000+$pos*512
+     $source=if($pos -eq 2){$ownAt}else{$enemyAt+$step}
+     [BitConverter]::GetBytes((0x2000000+$addr)).CopyTo($ram,($rootAt+4+28*($pos-2)))
+     [BitConverter]::GetBytes((0x2000000+$source)).CopyTo($ram,$addr)
+     $ram[$addr+14]=20;$ram[$addr+16]=9;$ram[$addr+24]=5
+     ([byte[]](7,6,6,6,6,6,6)).CopyTo($ram,($addr+0xfc))
+    }
+   }
+   $pairRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
+   if($pairRows[10] -notmatch '^double 0 1 24 '){throw "double slot snapshot $code"}
+   $p.UpdateTeam($pairRows,$null)
+   $t.GetField('pick',$f).SetValue($p,1)
+   if($power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne '200/80'){throw "double punishment $code"}
+   $ram[$at+2]=13
+   if($panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))[8].Split().Count -ne 32){throw "invalid NDS stages $code"}
+  }
   if($code -in 'IPKJ','IPGJ'){
    $readerType=$a.GetType('PartyReader')
    $reader=[Activator]::CreateInstance($readerType,$f,$null,@($code),$null)

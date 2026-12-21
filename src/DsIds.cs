@@ -475,7 +475,7 @@ public partial class Pilot {
   }
   bool ReadIds(){
    if(!ram.Snapshot(full))return false;
-   var members=reader.Nds(full);tracker.UpdateTeam(members);lastId=members[1];
+   var members=reader.Nds(full);tracker.UpdateTeam(reader.NdsPanel(full,members));lastId=members[1];
    uint id;
    actual.Text=uint.TryParse(lastId,out id)&&id!=0?Pair(id):"TID —     SID —";
    return true;
