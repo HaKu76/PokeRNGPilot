@@ -10,6 +10,28 @@ national = [0]+[int(row.split()[0]) for row in (assets/"species.txt").read_text(
 # First trainer (ID 1) in each Japanese 32-byte trainer table.
 bases = dict(BPE=0x2e385c, BPR=0x1fdff8, BPG=0x1fdfd4, AXV=0x1c4cb4, AXP=0x1c4c44)
 
+# Pointer table indexed by internal species (entry zero duplicates Bulbasaur).
+learn_tables = dict(BPE=0x2f9d04, BPR=0x21a1bc, BPG=0x21a19c, AXV=0x1d997c, AXP=0x1d990c)
+
+def learned(data, pos, level, gen5=False):
+    slots = []
+    while True:
+        raw = unpack_from("<H", data, pos)[0]
+        if raw == 0xffff:
+            break
+        if gen5:
+            move, required = unpack_from("<HH", data, pos)
+            pos += 4
+        else:
+            move, required = raw & 511, raw >> 9
+            pos += 2
+        if required > level:
+            break
+        if move not in slots:
+            slots.append(move)
+            slots = slots[-4:]
+    return slots
+
 def gba_teams(f, game, ids):
     data = f.read()
     for tid in ids:
@@ -21,6 +43,10 @@ def gba_teams(f, game, ids):
             _, level, mon = unpack_from("<3H", data, pos)
             item = unpack_from("<H", data, pos+6)[0] if flags & 2 else 0
             moves = unpack_from("<4H", data, pos+6+(flags & 2)) if flags & 1 else ()
+            if not flags & 1:
+                pointer = unpack_from("<I", data, learn_tables[game]+4*mon)[0]
+                assert 0x8000000 <= pointer < 0x8000000+len(data)
+                moves = learned(data, pointer-0x8000000, level)
             yield tid, national[mon], level, item, 0, *filter(bool, moves)
             pos += 16 if flags & 1 else 8
 
@@ -34,11 +60,14 @@ def ds_teams(f, game, ids):
         f.seek(a)
         return NARC(f.read(b-a)).files
     if game.startswith("IR"):
+        learn = archive("a/0/1/8")
         n = 2 if game in ("IRA","IRB") else 1
         meta, teams = (archive("a/0/9/"+str(i)) for i in (n,n+1))
     elif game.startswith("IP"):
+        learn = archive("a/0/3/3")
         meta, teams = archive("a/0/5/5"), archive("a/0/5/6")
     else:
+        learn = archive("poketool/personal/wotbl.narc")
         meta, teams = archive("poketool/trainer/trdata.narc"), archive("poketool/trainer/trpoke.narc")
     for tid in ids:
         flags, count = meta[tid][0], meta[tid][3]
@@ -59,6 +88,9 @@ def ds_teams(f, game, ids):
             pos += 8 if flags & 1 else 0
             if game.startswith("IP") or game == "CPU":
                 pos += 2
+            if not flags & 1:
+                assert form == 0, (game, tid, mon, form)
+                moves = learned(learn[mon], 0, level, game.startswith("IR"))
             yield tid, mon, level, item, form, *filter(bool, moves)
         assert 0 <= len(data)-pos < 4, (game, tid, len(data), pos)
 
@@ -70,7 +102,7 @@ def export(f, game):
     stream = gba_teams if game in bases else ds_teams
     team = list(stream(f, game, ids))
     for tid, dex, level, item, form, *moves in team:
-        assert 1 <= dex <= (386 if game in bases else 649 if game.startswith("IR") else 493) and 1 <= level <= 100 and item < 640 and all(m<=559 for m in moves), (game,tid,dex,level,item,form,moves)
+        assert 1 <= dex <= (386 if game in bases else 649 if game.startswith("IR") else 493) and 1 <= level <= 100 and item < 640 and 1 <= len(moves) <= 4 and all(0 < m <= (354 if game in bases else 559 if game.startswith("IR") else 467) for m in moves), (game,tid,dex,level,item,form,moves)
     text = "".join(" ".join(map(str,row))+"\n" for row in team)
     (assets/f"teams{game}.gz").write_bytes(gzip.compress(text.encode(),mtime=0))
     print(game, len(ids), len(team))

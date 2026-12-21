@@ -751,6 +751,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if(!$routes.Count){throw "$code missing routes"}
    $teams=$t.GetField('trainerTeams',$f).GetValue($p)
    $teamSeen=$false
+   foreach($roster in $teams.Values){
+    foreach($member in $roster){
+     if($member.Length -lt 6 -or $member.Length -gt 9){throw "Invalid trainer moves $code $member"}
+    }
+   }
+   if($code -eq 'BPEJ' -and ($teams[1][0][5..8] -join ',') -ne '300,88,222,120'){throw 'Geodude level-up moves'}
+   if($code -eq 'CPUJ' -and ($teams[850][0][5..6] -join ',') -ne '33,110'){throw 'Turtwig level-up moves'}
+   if($code -eq 'IRBJ' -and ($teams[53][0][5..6] -join ',') -ne '33,39'){throw 'Tepig level-up moves'}
    if($code -eq 'BPEJ' -and $teams[265].Count -ne 3){throw 'Roxanne'}
    if($code -eq 'BPRJ' -and $teams[414][1][1] -ne 95){throw 'Brock'}
    $swarmMaps=0;$tileRows=0;$contestBefore=0;$contestAfter=0;$trees=0
