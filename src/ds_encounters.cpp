@@ -55,6 +55,8 @@ std::array<bool,N> choices(u32 mask){
 Profile5 profile5(const u32* q){
  return Profile5("Pilot",games[q[0]],q[7]&65535,q[7]>>16,"","",0,{},0,0,0,false,0,0,q[45]&1,false,false,q[45]&2,DSType::DS,Language::English);
 }
+// Bit 2 requests the Johto-only Bug Catching Contest table.
+bool nationalDex(const u32* q){return !(q[0]>=3&&q[0]<5&&q[1]==1&&q[2]==6&&(q[13]&4));}
 auto areas4(const u32* q,const Profile4& profile){
  EncounterSettings4 settings{};
  settings.time=q[11];settings.swarm=q[13]&1;
@@ -106,7 +108,7 @@ EXPORT int dsChoices(const u32* q,int fields,u32* out,int capacity) try {
   auto entries=Encounters5::getStaticEncounters(q[2],&size);
   return listStatic(g,entries,size,out,capacity);
  }
- if(q[0]<5)return listAreas(areas4(q,Profile4("Pilot",g,0,0,true)),out,capacity);
+ if(q[0]<5)return listAreas(areas4(q,Profile4("Pilot",g,0,0,nationalDex(q))),out,capacity);
  return listAreas(areas5(q,profile5(q)),out,capacity);
 }catch(...){return -1;}
 
@@ -126,7 +128,7 @@ EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
   lo[i]=q[14+i];hi[i]=q[20+i];ivs[0][i]=q[26+i];ivs[1][i]=q[32+i];
  }
  StateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
- Profile4 p4("Pilot",g,q[7]&65535,q[7]>>16,true);
+ Profile4 p4("Pilot",g,q[7]&65535,q[7]>>16,nationalDex(q));
  auto p5=profile5(q);
  u64 seed=(u64(q[42])<<32)|q[4];
  int size=0,n=0;

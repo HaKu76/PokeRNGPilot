@@ -749,14 +749,39 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $routes=$t.GetField('routes',$f).GetValue($p)
    if($code -match '^(ADA|APA|CPU|IPK|IPG|IR.)' -and $t.GetField('mapRoutes',$f).GetValue($p).Count -lt 70){throw "NDS missing wild locations $code"}
    if(!$routes.Count){throw "$code missing routes"}
+   $swarmMaps=0;$tileRows=0;$contestBefore=0;$contestAfter=0;$trees=0
+   $routeNumber=0;$specialPreview=0
    foreach($route in $routes){
+    $routeNumber++;$hasSwarm=$false
     $entries=$route.GetType().GetField('entries',$f).GetValue($route)
     foreach($r in $entries){
+     if($r[0] -eq 'W' -and $r[2] -match '^([0-9]):[0-3]+:([0-4])$'){
+      $methodId=$Matches[1];$special=$Matches[2]
+      if($special -eq '1'){
+       $hasSwarm=$true
+       if($code -match '^IP' -and $r[3] -eq '129'){throw 'Placeholder swarm'}
+      }
+      if($special -eq '2'){
+       if($r[3] -ne '349'){throw 'Invalid Feebas tile'}
+       $tileRows++
+      }
+      if($code -match '^IP'){
+       if($methodId -eq '9'){$trees++}
+       if($methodId -eq '6'){
+        if($special -eq '4'){$contestBefore++;$specialPreview=$routeNumber}else{$contestAfter++}
+       }
+      }
+     }
      if($r[0] -eq 'D' -and (($r[3] -and !$r[9]) -or ($r[4] -and !$r[8]))){throw "Missing NDS translation $code $r"}
      if($r[0] -eq 'T' -and $r[3] -and !$r[6]){throw "Missing GBA translation $code $r"}
     }
+    if($hasSwarm){$swarmMaps++}
    }
-   foreach($id in 0,1,$routes.Count){
+   if($code -match '^IP' -and ($swarmMaps -ne 20 -or $trees -eq 0 -or $contestBefore -ne 10 -or $contestAfter -eq 0)){throw "Johto special encounters $code"}
+   if($code -match '^(ADA|APA|CPU)' -and $tileRows -ne 3){throw "Feebas rods $code"}
+   if($code -eq 'CPUJ' -and $swarmMaps -ne 22){throw 'Platinum swarm locations'}
+   if($code -match '^IR' -and !$swarmMaps){throw 'Unova swarms'}
+   foreach($id in 0,1,$routes.Count,$specialPreview){
     $open.Invoke($p,@('R',[int]$id))
     $t.GetField('dexPanel',$f).GetValue($p).Dispose()
    }

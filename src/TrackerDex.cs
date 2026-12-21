@@ -47,6 +47,7 @@ public partial class Pilot {
      }else if(route!=null){
       route.entries.Add(a);
       route.search+=" "+species[int.Parse(a[3])-1];
+      if(route.entries.Count==1||route.entries[route.entries.Count-2][2]!=a[2])route.search+=" "+EncounterName(a[2]);
      }
     }
    }
@@ -89,7 +90,12 @@ public partial class Pilot {
     var parts=key.Split(':');
     bool five=generation==5;
     string method=(five?UI.T("草丛|深色草丛|摇动草丛|冲浪|水纹冲浪|钓鱼|水纹钓鱼","Grass|Dark grass|Rustling grass|Surf|Ripple surf|Fishing|Ripple fishing"):
-     UI.T("草丛|冲浪|破旧钓竿|好钓竿|厉害钓竿|碎岩","Grass|Surf|Old Rod|Good Rod|Super Rod|Rock Smash")).Split('|')[int.Parse(parts[0])];
+     UI.T("草丛|冲浪|破旧钓竿|好钓竿|厉害钓竿|碎岩|捕虫大赛|头锤|头锤 2|特殊头锤","Grass|Surf|Old Rod|Good Rod|Super Rod|Rock Smash|Bug Contest|Headbutt|Headbutt 2|Special tree")).Split('|')[int.Parse(parts[0])];
+    string condition=parts.Length>2?parts[2]:"0";
+    if(condition=="1")method+=UI.T(" · 大量出现"," · Swarm");
+    if(condition=="2")method+=UI.T(" · 丑丑鱼钓点"," · Feebas tile");
+    if(condition=="4")method+=UI.T(" · 取得全国图鉴前"," · Regional Dex");
+    else if(!five&&parts[0]=="6")method+=UI.T(" · 取得全国图鉴后"," · National Dex");
     if(parts[1].Length==(five?4:3))return method;
     var periods=(five?UI.T("春|夏|秋|冬","Spring|Summer|Fall|Winter"):UI.T("早晨|白天|夜晚","Morning|Day|Night")).Split('|');
     return method+"  "+String.Join("/",Array.ConvertAll(parts[1].ToCharArray(),c=>periods[c-'0']));
