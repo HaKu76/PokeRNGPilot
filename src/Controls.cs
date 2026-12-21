@@ -225,7 +225,39 @@ public partial class Pilot {
   if(exists&&!File.Exists(file+".before-pilot"))File.Copy(file,file+".before-pilot",false);
   Atomic(file,new System.Text.UTF8Encoding(false).GetBytes(String.Join(Environment.NewLine,lines)+Environment.NewLine));
  }
- internal static void ApplyDolphinKeyboard(string user){
+ internal static void ApplyAzaharScreenshot(string dir){
+  string portable=Path.Combine(dir,"user");
+  string user=Directory.Exists(portable)?portable:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Azahar");
+  string file=Path.Combine(user,"config","qt-config.ini");
+  const string key=@"Shortcuts\Main%20Window\Capture%20Screenshot\KeySeq";
+  string shot=ShotKey();
+  var lines=new List<string>(File.Exists(file)?File.ReadAllLines(file,new System.Text.UTF8Encoding(false,true)):new string[0]);
+  int start=lines.FindIndex(x=>x.Trim()=="[UI]");
+  if(start<0){start=lines.Count;lines.Add("[UI]");}
+  int end=start+1;
+  bool changed=false;
+  for(;end<lines.Count&&!lines[end].TrimStart().StartsWith("[");end++){
+   string line=lines[end].Trim();
+   int sep=line.IndexOf('=');
+   if(sep<0)continue;
+   string name=line.Substring(0,sep).Trim();
+   if(name.StartsWith(@"Shortcuts\")&&name.EndsWith(@"\KeySeq")&&name!=key&&
+      String.Equals(line.Substring(sep+1).Trim(),shot,StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException(UI.T("Azahar 已占用 ","Azahar already uses ")+shot+UI.T("，请在按键设置中更换截图键。",". Choose another screenshot key."));
+  }
+  foreach(string name in new[]{key+@"\default",key}){
+   string value=name+"="+(name==key?shot:"false");
+   int row=lines.FindIndex(start+1,end-start-1,x=>x.TrimStart().StartsWith(name+"="));
+   if(row<0)lines.Insert(end++,value);
+   else if(lines[row]!=value)lines[row]=value;
+   else continue;
+   changed=true;
+  }
+  if(!changed)return;
+  if(File.Exists(file)&&!File.Exists(file+".before-pilot"))File.Copy(file,file+".before-pilot");
+  Atomic(file,System.Text.Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,lines)+Environment.NewLine));
+ }
+ internal static void ApplyDolphinKeyboard(string user,bool screenshotOnly=false){
   string config=Path.Combine(user,"Config");
   var keys=SharedMap();
   var control=new Dictionary<string,string>();
@@ -243,13 +275,14 @@ public partial class Pilot {
   }
   extra["Main Stick/Modifier"]=reserved.Contains(Keys.ShiftKey)?"":"`Shift`";
   extra["C-Stick/Modifier"]=reserved.Contains(Keys.ControlKey)?"":"`Ctrl`";
-  DolphinBindings(Path.Combine(config,"GCPadNew.ini"),"[GCPad1]",control,extra,null);
+  if(!screenshotOnly)DolphinBindings(Path.Combine(config,"GCPadNew.ini"),"[GCPad1]",control,extra,null);
   string shot=ShotKey();
   var shortcuts=new Dictionary<string,string>{
    {"General/Toggle Pause",DolphinKey(keys[13])},
    {"General/Take Screenshot","`"+shot+"`"},
    {"Emulation Speed/Disable Emulation Speed Limit",DolphinKey(keys[12])}
   };
+  if(screenshotOnly){shortcuts.Remove("General/Toggle Pause");shortcuts.Remove("Emulation Speed/Disable Emulation Speed Limit");}
   // Creating Hotkeys.ini suppresses Dolphin's implicit defaults. Seed the remaining shortcuts.
   var defaults=new Dictionary<string,string>{
    {"General/Open","@(Ctrl+O)"},{"General/Stop","ESCAPE"},{"General/Toggle Fullscreen","@(Alt+RETURN)"},

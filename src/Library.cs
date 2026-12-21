@@ -404,6 +404,10 @@ public sealed partial class Library:Form {
    string args=(platform=="GC"?"-e ":"")+"\""+Current+"\"";
    var start=new ProcessStartInfo(exe,args){WorkingDirectory=dir,UseShellExecute=false};
    dolphinFolder=null;
+   if(platform=="3DS"){
+    try{Pilot.ApplyAzaharScreenshot(dir);}
+    catch(Exception error){MessageBox.Show(this,error.Message,UI.T("未同步截图键","Screenshot shortcut unchanged"));}
+   }
    if(platform=="GC"){
     dolphinFolder=Path.Combine(root,"sessions",Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(dolphinFolder);
@@ -413,7 +417,16 @@ public sealed partial class Library:Form {
      string user=Path.Combine(root,"Dolphin","User");
      Directory.CreateDirectory(user);
      Pilot.ApplyDolphinKeyboard(user);
-     start.Arguments="-u \""+user+"\" "+args;
+     start.Arguments="-u \""+user+"\" " +args;
+    }else{
+     string folder=File.Exists(Path.Combine(dir,"portable.txt"))?Path.Combine(dir,"User"):
+      Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Dolphin Emulator");
+     if(!Directory.Exists(folder)&&!File.Exists(Path.Combine(dir,"portable.txt")))
+      folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Dolphin Emulator");
+     if(Directory.Exists(folder)||File.Exists(Path.Combine(dir,"portable.txt"))){
+      try{Pilot.ApplyDolphinKeyboard(folder,true);}
+      catch(Exception error){MessageBox.Show(this,error.Message,UI.T("未同步截图键","Screenshot shortcut unchanged"));}
+     }
     }
    }
    var proc=Process.Start(start);
