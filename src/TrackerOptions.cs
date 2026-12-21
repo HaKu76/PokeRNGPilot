@@ -10,12 +10,12 @@ public partial class Pilot {
   int iconSet,badgeStyle,direction,animation;
   int badgeLayout,badgeRegion;
   bool TwoRegions{get{return gameGroup=="IPK"||gameGroup=="IPG";}}
-  bool lockEnemy,showEffect,showClock,fastIcons,showHealHP;
+  bool lockEnemy,showEffect,fastIcons,showHealHP;
   bool showExperience;
   bool actualPP=true,showIV=true,showEV=true,showItem=true,showBag=true,showPid=true,alignRight=true;
   static readonly string[] themeKeys={"111113","212123","97979C","FFFFFF","B9B9C0","FFE464","7CF65A","FF6161"};
   readonly Dictionary<string,Color> palette=new Dictionary<string,Color>();
-  readonly Keys[] shortcuts={Keys.D1,Keys.D2,Keys.D3,Keys.D4,Keys.D5,Keys.D6,Keys.D0,Keys.M,Keys.D,Keys.B,Keys.T};
+  readonly Keys[] shortcuts={Keys.D1,Keys.D2,Keys.D3,Keys.D4,Keys.D5,Keys.D6,Keys.D0,Keys.M,Keys.D,Keys.B};
   readonly Dictionary<int,int[]> portraitIndex=new Dictionary<int,int[]>();
   string SettingsFile{get{return Path.Combine(Pilot.root,"tracker",gameGroup+".ini");}}
   Color PanelColor(string key){
@@ -84,7 +84,7 @@ public partial class Pilot {
    footerTimer.Interval=new[]{3500,7000,3500,1750,1167,875}[rotation];
    footerTimer.Enabled=Visible&&(pedometer||showRoute)&&rotation!=0&&(hoenn||kanto);
    portraitTimer.Interval=iconSet==5?(fastIcons?133:167):1000;
-   portraitTimer.Enabled=Visible&&(iconSet==5||showClock);
+   portraitTimer.Enabled=Visible&&iconSet==5;
    Invalidate();
   }
   string[] ExportOptions(){
@@ -93,8 +93,8 @@ public partial class Pilot {
    rows.Add("pedometer="+(pedometer?1:0));rows.Add("rotation="+rotation);rows.Add("stepGoal="+stepGoal);
    rows.Add("badgeLayout="+badgeLayout);rows.Add("badgeRegion="+badgeRegion);
    rows.Add("icon="+iconSet);rows.Add("badges="+badgeStyle);rows.Add("direction="+direction);
-   string[] names="follow hide lock effect clock fast hp pp iv ev item bag pid align exp".Split();
-   bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,showClock,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience};
+   string[] names="follow hide lock effect fast hp pp iv ev item bag pid align exp".Split();
+   bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience};
    for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
    foreach(string key in themeKeys)rows.Add("color"+key+"="+(PanelColor(key).ToArgb()&0xffffff).ToString("X6"));
    for(int i=0;i<shortcuts.Length;i++)rows.Add("key"+i+"="+(int)shortcuts[i]);
@@ -115,7 +115,7 @@ public partial class Pilot {
    badgeLayout=get("badgeLayout",0,TwoRegions?5:3);badgeRegion=get("badgeRegion",0,3);
    iconSet=get("icon",0,6);badgeStyle=get("badges",0,2);direction=get("direction",0,3);
    followEnemy=get("follow",0,1)>0;hideValues=get("hide",0,1)>0;lockEnemy=get("lock",0,1)>0;
-   showEffect=get("effect",0,1)>0;showClock=get("clock",0,1)>0;fastIcons=get("fast",0,1)>0;
+   showEffect=get("effect",0,1)>0;fastIcons=get("fast",0,1)>0;
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
    showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;
    palette.Clear();
@@ -137,7 +137,6 @@ public partial class Pilot {
     if(slots[which]==null)return true;
     pick=which;page=ViewPage.Home;
    }else if(which==8){OpenDex("P",0);return true;}
-   else if(which==10){if(stopwatch.IsRunning)stopwatch.Stop();else stopwatch.Start();}
    else page=which==7?ViewPage.Menu:ViewPage.Battle;
    bagOpen=statsOpen=false;detail=-1;Invalidate();return true;
   }
@@ -308,7 +307,6 @@ public partial class Pilot {
       combo(UI.T("徽章位置","Position"),layouts.Split('|'),badgeLayout,n=>badgeLayout=n);
      }
      toggle(UI.T("加快头像动作","Faster animation"),fastIcons,b=>fastIcons=b);
-     toggle(UI.T("显示计时器","Timer"),showClock,b=>showClock=b);
      toggle(UI.T("能力数值右对齐","Right-align stats"),alignRight,b=>alignRight=b);
      toggle(UI.T("个体值","IVs"),showIV,b=>showIV=b);
      toggle(UI.T("努力值","EVs"),showEV,b=>showEV=b);
@@ -339,7 +337,7 @@ public partial class Pilot {
      }
      button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();RefreshOptions();draw(2);}).SetBounds(0,120,w-3,26);
     }else{
-     var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情|暂停计时","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle|Timer").Split('|');
+     var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle").Split('|');
      for(int i=0;i<names.Length;i++){
       int n=i;
       var title=new Label{Text=names[i],TextAlign=ContentAlignment.MiddleLeft};title.SetBounds(6,y,102,25);area.Controls.Add(title);

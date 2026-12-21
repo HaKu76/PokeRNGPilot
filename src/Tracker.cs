@@ -324,15 +324,14 @@ public partial class Pilot {
     }
     if(g==null)continue;
     int zone=TwoRegions?(badgeRegion+row)%2:0;
-    int reserve=!vertical&&showClock&&(side==0||layout==1)?70:0;
-    int extent=vertical?TrackerHeight-top:Width-reserve;
+    int extent=vertical?TrackerHeight-top:Width;
     int gap=Math.Min(29,extent/8);
     int offset=(extent-8*gap)/2;
     for(int i=0;i<8;i++){
      int owned=(mask>>(zone*8+i))&1;
      if(badgeStyle==1&&owned==0)continue;
      int at=offset+i*gap,icon=Math.Min(size-2,18);
-     g.DrawImage(badges[zone*16+owned*8+i],x+(vertical?1:reserve+at+(gap-icon)/2),y+(vertical?at+(gap-icon)/2:1),icon,icon);
+     g.DrawImage(badges[zone*16+owned*8+i],x+(vertical?1:at+(gap-icon)/2),y+(vertical?at+(gap-icon)/2:1),icon,icon);
     }
    }
    if(layout!=0&&layout!=5)bottom=Math.Min(bottom,upper+Footer-top);
@@ -374,7 +373,6 @@ public partial class Pilot {
      if((rows[j]&(128>>i))!=0)g.FillRectangle(ink,x+i,y+j,1,1);
   }
   readonly Dictionary<int,char[]> marks=new Dictionary<int,char[]>();
-  readonly System.Diagnostics.Stopwatch stopwatch=System.Diagnostics.Stopwatch.StartNew();
   bool followEnemy,hideValues;
   string recordFile;
   bool loadingLog;
@@ -489,14 +487,12 @@ public partial class Pilot {
     UI.T("已见种类  ","Species  ")+speciesSeen.Count+UI.T("\n不同个体  ","\nIndividuals  ")+encountered.Count+
     UI.T("\n异色  ","\nShiny  ")+shinySeen,UI.T("对战记录","Battle log")));
    menu.Items.Add(new ToolStripSeparator());
-   menu.Items.Add((stopwatch.IsRunning?UI.T("暂停计时  ","Pause timer  "):UI.T("继续计时  ","Resume timer  "))+stopwatch.Elapsed.ToString(@"hh\:mm\:ss"),null,(o,e)=>{if(stopwatch.IsRunning)stopwatch.Stop();else stopwatch.Start();});
-   menu.Items.Add(UI.T("重新计时","Restart timer"),null,(o,e)=>stopwatch.Restart());
    menu.Items.Add(new ToolStripSeparator());
    menu.Items.Add(UI.T("外观与显示","Appearance"),null,(o,e)=>ShowOptions(0));
    menu.Items.Add(UI.T("战斗设置","Battle options"),null,(o,e)=>ShowOptions(1));
    menu.Items.Add(UI.T("主题配色","Colors"),null,(o,e)=>ShowOptions(2));
    menu.Items.Add(UI.T("快捷键","Shortcuts"),null,(o,e)=>ShowOptions(3));
-   menu.Items.Add(UI.T("操作说明","Controls"),null,(o,e)=>MessageBox.Show(this,UI.T("点击头像切换队员，点击招式查看详情。\n右键能力名称可标记加减，右键其他区域返回首页。\n对战记录自动保存，计时随面板关闭而结束。","Click a portrait or move for details.\nRight-click a stat to mark it, or elsewhere to return home.\nLogs persist. The timer ends when the panel closes.")));
+   menu.Items.Add(UI.T("操作说明","Controls"),null,(o,e)=>MessageBox.Show(this,UI.T("点击头像切换队员，点击招式查看详情。\n右键能力名称可标记加减，右键其他区域返回首页。\n对战记录自动保存。","Click a portrait or move for details.\nRight-click a stat to mark it, or elsewhere to return home.\nLogs persist.")));
    menu.Show(this,new Point(Width/2,198));
   }
   void Observe(long[] mon,bool foe){
@@ -1006,11 +1002,8 @@ public partial class Pilot {
      label(UI.T("步数 ","Steps ")+Steps,8,217,stepGoal>0&&Steps>=stepGoal?gold:white);
      label(UI.T("目标 ","Goal ")+(stepGoal>0?stepGoal.ToString():"—"),Width/2-30,217,dim);
      label(Steps==0?UI.T("累计","Total"):UI.T("归零","Reset"),Width-53,217,gold);
-    }else if(showClock){
-     bool above=BadgeView&&badgeLayout==1;
-     label(stopwatch.Elapsed.ToString(@"hh\:mm\:ss"),BadgeView?BadgeBody(null).Left+8:8,above?36:217,gold);
     }
-    if(!RouteView&&!StepView&&!BadgeView&&!showClock&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
+    if(!RouteView&&!StepView&&!BadgeView&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
    }
   }
  }

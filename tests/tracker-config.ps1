@@ -216,7 +216,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $snapshot[2]='1 123 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0'
    $p.UpdateTeam($snapshot,$null)
    $p.Width=328
-   $t.GetField('showClock',$f).SetValue($p,$true)
+   if($t.GetField('shortcuts',$f).GetValue($p).Length -ne 10){throw 'shortcut count'}
    foreach($region in 0..3){
     $t.GetField('badgeRegion',$f).SetValue($p,$region)
     foreach($layout in 0..5){
