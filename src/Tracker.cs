@@ -72,8 +72,25 @@ public partial class Pilot {
   int currentRoute,footerPage=1;
   string routeSummary="";
   string lastLayout;
-  void SetRoute(string line){
-   if(lastLayout==line)return;
+  string lastFlags,rivalBranch;
+  byte[] trainerBits;
+  bool Defeated(string[] entry){
+   int id=int.Parse(entry[2]);
+   return trainerBits!=null&&id>=0&&id/8<trainerBits.Length&&(trainerBits[id/8]&(1<<(id%8)))!=0;
+  }
+  bool CountTrainer(string[] entry){
+   return entry.Length>=9&&entry[7]=="1"&&(entry[8]==""||rivalBranch==null||entry[8]==rivalBranch);
+  }
+  string TrainerProgress(RoutePage route){
+   int total=0,won=0;
+   foreach(var e in route.entries)if(e[0]=="T"&&CountTrainer(e)){
+    total++;if(Defeated(e))won++;
+   }
+   return (trainerBits==null?"":won+"/")+total;
+  }
+  void SetRoute(string line,string flags){
+   if(lastLayout==line&&lastFlags==flags)return;
+   lastFlags=flags;trainerBits=null;rivalBranch=null;
    lastLayout=line;
    currentRoute=0;
    int layout;
@@ -81,12 +98,22 @@ public partial class Pilot {
    ReadRoutes();
    currentRoute=routes.FindIndex(r=>r.layout==layout)+1;
    if(currentRoute==0)return;
-   var wild=new HashSet<string>();int trainers=0;
+   int bytes=kanto?96:gameGroup=="BPE"?108:87;
+   if(flags!=null&&flags.Length==9+bytes*2){
+    var bits=new byte[bytes];
+    bool ok=true;
+    for(int i=0;i<bytes;i++)if(!byte.TryParse(flags.Substring(9+i*2,2),System.Globalization.NumberStyles.HexNumber,null,out bits[i])){ok=false;break;}
+    if(ok){
+     trainerBits=bits;
+     foreach(var route in routes)foreach(var e in route.entries)
+      if(e[0]=="T"&&e.Length>=9&&e[7]=="1"&&e[8]!=""&&Defeated(e)){rivalBranch=e[8];break;}
+    }
+   }
+   var wild=new HashSet<string>();
    foreach(var entry in routes[currentRoute-1].entries){
     if(entry[0]=="W")wild.Add(entry[3]);
-    if(entry[0]=="T")trainers++;
    }
-   routeSummary=UI.T("野生 ","Wild ")+wild.Count+UI.T("  训练家 ","  Trainers ")+trainers;
+   routeSummary=UI.T("野生 ","Wild ")+wild.Count+UI.T("  训练家 ","  Trainers ")+TrainerProgress(routes[currentRoute-1]);
   }
   int rotation=2,stepGoal;
   long stepsBase;
@@ -666,8 +693,9 @@ public partial class Pilot {
    var loc=Array.Find(data,line=>line.StartsWith("map "));
    var pair=Array.Find(data,line=>line.StartsWith("double "));
    var layout=Array.Find(data,line=>line.StartsWith("layout "));
-   string key=String.Join("|",data,2,8)+loc+pair+layout;if(last==key)return;
-   if(hoenn||kanto)SetRoute(layout);
+   var wins=Array.Find(data,line=>line.StartsWith("trainers "));
+   string key=String.Join("|",data,2,8)+loc+pair+layout+wins;if(last==key)return;
+   if(hoenn||kanto)SetRoute(layout,wins);
    mapInfo=null;
    if(loc!=null){
     long[] map;
@@ -994,7 +1022,7 @@ public partial class Pilot {
     }
     g.Restore(badgeState);bodyFrame=Rectangle.Empty;
     if(RouteView){
-     int routeX=w-142;
+     int routeX=w-166;
      var clip=g.Save();g.SetClip(new Rectangle(5,Footer,routeX-10,20));
      label(routes[currentRoute-1].title,8,217,gold);g.Restore(clip);
      label(routeSummary,routeX,217,white);

@@ -63,7 +63,8 @@ for code,color,game,group in [('AXV','Ruby',1,'RS'),('AXP','Sapphire',1,'RS'),('
             if tid<=0:continue
             tr=trainers.Trainers[tid]
             name=labels.get(tid) or (tr["class"].filename if tr and tr["class"] else "")
-            result.append(("T",area,tid,name,*positions.get(tid,("",""))))
+            valid=tid in ids and tr is not None and tid < (693 if game==1 else 864 if game==2 else 768)
+            result.append(("T",area,tid,name,*positions.get(tid,("","")),int(valid),tr.whichRival if tr and tr.whichRival else ""))
     stem="frlg" if game==3 else "e" if game==2 else "rs"
     def places(lang):
         return dict(x.split(",",1) for x in Path("assets/gen3",stem+"_"+lang+".txt").read_text(encoding="utf-8-sig").splitlines() if "," in x)
@@ -71,7 +72,7 @@ for code,color,game,group in [('AXV','Ruby',1,'RS'),('AXP','Sapphire',1,'RS'),('
     names={name:zh[i] for i,name in places("en").items() if i in zh}
     for i,row in enumerate(result):
         if row[0]=="R":result[i]=(*row,names.get(row[2],translated.get(row[2],"")))
-        elif row[0]=="T":result[i]=(*row,translated.get(row[3],""))
+        elif row[0]=="T":result[i]=(*row[:6],translated.get(row[3],""),*row[6:])
     save(code,result)
 lua=LuaRuntime()
 lua.execute((nds/"TrainerData.lua").read_text(encoding="utf-8-sig"))

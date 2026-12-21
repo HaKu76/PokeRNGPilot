@@ -256,9 +256,11 @@ public partial class Pilot {
        row("#"+a[2]+"   "+a[3]+"   "+(UI.English||a[8]==""?a[4]:a[8]),link);
        if(a[5]!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(a[5]==""?"":"IV "+a[5]),muted);
       }else if(a[0]=="T"){
-       if(!trainers)row(UI.T("训练家","Trainers"),gold);
+       if(a.Length>=9&&a[7]=="1"&&!CountTrainer(a))continue;
+       if(!trainers)row(UI.T("训练家  ","Trainers  ")+TrainerProgress(route),gold);
        trainers=true;
-       row("#"+a[2]+"   "+(UI.English||a[6]==""?a[3].Replace('-',' '):a[6])+(a[4]==""?"":"    ("+a[4]+", "+a[5]+")"),link);
+       string result=trainerBits==null||!CountTrainer(a)?"":Defeated(a)?UI.T("已击败  ","Won  "):UI.T("未击败  ","Unbeaten  ");
+       row(result+"#"+a[2]+"   "+(UI.English||a[6]==""?a[3].Replace('-',' '):a[6])+(a[4]==""?"":"    ("+a[4]+", "+a[5]+")"),link);
       }
      }
      string area="";

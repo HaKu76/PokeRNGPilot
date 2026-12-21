@@ -10,6 +10,10 @@ for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,fals
  local ctx=setmetatable({rs=case[1],frlg=case[2],block1=save,read=function()return save end,roamer=0,emu=fake},{__index=_G})
  local info,layout=assert(load(world.." return overworld","map","t",ctx))()()
  assert(layout==17 and info:match("^map "))
+ local start=save+(case[1] and 0x12c0 or case[2] and 0xf80 or 0x1310)
+ ctx.emu.read8=function(_,addr)return addr==start+1 and 128 or 0 end
+ local flags=assert(load(body.."return trainerFlags","flags","t",ctx))()(save)
+ assert(flags:sub(1,13)=="trainers 0080" and #flags==9+2*(case[1] and 87 or case[2] and 96 or 108))
  local mask=case[1] and 0 or 0x97812345
  local ram={[0x03000010]=sb,[sb+case[4]]=mask}
  for i=0,38 do ram[save+case[3]+4*i]=i~mask end

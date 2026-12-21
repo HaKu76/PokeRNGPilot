@@ -191,6 +191,21 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.UpdateTeam($walking,$null)
    $t.GetField('footerPage',$f).SetValue($p,2)
    if($t.GetMethod('Hit',$f).Invoke($p,@(120,220)) -ne 56){throw "Route link $code"}
+   $fr=$code -match '^BP[RG]'
+   $size=if($fr){96}elseif($code -eq 'BPEJ'){108}else{87}
+   $bits=New-Object byte[] $size
+   $walking[10]=if($fr){'layout 5'}else{'layout 3'}
+   $walking=[string[]]($walking+('trainers '+('00'*$size)))
+   $p.UpdateTeam($walking,$null)
+   $summary=$t.GetField('routeSummary',$f)
+   if($summary.GetValue($p) -notmatch ' 0/'){throw "empty flags $code"}
+   if($fr){$bits[40]=64}else{$bits[82]=1}
+   $walking[11]='trainers '+[BitConverter]::ToString($bits).Replace('-','')
+   $p.UpdateTeam($walking,$null)
+   if($summary.GetValue($p) -notmatch ' 1/'){throw "trainer victory $code"}
+   $walking[11]='trainers FZ'
+   $p.UpdateTeam($walking,$null)
+   if($null -ne $t.GetField('trainerBits',$f).GetValue($p)){throw "invalid flags $code"}
    $walking[10]='layout 0'
    $p.UpdateTeam($walking,$null)
    if($t.GetField('currentRoute',$f).GetValue($p) -ne 0){throw 'stale route'}

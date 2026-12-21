@@ -43,6 +43,14 @@ local function gameStats(save)
  end
  return table.concat(values," ")
 end
+local function trainerFlags(save)
+ local first=save+(rs and 0x1220 or frlg and 0xee0 or 0x1270)+0x500//8
+ local bytes={}
+ for i=1,(rs and 87 or frlg and 96 or 108) do
+  bytes[i]=string.format("%02X",emu:read8(first+i-1))
+ end
+ return "trainers "..table.concat(bytes)
+end
 local function overworld()
  local base=rs and block1 or read(block1)
  if base<0x02000000 or base>0x0203c000 then return end
@@ -1011,6 +1019,7 @@ local function update()
      f:write("double "..partner.." "..second.."\n")
     end
     if stats then f:write(stats.."\n") end
+    if badges>=0 then f:write(trainerFlags(save).."\n") end
    end
    if tracking or not frlg then
     local info,layout=overworld()
