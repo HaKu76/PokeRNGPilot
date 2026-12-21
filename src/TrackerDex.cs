@@ -81,7 +81,19 @@ public partial class Pilot {
     }
    }
   }
+  readonly Dictionary<int,string[]> trainerIdentities=new Dictionary<int,string[]>();
   void ReadTrainerTeams(){
+   string identities=Asset("identities"+gameGroup+".gz");
+   if(!ds&&File.Exists(identities)){
+    using(var zip=new GZipStream(File.OpenRead(identities),CompressionMode.Decompress))
+    using(var reader=new StreamReader(zip)){
+     string line;
+     while((line=reader.ReadLine())!=null){
+      var fields=line.Split('\t');
+      if(fields.Length==6)trainerIdentities[int.Parse(fields[0])]=fields;
+     }
+    }
+   }
    string profiles=Asset("profiles"+gameGroup+".gz");
    if(!ds&&File.Exists(profiles)){
     using(var zip=new GZipStream(File.OpenRead(profiles),CompressionMode.Decompress))

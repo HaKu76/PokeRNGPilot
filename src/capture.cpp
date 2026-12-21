@@ -343,7 +343,12 @@ function TrackerAPI.getTrainerGameData(id)
  local profile=numbers(row:match("^[^|]+"))
  local t={trainerId=id,defeated=TrackerAPI.hasDefeatedTrainer(id),doubleBattle=profile[1]==1,
   aiFlags=profile[2],items={},party={}}
- for i=4,#profile do t.items[#t.items+1]=profile[i] end
+ local flags,pic,gender,class,name=directory:match("\nI "..id.." (%d+)\t(%d+)\t(%d+)\t([^\t\n]*)\t([^\n]*)")
+ if flags then
+  t.partyFlags,t.trainerPic,t.gender=tonumber(flags),tonumber(pic),tonumber(gender)
+  t.trainerClass,t.trainerName=class,name
+ end
+ for i=1,4 do t.items[i]=profile[i+3] or 0 end
  for member in row:gmatch("|([^|]+)") do
   local m=numbers(member)
   t.party[#t.party+1]={pokemonID=m[1],level=m[2],heldItem=m[3],ivs=m[4],moves={m[5] or 0,m[6] or 0,m[7] or 0,m[8] or 0}}

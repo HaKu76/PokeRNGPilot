@@ -811,6 +811,15 @@ local function battleTypes(battle,slot)
  local ability=emu:read8(battle+0x20)
  return string.format("active3 %d %d %d %d 0 %d\n",slot,read(battle+0x48),a>9 and a-1 or a,b>9 and b-1 or b,ability)
 end
+local function rivalName(save)
+ local name=jp and "J" or "L"
+ for i=0,(jp and 4 or 6) do
+  local byte=emu:read8(save+0x3a4c+i)
+  if byte==255 then break end
+  name=name..string.format("%04X",byte)
+ end
+ return name
+end
 local function partyNames(count)
  local names={"names"}
  for i=0,5 do
@@ -1218,6 +1227,7 @@ local function update()
      stats=gameStats(save)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
+    if frlg and save>=0x02000000 and save<=0x0203c5ac then f:write("rival-name "..rivalName(save).."\n") end
     f:write("foe-slots "..foe.." "..right.."\n")
     if battlers==4 and own>=0 then
      local second=right>=0 and member(enemy+100*right,mons+264) or "-"

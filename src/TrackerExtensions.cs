@@ -560,22 +560,31 @@ public partial class Pilot {
    }
    return data;
   }
-  string extensionDirectory,directoryBranch;
+  string extensionDirectory,directoryBranch,rivalName,directoryRival;
   string TrainerDirectory(){
-   if(extensionDirectory!=null&&directoryBranch==rivalBranch)return extensionDirectory;
+   if(extensionDirectory!=null&&directoryBranch==rivalBranch&&directoryRival==rivalName)return extensionDirectory;
    ReadRoutes();ReadMachines();
    var text=new StringBuilder("@catalog:");
    var ids=new Dictionary<int,int>();
    for(int i=0;i<stats.Length;i++)if(stats[i]!="0")ids[int.Parse(stats[i].Split()[0])]=i+1;
    foreach(var machine in machineList)text.Append(machine.code).Append(' ').Append(machine.move).Append('\n');
+   var rivals=new HashSet<int>();
    foreach(var route in routes){
     text.Append("R ").Append(route.layout);
-    foreach(var entry in route.entries)if(entry[0]=="T"&&CountTrainer(entry))text.Append(' ').Append(entry[2]);
+    foreach(var entry in route.entries)if(entry[0]=="T"){
+     if(kanto&&entry[8]!="")rivals.Add(int.Parse(entry[2]));
+     if(CountTrainer(entry))text.Append(' ').Append(entry[2]);
+    }
     text.Append('\n');
    }
    foreach(var pair in trainerTeams){
     int[] profile;
     if(!trainerProfiles.TryGetValue(pair.Key,out profile))continue;
+    string[] identity;
+    if(trainerIdentities.TryGetValue(pair.Key,out identity)){
+     text.Append("I ").Append(pair.Key).Append(' ').Append(String.Join("\t",identity,1,4)).Append('\t')
+      .Append(rivals.Contains(pair.Key)?rivalName:identity[5]).Append('\n');
+    }
     text.Append("T ").Append(String.Join(" ",profile));
     foreach(var member in pair.Value){
      int slot;
@@ -585,7 +594,7 @@ public partial class Pilot {
     }
     text.Append('\n');
    }
-   directoryBranch=rivalBranch;
+   directoryBranch=rivalBranch;directoryRival=rivalName;
    return extensionDirectory=text.ToString();
   }
   void UpdateExtensions(){

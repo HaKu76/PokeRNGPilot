@@ -2,6 +2,20 @@ local file=assert(io.open("scripts/emerald_native.lua"))
 local source=file:read("*a")
 file:close()
 assert(load(source))
+local rivalSource=assert(source:match("(local function rivalName.-)local function partyNames"))
+assert(source:find('f:write(opponent',1,true)<source:find('f:write("rival-name ',1,true))
+for _,jp in ipairs{true,false} do
+ local endAt=8
+ local env={string=string,jp=jp,emu={read8=function(_,a)
+  local index=a-0x02003a4c
+  assert(index>=0 and index<(jp and 5 or 7))
+  return index==endAt and 255 or 1+index
+ end}}
+ local name=assert(load(rivalSource.." return rivalName","rival","t",env))()
+ assert(name(0x02000000)==(jp and "J00010002000300040005" or "L0001000200030004000500060007"))
+ endAt=1
+ assert(name(0x02000000)==(jp and "J0001" or "L0001"))
+end
 local inventorySource=assert(source:match("(local function inventory.-)local tracking,check"))
 for _,case in ipairs{{true,false,0x560,0x740,0x600},{false,true,0x310,0x54c,0x430},{false,false,0x560,0x790,0x650}} do
  local key=case[1] and 0 or 0xabcd

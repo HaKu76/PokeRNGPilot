@@ -50,10 +50,30 @@ def machines(game, data, masks):
         lines.append(" ".join(map(str,(label,move,*eligible))))
     (assets/f"machines{game}.gz").write_bytes(gzip.compress(("\n".join(lines)+"\n").encode(),mtime=0))
 
+# Japanese trainer class names use 11 bytes each, names use 6.
+class_tables = dict(BPE=0x2e3564, BPR=0x1fdb3c, BPG=0x1fdb18, AXV=0x1c4a14, AXP=0x1c49a4)
+
+def identities(data, game, ids):
+    alphabet = {int(row[1:5],16):row[6:-1] for key in "LJ"
+                for row in (assets/"nicknames.txt").read_text(encoding="utf8").splitlines() if row.startswith(key)}
+    def text(pos, size):
+        raw = data[pos:pos+size].split(b"\xff")[0]
+        return "".join(alphabet[b] for b in raw).strip()
+    rows = []
+    for tid in ids:
+        start = bases[game]+32*(tid-1)
+        flags, profession, music, pic = data[start:start+4]
+        name = text(start+4,6)
+        role = text(class_tables[game]+11*profession,11)
+        assert flags <= 3 and role and not any(c in role+name for c in "|\t\n"), (game, tid)
+        rows.append(f"{tid}\t{flags}\t{pic}\t{254 if music & 128 else 0}\t{role}\t{name}\n")
+    (assets/f"identities{game}.gz").write_bytes(gzip.compress("".join(rows).encode(),mtime=0))
+
 def gba_teams(f, game, ids):
     data = f.read()
     start = data.index(bytes.fromhex("000000000000000020073584081ee40020073584081ee400"))
     machines(game, data, {dex: unpack_from("<Q",data,start+8*i)[0] for i,dex in enumerate(national) if dex})
+    identities(data, game, ids)
     profiles = []
     for tid in ids:
         start = bases[game]+32*(tid-1)

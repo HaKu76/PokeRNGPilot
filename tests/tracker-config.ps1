@@ -420,6 +420,12 @@ function ext.afterProgramDataUpdate()
  local trainer=api.getTrainerGameData($tidProbe)
  assert(trainer and trainer.defeated and trainer.partySize==1 and trainer.party[1].level==($tidProbe==656 and 16 or 19))
  assert(trainer.party[1].pokemonID==($tidProbe==656 and 392 or 118))
+ assert(trainer.partyFlags==0 and #trainer.items==4 and trainer.trainerClass~="")
+ if $tidProbe==656 then
+  assert(trainer.trainerPic==70 and trainer.gender==0 and #trainer.trainerName==9)
+ else
+  assert(trainer.trainerPic==87 and trainer.gender==254 and api.getTrainerGameData(326).trainerName=="ABC")
+ end
  trainer.party[1].level=99
  local found=false
  for _,t in ipairs(api.getTrainersOnRoute()) do if t.trainerId==$tidProbe and t.party[1].level~=99 then found=true end end
@@ -440,7 +446,7 @@ return ext
    try{
     $ally='1 3 5 0 20 12 13 14 10 11 15 0 10 35 0 0 0 0 0 0'
     $activeMon='4 2 5 992 20 12 13 14 10 11 15 0 10 35 45 30 0 0 9 7 0 17 2 0 0 0 0 0 13 2 70 135 8 6 6 6 6 6 4 3'
-    $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'foe-slots 2 5',"layout $mapProbe",$flagProbe,'balls 0 0 0 7 0 0 0 0 0 0 0 0','bag 19 2 138 1 93 3 143 4 79 5'),$null)
+    $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'foe-slots 2 5','rival-name L00BB00BC00BD',"layout $mapProbe",$flagProbe,'balls 0 0 0 7 0 0 0 0 0 0 0 0','bag 19 2 138 1 93 3 143 4 79 5'),$null)
     if($extType.GetField('status',$ef).GetValue($probe) -ne 'double'){throw "Double API $code $($extType.GetField('error',$ef).GetValue($probe))"}
     $p.UpdateTeam([string[]]@('11 0 0 0 0 0 0 0','',$ally,'-','-','-','-','-','-','-1 -1'),$null)
     if($extType.GetField('status',$ef).GetValue($probe) -ne 'field'){throw "Stale opponent $code"}
@@ -1240,6 +1246,7 @@ return ext
         }else{
          if(@($bodyDex.Controls | Where-Object {$_.Text -like 'Lv.*'}).Count -ne $team.Count){throw "Roster view $code"}
          $profiles=$t.GetField('trainerProfiles',$f).GetValue($p)
+         if($t.GetField('trainerIdentities',$f).GetValue($p).Count -ne $teams.Count){throw "Trainer identities $code"}
          if($profiles.Count -ne $teams.Count){throw "Trainer profiles $code"}
          if($code -eq 'BPEJ' -and ($profiles[265] -join ',') -ne '265,0,7,16,13,13'){throw 'Roxanne profile'}
          $lastIndex=$team.Count-1
