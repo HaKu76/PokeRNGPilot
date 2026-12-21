@@ -314,6 +314,76 @@ PokemonData={Types={EMPTY=""}}
 for name in ("normal fighting flying poison ground rock bug ghost steel fire water grass electric psychic ice dragon dark fairy unknown"):gmatch("%a+") do
  PokemonData.Types[name:upper()]=name
 end
+ )lua" R"lua(
+local typeNames={}
+for _,v in ipairs{"normal","fighting","flying","poison","ground","rock","bug","ghost","steel","fire","water","grass","electric","psychic","ice","dragon","dark","fairy","unknown"} do
+ typeNames[#typeNames+1]=v
+end
+Party={}
+local active,enemy,viewed,trainer,badgeMask={},{},1,0,0
+local statKeys={"hp","atk","def","spa","spd","spe"}
+local shifts={0,5,10,20,25,15}
+function PilotParty(bytes)
+ local function word(index) return (string.unpack("<I4",bytes,1+index*4)) end
+ local left,partner,third=word(0),word(1),word(2)
+ viewed,trainer,badgeMask=word(3),word(4),word(7)
+ active,enemy={},{}
+ for slot,p in pairs(Party) do
+  local base=9+(slot-1)*48
+  local function get(i) return word(base+i) end
+  p.pokemonID,p.personality,p.curHP=get(0),p.pid,p.hp
+  p.trainerID,p.heldItem,p.nature=get(29)&65535,get(20),get(22)
+  p.hasPokerus,p.isShiny,p.isEgg=get(21)>0,get(43)==1,(get(3)>>30)&1
+  p.friendship,p.experience,p.currentExp,p.totalExp=get(30),get(31),get(45),get(46)
+  p.status,p.sleep_turns,p.abilityNum,p.abilityId=get(39),get(44),get(47),get(42)
+  p.types={typeNames[get(40)+1] or "",typeNames[get(41)+1] or ""}
+  p.stats,p.statStages,p.moves,p.ivs,p.evs={},{hp=6,acc=get(37),eva=get(38)},{},{},{}
+  for j,k in ipairs(statKeys) do
+   p.stats[k]=get(3+j)
+   p.ivs[k]=(get(3)>>shifts[j])&31
+   p.evs[k]=get(22+j)
+   if j>1 then p.statStages[k]=get(30+j) end
+  end
+  for j=1,4 do p.moves[j]={id=get(10+j*2),pp=get(11+j*2),level=1} end
+ end
+ if Party[7] then
+  active={Party[left],Party[7],Party[partner],Party[8],Party[third],Party[9]}
+  enemy[word(5)]=Party[7]
+  if Party[8] then enemy[word(6)]=Party[8] end
+  if Party[9] then enemy[3]=Party[9] end
+ end
+end
+function TrackerAPI.getPlayerPokemon(n)
+ if not n then return active[1] or Party[1] end
+ if type(n)=="number" and n>=1 and n<=6 then return Party[n] end
+end
+function TrackerAPI.getEnemyPokemon(n)
+ if not n then return active[2] end
+ return enemy[n]
+end
+function TrackerAPI.getActiveBattlePokemon() return {table.unpack(active,1,6)} end
+function TrackerAPI.getBadgeList()
+ local result={}
+ for n=1,8 do result[n]=badgeMask~=0xffffffff and (badgeMask & (1<<(n-1)))~=0 end
+ return result
+end
+function TrackerAPI.inActiveBattle() return Party[7]~=nil end
+function TrackerAPI.getOpponentTrainerId() return Party[7] and trainer or 0 end
+function TrackerAPI.getAbilityIdOfPokemon(p) return p and p.abilityId or 0 end
+function TrackerAPI.getPokemonTypes(own,left)
+ local p
+ if Party[7] then p=active[(own==false and 2 or 1)+(left==false and 2 or 0)]
+ else p=Party[viewed] end
+ return p and p.types or {"",""}
+end
+function TrackerAPI.isShiny(n,foe)
+ local p=(foe and TrackerAPI.getEnemyPokemon or TrackerAPI.getPlayerPokemon)(n)
+ return p and p.isShiny or false
+end
+function TrackerAPI.hasPokerus(n,foe)
+ local p=(foe and TrackerAPI.getEnemyPokemon or TrackerAPI.getPlayerPokemon)(n)
+ return p and p.hasPokerus or false
+end
 MiscData={StatusType={None=0,Sleep=1,Poison=2,Burn=3,Freeze=4,Paralyze=5,Toxic=6,Confusion=30,Faint=50,All=100},
  StatusCodeMap={[0]="","SLP","PSN","BRN","FRZ","PAR","PSN",[50]="FNT"}}
 function Drawing.getImagePath(kind,value)
@@ -675,6 +745,9 @@ int extensionEvent(lua_State* L){
         lua_rawseti(L,-2,i+1);
     }
     lua_setglobal(L,"Party");
+    lua_getglobal(L,"PilotParty");
+    lua_pushlstring(L,reinterpret_cast<const char*>(data+45),(9+9*48)*sizeof(int));
+    lua_call(L,1,0);
     int elapsed=0,ms=0,keysHeld=0;
     int platform=0;
     if(sscanf(event,"frames:%d:%d:%d:%d",&elapsed,&ms,&keysHeld,&platform)>=3){

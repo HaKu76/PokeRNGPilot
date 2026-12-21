@@ -145,7 +145,7 @@ public partial class Pilot {
     return started&&redraw&&Call("@pointer:"+x+":"+y,snapshot)=="clicked";
    }
    internal void Dispatch(string name){if(started)Tick(name,snapshot);}
-   readonly int[] snapshot=new int[45];
+   readonly int[] snapshot=new int[PartyWords];
    internal void Configure(){if(configurable)Tick("configureOptions",snapshot);}
    string LocalField(string name){
     string local=UI.English?"":Call("@"+name+"Zh",snapshot);
@@ -187,14 +187,17 @@ public partial class Pilot {
     }catch(Exception ex){error=ex.Message;Dispose();}
    }
    internal void Tick(string name,int[] data){
-    if(!live||data.Length!=45)return;
+    if(!live||(data.Length!=45&&data.Length!=PartyWords))return;
     if(name!="unload")foreach(var dep in dependencies){
      if(dep.Value.started&&syncTrackerDependency(vm,dep.Value.vm,Encoding.UTF8.GetBytes(dep.Key+"\0"))!=0)continue;
      error=UI.T("读取依赖失败  ","Dependency unavailable  ")+dep.Key;
      ClearImages();closeTrackerExtension(vm);vm=IntPtr.Zero;started=false;return;
     }
-    if(data!=snapshot)Array.Copy(data,snapshot,45);
-    status=Call(name,data);
+    if(data!=snapshot){
+     if(data.Length==45)Array.Clear(snapshot,45,PartyWords-45);
+     Array.Copy(data,snapshot,data.Length);
+    }
+    status=Call(name,snapshot);
    }
    string Call(string name,int[] data){
     if(!live)return "";
@@ -502,12 +505,37 @@ public partial class Pilot {
    }while(delta>0);
    Invalidate();
   }
+  // Preserve the original 9 x 5 words, then battle positions and 9 detail records.
+  const int PartyWords=54+9*48;
   int[] ExtensionParty(){
-   int[] data=new int[45];
+   int[] data=new int[PartyWords];
+   data[45]=lead+1;data[46]=partner+1;data[47]=thirdPartner+1;
+   data[48]=pick+1;data[49]=opposingTrainer;data[50]=enemyLeft;data[51]=enemyRight;
+   data[52]=mask;data[53]=generation;
    for(int i=0;i<9;i++){
     var s=slots[i];if(s==null)continue;
     data[i*5]=int.Parse(stats[s[0]-1].Split()[0]);data[i*5+1]=(int)s[2];
     data[i*5+2]=(int)s[10];data[i*5+3]=(int)s[4];data[i*5+4]=unchecked((int)s[1]);
+    int offset=54+i*48;
+    for(int j=0;j<Math.Min(32,s.Length);j++)data[offset+j]=unchecked((int)s[j]);
+    data[offset+22]=s.Length>22&&s[22]>=0&&s[22]<25?(int)s[22]:(int)(s[1]%25);
+    bool stages=s.Length==40||s.Length==41;
+    for(int j=0;j<7;j++)data[offset+32+j]=stages?(int)s[32+j]:6;
+    int raw=s.Length>=33?(int)s[stages?39:32]:0;
+    int condition=Status(s);
+    data[offset+39]=raw==128&&generation<=4?6:condition==6?0:condition==0?0:condition==1?5:condition==2?1:condition==3?4:condition==4?3:2;
+    var meta=MemberData(s);
+    data[offset+40]=meta[2];data[offset+41]=meta[3];
+    data[offset+42]=ds?(int)s[11]:meta[4+s[11]];
+    data[offset+43]=IsShiny(s)?1:0;
+    data[offset+44]=generation<=4&&raw>0&&raw<8?raw:0;
+    long remaining;
+    if(Experience(s,out remaining)>=0&&s[2]<100){
+     var curve=growth[growth[0][meta[0]]];
+     data[offset+45]=(int)(s[31]-curve[s[2]]);
+     data[offset+46]=curve[s[2]+1]-curve[s[2]];
+    }
+    data[offset+47]=ds?(meta[4]==s[11]?0:meta[5]==s[11]?1:2):(int)s[11];
    }
    return data;
   }

@@ -67,7 +67,7 @@ public partial class Pilot {
   enum ViewPage { Home, Menu, Profile, Defense, Coverage, Party, History, Seen, Battle, Map, Catch }
   ViewPage page;
   bool hoenn,kanto;
-  int partner=-1,thirdPartner=-1;
+  int partner=-1,thirdPartner=-1,enemyLeft=1,enemyRight=2;
   readonly int[] catchRates=Array.ConvertAll(File.ReadAllLines(Resource(@"assets\gen3\rates.txt")),int.Parse);
   bool showCatchRate;
   uint[] catchState;
@@ -1742,7 +1742,7 @@ public partial class Pilot {
    string activePrefix="active"+generation+" ";
    var battlers=generation>=3&&generation<=5?Array.FindAll(data,line=>line.StartsWith(activePrefix)):new string[0];
    var trainerParty=Array.Find(data,line=>line.StartsWith("trainer-party "));
-   string key=String.Join("|",battlers)+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty;
+   string key=String.Join("|",battlers)+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty+Array.Find(data,line=>line.StartsWith("foe-slots "));
    if(last==key){AdvanceExtensions(data[0],Environment.TickCount);return;}
    ReadField(fieldStatus,sideStatus,effects,delayed);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
@@ -1760,6 +1760,11 @@ public partial class Pilot {
     long[] map;
     if(Numbers(loc.Substring(4).Split(' '),out map)&&map.Length==8)mapInfo=Array.ConvertAll(map,v=>(int)v);
    }
+   var foeOrder=Array.Find(data,line=>line.StartsWith("foe-slots "));
+   int leftNo,rightNo;
+   var orderFields=(foeOrder??"").Split(' ');
+   enemyLeft=orderFields.Length==3&&int.TryParse(orderFields[1],out leftNo)&&leftNo>=0&&leftNo<6?leftNo+1:1;
+   enemyRight=orderFields.Length==3&&int.TryParse(orderFields[2],out rightNo)&&rightNo>=0&&rightNo<6?rightNo+1:2;
    var flags=data[9].Split(' ');
    long[] dataFlags;
    if(!Numbers(flags,out dataFlags)||flags.Length<2||dataFlags[0]<-1||dataFlags[0]>5)return;

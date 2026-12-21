@@ -388,6 +388,45 @@ return ext
     if($t.GetField('extensionFrame',$f).GetValue($p) -ne $null -or $t.GetField('palKeys',$f).GetValue($p)){throw "Stale NDS sample $code"}
    }finally{$writer.Dispose();$map.Dispose();$session.Dispose();[void]$running.Remove($probe);$probe.Dispose()}
   }
+  if($code -in 'BPEJ','BPRJ'){
+   $lookupSource=[Text.Encoding]::UTF8.GetBytes(@"
+local api=TrackerAPI
+local ext={status=''}
+function ext.afterProgramDataUpdate()
+ if not api.inActiveBattle() then
+  assert(next(api.getActiveBattlePokemon())==nil and not api.getEnemyPokemon())
+  assert(api.getPlayerPokemon().pokemonID==1 and not api.getBadgeList()[2])
+  ext.status='field'
+  return
+ end
+ local party=api.getActiveBattlePokemon()
+ assert(party[1]==Party[2] and party[2]==Party[7] and party[3]==Party[1] and party[4]==Party[8])
+ assert(api.getEnemyPokemon(3)==party[2] and api.getEnemyPokemon(6)==party[4] and not api.getEnemyPokemon(1))
+ local p=api.getPlayerPokemon()
+ assert(p==party[1] and p.pokemonID==4 and p.curHP==15 and p.stats.hp==20 and p.stats.spe==11)
+ assert(p.moves[1].id==10 and p.moves[1].pp==35 and p.moves[4].pp==7)
+ assert(p.ivs.atk==31 and p.evs.spe==13 and p.statStages.atk==8 and p.statStages.eva==4)
+ assert(p.status==1 and p.sleep_turns==3 and api.hasPokerus() and api.isShiny())
+ assert(api.getAbilityIdOfPokemon(p)==66 and api.getPokemonTypes()[1]=='fire')
+ assert(api.getPokemonTypes(true,false)[1]=='grass' and api.getBadgeList()[2])
+ ext.status='double'
+end
+return ext
+"@)
+   $probe=[Activator]::CreateInstance($extType,$ef,$null,@(,$lookupSource),$null)
+   $running=$t.GetField('running',$f).GetValue($p)
+   $registry=$t.GetField('extensions',$f).GetValue($p)
+   $registry.Add('probe',$probe)
+   $running.Add($probe)
+   try{
+    $ally='1 3 5 0 20 12 13 14 10 11 15 0 10 35 0 0 0 0 0 0'
+    $activeMon='4 2 5 992 20 12 13 14 10 11 15 0 10 35 45 30 0 0 9 7 0 17 2 0 0 0 0 0 13 2 70 135 8 6 6 6 6 6 4 3'
+    $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'foe-slots 2 5'),$null)
+    if($extType.GetField('status',$ef).GetValue($probe) -ne 'double'){throw "Double API $code $($extType.GetField('error',$ef).GetValue($probe))"}
+    $p.UpdateTeam([string[]]@('11 0 0 0 0 0 0 0','',$ally,'-','-','-','-','-','-','-1 -1'),$null)
+    if($extType.GetField('status',$ef).GetValue($probe) -ne 'field'){throw "Stale opponent $code"}
+   }finally{[void]$running.Remove($probe);[void]$registry.Remove('probe');$probe.Dispose();$t.GetField('extensionFrame',$f).SetValue($p,$null)}
+  }
   if($code -in 'AXVJ','BPEJ','BPGJ'){
    $gbaSource=[Text.Encoding]::UTF8.GetBytes(@"
 local ext={status=''}

@@ -1216,6 +1216,7 @@ local function update()
      stats=gameStats(save)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
+    f:write("foe-slots "..foe.." "..right.."\n")
     if battlers==4 and own>=0 then
      local second=right>=0 and member(enemy+100*right,mons+264) or "-"
      f:write("double "..partner.." "..second.."\n")
