@@ -506,9 +506,23 @@ public partial class Pilot {
    Invalidate();
   }
   // Preserve the original 9 x 5 words, then battle positions and 9 detail records.
-  const int PartyWords=54+9*48;
+  string extensionBag,extensionBalls;
+  const int MapWord=54+9*48, PartyWords=MapWord+377;
+  void CopyInventory(int[] data){
+   int layout;
+   if(lastLayout!=null&&int.TryParse(lastLayout.Substring(7),out layout)&&layout>0)data[MapWord]=layout;
+   long[] quantities;
+   if(extensionBalls!=null&&Numbers(extensionBalls.Substring(6).Split(' '),out quantities)&&quantities.Length==12)
+    for(int i=0;i<12;i++)if(quantities[i]>0&&quantities[i]<=999)data[MapWord+i+1]=(int)quantities[i];
+   if(extensionBag==null||!Numbers(extensionBag.Substring(4).Split(' '),out quantities)||quantities.Length%2!=0)return;
+   for(int i=0;i<quantities.Length;i+=2){
+    long id=quantities[i],qty=quantities[i+1];
+    if(id>12&&id<=376&&qty>0&&qty<=999)data[MapWord+(int)id]=(int)qty;
+   }
+  }
   int[] ExtensionParty(){
    int[] data=new int[PartyWords];
+   if(hoenn||kanto)CopyInventory(data);
    data[45]=lead+1;data[46]=partner+1;data[47]=thirdPartner+1;
    data[48]=pick+1;data[49]=opposingTrainer;data[50]=enemyLeft;data[51]=enemyRight;
    data[52]=mask;data[53]=generation;

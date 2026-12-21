@@ -323,6 +323,36 @@ Party={}
 local active,enemy,viewed,trainer,badgeMask={},{},1,0,0
 local statKeys={"hp","atk","def","spa","spd","spe"}
 local shifts={0,5,10,20,25,15}
+local mapId,bag=0,{}
+local recovery={[13]=20,[19]=-100,[20]=-100,[21]=200,[22]=50,[26]=50,[27]=60,[28]=80,[29]=100,[30]=50,[31]=200,[44]=20,[139]=10,[142]=30,[175]=-12.5}
+for id=143,147 do recovery[id]=-12.5 end
+local function readInventory(word,hp)
+ local base=9+9*48
+ mapId=word(base)
+ bag={PokeBalls={},HPHeals={},StatusHeals={},PPHeals={},EvoStones={},Other={},healingTotal=0,healingPercentage=0,healingValue=0}
+ for id=1,376 do
+  local qty=word(base+id)
+  if qty>0 then
+   local amount=recovery[id]
+   if amount then
+    bag.HPHeals[id]=qty
+    if hp>0 then
+     local pct=qty*(amount<0 and -amount or math.min(100,amount/hp*100))
+     bag.healingTotal=bag.healingTotal+qty
+     bag.healingPercentage=bag.healingPercentage+pct
+     bag.healingValue=bag.healingValue+math.floor(pct*hp/100+0.5)
+    end
+   end
+   if id<=12 then bag.PokeBalls[id]=qty
+   elseif id>=14 and id<=19 or id==23 or id==32 or id==38 or id>=133 and id<=137 or id==140 or id==141 then bag.StatusHeals[id]=qty
+   elseif id>=34 and id<=37 or id==138 then bag.PPHeals[id]=qty
+   elseif id>=93 and id<=98 then bag.EvoStones[id]=qty
+   elseif not amount then bag.Other[id]=qty end
+  end
+ end
+end
+function TrackerAPI.getMapId() return mapId end
+function TrackerAPI.getBagItems() return bag end
 function PilotParty(bytes)
  local function word(index) return (string.unpack("<I4",bytes,1+index*4)) end
  local left,partner,third=word(0),word(1),word(2)
@@ -352,6 +382,8 @@ function PilotParty(bytes)
   if Party[8] then enemy[word(6)]=Party[8] end
   if Party[9] then enemy[3]=Party[9] end
  end
+ local lead=active[1] or Party[1]
+ readInventory(word,lead and lead.stats.hp or 0)
 end
 function TrackerAPI.getPlayerPokemon(n)
  if not n then return active[1] or Party[1] end
@@ -746,7 +778,7 @@ int extensionEvent(lua_State* L){
     }
     lua_setglobal(L,"Party");
     lua_getglobal(L,"PilotParty");
-    lua_pushlstring(L,reinterpret_cast<const char*>(data+45),(9+9*48)*sizeof(int));
+    lua_pushlstring(L,reinterpret_cast<const char*>(data+45),(9+9*48+377)*sizeof(int));
     lua_call(L,1,0);
     int elapsed=0,ms=0,keysHeld=0;
     int platform=0;

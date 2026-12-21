@@ -396,6 +396,7 @@ function ext.afterProgramDataUpdate()
  if not api.inActiveBattle() then
   assert(next(api.getActiveBattlePokemon())==nil and not api.getEnemyPokemon())
   assert(api.getPlayerPokemon().pokemonID==1 and not api.getBadgeList()[2])
+  assert(api.getMapId()==0 and not next(api.getBagItems().Other) and not next(api.getBagItems().PokeBalls))
   ext.status='field'
   return
  end
@@ -409,6 +410,10 @@ function ext.afterProgramDataUpdate()
  assert(p.status==1 and p.sleep_turns==3 and api.hasPokerus() and api.isShiny())
  assert(api.getAbilityIdOfPokemon(p)==66 and api.getPokemonTypes()[1]=='fire')
  assert(api.getPokemonTypes(true,false)[1]=='grass' and api.getBadgeList()[2])
+ local bag=api.getBagItems()
+ assert(api.getMapId()==42 and bag.PokeBalls[4]==7 and bag.HPHeals[19]==2 and bag.StatusHeals[19]==2)
+ assert(bag.PPHeals[138]==1 and bag.EvoStones[93]==3 and bag.Other[79]==5)
+ assert(bag.healingTotal==6 and bag.healingPercentage==250 and bag.healingValue==50)
  ext.status='double'
 end
 return ext
@@ -421,7 +426,7 @@ return ext
    try{
     $ally='1 3 5 0 20 12 13 14 10 11 15 0 10 35 0 0 0 0 0 0'
     $activeMon='4 2 5 992 20 12 13 14 10 11 15 0 10 35 45 30 0 0 9 7 0 17 2 0 0 0 0 0 13 2 70 135 8 6 6 6 6 6 4 3'
-    $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'foe-slots 2 5'),$null)
+    $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'foe-slots 2 5','layout 42','balls 0 0 0 7 0 0 0 0 0 0 0 0','bag 19 2 138 1 93 3 143 4 79 5'),$null)
     if($extType.GetField('status',$ef).GetValue($probe) -ne 'double'){throw "Double API $code $($extType.GetField('error',$ef).GetValue($probe))"}
     $p.UpdateTeam([string[]]@('11 0 0 0 0 0 0 0','',$ally,'-','-','-','-','-','-','-1 -1'),$null)
     if($extType.GetField('status',$ef).GetValue($probe) -ne 'field'){throw "Stale opponent $code"}

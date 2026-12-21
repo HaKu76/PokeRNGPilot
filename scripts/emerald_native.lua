@@ -872,12 +872,13 @@ local function inventory(save)
   if sb<0x02000000 or sb>=0x0203f000 then return "" end
   key=emu:read16(sb+(frlg and 0xf20 or 0xac))
  end
- local items={}
+ local items,contents={},{}
  local stones=0
  local function pocket(at,count)
   for i=0,count-1 do
    local value=read(save+at+i*4)
    local id,qty=value&65535,((value>>16)~key)&65535
+   if id>0 and id<=376 and qty>0 and qty<1000 then contents[#contents+1]=id.." "..qty end
    if id>=93 and id<=98 and qty>0 and qty<1000 then stones=stones|(1<<(id-93)) end
    if heals[id] and qty>0 and qty<1000 then items[#items+1]=id.." "..qty.." "..heals[id] end
   end
@@ -892,7 +893,7 @@ local function inventory(save)
   local id,qty=value&65535,((value>>16)~key)&65535
   if id>=1 and id<=12 and qty<1000 then balls[id]=balls[id]+qty end
  end
- return " "..#items..(#items>0 and " "..table.concat(items," ") or ""),"balls "..table.concat(balls," "),stones
+ return " "..#items..(#items>0 and " "..table.concat(items," ") or ""),"balls "..table.concat(balls," "),stones,table.concat(contents," ")
 end
 local tracking,check,showBattle=false,0,false
 -- Limit host I/O in fast-forward. Never skip an active search frame.
@@ -1209,10 +1210,11 @@ local function update()
     for i=0,5 do f:write((count<=6 and i<count and member(party+i*100,i==own and mons or i==partner and mons+176) or "-").."\n") end
     local opponent=foe>=0 and foe<6 and emu:read16(mons+88)>0 and member(enemy+100*foe,mons+88) or "-"
     local save=(rs and block1 or read(block1))
+    local contents
     local badges,bag,stats,balls,stones=-1,"",nil,nil,nil
     if save>=0x02000000 and save<0x0203ca00 then
      badges=frlg and emu:read8(save+0xfe4) or (emu:read16(save+(rs and 0x1320 or 0x137c))>>7)&255
-     bag,balls,stones=inventory(save)
+     bag,balls,stones,contents=inventory(save)
      stats=gameStats(save)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
@@ -1231,6 +1233,7 @@ local function update()
     f:write("pal-keys "..(emu:getKeys()&1023).."\n")
     f:write(inputLog:report(emu:currentFrame(),emu:getKeys()&1023))
     f:write(partyNames(count).."\n")
+    if contents and #contents>0 then f:write("bag "..contents.."\n") end
     if stones then f:write("stones "..stones.."\n") end
     if balls then f:write(balls.."\n") end
     if stats then f:write(stats.."\n") end

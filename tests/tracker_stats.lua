@@ -2,6 +2,17 @@ local file=assert(io.open("scripts/emerald_native.lua"))
 local source=file:read("*a")
 file:close()
 assert(load(source))
+local inventorySource=assert(source:match("(local function inventory.-)local tracking,check"))
+for _,case in ipairs{{true,false,0x560,0x740,0x600},{false,true,0x310,0x54c,0x430},{false,false,0x560,0x790,0x650}} do
+ local key=case[1] and 0 or 0xabcd
+ local ram={[1]=0x02001000,[case[3]]=93|((3~key)<<16),[case[4]]=138|((2~key)<<16),[case[5]]=4|((7~key)<<16)}
+ local ctx={rs=case[1],frlg=case[2],block2=1,heals={},table=table,
+  read=function(a)return ram[a] or 0 end,
+  emu={read16=function(_,a)assert(a==0x02001000+(case[2] and 0xf20 or 0xac)) return key end}}
+ local inventory=assert(load(inventorySource.." return inventory","bag","t",ctx))()
+ local _,balls,stones,contents=inventory(0)
+ assert(contents=="93 3 138 2" and stones==1 and balls=="balls 0 0 0 7 0 0 0 0 0 0 0 0")
+end
 local historySource=assert(source:match("(local inputLog=.-)local function update%(%)"))
 local events=assert(load(historySource.." return inputLog"))()
 for n=10,15 do events:sample(n,n==12 and 1 or 0) end
