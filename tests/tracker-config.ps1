@@ -28,6 +28,19 @@ foreach($generation in 6,7){
   if(($row -split ' ')[30] -ne @(242,37,-1)[$handler]){throw "PK$generation friendship $handler $row"}
  }
 }
+$monitor=[Activator]::CreateInstance($a.GetType("CaptureAdvances"))
+foreach($five in $false,$true){
+ $monitor.Reset()
+ $first=if($five){[Convert]::ToUInt64("BB004D4B698851DC",16)}else{[Convert]::ToUInt64("FC11235C",16)}
+ $after=if($five){[Convert]::ToUInt64("0DD1A8AB1F98DC2E",16)}else{[uint64]0x413A769F}
+ $distance=if($five){2}else{1}
+ if($monitor.Observe("one",1,$first,$five) -ne -1){throw "first observation"}
+ if($monitor.Observe("one",2,$after,$five) -ne $distance){throw "capture delta"}
+ if($monitor.Observe("one",2,$after,$five) -ne $distance){throw "idle poll"}
+ if($monitor.Observe("one",3,$after,$five) -ne 0){throw "zero advance"}
+ if($monitor.Observe("one",1,$first,$five) -ne -1){throw "rewind"}
+ if($monitor.Observe("two",1,$after,$five) -ne -1){throw "new opponent"}
+}
 $forward=$pilot.GetMethod('ForwardSeeds',$flags)
 $sample=$forward.Invoke($null,@([uint32]0,[uint32]37902,1))
 if(($sample|Select-Object -First 1).ToString('X8') -ne '8FA59FB6'){throw 'Emerald initial seed and advances'}

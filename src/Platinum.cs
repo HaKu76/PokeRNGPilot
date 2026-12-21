@@ -64,7 +64,32 @@ internal abstract class DsTool:Form {
  }
 }
 
+// Compare stable command snapshots only. Never treat elapsed time as RNG calls.
+internal sealed class CaptureAdvances {
+ string foe;
+ int turn,delta=-1;
+ ulong state;
+ public void Reset(){foe=null;delta=-1;}
+ public int Observe(string identity,int current,ulong seed,bool fifth){
+  if(identity==null||foe!=identity||current<turn||current-turn>1)delta=-1;
+  else if(current!=turn||seed!=state){
+   ulong s=state;
+   int n=0;
+   while(s!=seed&&n<65536){
+    s=fifth?DsTrainer.Next(s):Pilot.NextSeed((uint)s);
+    n++;
+   }
+   delta=s==seed?n:-1;
+  }
+  state=seed;turn=current;foe=identity;
+  return delta;
+ }
+}
+
 internal sealed class CapturePanel:DsTool {
+ readonly CaptureAdvances advances=new CaptureAdvances();
+ readonly Label readings=new Label{TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(54,72,94)};
+ int measured=-1;
  [DllImport("pilot_desktop.dll")] static extern int loadCapture(byte[] src,int size);
  [DllImport("pilot_desktop.dll")] static extern IntPtr predictCapture(byte[] bytes,int len,int ball,int offset,int power,int dpSkip);
  [DllImport("pilot_desktop.dll")] static extern void endCapture();
@@ -186,11 +211,9 @@ internal sealed class CapturePanel:DsTool {
   steps.SetBounds(14,10,300,37);
   tools.Controls.AddRange(new Control[]{detail,confirm,tracker,showTeam});
   detail.SetBounds(16,61,296,113);detail.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
-  var readings=new Label{TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(54,72,94)};
   tools.Controls.Add(readings);readings.SetBounds(16,129,296,52);readings.Anchor=detail.Anchor;
   detail.Height=61;
-  Action updateReadings=()=>readings.Text=seed.Text+"\n"+UI.T("偏移值  ","Offset  ")+offset.Value;
-  seed.TextChanged+=(o,e)=>updateReadings();offset.ValueChanged+=(o,e)=>updateReadings();updateReadings();
+  offset.ValueChanged+=(o,e)=>UpdateReadings();UpdateReadings();
   steps.ParametersAt(124);
   confirm.SetBounds(16,190,296,42);confirm.Anchor=detail.Anchor;
   tracker.Dock=DockStyle.Bottom;tracker.Height=234;
@@ -279,6 +302,10 @@ internal sealed class CapturePanel:DsTool {
     .Replace("Hit from this command menu","此回合可捕获").Replace("Hit on Use at this offset","此偏移可捕获")
     .Replace("Guaranteed by catch value","必定捕获").Replace("Entry ","重新进场 ");
  }
+ void UpdateReadings(){
+  readings.Text=seed.Text+"\n"+UI.T("偏移值  ","Offset  ")+offset.Value+
+   UI.T("     上次推进  ","     Last RNG change  ")+(measured<0?"—":"+"+measured);
+ }
  void RefreshBattle(){
   if(game.HasExited){Close();return;}
   if(docking)Place(game,follow,tools);
@@ -310,6 +337,15 @@ internal sealed class CapturePanel:DsTool {
    result=="bag"?UI.T("请在背包中选择精灵球","Select a ball in the bag"):
    result=="unsupported"?UI.T("当前战斗无法投球","Unsupported battle"):result=="connecting"?UI.T("等待游戏启动","Waiting for game"):UI.T("无法计算","Unavailable");
   seed.Text=valid?"Seed  "+lines[1]:result=="connecting"||members==null||members[0]==""?code:"Seed  "+members[0];
+  if(valid){
+   int turn;
+   ulong state;
+   if(int.TryParse(lines[0].Substring(lines[0].LastIndexOf('T')+1),out turn)&&
+      ulong.TryParse(lines[1].Split(' ')[0],System.Globalization.NumberStyles.HexNumber,System.Globalization.CultureInfo.InvariantCulture,out state)){
+    measured=advances.Observe(Person(members[8])??lines[0].Split(' ')[0],turn,state,gen5);
+   }else{advances.Reset();measured=-1;}
+  }else if(result!="busy"&&result!="bag"){advances.Reset();measured=-1;}
+  UpdateReadings();
   if(valid&&!pending)verified=null;
   steps.Index=pending||verified!=null?2:valid?1:0;
   detail.Text=pending?UI.T("已按 A，等待核对队伍","A pressed. Checking party"):verified??(valid?Explain(lines[2])+"\n"+Explain(lines[3]):
