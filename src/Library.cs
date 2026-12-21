@@ -368,6 +368,24 @@ public sealed partial class Library:Form {
  static string Lang(string id){return id==null?"":new[]{UI.T("日版","Japanese"),UI.T("英文版","English"),UI.T("德版","German"),UI.T("法版","French"),UI.T("意版","Italian"),UI.T("西班牙版","Spanish"),UI.T("韩版","Korean"),UI.T("欧版","Europe"),UI.T("多语言","Multilingual")}["JEDFISKPA".IndexOf(id[3])];}
  Process external;
  Pilot.ConsoleMonitor monitor;
+ internal static IntPtr DolphinWindow(Process child,string code){
+  child.Refresh();
+  uint pid=(uint)child.Id;
+  IntPtr render=IntPtr.Zero;
+  if(!string.IsNullOrEmpty(code))EnumWindows((h,arg)=>{
+   uint owner;GetWindowThreadProcessId(h,out owner);
+   if(owner!=pid||!IsWindowVisible(h))return true;
+   var title=new StringBuilder(512);
+   GetWindowText(h,title,title.Capacity);
+   if(title.ToString().IndexOf("("+code,StringComparison.OrdinalIgnoreCase)<0)return true;
+   render=h;return false;
+  },IntPtr.Zero);
+  return render!=IntPtr.Zero?render:child.MainWindowHandle;
+ }
+ IntPtr ExternalWindow(){
+  if(dolphinFolder!=null&&active!=null&&codes.ContainsKey(active))return DolphinWindow(external,codes[active]);
+  external.Refresh();return external.MainWindowHandle;
+ }
  string dolphinFolder;
  void OpenMonitor(Process process,string code,string platform,string folder){
   if(monitor==null||monitor.IsDisposed||monitor.Game!=process){
@@ -384,7 +402,7 @@ public sealed partial class Library:Form {
  void LaunchExternal(int mode){
   try{
    if(external!=null&&!external.HasExited){
-    external.Refresh();ShowWindow(external.MainWindowHandle,9);SetForegroundWindow(external.MainWindowHandle);if(mode==5)ShowConsole();return;
+    var handle=ExternalWindow();ShowWindow(handle,9);SetForegroundWindow(handle);if(mode==5)ShowConsole();return;
    }
    string platform=Platform(GroupOf(Current));
    string name=platform=="GC"?"Dolphin":platform=="3DS"?"azahar":platform=="NDS"?"melonDS":"mGBA";
@@ -409,6 +427,9 @@ public sealed partial class Library:Form {
     catch(Exception error){MessageBox.Show(this,error.Message,UI.T("未同步截图键","Screenshot shortcut unchanged"));}
    }
    if(platform=="GC"){
+    // Session-only override. Leave Dolphin's standalone preferences intact.
+    args="-C Dolphin.Display.RenderToMain=True "+args;
+    start.Arguments=args;
     dolphinFolder=Path.Combine(root,"sessions",Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(dolphinFolder);
     start.EnvironmentVariables["PRP_SESSION"]=dolphinFolder;
@@ -598,7 +619,7 @@ public sealed partial class Library:Form {
    },IntPtr.Zero);
   }
   if(running&&pilot.NativeRunning){pilot.native.Refresh();windows.Add(pilot.native.MainWindowHandle);list.Items.Add(GameName(activeCode.Substring(0,3))+" "+activeCode+"  #"+pilot.native.Id);}
-  if(running&&external!=null&&!external.HasExited){external.Refresh();windows.Add(external.MainWindowHandle);list.Items.Add(externalTitle+"  #"+external.Id);}
+  if(running&&external!=null&&!external.HasExited){windows.Add(ExternalWindow());list.Items.Add(externalTitle+"  #"+external.Id);}
   if(running&&RunningPt){nds.Refresh();if(nds.MainWindowHandle!=IntPtr.Zero){windows.Add(nds.MainWindowHandle);list.Items.Add(GameName(ptCode.Substring(0,3))+" "+ptCode+"  #"+nds.Id);}}
   if(running&&list.Items.Count>0)list.SelectedIndex=0;
   UpdateState();

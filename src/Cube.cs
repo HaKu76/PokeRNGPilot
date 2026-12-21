@@ -106,8 +106,7 @@ public partial class Pilot {
    try{
     if(cube.Child.HasExited){Working=false;Close();return;}
     if(!Visible)return;
-    var h=cube.Child.MainWindowHandle;
-    if(h==IntPtr.Zero){cube.Child.Refresh();h=cube.Child.MainWindowHandle;}
+    var h=Library.DolphinWindow(cube.Child,code);
     group.Update(h,this,Steps,pilot.linked.Checked);
     var path=Path.Combine(cube.Directory,"frame");
     if(!File.Exists(path)){cube.Ready=false;cubeParty.UpdateTeam(PartyReader.Empty());RefreshGame();return;}

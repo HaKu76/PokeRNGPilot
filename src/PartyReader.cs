@@ -189,7 +189,8 @@ public partial class Pilot {
   }
   void AttachWindow(){
    if(!follow.Checked||WindowState!=FormWindowState.Normal)return;
-   Game.Refresh();var h=Game.MainWindowHandle;
+   if(platform!="GC")Game.Refresh();
+   var h=platform=="GC"?Library.DolphinWindow(Game,code):Game.MainWindowHandle;
    if(h==IntPtr.Zero||IsIconic(h)||IsZoomed(h))return;
    var dpi=SetThreadDpiAwarenessContext(new IntPtr(-4));
    try{

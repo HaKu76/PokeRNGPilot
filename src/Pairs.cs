@@ -345,7 +345,7 @@ public partial class Pilot {
     if(!running)dir=null;
     return;
    }
-   if(gc)group.Update(child.MainWindowHandle,this,Steps,pilot.linked.Checked);
+   if(gc)group.Update(Library.DolphinWindow(child,code),this,Steps,pilot.linked.Checked);
    string file=Path.Combine(dir,"frame");
    try{
     if(!File.Exists(file)){
