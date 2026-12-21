@@ -55,6 +55,16 @@ foreach($five in $false,$true){
  if($monitor.Observe("one",1,$first,$five) -ne -1){throw "rewind"}
  if($monitor.Observe("two",1,$after,$five) -ne -1){throw "new opponent"}
 }
+$stability=[Activator]::CreateInstance($a.GetType("CaptureStability"))
+$monitor.Reset()
+$seen=@()
+foreach($pair in "4 914A71B0","4 914A71B0","gap","4 914A71B0","4 914A71B0","5 510962C0","5 7D95EC33","5 7D95EC33","gap","6 222EB7D0","6 C4C60403","6 C4C60403","7 369E1B3C","7 BA0640FF","7 BA0640FF"){
+ if($pair -eq "gap"){$stability.Interrupt();continue}
+ $turn,$hex=$pair.Split(" ")
+ $state=[Convert]::ToUInt64($hex,16)
+ if($stability.Ready("pelipper",$turn,$state)){$seen+=$monitor.Observe("pelipper",$turn,$state,$false)}
+}
+if(($seen -join ",") -ne "-1,-1,17,16,12"){throw "Platinum transition $seen"}
 $history=[Activator]::CreateInstance($a.GetType("CaptureHistory"))
 $fixture=[string[]]@("","","1 21 5 0 20 0 0 0 0 0 10 0 33 20 0 0 0 0 0 0","-","-","-","-","-","2 22 5 0 20 0 0 0 0 0 20 0 44 30 0 0 0 0 0 0","0 0")
 $fixture[9]="0 0 1 17 2 20"
@@ -77,11 +87,11 @@ $pilot.GetField('root',$flags).SetValue($null,$tmp)
 $captureFile=Join-Path $tmp "capture/test.tsv"
 $append=$a.GetType("CapturePanel").GetMethod("AppendCapture",$flags)
 foreach($eventName in "start","change"){
- $cols=[string[]]@($eventName,"279 42","3","FC11235C","413A769F","1",("test"+[char]9+"value"+[char]10+"line"),"Poke","X0","12","4","","HP")
+ $cols=[string[]]@($eventName,"279 42","3","FC11235C","413A769F","1",("test"+[char]9+"value"+[char]10+"line"),"Poke","X0","12","4","","HP","Poke:X0:12")
  $append.Invoke($null,@($captureFile.PSObject.BaseObject,$cols.PSObject.BaseObject))
 }
 $log=Get-Content $captureFile
-if($log.Count -ne 3 -or $log[2].Split([char]9).Count -ne 14 -or $log[2] -notmatch "test value line"){throw "capture debug log"}
+if($log.Count -ne 3 -or $log[2].Split([char]9).Count -ne 15 -or $log[2] -notmatch "test value line"){throw "capture debug log"}
 $ini="$tmp/user/config/qt-config.ini"
 Set-Content -Encoding Ascii $ini @('[UI]','Shortcuts\Main%20Window\Capture%20Screenshot\KeySeq\default=true','Shortcuts\Main%20Window\Capture%20Screenshot\KeySeq=Ctrl+P','[Core]','unchanged=1')
 foreach($key in 'F12','F9'){
