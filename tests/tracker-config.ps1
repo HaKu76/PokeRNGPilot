@@ -3074,6 +3074,29 @@ return {afterRedraw=function()
    $t.GetField('pick',$f).SetValue($p,1)
    if($power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne '200/80'){throw "double punishment $code"}
    if(!$four){
+    $pinAllowed=$t.GetField('allowPin',$f)
+    $oldPin=$pinAllowed.GetValue($p)
+    $pinAllowed.SetValue($p,$true)
+    $pinTest=$t.GetMethod('TogglePin',$f)
+    $currentPick=$t.GetField('pick',$f)
+    foreach($ours in 0,1){
+     foreach($theirs in 0,1){
+      $partial=$ram.Clone()
+      [Array]::Clear($partial,($rootAt+4*(1-$ours)),4)
+      [Array]::Clear($partial,($rootAt+28+4*(1-$theirs)),4)
+      $p.UpdateTeam($panelRead.Invoke($reader,@($partial.PSObject.BaseObject,$null)),$null)
+      if($t.GetProperty('FirstFoe',$f).GetValue($p,$null) -ne 6+$theirs -or $t.GetProperty('FirstAlly',$f).GetValue($p,$null) -ne 1-$ours){throw "Double survivors $code $ours $theirs"}
+      $currentPick.SetValue($p,(1-$ours))
+      $t.GetMethod('CycleBattler',$f).Invoke($p,@(1))
+      if($currentPick.GetValue($p) -ne 1-$ours -or $t.GetProperty('TargetCount',$f).GetValue($p,$null) -ne 2){throw "Double cycling $code $ours $theirs"}
+      $pinTest.Invoke($p,@((6+$theirs)))
+      if($currentPick.GetValue($p) -ne 6){throw "Pin survivor $code"}
+      $pinTest.Invoke($p,@(6))
+      if($currentPick.GetValue($p) -ne 6+$theirs){throw "Release survivor $code"}
+     }
+    }
+    $pinAllowed.SetValue($p,$oldPin)
+    $p.UpdateTeam($pairRows,$null)
     $ram[$partyAt-4]=3
     $ram[$modeAt]=2
     foreach($pos in 4,5){
@@ -3122,8 +3145,24 @@ return {afterRedraw=function()
     if(!$near -or $near -eq $range.Invoke($p,@(16)) -or $near -eq $range.Invoke($p,@(89))){throw "Triple range $code"}
     $t.GetField('pick',$f).SetValue($p,1)
     $reach=$t.GetMethod('OutOfReach',$f)
+    if($env:PRP_PREVIEW_DIR -and $code -eq 'IRBJ'){
+     $oldSize=$p.Size
+     $p.Size=New-Object Drawing.Size 328,234
+     $battlePreview=New-Object Drawing.Bitmap 328,234
+     $savedMon=$team5[1]
+     try{
+      $team5[1]=$savedMon.Clone()
+      foreach($i in 0..3){$team5[1][12+2*$i]=@(386,90,67,33)[$i];$team5[1][13+2*$i]=10}
+      $p.DrawToBitmap($battlePreview,$p.ClientRectangle)
+      $battlePreview.Save((Join-Path $env:PRP_PREVIEW_DIR "triple-$code.png"))
+     }finally{$team5[1]=$savedMon;$battlePreview.Dispose();$p.Size=$oldSize}
+    }
+    $targetHelp=$t.GetMethod('TargetHint',$f)
+    $hintRows=$targetHelp.Invoke($p,@(386,0)).Split([char]10)
+    if($hintRows.Count -ne 3 -or $hintRows[1] -notmatch '80' -or $hintRows[2] -notmatch '120'){throw "Target breakdown $code $hintRows"}
     if(!$reach.Invoke($p,@(33,6)) -or $reach.Invoke($p,@(16,6)) -or $reach.Invoke($p,@(33,8))){throw "Triple reach $code"}
     $t.GetMethod('FocusFoe',$f).Invoke($p,@(6))
+    if($targetHelp.Invoke($p,@(386,0)).Split([char]10).Count -ne 1){throw "Focused target hint $code"}
     if($range.Invoke($p,@(33)) -eq $near){throw "Triple focus warning $code"}
     $t.GetMethod('FocusFoe',$f).Invoke($p,@(-1))
     foreach($position in @(@(1,([string][char]0x2014+'/80/120')),@(2,('200/80/'+[char]0x2014)),@(0,'200/80/120'))){
@@ -3162,6 +3201,23 @@ return {afterRedraw=function()
      foreach($col in 0,1,2){
       $expected=if($col -eq $survivor){@(6,49,57)[$col]}else{-1}
       if($hit.Invoke($p,@((208+24*$col),10)) -ne $expected){throw "Single remaining foe $code $survivor $col"}
+     }
+    }
+    $playerOrder=@(1,0,2)
+    foreach($mask5 in 1..6){
+     $p.UpdateTeam($trio,$null)
+     $partial=$ram.Clone()
+     foreach($col in 0..2){
+      if(($mask5 -band (1 -shl $col)) -eq 0){[Array]::Clear($partial,($rootAt+4*$col),4)}
+     }
+     $t.GetField('pick',$f).SetValue($p,0)
+     $p.UpdateTeam($panelRead.Invoke($reader,@($partial.PSObject.BaseObject,$null)),$null)
+     $selected=$t.GetField('pick',$f).GetValue($p)
+     if(($mask5 -band (1 -shl [array]::IndexOf($playerOrder,$selected))) -eq 0){throw "Inactive player selected $code $mask5 $selected"}
+     $t.GetField('pick',$f).SetValue($p,6)
+     foreach($col in 0..2){
+      $expected=if($mask5 -band (1 -shl $col)){$playerOrder[$col]}else{-1}
+      if($t.GetMethod('TargetSlot',$f).Invoke($p,@($col)) -ne $expected -or $null -eq $team5[6+$col]){throw "Player column $code $mask5 $col"}
      }
     }
     $swapped=$ram.Clone()

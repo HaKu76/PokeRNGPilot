@@ -203,8 +203,8 @@ public partial class Pilot {
     return;
    }
    if(gba&&padStat<0&&(pressed&PadMask(8))!=0){
-    if(slots[6]!=null&&opposingTrainer>0)OpenDex("T",opposingTrainer);
-    else if(slots[6]!=null)OpenDex("P",MemberData(pick>=6?ViewedMember:slots[6])[0]);
+    if(FirstFoe>=0&&opposingTrainer>0)OpenDex("T",opposingTrainer);
+    else if(FirstFoe>=0)OpenDex("P",MemberData(pick>=6?ViewedMember:ViewedTarget(focusedFoe>=6?focusedFoe:FirstFoe))[0]);
     else if(currentRoute>0)QuickRoute(slots[0]==null?0:(int)slots[0][2]);
     else if(slots[0]!=null)OpenDex("P",MemberData(slots[0])[0]);
     return;
@@ -219,7 +219,7 @@ public partial class Pilot {
     }
     return;
    }
-   if(!gba&&(pressed&PadMask(3))!=0&&allowPin){TogglePin(pick<6&&focusedFoe>=6?focusedFoe:Math.Max(6,pick));return;}
+   if(!gba&&(pressed&PadMask(3))!=0&&allowPin){TogglePin(pick<6&&focusedFoe>=6?focusedFoe:pick>=6?pick:FirstFoe);return;}
    int targetKeys=PadMask(4)|PadMask(5);
    if((pressed&targetKeys)!=0&&CanFocusFoe&&pick<6){
     // BattleHandlerBase indexes enemy slots from 1. L increments, R decrements.
@@ -234,7 +234,7 @@ public partial class Pilot {
    if((pressed&PadMask(0))==0)return;
    ClearPadStat();
    if(slots[6]==null&&slots[7]==null&&slots[8]==null&&pinnedFoe==null){CycleBattler(1);return;}
-   int[] order=pinnedFoe!=null?new[]{lead>=0?lead:0,6}:new[]{lead,partner,thirdPartner,6,7,8};
+   int[] order=pinnedFoe!=null?new[]{FirstAlly,6}:new[]{lead,partner,thirdPartner,6,7,8};
    int start=Array.IndexOf(order,pick);
    for(int i=1;i<=order.Length;i++){
     int slot=order[(start+i)%order.Length];
@@ -247,26 +247,29 @@ public partial class Pilot {
   int[] pinnedStats;
   long[] ViewedMember{get{return pick>=6&&pinnedFoe!=null?pinnedFoe:slots[pick];}}
   long[] ViewedTarget(int slot){return slot<0?null:slot>=6&&pinnedFoe!=null?pinnedFoe:slots[slot];}
+  int pinnedSlot;
   void TogglePin(int slot){
    if(pinnedFoe==null){
     if(!allowPin||generation<4||generation>5||slot<6||slot>8||slots[slot]==null)return;
     focusedFoe=-1;
+    pinnedSlot=slot;
     pinnedBattle=LiveData(slots[slot]);
     pinnedStats=(int[])MemberData(slots[slot]).Clone();
     pinnedFoe=(long[])slots[slot].Clone();
     pick=6;
    }else{
+    long pinnedPid=pinnedFoe[1];
     pinnedFoe=null;pinnedStats=null;pinnedBattle=null;
-    if(pick>=6&&slots[pick]==null)pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));
+    if(pick>=6)pick=slots[pinnedSlot]!=null&&slots[pinnedSlot][1]==pinnedPid?pinnedSlot:FirstFoe>=0?FirstFoe:FirstAlly;
    }
    detail=hover=-1;page=ViewPage.Home;statsOpen=bagOpen=false;Invalidate();
   }
   bool doublesMode;
   void CycleBattler(int direction){
    if(pinnedFoe!=null&&pick>=6){
-    pick=lead>=0&&slots[lead]!=null?lead:0;hover=detail=-1;Invalidate();return;
+    pick=FirstAlly;hover=detail=-1;Invalidate();return;
    }
-   int[] order=pick>=6?new[]{6,7,8}:slots[6]!=null?new[]{lead,partner,thirdPartner}:doublesMode?new[]{0,1}:new[]{0,1,2,3,4,5};
+   int[] order=pick>=6?new[]{6,7,8}:FirstFoe>=0?new[]{lead,partner,thirdPartner}:doublesMode?new[]{0,1}:new[]{0,1,2,3,4,5};
    int start=Array.IndexOf(order,pick);
    if(start<0&&direction<0)start=0;
    for(int i=1;i<=order.Length;i++){
@@ -323,7 +326,7 @@ public partial class Pilot {
     }
    }
    int now=Environment.TickCount,status=Status(mon);
-   bool walk=allowWalking&&(palKeys&240)!=0&&slots[6]==null&&page==ViewPage.Home&&!bagOpen&&!statsOpen;
+   bool walk=allowWalking&&(palKeys&240)!=0&&FirstFoe<0&&page==ViewPage.Home&&!bagOpen&&!statsOpen;
    int mode=status==6?3:status==2||unchecked((uint)(now-lastInput))>=55000?2:walk?1:0;
    PalSheet s;
    if(!palSheets.TryGetValue(mode*1000+id,out s)){
@@ -413,6 +416,34 @@ public partial class Pilot {
     }
    }
    return MoveMatchup(type,attacker,skill,first,second);
+  }
+  string TargetHint(int move,int index){
+   if((generation!=4&&generation!=5)||ViewedMember==null||move<1||move>info.Length||
+      pinnedFoe!=null||FoeColumns<2||TargetSlot(0)<0&&TargetCount==1)return "";
+   var user=ViewedMember;
+   int type=MoveType(move,user);
+   if(type<0||DamageClass(move,type)==0)return "";
+   var fields=info[move-1].Split();
+   var powers=MovePower(move,user,index,fields[1]).Split('/');
+   var accuracy=MoveAccuracy(move,user,fields[3]).Split('/');
+   var lines=new List<string>();
+   int count=TargetCount;
+   for(int i=0;i<count;i++){
+    int slot=TargetSlot(i);
+    int column=pick<6&&focusedFoe>=6?focusedFoe-6:i;
+    string title=(column==0?UI.T("左","Left"):column==1&&FoeColumns==3?UI.T("中","Center"):UI.T("右","Right"))+"  ";
+    var other=ViewedTarget(slot);
+    if(other==null){lines.Add(title+UI.T("空位","Empty"));continue;}
+    var data=MemberData(other);
+    title+=DisplayName(slot,data[0])+"  ";
+    if(OutOfReach(move,slot)){lines.Add(title+UI.T("超出射程","Too far"));continue;}
+    string power=powers.Length==count?powers[i]:powers[0];
+    string acc=accuracy.Length==count?accuracy[i]:accuracy[0];
+    string row=title+UI.T("威力 ","Pow ")+power+UI.T("  命中 ","  Acc ")+acc;
+    if(showEffect)row+="  ×"+LiveMatchup(type,EffectiveAbility(user),other,data).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);
+    lines.Add(row);
+   }
+   return String.Join(Environment.NewLine,lines);
   }
   void DrawEffect(Action<string,int,int,string> label,int move,int target,int x,int y){
    int attack=MoveType(move,ViewedMember);
@@ -603,7 +634,7 @@ public partial class Pilot {
    if(which<0)return base.ProcessCmdKey(ref msg,keyData);
    if(which==11){
     if(!allowPin&&pinnedFoe==null)return base.ProcessCmdKey(ref msg,keyData);
-    TogglePin(pick<6&&focusedFoe>=6?focusedFoe:Math.Max(6,pick));return true;
+    TogglePin(pick<6&&focusedFoe>=6?focusedFoe:pick>=6?pick:FirstFoe);return true;
    }
    if(which==10){
     if(generation<4||generation>5||page!=ViewPage.Home||bagOpen||statsOpen||detail>=0)return base.ProcessCmdKey(ref msg,keyData);

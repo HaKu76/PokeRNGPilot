@@ -451,7 +451,7 @@ public partial class Pilot {
   long Steps{get{return CubeStats||generation>=5||gameCounters==null?0:Math.Max(0L,gameCounters[1]-stepsBase);}}
   int CurrentFooter{
    get{
-    if(!HasRoamers||page!=ViewPage.Home||statsOpen||bagOpen||pick>=6||ViewedMember==null||slots[6]!=null)return -1;
+    if(!HasRoamers||page!=ViewPage.Home||statsOpen||bagOpen||pick>=6||ViewedMember==null||FirstFoe>=0)return -1;
     for(int i=0;i<3;i++){
      int n=((rotation==0?0:footerPage)+i)%3;
      if(n==0&&generation!=5&&pedometer&&gameCounters!=null&&(records4||mapInfo!=null))return 0;
@@ -1226,7 +1226,9 @@ public partial class Pilot {
    return 30+bits*40/63;
   }
   static readonly byte[] ranges5=File.ReadAllBytes(Asset("range5.bin"));
-  bool ordinaryTriple;
+  bool ordinaryTriple,ordinaryDouble;
+  int FirstFoe{get{return slots[6]!=null?6:slots[7]!=null?7:slots[8]!=null?8:-1;}}
+  int FirstAlly{get{return lead>=0?lead:partner>=0?partner:thirdPartner>=0?thirdPartner:Math.Max(0,Array.FindIndex(slots,0,6,v=>v!=null));}}
   int BattleColumn(int slot){
    if(slot<0||slot>=slots.Length||slots[slot]==null)return -1;
    return slot>=6?slot-6:slot==lead?0:slot==partner?1:slot==thirdPartner?2:-1;
@@ -1259,7 +1261,7 @@ public partial class Pilot {
    }
   }
   int focusedFoe=-1;
-  int FoeColumns{get{return ordinaryTriple||slots[8]!=null?3:slots[7]!=null?2:1;}}
+  int FoeColumns{get{return ordinaryTriple||slots[8]!=null?3:ordinaryDouble||slots[7]!=null?2:1;}}
   bool CanFocusFoe{get{return (generation==4||generation==5)&&pinnedFoe==null&&(slots[7]!=null||slots[8]!=null);}}
   void FocusFoe(int slot){
    if(!CanFocusFoe||slot>=6&&(slot>8||slots[slot]==null))return;
@@ -1273,7 +1275,7 @@ public partial class Pilot {
   }
   int TargetCount{
    get{
-    if(ordinaryTriple&&pick<6&&focusedFoe<6&&pinnedFoe==null)return 3;
+    if((ordinaryTriple||ordinaryDouble)&&pinnedFoe==null&&(pick<6?focusedFoe<6:!HideFirstFight))return ordinaryTriple?3:2;
     for(int i=2;i>=1;i--){
      int slot=TargetSlot(i);
      if(slot>=0&&slots[slot]!=null)return i+1;
@@ -1359,7 +1361,7 @@ public partial class Pilot {
   static readonly int[] plateTypes={9,10,12,11,14,1,3,4,2,13,6,5,7,15,16,8};
   static readonly int[] driveTypes={10,12,9,14};
   bool SameTypeBonus(int move,long[] mon){
-   if(move<1||move>info.Length||mon==null||generation!=3&&slots[6]==null)return false;
+   if(move<1||move>info.Length||mon==null||generation!=3&&FirstFoe<0&&pinnedFoe==null)return false;
    // Fixed damage, OHKO, recoil-only and typeless attacks ignore STAB.
    switch(move){
     case 12:case 32:case 49:case 68:case 69:case 82:case 90:case 101:case 117:
@@ -1815,6 +1817,8 @@ public partial class Pilot {
      else msg=UI.T("返回招式","Back to moves");
      int hoveredMove=(int)ViewedMember[12+2*(hit-10)];
      if(detail<0&&SameTypeBonus(hoveredMove,ViewedMember))msg=UI.T("本系加成 · 威力栏显示基础或当前威力，未计入加成","STAB applies · Listed power excludes this bonus")+Environment.NewLine+msg;
+     string targets=detail<0?TargetHint(hoveredMove,hit-10):"";
+     if(targets!="")msg=targets+Environment.NewLine+msg;
      string range=TripleRange(hoveredMove);
      if(range!="")msg=UI.T("三打射程 · ","Triple range · ")+range+Environment.NewLine+msg;
     }
@@ -2103,7 +2107,8 @@ public partial class Pilot {
    var rivalLine=Array.Find(data,line=>line.StartsWith("rival-name "));
    var resultLine=Array.Find(data,line=>line.StartsWith("battle-result "));
    bool tripleLayout=generation==5&&Array.IndexOf(data,"formation5 triple")>=0;
-   string key=(tripleLayout?"triple":"")+String.Join("|",battlers)+resultLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty+Array.Find(data,line=>line.StartsWith("foe-slots "));
+   ordinaryDouble=generation==5&&Array.IndexOf(data,"formation5 double")>=0;
+   string key=(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty+Array.Find(data,line=>line.StartsWith("foe-slots "));
    ordinaryTriple=tripleLayout;
    if(last==key){AdvanceExtensions(data[0],Environment.TickCount);return;}
    ReadField(fieldStatus,sideStatus,effects,delayed);
@@ -2144,13 +2149,14 @@ public partial class Pilot {
    var previousFoe=slots[6];
    var previousRight=slots[7];
    var previousThird=slots[8];
+   bool wasOnField=pick==lead||pick==partner||pick==thirdPartner;
    var extra=pair==null?new string[0]:pair.Split(new[]{' '},3);
    if(extra.Length!=3||!int.TryParse(extra[1],out partner)||partner<0||partner>=6||partner==active)partner=-1;
    var lastPair=triple==null?new string[0]:triple.Split(new[]{' '},3);
    bool multiTriple=extra.Length==3&&extra[1]=="-1"&&lastPair.Length==3&&lastPair[1]=="-1";
-   if(partner<0||lastPair.Length!=3||!int.TryParse(lastPair[1],out thirdPartner)||thirdPartner<0||thirdPartner>=6||thirdPartner==partner||thirdPartner==active)thirdPartner=-1;
+   if((partner<0&&!tripleLayout)||lastPair.Length!=3||!int.TryParse(lastPair[1],out thirdPartner)||thirdPartner<0||thirdPartner>=6||thirdPartner==partner||thirdPartner==active)thirdPartner=-1;
    for(int i=0;i<slots.Length;i++){
-    var parts=(i<7?data[2+i]:i==8?(thirdPartner>=0||multiTriple?lastPair[2]:"-"):extra.Length==3?extra[2]:"-").Split(' ');slots[i]=null;
+    var parts=(i<7?data[2+i]:i==8?(thirdPartner>=0||multiTriple||tripleLayout&&lastPair.Length==3?lastPair[2]:"-"):extra.Length==3?extra[2]:"-").Split(' ');slots[i]=null;
     long[] a;
     if(parts.Length<20||!Numbers(parts,out a))continue;
     if(a[0]<=0||a[0]>stats.Length||stats[a[0]-1]=="0"||a[4]<=0||a[10]>a[4]||a[1]<0||
@@ -2174,11 +2180,13 @@ public partial class Pilot {
    }
    if(!CanFocusFoe||focusedFoe>=6&&slots[focusedFoe]==null)focusedFoe=-1;
    if(gameGroup=="CPU"&&!firstFightComplete&&slots[0]!=null){
-    if(active>=0&&slots[6]!=null)firstFightStarted=true;
-    else if(firstFightStarted&&active<0&&slots[6]==null&&slots[7]==null)firstFightComplete=true;
+    if((active>=0||partner>=0||thirdPartner>=0)&&FirstFoe>=0)firstFightStarted=true;
+    else if(firstFightStarted&&active<0&&FirstFoe<0)firstFightComplete=true;
    }
    if(pinnedFoe==null){
-    if(!(lockEnemy&&pick>=6&&ViewedMember!=null)&&active!=lead&&active>=0&&active<6&&slots[active]!=null){pick=active;detail=-1;}
+    int primary=active>=0||!(tripleLayout||ordinaryDouble)?active:partner>=0?partner:thirdPartner;
+    bool lostPosition=(tripleLayout||ordinaryDouble)&&wasOnField&&pick<6&&pick!=active&&pick!=partner&&pick!=thirdPartner;
+    if(!(lockEnemy&&pick>=6&&ViewedMember!=null)&&(active!=lead||lostPosition)&&primary>=0&&primary<6&&slots[primary]!=null){pick=primary;detail=-1;}
     if(followEnemy&&slots[6]!=null&&(previousFoe==null||previousFoe[1]!=slots[6][1])){pick=6;detail=-1;statsOpen=false;bagOpen=false;page=ViewPage.Home;}
     else if(followEnemy&&slots[7]!=null&&(previousRight==null||previousRight[1]!=slots[7][1])){pick=7;detail=-1;statsOpen=bagOpen=false;page=ViewPage.Home;}
     else if(followEnemy&&slots[8]!=null&&(previousThird==null||previousThird[1]!=slots[8][1])){pick=8;detail=-1;statsOpen=bagOpen=false;page=ViewPage.Home;}
@@ -2380,7 +2388,7 @@ public partial class Pilot {
       }
      }
      label(pages[9],10,42,gold);
-     int own=lead>=0&&lead<6?lead:0;
+     int own=FirstAlly;
      for(int side=0;side<2;side++){
       var mon=ViewedTarget(side==0?(pick<6&&HasStages(ViewedMember)?pick:own):(pick>=6?pick:6));int col=10+side*w/2;
       if(mon==null){label("—",col,70,dim);continue;}
@@ -2667,22 +2675,25 @@ public partial class Pilot {
        nameX+=width+4;
       }
      }
-     int limit=w-(showEffect?166+13*Math.Max(0,TargetCount-1):147);
+     int accX=Math.Min(w-41,w-9-(int)Math.Ceiling(g.MeasureString(accuracy,font,1000,StringFormat.GenericTypographic).Width));
+     int powerX=Math.Min(w-92,accX-6-(int)Math.Ceiling(g.MeasureString(powerText,font,1000,StringFormat.GenericTypographic).Width));
+     int ppX=Math.Min(w-143,powerX-26);
+     int limit=ppX-(showEffect?23+13*Math.Max(0,TargetCount-1):4);
      string moveName=moves[m];
      while(moveName.Length>1&&g.MeasureString(moveName,font,1000,StringFormat.GenericTypographic).Width>limit-nameX)
       moveName=moveName.Substring(0,moveName.Length-(moveName.EndsWith("…")?2:1))+"…";
      label(moveName,nameX,y,color);
-     label(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString(),w-143,y,"lowerText");
+     label(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString(),ppX,y,"lowerText");
      if(showEffect){
       int targets=TargetCount;
       for(int j=0;j<targets;j++){
        int target=TargetSlot(j);
-       if(OutOfReach(m,target))label("—",w-163-13*(targets-1-j),y,dim);
-       else if(target>=0)DrawEffect(label,m,target,w-163-13*(targets-1-j),y);
+       if(OutOfReach(m,target))label("—",ppX-20-13*(targets-1-j),y,dim);
+       else if(target>=0)DrawEffect(label,m,target,ppX-20-13*(targets-1-j),y);
       }
      }
-     label(powerText,w-(powerText.Length>7?115:powerText.Length>3?104:92),y,stab?green:"lowerText");
-     label(accuracy,w-(accuracy.Length>3?54:41),y,"lowerText");
+     label(powerText,powerX,y,stab?green:"lowerText");
+     label(accuracy,accX,y,"lowerText");
     }
     g.Restore(badgeState);bodyFrame=Rectangle.Empty;
     if(StageView){
@@ -2697,7 +2708,7 @@ public partial class Pilot {
      }else if(DamageView){
       int edge=catchState==null?w-84:w-153;
       string dmg="−"+damageTaken+" HP";
-      int own=lead>=0&&lead<6?lead:0;
+      int own=FirstAlly;
       var clip=g.Save();g.SetClip(new Rectangle(5,Footer,edge-79,22));
       label(enemyMove==0?UI.T("双打受伤","Team"):moves[enemyMove],8,217,white);
       g.Restore(clip);

@@ -513,6 +513,7 @@ internal sealed class PartyReader {
     fieldLine="field4 "+mask+" "+turns;
    }
   }
+  var foeColumns=!four&&!multi&&(ordinaryTriple||active==2)?new string[active]:null;
   int first=-1,second=-1,third=-1;
   for(int position=0;position<active*2;position++){
    bool opponent=(position&1)!=0;
@@ -593,7 +594,8 @@ internal sealed class PartyReader {
    if(!opponent){
     if(position==0)first=slot-2;else if(position==2)second=slot-2;else third=slot-2;
     result[slot]=mon;
-   }else if(position==1)result[8]=mon;
+   }else if(foeColumns!=null)foeColumns[position/2]=mon;
+   else if(position==1)result[8]=mon;
    else if(position==3&&(second>=0||multi)){Array.Resize(ref result,11);result[10]="double "+second+" "+mon;}
    else if(position==5&&(third>=0||multi)&&(second>=0||multi)){
     Array.Resize(ref result,12);
@@ -604,21 +606,27 @@ internal sealed class PartyReader {
     result[11]="triple "+third+" "+mon;
    }
   }
-  // Preserve our third battler and the mirrored columns when the far foe leaves.
-  if(ordinaryTriple&&!multi&&third>=0&&second>=0&&result.Length<=11&&U32(ram,root+0x1c+2*stride)==0){
-   if(result.Length==10&&(result[8]==rows[8]||U32(ram,root+0x1c+stride)!=0))return rows;
-   Array.Resize(ref result,12);
-   if(result[10]==null)result[10]="double "+second+" -";
-   result[11]="triple "+third+" -";
-  }
-  if(first<0)return rows;
-  if(result[8]==rows[8]){
-   // A fainted or switching left slot must not hide a valid right opponent.
-   if(result.Length<=10||four||U32(ram,root+0x1c)!=0)return rows;
-   result[8]="-";
+  if(foeColumns!=null){
+   // A null pointer denotes an empty column. Never shift the surviving battlers.
+   if(first<0&&second<0&&third<0||Array.TrueForAll(foeColumns,v=>v==null))return rows;
+   int[] player={first,second,third};
+   for(int i=0;i<active;i++){
+    if(player[i]<0&&U32(ram,root+i*stride)!=0)return rows;
+    if(foeColumns[i]==null&&U32(ram,root+0x1c+i*stride)!=0)return rows;
+   }
+   Array.Resize(ref result,9+active);
+   result[8]=foeColumns[0]??"-";
+   result[10]="double "+second+" "+(foeColumns[1]??"-");
+   if(ordinaryTriple)result[11]="triple "+third+" "+(foeColumns[2]??"-");
+   battlers.Add(ordinaryTriple?"formation5 triple":"formation5 double");
+  }else{
+   if(first<0)return rows;
+   if(result[8]==rows[8]){
+    if(result.Length<=10||four||U32(ram,root+0x1c)!=0)return rows;
+    result[8]="-";
+   }
   }
   result[9]=first+rows[9].Substring(rows[9].IndexOf(' '));
-  if(ordinaryTriple&&!multi&&third>=0&&result.Length==12)battlers.Add("formation5 triple");
   if(fieldLine!=null&&battlers.Count>=2){
    int count=second>=0?4:2;
    FieldEffects4(ram,fieldAt,count,battlers);
