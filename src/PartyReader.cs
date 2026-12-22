@@ -374,10 +374,14 @@ internal sealed class PartyReader {
  }
  // Gen IV BattleMon. The tracker address points to statBoosts at +0x18.
  // Only accept a whole, matching battler. Switch animations can mix two slots.
- static string Battle4(byte[] ram,int stage,string[] fields,int slot,out string condition){
+ static string Battle4(byte[] ram,int stage,int member,string[] fields,int slot,out string condition){
   condition=null;
   int b=stage-0x18;
-  if(b<0||b>ram.Length-0xc0||U16(ram,b)!=int.Parse(fields[0])||
+  if(b<0||b>ram.Length-0xc0)return null;
+  // BtlCmd_Transform copies through ability, leaving personality, OT and HP intact.
+  bool transformed=(U32(ram,b+0x70)&(1u<<21))!=0;
+  int species=U16(ram,b);
+  if(species<1||species>493||(!transformed&&species!=int.Parse(fields[0]))||
      U32(ram,b+0x68)!=uint.Parse(fields[1])||U32(ram,b+0x74)!=uint.Parse(fields[29])||
      ram[b+0x34]!=int.Parse(fields[2])||U32(ram,b+0x50)!=uint.Parse(fields[4])||
      U32(ram,b+0x4c)>U32(ram,b+0x50))return null;
@@ -387,6 +391,8 @@ internal sealed class PartyReader {
   int[] statOffsets={2,4,8,10,6};
   foreach(int offset in statOffsets)if(U16(ram,b+offset)<1||U16(ram,b+offset)>999)return null;
   for(int j=0;j<4;j++)if(U16(ram,b+12+j*2)>467||ram[b+0x2c+j]>64)return null;
+  // Keep the original ability, moves/PP and form for persistent observations.
+  string original=transformed?" "+species+" "+String.Join(" ",fields,11,9)+" "+Condition(ram,member).Split()[1]:"";
   for(int j=0;j<5;j++)fields[5+j]=U16(ram,b+statOffsets[j]).ToString();
   fields[10]=U32(ram,b+0x4c).ToString();
   fields[11]=ability.ToString();
@@ -396,7 +402,7 @@ internal sealed class PartyReader {
   }
   fields[20]=U16(ram,b+0x78).ToString();
   condition=ram[b+0x6c]+" "+(ram[b+0x26]&31);
-  return "active4 "+slot+" "+fields[1]+" "+(t1>9?t1-1:t1)+" "+(t2>9?t2-1:t2)+" "+weight;
+  return "active4 "+slot+" "+fields[1]+" "+(t1>9?t1-1:t1)+" "+(t2>9?t2-1:t2)+" "+weight+original;
  }
  string[] BattleRows(byte[] ram,string[] rows,out int team){
   team=-1;
@@ -421,11 +427,12 @@ internal sealed class PartyReader {
   int root=enemy-(four?(hg?0x523c:code.StartsWith("CPU")?0x488c:0x47f0):(bw?0x1a1c:0x14c8));
   if(root<0)return rows;
   int stride=4,active=2;
-  bool multi=false;int trainerCount=0;
+  bool multi=false,ordinaryTriple=false;int trainerCount=0;
   if(!four){
    int mode=enemy+(bw?0x3b0a4:0x3c530);
    if(mode>=ram.Length||ram[mode]>3)return rows;
    active=Math.Min(3,1+ram[mode]);
+   ordinaryTriple=ram[mode]==2;
    // Gen V has one 0x1c block per trainer, alternating sides.
    while(trainerCount<6&&U32(ram,root+0x18+trainerCount*0x1c)!=0)trainerCount++;
    if(trainerCount>2){multi=true;stride=0x38;active=trainerCount/2;}
@@ -490,7 +497,7 @@ internal sealed class PartyReader {
    if(Array.Exists(offsets,n=>ram[stage+n]>12))continue;
    string condition=null;
    if(four){
-    string liveData=Battle4(ram,stage,fields,opponent?6+position/2:slot-2,out condition);
+    string liveData=Battle4(ram,stage,member,fields,opponent?6+position/2:slot-2,out condition);
     if(liveData!=null)battlers.Add(liveData);
    }
    // capture.lua uses the species field as its base, 12 bytes past live.
@@ -511,10 +518,23 @@ internal sealed class PartyReader {
     result[slot]=mon;
    }else if(position==1)result[8]=mon;
    else if(position==3&&(second>=0||multi)){Array.Resize(ref result,11);result[10]="double "+second+" "+mon;}
-   else if(position==5&&(third>=0||multi)&&result.Length==11){Array.Resize(ref result,12);result[11]="triple "+third+" "+mon;}
+   else if(position==5&&(third>=0||multi)&&(second>=0||multi)){
+    Array.Resize(ref result,12);
+    if(result[10]==null){
+     if(U32(ram,root+0x1c+stride)!=0)return rows;
+     result[10]="double "+second+" -";
+    }
+    result[11]="triple "+third+" "+mon;
+   }
   }
-  if(first<0||result[8]==rows[8])return rows;
+  if(first<0)return rows;
+  if(result[8]==rows[8]){
+   // A fainted or switching left slot must not hide a valid right opponent.
+   if(result.Length<=10||four||U32(ram,root+0x1c)!=0)return rows;
+   result[8]="-";
+  }
   result[9]=first+rows[9].Substring(rows[9].IndexOf(' '));
+  if(ordinaryTriple&&!multi&&third>=0&&result.Length==12)battlers.Add("formation5 triple");
   if(battlers.Count>0){
    int start=result.Length;
    Array.Resize(ref result,start+battlers.Count);

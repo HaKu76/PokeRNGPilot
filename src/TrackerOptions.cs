@@ -207,14 +207,17 @@ public partial class Pilot {
    int targetKeys=PadMask(4)|PadMask(5);
    if((pressed&targetKeys)!=0&&CanFocusFoe&&pick<6){
     // BattleHandlerBase indexes enemy slots from 1. L increments, R decrements.
-    int first=slots[6]!=null?6:7,lastEnemy=slots[8]!=null?8:7;
+    int first=slots[6]!=null?6:slots[7]!=null?7:8,lastEnemy=slots[8]!=null?8:7;
     int current=focusedFoe<6?first:focusedFoe;
-    FocusFoe((keys&targetKeys)==targetKeys?-1:Math.Max(first,Math.Min(lastEnemy,current+((pressed&PadMask(4))!=0?1:-1))));
+    int step=(pressed&PadMask(4))!=0?1:-1;
+    int next=current+step;
+    while(next>=first&&next<=lastEnemy&&slots[next]==null)next+=step;
+    FocusFoe((keys&targetKeys)==targetKeys?-1:Math.Max(first,Math.Min(lastEnemy,next)));
     return;
    }
    if((pressed&PadMask(0))==0)return;
    ClearPadStat();
-   if(slots[6]==null&&pinnedFoe==null){CycleBattler(1);return;}
+   if(slots[6]==null&&slots[7]==null&&slots[8]==null&&pinnedFoe==null){CycleBattler(1);return;}
    int[] order=pinnedFoe!=null?new[]{lead>=0?lead:0,6}:new[]{lead,partner,thirdPartner,6,7,8};
    int start=Array.IndexOf(order,pick);
    for(int i=1;i<=order.Length;i++){

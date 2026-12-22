@@ -2661,6 +2661,14 @@ return {afterRedraw=function()
     if($currentMeta.Invoke($p,(,$activeSlots[1]))[2] -ne 10){throw "Changed type $code"}
     if(!$bonus.Invoke($p,@(55,$activeSlots[1].PSObject.BaseObject)) -or $bonus.Invoke($p,@(85,$activeSlots[1].PSObject.BaseObject))){throw "Updated STAB $code"}
     $battleRam[$rootAt-24]=2
+    $battleRam[$rootAt-24+114]=32
+    $transformed=[string[]](& $read4)
+    $p.UpdateTeam($transformed,$null)
+    $transMeta=$currentMeta.Invoke($p,(,$activeSlots[1]))
+    if($transMeta[0] -ne 2 -or $activeSlots[1][0] -ne 1 -or $activeSlots[1][1] -ne 22 -or $activeSlots[1][12] -ne 85){throw "Transform identity $code"}
+    $record=$t.GetField('records',$f).GetValue($p)['1-00000016']
+    if(!$record -or $record[12] -eq 85 -or $record[11] -eq 26){throw "Transform leaked into record $code"}
+    $battleRam[$rootAt-24+114]=0
     $battleRam[$rootAt+192+92]=1
     $switched=[string[]](& $read4)
     $p.UpdateTeam($switched,$null)
@@ -2924,7 +2932,42 @@ return {afterRedraw=function()
     $near=$range.Invoke($p,@(33))
     if(!$near -or $near -eq $range.Invoke($p,@(16)) -or $near -eq $range.Invoke($p,@(89))){throw "Triple range $code"}
     $t.GetField('pick',$f).SetValue($p,1)
-    if($power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne '200/80/120'){throw "triple punishment $code"}
+    $reach=$t.GetMethod('OutOfReach',$f)
+    if(!$reach.Invoke($p,@(33,6)) -or $reach.Invoke($p,@(16,6)) -or $reach.Invoke($p,@(33,8))){throw "Triple reach $code"}
+    $t.GetMethod('FocusFoe',$f).Invoke($p,@(6))
+    if($range.Invoke($p,@(33)) -eq $near){throw "Triple focus warning $code"}
+    $t.GetMethod('FocusFoe',$f).Invoke($p,@(-1))
+    foreach($position in @(@(1,([string][char]0x2014+'/80/120')),@(2,('200/80/'+[char]0x2014)),@(0,'200/80/120'))){
+     $t.GetField('pick',$f).SetValue($p,$position[0])
+     $result=$power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0'))
+     if($result -ne $position[1]){throw "Triple punishment $code $result vs $position"}
+    }
+    $t.GetField('pick',$f).SetValue($p,6)
+    if(!$reach.Invoke($p,@(33,1)) -or $reach.Invoke($p,@(33,0))){throw "Enemy triple reach $code"}
+    foreach($missing in 0,1){
+     $partial=$ram.Clone()
+     [Array]::Clear($partial,($rootAt+28+4*$missing),4)
+     $partialRows=$panelRead.Invoke($reader,@($partial.PSObject.BaseObject,$null))
+     $p.UpdateTeam($partialRows,$null)
+     if($null -ne $team5[6+$missing] -or $team5[8][1] -ne 26){throw "Missing opponent $code $missing"}
+     $p.Width=328
+     $hit=$t.GetMethod('Hit',$f)
+     if($hit.Invoke($p,@((208+24*$missing),10)) -ne -1 -or $hit.Invoke($p,@(258,10)) -ne 57){throw "Empty opponent tab $code $missing"}
+    }
+    $swapped=$ram.Clone()
+    [Array]::Copy($ram,$rootAt,$swapped,($rootAt+4),4)
+    [Array]::Copy($ram,($rootAt+4),$swapped,$rootAt,4)
+    $swappedRows=$panelRead.Invoke($reader,@($swapped.PSObject.BaseObject,$null))
+    $p.UpdateTeam($swappedRows,$null)
+    $t.GetField('pick',$f).SetValue($p,1)
+    if($reach.Invoke($p,@(33,6)) -or $reach.Invoke($p,@(33,8))){throw "Stale edge after moving to center $code"}
+    $t.GetField('pick',$f).SetValue($p,0)
+    if(!$reach.Invoke($p,@(33,6))){throw "Stale center after moving to edge $code"}
+    $swapped[$modeAt]=3
+    $p.UpdateTeam($panelRead.Invoke($reader,@($swapped.PSObject.BaseObject,$null)),$null)
+    if($reach.Invoke($p,@(33,6))){throw "Stale triple formation $code"}
+    $p.UpdateTeam($trio,$null)
+    $t.GetField('pick',$f).SetValue($p,0)
     $p.Width=328
     $hit=$t.GetMethod('Hit',$f)
     $pad=$t.GetMethod('HandlePad',$f)

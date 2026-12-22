@@ -769,18 +769,22 @@ public partial class Pilot {
    int key=FormKey(mon);
    return formLevels.ContainsKey(key)?key:int.Parse(stats[mon[0]-1].Split()[0]);
   }
+  int BattleSpecies(long[] mon){
+   long[] live;
+   return generation==4&&liveBattlers.TryGetValue(mon,out live)&&live.Length==16?(int)live[5]:(int)mon[0];
+  }
   int FormKey(long[] mon){
    if(formStats.Count==0||mon==null||(mon.Length!=34&&mon.Length!=41))return 0;
    long form=mon[mon.Length-1];
    if(form<=0||form>=32)return 0;
-   int key=(int)mon[0]*32+(int)form;
+   int key=BattleSpecies(mon)*32+(int)form;
    return formStats.ContainsKey(key)?key:0;
   }
   readonly Dictionary<long[],long[]> liveBattlers=new Dictionary<long[],long[]>();
   int[] MemberData(long[] mon){
    if(pinnedFoe!=null&&mon==pinnedFoe)return pinnedStats;
    int key=FormKey(mon);
-   var data=key==0?Array.ConvertAll(stats[mon[0]-1].Split(),int.Parse):formStats[key];
+   var data=key==0?Array.ConvertAll(stats[BattleSpecies(mon)-1].Split(),int.Parse):formStats[key];
    long[] battle;
    if(liveBattlers.TryGetValue(mon,out battle)){
     if(key!=0)data=(int[])data.Clone();
@@ -1116,8 +1120,24 @@ public partial class Pilot {
    return 30+bits*40/63;
   }
   static readonly byte[] ranges5=File.ReadAllBytes(Asset("range5.bin"));
+  bool ordinaryTriple;
+  int BattleColumn(int slot){
+   if(slot<0||slot>=slots.Length||slots[slot]==null)return -1;
+   return slot>=6?slot-6:slot==lead?0:slot==partner?1:slot==thirdPartner?2:-1;
+  }
+  bool OutOfReach(int move,int target){
+   if(!ordinaryTriple||pinnedFoe!=null||slots[8]==null||move<=0||move>=ranges5.Length)return false;
+   switch(ranges5[move]){
+    case 2:case 8:case 9:case 10:case 11:break;
+    default:return false;
+   }
+   // Each trainer's slots run from their own left to right, mirrored across the field.
+   int from=BattleColumn(pick),to=BattleColumn(target);
+   return from>=0&&from==to&&from!=1&&(pick<6)!=(target<6);
+  }
   string TripleRange(int move){
    if(generation!=5||slots[8]==null||move<=0||move>=ranges5.Length)return "";
+   if(pick<6&&focusedFoe>=6&&OutOfReach(move,focusedFoe))return UI.T("超出射程","Too far");
    switch(ranges5[move]){
     case 22:return UI.T("可跨位","Long range");
     case 9:return UI.T("周围全体","Nearby");
@@ -1133,7 +1153,7 @@ public partial class Pilot {
    }
   }
   int focusedFoe=-1;
-  bool CanFocusFoe{get{return (generation==4||generation==5)&&pinnedFoe==null&&slots[7]!=null;}}
+  bool CanFocusFoe{get{return (generation==4||generation==5)&&pinnedFoe==null&&(slots[7]!=null||slots[8]!=null);}}
   void FocusFoe(int slot){
    if(!CanFocusFoe||slot>=6&&(slot>8||slots[slot]==null))return;
    focusedFoe=slot;hover=-1;tip.SetToolTip(this,"");Invalidate();
@@ -1198,6 +1218,7 @@ public partial class Pilot {
     for(int i=0;i<powers.Length;i++){
      int slot=TargetSlot(i);
      var target=ViewedTarget(slot);
+     if((target==null&&TargetCount>1)||OutOfReach(move,slot)){powers[i]="—";continue;}
      if(move==386)powers[i]=StagePower(target,true);
      else if(WeightMove(move))powers[i]=WeightPower(move,user,target==null?0:Weight(target));
      else{
@@ -1856,7 +1877,7 @@ public partial class Pilot {
     if(x>=Width-57)return ViewedMember!=null?15:44;
     if(x>=198&&pinnedFoe!=null)return 6;
     if(x>=198&&slots[8]!=null&&x>=198+2*((Width-256)/3))return 57;
-    if(x>=198&&slots[7]!=null&&x>=198+(Width-256)/(slots[8]!=null?3:2))return 49;
+    if(x>=198&&(slots[7]!=null||slots[8]!=null)&&x>=198+(Width-256)/(slots[8]!=null?3:2))return slots[7]!=null?49:-1;
     int n=x<198?x/33:6;
     return slots[n]!=null?n:-1;
    }
@@ -1970,7 +1991,9 @@ public partial class Pilot {
    var genderLine=Array.Find(data,line=>line.StartsWith("genders "));
    var rivalLine=Array.Find(data,line=>line.StartsWith("rival-name "));
    var resultLine=Array.Find(data,line=>line.StartsWith("battle-result "));
-   string key=String.Join("|",battlers)+resultLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty+Array.Find(data,line=>line.StartsWith("foe-slots "));
+   bool tripleLayout=generation==5&&Array.IndexOf(data,"formation5 triple")>=0;
+   string key=(tripleLayout?"triple":"")+String.Join("|",battlers)+resultLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty+Array.Find(data,line=>line.StartsWith("foe-slots "));
+   ordinaryTriple=tripleLayout;
    if(last==key){AdvanceExtensions(data[0],Environment.TickCount);return;}
    ReadField(fieldStatus,sideStatus,effects,delayed);
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
@@ -2021,15 +2044,22 @@ public partial class Pilot {
     if(parts.Length<20||!Numbers(parts,out a))continue;
     if(a[0]<=0||a[0]>stats.Length||stats[a[0]-1]=="0"||a[4]<=0||a[10]>a[4]||a[1]<0||
        a[2]<1||a[2]>100||a[11]<0||a[11]>(ds?abilities.Length:1))continue;
+    long[] observation=a;
     if(generation==3?a.Length==40:a.Length==41)foreach(string row in battlers){
      long[] live;
-     if(Numbers(row.Substring(8).Split(),out live)&&(live.Length==5||(generation==3&&live.Length==6))&&live[0]==i&&live[1]==a[1]&&
+     if(Numbers(row.Substring(8).Split(),out live)&&(live.Length==5||(generation==3&&live.Length==6)||
+        (generation==4&&live.Length==16&&live[5]>0&&live[5]<=493&&live[6]>=0&&live[6]<=123))&&live[0]==i&&live[1]==a[1]&&
         live[2]>=0&&live[2]<17&&live[3]>=0&&live[3]<17&&(generation!=4?live[4]==0:live[4]>0&&live[4]<=10000)){
+      if(generation==4&&live.Length==16){
+       observation=(long[])a.Clone();
+       Array.Copy(live,6,observation,11,9);
+       observation[40]=live[15];
+      }
       liveBattlers[a]=live;
       break;
      }
     }
-    slots[i]=a;Observe(a,i>=6);
+    slots[i]=a;Observe(observation,i>=6);
    }
    if(!CanFocusFoe||focusedFoe>=6&&slots[focusedFoe]==null)focusedFoe=-1;
    if(gameGroup=="CPU"&&!firstFightComplete&&slots[0]!=null){
@@ -2062,6 +2092,7 @@ public partial class Pilot {
    return true;
   }
   void Sprite(Graphics g,int id,int x,int y,int size,bool shiny=false,long[] member=null,int variant=0){
+   if(member!=null&&id==member[0])id=BattleSpecies(member);
    int key=variant!=0?variant:FormKey(member);
    string file;
    if(id==410&&iconSet==0&&gbaDeoxysName.Length>0)key=GbaDeoxysIcon;
@@ -2132,7 +2163,7 @@ public partial class Pilot {
     if(pinnedFoe!=null){
      box(198,0,w-256,32,pick>=6?"613B44":"232326");
      label(UI.T("已锁定","Locked"),198+(w-256-40)/2,10,gold);
-    }else if(slots[7]!=null){
+    }else if(slots[7]!=null||slots[8]!=null){
      int enemies=slots[8]!=null?3:2,half=(w-256)/enemies;
      for(int i=0;i<enemies;i++){
       int left=198+i*half;
@@ -2343,7 +2374,7 @@ public partial class Pilot {
      PixelIcon(g,gearIcon,split-14,39,hover==52?gold:drawingPartyTheme?white:"gear");
      PixelIcon(g,favorite?markedIcon:bookmarkIcon,split-14,56,favorite||hover==53?gold:dim);
     }
-    string displayed=DisplayName(pick,meta[0]);
+    string displayed=BattleSpecies(a)!=a[0]?"→ "+species[meta[0]-1]:DisplayName(pick,meta[0]);
     int gender=displayGender?MonGender(a):255;
     int nameSpace=split-(ds?82:67)-(gender==255?0:12);
     while(displayed.Length>1&&g.MeasureString(displayed,font,1000,StringFormat.GenericTypographic).Width>nameSpace)
@@ -2517,7 +2548,8 @@ public partial class Pilot {
       int targets=TargetCount;
       for(int j=0;j<targets;j++){
        int target=TargetSlot(j);
-       if(target>=0)DrawEffect(label,m,target,w-163-13*(targets-1-j),y);
+       if(OutOfReach(m,target))label("—",w-163-13*(targets-1-j),y,dim);
+       else if(target>=0)DrawEffect(label,m,target,w-163-13*(targets-1-j),y);
       }
      }
      label(powerText,w-(powerText.Length>7?115:powerText.Length>3?104:92),y,stab?green:"lowerText");
