@@ -1232,7 +1232,7 @@ public partial class Pilot {
    return slot>=6?slot-6:slot==lead?0:slot==partner?1:slot==thirdPartner?2:-1;
   }
   bool OutOfReach(int move,int target){
-   if(!ordinaryTriple||pinnedFoe!=null||slots[8]==null||move<=0||move>=ranges5.Length)return false;
+   if(!ordinaryTriple||pinnedFoe!=null||move<=0||move>=ranges5.Length)return false;
    switch(ranges5[move]){
     case 2:case 8:case 9:case 10:case 11:break;
     default:return false;
@@ -1242,7 +1242,7 @@ public partial class Pilot {
    return from>=0&&from==to&&from!=1&&(pick<6)!=(target<6);
   }
   string TripleRange(int move){
-   if(generation!=5||slots[8]==null||move<=0||move>=ranges5.Length)return "";
+   if(generation!=5||(!ordinaryTriple&&slots[8]==null)||move<=0||move>=ranges5.Length)return "";
    if(pick<6&&focusedFoe>=6&&OutOfReach(move,focusedFoe))return UI.T("超出射程","Too far");
    switch(ranges5[move]){
     case 22:return UI.T("可跨位","Long range");
@@ -1259,6 +1259,7 @@ public partial class Pilot {
    }
   }
   int focusedFoe=-1;
+  int FoeColumns{get{return ordinaryTriple||slots[8]!=null?3:slots[7]!=null?2:1;}}
   bool CanFocusFoe{get{return (generation==4||generation==5)&&pinnedFoe==null&&(slots[7]!=null||slots[8]!=null);}}
   void FocusFoe(int slot){
    if(!CanFocusFoe||slot>=6&&(slot>8||slots[slot]==null))return;
@@ -1272,6 +1273,7 @@ public partial class Pilot {
   }
   int TargetCount{
    get{
+    if(ordinaryTriple&&pick<6&&focusedFoe<6&&pinnedFoe==null)return 3;
     for(int i=2;i>=1;i--){
      int slot=TargetSlot(i);
      if(slot>=0&&slots[slot]!=null)return i+1;
@@ -1294,13 +1296,13 @@ public partial class Pilot {
    }
   }
   string MoveAccuracy(int move,long[] user,string original){
-   if(!variablePower||!(hoenn||kanto)||slots[6]==null||(move!=12&&move!=32&&move!=90&&move!=329))
+   if(!variablePower||!(hoenn||kanto||generation==4||generation==5)||(slots[6]==null&&slots[7]==null&&slots[8]==null)||(move!=12&&move!=32&&move!=90&&move!=329))
     return original=="0"?"-":original;
    var values=new string[TargetCount];
    for(int i=0;i<values.Length;i++){
     int slot=TargetSlot(i);
     var target=ViewedTarget(slot);
-    if(target==null){values[i]="—";continue;}
+    if(target==null||OutOfReach(move,slot)){values[i]="—";continue;}
     long delta=user[2]-target[2];
     values[i]=delta<0?"×":Math.Min(100,30+delta).ToString();
    }
@@ -1982,8 +1984,10 @@ public partial class Pilot {
     if(x<0)return -1;
     if(x>=Width-57)return ViewedMember!=null?15:44;
     if(x>=198&&pinnedFoe!=null)return 6;
-    if(x>=198&&slots[8]!=null&&x>=198+2*((Width-256)/3))return 57;
-    if(x>=198&&(slots[7]!=null||slots[8]!=null)&&x>=198+(Width-256)/(slots[8]!=null?3:2))return slots[7]!=null?49:-1;
+    if(x>=198&&FoeColumns>1){
+     int col=Math.Min(FoeColumns-1,(x-198)/Math.Max(1,(Width-256)/FoeColumns));
+     return slots[6+col]==null?-1:col==0?6:col==1?49:57;
+    }
     int n=x<198?x/33:6;
     return slots[n]!=null?n:-1;
    }
@@ -2270,8 +2274,8 @@ public partial class Pilot {
     if(pinnedFoe!=null){
      box(198,0,w-256,32,pick>=6?"613B44":"232326");
      label(UI.T("已锁定","Locked"),198+(w-256-40)/2,10,gold);
-    }else if(slots[7]!=null||slots[8]!=null){
-     int enemies=slots[8]!=null?3:2,half=(w-256)/enemies;
+    }else if(FoeColumns>1){
+     int enemies=FoeColumns,half=(w-256)/enemies;
      for(int i=0;i<enemies;i++){
       int left=198+i*half;
       box(left,0,half-1,32,pick==6+i?"613B44":"232326");

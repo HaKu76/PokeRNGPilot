@@ -3143,6 +3143,27 @@ return {afterRedraw=function()
      $hit=$t.GetMethod('Hit',$f)
      if($hit.Invoke($p,@((208+24*$missing),10)) -ne -1 -or $hit.Invoke($p,@(258,10)) -ne 57){throw "Empty opponent tab $code $missing"}
     }
+    $partial=$ram.Clone()
+    [Array]::Clear($partial,($rootAt+36),4)
+    $p.UpdateTeam($panelRead.Invoke($reader,@($partial.PSObject.BaseObject,$null)),$null)
+    $t.GetField('pick',$f).SetValue($p,1)
+    if($null -ne $team5[8] -or !$reach.Invoke($p,@(33,6))){throw "Missing far foe range $code"}
+    $accuracy5=$t.GetMethod('MoveAccuracy',$f)
+    foreach($moveID in 12,32,90,329){
+     $actual=$accuracy5.Invoke($p,@($moveID,$team5[1].PSObject.BaseObject,'30'))
+     if(!$actual.StartsWith(([string][char]0x2014+'/'))){throw "Triple OHKO $code $moveID $actual"}
+    }
+    foreach($survivor in 0,1,2){
+     $single=$ram.Clone()
+     foreach($i in 0,1,2){if($i -ne $survivor){[Array]::Clear($single,($rootAt+28+4*$i),4)}}
+     $p.UpdateTeam($panelRead.Invoke($reader,@($single.PSObject.BaseObject,$null)),$null)
+     $t.GetField('pick',$f).SetValue($p,0)
+     if($t.GetProperty('TargetCount',$f).GetValue($p,$null) -ne 3){throw "Lost triple columns $code $survivor"}
+     foreach($col in 0,1,2){
+      $expected=if($col -eq $survivor){@(6,49,57)[$col]}else{-1}
+      if($hit.Invoke($p,@((208+24*$col),10)) -ne $expected){throw "Single remaining foe $code $survivor $col"}
+     }
+    }
     $swapped=$ram.Clone()
     [Array]::Copy($ram,$rootAt,$swapped,($rootAt+4),4)
     [Array]::Copy($ram,($rootAt+4),$swapped,$rootAt,4)

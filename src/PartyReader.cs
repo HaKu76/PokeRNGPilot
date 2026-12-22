@@ -604,6 +604,13 @@ internal sealed class PartyReader {
     result[11]="triple "+third+" "+mon;
    }
   }
+  // Preserve our third battler and the mirrored columns when the far foe leaves.
+  if(ordinaryTriple&&!multi&&third>=0&&second>=0&&result.Length<=11&&U32(ram,root+0x1c+2*stride)==0){
+   if(result.Length==10&&(result[8]==rows[8]||U32(ram,root+0x1c+stride)!=0))return rows;
+   Array.Resize(ref result,12);
+   if(result[10]==null)result[10]="double "+second+" -";
+   result[11]="triple "+third+" -";
+  }
   if(first<0)return rows;
   if(result[8]==rows[8]){
    // A fainted or switching left slot must not hide a valid right opponent.
