@@ -1603,17 +1603,11 @@ public partial class Pilot {
    MouseUp+=(o,e)=>{extensionButtons&=~e.Button;ExtensionMouse(e.X,e.Y,0);};
    MouseWheel+=(o,e)=>{
     if(ExtensionMouse(e.X,e.Y,e.Delta)||customScreen!=null)return;
-    if(bagOpen){
-     if(e.Delta>0&&bagPage>0)bagPage--;
-     if(e.Delta<0&&(bagPage+1)*6<bagRows.Count)bagPage++;
-     Invalidate();return;
-    }
-    if((generation==4||generation==5)&&page==ViewPage.Home&&!statsOpen&&detail<0&&e.Delta!=0){
-     CycleBattler(e.Delta<0?1:-1);return;
-    }
-    if(page!=ViewPage.Coverage||!coverageList)return;
-    if(e.Delta>0&&coverageStart>0)CoverageClick(134);
-    if(e.Delta<0&&coverageStart+RowCount<coverageGroups[coverageGroup].Count)CoverageClick(135);
+    if(e.Delta==0||optionsPanel!=null||dexPanel!=null)return;
+    int step=e.Delta<0?1:-1;
+    if(!bagOpen&&(generation==4||generation==5)&&page==ViewPage.Home&&!statsOpen&&detail<0)
+     CycleBattler(step);
+    else StepPanelPage(step);
    };
    MouseMove+=(o,e)=>{
     extensionButtons=e.Button;
@@ -1722,8 +1716,7 @@ public partial class Pilot {
     if(hit>=60&&hit<65){if(hideValues&&pick>=6)return;hit=9;}
     if(bagOpen&&hit>=80&&hit<=86){
      if(hit<=83){bagPage=0;FilterBag(hit-80);}
-     else if(hit==84)bagPage--;
-     else if(hit==85)bagPage++;
+     else if(hit==84||hit==85)StepPanelPage(hit==84?-1:1);
      else bagOpen=false;
      Invalidate();return;
     }
@@ -1774,7 +1767,7 @@ public partial class Pilot {
      roaming=roamers[hit-90];selectedRoamer=(int)roaming[0];Invalidate();return;
     }
     if(hit==43){selectedRoamer=0;page=ViewPage.Map;Invalidate();return;}
-    if(hit==41||hit==42){scroll=Math.Max(0,scroll+(hit==41?-6:6));Invalidate();return;}
+    if(hit==41||hit==42){StepPanelPage(hit==41?-1:1);return;}
     scroll=0;
     if(hit==15||hit==16||hit>=20&&hit<30){
      NavigatePanel(hit);return;
@@ -1824,7 +1817,7 @@ public partial class Pilot {
     return y>=38?20+((y-38)/32)*2+column:15;
    }
    if(page==ViewPage.History||page==ViewPage.Seen){
-    if(y>=201)return x<Width/2?41:42;
+    if(y>=201)return x<Width/2?(scroll>0?41:-1):(scroll+6<HistoryRows().Count?42:-1);
     int row=(y-63)/22;
     return y>=63&&HistoryLink(row)>0?150+row:-1;
    }

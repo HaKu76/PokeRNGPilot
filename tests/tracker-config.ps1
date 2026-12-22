@@ -400,6 +400,23 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
    $t.GetField('pick',$f).SetValue($histPanel,0)
    $link=$t.GetMethod('HistoryLink',$f)
    $hh=$t.GetMethod('HitBody',$f)
+   $wheel={param($hostPanel,$amount)
+    $t.GetMethod('OnMouseWheel',$f).Invoke($hostPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,100,110,$amount)))
+   }
+   $offset=$t.GetField('scroll',$f)
+   foreach($kind in 'Seen','History'){
+    $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,$kind))
+    $entries=$t.GetMethod('HistoryRows',$f).Invoke($histPanel,@())
+    $originalCount=$entries.Count
+    if(!$originalCount){throw "Missing $kind fixture $sampleCode"}
+    while($entries.Count -lt 7){$entries.Add($entries[0])}
+    & $wheel $histPanel -120
+    & $wheel $histPanel -120
+    if($offset.GetValue($histPanel) -ne 6 -or $hh.Invoke($histPanel,@(290,210)) -ne -1){throw "Last $kind page $sampleCode"}
+    & $wheel $histPanel 120
+    if($offset.GetValue($histPanel) -ne 0 -or $hh.Invoke($histPanel,@(20,210)) -ne -1){throw "First $kind page $sampleCode"}
+    $entries.RemoveRange($originalCount,($entries.Count-$originalCount))
+   }
    if($link.Invoke($histPanel,@(0)) -ne 4 -or $hh.Invoke($histPanel,@(30,68)) -ne 150){throw "History lookup $sampleCode"}
    if($sampleCode -in 'BPEJ','CPUJ','IREJ'){
     $t.GetMethod('ShowOptions',$f).Invoke($histPanel,@(3))
@@ -425,7 +442,24 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
    $t.GetField('scroll',$f).SetValue($histPanel,0)
    foreach($section in 'History','Seen'){
     $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,$section))
-    if($link.Invoke($histPanel,@(0)) -ne 4){throw "History species $sampleCode"}
+    $wheel={param($hostPanel,$amount)
+    $t.GetMethod('OnMouseWheel',$f).Invoke($hostPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,100,110,$amount)))
+   }
+   $offset=$t.GetField('scroll',$f)
+   foreach($kind in 'Seen','History'){
+    $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,$kind))
+    $entries=$t.GetMethod('HistoryRows',$f).Invoke($histPanel,@())
+    $originalCount=$entries.Count
+    if(!$originalCount){throw "Missing $kind fixture $sampleCode"}
+    while($entries.Count -lt 7){$entries.Add($entries[0])}
+    & $wheel $histPanel -120
+    & $wheel $histPanel -120
+    if($offset.GetValue($histPanel) -ne 6 -or $hh.Invoke($histPanel,@(290,210)) -ne -1){throw "Last $kind page $sampleCode"}
+    & $wheel $histPanel 120
+    if($offset.GetValue($histPanel) -ne 0 -or $hh.Invoke($histPanel,@(20,210)) -ne -1){throw "First $kind page $sampleCode"}
+    $entries.RemoveRange($originalCount,($entries.Count-$originalCount))
+   }
+   if($link.Invoke($histPanel,@(0)) -ne 4){throw "History species $sampleCode"}
     $t.GetMethod('OnMouseDown',$f).Invoke($histPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,30,68,0)))
     $opened=$t.GetField('dexPanel',$f).GetValue($histPanel)
     if(!$opened -or $opened.IsDisposed){throw "History click $section $sampleCode"}
@@ -2181,6 +2215,9 @@ return {afterRedraw=function()
    $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,240,221,0)))
    $lastPage=[int][Math]::Ceiling($effects.Count/6.0)
    if($lastPage -lt 2){throw 'Missing battle effects'}
+   & $wheel $p -120
+   if($t.GetField('fieldPage',$f).GetValue($p) -ne 1){throw "Field wheel $code"}
+   & $wheel $p 120
    foreach($i in ((1..$lastPage)+@(0))){
     $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,($p.Width-80),45,0)))
     if($i -eq 1){

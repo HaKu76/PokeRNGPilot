@@ -141,7 +141,7 @@ public partial class Pilot {
    return -1;
   }
   int PadMask(int action){return 1<<padBindings[action];}
-  void PageByPad(int step){
+  void StepPanelPage(int step){
    if(bagOpen)bagPage=Math.Max(0,Math.Min((bagRows.Count-1)/6,bagPage+step));
    else if(page==ViewPage.History||page==ViewPage.Seen)
     scroll=Math.Max(0,Math.Min((HistoryRows().Count-1)/6*6,scroll+6*step));
@@ -184,8 +184,8 @@ public partial class Pilot {
     return;
    }
    if(page!=ViewPage.Home||bagOpen){
-    if((pressed&PadMask(6))!=0)PageByPad(-1);
-    else if((pressed&PadMask(7))!=0)PageByPad(1);
+    if((pressed&PadMask(6))!=0)StepPanelPage(-1);
+    else if((pressed&PadMask(7))!=0)StepPanelPage(1);
     return;
    }
    if(gba&&padStat<0&&(pressed&PadMask(8))!=0){
