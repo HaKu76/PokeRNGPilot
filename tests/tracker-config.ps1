@@ -2070,6 +2070,24 @@ return {afterRedraw=function()
    $walking[11]='trainers FZ'
    $p.UpdateTeam($walking,$null)
    if($null -ne $t.GetField('trainerBits',$f).GetValue($p)){throw "invalid flags $code"}
+   $quickRoute=$t.GetMethod('QuickRoute',$f)
+   $routeField=$t.GetField('currentRoute',$f)
+   $townLayout=if($fr){78}else{10}
+   $safariLayout=if($fr){147}elseif($code -eq 'BPEJ'){395}else{242}
+   foreach($scenario in @(@($townLayout,12,1),@($townLayout,13,0),@($safariLayout,50,1))){
+    $walking[10]="layout $($scenario[0])"
+    $p.UpdateTeam($walking,$null)
+    $hereIndex=$routeField.GetValue($p)
+    $quickRoute.Invoke($p,@($scenario[1]))
+    $routeHost=$t.GetField('dexPanel',$f).GetValue($p)
+    $links=$routeHost.Controls.Find('NextRouteGroup',$true)
+    if($links.Count -ne $scenario[2]){throw "Quick route group $code $scenario"}
+    if($links.Count){
+     $click.Invoke($links[0],@([EventArgs]::Empty))
+     if(!$links[0].IsDisposed -or $routeField.GetValue($p) -ne $hereIndex){throw "Quick route changed location $code"}
+    }
+    $routeHost.Dispose()
+   }
    $walking[10]='layout 0'
    $p.UpdateTeam($walking,$null)
    if($t.GetField('currentRoute',$f).GetValue($p) -ne 0){throw 'stale route'}

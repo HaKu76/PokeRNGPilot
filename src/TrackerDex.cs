@@ -370,6 +370,30 @@ public partial class Pilot {
    for(int i=0;i<levels.Count;i++)levelHint+=(i%8==0?"\n":"  ")+levels[i];
    levelHint+=UI.T("\n点击查看升级招式","\nClick for level-up moves");
   }
+  // Ironmon Input.infoShortcutPressed and RouteData.getPivotOrSafariRouteIds.
+  int[] EarlyRoutes(bool safari){
+   if(kanto)return safari?new[]{147,148,149,150}:new[]{89,90,110,117};
+   bool emerald=gameGroup=="BPE";
+   if(safari)return emerald?new[]{238,239,240,241,394,395}:new[]{239,240,241,242};
+   return new[]{17,18,19,20,32,emerald?135:136};
+  }
+  int quickWalkingRoute;
+  void QuickRoute(int level){
+   int id=currentRoute;
+   if(id<=0||id>routes.Count)return;
+   int layout=routes[id-1].layout;
+   bool safari=Array.IndexOf(EarlyRoutes(true),layout)>=0;
+   if(level<13||safari){
+    bool town=kanto?layout>=78&&layout<=80:layout==1||layout==4||layout==10||layout==11;
+    if(town&&!routes[id-1].entries.Exists(e=>e[0]=="W"&&e[2]=="Walking")){
+     int first=EarlyRoutes(false)[0];
+     int index=routes.FindIndex(r=>r.layout==first);
+     if(index>=0)id=index+1;
+    }
+    quickWalkingRoute=id;
+   }
+   try{OpenDex("R",id);}finally{quickWalkingRoute=0;}
+  }
   Panel dexPanel;
   Action dexBack;
   Action<int> dexPage;
@@ -778,6 +802,22 @@ public partial class Pilot {
     header.SetBounds(36,0,width-61,28);body.Controls.Add(header);y=35;
     if(k=="R"){
      var route=routes[id-1];
+     if(hoenn||kanto){
+      bool safari=Array.IndexOf(EarlyRoutes(true),route.layout)>=0;
+      var group=EarlyRoutes(safari);
+      int at=Array.IndexOf(group,route.layout);
+      if(at>=0){
+       int nextLayout=group[(at+1)%group.Length];
+       int nextRoute=routes.FindIndex(r=>r.layout==nextLayout)+1;
+       if(nextRoute>0){
+        var nextArea=button(body,(safari?UI.T("狩猎地带","Safari Zone"):UI.T("初期道路","Early routes"))+"  "+(at+1)+"/"+group.Length+"   ›   "+routes[nextRoute-1].title,6,y,width-4,()=>{
+         quickWalkingRoute=nextRoute;
+         try{go("R",nextRoute);}finally{quickWalkingRoute=0;}
+        });
+        nextArea.Name="NextRouteGroup";y+=30;
+       }
+      }
+     }
      if(route.region!=""){
       row(route.regionTitle,gold);
       var floors=button(body,UI.T("全区训练家  ","Area trainers  ")+AreaProgress(route)+UI.T("    选择地点 ▾","    Locations ▾"),6,y,width,()=>{});
@@ -861,7 +901,11 @@ public partial class Pilot {
      }
      string area="";
      foreach(var a in route.entries)if(a[0]=="W"){
-      if(area!=a[2]){area=a[2];row(EncounterName(area),gold);}
+      if(area!=a[2]){
+       area=a[2];
+       if(quickWalkingRoute==id&&area=="Walking")scrollTo=y;
+       row(EncounterName(area),gold);
+      }
       string rate=a[6].EndsWith(".0")?a[6].Substring(0,a[6].Length-2):a[6];
       jump("P",int.Parse(a[3]),"Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5])+(rate==""?"   ":"   "+rate+"%   "));
      }

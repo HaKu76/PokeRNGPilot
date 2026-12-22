@@ -191,7 +191,7 @@ public partial class Pilot {
    if(gba&&padStat<0&&(pressed&PadMask(8))!=0){
     if(slots[6]!=null&&opposingTrainer>0)OpenDex("T",opposingTrainer);
     else if(slots[6]!=null)OpenDex("P",MemberData(pick>=6?ViewedMember:slots[6])[0]);
-    else if(currentRoute>0)OpenDex("R",currentRoute);
+    else if(currentRoute>0)QuickRoute(slots[0]==null?0:(int)slots[0][2]);
     else if(slots[0]!=null)OpenDex("P",MemberData(slots[0])[0]);
     return;
    }
