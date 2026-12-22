@@ -77,7 +77,7 @@ public partial class Pilot {
   }
   int DamageClass(int move,int type){
    if(move<1||move>moveClasses.Length)return 0;
-   if(generation==3&&move==237)return type<9?1:2;
+   if(generation==3&&(move==237||move==311))return type<9?1:2;
    return moveClasses[move-1];
   }
   readonly bool ds;
@@ -289,13 +289,14 @@ public partial class Pilot {
   void ReadField(string line,string sides,string effects,string delayed){
    for(int i=0;i<firstEffect.Length;i++)firstEffect[i]=-1;
    fieldMoves.Clear();
-   fieldEffects.Clear();weatherCaption=null;
+   fieldEffects.Clear();weatherCaption=null;weatherElement=0;hasWeather=false;
    long[] values;
    if(line==null||!(hoenn||kanto)||!Numbers(line.Substring(13).Split(' '),out values)||
       (values.Length!=4&&values.Length!=6)||Array.Exists(values,v=>v<0||v>uint.MaxValue)||values[0]>255||values[1]>255){
     fieldPage=0;return;
    }
    int weather=(int)values[0];hasWeather=weather!=0;
+   weatherElement=weather>=128?14:weather>=32?9:weather>=8?5:weather>0?10:0;
    weatherCaption=weather>=128?UI.T("冰雹","Hail"):weather>=32?UI.T("大晴天","Sun"):weather>=8?UI.T("沙暴","Sandstorm"):weather>0?UI.T("下雨","Rain"):UI.T("无特殊天气","Clear");
    if(weather!=0&&(weather&0x56)==0&&values[1]>0)weatherCaption+=" · "+values[1]+UI.T(" 回合"," turns");
    ReadSides(sides);
@@ -1102,9 +1103,37 @@ public partial class Pilot {
     return 1;
    }
   }
+  int weatherElement;
+  bool SuppressesWeather(int slot){
+   if(slot<0||slots[slot]==null)return false;
+   var mon=slots[slot];
+   int ability=MemberData(mon)[4+mon[11]];
+   return ability==13||ability==76;
+  }
+  int WeatherBallType{
+   get{
+    if(weatherElement==0||slots[6]==null||lead<0||SuppressesWeather(lead)||SuppressesWeather(partner)||
+       SuppressesWeather(6)||SuppressesWeather(7))return 0;
+    return weatherElement;
+   }
+  }
+  string MoveAccuracy(int move,long[] user,string original){
+   if(!variablePower||!(hoenn||kanto)||slots[6]==null||(move!=12&&move!=32&&move!=90&&move!=329))
+    return original=="0"?"-":original;
+   var values=new string[TargetCount];
+   for(int i=0;i<values.Length;i++){
+    int slot=TargetSlot(i);
+    var target=slot<0?null:slots[slot];
+    if(target==null){values[i]="—";continue;}
+    long delta=user[2]-target[2];
+    values[i]=delta<0?"×":Math.Min(100,30+delta).ToString();
+   }
+   return Array.TrueForAll(values,v=>v==values[0])?values[0]:String.Join("/",values);
+  }
   bool variablePower=true;
   string MovePower(int move,long[] mon,int index,string original){
    if(!variablePower)return original=="0"?"-":original;
+   if(move==311&&WeatherBallType!=0)return "100";
    if(move==263){
     int status=Status(mon);
     return status==1||status==4||status==5?"140":original;
@@ -1163,6 +1192,7 @@ public partial class Pilot {
   }
   int MoveElement(int id,long[] mon,string baseType){
    long item=mon.Length>20?mon[20]:0;
+   if(id==311&&(hoenn||kanto))return WeatherBallType;
    if(id==449&&generation>=4){
     if(item>=298&&item<=313)return plateTypes[item-298];
     if(generation>=6&&item==644)return 17;
@@ -2323,6 +2353,7 @@ public partial class Pilot {
      if(m<1||m>info.Length||m>=moves.Length){if(detail==i)detail=-1;continue;}
      var move=info[m-1].Split();
      string powerText=MovePower(m,a,i,move[1]);
+     string accuracy=MoveAccuracy(m,a,move[3]);
      bool stab=SameTypeBonus(m,a);
      int type=MoveElement(m,a,move[0]);
      if(type<0)type=types.Length-1;
@@ -2332,7 +2363,7 @@ public partial class Pilot {
       label(moves[m]+"  ›",9,157,color);label(typeNames[type]+(stab?UI.T(" · 本系"," · STAB"):""),w-110,157,stab?green:color);
       label("PP "+(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString())+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,"lowerText");
       label(TripleRange(m),w-100,176,gold);
-      label(UI.T("威力 ","Power ")+powerText+"    "+UI.T("命中 ","Accuracy ")+(move[3]=="0"?"-":move[3]),9,195,dim);
+      label(UI.T("威力 ","Power ")+powerText+"    "+UI.T("命中 ","Accuracy ")+accuracy,9,195,dim);
       label(UI.T("返回","Back"),w-49,195,green);break;
      }
      bool categories=showCategory||drawingPartyTheme;
@@ -2364,7 +2395,7 @@ public partial class Pilot {
       }
      }
      label(powerText,w-(powerText.Length>7?115:powerText.Length>3?104:92),y,stab?green:"lowerText");
-     label(move[3]=="0"?"-":move[3],w-41,y,"lowerText");
+     label(accuracy,w-(accuracy.Length>3?54:41),y,"lowerText");
     }
     g.Restore(badgeState);bodyFrame=Rectangle.Empty;
     if(StageView){

@@ -1961,6 +1961,29 @@ return {afterRedraw=function()
    if($t.GetProperty('DamageView',$f).GetValue($p)){throw "Stale damage $code"}
    $effects=$t.GetField('fieldEffects',$f).GetValue($p)
    $caption=$t.GetField('weatherCaption',$f)
+   $weatherMove=$t.GetMethod('MoveType',$f)
+   $acc=$t.GetMethod('MoveAccuracy',$f)
+   $team=$t.GetField('slots',$f).GetValue($p)
+   foreach($pair in @(@(5,10),@(24,5),@(96,9),@(128,14),@(0,0))){
+    $p.UpdateTeam([string[]]($battle+@("field-status $($pair[0]) 4 0 0")),$null)
+    $expectedPower=if($pair[0]){'100'}else{'50'}
+    if($weatherMove.Invoke($p,@(311,$team[0].PSObject.BaseObject)) -ne $pair[1] -or $power.Invoke($p,@(311,$team[0].PSObject.BaseObject,0,'50')) -ne $expectedPower){throw "Weather Ball $code $pair"}
+   }
+   foreach($suppress in 13,76){
+    $p.UpdateTeam([string[]](@('','42',$battleRow,'-','-','-','-','-',$battleRow,'0 0','field-status 1 4 0 0',"active3 6 123 9 10 0 $suppress")),$null)
+    if($weatherMove.Invoke($p,@(311,$team[0].PSObject.BaseObject)) -ne 0 -or $power.Invoke($p,@(311,$team[0].PSObject.BaseObject,0,'50')) -ne '50'){throw "Weather suppression $code $suppress"}
+   }
+   $p.UpdateTeam([string[]]($battle+@("double -1 $staged")),$null)
+   if($weatherMove.Invoke($p,@(311,$team[0].PSObject.BaseObject)) -ne 0){throw "Stale weather $code"}
+   $oldPick=$t.GetField('pick',$f).GetValue($p)
+   $t.GetField('pick',$f).SetValue($p,0)
+   $team[0][2]=40
+   $team[6][2]=30
+   $team[7][2]=41
+   foreach($ohko in 12,32,90,329){
+    if($acc.Invoke($p,@($ohko,$team[0].PSObject.BaseObject,'30')) -ne ('40/'+[char]215)){throw "OHKO $code $ohko"}
+   }
+   $t.GetField('pick',$f).SetValue($p,$oldPick)
    $p.UpdateTeam([string[]]($battle+@('field-status 32 4 1 0 0 2147483648')),$null)
    if($effects.Count -ne 2 -or $caption.GetValue($p) -notlike '*4*'){throw "Weather or effects $code"}
    $p.UpdateTeam([string[]]($battle+@('field-status 32 4 4294967295 0','side-status 4 2 0 0 0 0 0 3 5 1')),$null)

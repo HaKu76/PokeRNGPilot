@@ -807,7 +807,7 @@ public partial class Pilot {
      toggle(UI.T("显示对手剩余 PP","Show remaining enemy PP"),actualPP,b=>actualPP=b);
      if(hoenn||kanto)toggle(UI.T("底栏显示精灵球捕获率","Poké Ball catch rate"),showCatchRate,b=>showCatchRate=b);
      toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);
-     toggle(UI.T("按当前战况计算招式威力","Calculate variable move power"),variablePower,b=>variablePower=b);
+     toggle(hoenn||kanto?UI.T("按战况计算威力与一击必杀命中率","Dynamic power and OHKO accuracy"):UI.T("按当前战况计算招式威力","Calculate variable move power"),variablePower,b=>variablePower=b);
      toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);
     }else if(index==2){
      var labels=UI.T("背景|上框背景|上框边线|正文|辅助文字|强调|提升|降低|招式文字|下框边线|下框背景|标题","Background|Upper box|Upper border|Text|Secondary|Accent|Boost|Drop|Move text|Lower border|Lower box|Heading").Split('|');
