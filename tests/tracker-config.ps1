@@ -1350,11 +1350,29 @@ return {afterRedraw=function()
   $expected=if($code -match '^(EK|EC|BN|A2)'){'60'}else{'70'}
   if($power.Invoke($p,@(237,$sample.PSObject.BaseObject,0,'0')) -ne $expected){throw "hidden power $code"}
   $togglePower=$t.GetField('variablePower',$f)
+  $enemyPower=$t.GetField('enemyVitalsPower',$f)
+  $powerPick=$t.GetField('pick',$f)
+  $oldPick=$powerPick.GetValue($p)
+  $powerPick.SetValue($p,6)
+  $beforePower=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
+  $t.GetMethod('LoadOptions',$f).Invoke($p,(,[string[]]@()))
+  if($enemyPower.GetValue($p) -ne ($code -match '^(GC|GX|EK|EC|BN|A2)')){throw "Default foe power $code"}
+  $t.GetMethod('LoadOptions',$f).Invoke($p,(,$beforePower))
+  $enemyPower.SetValue($p,$false)
+  foreach($id in 175,179,284,323,216,218){
+   if($power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,'150')) -ne [string][char]0x2014){throw "Foe power $code $id"}
+  }
+  $enemyPower.SetValue($p,$true)
+  if($power.Invoke($p,@(175,$sample.PSObject.BaseObject,0,'0')) -ne '200'){throw "Visible foe power $code"}
+  $powerPick.SetValue($p,$oldPick)
   $togglePower.SetValue($p,$false)
   if($power.Invoke($p,@(175,$sample.PSObject.BaseObject,0,'0')) -ne '-' -or $power.Invoke($p,@(284,$sample.PSObject.BaseObject,0,'150')) -ne '150'){throw "Base power $code"}
   $powerSettings=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
   $togglePower.SetValue($p,$true)
+  $enemyPower.SetValue($p,$false)
   $t.GetMethod('LoadOptions',$f).Invoke($p,(,$powerSettings))
+  if(!$enemyPower.GetValue($p)){throw "Foe power settings $code"}
+  $enemyPower.SetValue($p,$false)
   if($togglePower.GetValue($p)){throw "Variable power settings $code"}
   $togglePower.SetValue($p,$true)
   $typeMethod=$t.GetMethod('MoveType',$f)

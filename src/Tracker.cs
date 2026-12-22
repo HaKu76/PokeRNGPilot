@@ -1139,9 +1139,11 @@ public partial class Pilot {
    }
    return Array.TrueForAll(values,v=>v==values[0])?values[0]:String.Join("/",values);
   }
-  bool variablePower=true;
+  bool variablePower=true,enemyVitalsPower;
   string MovePower(int move,long[] mon,int index,string original){
    if(!variablePower)return original=="0"?"-":original;
+   if(pick>=6&&!enemyVitalsPower&&(move==175||move==179||move==284||move==323||move==216||move==218))
+    return "—";
    if(move==311&&WeatherBallType!=0)return "100";
    if(move==263){
     int status=Status(mon);

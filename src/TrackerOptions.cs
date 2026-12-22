@@ -390,7 +390,9 @@ public partial class Pilot {
    double factor=MoveMatchup(attack,attacker,skill,data[2],data[3]);
    if(factor!=1)label(factor==0?"×":factor>1?"↑":"↓",x,y,factor>1?"7CF65A":"FF6161");
   }
+  bool DefaultEnemyVitalsPower{get{return !(hoenn||kanto||generation==4||generation==5);}}
   void SetupOptions(){
+   enemyVitalsPower=DefaultEnemyVitalsPower;
    SetStyle(ControlStyles.Selectable,true);TabStop=true;
    if(File.Exists(SettingsFile)){
     try{LoadOptions(File.ReadAllLines(SettingsFile));}
@@ -458,6 +460,7 @@ public partial class Pilot {
    rows.Add("ndsPad="+(ndsPad?1:0));
    rows.Add("allowPin="+(allowPin?1:0));
    rows.Add("doublesMode="+(doublesMode?1:0));
+   rows.Add("enemyVitalsPower="+(enemyVitalsPower?1:0));
    rows.Add("variablePower="+(variablePower?1:0));
    rows.Add("gender="+(displayGender?1:0));rows.Add("category="+(showCategory?1:0));rows.Add("natureNumbers="+(natureNumbers?1:0));
    rows.Add("stoppedSpeed="+(rotation==0?stoppedSpeed:rotation));
@@ -511,6 +514,7 @@ public partial class Pilot {
    ndsPad=get("ndsPad",0,1)>0;
    allowPin=get("allowPin",0,1)>0;
    doublesMode=get("doublesMode",0,1)>0;
+   enemyVitalsPower=get("enemyVitalsPower",DefaultEnemyVitalsPower?1:0,1)>0;
    variablePower=get("variablePower",1,1)>0;
    displayGender=get("gender",0,1)>0;showCategory=get("category",1,1)>0;natureNumbers=get("natureNumbers",1,1)>0;
    stoppedSpeed=Math.Max(1,get("stoppedSpeed",2,5));
@@ -945,6 +949,7 @@ public partial class Pilot {
      if(hoenn||kanto)toggle(UI.T("底栏显示精灵球捕获率","Poké Ball catch rate"),showCatchRate,b=>showCatchRate=b);
      toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);
      toggle(hoenn||kanto?UI.T("按战况计算威力与一击必杀命中率","Dynamic power and OHKO accuracy"):UI.T("按当前战况计算招式威力","Calculate variable move power"),variablePower,b=>variablePower=b);
+     toggle(UI.T("按对手 HP 和亲密度计算其招式威力","Use foe HP and friendship for power"),enemyVitalsPower,b=>enemyVitalsPower=b);
      toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);
     }else if(index==2){
      var labels=UI.T("背景|上框背景|上框边线|正文|辅助文字|强调|提升|降低|招式文字|下框边线|下框背景|标题","Background|Upper box|Upper border|Text|Secondary|Accent|Boost|Drop|Move text|Lower border|Lower box|Heading").Split('|');
