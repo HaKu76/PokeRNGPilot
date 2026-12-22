@@ -576,6 +576,19 @@ function e.startup()
  assert(api.setOption("Show physical special icons",false))
  assert(api.setOption("Color stat numbers by nature",false))
  assert(api.setOption("Allow carousel rotation",false))
+ assert(api.setOption("Calculate variable damage",false))
+ assert(api.setOption("Show last damage calcs",false))
+ for i=1,6 do
+  assert(api.setOption("Pokemon icon set",tostring(i)))
+  assert(api.getOption("Pokemon icon set")==tostring(i))
+ end
+ assert(not api.setOption("Pokemon icon set","7"))
+ assert(api.getOption("Info shortcut")=="R")
+ assert(not api.setOption("Info shortcut","Start","CONTROLS"))
+ assert(not api.setOption("Info shortcut","B","FILES"))
+ assert(not api.setOption("Info shortcut","B, A","CONTROLS"))
+ assert(api.setOption("Info shortcut","B","CONTROLS"))
+ assert(api.getOption("Info shortcut")=="B")
  assert(api.setOption("CarouselSpeed","3"))
  assert(api.getOption("CarouselSpeed")=="3" and api.getOption("Show nicknames"))
  assert(not api.setOption("Show nicknames","false"))
@@ -604,6 +617,7 @@ try{
   $themeList=@($themePane.Controls[0].Controls | Where-Object {$_ -is [Windows.Forms.ComboBox]})[0]
   if(!$themeList.Items.Contains('Sample')){throw 'Missing saved theme'}
   $themePane.Dispose()
+  if($t.GetField('padBindings',$f).GetValue($reopened)[8] -ne 1 -or $t.GetField('iconSet',$f).GetValue($reopened) -ne 7 -or $t.GetField('rotateDamage',$f).GetValue($reopened) -or $t.GetField('variablePower',$f).GetValue($reopened)){throw 'Extended options reload'}
   if(!$t.GetField('displayGender',$f).GetValue($reopened) -or $t.GetField('showCategory',$f).GetValue($reopened) -or $t.GetField('natureNumbers',$f).GetValue($reopened)){throw 'Battle display settings'}
   if(!$t.GetField('showNickname',$f).GetValue($reopened) -or $t.GetField('rotation',$f).GetValue($reopened) -ne 0 -or $t.GetField('stoppedSpeed',$f).GetValue($reopened) -ne 4){throw 'Option reload'}
  }finally{$reopened.Dispose()}
@@ -613,9 +627,10 @@ try{
  $extType.GetMethod('Configure',$ef).Invoke($probe,@())
  if($extType.GetField('status',$ef).GetValue($probe) -ne 'protected'){throw 'Option editor guard'}
  $editor.Dispose()
- $failedSource=[Text.Encoding]::UTF8.GetBytes("return {startup=function() assert(TrackerAPI.setOption('Display pedometer',true)) assert(TrackerAPI.setTheme(TrackerAPI.getTheme('Leaf Green'),'rollback',true)) error('rollback') end}")
+ $failedSource=[Text.Encoding]::UTF8.GetBytes("return {startup=function() assert(TrackerAPI.setOption('Display pedometer',true)) assert(TrackerAPI.setOption('Info shortcut','A','CONTROLS')) assert(TrackerAPI.setTheme(TrackerAPI.getTheme('Leaf Green'),'rollback',true)) error('rollback') end}")
  $failed=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('failed.lua',$failedSource))
  try{
+  if($t.GetField('padBindings',$f).GetValue($optPanel)[8] -ne 1){throw 'Control rollback'}
   if($t.GetMethod('ThemeCode',$f).Invoke($optPanel,@()) -ne $fire -or $t.GetField('savedThemes',$f).GetValue($optPanel).ContainsKey('rollback')){throw 'Failed theme rollback'}
   if($extType.GetField('error',$ef).GetValue($failed) -notmatch 'rollback' -or $t.GetField('pedometer',$f).GetValue($optPanel)){throw 'Failed callback changed panel'}
  }finally{$failed.Dispose()}

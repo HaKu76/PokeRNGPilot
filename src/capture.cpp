@@ -78,7 +78,7 @@ struct ExtensionState { lua_State* L; size_t used; int count; DrawOp ops[128];
     lua_Integer serial;
     ExtensionState* next;
     int pendingSize;
-    int options;
+    lua_Integer options;
     ThemeAccess theme;
     int screen;
     char pendingSettings[32768];
@@ -123,8 +123,8 @@ int panelOptions(lua_State* L){
     auto ext=static_cast<ExtensionState*>(context);
     if(lua_gettop(L)>0){
         auto value=luaL_checkinteger(L,1);
-        if(ext->options<0||(ext->options&0x10000)||value<0||value>0xffff)return 0;
-        ext->options=int(value);
+        if(ext->options<0||(ext->options&0x10000)||value<0||(value>>60)!=0||(value&0x10000))return 0;
+        ext->options=value;
     }
     if(ext->options<0)return 0;
     lua_pushinteger(L,ext->options);
@@ -175,19 +175,46 @@ local displayOptions={
  ["Right justified numbers"]=8,["Show move effectiveness"]=16,["Count enemy PP usage"]=32,
  ["Show experience points bar"]=64,["Show Poke Ball catch rate"]=128,
  ["Display pedometer"]=256,["Allow carousel rotation"]=512,
- ["Display gender"]=8192,["Show physical special icons"]=16384,["Color stat numbers by nature"]=32768
+ ["Display gender"]=8192,["Show physical special icons"]=16384,["Color stat numbers by nature"]=32768,
+ ["Calculate variable damage"]=131072,["Show last damage calcs"]=262144
 }
+-- Nibbles 0..8 follow the host padBindings order. Masks describe shared input contexts.
+local controls={["Toggle view"]=0,["Cycle through stats"]=1,["Mark stat"]=2,
+ ["Previous page"]=6,["Next page"]=7,["Info shortcut"]=8}
+local contexts={[0]=11,[1]=9,[2]=1,[6]=4,[7]=4,[8]=10}
+local buttons={"A","B","Select","Start","Right","Left","Up","Down","R","L"}
+local function boundButton(state,action) return (state>>(24+4*action))&15 end
 local speeds={"1/2","1","2","3","4"}
 function TrackerAPI.getOption(key)
  local state=panelOptions()
  if not state then return nil end
+ if controls[key] then return buttons[boundButton(state,controls[key])+1] end
+ if key=="Pokemon icon set" then return ({[0]="1",[2]="2",[4]="3",[3]="4",[6]="5",[7]="6"})[(state>>19)&7] end
  if key=="CarouselSpeed" then return speeds[(state>>10)&7] end
  local flag=displayOptions[key]
  if flag then return state&flag~=0 end
 end
 function TrackerAPI.setOption(key,value,category)
  local state=panelOptions()
- if not state or state&0x10000~=0 or category~=nil then return false end
+ if not state or state&0x10000~=0 then return false end
+ if category=="CONTROLS" and controls[key] then
+  local action=controls[key]
+  for i,button in ipairs(buttons) do
+   if button==value then
+    for other,mask in pairs(contexts) do
+     if other~=action and mask&contexts[action]~=0 and boundButton(state,other)==i-1 then return false end
+    end
+    local shift=24+4*action
+    return panelOptions((state&~(15<<shift))|((i-1)<<shift))~=nil
+   end
+  end
+  return false
+ end
+ if category~=nil then return false end
+ if key=="Pokemon icon set" then
+  local icon=({["1"]=0,["2"]=2,["3"]=4,["4"]=3,["5"]=6,["6"]=7})[value]
+  return icon~=nil and panelOptions((state&~(7<<19))|(icon<<19))~=nil
+ end
  if key=="CarouselSpeed" then
   for i,speed in ipairs(speeds) do
    if speed==value then return panelOptions((state&~(7<<10))|(i<<10))~=nil end
@@ -1384,7 +1411,7 @@ CAPTURE int tickTrackerExtension(ExtensionState* ext,const char* event,const int
     return rc;
 }
 
-CAPTURE int tickTrackerPanelUI(ExtensionState* ext,const char* event,const int* party,char* result,int capacity,int* options,ThemeAccess theme,int* screen){
+CAPTURE int tickTrackerPanelUI64(ExtensionState* ext,const char* event,const int* party,char* result,int capacity,lua_Integer* options,ThemeAccess theme,int* screen){
     ext->screen=0;
     ext->theme=theme;
     ext->options=*options;

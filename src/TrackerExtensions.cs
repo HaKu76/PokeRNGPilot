@@ -15,7 +15,7 @@ public partial class Pilot {
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern IntPtr takeTrackerSettings(IntPtr vm,out int size);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
-   static extern int tickTrackerPanelUI(IntPtr vm,byte[] name,int[] party,[Out]byte[] result,int capacity,ref int options,ThemeAccess access,out int screen);
+   static extern int tickTrackerPanelUI64(IntPtr vm,byte[] name,int[] party,[Out]byte[] result,int capacity,ref long options,ThemeAccess access,out int screen);
    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
    delegate int ThemeAccess(IntPtr name,int length,int save,IntPtr code,IntPtr result);
    ThemeAccess accessTheme;
@@ -253,10 +253,10 @@ public partial class Pilot {
    }
    string Call(string name,int[] data){
     if(!live)return "";
-    int before=owner==null?-1:owner.ExtensionOptions(),options=before;
+    long before=owner==null?-1:owner.ExtensionOptions(),options=before;
     stagedTheme=null;stagedThemes=null;
     int screen;
-    int rc=tickTrackerPanelUI(vm,Encoding.UTF8.GetBytes(name+"\0"),data,buffer,buffer.Length,ref options,accessTheme,out screen);
+    int rc=tickTrackerPanelUI64(vm,Encoding.UTF8.GetBytes(name+"\0"),data,buffer,buffer.Length,ref options,accessTheme,out screen);
     if(stagedTheme!=null){
      Array.Clear(palette,0,palette.Length);
      if(stagedTheme==owner.ThemeCode())stagedTheme=null;

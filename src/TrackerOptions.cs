@@ -418,9 +418,11 @@ public partial class Pilot {
   // Keep the carousel speed when a script temporarily stops rotation.
   bool editingOptions;
   int stoppedSpeed=2;
-  int ExtensionOptions(){
+  long ExtensionOptions(){
    if(!(hoenn||kanto)||IsDisposed||Disposing)return -1;
-   return (followEnemy?1:0)|(showNickname?2:0)|(showHealHP?4:0)|(alignRight?8:0)|
+   long bindings=0;
+   for(int i=0;i<padBindings.Length;i++)bindings|=(long)padBindings[i]<<(24+4*i);
+   return bindings|(variablePower?131072L:0)|(rotateDamage?262144L:0)|((long)iconSet<<19)|(followEnemy?1L:0)|(showNickname?2:0)|(showHealHP?4:0)|(alignRight?8:0)|
     (showEffect?16:0)|(actualPP?32:0)|(showExperience?64:0)|(showCatchRate?128:0)|
     (pedometer?256:0)|(rotation!=0?512:0)|((rotation==0?stoppedSpeed:rotation)<<10)|
     (displayGender?8192:0)|(showCategory?16384:0)|(natureNumbers?32768:0)|(editingOptions?0x10000:0);
@@ -435,10 +437,12 @@ public partial class Pilot {
     !System.Text.RegularExpressions.Regex.IsMatch(name,@"[|\p{C}\p{Zl}\p{Zp}]")&&
     System.Text.RegularExpressions.Regex.IsMatch(code,@"\A([0-9A-F]{6} ){11}[01] [01]\z");
   }
-  void ApplyExtensionOptions(int flags,string theme,Dictionary<string,string> additions){
-   int speed=(flags>>10)&7;
+  void ApplyExtensionOptions(long flags,string theme,Dictionary<string,string> additions){
+   int speed=(int)((flags>>10)&7);
    if(editingOptions||speed<1||speed>5)return;
    var before=ExportOptions();
+   for(int i=0;i<padBindings.Length;i++)padBindings[i]=(int)((flags>>(24+4*i))&15);
+   variablePower=(flags&131072)!=0;rotateDamage=(flags&262144)!=0;iconSet=(int)((flags>>19)&7);
    followEnemy=(flags&1)!=0;showNickname=(flags&2)!=0;showHealHP=(flags&4)!=0;
    alignRight=(flags&8)!=0;showEffect=(flags&16)!=0;actualPP=(flags&32)!=0;
    showExperience=(flags&64)!=0;showCatchRate=(flags&128)!=0;pedometer=(flags&256)!=0;
