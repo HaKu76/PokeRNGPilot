@@ -26,7 +26,7 @@ Windows 版宝可梦乱数工具。读取模拟器的当前 Seed，计算目标�
 
 通过主程序启动圆形竞技场或 XD 后，海豚的「帮助」右侧会出现「自动驾驶」。在这里打开乱数工具或切换战斗面板。默认按 4∶3 适配游戏画面，取消「窗口适配画面」即可自由调整窗口。
 
-便携包包含 mGBA、melonDS 和 Dolphin。Azahar 需自行安装。队伍面板参考 Ironmon Tracker，未包含完整的 BizHawk 插件。部分版本的偏移值和队伍读取仍待核对，XD 投食需手动操作。
+Windows 便携包包含 mGBA、melonDS、Dolphin 和 Azahar。每次打包选用 Azahar 最新稳定版，版本号见 `azahar/release.txt`。已手动指定 Azahar 的用户仍沿用原路径。队伍面板参考 Ironmon Tracker，未包含完整的 BizHawk 插件。部分版本的偏移值和队伍读取仍待核对，XD 投食需手动操作。
 
 ## 游戏和存档
 
@@ -55,6 +55,7 @@ mGBA、melonDS 和随包版 Dolphin 共用 **按键设置**，重启模拟器后
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --target portable --parallel
 ./tools/bundle_melonds.ps1
+python tools/bundle_azahar.py
 ```
 
 melonDS 使用 MSYS2 UCRT64，[依赖列表](.github/workflows/windows.yml)与自动构建一致。本地构建还需准备 [mGBA Qt 前端](docs/mgba.md) 和 [Real96 Dolphin](.github/workflows/windows.yml)。运行 `dist\PokeRNGPilot.exe`，自行添加 ROM。

@@ -80,6 +80,8 @@ https://github.com/DevonStudios/LuaScripts
 
 [Real96 Dolphin 4f31abb82e](https://github.com/Real96/dolphin/tree/4f31abb82e) 使用 [PokeLua](https://github.com/Real96/PokeLua/tree/main/Gen%203/Dolphin) 的游戏地址。宝可梦字段参考 PKHeX 的 [CK3](https://github.com/kwsch/PKHeX/blob/master/PKHeX.Core/PKM/CK3.cs) 与 [XK3](https://github.com/kwsch/PKHeX/blob/master/PKHeX.Core/PKM/XK3.cs)。
 
+Windows 包附带 [Azahar 官方稳定版](https://github.com/azahar-emu/azahar/releases/latest)。对应版本、源码链接与原包摘要见 `azahar/release.txt`，许可见 `azahar/GPL-3.0.txt`。
+
 3DS 队伍读取参考 [Citra Tracker](https://github.com/kcblack42/Citra-Tracker-v2) 和 [Azahar RPC](https://github.com/azahar-emu/azahar/tree/master/src/core/rpc)。种族与招式数据来自 [PKHeX](https://github.com/kwsch/PKHeX/tree/master/PKHeX.Core/Resources/byte/personal) 和 [PokéAPI](https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv)，头像来自 [Pokémon RNG Guides](https://github.com/zaksabeast/PokemonRNGGuides/tree/main/src/assets/pokemon/source)。
 
 三代野生和孵蛋使用 [PokéFinder Gen 3](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators) 的 WildGenerator3 和 EggGenerator3。vendor/pf3 保留三至五代所需源码及生成的数据表，采用未压缩的遇敌表和精简的 PersonalLoader。许可见 [GPL-3.0](licenses/PokeFinder.txt)。培育屋标记、步数和蛋 PID 参考 [Real96 PokeLua](https://github.com/Real96/PokeLua/tree/main/Gen%203/mGBA)。

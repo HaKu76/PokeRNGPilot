@@ -619,7 +619,34 @@ internal sealed class PartyReader {
   gender=sex;
   return match;
  }
- internal string[] Azahar(){
+ // Azahar HID SharedMem (hid.h, hid.cpp). Both rings are sampled at 234 Hz.
+ // Use emulated ticks only for extension timers, never as RNG advances.
+ int hidPage;
+ static string CtrClock(byte[] block){
+  const long clock=268111856,period=clock/234;
+  const int pad=16,touch=pad+0xa8;
+  if(block==null||block.Length!=16+0x108)return "";
+  long tick=BitConverter.ToInt64(block,pad),prev=BitConverter.ToInt64(block,pad+8);
+  uint index=U32(block,pad+16);
+  long oldTouch=BitConverter.ToInt64(block,touch+8),newTouch=BitConverter.ToInt64(block,touch);
+  if(index>7||prev<=0||tick<=prev||tick-prev<period*7||tick-prev>period*9||
+     U32(block,touch+16)!=index||oldTouch<=0||newTouch<=oldTouch||
+     Math.Abs(oldTouch-prev)>period/100||Math.Abs(newTouch-tick)>period/100)return "";
+  int slot=(int)index;
+  uint keys=U32(block,pad+28),valid=U32(block,touch+32+slot*8+4)&127;
+  if(keys!=U32(block,pad+40+slot*16)||valid>1)return "";
+  uint buttons=(keys&4095)|(valid<<12);
+  long frame=(tick/clock)*60+((tick%clock+slot*period)*60)/clock;
+  if(frame>uint.MaxValue)return "";
+  return "hid "+frame+" "+buttons;
+ }
+ string CtrHid(Func<int,int,byte[]> read){
+  // Shared mappings depend on title and build. Try one page per poll, then stay on a validated ring.
+  string sample=CtrClock(read(0x10000000+hidPage*4096,0x108));
+  if(sample=="")hidPage=(hidPage+1)%16;
+  return sample;
+ }
+ internal string[] Azahar(bool timers=false){
   var result=Empty();
   string prefix=code.Substring(0,3);
   int gen="EKJ EK2 ECR ECL".Contains(prefix)?6:7;
@@ -633,15 +660,19 @@ internal sealed class PartyReader {
     var block=Read(client,i+1,party+484*i,366);
     result[2+i]=CtrSlot(block,gen,out genders[i]);
    }
+   int request=6;
+   Func<int,int,byte[]> read=(addr,len)=>Read(client,++request,addr,len);
    if(result[2]!="-"){
-    int request=6;
-    Func<int,int,byte[]> read=(addr,len)=>Read(client,++request,addr,len);
     try{
      summary=CtrSummary(prefix,result,read);
     }catch(SocketException){}catch(InvalidDataException){}
     try{
      result[8]=CtrOpponent(prefix,read,out genders[6]);
     }
+    catch(SocketException){}catch(InvalidDataException){}
+   }
+   if(timers){
+    try{result[0]=CtrHid(read);}
     catch(SocketException){}catch(InvalidDataException){}
    }
   }
@@ -686,9 +717,9 @@ public partial class Pilot {
    var h=platform=="GC"?Library.DolphinWindow(Game,code):Game.MainWindowHandle;
    group.Update(h,this,null,follow.Checked);
   }
-  string[] Snapshot(){
+  string[] Snapshot(bool timers){
    if(platform=="NDS")return nds.Snapshot(ram)?reader.NdsPanel(ram):null;
-   if(platform=="3DS")return reader.Azahar();
+   if(platform=="3DS")return reader.Azahar(timers);
    string file=Path.Combine(folder,"frame");
    if(!File.Exists(file))return null;
    var data=File.ReadAllLines(file);
@@ -703,7 +734,8 @@ public partial class Pilot {
    try{
     AttachWindow();
     string[] rows=null;
-    try{rows=await Task.Run(()=>Snapshot());}
+    bool timers=platform=="3DS"&&tracker.HasExtensionTimers;
+    try{rows=await Task.Run(()=>Snapshot(timers));}
     catch(IOException){}catch(SocketException){}catch(InvalidOperationException){}catch(InvalidDataException){}
     if(IsDisposed||Disposing)return;
     poll.Interval=rows==null?950:platform=="3DS"?600:200;
@@ -714,7 +746,7 @@ public partial class Pilot {
     }
     if(platform=="NDS")tracker.UpdateNdsTeam(rows,Game);else tracker.UpdateTeam(rows);
     string[] header=rows[0].Split();
-    state.Text=header[0]==""?code:"Seed  "+header[0];
+    state.Text=header[0]==""||header[0]=="hid"?code:"Seed  "+header[0];
     uint owner;
     ids.Text=uint.TryParse(rows[1],out owner)&&owner!=0?String.Format("TID {0:D5}    SID {1:D5}",owner&65535,owner>>16):code;
     if(header.Length>=4)ids.Text+=UI.T("    帧 ","    Frame ")+header[1];

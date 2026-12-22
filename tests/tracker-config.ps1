@@ -1317,6 +1317,36 @@ return {afterRedraw=function()
     }
     return ,$block
    }
+   $hid=New-Object byte[] 280
+   $clockMethod=$partyType.GetMethod('CtrClock',$flags)
+   foreach($base in 16,184){
+    [BitConverter]::GetBytes([long]268111856).CopyTo($hid,$base)
+    [BitConverter]::GetBytes([long]258945640).CopyTo($hid,($base+8))
+    $hid[$base+16]=4
+   }
+   $hid[44]=1
+   $hid[120]=1
+   $hid[252]=1
+   if($clockMethod.Invoke($null,@(,$hid.PSObject.BaseObject)) -ne 'hid 61 4097'){throw "HID timing $code"}
+   foreach($pos in 32,200,44,120,252,198){
+    $invalid=$hid.Clone()
+    $invalid[$pos]=255
+    if($clockMethod.Invoke($null,@(,$invalid.PSObject.BaseObject)) -ne ''){throw "HID stale $code $pos"}
+   }
+   $clockSource=[Text.Encoding]::UTF8.GetBytes("local x={status=''} function x.startup() Program.addFrameCounter('hid',1,function() local p=joypad.get() x.status=x.status..(p.A and p.Touch and 'T' or '-') end) end return x")
+   $probe=[Activator]::CreateInstance($extType,$ef,$null,@(,$clockSource),$null)
+   $running=$t.GetField('running',$f).GetValue($p)
+   $running.Add($probe)
+   try{
+    $advance=$t.GetMethod('AdvanceExtensions',$f)
+    $now=1000
+    foreach($header in 'hid 60 0','hid 60 0','hid 63 4097','hid 40 0','hid 41 0','','hid 100 0','hid 100 0','hid 101 4097'){
+     $advance.Invoke($p,@($header,$now))
+     $now+=600
+    }
+    $seen=$extType.GetField('status',$ef).GetValue($probe)
+    if($seen -ne '--T-T'){throw "CTR pause rewind disconnect $code $seen"}
+   }finally{[void]$running.Remove($probe);$probe.Dispose();$t.GetField('extensionFrame',$f).SetValue($p,$null)}
    $ctrRows=$partyType.GetMethod('Empty',$flags).Invoke($null,@())
    $line=$partyType.GetMethod('CtrSummary',$flags).Invoke($null,@($code.Substring(0,3),$ctrRows.PSObject.BaseObject,$readCtr))
    $want=if($set -lt 2){'stats 3900 77 14 44'}else{'stats 3900 77 14 44 98'}

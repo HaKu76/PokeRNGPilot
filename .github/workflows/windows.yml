@@ -136,6 +136,10 @@ jobs:
           }
           New-Item -ItemType Directory -Force dist/Dolphin/QtPlugins/generic
           Copy-Item work/menu-build/Release/generic/prppilot.dll dist/Dolphin/QtPlugins/generic/
+      - name: Bundle latest stable Azahar and check RPC compatibility
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python tools/bundle_azahar.py
       - name: Check packaged covers
         shell: pwsh
         run: |

@@ -596,6 +596,7 @@ public partial class Pilot {
    if(inputCount==0)HandlePad(palKeys);
    else for(int i=inputCount;i>0;i--)HandlePad(inputHistory[i]);
   }
+  internal bool HasExtensionTimers{get{return running.Count!=0;}}
   uint? extensionFrame;
   int extensionTime;
   void AdvanceExtensions(string header,int now){
@@ -603,8 +604,15 @@ public partial class Pilot {
    if(running.Count==0&&!gameInput){extensionFrame=null;return;}
    var fields=(header??"").Split(' ');
    uint frame;
-   int column=fields.Length==8?0:fields.Length==6?1:-1;
-   if(generation==4||generation==5){
+   int column=CubeStats&&fields.Length>=6?1:fields.Length==8?0:fields.Length==6?1:-1;
+   int ctrKeys=0;
+   if(generation>=6){
+    if(fields.Length!=3||fields[0]!="hid"||!uint.TryParse(fields[1],out frame)||
+       !int.TryParse(fields[2],out ctrKeys)||ctrKeys<0||ctrKeys>8191){
+     if(extensionFrame.HasValue)foreach(var ext in running)ext.Dispatch("frames:0:-1:0");
+     extensionFrame=null;return;
+    }
+   }else if(generation==4||generation==5){
     if(!ndsSampleFrame.HasValue){
      if(extensionFrame.HasValue)foreach(var ext in running)ext.Dispatch("frames:0:-1:0");
      extensionFrame=null;return;
@@ -626,8 +634,12 @@ public partial class Pilot {
    var party=ExtensionParty();
    do{
     int chunk=(int)Math.Min(delta,60u);
-    int keys=palKeys;
-    if(inputCount>0&&delta>0&&delta<=inputCount){
+    int keys=generation>=6?ctrKeys:palKeys;
+    // The 3DS RPC sample is a snapshot, not a history of the entire polling interval.
+    if(generation>=6&&delta>1&&ctrKeys!=0){
+     keys=0;
+     chunk=(int)Math.Min(delta-1,60u);
+    }else if(inputCount>0&&delta>0&&delta<=inputCount){
      keys=inputHistory[delta];
      chunk=1;
      while(chunk<60&&chunk<delta&&inputHistory[delta-chunk]==keys)chunk++;
