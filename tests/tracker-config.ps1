@@ -495,6 +495,22 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
   $t.GetField('displayGender',$f).SetValue($previewPanel,$true)
   $sampleRows=[string[]]@('10 0 0 0 0 0 0 0','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','-','-1 0')
   $previewPanel.UpdateTeam($sampleRows,$null)
+  if($sampleCode -in 'BPEJ','CPUJ','IREJ'){
+   $repelSrc=[Text.Encoding]::UTF8.GetBytes("local x={} function x.afterRedraw() local r=Program.ActiveRepel assert(Drawing.getImagePath('Repel')=='ironmon_tracker/images/icons/repel.png') r:draw() x.status=r.stepCount..'/'..r.duration..'/'..tostring(r:shouldDisplay()) end return x")
+   $repelExt=[Activator]::CreateInstance($extType,$ef,$null,@(,$repelSrc),$null)
+   $repelBmp=New-Object Drawing.Bitmap 328,234
+   try{
+    foreach($left in 250,42,0){
+     $previewPanel.UpdateTeam([string[]]($sampleRows+@("repel $left")),$null)
+     $previewPanel.DrawToBitmap($repelBmp,$previewPanel.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR -and $left -eq 250){$repelBmp.Save((Join-Path $env:PRP_PREVIEW_DIR "repel-$sampleCode.png"))}
+     $snapshotRepel=$t.GetMethod('ExtensionParty',$f).Invoke($previewPanel,@())
+     $extType.GetMethod('Tick',$ef).Invoke($repelExt,@('afterRedraw',$snapshotRepel))
+     $expectRepel=if($left){"$left/250/true"}else{"0/100/false"}
+     if($extType.GetField('status',$ef).GetValue($repelExt) -ne $expectRepel){throw "Repel overlay $sampleCode $left $($extType.GetField('status',$ef).GetValue($repelExt)) $($extType.GetField('error',$ef).GetValue($repelExt))"}
+    }
+   }finally{$repelBmp.Dispose();$repelExt.Dispose()}
+  }
   $histPanel=[Activator]::CreateInstance($t,@($sampleCode))
   try{
    $histPanel.Size=$previewPanel.Size
@@ -2594,7 +2610,7 @@ return {afterRedraw=function()
    $panelRead=$readerType.GetMethod('NdsPanel',$f)
    if($code -in 'ADAJ','APAJ'){
     $dpBase=$partyAt+0x5e70
-    foreach($index in 0,3,7,8){[BitConverter]::GetBytes([int](500000+$index)).CopyTo($ram,($dpBase+4*$index))}
+    foreach($index in 0,3,5,7,8,10,12){[BitConverter]::GetBytes([int](500000+$index)).CopyTo($ram,($dpBase+4*$index))}
     ([byte[]](1,2,0,0)).CopyTo($ram,($partyAt-32))
     $ram[$partyAt-26]=129
     ([byte[]](44,1,22,33)).CopyTo($ram,($partyAt-18))
@@ -2604,7 +2620,7 @@ return {afterRedraw=function()
     $ram[$dpDex+64]=3
     $ram[$dpDex+125]=240
     $ram[$dpDex+128]=255
-    $dpExpected='stats 500000 500003 500007 500008 1081353 513 2 3 2'
+    $dpExpected='stats 500000 500005 500003 500007 500008 500010 500012 1081353 513 2 3 2'
    }
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     $recordAt=if($hg){$partyAt+0x4aa4}else{$partyAt+0x6110}
@@ -2628,6 +2644,11 @@ return {afterRedraw=function()
     $caughtAt=if($bw){$partyAt+0x8800}else{$partyAt+0x8600}
     ([byte[]](12,0,34,56)).CopyTo($ram,($partyAt+0x61c))
     ([byte[]](57,48,0,0,5)).CopyTo($ram,$wallet)
+    $careAt=$partyAt+$(if($bw){0x7ff8}else{0x7ef8})
+    $ram[$careAt]=1
+    [BitConverter]::GetBytes([int]123456).CopyTo($ram,($careAt+224))
+    $ram[$careAt+452]=55
+    $ram[$careAt+456]=3
     $subAt=if($bw){$partyAt+0x8ef8}else{$partyAt+0x8cf8}
     $ram[$subAt]=85
     foreach($i in 4..21){$ram[$subAt+2*$i]=$i}
@@ -2639,6 +2660,20 @@ return {afterRedraw=function()
     $ram[$caughtAt+336+81]=255
    }
    $plain=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
+   $repelAt=$partyAt+$(if($hg){0x6871}elseif($code -eq 'CPUJ'){0x7fd3}elseif($four){0x73a0}elseif($code -in 'IRBJ','IRAJ'){0x8d29}else{0x8b25})
+   $beforeRepel=$ram[$repelAt]
+   foreach($remaining in 250,199,87,1,0,200,55,255){
+    $ram[$repelAt]=$remaining
+    $repelRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
+    $lineRepel=$repelRows -match '^repel '
+    $wantRepel=if($remaining -eq 255){0}else{$remaining}
+    if($wantRepel -gt 0 -and $lineRepel[0] -ne "repel $remaining"){throw "Repel read $code $remaining"}
+    $p.UpdateTeam([string[]]$repelRows,$null)
+    if($t.GetField('repelSteps',$f).GetValue($p) -ne $wantRepel){throw "Repel steps $code $remaining"}
+    $duration=if(!$wantRepel){0}elseif($remaining -in 200,55){200}else{250}
+    if($t.GetField('repelDuration',$f).GetValue($p) -ne $duration){throw "Repel duration $code $remaining"}
+   }
+   $ram[$repelAt]=$beforeRepel
    $medAt=if(!$four){$partyAt-0x230}elseif($hg){$partyAt+0xacc}elseif($code -eq 'CPUJ'){$partyAt+0xaac}else{$partyAt+0xaa8}
    $itemAt=if(!$four){$partyAt-0xa08}elseif($hg){$partyAt+0x5ac}elseif($code -eq 'CPUJ'){$partyAt+0x590}else{$partyAt+0x58c}
    ([byte[]](83,0,1,0,107,0,1,0,108,0,2,0,109,0,1,0,110,0,1,0)).CopyTo($ram,$itemAt)
@@ -2927,19 +2962,35 @@ return {afterRedraw=function()
    $p.UpdateTeam($liveRows,$null)
    if(!$t.GetField('gameCounters',$f).GetValue($p)){throw "Stats recovery $code"}
    if(!$four){
-    if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne 'stats 45296 12345 2 3 1 2 85 4 5 6 7 9 10 11 12 13 14 15 16 18 19 20 21'){throw "Gen5 stats $code $($liveRows[-1])"}
+    if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne 'stats 45296 12345 2 3 1 2 85 4 5 6 7 9 10 11 12 13 14 15 16 18 19 20 21 1 123456 0 0 1'){throw "Gen5 stats $code $($liveRows[-1])"}
     $t.GetMethod('ShowCounters',$f).Invoke($p,@())
     $sv=$t.GetField('counterPanel',$f).GetValue($p)
     $bmp=New-Object Drawing.Bitmap $sv.Width,$sv.Height
     try{
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "stats-$code.png"))}
-     $subButton=@($sv.Controls[0].Controls | Where-Object Width -eq 86)[0]
+     $subButton=$sv.Controls.Find('counter1',$true)[0]
      [Windows.Forms.Button].GetMethod('OnClick',$f).Invoke($subButton,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "subway-$code.png"))}
+     $careButton=$sv.Controls.Find('counter2',$true)[0]
+     [Windows.Forms.Button].GetMethod('OnClick',$f).Invoke($careButton,@([EventArgs]::Empty))
+     $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "care-$code.png"))}
     }finally{$bmp.Dispose();$sv.Dispose()}
     $invalid=$ram.Clone()
+    $invalid[$careAt+228]=1
+    $invalid[$careAt+456]=2
+    $p.UpdateTeam($panelRead.Invoke($reader,@($invalid.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
+    $careStats=$t.GetField('gameCounters',$f).GetValue($p)
+    if($careStats.Length -ne 28 -or $careStats[26] -ne 55 -or $careStats[27] -ne 0){throw "Day Care slot update $code"}
+    foreach($idx in 455,228){
+     $invalid[$careAt+$idx]=255
+     $p.UpdateTeam($panelRead.Invoke($reader,@($invalid.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
+     $careStats=$t.GetField('gameCounters',$f).GetValue($p)
+     if($careStats.Length -ne 23 -or $careStats[6] -ne 85){throw "Invalid Day Care data affected subway $code"}
+     $invalid[$careAt+$idx]=0
+    }
     $invalid[$partyAt+0x61e]=60
     $p.UpdateTeam($panelRead.Invoke($reader,@($invalid.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
     if($t.GetField('gameCounters',$f).GetValue($p)){throw "Stale BW stats $code"}
@@ -2948,6 +2999,12 @@ return {afterRedraw=function()
    if($code -in 'ADAJ','APAJ'){
     if($liveRows[-1] -ne $dpExpected -or ('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $dpExpected){throw "DP counters $code"}
     $t.GetMethod('ShowCounters',$f).Invoke($p,@())
+    $stepsDP=$t.GetProperty('Steps',$f)
+    if($stepsDP.GetValue($p) -ne 500005){throw "DP steps $code"}
+    $t.GetMethod('ResetSteps',$f).Invoke($p,@())
+    if($stepsDP.GetValue($p) -ne 0){throw "DP reset $code"}
+    $t.GetMethod('ResetSteps',$f).Invoke($p,@())
+    if($stepsDP.GetValue($p) -ne 500005){throw "DP resume $code"}
     $dpView=$t.GetField('counterPanel',$f).GetValue($p)
     $bitmap=New-Object Drawing.Bitmap $dpView.Width,$dpView.Height
     try{
@@ -3134,6 +3191,27 @@ return {afterRedraw=function()
     $routeName=if($hg){'29'}elseif($four){'201'}else{'7'}
     $fieldRows=[string[]]$plain.Clone()
     $fieldRows[8]='-'
+    if($four){
+     $stepPanel=[Activator]::CreateInstance($t,@($code))
+     try{
+      $stepPanel.Size=New-Object Drawing.Size 328,234
+      $t.GetField('pedometer',$f).SetValue($stepPanel,$true)
+      $t.GetField('rotation',$f).SetValue($stepPanel,0)
+      $stepRows=[string[]]($fieldRows+@($liveRows -match '^stats '))
+      $stepPanel.UpdateTeam($stepRows,$null)
+      $viewSteps=$t.GetProperty('StepView',$f)
+      $totalSteps=$t.GetProperty('Steps',$f)
+      $totalBefore=$totalSteps.GetValue($stepPanel)
+      if(!$viewSteps.GetValue($stepPanel) -or $totalBefore -lt 1){throw "Gen IV pedometer missing $code"}
+      $t.GetMethod('ResetSteps',$f).Invoke($stepPanel,@())
+      if($totalSteps.GetValue($stepPanel) -ne 0){throw "Gen IV zero steps $code"}
+      $stepPanel.UpdateTeam($fieldRows,$null)
+      if($viewSteps.GetValue($stepPanel)){throw "Stale pedometer $code"}
+      $stepPanel.UpdateTeam($stepRows,$null)
+      $t.GetMethod('ResetSteps',$f).Invoke($stepPanel,@())
+      if($totalSteps.GetValue($stepPanel) -ne $totalBefore){throw "Gen IV total steps $code"}
+     }finally{$stepPanel.Dispose()}
+    }
     $p.UpdateTeam([string[]]($fieldRows+@("location $locId")),$null)
     $routeIndex=$t.GetField('currentRoute',$f).GetValue($p)
     $here=$routes[$routeIndex-1]

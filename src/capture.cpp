@@ -180,7 +180,7 @@ local displayOptions={
  ["Right justified numbers"]=8,["Show move effectiveness"]=16,["Count enemy PP usage"]=32,
  ["Show experience points bar"]=64,["Show Poke Ball catch rate"]=128,
  ["Display pedometer"]=256,["Allow carousel rotation"]=512,
- ["Display gender"]=8192,["Show physical special icons"]=16384,["Color stat numbers by nature"]=32768,
+ ["Display repel usage"]=4194304,["Display gender"]=8192,["Show physical special icons"]=16384,["Color stat numbers by nature"]=32768,
  ["Calculate variable damage"]=131072,["Show last damage calcs"]=262144
 }
 -- Nibbles 0..8 follow the host padBindings order. Masks describe shared input contexts.
@@ -635,7 +635,12 @@ function PilotParty(bytes)
  wins=bytes:sub(1+(9+9*48+377)*4,outcomeIndex*4)
  local left,partner,third=word(0),word(1),word(2)
  local selection=word(3)
- viewed,trainer,badgeMask=selection&255,word(4),word(7)
+ viewed,trainer,badgeMask=selection&255,word(4)&65535,word(7)
+ local repel=Program.ActiveRepel
+ repel.stepCount=(word(4)>>16)&255
+ repel.duration=word(4)>>24
+ repel.inUse=repel.stepCount>0 and repel.stepCount<=repel.duration and repel.duration<=250
+ if not repel.inUse then repel.stepCount,repel.duration=0,100 end
  local highlighter=Input.StatHighlighter
  local selected=(selection>>8)&7
  if selected>=1 and selected<=6 then
@@ -709,7 +714,27 @@ function TrackerAPI.hasPokerus(n,foe)
 end
 MiscData={StatusType={None=0,Sleep=1,Poison=2,Burn=3,Freeze=4,Paralyze=5,Toxic=6,Confusion=30,Faint=50,All=100},
  StatusCodeMap={[0]="","SLP","PSN","BRN","FRZ","PAR","PSN",[50]="FNT"}}
+Program.ActiveRepel={inUse=false,stepCount=0,duration=100}
+function Program.ActiveRepel:shouldDisplay()
+ return self.inUse and TrackerAPI.getOption("Display repel usage")~=false and
+  not TrackerAPI.inActiveBattle() and not Program.inStartMenu and Program.currentScreen==TrackerScreen
+end
+function Program.ActiveRepel:draw()
+ if self:shouldDisplay() then Drawing.drawRepelUsage() end
+end
+function Drawing.drawRepelUsage(x,y)
+ local r=Program.ActiveRepel
+ if not r.inUse or r.duration<=0 then return end
+ x,y=x or (Constants.SCREEN.WIDTH+198),y or 4
+ local ratio=math.min(1,r.stepCount/r.duration)
+ local h=math.floor(21*ratio+0.5)
+ local key=ratio<=0.25 and "Negative text" or ratio<=0.5 and "Intermediate text" or "Positive text"
+ Drawing.drawImage(Drawing.getImagePath("Repel"),x,y)
+ gui.drawRectangle(x+18,y+1,4,21,0xff000000,ink("Upper box background"))
+ if h>0 then gui.drawRectangle(x+18,y+22-h,4,h,0,ink(key)) end
+end
 function Drawing.getImagePath(kind,value)
+ if kind=="Repel" then return "ironmon_tracker/images/icons/repel.png" end
  if type(value)~="string" or value=="" then return end
  if kind=="PokemonType" then
   local name=value:lower()

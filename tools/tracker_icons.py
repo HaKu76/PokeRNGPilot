@@ -5,6 +5,11 @@ import struct
 root=Path("work/ndstracker/ironmon_tracker/images/pokemonIconSets")
 gba=Path("work/iron/ironmon_tracker/images")
 dest=Path("assets/ironmon/portraits.bin")
+icons=dest.parent/"repel"
+icons.mkdir(exist_ok=True)
+(icons/"gba.png").write_bytes((gba/"icons/repel.png").read_bytes())
+for name in ("Repel","SuperRepel","MaxRepel"):
+    (icons/(name.lower()+".png")).write_bytes((root.parent/"icons"/(name+".png")).read_bytes())
 species=[int(x.split()[0]) for x in (dest.parent/"species.txt").read_text().splitlines()]
 files={}
 for style,folder in enumerate(("defaultIconSet","stadiumSet","mysteryDungeonSet","updatedSet","hgsssprites"),1):

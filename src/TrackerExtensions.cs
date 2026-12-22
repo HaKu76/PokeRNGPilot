@@ -71,7 +71,8 @@ public partial class Pilot {
      if(String.IsNullOrWhiteSpace(file)||file.StartsWith(@"\\")||file.StartsWith("//"))return null;
      const string prefix="ironmon_tracker/images/";
      string relative=file.Replace('\\','/');
-     if(relative.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)){
+     if(relative==prefix+"icons/repel.png")file=Asset("repel/gba.png");
+     else if(relative.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)){
       string[] parts=relative.Substring(prefix.Length).Split('/');
       if(parts.Length!=2||(parts[0]!="types"&&parts[0]!="status"&&parts[0]!="maps"))return null;
       if(!parts[1].EndsWith(".png",StringComparison.OrdinalIgnoreCase))return null;
@@ -707,6 +708,10 @@ public partial class Pilot {
    if(hoenn||kanto)CopyInventory(data);
    data[45]=lead+1;data[46]=partner+1;data[47]=thirdPartner+1;
    data[48]=pick+1;data[49]=opposingTrainer;data[50]=enemyLeft;data[51]=enemyRight;
+   // Pack optional step data above the 16-bit trainer ID, without extending the native snapshot.
+   if(repelSteps>0&&opposingTrainer>=0&&opposingTrainer<=65535){
+    data[49]|=(repelSteps<<16)|(repelDuration<<24);
+   }
    // Keep the viewed slot in the low byte. Only the GBA overlay uses the upper bytes.
    if((hoenn||kanto)&&gbaPad&&pick>=6&&ViewedMember!=null&&page==ViewPage.Home&&padStat>=0&&Identity(ViewedMember)==padOwner)
     data[48]|=((padStat+1)<<8)|(padFrames<<11)|(Math.Min(Width,4095)<<19);

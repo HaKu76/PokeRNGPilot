@@ -27,6 +27,10 @@ end
 -- Real96 PokeLua roamer positions and RSE Feebas Tiles Checker.
 -- Ironmon Constants.GAME_STATS, in display order. Fishing counts encounters.
 local counters={0,5,7,8,9,11,12,15,16,19,27,38}
+local function repelSteps(save)
+ local n=emu:read8(save+(rs and 0x1382 or frlg and 0x1040 or 0x13de))
+ return n and n>0 and n<=250 and n or nil
+end
 local function gameStats(save)
  local mask=0
  if not rs then
@@ -1248,6 +1252,8 @@ local function update()
     if contents and #contents>0 then f:write("bag "..contents.."\n") end
     if stones then f:write("stones "..stones.."\n") end
     if balls then f:write(balls.."\n") end
+    local remaining=badges>=0 and repelSteps(save)
+    if remaining then f:write("repel "..remaining.."\n") end
     if stats then f:write(stats.."\n") end
     if opponent~="-" then f:write(trainerParty()) end
     if badges>=0 then f:write(trainerFlags(save).."\n") end

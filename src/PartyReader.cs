@@ -240,14 +240,23 @@ internal sealed class PartyReader {
    results[1+i]=U16(ram,at);
    results[9+i]=U16(ram,at+0x12);
   }
-  return summary+" "+String.Join(" ",results);
+  summary+=" "+String.Join(" ",results);
+  // PKHeX Daycare5, block 50. Two 228-byte slots precede the egg flag.
+  int care=team+(sequel?0x7ef8:0x7ff8);
+  uint first=U32(ram,care),secondSlot=U32(ram,care+228);
+  if(first>1||secondSlot>1)return summary;
+  uint exp1=first==1?U32(ram,care+224):0,exp2=secondSlot==1?U32(ram,care+452):0;
+  if(exp1>999999999||exp2>999999999)return summary;
+  return summary+" "+first+" "+exp1+" "+secondSlot+" "+exp2+" "+(ram[care+456]&1);
  }
  // Diamond/Pearl store 44 plain u32 counters before the u16 section.
  // pret/pokediamond: unk_02029FB0.c, scrcmd_berry_trees.c and encounter.c.
  static string RecordsDP(byte[] ram,int team){
   int start=team+(0x5f08-0x98);
   if(team<0x98||start<0||start>ram.Length-44*4)return null;
-  var values=Array.ConvertAll(new[]{0,3,7,8},i=>U32(ram,start+i*4));
+  // DP: sub_020572D4 (movement), ov05_021F5C70 (hooked before battle),
+  // sub_0206C9C0 and sub_0206D820 (evolution, including Shedinja).
+  var values=Array.ConvertAll(new[]{0,5,3,7,8,10,12},i=>U32(ram,start+i*4));
   if(values[0]>99999999||Array.Exists(values,v=>v>999999999))return null;
   // SAV4DP Trainer1 and Zukan4. Gender flags are separate from seen flags.
   int trainer=team-0x98+0x64,dex=team-0x98+0x12dc+4;
@@ -325,6 +334,13 @@ internal sealed class PartyReader {
   bool four=!code.StartsWith("IR");
   // Relative to playerBase outside battle and enemyBase during Gen IV battles.
   bool hg=code.StartsWith("IP"),pt=code.StartsWith("CPU");
+  // ndstracker MemoryAddresses: repelSteps relative to playerBase.
+  int repelAt=team+(four?(hg?0x6919-0xa8:pt?0x8087-0xb4:0x764c-0x2ac):
+   code.StartsWith("IRB")||code.StartsWith("IRA")?0x23d6dd-0x2349b4:0x2224d-0x19728);
+  if(repelAt>=0&&repelAt<ram.Length&&ram[repelAt]>0&&ram[repelAt]<=250){
+   Array.Resize(ref rows,rows.Length+1);
+   rows[rows.Length-1]="repel "+ram[repelAt];
+  }
   int medicineAt=team+(four?(hg?0xacc:pt?0xaac:0xaa8):-0x230);
   string medicine=null;
   if(four&&rows[8]!="-"&&!rows[9].StartsWith("-1 ")){

@@ -2,6 +2,19 @@ local file=assert(io.open("scripts/emerald_native.lua"))
 local source=file:read("*a")
 file:close()
 assert(load(source))
+local repelBody=assert(source:match("(local function repelSteps.-)local function gameStats"))
+for _,test in ipairs{{true,false,0x1382},{false,false,0x13de},{false,true,0x1040}} do
+ local value
+ local mock={rs=test[1],frlg=test[2],emu={read8=function(_,address)
+  assert(address==0x02001000+test[3])
+  return value
+ end}}
+ local steps=assert(load(repelBody.."return repelSteps","repel","t",mock))()
+ for _,n in ipairs{250,200,100,1,0,251,255} do
+  value=n
+  assert(steps(0x02001000)==(n>=1 and n<=250 and n or nil))
+ end
+end
 local rivalSource=assert(source:match("(local function rivalName.-)local function partyNames"))
 assert(source:find('f:write(opponent',1,true)<source:find('f:write("rival-name ',1,true))
 for _,jp in ipairs{true,false} do

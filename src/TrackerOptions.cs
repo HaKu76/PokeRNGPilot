@@ -10,6 +10,7 @@ public partial class Pilot {
   int iconSet,badgeStyle,direction,animation;
   int badgeLayout,badgeRegion;
   bool TwoRegions{get{return gameGroup=="IPK"||gameGroup=="IPG";}}
+  bool showRepel=true;
   bool lockEnemy,showEffect,fastIcons,showHealHP;
   bool showExperience,displayGender,showCategory=true,natureNumbers=true;
   bool actualPP=true,showIV=true,showEV=true,showItem=true,showBag=true,showPid=true,alignRight=true;
@@ -455,7 +456,7 @@ public partial class Pilot {
    if(!(hoenn||kanto)||IsDisposed||Disposing)return -1;
    long bindings=0;
    for(int i=0;i<padBindings.Length;i++)bindings|=(long)padBindings[i]<<(24+4*i);
-   return bindings|(variablePower?131072L:0)|(rotateDamage?262144L:0)|((long)iconSet<<19)|(followEnemy?1L:0)|(showNickname?2:0)|(showHealHP?4:0)|(alignRight?8:0)|
+   return bindings|(showRepel?4194304L:0)|(variablePower?131072L:0)|(rotateDamage?262144L:0)|((long)iconSet<<19)|(followEnemy?1L:0)|(showNickname?2:0)|(showHealHP?4:0)|(alignRight?8:0)|
     (showEffect?16:0)|(actualPP?32:0)|(showExperience?64:0)|(showCatchRate?128:0)|
     (pedometer?256:0)|(rotation!=0?512:0)|((rotation==0?stoppedSpeed:rotation)<<10)|
     (displayGender?8192:0)|(showCategory?16384:0)|(natureNumbers?32768:0)|(editingOptions?0x10000:0);
@@ -475,6 +476,7 @@ public partial class Pilot {
    if(editingOptions||speed<1||speed>5)return;
    var before=ExportOptions();
    for(int i=0;i<padBindings.Length;i++)padBindings[i]=(int)((flags>>(24+4*i))&15);
+   showRepel=(flags&4194304)!=0;
    variablePower=(flags&131072)!=0;rotateDamage=(flags&262144)!=0;iconSet=(int)((flags>>19)&7);
    followEnemy=(flags&1)!=0;showNickname=(flags&2)!=0;showHealHP=(flags&4)!=0;
    alignRight=(flags&8)!=0;showEffect=(flags&16)!=0;actualPP=(flags&32)!=0;
@@ -511,8 +513,8 @@ public partial class Pilot {
    rows.Add("badgeLayout="+badgeLayout);rows.Add("badgeRegion="+badgeRegion);
    rows.Add("allowWalking="+(allowWalking?1:0));
    rows.Add("icon="+iconSet);rows.Add("badges="+badgeStyle);rows.Add("direction="+direction);
-   string[] names="follow hide lock effect fast hp pp iv ev item bag pid align exp".Split();
-   bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience};
+   string[] names="follow hide lock effect fast hp pp iv ev item bag pid align exp repel".Split();
+   bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience,showRepel};
    for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
    foreach(var pair in savedThemes)rows.Add("preset="+pair.Key+"|"+pair.Value);
    if(generation==4||generation==5)rows.Add("autoPartyTheme="+(autoPartyTheme?1:0));
@@ -568,6 +570,7 @@ public partial class Pilot {
    followEnemy=get("follow",0,1)>0;hideValues=get("hide",0,1)>0;lockEnemy=get("lock",0,1)>0;
    showEffect=get("effect",0,1)>0;fastIcons=get("fast",0,1)>0;
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
+   showRepel=get("repel",1,1)>0;
    showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;
    moveIcons=NdsTheme&&get("moveIcons",0,1)>0;tintIcons=NdsTheme&&get("tintIcons",0,1)>0;blackBoxes=NdsTheme&&get("blackBoxes",0,1)>0;
    autoPartyTheme=get("autoPartyTheme",0,1)>0;
@@ -952,8 +955,8 @@ public partial class Pilot {
       toggle(UI.T("场上状态","Field effects"),rotateField,b=>rotateField=b);
       toggle(UI.T("最近受到的伤害","Last damage taken"),rotateDamage,b=>rotateDamage=b);
       toggle(UI.T("战斗能力变化","Battle stat changes"),rotateStages,b=>rotateStages=b);
-      toggle(UI.T("计步器","Pedometer"),pedometer,b=>pedometer=b);
      }
+     if(hoenn||kanto||records4)toggle(UI.T("计步器","Pedometer"),pedometer,b=>pedometer=b);
      if(HasRoamers)combo(UI.T("底栏轮播","Rotation"),UI.T("关闭|0.5×|1×|2×|3×|4×","Off|0.5×|1×|2×|3×|4×").Split('|'),rotation,n=>{if(rotation!=0)stoppedSpeed=rotation;rotation=n;});
      if(TwoRegions)combo(UI.T("地区","Regions"),UI.T("城都和关都|关都和城都|仅城都|仅关都","Johto + Kanto|Kanto + Johto|Johto|Kanto").Split('|'),badgeRegion,n=>badgeRegion=n);
      if(generation<=5&&(ds||hoenn||kanto)){
@@ -971,6 +974,7 @@ public partial class Pilot {
      if(ds||hoenn||kanto)toggle(UI.T("常显经验条","Always show EXP bar"),showExperience,b=>showExperience=b);
      if(hoenn||kanto||generation==4||generation==5)toggle(UI.T("显示队员昵称","Show nicknames"),showNickname,b=>showNickname=b);
      toggle(UI.T("携带道具","Held item"),showItem,b=>showItem=b);
+     if(hoenn||kanto||generation==4||generation==5)toggle(UI.T("喷雾剂剩余步数","Repel steps"),showRepel,b=>showRepel=b);
      toggle(UI.T("背包回复","Bag heals"),showBag,b=>showBag=b);
      toggle(UI.T("用 HP 显示回复量","Show healing as HP"),showHealHP,b=>showHealHP=b);
      toggle(UI.T("没有背包数据时显示 PID","Show PID without bag data"),showPid,b=>showPid=b);
