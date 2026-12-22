@@ -634,7 +634,17 @@ function PilotParty(bytes)
  if outcome>255 then outcome=nil end
  wins=bytes:sub(1+(9+9*48+377)*4,outcomeIndex*4)
  local left,partner,third=word(0),word(1),word(2)
- viewed,trainer,badgeMask=word(3),word(4),word(7)
+ local selection=word(3)
+ viewed,trainer,badgeMask=selection&255,word(4),word(7)
+ local highlighter=Input.StatHighlighter
+ local selected=(selection>>8)&7
+ if selected>=1 and selected<=6 then
+  highlighter.statIndex=selected
+  highlighter.framesSinceInput=(selection>>11)&255
+  highlighter.panelWidth=selection>>19
+ else
+  highlighter.framesSinceInput=150
+ end
  local roster=word(8)
  rosterSize,faintedMask,kanto=(roster>>8)&7,(roster>>16)&63,(roster&0x1000000)~=0
  active,enemy={},{}
@@ -912,6 +922,28 @@ function PilotClearButtons()
  if clearPending then clearPending=false gui.clearImageCache() end
 end
 Input={}
+Input.StatHighlighter={statIndex=1,framesSinceInput=150,framesHighlightMax=150,framesToHighlight=30}
+function Input.StatHighlighter:getSelectedStat()
+ self.statIndex=math.max(1,math.min(6,self.statIndex))
+ return ({"hp","atk","def","spa","spd","spe"})[self.statIndex]
+end
+function Input.StatHighlighter:isActive() return self.framesSinceInput<self.framesHighlightMax end
+function Input.StatHighlighter:shouldDisplay()
+ return self:isActive() and self.framesSinceInput%(self.framesToHighlight*2)<self.framesToHighlight
+end
+function Drawing.initialize() Drawing.allowCachedImages=true end
+function Drawing.clearGUI()
+ gui.drawRectangle(Constants.SCREEN.WIDTH,0,Constants.SCREEN.WIDTH+Constants.SCREEN.RIGHT_GAP,Constants.SCREEN.HEIGHT,0xff000000,0xff000000)
+end
+function Drawing.drawInputOverlay()
+ local h=Input.StatHighlighter
+ if not h:shouldDisplay() then return end
+ local button=TrackerScreen.Buttons and TrackerScreen.Buttons[h:getSelectedStat()]
+ local box=button and button.box
+ local x,y,w,height=Constants.SCREEN.WIDTH+(h.panelWidth or Constants.SCREEN.RIGHT_GAP)-121,36+14*(h.statIndex-1),38,14
+ if box then x,y,w,height=table.unpack(box) end
+ gui.drawRectangle(x,y,w,height,Theme.COLORS["Intermediate text"])
+end
 Constants.SCREEN.UP_GAP=0
 function Input.updateMouse()
  previousMouse,mouse=mouse,input.getmouse()

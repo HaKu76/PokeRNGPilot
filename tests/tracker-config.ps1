@@ -337,6 +337,17 @@ try{
  $dispatch.Invoke($callbacks,@("onButtonClicked:45:12:9:240:0:33:33:2:0:0:252:9:Menu:$caption"))
  if($extType.GetField('status',$ef).GetValue($callbacks) -ne $caption){throw 'Extension UTF8 button text'}
 }finally{$callbacks.Dispose()}
+$overlaySource=[Text.Encoding]::UTF8.GetBytes("local x={} function x.afterRedraw() local h=Input.StatHighlighter Drawing.initialize() Drawing.clearGUI() Drawing.drawInputOverlay() x.status=h:getSelectedStat()..'/'..tostring(h:isActive())..'/'..tostring(h:shouldDisplay()) end return x")
+$overlay=[Activator]::CreateInstance($extType,$ef,$null,@(,$overlaySource),$null)
+try{
+ $inputWords=New-Object int[] ($extType.GetField('snapshot',$ef).GetValue($overlay).Length)
+ foreach($frame in 0,29,30,59,60,149,150){
+  $inputWords[48]=7+(4 -shl 8)+($frame -shl 11)+(352 -shl 19)
+  $extType.GetMethod('Tick',$ef).Invoke($overlay,@('afterRedraw',$inputWords.PSObject.BaseObject))
+  $want='spa/'+($frame -lt 150).ToString().ToLowerInvariant()+'/'+($frame -lt 150 -and $frame%60 -lt 30).ToString().ToLowerInvariant()
+  if($extType.GetField('status',$ef).GetValue($overlay) -ne $want){throw "Highlight $frame $want $($extType.GetField('error',$ef).GetValue($overlay))"}
+ }
+}finally{$overlay.Dispose()}
 $buttonSource=[Text.Encoding]::UTF8.GetBytes(@"
 local x={status=''}
 function x.onButtonClicked(b) x.status=x.status..b.text end
@@ -581,6 +592,18 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     if(!$panelField.GetValue($histPanel)){throw 'GBA expired mark should open wild dex'}
     $quick.Invoke($histPanel,@(513)) # Next page was remapped to A
     if($panelField.GetValue($histPanel)){throw 'GBA pad back'}
+    $stepPad=$t.GetMethod('AdvanceGbaPad',$f)
+    $visiblePad=$t.GetProperty('PadHighlightVisible',$f)
+    foreach($padKey in 0,512,0,512){$stepPad.Invoke($histPanel,@($padKey,1))}
+    if($hstat.GetValue($histPanel) -ne 1){throw 'GBA select attack'}
+    $stepPad.Invoke($histPanel,@(0,30))
+    if($visiblePad.GetValue($histPanel) -or $hstat.GetValue($histPanel) -ne 1){throw 'GBA blink'}
+    $stepPad.Invoke($histPanel,@(0,120))
+    if($hstat.GetValue($histPanel) -ne -1){throw 'GBA timeout'}
+    $stepPad.Invoke($histPanel,@(512,1))
+    if(!$visiblePad.GetValue($histPanel) -or $hstat.GetValue($histPanel) -ne 1){throw 'GBA resume attack'}
+    $t.GetMethod('ClearPadStat',$f).Invoke($histPanel,@())
+    $quick.Invoke($histPanel,@(0))
     $t.GetMethod('OpenDex',$f).Invoke($histPanel,@('P',0))
     $dexHost=$panelField.GetValue($histPanel)
     $idx=$dexHost.Controls.Find('DexIndex',$true)[0]
@@ -2725,6 +2748,40 @@ return {afterRedraw=function()
      $p.UpdateTeam([string[]](& $read4),$null)
      if($links4.Count -or $t.GetField('fieldPage',$f).GetValue($p) -ne 1){throw "Field cleared $code"}
      [Array]::Clear($battleRam,($fieldAt+68),16)
+     [BitConverter]::GetBytes([int]0x01e00000).CopyTo($battleRam,($actor+128))
+     [BitConverter]::GetBytes([int](2+3*8+4*256)).CopyTo($battleRam,($actor+136))
+     [BitConverter]::GetBytes([uint16]85).CopyTo($battleRam,($actor+168))
+     [BitConverter]::GetBytes([uint16]467).CopyTo($battleRam,($actor+172))
+     [BitConverter]::GetBytes([int](2*8192+3*65536+4*524288)).CopyTo($battleRam,($actor+192+140))
+     $p.UpdateTeam([string[]](& $read4),$null)
+     $timed4=@(380,357,379,392,50,227,269,393,377,373)
+     $captions4=$effects4.GetValue($p)
+     $names4=$t.GetField('moves',$f).GetValue($p)
+     if($links4.Count -ne 10 -or !$captions4[4].Contains($names4[85]) -or !$captions4[5].Contains($names4[467])){throw "Volatile moves $code $captions4"}
+     for($k4=0;$k4 -lt $timed4.Count;$k4++){
+      if($links4[$k4] -ne $timed4[$k4]){throw "Volatile link $code $k4"}
+      if($k4 -ge 4 -and !$captions4[$k4].Contains([string](2+(($k4-4)%3)))){throw "Volatile timer $code $k4"}
+     }
+     [Array]::Clear($battleRam,($actor+128),12)
+     [Array]::Clear($battleRam,($actor+192+140),4)
+     $p.UpdateTeam([string[]](& $read4),$null)
+     if($links4.Count){throw "Expired effects $code"}
+     [Array]::Clear($battleRam,($actor+168),6)
+     $battleRam[$actor+137]=2
+     $battleRam[$actor+192+137]=3
+     $p.UpdateTeam([string[]](& $read4),$null)
+     $screen4=$t.GetField('page',$f)
+     $before4=$screen4.GetValue($p)
+     $screen4.SetValue($p,[Enum]::Parse($screen4.FieldType,'Battle'))
+     $t.GetField('fieldPage',$f).SetValue($p,1)
+     foreach($i4 in 0,1){
+      $event4=$t.GetMethod('ExtensionButton',$f).Invoke($p,@(1269,40,(72+23*$i4)))
+      if(!$event4.EndsWith(':'+$effects4.GetValue($p)[$i4]) -or $event4.Split(':')[7] -ne '23'){throw "Duplicate field action $code $event4"}
+     }
+     $screen4.SetValue($p,$before4)
+     $t.GetField('fieldPage',$f).SetValue($p,0)
+     $battleRam[$actor+137]=0
+     $battleRam[$actor+192+137]=0
      $battleRam[$fieldAt+4]=9
      $p.UpdateTeam([string[]](& $read4),$null)
      if($null -ne $t.GetField('weatherCaption',$f).GetValue($p) -or $element4.Invoke($p,@(311,$activeSlots[1].PSObject.BaseObject)) -ne 0){throw "Stale weather $code"}

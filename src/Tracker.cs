@@ -234,10 +234,11 @@ public partial class Pilot {
   }
   void ReadVolatile(string line,string[] positions){
    long[] data;
-   if(line==null||!Numbers(line.Substring(9).Split(' '),out data)||data.Length!=11*positions.Length||
+   int width=generation==4?16:11;
+   if(line==null||!Numbers(line.Substring(9).Split(' '),out data)||data.Length!=width*positions.Length||
       Array.Exists(data,v=>v<0||v>uint.MaxValue))return;
    for(int i=0;i<positions.Length;i++){
-    int p=11*i;
+    int p=width*i;
     long bits=data[p];
     Action<int,string> add=(id,extra)=>{
      if(id>0)fieldMoves.Add(fieldEffects.Count,id);
@@ -259,12 +260,26 @@ public partial class Pilot {
     if((bits&16384)!=0)add(288,"");
     if((bits&65536)!=0)add(300,"");
     if((bits&131072)!=0)add(346,"");
-    for(int j=1;j<=2;j++)if(data[p+j]>0&&data[p+j]<=354)add(j==1?50:227," · "+moves[data[p+j]]);
+    if(generation==4){
+     if((bits&(1<<21))!=0)add(380,"");
+     if((bits&(1<<22))!=0)add(357,"");
+     if((bits&(1<<23))!=0)add(379,"");
+     if((bits&(1<<24))!=0)add(392,"");
+     if((bits&(1<<28))!=0)add(293,"");
+     if((bits&(1<<29))!=0)add(467,"");
+     int[] timed={50,227,393,377,373};
+     for(int j=0;j<timed.Length;j++){
+      long duration=data[p+11+j];
+      if(duration<=0||duration>(j<2?7:5))continue;
+      long move=j<2?data[p+1+j]:0;
+      add(timed[j],turns(duration)+(move>0&&move<=467?" · "+moves[move]:""));
+     }
+    }else for(int j=1;j<=2;j++)if(data[p+j]>0&&data[p+j]<=354)add(j==1?50:227," · "+moves[data[p+j]]);
     if(data[p+3]>0&&data[p+3]<=255)add(182," ×"+data[p+3]);
     if(data[p+4]>0&&data[p+4]<=3)add(254," ×"+data[p+4]);
     if(data[p+6]>0&&data[p+6]<=5)add(210," ×"+data[p+6]);
     if(data[p+7]>0&&data[p+7]<=5&&(data[p+8]==205||data[p+8]==301))add((int)data[p+8],turns(data[p+7]));
-    if(data[p+9]>0&&data[p+9]<=2)add(269,turns(data[p+9]));
+    if(data[p+9]>0&&data[p+9]<=(generation==4?5:2))add(269,turns(data[p+9]));
    }
   }
   void ReadDelayed(string line,string[] positions){
@@ -289,6 +304,10 @@ public partial class Pilot {
     if(data[p+5]==1)add(282,0,"");
    }
   }
+  string FieldAction(){
+   int lastPage=1+Math.Max(0,fieldEffects.Count-1)/6;
+   return fieldPage==0?UI.T("场上状态 ›","Effects ›"):fieldPage==lastPage?UI.T("招式 ›","Moves ›"):UI.T("下一页 ›","Next ›");
+  }
   void ReadField(string line,string sides,string effects,string delayed){
    for(int i=0;i<firstEffect.Length;i++)firstEffect[i]=-1;
    fieldMoves.Clear();
@@ -309,7 +328,9 @@ public partial class Pilot {
     }
     ReadSides(sides);
     bool doubles=delayed!=null&&delayed.Split(' ').Length==25;
-    ReadDelayed(delayed,doubles?UI.T("我方左|对手左|我方右|对手右","Ally L|Foe L|Ally R|Foe R").Split('|'):UI.T("我方|对手","Ally|Foe").Split('|'));
+    var sides4=doubles?UI.T("我方左|对手左|我方右|对手右","Ally L|Foe L|Ally R|Foe R").Split('|'):UI.T("我方|对手","Ally|Foe").Split('|');
+    ReadDelayed(delayed,sides4);
+    ReadVolatile(effects,sides4);
     fieldPage=Math.Min(fieldPage,Math.Max(1,(fieldEffects.Count+5)/6));
     return;
    }
@@ -2270,7 +2291,7 @@ public partial class Pilot {
     if(page==ViewPage.Battle){
      if(weatherCaption!=null){
       int lastPage=1+Math.Max(0,fieldEffects.Count-1)/6;
-      label(fieldPage==0?UI.T("场上状态 ›","Effects ›"):fieldPage==lastPage?UI.T("招式 ›","Moves ›"):UI.T("下一页 ›","Next ›"),w-110,42,gold);
+      label(FieldAction(),w-110,42,gold);
       if(fieldPage>0){
        label(weatherCaption,10,42,gold);
        if(fieldEffects.Count==0)label(UI.T("暂无临时状态","No temporary effects"),10,77,dim);
@@ -2497,7 +2518,7 @@ public partial class Pilot {
      char[] marked;
      string mark=i<6&&marks.TryGetValue((int)a[0],out marked)&&marked[i]!=0?marked[i].ToString():"";
      bool selectedStat=i==padStat&&pick>=6&&Identity(a)==padOwner&&(generation==3?gbaPad:ndsPad);
-     if(selectedStat){
+     if(selectedStat&&PadHighlightVisible){
       box(split+1,y,38,14,"41414A");
       box(split+1,y,2,14,gold);
      }

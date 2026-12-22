@@ -405,7 +405,9 @@ public partial class Pilot {
   Rectangle ExtensionBounds(int hit,int x,int y){
    bool scaled=BadgeView;
    var r=scaled?BadgeBody(null):Rectangle.Empty;
+   int fieldRow=hit>=1000?(BodyPoint(x,y).Y-66)/23:-1;
    Func<int,int,int> at=(a,b)=>{
+    if(fieldRow>=0&&(BodyPoint(a,b).Y-66)/23!=fieldRow)return -1;
     if(!scaled||b<33)return HitBody(a,b);
     var point=BadgePoint(a,b,r);
     return HitBody(point.X,point.Y);
@@ -421,7 +423,33 @@ public partial class Pilot {
    while(bottom<Height&&sameRow(bottom))bottom++;
    return Rectangle.FromLTRB(left+240,top,right+240,bottom);
   }
-  string ExtensionText(int hit){
+  string ExtensionText(int hit,int y){
+   if(page==ViewPage.Battle){
+    if(hit==76)return FieldAction();
+    if(hit>=1000&&fieldPage>0){
+     int row=(fieldPage-1)*6+(y-66)/23;
+     if(row>=0&&row<fieldEffects.Count)return fieldEffects[row];
+    }
+   }
+   if(page==ViewPage.History||page==ViewPage.Seen){
+    if(hit==41)return UI.T("< 上一页","< Previous");
+    if(hit==42)return UI.T("下一页 >","Next >");
+    if(hit>=150&&hit<156){
+     var entries=HistoryRows();
+     int index=entries.Count-1-scroll-(hit-150);
+     if(index>=0&&index<entries.Count)return entries[index].text;
+    }
+   }
+   if(page==ViewPage.Map){
+    if(hit==43)return MapTitle;
+    if(hit>=90&&hit-90<roamers.Count)return species[roamers[hit-90][0]-1];
+   }
+   if(page==ViewPage.Catch&&hit>=71&&hit<=73)return hit==71?"-10%":hit==73?"+10%":UI.T("实际","Live");
+   if(page==ViewPage.Home){
+    if(hit==75&&enemyMove>0&&enemyMove<moves.Length)return moves[enemyMove];
+    if(hit==77)return FieldSummary??"";
+    if(bagOpen&&hit>=80&&hit<=86)return hit<84?BagTab(hit-80):hit==84?UI.T("上一页","Prev"):hit==85?UI.T("下一页","Next"):UI.T("返回","Back");
+   }
    if(hit==50&&page==ViewPage.Profile)return UI.T("进化路线 ›","Evolution ›");
    if(hit==45)return UI.T("查询图鉴","Look up");
    if(hit==16||hit==74)return UI.T("返回","Back");
@@ -463,7 +491,7 @@ public partial class Pilot {
     page==ViewPage.Home&&hit==20?pick:-1;
    int icon=slot>=0&&slots[slot]!=null?(int)slots[slot][0]:0;
    int type=icon>0?7:hit>=60&&hit<65?8:hit==15||hit==44||hit==52||hit==53?6:2;
-   string caption=ExtensionText(hit);
+   string caption=ExtensionText(hit,point.Y);
    return String.Format("onButtonClicked:{0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}:{9}:{10}:{11}:{12}",
     hit,point.X,point.Y,box.X,box.Y,box.Width,box.Height,type,icon,slot==pick?1:0,x+240,y,page)+(caption.Length==0?"":":"+caption);
   }
@@ -679,6 +707,9 @@ public partial class Pilot {
    if(hoenn||kanto)CopyInventory(data);
    data[45]=lead+1;data[46]=partner+1;data[47]=thirdPartner+1;
    data[48]=pick+1;data[49]=opposingTrainer;data[50]=enemyLeft;data[51]=enemyRight;
+   // Keep the viewed slot in the low byte. Only the GBA overlay uses the upper bytes.
+   if((hoenn||kanto)&&gbaPad&&pick>=6&&ViewedMember!=null&&page==ViewPage.Home&&padStat>=0&&Identity(ViewedMember)==padOwner)
+    data[48]|=((padStat+1)<<8)|(padFrames<<11)|(Math.Min(Width,4095)<<19);
    // Low byte is generation. The upper bytes carry the validated trainer roster for PilotParty.
    data[52]=mask;data[53]=generation|(kanto?1<<24:0);
    List<int[]> roster;

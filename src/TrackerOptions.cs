@@ -155,12 +155,25 @@ public partial class Pilot {
   bool ndsPad,gbaPad;
   int padStat=-1,padFrames;
   string padOwner;
+  int lastPadStat;
+  string lastPadOwner;
+  bool PadHighlightVisible{
+   get{return padStat>=0&&(!(hoenn||kanto)||padFrames%60<30);}
+  }
   void ClearPadStat(){
+   lastPadOwner=null;lastPadStat=0;
    if(padStat<0)return;
    padStat=-1;padOwner=null;Invalidate();
   }
   void AdvanceGbaPad(int keys,int elapsed){
-   if(padStat>=0&&(padFrames+=elapsed)>=150)ClearPadStat();
+   if(padStat>=0){
+    bool visible=PadHighlightVisible;
+    padFrames+=elapsed;
+    if(padFrames>=150){
+     lastPadOwner=padOwner;lastPadStat=padStat;
+     padStat=-1;padOwner=null;Invalidate();
+    }else if(visible!=PadHighlightVisible)Invalidate();
+   }
    HandlePad(keys);
   }
   int previousPad=-1;
@@ -197,7 +210,9 @@ public partial class Pilot {
    }
    if(pick>=6&&ViewedMember!=null&&(pressed&(PadMask(1)|PadMask(2)))!=0){
     if((pressed&PadMask(1))!=0){
-     padStat=(padStat+1)%6;padOwner=Identity(ViewedMember);padFrames=0;Invalidate();
+     padOwner=Identity(ViewedMember);
+     padStat=gba&&padStat<0&&lastPadOwner==padOwner?lastPadStat:(padStat+1)%6;
+     padFrames=0;Invalidate();
     }else if(padStat>=0){
      ChangeMark((int)ViewedMember[0],padStat);padFrames=0;
     }
