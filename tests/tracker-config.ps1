@@ -879,6 +879,24 @@ return ext
     }
     $actual=$extType.GetField('status',$ef).GetValue($probe)
     if($actual -ne '-XRTX-'){throw "NDS one-frame presses $code $actual"}
+    [void]$running.Remove($probe)
+    $padPanel=[Activator]::CreateInstance($t,@($code))
+    try{
+     foreach($flag in 'ndsPad','allowPin'){$t.GetField($flag,$f).SetValue($padPanel,$true)}
+     $padPick=$t.GetField('pick',$f)
+     $padPin=$t.GetField('pinnedFoe',$f)
+     $rows[2]='1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10'
+     $rows[8]=$rows[2].Replace('1 123 ','4 222 ')
+     $rows[9]='0 0'
+     foreach($step in @(@(1,0,0,0),@(2,8,-1,0),@(3,0,6,0),@(4,4,6,1),@(5,4,6,1),@(6,0,6,1),@(7,780,6,1),@(8,0,6,1),@(9,4,6,0),@(10,8,0,0),@(11,8,0,0))){
+      $seq=[long]$step[0]
+      $writer.Write([long](16+8*$seq),(($seq -shl 48) -bor ([long]$step[1] -shl 32) -bor $seq))
+      if($step[2] -lt 0){continue}
+      $writer.Write([long]8,([long]0x4454000300000000 -bor $seq))
+      $updateDs.Invoke($padPanel,@($rows.PSObject.BaseObject,$session))
+      if($padPick.GetValue($padPanel) -ne $step[2] -or [int]($null -ne $padPin.GetValue($padPanel)) -ne $step[3]){throw "NDS pad $code $step"}
+     }
+    }finally{$padPanel.Dispose()}
    }finally{$writer.Dispose();$map.Dispose();$session.Dispose();[void]$running.Remove($probe);$probe.Dispose()}
   }
   if($code -in 'BPEJ','CPUJ'){

@@ -510,7 +510,7 @@ public partial class Pilot {
     if(!ext.live){ResolveActive();break;}
    }
   }
-  uint? ndsSampleFrame;
+  uint? ndsSampleFrame,previousSample;
   int ndsSamplePid;
   ulong ndsCursor;
   ushort[] inputHistory;
@@ -544,8 +544,8 @@ public partial class Pilot {
   void ReadNdsHistory(MemoryMappedViewAccessor view,ulong cursor){
    uint tick=unchecked((uint)cursor);
    uint delta=unchecked(tick-(uint)ndsCursor);
-   if((cursor>>32)!=(ndsCursor>>32)||delta>3600||!extensionFrame.HasValue){
-    extensionFrame=null;delta=0;
+   if((cursor>>32)!=(ndsCursor>>32)||delta>3600||previousPad<0){
+    previousPad=-1;extensionFrame=null;delta=0;
    }
    if(inputHistory==null)inputHistory=new ushort[3601];
    uint frame=0;
@@ -559,7 +559,9 @@ public partial class Pilot {
     else if(unchecked(at+back)!=frame)return;
     inputHistory[back+1]=(ushort)((value>>32)&8191);
    }
-   if(extensionFrame.HasValue&&unchecked(extensionFrame.Value+delta)!=frame)extensionFrame=null;
+   if(previousSample.HasValue&&unchecked(previousSample.Value+delta)!=frame){
+    previousPad=-1;delta=0;extensionFrame=null;
+   }
    ndsCursor=cursor;
    inputCount=(int)delta;
    ndsSampleFrame=frame;
@@ -567,11 +569,12 @@ public partial class Pilot {
   }
   internal void UpdateNdsTeam(string[] rows,System.Diagnostics.Process game){
    int pid=game==null||game.HasExited?0:game.Id;
-   if(pid!=ndsSamplePid){extensionFrame=null;ndsSamplePid=pid;ndsCursor=0;}
+   if(pid!=ndsSamplePid){previousPad=-1;ndsSampleFrame=null;extensionFrame=null;ndsSamplePid=pid;ndsCursor=0;}
    inputCount=0;
+   previousSample=ndsSampleFrame;
    ndsSampleFrame=null;
    palKeys=0;
-   if(pid!=0&&running.Count!=0&&!String.IsNullOrEmpty(rows[0])){
+   if(pid!=0&&(ndsPad||running.Count!=0)&&rows.Length>=10&&!String.IsNullOrEmpty(rows[0])){
     try{
      using(var shared=MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+pid,MemoryMappedFileRights.Read))
      using(var view=shared.CreateViewAccessor(0,0,MemoryMappedFileAccess.Read)){
@@ -588,6 +591,10 @@ public partial class Pilot {
     }catch(IOException){}catch(UnauthorizedAccessException){}
    }
    UpdateTeam(rows);
+   if(!ndsSampleFrame.HasValue){previousPad=-1;return;}
+   if(ndsCursor==0&&previousSample.HasValue&&ndsSampleFrame.Value<previousSample.Value)previousPad=-1;
+   if(inputCount==0)HandlePad(palKeys);
+   else for(int i=inputCount;i>0;i--)HandlePad(inputHistory[i]);
   }
   uint? extensionFrame;
   int extensionTime;

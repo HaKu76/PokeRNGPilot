@@ -130,6 +130,26 @@ public partial class Pilot {
   bool showFirstFight=true,firstFightStarted,firstFightComplete;
   bool HideFirstFight{get{return gameGroup=="CPU"&&!showFirstFight&&!firstFightComplete;}}
   bool HidePartyBody{get{return HideFirstFight&&pick<6&&page==ViewPage.Home&&ViewedMember!=null;}}
+  bool ndsPad;
+  int previousPad=-1;
+  void HandlePad(int keys){
+   int pressed=keys&~previousPad;
+   previousPad=keys;
+   if(!ndsPad||pressed==0||page!=ViewPage.Home||bagOpen||statsOpen||detail>=0||
+      optionsPanel!=null||dexPanel!=null||customScreen!=null)return;
+   // Ignore the game's soft-reset chord.
+   if((keys&780)==780||(keys&15)==15)return;
+   if((pressed&4)!=0&&allowPin){TogglePin(Math.Max(6,pick));return;}
+   if((pressed&8)==0)return;
+   if(slots[6]==null&&pinnedFoe==null){CycleBattler(1);return;}
+   int[] order=pinnedFoe!=null?new[]{lead>=0?lead:0,6}:new[]{lead,partner,thirdPartner,6,7,8};
+   int start=Array.IndexOf(order,pick);
+   for(int i=1;i<=order.Length;i++){
+    int slot=order[(start+i)%order.Length];
+    if(slot<0||ViewedTarget(slot)==null)continue;
+    pick=slot;hover=-1;Invalidate();return;
+   }
+  }
   bool allowPin;
   long[] pinnedFoe;
   int[] pinnedStats;
@@ -358,6 +378,7 @@ public partial class Pilot {
    var rows=new List<string>();
    if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
    if(gameGroup=="CPU")rows.Add("showFirstFight="+(showFirstFight?1:0));
+   rows.Add("ndsPad="+(ndsPad?1:0));
    rows.Add("allowPin="+(allowPin?1:0));
    rows.Add("doublesMode="+(doublesMode?1:0));
    rows.Add("variablePower="+(variablePower?1:0));
@@ -405,6 +426,7 @@ public partial class Pilot {
    };
    hideUnbeaten=(hoenn||kanto)&&get("hideUnbeaten",0,1)>0;
    showFirstFight=get("showFirstFight",1,1)>0;
+   ndsPad=get("ndsPad",0,1)>0;
    allowPin=get("allowPin",0,1)>0;
    doublesMode=get("doublesMode",0,1)>0;
    variablePower=get("variablePower",1,1)>0;
@@ -914,6 +936,7 @@ public partial class Pilot {
      var resetColors=button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();if(NdsTheme)showCategory=true;moveIcons=tintIcons=blackBoxes=autoPartyTheme=false;typeInk=themeShadow=true;RefreshOptions();draw(2);});
      resetColors.Name="resetColors";resetColors.SetBounds(0,y,w-3,26);
     }else{
+     if(generation==4||generation==5)toggle(UI.T("游戏按键联动 · Start 切换 / Select 锁定","Game input: Start cycles, Select locks"),ndsPad,b=>ndsPad=b);
      var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情|轮换查看|锁定对手","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle|Cycle slot|Lock foe").Split('|');
      for(int i=0;i<names.Length;i++){
       if(i==10&&(generation<4||generation>5))break;
