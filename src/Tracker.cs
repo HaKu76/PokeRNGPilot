@@ -218,15 +218,18 @@ public partial class Pilot {
   }
   void ReadSides(string line){
    long[] values;
-   if(line==null||!Numbers(line.Substring(12).Split(' '),out values)||values.Length!=10)return;
-   int[] ids={115,113,191,219,54};
-   for(int i=0;i<10;i++){
-    int move=ids[i%5];
-    if(values[i]<=0||values[i]>(move==191?3:5))continue;
-    string side=i<5?UI.T("我方","Ally"):UI.T("对手","Foe");
-    string unit=move==191?UI.T(" 层",values[i]==1?" layer":" layers"):UI.T(" 回合",values[i]==1?" turn":" turns");
+   int width=generation==4?9:5;
+   if(line==null||!Numbers(line.Substring(12).Split(' '),out values)||values.Length!=width*2)return;
+   int[] ids={115,113,191,219,54,446,366,390,381};
+   int wall=generation==4?7:5;
+   int[] limits={wall,wall,3,5,5,1,3,2,5};
+   for(int i=0;i<values.Length;i++){
+    int move=ids[i%width];
+    if(values[i]<=0||values[i]>limits[i%width])continue;
+    string side=i<width?UI.T("我方","Ally"):UI.T("对手","Foe");
+    string unit=move==191||move==390?UI.T(" 层",values[i]==1?" layer":" layers"):UI.T(" 回合",values[i]==1?" turn":" turns");
     fieldMoves.Add(fieldEffects.Count,move);
-    AddEffect(4+i/5,side+"    "+moves[move]+" · "+values[i]+unit);
+    AddEffect(4+i/width,side+"    "+moves[move]+(move==446?"":" · "+values[i]+unit));
    }
   }
   void ReadVolatile(string line,string[] positions){
@@ -291,6 +294,25 @@ public partial class Pilot {
    fieldMoves.Clear();
    fieldEffects.Clear();weatherCaption=null;weatherElement=0;hasWeather=false;
    long[] values;
+   if(generation==4&&line!=null&&line.StartsWith("field4 ")&&Numbers(line.Substring(7).Split(' '),out values)&&
+      values.Length==2&&values[0]>=0&&values[0]<0x80000&&values[1]>=0&&values[1]<=8){
+    int mask=(int)values[0],sky=mask&255;
+    hasWeather=(mask&0x80ff)!=0;
+    weatherElement=sky>=64?14:sky>=16?9:sky>=4?5:sky>0?10:0;
+    weatherCaption=sky>=64?UI.T("冰雹","Hail"):sky>=16?UI.T("大晴天","Sun"):sky>=4?UI.T("沙暴","Sandstorm"):sky>0?UI.T("下雨","Rain"):(mask&32768)!=0?UI.T("大雾","Fog"):UI.T("无特殊天气","Clear");
+    if((sky&85)!=0&&values[1]>0)weatherCaption+=" · "+values[1]+UI.T(" 回合"," turns");
+    foreach(int id in new[]{356,433}){
+     int turns=id==356?(mask>>12)&7:mask>>16;
+     if(turns==0)continue;
+     fieldMoves.Add(fieldEffects.Count,id);
+     fieldEffects.Add(moves[id]+" · "+turns+UI.T(" 回合"," turns"));
+    }
+    ReadSides(sides);
+    bool doubles=delayed!=null&&delayed.Split(' ').Length==25;
+    ReadDelayed(delayed,doubles?UI.T("我方左|对手左|我方右|对手右","Ally L|Foe L|Ally R|Foe R").Split('|'):UI.T("我方|对手","Ally|Foe").Split('|'));
+    fieldPage=Math.Min(fieldPage,Math.Max(1,(fieldEffects.Count+5)/6));
+    return;
+   }
    if(line==null||!(hoenn||kanto)||!Numbers(line.Substring(13).Split(' '),out values)||
       (values.Length!=4&&values.Length!=6)||Array.Exists(values,v=>v<0||v>uint.MaxValue)||values[0]>255||values[1]>255){
     fieldPage=0;return;
@@ -1195,7 +1217,7 @@ public partial class Pilot {
   bool SuppressesWeather(int slot){
    if(slot<0||slots[slot]==null)return false;
    var mon=slots[slot];
-   int ability=MemberData(mon)[4+mon[11]];
+   int ability=EffectiveAbility(mon);
    return ability==13||ability==76;
   }
   int WeatherBallType{
@@ -1283,7 +1305,7 @@ public partial class Pilot {
   }
   int MoveElement(int id,long[] mon,string baseType){
    long item=mon.Length>20&&(InactiveEffects(mon)&2)==0?mon[20]:0;
-   if(id==311&&(hoenn||kanto))return WeatherBallType;
+   if(id==311&&(hoenn||kanto||generation==4))return WeatherBallType;
    if(id==449&&generation>=4){
     if(item>=298&&item<=313)return plateTypes[item-298];
     if(generation>=6&&item==644)return 17;
@@ -1998,7 +2020,7 @@ public partial class Pilot {
     if(palKeys!=0)lastInput=Environment.TickCount;
     ReadGbaHistory(data[0],Array.Find(data,line=>line.StartsWith("pal-history ")));
    }
-   var fieldStatus=Array.Find(data,line=>line.StartsWith("field-status "));
+   var fieldStatus=Array.Find(data,line=>line.StartsWith(generation==4?"field4 ":"field-status "));
    var sideStatus=Array.Find(data,line=>line.StartsWith("side-status "));
    var effects=Array.Find(data,line=>line.StartsWith("volatile "));
    var delayed=Array.Find(data,line=>line.StartsWith("delayed "));

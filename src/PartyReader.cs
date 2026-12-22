@@ -374,7 +374,32 @@ internal sealed class PartyReader {
  }
  // Gen IV BattleMon. The tracker address points to statBoosts at +0x18.
  // Only accept a whole, matching battler. Switch animations can mix two slots.
- static string Battle4(byte[] ram,int stage,int member,string[] fields,int slot,out string condition){
+ static void FieldEffects4(byte[] ram,int field,int count,List<string> lines){
+  // FieldConditionData ends at +0x3c, followed by two masks and two 8-byte SideConditionData.
+  if(field<0||field>ram.Length-0x54)return;
+  var sides=new List<uint>();
+  for(int i=0;i<2;i++){
+   uint flags=U32(ram,field+0x3c+4*i);
+   uint turns=U32(ram,field+0x44+8*i),layers=U32(ram,field+0x48+8*i);
+   sides.AddRange(new uint[]{
+    (flags&1)!=0?(turns>>2)&7:0,
+    (flags&2)!=0?(turns>>7)&7:0,
+    (flags&4)!=0?layers&3:0,
+    (flags&8)!=0?(turns>>17)&7:0,
+    (flags&64)!=0?(turns>>12)&7:0,
+    (flags&128)>>7,(flags>>8)&3,(flags&1024)!=0?(layers>>2)&3:0,(flags>>12)&7
+   });
+  }
+  lines.Add("side-status "+String.Join(" ",sides));
+  var delayed=new List<uint>();
+  for(int i=0;i<count;i++){
+   uint source=U32(ram,field+24+4*i);
+   delayed.AddRange(new uint[]{ram[field+8+i],source<4?source:255,(uint)U16(ram,field+16+2*i),
+    ram[field+12+i],ram[field+56+i],0});
+  }
+  lines.Add("delayed "+String.Join(" ",delayed));
+ }
+ static string Battle4(byte[] ram,int stage,int member,string[] fields,int slot,bool gravity,out string condition){
   condition=null;
   int b=stage-0x18;
   if(b<0||b>ram.Length-0xc0)return null;
@@ -394,10 +419,10 @@ internal sealed class PartyReader {
   // Keep the original ability, moves/PP and form for persistent observations.
   // Platinum BattleMon.moveEffectsMask (+0x80), MoveEffectsData second word (+0x8c).
   uint effects=U32(ram,b+0x80);
-  bool suppressed=(ability!=121&&(effects&(1u<<21))!=0)||(ability==26&&(effects&(1u<<10))!=0);
+  bool suppressed=(ability!=121&&(effects&(1u<<21))!=0)||(ability==26&&(gravity||(effects&(1u<<10))!=0));
   int embargo=(int)((U32(ram,b+0x8c)>>19)&7);
   bool itemOff=embargo>0||(!suppressed&&ability==103);
-  bool rooted=(effects&(1u<<10))!=0;
+  bool rooted=gravity||(effects&(1u<<10))!=0;
   bool grounded=rooted||(!itemOff&&U16(ram,b+0x78)==278);
   bool rising=((U32(ram,b+0x8c)>>13)&7)!=0;
   int flags=(suppressed?1:0)|(itemOff?2:0)|(grounded?4:rising?8:0);
@@ -448,6 +473,21 @@ internal sealed class PartyReader {
   }
   var result=(string[])rows.Clone();
   var battlers=new List<string>();
+  // Gen IV BattleContext: field mask to battleMons = 0x2bc0.
+  // DP overlay 11: 0x180 -> 0x2d40. Pt/HGSS share the intervening layout.
+  // root points to battleMons[0].statBoosts, not the start of BattleMon.
+  int fieldAt=root-0x18-0x2bc0;
+  bool gravity=false;
+  string fieldLine=null;
+  if(four&&fieldAt>=0&&fieldAt<=ram.Length-0x54){
+   uint mask=U32(ram,fieldAt),turns=U32(ram,fieldAt+4);
+   int weather=(int)(mask&255);
+   if(mask<0x80000&&((mask>>12)&7)<=5&&(mask>>16)<=5&&turns<=8&&
+      (weather==0||(weather&(weather-1))==0)){
+    gravity=(mask&0x7000)!=0;
+    fieldLine="field4 "+mask+" "+turns;
+   }
+  }
   int first=-1,second=-1,third=-1;
   for(int position=0;position<active*2;position++){
    bool opponent=(position&1)!=0;
@@ -506,7 +546,7 @@ internal sealed class PartyReader {
    if(Array.Exists(offsets,n=>ram[stage+n]>12))continue;
    string condition=null;
    if(four){
-    string liveData=Battle4(ram,stage,member,fields,opponent?6+position/2:slot-2,out condition);
+    string liveData=Battle4(ram,stage,member,fields,opponent?6+position/2:slot-2,gravity,out condition);
     if(liveData!=null)battlers.Add(liveData);
    }
    // capture.lua uses the species field as its base, 12 bytes past live.
@@ -544,6 +584,10 @@ internal sealed class PartyReader {
   }
   result[9]=first+rows[9].Substring(rows[9].IndexOf(' '));
   if(ordinaryTriple&&!multi&&third>=0&&result.Length==12)battlers.Add("formation5 triple");
+  if(fieldLine!=null&&battlers.Count>=2){
+   FieldEffects4(ram,fieldAt,second>=0?4:2,battlers);
+   battlers.Add(fieldLine);
+  }
   if(battlers.Count>0){
    int start=result.Length;
    Array.Resize(ref result,start+battlers.Count);

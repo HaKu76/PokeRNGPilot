@@ -2682,6 +2682,55 @@ return {afterRedraw=function()
      $subject=$activeSlots[1].PSObject.BaseObject
      if($match4.Invoke($p,@(4,104,$subject,[int[]]@(0,0,9,9))) -ne $case4[3]){throw "Magnet Rise $code $case4"}
     }
+    if($four){
+     $fieldAt=$rootAt-24-0x2d40+0x180
+     $effects4=$t.GetField('fieldEffects',$f)
+     foreach($ambient in @(@(0x32001,10,2,0),@(4,5,0,26),@(16,9,0,26),@(128,14,0,26),@(0x8000,0,0,26),@(0x7000,0,0,26),@(0,0,0,26))){
+      [BitConverter]::GetBytes([int]$ambient[0]).CopyTo($battleRam,$fieldAt)
+      $battleRam[$fieldAt+4]=3
+      $p.UpdateTeam([string[]](& $read4),$null)
+      $subject=$activeSlots[1].PSObject.BaseObject
+      if($effects4.GetValue($p).Count -ne $ambient[2] -or $effectSkill.Invoke($p,(,$subject)) -ne $ambient[3] -or $element4.Invoke($p,@(311,$subject)) -ne $ambient[1]){throw "Gen IV field $code $ambient"}
+     }
+     $battleRam[$fieldAt]=1
+     foreach($ability4 in @(13,76,26)){
+      $battleRam[$actor+39]=$ability4
+      $p.UpdateTeam([string[]](& $read4),$null)
+      $expectedSky=if($ability4 -eq 26){10}else{0}
+      if($element4.Invoke($p,@(311,$activeSlots[1].PSObject.BaseObject)) -ne $expectedSky){throw "Weather ability $code $ability4"}
+     }
+     [BitConverter]::GetBytes([int]0x334f).CopyTo($battleRam,($fieldAt+60))
+     [BitConverter]::GetBytes([int]0x484).CopyTo($battleRam,($fieldAt+64))
+     [BitConverter]::GetBytes([int](7*4+6*128+2*4096+5*131072)).CopyTo($battleRam,($fieldAt+68))
+     $battleRam[$fieldAt+72]=3
+     $battleRam[$fieldAt+80]=9
+     $battleRam[$fieldAt+8]=2
+     $battleRam[$fieldAt+16]=248
+     $battleRam[$fieldAt+24]=1
+     $battleRam[$fieldAt+13]=1
+     $battleRam[$fieldAt+57]=3
+     $p.UpdateTeam([string[]](& $read4),$null)
+     $links4=$t.GetField('fieldMoves',$f).GetValue($p)
+     $expected4=@(115,113,191,219,54,366,381,191,446,390,248,273)
+     if($links4.Count -ne $expected4.Count){throw "Field effects $code $($effects4.GetValue($p))"}
+     for($k4=0;$k4 -lt $expected4.Count;$k4++){
+      if($links4[$k4] -ne $expected4[$k4]){throw "Field link $code $k4"}
+     }
+     [BitConverter]::GetBytes([uint16]353).CopyTo($battleRam,($fieldAt+16))
+     $battleRam[$fieldAt+80]=13
+     $p.UpdateTeam([string[]](& $read4),$null)
+     if($links4.Count -ne 11 -or $links4[9] -ne 353 -or $links4[10] -ne 273){throw "Doom Desire and invalid Toxic Spikes $code"}
+     $t.GetField('fieldPage',$f).SetValue($p,2)
+     [Array]::Clear($battleRam,($fieldAt+8),60)
+     $p.UpdateTeam([string[]](& $read4),$null)
+     if($links4.Count -or $t.GetField('fieldPage',$f).GetValue($p) -ne 1){throw "Field cleared $code"}
+     [Array]::Clear($battleRam,($fieldAt+68),16)
+     $battleRam[$fieldAt+4]=9
+     $p.UpdateTeam([string[]](& $read4),$null)
+     if($null -ne $t.GetField('weatherCaption',$f).GetValue($p) -or $element4.Invoke($p,@(311,$activeSlots[1].PSObject.BaseObject)) -ne 0){throw "Stale weather $code"}
+     $battleRam[$fieldAt]=0
+     $battleRam[$fieldAt+4]=0
+    }
     $battleRam[$rootAt+12]=11
     $p.UpdateTeam([string[]](& $read4),$null)
     if($currentMeta.Invoke($p,(,$activeSlots[1]))[2] -ne 10){throw "Changed type $code"}
