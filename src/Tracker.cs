@@ -769,9 +769,27 @@ public partial class Pilot {
    int key=FormKey(mon);
    return formLevels.ContainsKey(key)?key:int.Parse(stats[mon[0]-1].Split()[0]);
   }
-  int BattleSpecies(long[] mon){
+  long[] pinnedBattle;
+  long[] LiveData(long[] mon){
+   if(mon==null)return null;
+   if(mon==pinnedFoe)return pinnedBattle;
    long[] live;
-   return generation==4&&liveBattlers.TryGetValue(mon,out live)&&live.Length==16?(int)live[5]:(int)mon[0];
+   return liveBattlers.TryGetValue(mon,out live)?live:null;
+  }
+  int InactiveEffects(long[] mon){
+   var live=LiveData(mon);
+   return generation==4&&live!=null&&live.Length==17?(int)live[16]:0;
+  }
+  int EffectiveAbility(long[] mon){
+   if((InactiveEffects(mon)&1)!=0)return 0;
+   return ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
+  }
+  string EffectLabel(long[] mon,int flag,string name){
+   return (InactiveEffects(mon)&flag)==0||(flag==2&&(mon.Length<=20||mon[20]==0))?name:UI.T("失效·","Off·")+name;
+  }
+  int BattleSpecies(long[] mon){
+   var live=LiveData(mon);
+   return generation==4&&live!=null&&live.Length==17?(int)live[5]:(int)mon[0];
   }
   int FormKey(long[] mon){
    if(formStats.Count==0||mon==null||(mon.Length!=34&&mon.Length!=41))return 0;
@@ -915,7 +933,7 @@ public partial class Pilot {
    var mon=ViewedMember;
    int mask=0,ability=0;
    if(includeAbility&&mon!=null){
-    int skill=ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
+    int skill=EffectiveAbility(mon);
     if(skill==104||skill==113||skill==163||skill==164)ability=skill;
    }
    if(mon!=null)for(int i=0;i<4;i++){
@@ -1089,8 +1107,8 @@ public partial class Pilot {
    if(mon==null)return 0;
    int dex=int.Parse(stats[mon[0]-1].Split()[0]);
    if(dex<=0||dex>speciesWeights.Length)return 0;
-   long[] battle;
-   if(liveBattlers.TryGetValue(mon,out battle)&&battle[4]>0)return (int)battle[4];
+   var battle=LiveData(mon);
+   if(battle!=null&&battle[4]>0)return (int)battle[4];
    int weight=speciesWeights[dex-1];
    if(generation>=4&&(mon.Length==34||mon.Length==41)){
     long form=mon[mon.Length-1];
@@ -1264,7 +1282,7 @@ public partial class Pilot {
    return type==data[2]||type==data[3];
   }
   int MoveElement(int id,long[] mon,string baseType){
-   long item=mon.Length>20?mon[20]:0;
+   long item=mon.Length>20&&(InactiveEffects(mon)&2)==0?mon[20]:0;
    if(id==311&&(hoenn||kanto))return WeatherBallType;
    if(id==449&&generation>=4){
     if(item>=298&&item<=313)return plateTypes[item-298];
@@ -1501,7 +1519,7 @@ public partial class Pilot {
    string file=key==null?null:Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
    ClearPadStat();previousPad=-1;
-   focusedFoe=-1;pinnedFoe=null;pinnedStats=null;
+   focusedFoe=-1;pinnedFoe=null;pinnedStats=null;pinnedBattle=null;
    firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
@@ -2048,9 +2066,9 @@ public partial class Pilot {
     if(generation==3?a.Length==40:a.Length==41)foreach(string row in battlers){
      long[] live;
      if(Numbers(row.Substring(8).Split(),out live)&&(live.Length==5||(generation==3&&live.Length==6)||
-        (generation==4&&live.Length==16&&live[5]>0&&live[5]<=493&&live[6]>=0&&live[6]<=123))&&live[0]==i&&live[1]==a[1]&&
+        (generation==4&&live.Length==17&&live[16]>=0&&live[16]<=11&&live[5]>0&&live[5]<=493&&live[6]>=0&&live[6]<=123))&&live[0]==i&&live[1]==a[1]&&
         live[2]>=0&&live[2]<17&&live[3]>=0&&live[3]<17&&(generation!=4?live[4]==0:live[4]>0&&live[4]<=10000)){
-      if(generation==4&&live.Length==16){
+      if(generation==4&&live.Length==17){
        observation=(long[])a.Clone();
        Array.Copy(live,6,observation,11,9);
        observation[40]=live[15];
@@ -2299,6 +2317,7 @@ public partial class Pilot {
       string[] captions=UI.T("特性 携带道具 觉醒力量 种族值总和 努力值合计","Ability Item HiddenPower BST EVs").Split();
       string[] values={skill>0&&skill<=abilities.Length?abilities[skill-1]:"-",a.Length>20?Item(a[20]):"-",
        typeNames[1+bits*15/63]+"  "+HiddenStrength(a[3]),meta[1].ToString(),a.Length>=29?Effort(a)+" / 510":"-"};
+      values[0]=EffectLabel(a,1,values[0]);values[1]=EffectLabel(a,2,values[1]);
       if(pick>=6&&hideValues){values[2]="—";values[4]="—";}
       bool friendship=HasFriendship(a);
       int step=friendship?20:22,topY=friendship?108:118;
@@ -2320,10 +2339,9 @@ public partial class Pilot {
      }else{
       bool defense=page==ViewPage.Defense;
       var attacks=new int[customTypes.Count];customTypes.CopyTo(attacks);
-      int activeSkill=ds?(int)a[11]:meta[4+a[11]];
       for(int i=0;i<(generation<6?17:18);i++){
        double factor=0;
-       if(defense)factor=DefenseMultiplier(i,activeSkill,Factor(i,meta[2])*(meta[2]==meta[3]?1:Factor(i,meta[3])));
+       if(defense)factor=LiveMatchup(i,0,a,meta);
        else foreach(int attack in attacks)if(attack>=0)factor=Math.Max(factor,MoveMatchup(attack,manualCoverage?0:coverageAbility,0,i,i));
        int x=6+i%3*(w/3),y=65+i/3*24;
        box(x,y,w/3-8,22,"212123");
@@ -2423,9 +2441,9 @@ public partial class Pilot {
       if(progress>0)box(64,ds?64:79,Math.Max(1,length*progress/100),2,"69C7FF");
      }
     }
-    if(showItem&&a.Length>20)label(Item(a[20]),63,80,gold);
+    if(showItem&&a.Length>20)label(EffectLabel(a,2,Item(a[20])),63,80,(InactiveEffects(a)&2)!=0?dim:gold);
     int ability=ds?(int)a[11]:meta[4+a[11]];
-    if(ability>0&&ability<=abilities.Length)label(abilities[ability-1],63,94,gold);
+    if(ability>0&&ability<=abilities.Length)label(EffectLabel(a,1,abilities[ability-1]),63,94,(InactiveEffects(a)&1)!=0?dim:gold);
     for(int i=0;i<(meta[2]==meta[3]?1:2);i++){
      int type=meta[2+i],y=81+14*i;
      if(DrawTypeIcon(g,type,19,y))continue;

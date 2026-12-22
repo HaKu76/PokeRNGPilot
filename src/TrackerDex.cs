@@ -326,10 +326,10 @@ public partial class Pilot {
   }
   string DefenseHint(long[] mon){
    var meta=MemberData(mon);
-   int skill=ds?(int)mon[11]:meta[4+mon[11]];
+   int skill=EffectiveAbility(mon);
    var groups=new SortedDictionary<double,List<string>>();
    for(int i=0;i<(generation<6?17:18);i++){
-    double multiplier=DefenseMultiplier(i,skill,Factor(i,meta[2])*(meta[2]==meta[3]?1:Factor(i,meta[3])));
+    double multiplier=LiveMatchup(i,0,mon,meta);
     if(multiplier==1)continue;
     if(!groups.ContainsKey(multiplier))groups.Add(multiplier,new List<string>());
     groups[multiplier].Add(typeNames[i]);

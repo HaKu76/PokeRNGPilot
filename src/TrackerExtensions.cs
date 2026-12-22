@@ -698,7 +698,7 @@ public partial class Pilot {
     data[offset+39]=raw==128&&generation<=4?6:condition==6?0:condition==0?0:condition==1?5:condition==2?1:condition==3?4:condition==4?3:2;
     var meta=MemberData(s);
     data[offset+40]=meta[2];data[offset+41]=meta[3];
-    data[offset+42]=ds?(int)s[11]:meta[4+s[11]];
+    data[offset+42]=EffectiveAbility(s);
     data[offset+43]=IsShiny(s)?1:0;
     data[offset+44]=generation<=4&&raw>0&&raw<8?raw:0;
     long remaining;

@@ -392,7 +392,16 @@ internal sealed class PartyReader {
   foreach(int offset in statOffsets)if(U16(ram,b+offset)<1||U16(ram,b+offset)>999)return null;
   for(int j=0;j<4;j++)if(U16(ram,b+12+j*2)>467||ram[b+0x2c+j]>64)return null;
   // Keep the original ability, moves/PP and form for persistent observations.
-  string original=transformed?" "+species+" "+String.Join(" ",fields,11,9)+" "+Condition(ram,member).Split()[1]:"";
+  // Platinum BattleMon.moveEffectsMask (+0x80), MoveEffectsData second word (+0x8c).
+  uint effects=U32(ram,b+0x80);
+  bool suppressed=(ability!=121&&(effects&(1u<<21))!=0)||(ability==26&&(effects&(1u<<10))!=0);
+  int embargo=(int)((U32(ram,b+0x8c)>>19)&7);
+  bool itemOff=embargo>0||(!suppressed&&ability==103);
+  bool rooted=(effects&(1u<<10))!=0;
+  bool grounded=rooted||(!itemOff&&U16(ram,b+0x78)==278);
+  bool rising=((U32(ram,b+0x8c)>>13)&7)!=0;
+  int flags=(suppressed?1:0)|(itemOff?2:0)|(grounded?4:rising?8:0);
+  string original=" "+species+" "+String.Join(" ",fields,11,9)+" "+Condition(ram,member).Split()[1]+" "+flags;
   for(int j=0;j<5;j++)fields[5+j]=U16(ram,b+statOffsets[j]).ToString();
   fields[10]=U32(ram,b+0x4c).ToString();
   fields[11]=ability.ToString();

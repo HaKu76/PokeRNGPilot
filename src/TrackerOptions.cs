@@ -235,11 +235,12 @@ public partial class Pilot {
    if(pinnedFoe==null){
     if(!allowPin||generation<4||generation>5||slot<6||slot>8||slots[slot]==null)return;
     focusedFoe=-1;
+    pinnedBattle=LiveData(slots[slot]);
     pinnedStats=(int[])MemberData(slots[slot]).Clone();
     pinnedFoe=(long[])slots[slot].Clone();
     pick=6;
    }else{
-    pinnedFoe=null;pinnedStats=null;
+    pinnedFoe=null;pinnedStats=null;pinnedBattle=null;
     if(pick>=6&&slots[pick]==null)pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));
    }
    detail=hover=-1;page=ViewPage.Home;statsOpen=bagOpen=false;Invalidate();
@@ -382,15 +383,29 @@ public partial class Pilot {
    if(!bypass||defender==232)value=DefenseMultiplier(type,defender,value);
    return value;
   }
+  double LiveMatchup(int type,int attacker,long[] target,int[] data){
+   int skill=EffectiveAbility(target),first=data[2],second=data[3];
+   if(type==4&&generation==4){
+    int effects=InactiveEffects(target);
+    // Magnet Rise is independent of Levitate and survives Mold Breaker.
+    if((effects&8)!=0)return 0;
+    if((effects&4)!=0){
+     if(skill==26)skill=0;
+     if(first==2&&second==2)first=second=0;
+     if(first==2)first=second;
+     if(second==2)second=first;
+    }
+   }
+   return MoveMatchup(type,attacker,skill,first,second);
+  }
   void DrawEffect(Action<string,int,int,string> label,int move,int target,int x,int y){
    int attack=MoveType(move,ViewedMember);
    long[] other=ViewedTarget(target);
    if(attack<0||other==null)return;
    var data=MemberData(other);
    var user=ViewedMember;
-   int attacker=ds?(int)user[11]:MemberData(user)[4+user[11]];
-   int skill=ds?(int)other[11]:data[4+other[11]];
-   double factor=MoveMatchup(attack,attacker,skill,data[2],data[3]);
+   int attacker=EffectiveAbility(user);
+   double factor=LiveMatchup(attack,attacker,other,data);
    if(factor!=1)label(factor==0?"×":factor>1?"↑":"↓",x,y,factor>1?"7CF65A":"FF6161");
   }
   bool DefaultEnemyVitalsPower{get{return !(hoenn||kanto||generation==4||generation==5);}}

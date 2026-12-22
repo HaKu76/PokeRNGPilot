@@ -2648,7 +2648,7 @@ return {afterRedraw=function()
     }
     $read4={ $panelRead.Invoke($reader,@($battleRam.PSObject.BaseObject,$plain.PSObject.BaseObject)) }
     $activeRows=[string[]](& $read4)
-    if($activeRows[3] -notmatch '^1 22 5 0 20 31 32 33 34 35 9 26 85 7 .* 64 2$' -or !$activeRows.Contains('active4 6 23 12 9 91')){throw "BattleMon $code $($activeRows[3])"}
+    if($activeRows[3] -notmatch '^1 22 5 0 20 31 32 33 34 35 9 26 85 7 .* 64 2$' -or !($activeRows -match '^active4 6 23 12 9 91 ')){throw "BattleMon $code $($activeRows[3])"}
     $p.UpdateTeam($activeRows,$null)
     $activeSlots=$t.GetField('slots',$f).GetValue($p)
     $currentMeta=$t.GetMethod('MemberData',$f)
@@ -2656,6 +2656,32 @@ return {afterRedraw=function()
     if($currentMeta.Invoke($p,(,$activeSlots[1]))[2] -ne 12 -or $readActiveWeight.Invoke($p,(,$activeSlots[6])) -ne 91){throw "Battle types/weight $code"}
     $bonus=$t.GetMethod('SameTypeBonus',$f)
     if(!$bonus.Invoke($p,@(85,$activeSlots[1].PSObject.BaseObject)) -or $bonus.Invoke($p,@(86,$activeSlots[1].PSObject.BaseObject))){throw "Current type STAB $code"}
+    $effectSkill=$t.GetMethod('EffectiveAbility',$f)
+    $effectFlags=$t.GetMethod('InactiveEffects',$f)
+    $element4=$t.GetMethod('MoveType',$f)
+    $actor=$rootAt-24
+    foreach($scenario in @(@(26,0,0,26,0),@(26,1024,0,0,5),@(26,2097152,0,0,1),@(121,2097152,0,121,0),@(103,0,0,103,2),@(103,2097152,0,0,1),@(103,2097152,3,0,3),@(26,0,5,26,2),@(26,0,0,26,0))){
+     $battleRam[$actor+39]=$scenario[0]
+     [BitConverter]::GetBytes([int]$scenario[1]).CopyTo($battleRam,($actor+128))
+     [BitConverter]::GetBytes([int]($scenario[2] -shl 19)).CopyTo($battleRam,($actor+140))
+     [BitConverter]::GetBytes([uint16]298).CopyTo($battleRam,($actor+120))
+     $p.UpdateTeam([string[]](& $read4),$null)
+     $subject=$activeSlots[1].PSObject.BaseObject
+     if($effectSkill.Invoke($p,(,$subject)) -ne $scenario[3] -or $effectFlags.Invoke($p,(,$subject)) -ne $scenario[4]){throw "Effect state $code $scenario"}
+     $expectedType=if($scenario[4] -band 2){0}else{9}
+     if($element4.Invoke($p,@(449,$subject)) -ne $expectedType -or $subject[20] -ne 298){throw "Judgment item $code $scenario"}
+     $stored=$t.GetField('records',$f).GetValue($p)['1-00000016']
+     if($stored[11] -eq 103 -or $stored[11] -eq 121){throw "Temporary ability logged $code"}
+    }
+    $match4=$t.GetMethod('LiveMatchup',$f)
+    foreach($case4 in @(@(8192,0,298,0),@(8192,1024,298,2),@(8192,0,278,2),@(532480,0,278,0),@(0,0,298,2))){
+     [BitConverter]::GetBytes([int]$case4[0]).CopyTo($battleRam,($actor+140))
+     [BitConverter]::GetBytes([int]$case4[1]).CopyTo($battleRam,($actor+128))
+     [BitConverter]::GetBytes([uint16]$case4[2]).CopyTo($battleRam,($actor+120))
+     $p.UpdateTeam([string[]](& $read4),$null)
+     $subject=$activeSlots[1].PSObject.BaseObject
+     if($match4.Invoke($p,@(4,104,$subject,[int[]]@(0,0,9,9))) -ne $case4[3]){throw "Magnet Rise $code $case4"}
+    }
     $battleRam[$rootAt+12]=11
     $p.UpdateTeam([string[]](& $read4),$null)
     if($currentMeta.Invoke($p,(,$activeSlots[1]))[2] -ne 10){throw "Changed type $code"}
