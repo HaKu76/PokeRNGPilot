@@ -371,6 +371,8 @@ public partial class Pilot {
    levelHint+=UI.T("\n点击查看升级招式","\nClick for level-up moves");
   }
   Panel dexPanel;
+  Action dexBack;
+  Action<int> dexPage;
   void OpenDex(string kind,int selected){
    if(dexPanel!=null)return;
    ReadRoutes();
@@ -382,7 +384,7 @@ public partial class Pilot {
    bool showRanks=false;
    var host=dexPanel=new Panel{Dock=DockStyle.Fill,BackColor=BackColor,ForeColor=Color.White};
    var pixel=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);host.Font=pixel;
-   host.Disposed+=(o,e)=>{refreshTrainerView=null;pixel.Dispose();dexPanel=null;};
+   host.Disposed+=(o,e)=>{refreshTrainerView=null;dexBack=null;dexPage=null;pixel.Dispose();dexPanel=null;};
    Controls.Add(host);host.BringToFront();
    var active=Color.FromArgb(63,66,78);
    var normal=Color.FromArgb(36,36,40);
@@ -394,6 +396,19 @@ public partial class Pilot {
    var body=new Panel{AutoScroll=true,Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom};
    body.SetBounds(0,32,host.Width,host.Height-32);host.Controls.Add(body);
    Action back=()=>{if(backStack.Count==0)host.Dispose();else backStack.Pop()();};
+   dexBack=back;
+   dexPage=step=>{
+    var list=body.Controls["DexIndex"] as ListBox;
+    if(list!=null){
+     if(list.Items.Count==0)return;
+     int count=Math.Max(1,list.ClientSize.Height/list.ItemHeight-1);
+     list.SelectedIndex=Math.Max(0,Math.Min(list.Items.Count-1,list.SelectedIndex+step*count));
+     list.Focus();
+    }else{
+     int next=-body.AutoScrollPosition.Y+step*Math.Max(1,body.ClientSize.Height-24);
+     body.AutoScrollPosition=new Point(0,Math.Max(0,next));
+    }
+   };
    Action reset=()=>{
     body.SuspendLayout();body.AutoScrollPosition=Point.Empty;
     while(body.Controls.Count>0)body.Controls[0].Dispose();
@@ -409,7 +424,16 @@ public partial class Pilot {
    Action<string,int> render=null;
    Action<string,int> go=(k,id)=>{
     string prev=kind;int old=selected;int pos=-body.AutoScrollPosition.Y;
-    backStack.Push(()=>{render(prev,old);body.AutoScrollPosition=new Point(0,pos);});
+    var indexList=body.Controls["DexIndex"] as ListBox;
+    int index=indexList==null?-1:indexList.SelectedIndex;
+    int first=indexList==null?0:indexList.TopIndex;
+    backStack.Push(()=>{
+     render(prev,old);body.AutoScrollPosition=new Point(0,pos);
+     var restored=body.Controls["DexIndex"] as ListBox;
+     if(restored!=null&&index>=0&&index<restored.Items.Count){
+      restored.SelectedIndex=index;restored.TopIndex=first;restored.Focus();
+     }
+    });
     render(k,id);
    };
    Func<string,int,string> name=(k,i)=>k=="R"?routes[i-1].title:k=="P"?species[i-1]+(i==386?FormSuffix(i):""):k=="A"?abilities[i-1]:moves[i];
@@ -441,7 +465,7 @@ public partial class Pilot {
      field.SetBounds(left,3,body.Width-left-7,24);field.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
      var hint=new Label{Text=UI.T("名称或编号","Name or ID"),ForeColor=muted};
      hint.SetBounds(7,6,90,20);
-     var list=new ListBox{BorderStyle=BorderStyle.None,IntegralHeight=false,BackColor=normal,ForeColor=Color.White,
+     var list=new ListBox{Name="DexIndex",BorderStyle=BorderStyle.None,IntegralHeight=false,BackColor=normal,ForeColor=Color.White,
       Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom};
      list.SetBounds(6,29,body.Width-12,body.Height-35);
      body.Controls.AddRange(new Control[]{field,hint,list});

@@ -169,17 +169,20 @@ public partial class Pilot {
    previousPad=keys;
    bool gba=hoenn||kanto;
    if(padStat>=0&&(pick<6||ViewedMember==null||Identity(ViewedMember)!=padOwner))ClearPadStat();
-   if(!(gba?gbaPad:ndsPad)||pressed==0||statsOpen||detail>=0||
+   if(!(gba?gbaPad:ndsPad)||pressed==0||(dexPanel==null&&(statsOpen||detail>=0))||
       optionsPanel!=null||customScreen!=null)return;
    // Ignore the game's soft-reset chord.
    if((keys&780)==780||(keys&15)==15)return;
    int paging=PadMask(6)|PadMask(7);
-   if(gba&&(keys&paging)==paging&&(pressed&paging)!=0){
-    if(dexPanel!=null)dexPanel.Dispose();
+   if((gba||dexPanel!=null)&&(keys&paging)==paging&&(pressed&paging)!=0){
+    if(dexBack!=null)dexBack();
     else{page=ViewPage.Home;bagOpen=false;hover=-1;Invalidate();}
     return;
    }
-   if(dexPanel!=null)return;
+   if(dexPanel!=null){
+    if(dexPage!=null&&(pressed&paging)!=0)dexPage((pressed&PadMask(6))!=0?-1:1);
+    return;
+   }
    if(page!=ViewPage.Home||bagOpen){
     if((pressed&PadMask(6))!=0)PageByPad(-1);
     else if((pressed&PadMask(7))!=0)PageByPad(1);
@@ -539,6 +542,12 @@ public partial class Pilot {
    for(int i=0;i<shortcuts.Length;i++)shortcuts[i]=(Keys)get("key"+i,(int)shortcuts[i],0x7ffff);
   }
   protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
+   if(dexPanel!=null&&optionsPanel==null){
+    if(keyData==Keys.Escape&&dexBack!=null){dexBack();return true;}
+    if((keyData==Keys.PageDown||keyData==Keys.PageUp)&&dexPage!=null){
+     dexPage(keyData==Keys.PageDown?1:-1);return true;
+    }
+   }
    if(dexPanel!=null||optionsPanel!=null)return base.ProcessCmdKey(ref msg,keyData);
    if(customScreen!=null){
     if(keyData==Keys.Escape){CloseCustomScreen();return true;}

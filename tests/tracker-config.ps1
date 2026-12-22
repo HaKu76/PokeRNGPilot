@@ -450,6 +450,22 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     if(!$panelField.GetValue($histPanel)){throw 'GBA expired mark should open wild dex'}
     $quick.Invoke($histPanel,@(513)) # Next page was remapped to A
     if($panelField.GetValue($histPanel)){throw 'GBA pad back'}
+    $t.GetMethod('OpenDex',$f).Invoke($histPanel,@('P',0))
+    $dexHost=$panelField.GetValue($histPanel)
+    $idx=$dexHost.Controls.Find('DexIndex',$true)[0]
+    $idx.SelectedIndex=30
+    $quick.Invoke($histPanel,@(0))
+    $quick.Invoke($histPanel,@(1))
+    $selectedRow=$idx.SelectedIndex
+    $firstRow=$idx.TopIndex
+    if($selectedRow -le 30){throw 'Dex pad paging'}
+    [Windows.Forms.Control].GetMethod('OnKeyDown',$f).Invoke($idx,@([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]::Enter)))
+    if(!$idx.IsDisposed){throw 'Dex index navigation'}
+    $quick.Invoke($histPanel,@(513))
+    $restored=$dexHost.Controls.Find('DexIndex',$true)[0]
+    if($restored.SelectedIndex -ne $selectedRow -or $restored.TopIndex -ne $firstRow){throw 'Dex list position'}
+    $t.GetMethod('ProcessCmdKey',$f).Invoke($histPanel,@((New-Object Windows.Forms.Message).PSObject.BaseObject,[Windows.Forms.Keys]::Escape))|Out-Null
+    if(!$dexHost.IsDisposed){throw 'Dex keyboard back'}
     if($t.GetField('pick',$f).GetValue($histPanel) -ne 6){throw 'GBA lost selection'}
    }
    if($sampleCode -in 'CPUJ','IREJ'){
