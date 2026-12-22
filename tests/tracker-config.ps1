@@ -294,6 +294,36 @@ foreach($version in 'BPE','BPR','BPE'){
   $configure.Invoke($instance,$null)
  }finally{$instance.Dispose()}
 }
+$ballSource=[Text.Encoding]::UTF8.GetBytes(@"
+local ext={}
+function ext.afterRedraw()
+ local draw,balls=Drawing.drawImageAsPixels,TrackerScreen.PokeBalls
+ local marks=''
+ Drawing.drawImageAsPixels=function(image,x,y,palette,shadow)
+  assert(x==240+9*#marks and y==3)
+  local master=image==Constants.PixelImages.MASTERBALL_SMALL
+  assert(master==(image[3][3]==4))
+  marks=marks..(palette==balls.ColorListFainted and '-' or master and palette==balls.ColorListMasterBall and 'M' or 'P')
+  draw(image,x,y,palette,shadow)
+ end
+ Drawing.drawTrainerTeamPokeballs(240,3,0xff202020)
+ Drawing.drawImageAsPixels=draw
+ ext.status=marks
+end
+return ext
+"@)
+$ballProbe=[Activator]::CreateInstance($extType,$ef,$null,@(,$ballSource),$null)
+try{
+ $ballData=$extType.GetField('snapshot',$ef).GetValue($ballProbe)
+ $ballData[30]=1
+ $ballData[49]=349
+ foreach($region in 0,1){
+  $ballData[53]=3+(6 -shl 8)+(9 -shl 16)+($region -shl 24)
+  $extType.GetMethod('Tick',$ef).Invoke($ballProbe,@('afterRedraw',$ballData))
+  $expect=if($region){'MM-MM-'}else{'PP-PP-'}
+  if($extType.GetField('status',$ef).GetValue($ballProbe) -ne $expect){throw "Trainer balls $region $($extType.GetField('error',$ef).GetValue($ballProbe))"}
+ }
+}finally{$ballProbe.Dispose()}
 $callbackSource=[Text.Encoding]::UTF8.GetBytes("local x={} function x.onButtonClicked(b) if b.id==45 then assert(b.page=='Menu' and b.text==b:getText()) x.status=b:getText() return end if b.id==0 then assert(b:isVisible() and b.isHighlighted and b.type==Constants.ButtonTypes.POKEMON_ICON and b:getIconId()==1 and b.box[1]==240 and b.clickableArea[3]==33 and b.mouseX==252 and b.page=='Home') end x.status=b.id..'/'..b.x..'/'..b.y end function x.afterRedraw() x.status=x.status..'!' end return x")
 $callbacks=[Activator]::CreateInstance($extType,$ef,$null,@(,$callbackSource),$null)
 try{
@@ -365,11 +395,18 @@ try{
   $dispatch.Invoke($second['Middle.lua'],@('unload'))
   if($extType.GetField('error',$ef).GetValue($second['Middle.lua']) -notmatch 'Dependency closed'){throw 'Stale dependency method'}
  }finally{foreach($other in $second.Values){$other.Dispose()}}
- foreach($scenario in 'expired','failure','busy','nested'){
+ foreach($scenario in 'expired','failure','busy','nested','later','repeat','replace'){
   $pair=[Activator]::CreateInstance($resolve.GetParameters()[0].ParameterType)
   try{
-   $provider="local f return {store=function(cb) f=cb end, nested=function(t) f=t.btn.onClick end, run=function() return f() end, apply=function(cb) cb() end, ping=function() end}"
-   $action=if($scenario -eq 'expired'){"b.store(function() return 1 end) b.run()"}elseif($scenario -eq 'nested'){"b.nested({btn={onClick=function() return 1 end}}) b.run()"}elseif($scenario -eq 'busy'){"b.apply(function() b.ping() end)"}else{"b.apply(function() error('callback failed') end)"}
+   $provider="local f local x={} function x.store(cb) f=cb end function x.nested(t) f=function() return t.btn:onClick(3) end end function x.run() local a,b=f() x.status=a..'/'..b end function x.apply(cb) cb() end function x.ping() end return x"
+   $action=switch($scenario){
+    'nested' {"b.nested({btn={v=4,onClick=function(self,n) self.v=self.v+n return self.v,n end}})"}
+    'busy' {"b.apply(function() b.ping() end)"}
+    'failure' {"b.apply(function() error('callback failed') end)"}
+    'replace' {"for i=1,32 do b.store(function() return 7,i end) end"}
+    'repeat' {"local i=0 b.store(function() i=i+1 return i,2 end) b.run()"}
+    default {"b.store(function() return 7,3 end)"}
+   }
    $consumer="return {requiredExtKeys={'Base'},test=function() local b=CustomCode.ExtensionLibrary.Base.selfObject $action end}"
    foreach($key in 'Base.lua','Middle.lua'){
     $src=if($key -eq 'Base.lua'){$provider}else{$consumer}
@@ -377,8 +414,27 @@ try{
    }
    [void]$resolve.Invoke($null,@(,$pair))
    $dispatch.Invoke($pair['Middle.lua'],@('test'))
-   $expected=if($scenario -in 'expired','nested'){'Callback expired'}elseif($scenario -eq 'busy'){'Dependency busy'}else{'callback failed'}
-   if($extType.GetField('error',$ef).GetValue($pair['Middle.lua']) -notmatch $expected){throw "Callback $scenario"}
+   if($scenario -eq 'replace'){for($i=0;$i -lt 36;$i++){$dispatch.Invoke($pair['Middle.lua'],@('test'))}}
+   $consumerError=$extType.GetField('error',$ef).GetValue($pair['Middle.lua'])
+   if($scenario -in 'busy','failure'){
+    $expected=if($scenario -eq 'busy'){'Dependency busy'}else{'callback failed'}
+    if($consumerError -notmatch $expected){throw "Callback $scenario $consumerError"}
+   }else{
+    if($consumerError){throw "Callback registration $scenario $consumerError"}
+    if($scenario -eq 'expired'){$pair['Middle.lua'].Dispose()}
+    $dispatch.Invoke($pair['Base.lua'],@('run'))
+    $callbackError=$extType.GetField('error',$ef).GetValue($pair['Base.lua'])
+    if($scenario -eq 'expired'){
+     if($callbackError -notmatch 'Callback expired'){throw "Stale callback $callbackError"}
+     continue
+    }
+    $expected=if($scenario -eq 'repeat'){'2/2'}elseif($scenario -eq 'replace'){'7/32'}else{'7/3'}
+    if($callbackError -or $extType.GetField('status',$ef).GetValue($pair['Base.lua']) -ne $expected){throw "Delayed callback $scenario $callbackError"}
+    if($scenario -eq 'nested'){
+     $dispatch.Invoke($pair['Base.lua'],@('run'))
+     if($extType.GetField('status',$ef).GetValue($pair['Base.lua']) -ne '10/3'){throw 'Delayed receiver state'}
+    }
+   }
    $dispatch.Invoke($pair['Base.lua'],@('ping'))
    if($extType.GetField('error',$ef).GetValue($pair['Base.lua'])){throw 'Provider stack'}
   }finally{foreach($ext in $pair.Values){$ext.Dispose()}}
@@ -911,6 +967,15 @@ function ext.afterProgramDataUpdate()
  assert(api.getItemName(13,true)=='Potion' and api.getItemName(13) and not api.getItemName(9999))
  local party=api.getActiveBattlePokemon()
  assert(party[1]==Party[2] and party[2]==Party[7] and party[3]==Party[1] and party[4]==Party[8])
+ local savedDraw=Drawing.drawImageAsPixels
+ local coords={}
+ Drawing.drawImageAsPixels=function(image,x,y,palette)
+  assert(image==Constants.PixelImages.POKEBALL_SMALL and y==5 and palette==TrackerScreen.PokeBalls.ColorList)
+  coords[#coords+1]=x
+ end
+ Drawing.drawTrainerTeamPokeballs(244,5)
+ Drawing.drawImageAsPixels=savedDraw
+ assert(#coords==2 and coords[1]==244 and coords[2]==271)
  assert(api.getEnemyPokemon(3)==party[2] and api.getEnemyPokemon(6)==party[4] and not api.getEnemyPokemon(1))
  local p=api.getPlayerPokemon()
  assert(p.gender==254)
@@ -1002,6 +1067,7 @@ function ext.startup()
  Program.addFrameCounter('tap',1,function()
   Input.updateJoypad()
   local prev,now=Input.getPreviousJoypad(),Input.getJoypad()
+  assert(Input.getJoypadInputFormatted().X==now.X)
   ext.status=ext.status..(now.X and 'X' or now.Touch and 'T' or prev and prev.X and 'R' or '-')
  end)
 end
@@ -1087,6 +1153,7 @@ return ext
    }
    $mouseSource=[Text.Encoding]::UTF8.GetBytes(@"
 local ext={status=''}
+function ext.onButtonClicked(b) if b.test then ext.events=ext.events..'C' end end
 function ext.inputCheckMGBA() ext.status=ext.status..'G' end
 function ext.inputCheckBizhawk() ext.status=ext.status..'D' end
 function ext.afterEachFrame()
@@ -1094,6 +1161,27 @@ function ext.afterEachFrame()
 end
 function ext.afterRedraw()
  Drawing.drawButton{box={250,10,20,20},text='Tap',onClick=function()
+  local original,lead=Input.getJoypadInputFormatted,Party[1]
+  Party[1]={}
+  for i,pad in ipairs{{Down=true},{Right=true,Down=true},{Right=true},{Right=true,Up=true},{Up=true},{Left=true,Up=true},{Left=true},{Left=true,Down=true}} do
+   Input.getJoypadInputFormatted=function() return pad end
+   assert(Input.getSpriteFacingDirection('walk')==i)
+   assert(Input.getSpriteFacingDirection('idle')==1)
+  end
+  Party[1]=nil
+  assert(Input.getSpriteFacingDirection('walk')==1)
+  Input.getJoypadInputFormatted,Party[1]=original,lead
+  local tile=Input.getClickedScreenTile(31,24)
+  assert(tile.x==1 and tile.y==2 and not Input.getClickedScreenTile(241,0))
+  local active=true
+  ext.events=''
+  local function hit() active=false ext.events=ext.events..'H' end
+  Input.checkButtonsClicked(4,6,{
+   first={test=true,box={4,6,2,2},onClick=hit,isVisible=function() return active end},
+   second={test=true,clickableArea={0,0,4,6},onClick=hit,isVisible=function() return active end},
+   hidden={box={4,6,2,2},isVisible=function() return false end,onClick=hit},
+   ignored={box={4,6,2,2},clickableArea={9,9,1,1},onClick=hit}})
+  assert(ext.events=='CHCH')
   local p=Input.getMousePosition()
   local raw=input.getmouse()
   assert(p.x==254 and p.y==16 and raw.Left and not raw.Right)

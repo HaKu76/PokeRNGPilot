@@ -74,7 +74,12 @@ struct DrawOp {
     char text[384];
 };
 using ThemeAccess=int (*)(const char*,int,int,const char*,char*);
-struct ExtensionState { lua_State* L; size_t used; int count; DrawOp ops[128];
+constexpr int callbackCapacity=512;
+static char callbackRoots;
+struct ExtensionState {
+    unsigned char callbackSlots[callbackCapacity]; // 0 free, 1 retained, 2 pending cleanup
+    bool inCallback;
+     lua_State* L; size_t used; int count; DrawOp ops[512];
     lua_Integer serial;
     ExtensionState* next;
     int pendingSize;
@@ -92,7 +97,7 @@ int queueDrawing(lua_State* L){
     void* context=nullptr;
     lua_getallocf(L,&context);
     auto ext=static_cast<ExtensionState*>(context);
-    if(ext->count>=128)return luaL_error(L,"Drawing limit exceeded");
+    if(ext->count>=int(sizeof(ext->ops)/sizeof(ext->ops[0])))return luaL_error(L,"Drawing limit exceeded");
     auto& op=ext->ops[ext->count++];
     op.kind=int(luaL_checkinteger(L,1));
     auto coordinate=[L](int idx){
@@ -480,6 +485,7 @@ for _,v in ipairs{"normal","fighting","flying","poison","ground","rock","bug","g
  typeNames[#typeNames+1]=v
 end
 Party={}
+local rosterSize,faintedMask,kanto=0,0,false
 local active,enemy,viewed,trainer,badgeMask={},{},1,0,0
 local statKeys={"hp","atk","def","spa","spd","spe"}
 local shifts={0,5,10,20,25,15}
@@ -629,6 +635,8 @@ function PilotParty(bytes)
  wins=bytes:sub(1+(9+9*48+377)*4,outcomeIndex*4)
  local left,partner,third=word(0),word(1),word(2)
  viewed,trainer,badgeMask=word(3),word(4),word(7)
+ local roster=word(8)
+ rosterSize,faintedMask,kanto=(roster>>8)&7,(roster>>16)&63,(roster&0x1000000)~=0
  active,enemy={},{}
  for slot,p in pairs(Party) do
   local base=9+(slot-1)*48
@@ -848,6 +856,39 @@ function Drawing.drawSpriteIcon(x,y,id)
  if type(id)=="number" and id>0 then Drawing.drawPokemonIcon(id,x,y,32,32) end
 end
 Constants.PixelImages={BACK_ARROW={}}
+-- Ironmon Tracker: Constants.PixelImages and TrackerScreen.PokeBalls.
+for _,name in ipairs{"POKEBALL_SMALL","MASTERBALL_SMALL"} do
+ local grid={}
+ for row,line in ipairs{"000111000","011222110","012222210","122212221","111131111","133313331","013333310","011333110","000111000"} do
+  grid[row]={}
+  for col=1,9 do grid[row][col]=tonumber(line:sub(col,col)) end
+ end
+ if name=="MASTERBALL_SMALL" then grid[3][3],grid[3][7]=4,4 end
+ Constants.PixelImages[name]=grid
+end
+TrackerScreen.PokeBalls={
+ ColorList={0xff000000,0xfff04037,0xffffffff},
+ ColorListFainted={0xff000000,0x22f04037,0x44ffffff},
+ ColorListMasterBall={0xff000000,0xffa040b8,0xffffffff,0xfff86088,0xffcb5c95}
+}
+function Drawing.drawTrainerTeamPokeballs(x,y,shadow)
+ local id=TrackerAPI.getOpponentTrainerId()
+ local master=kanto and id>=348 and id<=350
+ local image=master and Constants.PixelImages.MASTERBALL_SMALL or Constants.PixelImages.POKEBALL_SMALL
+ local colors=TrackerScreen.PokeBalls
+ local started=false
+ for i=6,1,-1 do
+  local mon=TrackerAPI.getEnemyPokemon(i)
+  local known=id>0 and i<=rosterSize
+  if known or (rosterSize==0 and mon and mon.pokemonID>0) then
+   local fainted=(known and (faintedMask & (1<<(i-1)))~=0) or (not known and mon.curHP==0)
+   local palette=fainted and colors.ColorListFainted or master and colors.ColorListMasterBall or colors.ColorList
+   Drawing.drawImageAsPixels(image,x,y,palette,shadow)
+   started=true
+  end
+  if started then x=x+9 end
+ end
+end
 for y=1,11 do
  local row={}
  for x=1,16 do
@@ -891,6 +932,28 @@ function PilotMouse(x,y,held,delta,nds)
   end
  end
  return ""
+end
+Input.getJoypadInputFormatted=joypad.get
+SpriteData={Types={Walk="walk"}}
+function SpriteData.screenCanControlWalking(screen)
+ return screen==TrackerScreen and Party[1]~=nil and TrackerAPI.getOption("Allow sprites to walk")~=false
+end
+function Input.getSpriteFacingDirection(kind)
+ if kind~=SpriteData.Types.Walk or not SpriteData.screenCanControlWalking(Program.currentScreen) then return 1 end
+ local pad=Input.getJoypadInputFormatted()
+ if pad.Right and pad.Down then return 2 end
+ if pad.Right and pad.Up then return 4 end
+ if pad.Left and pad.Up then return 6 end
+ if pad.Left and pad.Down then return 8 end
+ if pad.Down then return 1 end
+ if pad.Right then return 3 end
+ if pad.Up then return 5 end
+ return pad.Left and 7 or 1
+end
+function Input.getClickedScreenTile(x,y)
+ if Input.isMouseInArea(x,y,0,0,Constants.SCREEN.WIDTH,Constants.SCREEN.HEIGHT) then
+  return {x=x//16,y=(8+y)//16}
+ end
 end
 function Input.updateJoypad()
  previousJoypad,currentJoypad=currentJoypad,joypad.get()
@@ -966,11 +1029,14 @@ function PilotScreenEvent(ext,event)
   if type(screen.drawAnimations)=="function" then screen.drawAnimations() end
  end
 end
-function PilotPointer(ext,x,y)
+local function dispatchButtons(ext,x,y,items,iterator)
  local queue={}
- for _,b in ipairs(buttons) do
-  if (not b.isVisible or b:isVisible()) and Input.isMouseInArea(x,y,table.unpack(b.clickableArea or b.box)) then
-   queue[#queue+1]=b
+ for _,b in iterator(items) do
+  if not b.isVisible or b:isVisible() then
+   local area=b.clickableArea or b.box
+   if area and b.onClick and Input.isMouseInArea(x,y,table.unpack(area)) then
+    queue[#queue+1]=b
+   end
   end
  end
  for _,b in ipairs(queue) do
@@ -978,6 +1044,12 @@ function PilotPointer(ext,x,y)
   b:onClick()
  end
  return #queue>0 and "clicked" or ""
+end
+function Input.checkButtonsClicked(x,y,items)
+ dispatchButtons(PilotExtension,x,y,items,pairs)
+end
+function PilotPointer(ext,x,y)
+ return dispatchButtons(ext,x,y,buttons,ipairs)
 end
 )lua";
 void* extensionAlloc(void* ctx,void* ptr,size_t old,size_t size){
@@ -996,6 +1068,7 @@ int extensionEvent(lua_State* L){
         if(lua_isfunction(L,-1))lua_call(L,0,1);
         luaL_checktype(L,-1,LUA_TTABLE);
         lua_replace(L,1);
+        lua_pushvalue(L,1);lua_setglobal(L,"PilotExtension");
     }
     const auto event=static_cast<const char*>(lua_touserdata(L,2));
     bool reference=!strncmp(event,"@reference:",11);
@@ -1133,6 +1206,52 @@ int extensionEvent(lua_State* L){
 int callDependency(lua_State* L);
 int invokeCallback(lua_State*);
 struct ExportPath{lua_Integer serial;int keys[5];int argument;};
+struct CallbackToken { lua_Integer owner; int index; };
+ExtensionState* extensionById(lua_Integer id){
+    auto ext=openExtensions;
+    while(ext&&ext->serial!=id)ext=ext->next;
+    return ext;
+}
+int releaseCallback(lua_State* L){
+    auto token=static_cast<CallbackToken*>(lua_touserdata(L,1));
+    auto owner=extensionById(token->owner);
+    if(owner)owner->callbackSlots[token->index]=2;
+    return 0;
+}
+// The destination owns only a serial and slot. Keep the argument (including
+// the receiver for nested methods) in a preallocated table in the source VM.
+void retainCallback(lua_State* src,lua_State* dst,int argument){
+    void* context=nullptr;
+    lua_getallocf(src,&context);
+    auto owner=static_cast<ExtensionState*>(context);
+    int i=0;
+    while(i<callbackCapacity&&owner->callbackSlots[i]==1)++i;
+    if(i==callbackCapacity){
+        // A provider may replace its handler every frame. Reclaim discarded
+        // proxies before refusing a new one, without invalidating live handles.
+        lua_gc(dst,LUA_GCCOLLECT,0);
+        i=0;
+        while(i<callbackCapacity&&owner->callbackSlots[i]==1)++i;
+        if(i==callbackCapacity)luaL_error(dst,"Too many retained callbacks");
+    }
+    auto token=static_cast<CallbackToken*>(lua_newuserdata(dst,sizeof(CallbackToken)));
+    *token={owner->serial,i};
+    luaL_setmetatable(dst,"PilotCallback");
+    lua_rawgetp(src,LUA_REGISTRYINDEX,&callbackRoots);
+    lua_pushvalue(src,argument);
+    lua_rawseti(src,-2,i+1);
+    lua_pop(src,1);
+    owner->callbackSlots[i]=1;
+}
+void sweepCallbacks(ExtensionState* owner){
+    auto L=owner->L;
+    lua_rawgetp(L,LUA_REGISTRYINDEX,&callbackRoots);
+    for(int i=0;i<callbackCapacity;i++)if(owner->callbackSlots[i]==2){
+        lua_pushnil(L);lua_rawseti(L,-2,i+1);
+        owner->callbackSlots[i]=0;
+    }
+    lua_pop(L,1);
+}
 bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget,ExportPath* path=nullptr){
     switch(lua_type(src,index)){
     case LUA_TNIL: lua_pushnil(dst);return true;
@@ -1159,7 +1278,8 @@ bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget,Exp
                 bool exportable=path&&(path->argument||lua_type(src,-2)!=LUA_TSTRING||lua_rawlen(src,-2)<=256);
                 if(exportable)path->keys[depth]=lua_absindex(src,-2);
                 if(exportable&&lua_isfunction(src,-1)){
-                    lua_pushinteger(dst,path->serial);
+                    if(path->argument)retainCallback(src,dst,path->argument);
+                    else lua_pushinteger(dst,path->serial);
                     if(path->argument)lua_pushinteger(dst,path->argument);
                     lua_pushvalue(dst,path->argument?-4:-3);
                     for(int j=0;j<=depth;j++)copyValue(src,dst,path->keys[j],0,budget);
@@ -1178,11 +1298,9 @@ bool copyValue(lua_State* src,lua_State* dst,int index,int depth,int& budget,Exp
     }
 }
 // Run each allocation in the destination VM under its own protected call.
-// A synchronous callback borrows the exporting call's argument stack.
-// Nested callbacks retain a key path and a local receiver, never a foreign pointer.
-struct CallbackScope{lua_Integer serial;lua_State* caller;lua_State* target;};
+// Nested callbacks resolve the original receiver and key path on each use.
+struct CallbackScope{lua_State* caller;lua_State* target;};
 thread_local CallbackScope currentCallback{};
-thread_local lua_Integer callbackSerial=0;
 int runCallback(lua_State* caller){
     auto src=static_cast<lua_State*>(lua_touserdata(caller,2));
     int budget=512,n=lua_gettop(src);
@@ -1210,17 +1328,28 @@ int runCallback(lua_State* caller){
 }
 int copyResults(lua_State*);
 int invokeCallback(lua_State* L){
-    if(currentCallback.target!=L||currentCallback.serial!=lua_tointeger(L,lua_upvalueindex(1)))
-        return luaL_error(L,"Callback expired");
+    auto token=static_cast<CallbackToken*>(lua_touserdata(L,lua_upvalueindex(1)));
+    auto owner=extensionById(token->owner);
+    if(!owner||owner->callbackSlots[token->index]!=1)return luaL_error(L,"Callback expired");
     if(--callsLeft<0)return luaL_error(L,"Dependency call limit");
-    auto caller=currentCallback.caller;
+    auto caller=owner->L;
+    if(owner->inCallback||caller==L||(caller!=currentCallback.caller&&lua_gettop(caller)!=1))
+        return luaL_error(L,"Callback busy");
     int top=lua_gettop(caller),n=lua_gettop(L);
     if(n>16||!lua_checkstack(caller,64))return luaL_error(L,"Invalid callback arguments");
     luaL_checkstack(L,64,"callback results");
     lua_pushcfunction(caller,runCallback);
-    lua_pushvalue(caller,int(lua_tointeger(L,lua_upvalueindex(2))));
+    lua_rawgetp(caller,LUA_REGISTRYINDEX,&callbackRoots);
+    lua_rawgeti(caller,-1,token->index+1);
+    lua_remove(caller,-2);
     lua_pushlightuserdata(caller,L);
-    if(lua_pcall(caller,2,LUA_MULTRET,0)){
+    auto previous=currentCallback;
+    currentCallback={caller,L};
+    owner->inCallback=true;
+    int failed=lua_pcall(caller,2,LUA_MULTRET,0);
+    owner->inCallback=false;
+    currentCallback=previous;
+    if(failed){
         char msg[256];
         snprintf(msg,sizeof(msg),"%s",lua_type(caller,-1)==LUA_TSTRING?lua_tostring(caller,-1):"Call failed");
         lua_settop(caller,top);
@@ -1251,12 +1380,12 @@ int invokeExport(lua_State* dst){
     for(int i=1;i<=n;i++){
         if(i==1 && lua_toboolean(dst,4))lua_pushvalue(dst,1);
         else if(lua_isfunction(caller,i)){
-            lua_pushinteger(dst,currentCallback.serial);
+            retainCallback(caller,dst,i);
             lua_pushinteger(dst,i);
             lua_pushcclosure(dst,invokeCallback,2);
         }
         else{
-            ExportPath path{currentCallback.serial,{},i};
+            ExportPath path{0,{},i};
             if(!copyValue(caller,dst,i,0,budget,&path)||budget<0)
                 return luaL_error(dst,"Invalid dependency argument");
         }
@@ -1284,7 +1413,7 @@ int callDependency(lua_State* L){
     if(!base)return luaL_error(L,"Dependency closed");
     auto dst=base->L;
     int n=lua_gettop(L);
-    if(dst==currentCallback.target||n>16||lua_gettop(dst)!=1||!lua_checkstack(dst,64))
+    if(base->inCallback||dst==currentCallback.target||n>16||lua_gettop(dst)!=1||!lua_checkstack(dst,64))
         return luaL_error(L,"Dependency busy or too many arguments");
     luaL_checkstack(L,64,"dependency call");
     lua_pushcfunction(dst,invokeExport);
@@ -1295,7 +1424,7 @@ int callDependency(lua_State* L){
     lua_pushinteger(dst,depth);
     lua_pushboolean(dst,n>0&&lua_rawequal(L,1,lua_upvalueindex(2)));
     auto previous=currentCallback;
-    currentCallback={++callbackSerial,L,dst};
+    currentCallback={L,dst};
     int rc=lua_pcall(dst,4,LUA_MULTRET,0);
     currentCallback=previous;
     if(rc){
@@ -1376,6 +1505,11 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size,const char
     for(auto name:{"load","loadfile","dofile","pcall","xpcall","print","warn","collectgarbage","setmetatable"}){
         lua_pushnil(L);lua_setglobal(L,name);
     }
+    lua_createtable(L,callbackCapacity,0);
+    lua_rawsetp(L,LUA_REGISTRYINDEX,&callbackRoots);
+    luaL_newmetatable(L,"PilotCallback");
+    lua_pushcfunction(L,releaseCallback);lua_setfield(L,-2,"__gc");
+    lua_pop(L,1);
     if(luaL_loadbufferx(L,drawingAPI,sizeof(drawingAPI)-1,"drawing","t")){closeTrackerExtension(ext);return nullptr;}
     lua_pushcfunction(L,queueDrawing);
     lua_pushcfunction(L,saveTrackerSettings);
@@ -1396,6 +1530,7 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size,const char
 }
 CAPTURE int tickTrackerExtension(ExtensionState* ext,const char* event,const int* party,char* result,int capacity){
     auto L=ext->L;
+    sweepCallbacks(ext);
     callsLeft=64;
     ext->count=0;
     lua_sethook(L,limit,LUA_MASKCOUNT,200000);

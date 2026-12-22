@@ -667,7 +667,11 @@ public partial class Pilot {
    if(hoenn||kanto)CopyInventory(data);
    data[45]=lead+1;data[46]=partner+1;data[47]=thirdPartner+1;
    data[48]=pick+1;data[49]=opposingTrainer;data[50]=enemyLeft;data[51]=enemyRight;
-   data[52]=mask;data[53]=generation;
+   // Low byte is generation. The upper bytes carry the validated trainer roster for PilotParty.
+   data[52]=mask;data[53]=generation|(kanto?1<<24:0);
+   List<int[]> roster;
+   if(opposingTrainer>0&&trainerTeams.TryGetValue(opposingTrainer,out roster)&&roster.Count<=6)
+    data[53]|=(roster.Count<<8)|((fallenSlots&63)<<16);
    for(int i=0;i<9;i++){
     var s=slots[i];if(s==null)continue;
     data[i*5]=int.Parse(stats[s[0]-1].Split()[0]);data[i*5+1]=(int)s[2];
