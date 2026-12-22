@@ -387,6 +387,35 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
   $t.GetField('displayGender',$f).SetValue($previewPanel,$true)
   $sampleRows=[string[]]@('10 0 0 0 0 0 0 0','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','-','-1 0')
   $previewPanel.UpdateTeam($sampleRows,$null)
+  $histPanel=[Activator]::CreateInstance($t,@($sampleCode))
+  try{
+   $histPanel.Size=$previewPanel.Size
+   $histRows=$sampleRows.Clone()
+   $histRows[8]=$histRows[2].Replace('1 123 ','4 222 ')
+   $histPanel.UpdateTeam($histRows,$null)
+   $histRows[2]=$histRows[2].Replace('1 10 45 10 52 10 242 10','2 10 3 10 4 10 242 10')
+   $histPanel.UpdateTeam($histRows,$null)
+   $hv=$t.GetField('page',$f)
+   $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'History'))
+   $t.GetField('pick',$f).SetValue($histPanel,0)
+   $link=$t.GetMethod('HistoryLink',$f)
+   $hh=$t.GetMethod('HitBody',$f)
+   if($link.Invoke($histPanel,@(0)) -ne 4 -or $hh.Invoke($histPanel,@(30,68)) -ne 150){throw "History lookup $sampleCode"}
+   $t.GetField('scroll',$f).SetValue($histPanel,6)
+   if($link.Invoke($histPanel,@(0)) -ne 1 -or $hh.Invoke($histPanel,@(30,90)) -ne -1){throw "History page $sampleCode"}
+   $known=$t.GetMethod('KnowsMove',[Reflection.BindingFlags]'Static,NonPublic')
+   $hm=$t.GetField('slots',$f).GetValue($histPanel)[0]
+   if($known.Invoke($null,@($hm.PSObject.BaseObject,1)) -or !$known.Invoke($null,@($hm.PSObject.BaseObject,242))){throw "History move replacement $sampleCode"}
+   $t.GetField('scroll',$f).SetValue($histPanel,0)
+   foreach($section in 'History','Seen'){
+    $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,$section))
+    if($link.Invoke($histPanel,@(0)) -ne 4){throw "History species $sampleCode"}
+    $t.GetMethod('OnMouseDown',$f).Invoke($histPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,30,68,0)))
+    $opened=$t.GetField('dexPanel',$f).GetValue($histPanel)
+    if(!$opened -or $opened.IsDisposed){throw "History click $section $sampleCode"}
+    $opened.Dispose()
+   }
+  }finally{$histPanel.Dispose()}
   if($sampleCode -in 'CPUJ','ADAJ','IREJ'){
    $hideBody=$t.GetProperty('HidePartyBody',$f)
    $firstOption=$t.GetField('showFirstFight',$f)

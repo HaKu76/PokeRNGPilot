@@ -1361,8 +1361,29 @@ public partial class Pilot {
   int pick,mask,lead=-1,detail=-1,hover=-1;
   string last;
   readonly string recordRoot;
-  readonly Dictionary<string,List<string>> history=new Dictionary<string,List<string>>();
-  readonly List<string> seen=new List<string>();
+  sealed class HistoryEntry{
+   public readonly int id;
+   public readonly string text;
+   public HistoryEntry(int key,string caption){id=key;text=caption;}
+   public override string ToString(){return text;}
+  }
+  readonly Dictionary<string,List<HistoryEntry>> history=new Dictionary<string,List<HistoryEntry>>();
+  readonly List<HistoryEntry> seen=new List<HistoryEntry>();
+  List<HistoryEntry> HistoryRows(){
+   if(page==ViewPage.Seen)return seen;
+   List<HistoryEntry> rows;
+   if(slots[pick]!=null&&history.TryGetValue(Identity(slots[pick]),out rows))return rows;
+   return new List<HistoryEntry>();
+  }
+  int HistoryLink(int row){
+   var entries=HistoryRows();
+   int i=entries.Count-1-scroll-row;
+   return row>=0&&row<6&&i>=0&&i<entries.Count?entries[i].id:0;
+  }
+  static bool KnowsMove(long[] mon,int move){
+   for(int i=12;i<20;i+=2)if(mon[i]==move)return true;
+   return false;
+  }
   readonly HashSet<string> encountered=new HashSet<string>();
   int scroll;
   bool IsShiny(long[] mon){
@@ -1514,15 +1535,15 @@ public partial class Pilot {
   void Observe(long[] mon,bool foe){
    LogMember(mon,foe);
    string id=Identity(mon);records[id]=mon;
-   List<string> events;
-   if(!history.TryGetValue(id,out events))history[id]=events=new List<string>();
+   List<HistoryEntry> events;
+   if(!history.TryGetValue(id,out events))history[id]=events=new List<HistoryEntry>();
    if(foe&&encountered.Add(id)){
     int dex=int.Parse(stats[mon[0]-1].Split()[0]);
-    seen.Add("Lv."+mon[2]+"   "+species[dex-1]+"    "+mon[1].ToString("X8"));
+    seen.Add(new HistoryEntry(dex,"Lv."+mon[2]+"   "+species[dex-1]+"    "+mon[1].ToString("X8")));
    }
    for(int i=12;i<20;i+=2){
     int m=(int)mon[i];if(m<=0||m>=moves.Length)continue;
-    if(!events.Exists(line=>line.EndsWith("  "+moves[m],StringComparison.Ordinal)))events.Add("Lv."+mon[2]+"    "+moves[m]);
+    if(!events.Exists(line=>line.id==m))events.Add(new HistoryEntry(m,"Lv."+mon[2]+"    "+moves[m]));
    }
   }
   public TeamPanel(string code){
@@ -1632,6 +1653,10 @@ public partial class Pilot {
     }
     if(page==ViewPage.Coverage&&hit>=100)msg=CoverageTip(hit);
     if(hit>=90&&hit<95)msg=UI.T("查看游走详情","View roamer details");
+    if(hit>=150&&hit<156){
+     int id=HistoryLink(hit-150);
+     msg=page==ViewPage.Seen?UI.T("查看宝可梦图鉴","View Pokédex"):DexHint("M",id,UI.T("查看招式","Move details"));
+    }
     if(hit==43&&page==ViewPage.Map)msg=UI.T("返回游走列表","Back to roamers");
     if(hit==7)msg=BagHint();
     if(hit>=80&&hit<=86)msg=hit<=83?BagTab(hit-80):hit==84?UI.T("上一页","Previous"):hit==85?UI.T("下一页","Next"):UI.T("返回","Back");
@@ -1663,6 +1688,11 @@ public partial class Pilot {
     }
     if(e.Y>=207&&page==ViewPage.Defense){includeAbility=!includeAbility;Invalidate();return;}
     if(page==ViewPage.Coverage&&hit>=100){CoverageClick(hit);return;}
+    if(hit>=150&&hit<156&&(page==ViewPage.History||page==ViewPage.Seen)){
+     int id=HistoryLink(hit-150);
+     if(id>0)OpenDex(page==ViewPage.Seen?"P":"M",id);
+     return;
+    }
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
     if(hit>=60&&hit<65){if(hideValues&&pick>=6)return;hit=9;}
@@ -1768,7 +1798,11 @@ public partial class Pilot {
     if(y>=102&&y<134&&column==1)return 45;
     return y>=38?20+((y-38)/32)*2+column:15;
    }
-   if((page==ViewPage.History||page==ViewPage.Seen)&&y>=201)return x<Width/2?41:42;
+   if(page==ViewPage.History||page==ViewPage.Seen){
+    if(y>=201)return x<Width/2?41:42;
+    int row=(y-63)/22;
+    return y>=63&&HistoryLink(row)>0?150+row:-1;
+   }
    if(page==ViewPage.Party&&y>=61&&y<229){
     int slot=(y-61)/28;
     if(slots[slot]!=null)return 30+slot;
@@ -2067,10 +2101,20 @@ public partial class Pilot {
     }
     if(page==ViewPage.History||page==ViewPage.Seen){
      bool movesPage=page==ViewPage.History;
-     var entries=movesPage?history[Identity(a)]:seen;
+     var entries=HistoryRows();
      scroll=Math.Min(scroll,Math.Max(0,entries.Count-1)/6*6);
      label((movesPage?species[meta[0]-1]+"   "+pages[6]:pages[7])+"    "+entries.Count,10,42,gold);
-     for(int i=0;i<6&&i+scroll<entries.Count;i++)label(entries[entries.Count-1-scroll-i],10,66+i*22,white);
+     for(int i=0;i<6&&i+scroll<entries.Count;i++){
+      var entry=entries[entries.Count-1-scroll-i];
+      int y=66+i*22;
+      if(hover==150+i)box(6,y-3,w-12,21,"34343A");
+      label(entry.text,10,y,white);
+      if(movesPage){
+       bool current=KnowsMove(a,entry.id);
+       label(current?UI.T("当前","Current"):UI.T("已替换","Replaced"),w-85,y,current?green:dim);
+      }
+      label("›",w-20,y,gold);
+     }
      if(entries.Count==0)label(UI.T("暂无记录","No records yet"),10,68,dim);
      label(UI.T("< 上一页","< Previous"),10,210,scroll==0?dim:white);
      label(UI.T("下一页 >","Next >"),w-76,210,scroll+6>=entries.Count?dim:white);return;
