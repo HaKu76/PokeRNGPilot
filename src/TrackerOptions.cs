@@ -130,12 +130,12 @@ public partial class Pilot {
   bool showFirstFight=true,firstFightStarted,firstFightComplete;
   bool HideFirstFight{get{return gameGroup=="CPU"&&!showFirstFight&&!firstFightComplete;}}
   bool HidePartyBody{get{return HideFirstFight&&pick<6&&page==ViewPage.Home&&ViewedMember!=null;}}
-  static readonly int[] defaultPad={3,9,8,2,9,8,9,8};
+  static readonly int[] defaultPad={3,9,8,2,9,8,9,8,8};
   readonly int[] padBindings=(int[])defaultPad.Clone();
-  bool PadAction(int i){return i<3||i>=6||generation==4||generation==5;}
+  bool PadAction(int i){return i==8?hoenn||kanto:i<3||i>=6||generation==4||generation==5;}
   int PadConflict(int action,int key){
    // Overlapping contexts: home, foe, own battler and paged screens.
-   int[] contexts={3,1,1,3,2,2,4,4};
+   int[] contexts={11,9,1,3,2,2,4,4,10};
    for(int i=0;i<padBindings.Length;i++)
     if(i!=action&&PadAction(i)&&(contexts[i]&contexts[action])!=0&&padBindings[i]==key)return i;
    return -1;
@@ -170,12 +170,26 @@ public partial class Pilot {
    bool gba=hoenn||kanto;
    if(padStat>=0&&(pick<6||ViewedMember==null||Identity(ViewedMember)!=padOwner))ClearPadStat();
    if(!(gba?gbaPad:ndsPad)||pressed==0||statsOpen||detail>=0||
-      optionsPanel!=null||dexPanel!=null||customScreen!=null)return;
+      optionsPanel!=null||customScreen!=null)return;
    // Ignore the game's soft-reset chord.
    if((keys&780)==780||(keys&15)==15)return;
+   int paging=PadMask(6)|PadMask(7);
+   if(gba&&(keys&paging)==paging&&(pressed&paging)!=0){
+    if(dexPanel!=null)dexPanel.Dispose();
+    else{page=ViewPage.Home;bagOpen=false;hover=-1;Invalidate();}
+    return;
+   }
+   if(dexPanel!=null)return;
    if(page!=ViewPage.Home||bagOpen){
     if((pressed&PadMask(6))!=0)PageByPad(-1);
     else if((pressed&PadMask(7))!=0)PageByPad(1);
+    return;
+   }
+   if(gba&&padStat<0&&(pressed&PadMask(8))!=0){
+    if(slots[6]!=null&&opposingTrainer>0)OpenDex("T",opposingTrainer);
+    else if(slots[6]!=null)OpenDex("P",MemberData(pick>=6?ViewedMember:slots[6])[0]);
+    else if(currentRoute>0)OpenDex("R",currentRoute);
+    else if(slots[0]!=null)OpenDex("P",MemberData(slots[0])[0]);
     return;
    }
    if(pick>=6&&ViewedMember!=null&&(pressed&(PadMask(1)|PadMask(2)))!=0){
@@ -1007,7 +1021,7 @@ public partial class Pilot {
        if(gba)gbaPad=b;else ndsPad=b;
        previousPad=-1;ClearPadStat();
       });
-      var actions=UI.T("切换视图|对手 · 选能力|对手 · 标记|锁定对手|我方 · 目标 +|我方 · 目标 −|上一页|下一页","Switch view|Foe · Stat|Foe · Mark|Lock foe|Target +|Target −|Previous|Next").Split('|');
+      var actions=UI.T("切换视图|对手 · 选能力|对手 · 标记|锁定对手|我方 · 目标 +|我方 · 目标 −|上一页|下一页|场景资料","Switch view|Foe · Stat|Foe · Mark|Lock foe|Target +|Target −|Previous|Next|Quick info").Split('|');
       var keys=(gba?"A B Select Start → ← ↑ ↓ R L":"A B Select Start → ← ↑ ↓ R L X Y").Split();
       var message=new Label{ForeColor=Color.Gold};
       var bindings=new ComboBox[actions.Length];

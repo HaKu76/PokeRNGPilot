@@ -445,6 +445,12 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
      if($n -in '159','161','3' -and $hstat.GetValue($histPanel) -ne -1){throw "GBA pad expiry $n"}
      if($n -ne '1' -and $hmarks[4][0] -ne '+'){throw "GBA mark repeated $n"}
     }
+    $quick=$t.GetMethod('HandlePad',$f)
+    $panelField=$t.GetField('dexPanel',$f)
+    if(!$panelField.GetValue($histPanel)){throw 'GBA expired mark should open wild dex'}
+    $quick.Invoke($histPanel,@(513)) # Next page was remapped to A
+    if($panelField.GetValue($histPanel)){throw 'GBA pad back'}
+    if($t.GetField('pick',$f).GetValue($histPanel) -ne 6){throw 'GBA lost selection'}
    }
    if($sampleCode -in 'CPUJ','IREJ'){
     $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'Home'))
