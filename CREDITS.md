@@ -35,7 +35,7 @@ https://github.com/DevonStudios/LuaScripts
 桌面界面参考 PokeFinder Gen 3 IDs、mGBA 和 BizHawk https://github.com/TASEmulators/BizHawk
 窗口和程序图标复用 HaKu76/PokeRNGKit 的 public/favicon.ico，保留原始 32×32 PNG 数据并封装为 Windows ICO。
 步骤交互参考 Pokémon RNG Guides 的 src/components/stepper/stepper.tsx。桌面脚本使用 mGBA 原生 Lua 引擎与 Lua 5.4.8。
-游戏封面取自 HaKu76/Haku76.github.io 的 project/public/images/games，随便携包提供，图片版权归原权利人。
+游戏封面取自 [HaKu76/Haku76.github.io](https://github.com/HaKu76/Haku76.github.io) 的 project/public/images/games，随便携包提供，图片版权归原权利人。
 
 白金捕捉预测改自项目维护者提供的 G4G5_Capture_RNG.zip 及其测试。内存布局参考 [melonDS 1.1](https://github.com/melonDS-emu/melonDS/tree/1.1) 的 ARMJIT_Memory.h 与 MemConstants.h。
 野生反查使用 PokéFinder 的 [WildSearcher3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Searchers/WildSearcher3.cpp) 和 [WildSearcher4](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen4/Searchers/WildSearcher4.cpp)。
@@ -50,7 +50,7 @@ https://github.com/DevonStudios/LuaScripts
 [PokéFinder · StaticGenerator3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators/StaticGenerator3.cpp) · Method 1 和 Method 4，性别比例和中文名称参考同版本 Personal 和 i18n 数据。
 [PokéFinder · EncounterTableGenerator](https://github.com/Admiral-Fish/EncounterTableGenerator/blob/aef8b9f4b9c4234fa3b647e32f0b0e7060feb38e/Gen3/encounters.json) · 绿宝石定点物种与等级
 [Pokémon RNG Guides · Shiny Starter](https://github.com/zaksabeast/PokemonRNGGuides/blob/main/guides/Gen%203/Emerald/Shiny%20Starter.mdx) · 背包确认流程
-[Real96 · PokeLua](https://github.com/Real96/PokeLua/blob/main/Gen%203/mGBA/E_RNG_mGBA.lua) · 队伍与种子地址
+[Real96 · PokeLua](https://github.com/Real96/PokeLua/blob/main/Gen%203/mGBA/E_RNG_mGBA.lua) · 队伍与 Seed 地址
 
 [PokéFinder · StaticSearcher3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Searchers/StaticSearcher3.cpp) · 定点检索流程与测试样例。
 
@@ -68,7 +68,7 @@ https://github.com/DevonStudios/LuaScripts
 
 三代游戏资料来自 [PokéFinder 翻译与种族数据](https://github.com/Admiral-Fish/PokeFinder/tree/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Resources) 和 [EncounterTableGenerator](https://github.com/Admiral-Fish/EncounterTableGenerator/blob/aef8b9f4b9c4234fa3b647e32f0b0e7060feb38e/Gen3/encounters.json)。
 
-红蓝宝石与火红叶绿的游戏地址参考 [PokeLua](https://github.com/Real96/PokeLua/tree/main/Gen%203/mGBA)，红蓝宝石 PID 反查参考 [RS TID SID Frame Finder](https://github.com/HaKu76/RS-TID-SID-Frame-Finder_CHN)，表里 ID 计算参考 [PokeRNGKit](https://github.com/HaKu76/PokeRNGKit) 和 [PokéFinder IDGenerator3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators/IDGenerator3.cpp)。
+红蓝宝石与火红叶绿的游戏地址参考 [PokeLua](https://github.com/Real96/PokeLua/tree/main/Gen%203/mGBA)，红蓝宝石 PID 反查参考 [RS TID SID Frame Finder](https://github.com/HaKu76/RS-TID-SID-Frame-Finder_CHN)，TID/SID 计算参考 [PokeRNGKit](https://github.com/HaKu76/PokeRNGKit) 和 [PokéFinder IDGenerator3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators/IDGenerator3.cpp)。
 
 游戏列表头像来自 [Pokémon RNG Guides](https://github.com/zaksabeast/PokemonRNGGuides/tree/main/src/assets/pokemon/source)，保留原图。
 
@@ -88,9 +88,11 @@ Windows 包附带 [Azahar 官方稳定版](https://github.com/azahar-emu/azahar/
 
 三代捕捉参考 [Wi-Fi Labs 收录的 VBA 脚本](https://github.com/Wi-Fi-Labs/PokeRNG-LuaScripts/tree/main/GEN%203/VBA)、[pret 捕捉判定](https://github.com/pret/pokeemerald/blob/master/src/battle_script_commands.c) 和 [Ironmon 战斗地址](https://github.com/besteon/Ironmon-Tracker/tree/main/ironmon_tracker/GameAddresses)。捕获率表提取自 PokéFinder 的 personal_rsefrlg.bin。
 
-表 ID 候选帧预测参考 BZL 的[绿宝石计时器研究](https://blog.bzl-web.com/entry/2020/12/06/000000)和[实机操作记录](https://blog.bzl-web.com/entry/2020/03/12/230036)。
+火红、叶绿的初始 Seed 反查参考 lincoln-lm [Ten Lines](https://github.com/lincoln-lm/ten-lines/blob/fbd089b55e9a2a894cfa31d7da39f39febeb196a/src/wasm/src/initial_seed.cpp) 的排序索引思路。继续游戏菜单的按键流程参考 [Pokémon RNG](https://www.pokemonrng.com/frlg-seeding-bot/) 和 Real96 PokeLua。候选由本机 mGBA 回放验证。
 
-里 ID 生成和新档判定参考 [火红叶绿](https://github.com/pret/pokefirered/blob/master/src/new_game.c#L51-L55) 和 [绿宝石](https://github.com/pret/pokeemerald/blob/master/src/new_game.c#L80-L84)。
+TID 候选帧预测参考 BZL 的[绿宝石计时器研究](https://blog.bzl-web.com/entry/2020/12/06/000000)和[实机操作记录](https://blog.bzl-web.com/entry/2020/03/12/230036)。
+
+SID 生成和新档判定参考 [火红叶绿](https://github.com/pret/pokefirered/blob/master/src/new_game.c#L51-L55) 和 [绿宝石](https://github.com/pret/pokeemerald/blob/master/src/new_game.c#L80-L84)。
 
 红蓝宝石开局状态参考 [pret/pokeruby](https://github.com/pret/pokeruby/blob/master/src/new_game.c#L152-L196) 和 [搬家车地图](https://github.com/pret/pokeruby/blob/master/data/maps/map_groups.json)。
 

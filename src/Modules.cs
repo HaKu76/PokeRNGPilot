@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using System.Text;
@@ -215,11 +215,28 @@ public partial class Pilot {
  }
  readonly CheckBox searchFast=new CheckBox{Text=UI.T("加速搜索","Fast search"),AutoSize=false,TabStop=false};
  Action layoutIds,layoutStatic;
- // PSPCN web-patcher's numbered progress rail. Only the footer changes steps.
  internal sealed class StepRail:Control{
   readonly string[] labels;
+  internal void SetStepBounds(int x,int width){
+   SetBounds(x,12,width,34);
+  }
+  // Navigation belongs to the guide. Script commands stay above the docked team.
+  internal void GuideNavigation(int x,int width,params Button[] buttons){
+   int w=Math.Min(104,Math.Max(78,width/3));
+   SetStepBounds(x,width-w-8);
+   foreach(var button in buttons){
+    button.Anchor=AnchorStyles.Top|AnchorStyles.Left;
+    button.SetBounds(x+width-w,Top,w,Height);
+   }
+  }
+  internal static int ScriptBottom(Control host){
+   int bottom=host.ClientSize.Height;
+   foreach(Control item in host.Controls)
+    if(item.Visible&&item.Dock==DockStyle.Bottom)bottom-=item.Height;
+   return bottom;
+  }
   int current;
-  public int Index{get{return current;}set{if(current==value&&AccessibleName!=null)return;current=value;AccessibleName=labels[value];Invalidate();}}
+  public int Index{get{return current;}set{if(current==value&&AccessibleName!=null)return;current=value;AccessibleName=(value+1)+"/"+labels.Length+" "+labels[value]+" · "+All;Invalidate();if(list!=null)list.Invalidate();}}
   readonly Panel split=new Panel{Height=1,BackColor=Color.FromArgb(219,226,234),Visible=false,TabStop=false};
   // Action buttons always sit just above the visible party panel, even after reparenting it.
   public void PinActions(Button primary,Button secondary=null){
@@ -229,9 +246,7 @@ public partial class Pilot {
     if(layingOut||host.IsDisposed||!host.Visible)return;
     layingOut=true;
     try{
-     int bottom=host.ClientSize.Height;
-     foreach(Control item in host.Controls)
-      if(item.Visible&&item.Dock==DockStyle.Bottom)bottom-=item.Height;
+     int bottom=ScriptBottom(host);
      const int pad=14,gap=8,height=38;
      int w=host.ClientSize.Width-2*pad,y=bottom-height-10;
      if(secondary!=null){
@@ -254,39 +269,135 @@ public partial class Pilot {
   public void ParametersAt(int y){
    split.SetBounds(Left,y,Width,1);split.Visible=true;
   }
-  public StepRail(Control host,params string[] titles){
+  public StepRail(Control host,string game,params string[] titles){
+   SetTheme(game);
    host.Controls.Add(split);split.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
-   labels=titles;DoubleBuffered=true;ResizeRedraw=true;TabStop=false;
+   labels=titles;DoubleBuffered=true;ResizeRedraw=true;TabStop=true;Cursor=Cursors.Hand;AccessibleRole=AccessibleRole.ButtonMenu;
    host.Controls.Add(this);BackColor=Color.White;Index=0;
+  }
+  Color accent,pale,line,surface,hoverTint,selectedTint;
+  static readonly Color ink=UI.Primary,muted=Color.FromArgb(83,94,108);
+  Color Tint(int amount){
+   int white=255*(100-amount);
+   return Color.FromArgb((white+accent.R*amount)/100,(white+accent.G*amount)/100,(white+accent.B*amount)/100);
+  }
+  internal void SetTheme(string game){
+   accent=Library.GameColor(game);
+   surface=Tint(5);selectedTint=Tint(9);pale=Tint(16);hoverTint=Tint(22);line=Tint(28);
+   Invalidate();if(list!=null)list.Invalidate();
+  }
+  static string All{get{return UI.T("全部步骤","All steps");}}
+  ToolStripDropDown menu;
+  Overview list;
+  internal Func<int,string> Review;
+  int reviewing=-1;
+  void ReviewAt(int y){
+   int index=(y-36)/36;
+   if(Review==null||y<36||index>=current||index==reviewing){menu.Close();return;}
+   reviewing=index;
+   var size=new Size(Width,42+labels.Length*36+124);
+   menu.Size=size;menu.Items[0].Size=size;list.Invalidate();
+  }
+  bool over;
+  sealed class Overview:Control{
+   readonly StepRail owner;
+   internal Overview(StepRail rail){
+    owner=rail;DoubleBuffered=true;BackColor=Color.White;Font=rail.Font;
+   }
+   protected override void OnPaint(PaintEventArgs e){owner.DrawList(e.Graphics,Width);}
+  }
+  void Toggle(){
+   if(menu==null){
+    list=new Overview(this);
+    menu=new ToolStripDropDown{Padding=Padding.Empty,AutoSize=false};
+    menu.Items.Add(new ToolStripControlHost(list){AutoSize=false,Margin=Padding.Empty,Padding=Padding.Empty});
+    // Let the header click close the menu once, without reopening it on mouse-up.
+    menu.Closing+=(s,e)=>{
+     if(e.CloseReason==ToolStripDropDownCloseReason.AppClicked&&ClientRectangle.Contains(PointToClient(MousePosition)))
+      e.Cancel=true;
+    };
+    menu.Closed+=(s,e)=>Invalidate();
+    list.MouseClick+=(s,e)=>ReviewAt(e.Y);
+   }
+   if(menu.Visible){menu.Close();return;}
+   reviewing=-1;
+   var size=new Size(Width,42+labels.Length*36);
+   menu.Items[0].Size=size;menu.Size=size;
+   menu.Show(this,new Point(0,Height+3));Invalidate();
+  }
+  protected override void Dispose(bool disposing){
+   if(disposing&&menu!=null)menu.Dispose();
+   base.Dispose(disposing);
+  }
+  protected override void OnClick(EventArgs e){base.OnClick(e);Toggle();}
+  protected override void OnKeyDown(KeyEventArgs e){
+   if(e.KeyCode==Keys.Space||e.KeyCode==Keys.Enter||e.KeyCode==Keys.Down){
+    e.SuppressKeyPress=true;Toggle();
+   }else base.OnKeyDown(e);
+  }
+  protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);over=true;Invalidate();}
+  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);over=false;Invalidate();}
+  static void Pill(Graphics g,Color color,int x,int y,int w,int h){
+   using(var path=new System.Drawing.Drawing2D.GraphicsPath())
+   using(var brush=new SolidBrush(color)){
+    path.AddArc(x,y,h,h,90,180);path.AddArc(x+w-h,y,h,h,270,180);
+    path.CloseFigure();g.FillPath(brush,path);
+   }
+  }
+  static void TextAt(Graphics g,string text,Font font,Color color,int x,int y,int w,int h,TextFormatFlags align){
+   TextRenderer.DrawText(g,text,font,new Rectangle(x,y,w,h),color,align|TextFormatFlags.NoPadding|
+    TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
   }
   protected override void OnPaint(PaintEventArgs e){
    var g=e.Graphics;
    g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+   bool open=menu!=null&&menu.Visible;
+   int h=Height,d=h-8,x=Width-(Width<240?34:Math.Max(90,TextRenderer.MeasureText(All,Font).Width+31));
+   Pill(g,Focused||over?accent:line,0,0,Width-1,h-1);
+   Pill(g,surface,1,1,Width-3,h-3);
+   using(var track=new Pen(line,2))
+   using(var arc=new Pen(accent,2.6f))
+   using(var small=new Font(Font.FontFamily,d*.37f,FontStyle.Bold,GraphicsUnit.Pixel))
+   using(var bold=new Font(Font,FontStyle.Bold)){
+    g.DrawEllipse(track,5,4,d,d);
+    g.DrawArc(arc,5,4,d,d,-90,360f*(current+1)/labels.Length);
+    TextAt(g,(current+1)+"/"+labels.Length,small,ink,5,4,d,d,TextFormatFlags.HorizontalCenter);
+    TextAt(g,labels[current],bold,ink,h+8,0,x-h-12,h,TextFormatFlags.Left);
+    Pill(g,over||open?hoverTint:pale,x,4,Width-x-5,h-9);
+    if(Width>=240)TextAt(g,All,Font,ink,x+4,0,Width-x-25,h,TextFormatFlags.HorizontalCenter);
+    int cx=Width-19,cy=h/2,k=open?-2:2;
+    using(var pen=new Pen(ink,1.6f))g.DrawLines(pen,new[]{new Point(cx-4,cy-k),new Point(cx,cy+k),new Point(cx+4,cy-k)});
+   }
+  }
+  void DrawList(Graphics g,int width){
+   g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
    using(var bold=new Font(Font,FontStyle.Bold))
-   using(var line=new Pen(Color.FromArgb(193,207,219))){
-    var accent=UI.Primary;
-    int x=0;
-    int[] widths=Array.ConvertAll(labels,t=>TextRenderer.MeasureText(t,bold,Size.Empty,TextFormatFlags.NoPadding).Width+34);
-    int gap=Width;
-    foreach(var width in widths)gap-=width;
-    gap/=labels.Length-1;
+   using(var track=new Pen(line,2))
+   using(var active=new Pen(accent,2)){
+    TextAt(g,All,bold,accent,14,0,width/2,36,TextFormatFlags.Left);
+    TextAt(g,UI.T("已完成 ","Completed ")+current+"/"+labels.Length,Font,muted,width/2,0,width/2-14,36,TextFormatFlags.Right);
+    int y=54+36*current;
+    Pill(g,selectedTint,6,y-16,width-12,32);
+    g.DrawLine(track,26,54,26,54+36*(labels.Length-1));
+    g.DrawLine(active,26,54,26,y);
     for(int i=0;i<labels.Length;i++){
-     bool selected=i==current;
-     bool done=i<current;
-     using(var fill=new SolidBrush(selected?accent:done?Color.FromArgb(221,233,246):Color.FromArgb(239,242,246)))g.FillEllipse(fill,x,4,26,26);
-     if(done){
-      using(var mark=new Pen(Color.FromArgb(48,79,113),2)){
-       mark.StartCap=mark.EndCap=System.Drawing.Drawing2D.LineCap.Round;
-       g.DrawLines(mark,new[]{new Point(x+7,17),new Point(x+11,21),new Point(x+19,13)});
-      }
-     }
-     var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine;
-     if(!done)TextRenderer.DrawText(g,(i+1).ToString(),Font,new Rectangle(x,4,26,26),selected?Color.White:Color.SlateGray,flags|TextFormatFlags.HorizontalCenter);
-     TextRenderer.DrawText(g,labels[i],selected?bold:Font,new Rectangle(x+32,0,widths[i]-31,34),selected?accent:Color.FromArgb(85,99,115),flags);
-     x+=widths[i];
-     if(i<labels.Length-1&&gap>8)g.DrawLine(line,x+3,17,x+gap-5,17);
-     x+=gap;
+     int cy=54+i*36;
+     bool done=i<current,now=i==current;
+     Pill(g,now?accent:done?pale:surface,15,cy-11,22,22);
+     if(done)g.DrawLines(active,new[]{new Point(21,cy),new Point(25,cy+4),new Point(31,cy-4)});
+     else TextAt(g,(i+1).ToString(),Font,now?Color.White:ink,15,cy-11,22,22,TextFormatFlags.HorizontalCenter);
+     TextAt(g,labels[i],now?bold:Font,ink,48,cy-16,width-142,32,TextFormatFlags.Left);
+     if(done||now)TextAt(g,now?UI.T("当前","Current"):Review!=null?UI.T("回看 ›","Review ›"):UI.T("已完成","Done"),Font,now?accent:muted,width-90,cy-16,74,32,TextFormatFlags.Right);
     }
+    int bottom=41+36*labels.Length;
+    if(reviewing>=0&&Review!=null){
+     g.DrawLine(track,12,bottom,width-12,bottom);
+     TextAt(g,labels[reviewing],bold,accent,14,bottom+4,width-28,24,TextFormatFlags.Left);
+     TextRenderer.DrawText(g,Review(reviewing),Font,new Rectangle(14,bottom+30,width-28,90),ink,
+      TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+     bottom+=124;
+    }
+    using(var border=new Pen(line))g.DrawRectangle(border,0,0,width-1,bottom);
    }
   }
  }
@@ -298,7 +409,7 @@ public partial class Pilot {
   tid.Visible=!second&&!busy;sid.Visible=second&&!busy;
  }
  sealed class StepHint:Label {
-  readonly string[] accents={"あまいかおり","つかう","自动投球","Auto throw","はい","おわる","自动确认","监控偏移值","生成表 ID","生成里 ID","Generate SID","Auto confirm","Monitor offset","Generate TID","Yes"};
+  readonly string[] accents={"あまいかおり","つかう","自动投球","Auto throw","はい","おわる","自动确认","监控偏移值","生成 TID","生成 SID","Generate SID","Auto confirm","Monitor offset","Generate TID","Yes"};
   public StepHint(){AutoSize=false;ForeColor=Color.FromArgb(38,53,63);BackColor=Color.White;}
   protected override void OnPaint(PaintEventArgs e){
    string[] lines=Text.Split('\n');
@@ -371,6 +482,7 @@ public partial class Pilot {
  string sidSetting;
  bool loadingOffset;
  void LoadIdGuide(string code,int rev){
+  idSteps.SetTheme(code);
   foreach(var box in new[]{tidGuide,sidGuide}){
    string path=Resource(@"assets\guides\"+code+(box==tidGuide?@"\tid.png":@"\sid.png"));
    var old=box.Image;
@@ -394,7 +506,7 @@ public partial class Pilot {
   stop.FlatAppearance.BorderColor=Color.FromArgb(210,152,144);
   automation.Controls.Add(card);card.BackColor=Color.White;
   card.Controls.Add(page1);card.Controls.Add(page2);
-  idSteps=new StepRail(automation,UI.T("表 ID","Trainer ID"),UI.T("里 ID","Secret ID"));
+  idSteps=new StepRail(automation,romCode,UI.T("TID","TID"),UI.T("SID","SID"));
   prev=ActionBtn(automation,UI.T("上一步","Back"),()=>SelectPage(false));
   next=ActionBtn(automation,UI.T("下一步","Next"),()=>SelectPage(true));
   next.EnabledChanged+=(o,e)=>{next.BackColor=next.Enabled?blue:Color.FromArgb(233,238,243);next.ForeColor=Color.White;};
@@ -419,18 +531,18 @@ public partial class Pilot {
    catch(UnauthorizedAccessException ex){status.Text=ex.Message;}
   };
   automation.Controls.AddRange(new Control[]{tid,sid});
-  var tl=new Label{Text=UI.T("目标表 ID   TID","Target TID"),ForeColor=muted};page1.Controls.Add(tl);
-  var sl=new Label{Text=UI.T("目标里 ID   SID","Target SID"),ForeColor=muted};page2.Controls.Add(sl);
+  var tl=new Label{Text=UI.T("目标 TID","Target TID"),ForeColor=muted};page1.Controls.Add(tl);
+  var sl=new Label{Text=UI.T("目标 SID","Target SID"),ForeColor=muted};page2.Controls.Add(sl);
   foreach(Control c in new Control[]{progress,status,modeLabel}){automation.Controls.Add(c);c.BackColor=BackColor;}
-  any.Text=UI.T("接受任意表 ID","Any TID");
-  tid.Text=UI.T("生成表 ID","Generate TID");sid.Text=UI.T("生成里 ID","Generate SID");
+  any.Text=UI.T("接受任意 TID","Any TID");
+  tid.Text=UI.T("生成 TID","Generate TID");sid.Text=UI.T("生成 SID","Generate SID");
   automation.KeyPreview=true;
   automation.KeyDown+=(o,e)=>{if(busy&&e.KeyCode==Keys.Tab)e.SuppressKeyPress=true;};
   layoutIds=()=>{
    if(automation.IsDisposed||automation.WindowState==FormWindowState.Minimized)return;
    bool compact=HasTracker(automation);
    int w=automation.ClientSize.Width,h=automation.ClientSize.Height-(compact?TrackerHeight:0),inner=w-24,d=inner/2;
-   idSteps.SetBounds(12,12,inner,34);
+   idSteps.GuideNavigation(12,inner,prev,next);
    int pic=compact?Math.Max(56,Math.Min(100,h-355)):Math.Min(179,h-402);
    card.SetBounds(12,56,inner,pic+99);
    stepTitle.Visible=false;
@@ -447,7 +559,7 @@ public partial class Pilot {
    sidOffset.SetBounds(d+8,line+22,d-8,30);
    t.SetBounds(0,line+22,106,30);s.SetBounds(0,line+22,d-8,30);any.SetBounds(113,line+20,inner-113,32);
    int foot=h-50;
-   tid.SetBounds(12,foot,inner-108,38);sid.SetBounds(120,foot,inner-108,38);
+   tid.SetBounds(12,foot,inner,38);sid.SetBounds(12,foot,inner,38);
    stop.SetBounds(12,foot,inner,38);stop.BringToFront();
    int y=56+line+57;
    foreach(var l in new[]{progress,status,modeLabel,telemetry}){l.BackColor=Color.White;l.BringToFront();}
@@ -455,7 +567,7 @@ public partial class Pilot {
    modeLabel.SetBounds(12,foot-29,inner,24);
    telemetry.SetBounds(12,foot-75,inner,44);
    searchFast.SetBounds(12,foot-66,inner,32);searchFast.BringToFront();
-   prev.SetBounds(12,foot,100,38);next.SetBounds(w-112,foot,100,38);
+
    pf.Visible=luaButton.Visible=!compact;
    if(!compact){
     luaButton.SetBounds(12,foot-112,d-3,32);pf.SetBounds(15+d,foot-112,d-3,32);
@@ -475,11 +587,11 @@ public partial class Pilot {
    byte[] b=Encoding.UTF8.GetBytes(File.ReadAllText(Pilot.Resource(@"scripts\emerald_id.lua")));
    if(configureID(b,(UIntPtr)b.Length)==0){status.Text=UI.T("参数无效，保留上次设置。","Invalid parameters");return;}
    uint local;
-   if(Frlg)setSidDelay(0);
+   if(Frlg)setSidDelay(romCode=="BPRJ"&&romRevision==0?242u:0u);
    if(File.Exists(sidSetting)&&uint.TryParse(File.ReadAllText(sidSetting),out local))setSidDelay(local);
    loadingOffset=true;sidOffset.Value=sidDelay();loadingOffset=false;
    selectedFrame=null;
-   if(calculator!=null&&!calculator.IsDisposed){calculator.OffsetChanged();status.Text=UI.T("已重载参数，里 ID 延迟 ","SID delay ")+sidDelay()+UI.T(" 推进。"," advances.");}
+   if(calculator!=null&&!calculator.IsDisposed){calculator.OffsetChanged();status.Text=UI.T("已重载参数，SID Delay ","SID delay ")+sidDelay()+UI.T(" 帧。"," advances.");}
   }catch(Exception e){status.Text=e.Message;}
  }
  void OpenEditor(){

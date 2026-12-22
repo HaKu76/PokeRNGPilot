@@ -172,6 +172,55 @@ try{
  }
 }finally{$hostPanel.Dispose()}
 'Library startup OK'
+$cf=New-Object Drawing.Font 'Microsoft YaHei UI',10
+$cd=$lib.GetMethod('CreditsDialog',$flags).Invoke($null,@($cf.PSObject.BaseObject))
+try{
+ $cl=$cd.Controls.Find('sources',$true)[0]
+ $cq=$cd.Controls.Find('filter',$true)[0]
+ $urls=@($cl.Items|ForEach-Object {$_.Tag})
+ $expected=[regex]::Matches([IO.File]::ReadAllText("$PWD/CREDITS.md"),'https://github\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+')|ForEach-Object {$_.Value}|Sort-Object -Unique
+ if($expected.Count -lt 34 -or ($expected|Where-Object {$_ -notin $urls}) -or ($urls|Sort-Object -Unique).Count -ne $urls.Count){throw "Missing or duplicate project"}
+ foreach($q in 'Dolphin','Ironmon'){
+  $cq.Text=$q
+  if($cl.Items.Count -ne 2){throw "Credits filter $q"}
+ }
+ $cq.Text=''
+ if($cl.Items.Count -ne $urls.Count){throw 'Credits clear filter'}
+ if($env:PRP_PREVIEW_DIR){
+  $cd.ShowInTaskbar=$false
+  $cd.Opacity=0
+  $cd.Show()
+  $cb=New-Object Drawing.Bitmap $cd.Width,$cd.Height
+  try{$cd.DrawToBitmap($cb,(New-Object Drawing.Rectangle 0,0,$cd.Width,$cd.Height));$cb.Save("$env:PRP_PREVIEW_DIR/credits.png")}finally{$cb.Dispose()}
+ }
+ "Credits OK $($expected.Count) repos, $($urls.Count) links"
+}finally{$cd.Dispose();$cf.Dispose()}
+$exhibit=$lib.GetMethod('DrawExhibitBase',$flags)
+foreach($layoutCase in @(@('GC6','Colosseum'),@('BPE','BPEJ'),@('CPU','CPUJ'))){
+ $coverFile=Get-ChildItem assets/covers -Filter ('*'+$layoutCase[1]+'.jpg')|Select-Object -First 1
+ $coverSample=[Drawing.Image]::FromFile($coverFile.FullName)
+ $banner=New-Object Drawing.Bitmap 654,268
+ $canvas=[Drawing.Graphics]::FromImage($banner)
+ try{
+  $accent=$lib.GetMethod('GameColor',$flags).Invoke($null,@($layoutCase[0]))
+  $bounds=$exhibit.Invoke($null,@($canvas,(New-Object Drawing.Rectangle 0,0,654,268).PSObject.BaseObject,$coverSample,$accent))
+  if($bounds.Left -lt 270 -or $bounds.Right -gt 637 -or $bounds.Height -gt 232 -or [Math]::Abs($bounds.Width-$bounds.Height*$coverSample.Width/$coverSample.Height) -gt 1){throw "Cover bounds $bounds"}
+  if($banner.GetPixel(200,130).R -ne 25 -or $banner.GetPixel(0,0).A -ne 0){throw 'Banner control area'}
+  foreach($ratio in 1,1.25,1.5,2){
+   $scaled=New-Object Drawing.Bitmap ([int](654*$ratio)),([int](268*$ratio))
+   $dc=[Drawing.Graphics]::FromImage($scaled)
+   try{
+    $dc.ScaleTransform($ratio,$ratio)
+    $null=$exhibit.Invoke($null,@($dc,(New-Object Drawing.Rectangle 0,0,654,268).PSObject.BaseObject,$coverSample,$accent))
+    foreach($column in 239..241){
+     $pixel=$scaled.GetPixel([int]($column*$ratio),[int](130*$ratio))
+     if([Math]::Abs($pixel.R-25)+[Math]::Abs($pixel.G-37)+[Math]::Abs($pixel.B-54) -gt 4){throw "Banner seam $ratio $pixel"}
+    }
+   }finally{$dc.Dispose();$scaled.Dispose()}
+  }
+  if($env:PRP_PREVIEW_DIR){$banner.Save((Join-Path $env:PRP_PREVIEW_DIR ('banner-'+$layoutCase[0]+'.png')))}
+ }finally{$canvas.Dispose();$banner.Dispose();$coverSample.Dispose()}
+}
 $foilDraw=$lib.GetMethod('DrawCoverFoil',$flags)
 foreach($size in @(@(363,232),@(260,232),@(180,232))){
  $canvas=New-Object Drawing.Bitmap ($size[0]+8),($size[1]+8)
@@ -297,6 +346,18 @@ foreach($version in 'BPE','BPR','BPE'){
 $ballSource=[Text.Encoding]::UTF8.GetBytes(@"
 local ext={}
 function ext.afterRedraw()
+ local images=Constants.PixelImages
+ local count=0
+ for key,image in pairs(images) do
+  count=count+1
+  assert(#image>0 and #image[1]>0,key)
+  for _,row in ipairs(image) do
+   for _,v in ipairs(row) do assert(type(v)=='number' and v>=0,key) end
+  end
+ end
+ assert(count==48 and #images.GEAR==8 and #images.BACK_ARROW[1]==16)
+ assert(images.STAR:getColors()[3]==Drawing.Colors.WHITE and images.CALENDAR:getColors()[3]==Drawing.Colors.RED)
+ assert(images.HEART.iconColors[1]==0xFFF04037 and Drawing.ColorEffects.DISABLE==0xB0000000)
  local draw,balls=Drawing.drawImageAsPixels,TrackerScreen.PokeBalls
  local marks=''
  Drawing.drawImageAsPixels=function(image,x,y,palette,shadow)
@@ -324,7 +385,7 @@ try{
   if($extType.GetField('status',$ef).GetValue($ballProbe) -ne $expect){throw "Trainer balls $region $($extType.GetField('error',$ef).GetValue($ballProbe))"}
  }
 }finally{$ballProbe.Dispose()}
-$callbackSource=[Text.Encoding]::UTF8.GetBytes("local x={} function x.onButtonClicked(b) if b.id==45 then assert(b.page=='Menu' and b.text==b:getText()) x.status=b:getText() return end if b.id==0 then assert(b:isVisible() and b.isHighlighted and b.type==Constants.ButtonTypes.POKEMON_ICON and b:getIconId()==1 and b.box[1]==240 and b.clickableArea[3]==33 and b.mouseX==252 and b.page=='Home') end x.status=b.id..'/'..b.x..'/'..b.y end function x.afterRedraw() x.status=x.status..'!' end return x")
+$callbackSource=[Text.Encoding]::UTF8.GetBytes("local x={} function x.onButtonClicked(b) if b.id==132 then assert(b.type==Constants.ButtonTypes.CHECKBOX and type(b.toggleState)=='boolean') x.status=tostring(b.toggleState) return end if b.id==45 then assert(b.page=='Menu' and b.text==b:getText()) x.status=b:getText() return end if b.id==0 then assert(b:isVisible() and b.isHighlighted and b.type==Constants.ButtonTypes.POKEMON_ICON and b:getIconId()==1 and b.box[1]==240 and b.clickableArea[3]==33 and b.mouseX==252 and b.page=='Home') end x.status=b.id..'/'..b.x..'/'..b.y end function x.afterRedraw() x.status=x.status..'!' end return x")
 $callbacks=[Activator]::CreateInstance($extType,$ef,$null,@(,$callbackSource),$null)
 try{
  $dispatch=$extType.GetMethod('Dispatch',$ef)
@@ -336,6 +397,10 @@ try{
  $caption=([string][char]0x56fe)+([char]0x9274)+': Look up'
  $dispatch.Invoke($callbacks,@("onButtonClicked:45:12:9:240:0:33:33:2:0:0:252:9:Menu:$caption"))
  if($extType.GetField('status',$ef).GetValue($callbacks) -ne $caption){throw 'Extension UTF8 button text'}
+ foreach($state in 0,1){
+  $dispatch.Invoke($callbacks,@("onButtonClicked:132:210:42:430:33:90:26:3:0:${state}:450:42:Coverage:Final only"))
+  if($extType.GetField('status',$ef).GetValue($callbacks) -ne ([bool]$state).ToString().ToLowerInvariant()){throw "Lua checkbox $state"}
+ }
 }finally{$callbacks.Dispose()}
 $overlaySource=[Text.Encoding]::UTF8.GetBytes("local x={} function x.afterRedraw() local h=Input.StatHighlighter Drawing.initialize() Drawing.clearGUI() Drawing.drawInputOverlay() x.status=h:getSelectedStat()..'/'..tostring(h:isActive())..'/'..tostring(h:shouldDisplay()) end return x")
 $overlay=[Activator]::CreateInstance($extType,$ef,$null,@(,$overlaySource),$null)
@@ -659,6 +724,8 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     foreach($button in 0,512,0,512,0,256,256,0){$padMark.Invoke($histPanel,@($button))}
     if($t.GetField('marks',$f).GetValue($histPanel)[7][1] -ne '+'){throw "NDS locked stat mark $sampleCode"}
     $histPanel.UpdateTeam($sampleRows,$null)
+    $pinnedEvent=$t.GetMethod('ExtensionButton',$f).Invoke($histPanel,@(6,208,10)).Split(':')
+    if($pinnedEvent[8] -ne '7' -or [int]$pinnedEvent[9] -ne $viewed.GetValue($histPanel,$null)[0]){throw "Pinned callback $sampleCode"}
     if($viewed.GetValue($histPanel,$null)[1] -ne 333 -or $live[6]){throw "Pin after battle $sampleCode"}
     $bitmap=New-Object Drawing.Bitmap 328,234
     try{$histPanel.DrawToBitmap($bitmap,$histPanel.ClientRectangle)}finally{$bitmap.Dispose()}
@@ -741,6 +808,10 @@ function e.startup()
  assert(not api.setTheme(fire,"Invalid|Name",true))
  assert(api.setTheme(fire:lower(),"Sample",true))
  assert(api.getTheme()==fire and api.getTheme("Sample")==fire)
+ assert(Options["Allow sprites to walk"] and Options["Determine friendship readiness"])
+ assert(api.setOption("Allow sprites to walk",false))
+ assert(api.setOption("Determine friendship readiness",false))
+ assert(not Options["Allow sprites to walk"] and not Options["Determine friendship readiness"])
  assert(api.setOption("Show nicknames",true))
  assert(api.setOption("Display gender",true))
  assert(api.setOption("Show physical special icons",false))
@@ -751,7 +822,12 @@ function e.startup()
  for i=1,6 do
   assert(api.setOption("Pokemon icon set",tostring(i)))
   assert(api.getOption("Pokemon icon set")==tostring(i))
+  local style=Options.getIconSet()
+  assert(Options.IconSetMap[i]==style and Options.IconSetMap[tostring(i)]==style)
+  assert(Drawing.getImagePath("PokemonIcon","25")=="ironmon_tracker/images/"..style.folder.."/25"..style.extension)
+  assert(not Drawing.getImagePath("PokemonIcon","../25"))
  end
+ assert(Options.getIconSet().isAnimated and Options.CONTROLS["Info shortcut"]=="R")
  assert(not api.setOption("Pokemon icon set","7"))
  assert(api.getOption("Info shortcut")=="R")
  assert(not api.setOption("Info shortcut","Start","CONTROLS"))
@@ -774,7 +850,81 @@ function e.configureOptions()
 end
 return e
 "@)
+$viewerType=$t.GetNestedType('LeadViewer',[Reflection.BindingFlags]'NonPublic')
+$viewer=[Activator]::CreateInstance($viewerType,$true)
+$sampleIcon=New-Object Drawing.Bitmap 28,32
+$samplePath=Join-Path $tmp 'sample.gif'
+try{
+ $sampleIcon.SetPixel(0,0,[Drawing.Color]::Blue)
+ $sampleIcon.Save($samplePath,[Drawing.Imaging.ImageFormat]::Gif)
+ $viewer.Display($tmp,'sample','One')
+ $pic=$viewerType.GetField('picture',$ef).GetValue($viewer)
+ if(!$pic.Image -or $pic.Left -ne 111 -or $pic.Bottom -ne 210){throw "Lead image position $($pic.Bounds)"}
+ [IO.File]::Delete($samplePath)
+ $viewer.Display($tmp,'missing','Two')
+ if($pic.Image -or $viewer.Text -ne 'Two'){throw 'Stale lead image'}
+ [IO.File]::WriteAllText($samplePath,'not a gif file')
+ $viewer.Display($tmp,'sample','Three')
+ if($pic.Image -or $viewerType.GetField('bytes',$ef).GetValue($viewer)){throw 'Invalid lead image'}
+ # 1x1 GIF89a loop, red then blue. Exercise the actual picture box paint path.
+ $gifHeader=[byte[]](71,73,70,56,57,97,1,0,1,0,128,0,0,255,0,0,0,0,255,33,255,11)
+ $loop=[Text.Encoding]::ASCII.GetBytes('NETSCAPE2.0')+@(3,1,0,0,0)
+ $frameHeader=@(33,249,4,0,10,0,0,0,44,0,0,0,0,1,0,1,0,0,2,2)
+ [IO.File]::WriteAllBytes($samplePath,[byte[]]($gifHeader+$loop+$frameHeader+@(68,1,0)+$frameHeader+@(76,1,0,59)))
+ $missingLabel=$viewerType.GetField('missing',$ef).GetValue($viewer)
+ [Windows.Forms.Control].GetMethod('OnClick',$ef).Invoke($missingLabel,@([EventArgs]::Empty))
+ if(!$pic.Image -or ![Drawing.ImageAnimator]::CanAnimate($pic.Image)){throw 'Reload animated GIF'}
+ $viewer.Location=New-Object Drawing.Point -30000,-30000
+ $viewer.Show()
+ $sampleFrame=New-Object Drawing.Bitmap 1,1
+ try{
+  $seenRed=$seenBlue=$false
+  $wait=[Diagnostics.Stopwatch]::StartNew()
+  while($wait.ElapsedMilliseconds -lt 2500){
+   [Windows.Forms.Application]::DoEvents()
+   $pic.DrawToBitmap($sampleFrame,$pic.ClientRectangle)
+   $color=$sampleFrame.GetPixel(0,0)
+   if($color.R -gt 220){$seenRed=$true}
+   if($color.B -gt 220){$seenBlue=$true}
+   if($seenRed -and $seenBlue){break}
+   Start-Sleep -Milliseconds 15
+  }
+  if(!$seenRed -or !$seenBlue){throw "GIF playback $seenRed $seenBlue $color"}
+  $viewer.Hide()
+  $viewer.Display($tmp,'missing','Four')
+  if($pic.Image -or $viewerType.GetField('bytes',$ef).GetValue($viewer)){throw 'Playback after switch'}
+ }finally{$sampleFrame.Dispose()}
+}finally{$sampleIcon.Dispose();$viewer.Dispose()}
+if(!$pic.IsDisposed){throw 'Lead image lifetime'}
 $optPanel=[Activator]::CreateInstance($t,@('BPEJ'))
+$viewerFlag=$t.GetField('showLeadViewer',$f)
+$overrideField=$t.GetField('viewerOverride',$f)
+$viewerFlag.SetValue($optPanel,$true)
+$pictureSource=[Text.Encoding]::UTF8.GetBytes(@"
+local p=Drawing.AnimatedPokemon
+return {
+ startup=function()
+  Drawing.setupAnimatedPictureBox()
+  assert(p:isVisible() and p.POPUP_HEIGHT==250)
+  Drawing.setAnimatedPokemon(25)
+  Drawing.relocateAnimatedPokemon()
+ end,
+ configureOptions=function() p:hide() end,
+ afterEachFrame=function() p:setPokemon(4) p:show() end,
+ afterRedraw=function() p:destroy() assert(not p:isVisible()) end
+}
+"@)
+$picExt=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('picture.lua',$pictureSource))
+try{
+ if($overrideField.GetValue($optPanel) -ne 25){throw "Picture startup $($extType.GetField('error',$ef).GetValue($picExt))"}
+ $extType.GetMethod('Configure',$ef).Invoke($picExt,@())
+ if($overrideField.GetValue($optPanel) -ne -2){throw 'Picture hide'}
+ foreach($picStep in @(@('frames:1:16:0:1',4),@('afterRedraw',0),@('frames:1:16:0:1',4))){
+  $dispatch.Invoke($picExt,@($picStep[0]))
+  if($overrideField.GetValue($optPanel) -ne $picStep[1]){throw "Picture event $picStep"}
+ }
+}finally{$picExt.Dispose();$viewerFlag.SetValue($optPanel,$false)}
+if($overrideField.GetValue($optPanel) -ne 0){throw 'Picture extension unload'}
 $probe=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('options.lua',$optionSource))
 try{
  if(!$t.GetField('showNickname',$f).GetValue($optPanel)){throw "Option write $($extType.GetField('error',$ef).GetValue($probe))"}
@@ -787,6 +937,7 @@ try{
   $themeList=@($themePane.Controls[0].Controls | Where-Object {$_ -is [Windows.Forms.ComboBox]})[0]
   if(!$themeList.Items.Contains('Sample')){throw 'Missing saved theme'}
   $themePane.Dispose()
+  if($t.GetField('allowWalking',$f).GetValue($reopened) -or $t.GetField('friendshipReadiness',$f).GetValue($reopened)){throw 'Extension options high flags reload'}
   if($t.GetField('padBindings',$f).GetValue($reopened)[8] -ne 1 -or $t.GetField('iconSet',$f).GetValue($reopened) -ne 7 -or $t.GetField('rotateDamage',$f).GetValue($reopened) -or $t.GetField('variablePower',$f).GetValue($reopened)){throw 'Extended options reload'}
   if(!$t.GetField('displayGender',$f).GetValue($reopened) -or $t.GetField('showCategory',$f).GetValue($reopened) -or $t.GetField('natureNumbers',$f).GetValue($reopened)){throw 'Battle display settings'}
   if(!$t.GetField('showNickname',$f).GetValue($reopened) -or $t.GetField('rotation',$f).GetValue($reopened) -ne 0 -or $t.GetField('stoppedSpeed',$f).GetValue($reopened) -ne 4){throw 'Option reload'}
@@ -846,6 +997,75 @@ end}
    }
   }
  }finally{$nav.Dispose()}
+ $sceneSource=[Text.Encoding]::UTF8.GetBytes(@"
+local n=0
+return {configureOptions=function()
+ n=n+1
+ local s=InfoScreen.Screens
+ assert(not InfoScreen.changeScreenView(s.POKEMON_INFO,256))
+ assert(not InfoScreen.changeScreenView(s.ROUTE_INFO,{mapId=395,encounterArea='INVALID'}))
+ if n==1 or n==6 then assert(Input.infoShortcutPressed())
+ elseif n==2 then assert(InfoScreen.changeScreenView(s.POKEMON_INFO,277))
+ elseif n==3 then
+  assert(InfoScreen.changeScreenView(s.MOVE_INFO,33))
+  assert(InfoScreen.prevScreen==s.POKEMON_INFO and InfoScreen.prevScreenInfo==277)
+ elseif n==4 then assert(InfoScreen.changeScreenView(s.ABILITY_INFO,1))
+ else assert(InfoScreen.changeScreenView(s.ROUTE_INFO,{mapId=395,encounterArea=RouteData.EncounterArea.LAND})) end
+end}
+"@)
+ $sceneExt=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('scene.lua',$sceneSource))
+ try{
+  foreach($step in 1..6){
+   $extType.GetMethod('Configure',$ef).Invoke($sceneExt,@())
+   [Windows.Forms.Application]::DoEvents()
+   $overlay=$t.GetField('dexPanel',$f).GetValue($optPanel)
+   if(!$overlay){throw "Missing scene $step $($extType.GetField('error',$ef).GetValue($sceneExt))"}
+   if($step -eq 5 -and $overlay.Controls.Find('RouteMethod',$true)[0].SelectedIndex -lt 1){throw 'Missing encounter area'}
+   $overlay.Dispose()
+  }
+ }finally{$sceneExt.Dispose()}
+ $moveSource=[Text.Encoding]::UTF8.GetBytes(@"
+local e={}
+function e.onButtonClicked(b)
+ assert(not Input.checkAnyMovesClicked(246,95))
+ assert(Input.checkAnyMovesClicked(b.mouseX,b.mouseY))
+ e.status=tostring(InfoScreen.infoLookup)
+end
+function e.configureOptions()
+ assert(not Input.checkAnyMovesClicked(247,94))
+ assert(not Input.checkAnyMovesClicked(323,125))
+ assert(Input.checkAnyMovesClicked(247,126))
+ e.status=tostring(InfoScreen.infoLookup)
+end
+return e
+"@)
+ $moveExt=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('moves.lua',$moveSource))
+ $moveActive=$t.GetField('running',$f).GetValue($optPanel)
+ $moveActive.Add($moveExt)
+ try{
+  foreach($idx in 0..4){
+   if($idx -lt 4){$t.GetMethod('ExtensionInput',$f).Invoke($optPanel,@((10+$idx),55,(155+16*$idx)))}
+   else{$extType.GetMethod('Configure',$ef).Invoke($moveExt,@())}
+   [Windows.Forms.Application]::DoEvents()
+   $moveDex=$t.GetField('dexPanel',$f).GetValue($optPanel)
+   if(!$moveDex -or $extType.GetField('status',$ef).GetValue($moveExt) -ne @(1,45,52,242,242)[$idx]){throw "Move slot $idx $($extType.GetField('error',$ef).GetValue($moveExt))"}
+   $moveDex.Dispose()
+  }
+  $membersNow=$t.GetField('slots',$f).GetValue($optPanel)
+  $selectedNow=$t.GetField('pick',$f)
+  $oldSecond=$membersNow[1]
+  try{
+   $membersNow[1]=$membersNow[0].Clone()
+   $membersNow[1][1]=456
+   $membersNow[1][12]=33
+   $selectedNow.SetValue($optPanel,1)
+   $t.GetMethod('ExtensionInput',$f).Invoke($optPanel,@(10,55,155))
+   [Windows.Forms.Application]::DoEvents()
+   $moveDex=$t.GetField('dexPanel',$f).GetValue($optPanel)
+   if(!$moveDex -or $extType.GetField('status',$ef).GetValue($moveExt) -ne '33'){throw 'Stale selected move'}
+   $moveDex.Dispose()
+  }finally{$membersNow[1]=$oldSecond;$selectedNow.SetValue($optPanel,0)}
+ }finally{[void]$moveActive.Remove($moveExt);$moveExt.Dispose()}
  $brokenNav=[Text.Encoding]::UTF8.GetBytes("return {startup=function() assert(TrackerAPI.changeScreen(StatsScreen)) error('cancel navigation') end}")
  $nav=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('broken-nav.lua',$brokenNav))
  try{
@@ -863,14 +1083,30 @@ end}
   if($t.GetField('page',$f).GetValue($optPanel).ToString() -ne 'Coverage' -or !$t.GetField('expandedRows',$f).GetValue($optPanel)){throw 'Duplicate navigation reset coverage'}
  }finally{$nav.Dispose()}
  $screenSource=[Text.Encoding]::UTF8.GetBytes(@"
-local page={Buttons={}}
+assert(Drawing.getImagePath("AnimatedPokemon","sample")=="pokemonAnimated/sample.gif")
+assert(not Drawing.getImagePath("AnimatedPokemon","../bad"))
+local page={Buttons={},Pager={position=0}}
+function page.Pager:nextPage() self.position=self.position+1 end
+function page.Pager:prevPage() self.position=self.position-1 end
+function page.checkInput(x,y)
+ if x==300 and y==40 then page.Pager.position=page.Pager.position+10 return end
+ Input.checkButtonsClicked(x,y,page.Buttons)
+end
 function page:refreshButtons()
+ page.Pager.position=0
+ page.checkWheelInput=nil
+ self.Buttons.Test={box={290,35,20,15},text="test",onClick=function() error("duplicate dispatch") end}
  self.Buttons.Back={box={248,10,40,20},text="Back",onClick=function() Program.changeScreenView(TrackerScreen) end}
 end
 function page.drawScreen()
  assert(Program.currentScreen==page)
  gui.drawRectangle(240,0,150,160,0,0xff224488)
  Drawing.drawButton(page.Buttons.Back)
+ Drawing.drawButton(page.Buttons.Test)
+ gui.drawPixel(255,80,0xff000000+page.Pager.position)
+ if page.Pager.position==10 then
+  page.checkWheelInput=function(delta) page.Pager.position=page.Pager.position+delta end
+ end
 end
 function page.drawAnimations() gui.drawPixel(250,42,0xffabcdef) end
 return {configureOptions=function() assert(TrackerAPI.changeScreen(page)) end}
@@ -881,12 +1117,35 @@ return {configureOptions=function() assert(TrackerAPI.changeScreen(page)) end}
  $screenBitmap=New-Object Drawing.Bitmap 328,234
  try{
   $optPanel.Size=$screenBitmap.Size
-  foreach($exit in 'button','back','escape'){
+  $enablePad=$t.GetField('gbaPad',$f)
+  $priorPad=$enablePad.GetValue($optPanel)
+  $enablePad.SetValue($optPanel,$true)
+  $onPad=$t.GetMethod('HandlePad',$f)
+  $padNext=$t.GetMethod('PadMask',$f).Invoke($optPanel,@(7))
+  $padPrev=$t.GetMethod('PadMask',$f).Invoke($optPanel,@(6))
+  foreach($exit in 'button','back','escape','chord'){
    $extType.GetMethod('Configure',$ef).Invoke($custom,@())
    [Windows.Forms.Application]::DoEvents()
    $optPanel.DrawToBitmap($screenBitmap,$optPanel.ClientRectangle)
    if($screenBitmap.GetPixel(10,42).ToArgb() -ne 0xffabcdef -or $screenBitmap.GetPixel(10,43).ToArgb() -ne 0xff224488){throw "Custom draw $($extType.GetField('error',$ef).GetValue($custom))"}
-   if($exit -eq 'escape'){
+   foreach($keyProbe in @(@(0,0),@($padNext,1),@($padNext,1),@(0,1),@($padPrev,0),@(0,0))){
+    $onPad.Invoke($optPanel,@($keyProbe[0]))
+    $optPanel.DrawToBitmap($screenBitmap,$optPanel.ClientRectangle)
+    if($screenBitmap.GetPixel(15,80).B -ne $keyProbe[1]){throw "Custom joypad $exit $keyProbe"}
+   }
+   foreach($wheelCase in @(@(-120,1),@(100,1),@(120,0),@(0,10),@(120,130))){
+    $wheelEvent=New-Object Windows.Forms.MouseEventArgs ([Windows.Forms.MouseButtons]::None),0,60,40,$wheelCase[0]
+    if($wheelCase[0] -eq 0){
+     $wheelEvent=New-Object Windows.Forms.MouseEventArgs ([Windows.Forms.MouseButtons]::Left),1,60,40,0
+     $t.GetMethod('OnMouseDown',$f).Invoke($optPanel,@($wheelEvent.PSObject.BaseObject))
+     $t.GetMethod('OnMouseUp',$f).Invoke($optPanel,@($wheelEvent.PSObject.BaseObject))
+    }else{$t.GetMethod('OnMouseWheel',$f).Invoke($optPanel,@($wheelEvent.PSObject.BaseObject))}
+    $optPanel.DrawToBitmap($screenBitmap,$optPanel.ClientRectangle)
+    if($screenBitmap.GetPixel(15,80).B -ne $wheelCase[1]){throw "Custom pager $exit $wheelCase $($screenBitmap.GetPixel(15,80)) $($extType.GetField('error',$ef).GetValue($custom))"}
+   }
+   if($exit -eq 'chord'){
+    $onPad.Invoke($optPanel,@(($padNext -bor $padPrev)))
+   }elseif($exit -eq 'escape'){
     $t.GetMethod('ProcessCmdKey',$f).Invoke($optPanel,@((New-Object Windows.Forms.Message).PSObject.BaseObject,[Windows.Forms.Keys]::Escape))|Out-Null
    }else{
     $mouseButton=if($exit -eq 'button'){'Left'}else{'Right'}
@@ -899,7 +1158,7 @@ return {configureOptions=function() assert(TrackerAPI.changeScreen(page)) end}
   }
   $extType.GetMethod('Configure',$ef).Invoke($custom,@())
   [Windows.Forms.Application]::DoEvents()
- }finally{$screenBitmap.Dispose();$null=$runtime.Remove($custom);$custom.Dispose()}
+ }finally{$enablePad.SetValue($optPanel,$priorPad);$screenBitmap.Dispose();$null=$runtime.Remove($custom);$custom.Dispose()}
  if($t.GetField('customScreen',$f).GetValue($optPanel)){throw 'Unloaded screen still active'}
  $faultSource=[Text.Encoding]::UTF8.GetBytes("return {startup=function() TrackerAPI.changeScreen({drawScreen=function() error('page failed') end}) end}")
  $fault=$t.GetMethod('LoadExtension',$f).Invoke($optPanel,@('fault.lua',$faultSource))
@@ -1025,6 +1284,12 @@ function ext.afterProgramDataUpdate()
  assert(api.getAbilityIdOfPokemon(p)==66 and api.getPokemonTypes()[1]=='fire')
  assert(api.getPokemonTypes(true,false)[1]=='grass' and api.getBadgeList()[2])
  assert(api.getMoveIdFromTMHMNumber(1)==264 and api.getMoveIdFromTMHMNumber(1,true)==15)
+ local pos=Program.getPlayerMapTile()
+ assert(pos.x==3 and pos.y==6 and Program.readFlashLevel()==8 and RouteData.canSeeDarkArea())
+ if $mapProbe==12 then
+  assert(not RouteData.canSeeDarkArea(154) and TrainerMapData.getTrainerIdFromMapTile(4,7)==150)
+  assert(not Input.checkAnyTrainersClicked(128,88))
+ else assert(not RouteData.canSeeDarkArea(133)) end
  local route=api.getRouteInfo($mapProbe)
  assert(route.icon:getIconPath()=="ironmon_tracker/images/maps/"..($tidProbe==656 and "city-map" or "gym-building")..".png")
  local meta=api.getTrainerInfo($tidProbe)
@@ -1059,7 +1324,7 @@ return ext
    try{
     $ally='1 3 5 0 20 12 13 14 10 11 15 0 10 35 0 0 0 0 0 0'
     $activeMon='4 2 5 992 20 12 13 14 10 11 15 0 10 35 45 30 0 0 9 7 0 17 2 0 0 0 0 0 13 2 70 135 8 6 6 6 6 6 4 3'
-    $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'battle-result 0','foe-slots 2 5','rival-name L00BB00BC00BD',"layout $mapProbe",$flagProbe,'balls 0 0 0 7 0 0 0 0 0 0 0 0','bag 19 2 138 1 93 3 143 4 79 5'),$null)
+    $p.UpdateTeam([string[]]@('10 0 0 0 0 0 0 0','',$ally,$activeMon,'-','-','-','-',$ally,'1 2',"double 0 $activeMon",'battle-result 0','foe-slots 2 5','rival-name L00BB00BC00BD',"layout $mapProbe","player-tile 3 6 8",$flagProbe,'balls 0 0 0 7 0 0 0 0 0 0 0 0','bag 19 2 138 1 93 3 143 4 79 5'),$null)
     if($extType.GetField('status',$ef).GetValue($probe) -ne 'double'){throw "Double API $code $($extType.GetField('error',$ef).GetValue($probe))"}
     $mapIcon=$extType.GetMethod('ImageFor',$ef).Invoke($probe,@('ironmon_tracker/images/maps/gym-building.png'))
     if(!$mapIcon -or $mapIcon.Width -le 0){throw "Map icon $code"}
@@ -1104,8 +1369,11 @@ return ext
 local ext={status=''}
 function ext.startup()
  Program.addFrameCounter('tap',1,function()
-  Input.updateJoypad()
   local prev,now=Input.getPreviousJoypad(),Input.getJoypad()
+  assert(now and (prev==Input.prevJoypadInput or (not prev and not next(Input.prevJoypadInput))))
+  Input.updateJoypad()
+  Input.updateJoypad()
+  assert(prev==Input.getPreviousJoypad() and now==Input.getJoypad())
   assert(Input.getJoypadInputFormatted().X==now.X)
   ext.status=ext.status..(now.X and 'X' or now.Touch and 'T' or prev and prev.X and 'R' or '-')
  end)
@@ -1250,6 +1518,35 @@ return ext
     if($observed -ne $wanted){throw "Extension mouse $code $observed vs $wanted"}
     $t.GetMethod('OnMouseLeave',$f).Invoke($p,@([EventArgs]::Empty))
    }finally{[void]$running.Remove($mouseExt);$mouseExt.Dispose()}
+   $animSource=[Text.Encoding]::UTF8.GetBytes(@"
+return {afterRedraw=function()
+ local t=SpriteData.Types
+ assert(SpriteData.DefaultType==t.Idle)
+ Drawing.drawSpriteIcon(240,0,1,t.Idle)
+ Input.getSpriteFacingDirection=function(kind) assert(kind==t.Walk) return 8 end
+ Drawing.drawPokemonIcon(1,272,0,32,32,t.Walk)
+ Drawing.drawButton{type=Constants.ButtonTypes.POKEMON_ICON,box={304,0,32,32},getIconId=function() return 1,t.Sleep end}
+ Drawing.drawSpriteIcon(336,0,1,t.Faint)
+ Drawing.drawPokemonIcon(1,368,0,32,32,"None")
+end}
+"@)
+   $animPlugin=[Activator]::CreateInstance($extType,$ef,$null,@(,$animSource),$null)
+   $iconField=$t.GetField('iconSet',$f)
+   $oldIcons=$iconField.GetValue($p)
+   $sheet=New-Object Drawing.Bitmap 160,32
+   $sheetGraphics=[Drawing.Graphics]::FromImage($sheet)
+   try{
+    $iconField.SetValue($p,7)
+    $extType.GetMethod('Paint',$ef).Invoke($animPlugin,@($p,$sheetGraphics))
+    foreach($mode in 0..4){
+     $key=if($mode -eq 4){1}else{20001+1000*$mode}
+     if(!$t.GetField('sprites',$f).GetValue($p).ContainsKey([int]$key)){throw "Missing extension animation $code $mode"}
+     $foundPixel=$false
+     foreach($x in 0..31){foreach($y in 0..31){if($sheet.GetPixel((32*$mode+$x),$y).A){$foundPixel=$true;break}};if($foundPixel){break}}
+     if(!$foundPixel){throw "Empty extension sprite $code $mode"}
+    }
+    if($env:PRP_PREVIEW_DIR){$sheet.Save((Join-Path $env:PRP_PREVIEW_DIR "sprite-modes-$code.png"))}
+   }finally{$iconField.SetValue($p,$oldIcons);$sheetGraphics.Dispose();$sheet.Dispose();$animPlugin.Dispose()}
    $previewSource=[Text.Encoding]::UTF8.GetBytes(@"
 local ext={status=''}
 function ext.afterRedraw()
@@ -1465,6 +1762,8 @@ return {afterRedraw=function()
   & $pressPanel 215 88
   if($t.GetField('page',$f).GetValue($p).ToString() -ne 'Coverage'){throw "Coverage entry $code"}
   if(!$t.GetField('coverageList',$f).GetValue($p)){& $pressPanel 12 42}
+  $checkEvent=$t.GetMethod('ExtensionButton',$f).Invoke($p,@(132,($p.Width-100),42)).Split(':')
+  if($checkEvent[8] -ne '3' -or [int]$checkEvent[10] -ne [int]$t.GetField('finalOnly',$f).GetValue($p)){throw "Coverage checkbox $code"}
   $groups=$t.GetField('coverageGroups',$f).GetValue($p)
   if($code -match '^IR' -and !$groups[3].Contains((479*32+4))){throw "Fan Rotom coverage $code"}
   if(!$groups[0].Contains(292) -or !$groups[0].Contains(74) -or !$groups[5].Contains(130)){throw "Electric coverage $code"}
@@ -1637,6 +1936,33 @@ return {afterRedraw=function()
   $sample[0]=1;$sample[4]=48;$sample[10]=1;$sample[13]=1;$sample[30]=255
   foreach($case in @(@(175,'200'),@(179,'200'),@(284,'3'),@(323,'3'),@(216,'102'),@(218,'1'),@(376,'200'))){
    if($power.Invoke($p,@($case[0],$sample.PSObject.BaseObject,0,'0')) -ne $case[1]){throw "move $case"}
+  }
+  $hpSample=$sample.Clone()
+  foreach($ppLeft in 0..8){
+   $hpSample[13]=$ppLeft
+   if($power.Invoke($p,@(376,$hpSample.PSObject.BaseObject,0,'0')) -ne @(0,200,80,60,50,40,40,40,40)[$ppLeft]){throw "Trump Card $code $ppLeft"}
+  }
+  foreach($edge in @(@(1,200),@(2,150),@(4,150),@(5,100),@(9,100),@(10,80),@(16,80),@(17,40),@(32,40),@(33,20),@(48,20))){
+   $hpSample[10]=$edge[0]
+   foreach($id in 175,179,284,323){
+    $expected=if($id -lt 200){$edge[1]}else{[Math]::Floor(150*$edge[0]/48+0.5)}
+    if($power.Invoke($p,@($id,$hpSample.PSObject.BaseObject,0,'0')) -ne "$expected"){throw "HP boundary $code $id $edge"}
+   }
+  }
+  $hpSample[4]=0
+  foreach($id in 175,179,284,323){
+   if($power.Invoke($p,@($id,$hpSample.PSObject.BaseObject,0,'0')) -ne [string][char]0x2014){throw "Missing HP $code $id"}
+  }
+  if($code -match '^(AX|BP)'){
+   $modeField=$t.GetField('nearMaxFriendshipPower',$f)
+   $modeField.SetValue($p,$true)
+   foreach($case in @(@(249,'>FR','<FR'),@(250,'100','<FR'),@(255,'102','<FR'),@(6,'>FR','<FR'),@(5,'>FR','100'),@(0,'>FR','102'))){
+    $hpSample[30]=$case[0]
+    foreach($id in 216,218){
+     if($power.Invoke($p,@($id,$hpSample.PSObject.BaseObject,0,'0')) -ne $case[($id-214)/2]){throw "Friendship threshold $code $case"}
+    }
+   }
+   $modeField.SetValue($p,$false)
   }
   if($code -match '^(AX|BP|ADA|APA|CPU|IPK|IPG|IR.)'){
    $conditionReader=$t.GetMethod('Status',$f)
@@ -1862,6 +2188,82 @@ return {afterRedraw=function()
    if($badge.Invoke($p,$params) -ne 'Lv.16' -or !$params[2]){throw "Level evolution $code"}
    $lev[20]=if($code -eq 'BPEJ'){195}else{229}
    if($badge.Invoke($p,$params) -ne 'Lv.16' -or $params[2]){throw "Everstone $code"}
+  }
+  $heldMethod=$t.GetMethod('EvolutionItem',$f)
+  $family=$t.GetMethod('PersonalBranch',$f)
+  $clam=New-Object long[] 34
+  $clam[0]=366
+  foreach($evolved in 367,368){
+   $id=$heldMethod.Invoke($p,@($evolved))
+   $expectedItem=if($code -in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ'){192}else{226}
+   if($id -ne $expectedItem+$evolved-367){throw "Clamperl item $code"}
+   $clam[20]=$id
+   if($family.Invoke($p,@(366,$clam.PSObject.BaseObject)) -ne $evolved){throw "Clamperl trade $code"}
+   $tradeArgs=[object[]]@(366,$clam.PSObject.BaseObject,$false)
+   $null=$t.GetMethod('EvolutionBadge',$f).Invoke($p,$tradeArgs)
+   if($tradeArgs[2]){throw "Trade shown as level evolution $code"}
+  }
+  $branchMethod=$t.GetMethod('PersonalBranch',$f)
+  $specimen=New-Object long[] 32
+  foreach($pair in @(@(21,20,106),@(20,21,107),@(21,21,237))){
+   $specimen[5]=$pair[0];$specimen[6]=$pair[1]
+   if($branchMethod.Invoke($p,@(236,$specimen.PSObject.BaseObject)) -ne $pair[2]){throw "Tyrogue stats $code"}
+  }
+  if($code -in 'BPEJ','CPUJ','IRBJ'){
+   $badge=$t.GetMethod('EvolutionBadge',$f)
+   $specimen[2]=6
+   foreach($digit in 4,5,9,10){
+    $specimen[1]=($digit -shl 16)+3
+    $target=if($digit%10 -lt 5){266}else{268}
+    $argsEvo=[object[]]@(265,$specimen.PSObject.BaseObject,$false)
+    if($branchMethod.Invoke($p,@(265,$specimen.PSObject.BaseObject)) -ne $target -or !$badge.Invoke($p,$argsEvo) -or !$argsEvo[2]){throw "Wurmple branch $code $digit"}
+   }
+   if($code -ne 'BPEJ'){
+    $specimen[2]=20
+    foreach($sexByte in 0,255){
+     $specimen[1]=$sexByte;$specimen[0]=412
+     $target=if($sexByte -eq 0){413}else{414}
+     if($branchMethod.Invoke($p,@(412,$specimen.PSObject.BaseObject)) -ne $target){throw "Burmy branch $code"}
+     $specimen[0]=415
+     $argsEvo=[object[]]@(415,$specimen.PSObject.BaseObject,$false)
+     $result=$badge.Invoke($p,$argsEvo)
+     if(($result -eq 'Lv.21') -ne ($sexByte -eq 0) -or $argsEvo[2] -ne ($sexByte -eq 0)){throw "Combee branch $code"}
+    }
+   }
+  }
+  if($code -in 'CPUJ','IRBJ','IRDJ','EKJJ','A2AJ'){
+   $badge=$t.GetMethod('EvolutionBadge',$f)
+   $monCheck=New-Object long[] 34
+   $monCheck[0]=190;$monCheck[2]=10
+   $argsCheck=[object[]]@(190,$monCheck.PSObject.BaseObject,$false)
+   $missing=$badge.Invoke($p,$argsCheck)
+   if($argsCheck[2] -or ($code -eq 'IRBJ' -and $missing -notmatch 'Lv.32')){throw "Move level $code $missing"}
+   $monCheck[18]=458
+   if($badge.Invoke($p,$argsCheck) -eq $missing -or !$argsCheck[2]){throw "Double Hit $code"}
+   $monCheck[20]=229
+   $null=$badge.Invoke($p,$argsCheck)
+   if($argsCheck[2]){throw "Move Everstone $code"}
+   $monCheck[0]=458;$monCheck[20]=0
+   $partyCheck=$t.GetField('slots',$f).GetValue($p)
+   $oldParty=$partyCheck.Clone()
+   try{
+    [Array]::Clear($partyCheck,0,6)
+    $argsCheck[0]=458
+    $null=$badge.Invoke($p,$argsCheck)
+    if($argsCheck[2]){throw "Missing Remoraid $code"}
+    $companion=New-Object long[] 34
+    $companion[0]=223;$partyCheck[5]=$companion
+    $null=$badge.Invoke($p,$argsCheck)
+    if(!$argsCheck[2]){throw "Remoraid in party $code"}
+    if($code -in 'EKJJ','A2AJ'){
+     $argsCheck[0]=674;$monCheck[0]=674;$monCheck[2]=30;$companion[0]=215
+     $null=$badge.Invoke($p,$argsCheck)
+     if($argsCheck[2]){throw "Pancham too early $code"}
+     $monCheck[2]=31
+     $null=$badge.Invoke($p,$argsCheck)
+     if(!$argsCheck[2]){throw "Pancham dark ally $code"}
+    }
+   }finally{[Array]::Copy($oldParty,$partyCheck,6)}
   }
   $friend=$t.GetMethod('FriendshipEvolution',$f)
   if($code -eq 'CPUJ' -and (!$friend.Invoke($p,@(433)) -or $friend.Invoke($p,@(541)))){throw 'Gen 4 friendship'}
@@ -2284,6 +2686,13 @@ return {afterRedraw=function()
    $p.UpdateTeam($battleRows,$null)
    if($meta3.Invoke($p,(,$mons3[0]))[2] -ne 9 -or $meta3.Invoke($p,(,$mons3[6]))[3] -ne 14){throw "GBA battle types $code"}
    if($meta3.Invoke($p,(,$mons3[0]))[4] -ne 26 -or $mons3[0][11] -ne 0){throw "GBA temporary ability $code"}
+   $battleRows[11]='active3 6 456 9 10 0 26 2 31 32 33 34 35 85 5 0 0 0 0 0 0'
+   $p.UpdateTeam($battleRows,$null)
+   $trans3=$meta3.Invoke($p,(,$mons3[6]))
+   if($trans3[0] -ne 2 -or $trans3[4] -ne 26 -or $mons3[6][0] -ne 1 -or $mons3[6][5] -ne 31 -or $mons3[6][12] -ne 85){throw "GBA transform $code"}
+   $record3=$t.GetField('records',$f).GetValue($p)['1-000001C8']
+   if(!$record3 -or $record3[12] -eq 85){throw "GBA transform persistence $code"}
+   $battleRows[11]='active3 6 456 13 14 0'
    $battleRows[10]='active3 0 123 9 10 0 255'
    $p.UpdateTeam($battleRows,$null)
    if($meta3.Invoke($p,(,$mons3[0]))[4] -ne 65){throw "GBA invalid ability $code"}
@@ -2650,6 +3059,7 @@ return {afterRedraw=function()
     $ram[$careAt+452]=55
     $ram[$careAt+456]=3
     $subAt=if($bw){$partyAt+0x8ef8}else{$partyAt+0x8cf8}
+    foreach($i in 0..28){[BitConverter]::GetBytes([uint16](500+$i)).CopyTo($ram,($partyAt+0xa954+2*$i))}
     $ram[$subAt]=85
     foreach($i in 4..21){$ram[$subAt+2*$i]=$i}
     $ram[$caughtAt]=1
@@ -2835,7 +3245,45 @@ return {afterRedraw=function()
     if($transMeta[0] -ne 2 -or $activeSlots[1][0] -ne 1 -or $activeSlots[1][1] -ne 22 -or $activeSlots[1][12] -ne 85){throw "Transform identity $code"}
     $record=$t.GetField('records',$f).GetValue($p)['1-00000016']
     if(!$record -or $record[12] -eq 85 -or $record[11] -eq 26){throw "Transform leaked into record $code"}
+    # ndstracker uses the last valid PID for the same transformed battler.
+    $battleRam[$rootAt+80]=99
+    foreach($tick in 1,2){
+     $recovered4=[string[]](& $read4)
+     if(!($recovered4 -match '^active4 1 22 ')){throw "Lost transformed identity $code"}
+    }
+    $battleRam[$rootAt+92]=1
+    if(([string[]](& $read4)) -match '^active4 1 '){throw "Recovered wrong OT $code"}
+    $battleRam[$rootAt+92]=0
+    if(([string[]](& $read4)) -match '^active4 1 '){throw "Stale identity survived gap $code"}
+    $battleRam[$rootAt+80]=22
+    $null=& $read4
     $battleRam[$rootAt-24+114]=0
+    $battleRam[$rootAt+80]=99
+    if(([string[]](& $read4)) -match '^active4 1 '){throw "Recovered outside Transform $code"}
+    $battleRam[$rootAt+80]=22
+    $originalBattle=$battleRam
+    $battleRam=$originalBattle.Clone()
+    # PID 0 is valid when the encrypted party member decodes correctly.
+    $zero4=$raw.Clone()
+    $words.Invoke($null,@($zero4.PSObject.BaseObject,136,20,[uint32]23))
+    $zero4[0]=0
+    $words.Invoke($null,@($zero4.PSObject.BaseObject,136,20,[uint32]0))
+    $zero4.CopyTo($battleRam,$enemyAt)
+    $battleRam[$rootAt+192+80]=0
+    if(!(([string[]](& $read4)) -match '^active4 6 0 ')){throw "Valid PID zero $code"}
+    # Identical entries must never be resolved by first match.
+    $zero4.CopyTo($battleRam,($enemyAt+$step))
+    if(([string[]](& $read4)) -match '^active4 6 '){throw "Ambiguous duplicate $code"}
+    # Same PID, distinct OT. The second member is the active one.
+    $words.Invoke($null,@($zero4.PSObject.BaseObject,8,128,[uint32]1))
+    $zero4[12]=7
+    $zero4[6]=8
+    $words.Invoke($null,@($zero4.PSObject.BaseObject,8,128,[uint32]8))
+    $zero4.CopyTo($battleRam,($enemyAt+$step))
+    $battleRam[$rootAt+192+92]=7
+    $unique4=[string[]](& $read4)
+    if(!($unique4 -match '^active4 6 0 ') -or $unique4[8].Split()[29] -ne '7'){throw "Distinct OT duplicate $code"}
+    $battleRam=$originalBattle
     $battleRam[$rootAt+192+92]=1
     $switched=[string[]](& $read4)
     $p.UpdateTeam($switched,$null)
@@ -2973,6 +3421,22 @@ return {afterRedraw=function()
      [Windows.Forms.Button].GetMethod('OnClick',$f).Invoke($subButton,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "subway-$code.png"))}
+     $pwtTab=$sv.Controls.Find('counter3',$true)
+     if($code -in 'IREJ','IRDJ'){
+      if($pwtTab.Count -ne 1 -or ($t.GetField('pwtCounters',$f).GetValue($p) -join ',') -ne (500..528 -join ',')){throw "PWT records $code"}
+      foreach($button in $pwtTab[0],$sv.Controls.Find('pwtSection',$true)[0]){
+       [Windows.Forms.Button].GetMethod('OnClick',$f).Invoke($button,@([EventArgs]::Empty))
+       $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+       if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "$($button.Name)-$code.png"))}
+      }
+      $pwtReader=$t.GetMethod('ReadPwt',$f)
+      foreach($badPwt in 'pwt 5',('pwt '+((1..28+@(65536)) -join ' ')),$null){
+       $pwtReader.Invoke($p,@($badPwt))
+       if($null -ne $t.GetField('pwtCounters',$f).GetValue($p)){throw "Stale PWT $code"}
+       $p.UpdateTeam($liveRows,$null)
+       if($t.GetField('pwtCounters',$f).GetValue($p)[28] -ne 528){throw "PWT recovery $code"}
+      }
+     }elseif($pwtTab.Count -or ($liveRows -match '^pwt ')){throw "PWT on original BW $code"}
      $careButton=$sv.Controls.Find('counter2',$true)[0]
      [Windows.Forms.Button].GetMethod('OnClick',$f).Invoke($careButton,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
@@ -3132,6 +3596,117 @@ return {afterRedraw=function()
     if($team5[8][1] -ne 26 -or $team5[7][1] -ne 24 -or $t.GetField('partner',$f).GetValue($p) -ne -1){throw "NPC partner $code"}
     $liveMeta=$t.GetMethod('MemberData',$f)
     if($liveMeta.Invoke($p,(,$team5[8]))[3] -ne 15 -or $team5[8][39] -ne 5){throw "Live gen5 status $code"}
+    # BattleMon weight, ability, item and form are per-position, including NPC battles.
+    $liveAt=0x300200
+    $liveWeight=$t.GetMethod('Weight',$f)
+    $power5=$t.GetMethod('WeightPower',$flags)
+    foreach($sample in @(@(1500,0,0,1500,'100'),@(500,0,0,500,'80'),@(1,135,539,1,'20'),@(501,134,539,501,'80'),@(501,103,539,501,'80'),@(501,135,539,125,'40'),@(65535,135,539,69,'20'))){
+     [BitConverter]::GetBytes([uint16]$sample[0]).CopyTo($multiRam,($liveAt+0x13e))
+     $multiRam[$liveAt+0x13c]=$sample[1]
+     [BitConverter]::GetBytes([uint16]$sample[2]).CopyTo($multiRam,($liveAt+0x12))
+     $now=$panelRead.Invoke($reader,@($multiRam.PSObject.BaseObject,$null))
+     $p.UpdateTeam($now,$null)
+     $hg5=$liveWeight.Invoke($p,(,$team5[6]))
+     if($hg5 -ne $sample[3] -or $power5.Invoke($null,@(447,0,$hg5)) -ne $sample[4]){throw "Live weight $code $hg5 $sample"}
+     if($liveWeight.Invoke($p,(,$team5[8])) -ne 69){throw "Weight crossed positions $code"}
+    }
+    [BitConverter]::GetBytes([uint16]500).CopyTo($multiRam,($liveAt+0x13e))
+    foreach($condition5 in @(@(134,1,0,250,1),@(134,1,2,500,3),@(134,0,2,1000,2),@(103,0,0,500,2),@(103,1,0,250,1),@(134,8,8,500,0))){
+     $multiRam[$liveAt+0x13c]=$condition5[0]
+     $multiRam[$liveAt+0x5c]=$condition5[1]
+     $multiRam[$liveAt+0x68]=$condition5[2]
+     $p.UpdateTeam($panelRead.Invoke($reader,@($multiRam.PSObject.BaseObject,$null)),$null)
+     $state5=$t.GetMethod('InactiveEffects',$f).Invoke($p,(,$team5[6]))
+     if($liveWeight.Invoke($p,(,$team5[6])) -ne $condition5[3] -or $state5 -ne $condition5[4]){throw "Gen5 effect flags $code $condition5"}
+    }
+    $field5=$partyAt-$(if($bw){0x3e600}else{0x40ae4})
+    $skyRam=$ram.Clone()
+    $type5=$t.GetMethod('MoveType',$f)
+    $pow5=$t.GetMethod('MovePower',$f)
+    $skyCaption=$t.GetField('weatherCaption',$f)
+    foreach($sky5 in @(@(1,5,9),@(2,8,10),@(3,1,14),@(4,255,5),@(5,5,0),@(1,9,0),@(2,0,0))){
+     $skyRam[$field5]=$sky5[0]
+     $skyRam[$field5+4]=$sky5[1]
+     $p.UpdateTeam($panelRead.Invoke($reader,@($skyRam.PSObject.BaseObject,$null)),$null)
+     $user5=$team5[1].PSObject.BaseObject
+     $want5=if($sky5[2]){'100'}else{'50'}
+     if($type5.Invoke($p,@(311,$user5)) -ne $sky5[2] -or $pow5.Invoke($p,@(311,$user5,0,'50')) -ne $want5){throw "Gen5 Weather Ball $code $sky5"}
+     if($skyCaption.GetValue($p) -match '255' -or (!$sky5[2] -and $skyCaption.GetValue($p))){throw "Gen5 weather caption $code $sky5"}
+    }
+    $skyRam[$field5]=2
+    $skyRam[$field5+4]=5
+    foreach($side5 in 4,5){
+     $end5=0x300000+512*$side5
+     $skyRam[$end5+12]=1
+     $skyRam[$end5+0x13e]=69
+     foreach($air5 in @(@(76,0,7,0),@(13,0,7,0),@(76,1,7,10),@(76,0,0,10),@(65,0,7,10))){
+      $skyRam[$end5+0x13c]=$air5[0]
+      $skyRam[$end5+0x5c]=$air5[1]
+      $skyRam[$end5+16]=$air5[2]
+      $p.UpdateTeam($panelRead.Invoke($reader,@($skyRam.PSObject.BaseObject,$null)),$null)
+      if($type5.Invoke($p,@(311,$team5[1].PSObject.BaseObject)) -ne $air5[3]){throw "Gen5 third column weather $side5 $code $air5"}
+     }
+    }
+    foreach($side5 in 0,28){[Array]::Clear($skyRam,($rootAt+$side5),4)}
+    $p.UpdateTeam($panelRead.Invoke($reader,@($skyRam.PSObject.BaseObject,$null)),$null)
+    if($type5.Invoke($p,@(311,$team5[2].PSObject.BaseObject)) -ne 10){throw "Gen5 weather after left faint $code"}
+    $versus5=$t.GetMethod('LiveMatchup',$f)
+    $links5=$t.GetField('fieldMoves',$f).GetValue($p)
+    $multiRam[$liveAt+0x13c]=26
+    foreach($entry5 in @(@(1,0),@(2,1),@(6,3),@(7,4))){
+     $offset5=$field5+4*$entry5[0]
+     $multiRam[$offset5+0x148]=1
+     $multiRam[$offset5+0x28]=42
+     $multiRam[$offset5+0x48]=$entry5[1]
+    }
+    $rows5=$panelRead.Invoke($reader,@($multiRam.PSObject.BaseObject,$null))
+    if($rows5 -notcontains 'field5 5 4 2 1 0 0'){throw "Gen5 room duration $code"}
+    $p.UpdateTeam($rows5,$null)
+    if($links5.Count -ne 4 -or $links5[0] -ne 433 -or $links5[1] -ne 356 -or $links5[2] -ne 472 -or $links5[3] -ne 478){throw "Gen5 room links $code"}
+    if($liveWeight.Invoke($p,(,$team5[6])) -ne 500 -or $versus5.Invoke($p,@(4,0,$team5[6].PSObject.BaseObject,[int[]]@(0,0,2,9))) -ne 2){throw "Gravity and Magic Room $code"}
+    $multiRam[$field5+0x148+4]=0
+    $multiRam[$field5+0x48+8]=5
+    $multiRam[$field5+0x28+24]=255
+    $multiRam[$field5+0x148+28]=2
+    $p.UpdateTeam($panelRead.Invoke($reader,@($multiRam.PSObject.BaseObject,$null)),$null)
+    if($links5.Count -or $liveWeight.Invoke($p,(,$team5[6])) -ne 250 -or $versus5.Invoke($p,@(4,0,$team5[6].PSObject.BaseObject,[int[]]@(0,0,9,9))) -ne 0){throw "Expired Gen5 effects $code"}
+    foreach($ground5 in @(@(541,0,0,0),@(541,1,0,2),@(541,0,1,2),@(278,0,0,2),@(278,0,1,0))){
+     [BitConverter]::GetBytes([uint16]$ground5[0]).CopyTo($multiRam,($liveAt+0x12))
+     $multiRam[$liveAt+0x13c]=if($ground5[0] -eq 278){26}else{65}
+     $multiRam[$field5+0x48+8]=if($ground5[1]){0}else{5}
+     $multiRam[$field5+0x148+28]=$ground5[2]
+     $p.UpdateTeam($panelRead.Invoke($reader,@($multiRam.PSObject.BaseObject,$null)),$null)
+     if($versus5.Invoke($p,@(4,0,$team5[6].PSObject.BaseObject,[int[]]@(0,0,9,9))) -ne $ground5[3]){throw "Gen5 grounding item $code $ground5"}
+    }
+    $multiRam[$field5+0x148+28]=0
+    $copyRam=$multiRam.Clone()
+    $copyRam[$liveAt+0x1b]=32
+    $copyRam[$liveAt+0x104]=85
+    $copyRam[$liveAt+0x106]=5
+    $copyRam[$liveAt+0x13c]=26
+    $p.UpdateTeam($panelRead.Invoke($reader,@($copyRam.PSObject.BaseObject,$null)),$null)
+    $records5=$t.GetField('records',$f).GetValue($p)
+    $real5=$records5['1-00000017']
+    if(!$real5 -or $real5[12] -eq 85 -or $team5[6][12] -ne 85 -or $team5[6][5] -ne 280 -or $team5[6][13] -ne 5){throw "Gen5 transformed stats and history $code"}
+    $copyRam[$liveAt+0x1b]=64
+    $copyRam[$liveAt+24]=7
+    [BitConverter]::GetBytes((0x2000000+$enemyAt+$step)).CopyTo($copyRam,($liveAt+4))
+    $p.UpdateTeam($panelRead.Invoke($reader,@($copyRam.PSObject.BaseObject,$null)),$null)
+    if($team5[6][1] -ne 24 -or $team5[6][2] -ne 7 -or $team5[6][12] -eq 85 -or $records5['1-00000018'][2] -ne 5){throw "Gen5 Illusion followed visible member $code"}
+    $disguise5=$raw.Clone()
+    $words.Invoke($null,@($disguise5.PSObject.BaseObject,136,20,[uint32]$disguise5[0]))
+    $disguise5[0]=81
+    $words.Invoke($null,@($disguise5.PSObject.BaseObject,136,20,[uint32]81))
+    $disguise5.CopyTo($copyRam,($enemyAt+3*$step))
+    [BitConverter]::GetBytes((0x2000000+$enemyAt+3*$step)).CopyTo($copyRam,($liveAt+4))
+    $p.UpdateTeam($panelRead.Invoke($reader,@($copyRam.PSObject.BaseObject,$null)),$null)
+    if($team5[6][1] -ne 81 -or $records5.ContainsKey('1-00000051')){throw "Gen5 Illusion of reserve $code"}
+    [Array]::Clear($copyRam,($liveAt+4),4)
+    $copyRam[$liveAt+24]=5
+    $p.UpdateTeam($panelRead.Invoke($reader,@($copyRam.PSObject.BaseObject,$null)),$null)
+    if($team5[6]){throw "Gen5 partial Illusion $code"}
+    $p.UpdateTeam($panelRead.Invoke($reader,@($multiRam.PSObject.BaseObject,$null)),$null)
+    if($team5[6][1] -ne 23 -or $team5[6][12] -eq 85){throw "Gen5 restored identity $code"}
     $multiRam[$rootAt+24+28*4]=0
     $multiRam[0x300200+0x30]=0
     $multiRam[0x300200+0x24]=2
@@ -3150,14 +3725,47 @@ return {afterRedraw=function()
      $p.Size=New-Object Drawing.Size 328,234
      $battlePreview=New-Object Drawing.Bitmap 328,234
      $savedMon=$team5[1]
+     $effectFlag=$t.GetField('showEffect',$f)
+     $savedEffect=$effectFlag.GetValue($p)
      try{
+      $effectFlag.SetValue($p,$true)
       $team5[1]=$savedMon.Clone()
       foreach($i in 0..3){$team5[1][12+2*$i]=@(386,90,67,33)[$i];$team5[1][13+2*$i]=10}
+      $team5[1][19]=0
       $p.DrawToBitmap($battlePreview,$p.ClientRectangle)
       $battlePreview.Save((Join-Path $env:PRP_PREVIEW_DIR "triple-$code.png"))
-     }finally{$team5[1]=$savedMon;$battlePreview.Dispose();$p.Size=$oldSize}
+      $t.GetField('detail',$f).SetValue($p,0)
+      $p.DrawToBitmap($battlePreview,$p.ClientRectangle)
+      $battlePreview.Save((Join-Path $env:PRP_PREVIEW_DIR "targets-$code.png"))
+     }finally{$effectFlag.SetValue($p,$savedEffect);$t.GetField('detail',$f).SetValue($p,-1);$team5[1]=$savedMon;$battlePreview.Dispose();$p.Size=$oldSize}
     }
+    $detailField=$t.GetField('detail',$f)
+    $rowHit=$t.GetMethod('HitBody',$f)
+    $oldMove=$team5[1][12]
+    try{
+     $team5[1][12]=386
+     $detailField.SetValue($p,0)
+     foreach($n in 0..2){
+      foreach($x in 53,($p.Width-28)){
+       if($rowHit.Invoke($p,@($x,(169+15*$n))) -ne (166+$n)){throw "Detail target hit $code $n $x"}
+      }
+     }
+     if($rowHit.Invoke($p,@(15,154)) -ne 48 -or $rowHit.Invoke($p,@(($p.Width-25),154)) -ne 10){throw "Detail header hit $code"}
+     $clickTarget=$t.GetMethod('OnMouseDown',$f)
+     foreach($y in 185,170){
+      $clickTarget.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Middle,1,53,$y,0)))
+      $expectFocus=if($y -eq 185){7}else{-1}
+      if($t.GetField('focusedFoe',$f).GetValue($p) -ne $expectFocus){throw "Detail focus $code $y"}
+     }
+     $clickTarget.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,53,185,0)))
+     $targetDex=$t.GetField('dexPanel',$f).GetValue($p)
+     if(!$targetDex){throw "Target dex $code"}
+     $targetDex.Dispose()
+     if($detailField.GetValue($p) -ne 0){throw "Target detail lost $code"}
+    }finally{$team5[1][12]=$oldMove;$detailField.SetValue($p,-1)}
     $targetHelp=$t.GetMethod('TargetHint',$f)
+    $targetsView=$t.GetMethod('MoveTargets',$f).Invoke($p,@(386,0))
+    if($targetsView.Count -ne 3 -or !$targetsView[0].notice -or $targetsView[0].power -or $targetsView[1].power -ne '80' -or $targetsView[2].power -ne '120' -or $targetsView[1].accuracy -ne '100'){throw "Move details $code"}
     $hintRows=$targetHelp.Invoke($p,@(386,0)).Split([char]10)
     if($hintRows.Count -ne 3 -or $hintRows[1] -notmatch '80' -or $hintRows[2] -notmatch '120'){throw "Target breakdown $code $hintRows"}
     if(!$reach.Invoke($p,@(33,6)) -or $reach.Invoke($p,@(16,6)) -or $reach.Invoke($p,@(33,8))){throw "Triple reach $code"}
@@ -3198,6 +3806,12 @@ return {afterRedraw=function()
      $p.UpdateTeam($panelRead.Invoke($reader,@($single.PSObject.BaseObject,$null)),$null)
      $t.GetField('pick',$f).SetValue($p,0)
      if($t.GetProperty('TargetCount',$f).GetValue($p,$null) -ne 3){throw "Lost triple columns $code $survivor"}
+     $t.GetMethod('FocusFoe',$f).Invoke($p,@((6+$survivor)))
+     $p.UpdateTeam($panelRead.Invoke($reader,@($single.PSObject.BaseObject,$null)),$null)
+     if($t.GetProperty('TargetCount',$f).GetValue($p,$null) -ne 1 -or
+        $t.GetMethod('TargetSlot',$f).Invoke($p,@(0)) -ne (6+$survivor) -or
+        $targetHelp.Invoke($p,@(386,0)).Split([char]10).Count -ne 1){throw "Single foe focus $code $survivor"}
+     $t.GetMethod('FocusFoe',$f).Invoke($p,@(-1))
      foreach($col in 0,1,2){
       $expected=if($col -eq $survivor){@(6,49,57)[$col]}else{-1}
       if($hit.Invoke($p,@((208+24*$col),10)) -ne $expected){throw "Single remaining foe $code $survivor $col"}

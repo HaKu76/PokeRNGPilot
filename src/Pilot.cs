@@ -125,8 +125,8 @@ public partial class Pilot:Form {
    if(lang==0){if(slotLease!=null)slotLease.Dispose();status.Text=UI.T("请选择日、英、法、德、意或西班牙语版绿宝石。","Choose an Emerald ROM.");return;}
    using(var rom=System.IO.File.OpenRead(path)){rom.Position=188;LoadIdGuide("BPE"+(char)lang,rom.ReadByte());}
    if(lang==74){
-    nameHint.Text=UI.T("输入名字，光标停在 おわる\n然后点击生成表 ID","Highlight おわる.\nClick Generate TID.");
-    dialogHint.Text=UI.T("请停在博士的最后一句\n然后点击生成里 ID","Stop at the last prompt.\nClick Generate SID.");
+    nameHint.Text=UI.T("输入名字，光标停在 おわる\n然后点击生成 TID","Highlight おわる.\nClick Generate TID.");
+    dialogHint.Text=UI.T("请停在博士的最后一句\n然后点击生成 SID","Stop at the last prompt.\nClick Generate SID.");
    }
    paused=false;loaded=true;progress.Text=UI.T("已加载游戏","Game loaded");
    Text=UI.T("绿宝石 BPE","Emerald BPE")+(char)lang+sessionTag+"    存档组 "+instanceIndex+"  (PokeRNGPilot)";open.Text=UI.T("已载入","Loaded");
@@ -136,15 +136,15 @@ public partial class Pilot:Form {
  void Search(int kind){
   if(NativeRunning){NativeSearch(kind);return;}
   if(luaStatus()!=0){status.Text=UI.T("请先在 Lua 脚本窗口停止脚本，避免按键冲突。","Stop the Lua script first.");return;}
-  if(kind==3&&!HasTid){status.Text=UI.T("尚未确认表 ID，请先在取名界面生成。","Generate TID first.");return;}
+  if(kind==3&&!HasTid){status.Text=UI.T("尚未确认 TID，请先在取名界面生成。","Generate TID first.");return;}
   if(kind==3&&any.Checked)t.Value=actualTid;
   started=DateTime.Now;
   if(kind==3&&loaded&&(uint)t.Value!=actualTid){
-   t.Value=actualTid;status.Text=UI.T("已填入当前游戏的表 ID，请核对后再点生成里 ID。","Check TID before generating SID.");return;
+   t.Value=actualTid;status.Text=UI.T("已填入当前游戏的 TID，请核对后再点生成 SID。","Check TID before generating SID.");return;
   }
   if(kind==3&&selectedFrame.HasValue){
-   if(exactSid((uint)t.Value,(uint)s.Value,selectedFrame.Value)==0){status.Text=UI.T("选中推进已过或超出范围，请读取游戏后重新生成。","Read the game and regenerate.");return;}
-  }else if(startSearch(kind,kind==1&&any.Checked?65536:(int)t.Value,(int)s.Value)==0){status.Text=UI.T("请核对表 ID 和当前对话位置。","Check ID and dialogue.");return;}
+   if(exactSid((uint)t.Value,(uint)s.Value,selectedFrame.Value)==0){status.Text=UI.T("选中帧已过或超出范围，请读取游戏后重新生成。","Read the game and regenerate.");return;}
+  }else if(startSearch(kind,kind==1&&any.Checked?65536:(int)t.Value,(int)s.Value)==0){status.Text=UI.T("请核对 TID 和当前对话位置。","Check ID and dialogue.");return;}
   ClearHistory();busy=true;RefreshButtons();
  }
  void Tick(object o,EventArgs e){
@@ -167,17 +167,17 @@ public partial class Pilot:Form {
   if(busy){
    if(r==1){
     double seconds=Math.Max(0.01,(DateTime.Now-started).TotalSeconds);
-    progress.Text=String.Format(UI.T("{0}  {1:N0} 次   {2:F0} 次/秒","{0}  {1:N0} tries   {2:F0}/s"),boost?UI.T("加速","Fast forward"):UI.T("搜索","Search"),data[2],data[2]/seconds);
+    progress.Text=String.Format(UI.T("{0}  {1:N0} 次   {2:F0} 次/秒","{0}  {1:N0} tries   {2:F0}/s"),boost?UI.T("加速","Fast forward"):UI.T("检索","Search"),data[2],data[2]/seconds);
     status.Text=String.Format(UI.T("目标 {0:D5}    最近一次 {1:D5}\n已用 {2:mm\\:ss}   {3}","Target {0:D5}   Last {1:D5}\n{2:mm\\:ss}   {3}"),(int)t.Value,candidate(),DateTime.Now-started,boost?UI.T("加速中","Fast forward"):UI.T("按住 Tab 加速","Hold Tab"));
    }else if(r==3){
-    progress.Text=UI.T("正在推进里 ID","Advancing SID");status.Text=UI.T("剩余 ","Remaining ")+data[2].ToString("N0")+UI.T(" 帧"," frames");
+    progress.Text=UI.T("正在等待生成 SID","Advancing SID");status.Text=UI.T("剩余 ","Remaining ")+data[2].ToString("N0")+UI.T(" 帧"," frames");
    }else{
     busy=false;paused=true;
     if(r==4)lastGameTid=null;
     if(r==2){confirmedZero=data[3]==0;t.Value=data[3];lastGameTid=null;SelectPage(true);}
     RefreshButtons();
-    progress.Text=r==2?UI.T("表 ID 已生成   ","TID ")+data[3].ToString("D5"):r==4?UI.T("两项 ID 已验证","Both IDs verified"):UI.T("已回退","Restored");
-    status.Text=r==2?UI.T("按 P 继续对话，在博士最后一句停下。","Press P to resume."):r==4?UI.T("游戏内读数与目标一致。按 P 继续。","IDs verified. Press P."):r==-2?UI.T("未检测到表 ID 生成。请把光标放在取名界面的确定键上。","Highlight Done first."):UI.T("本次未命中，请检查目标和对话位置。","Target missed");
+    progress.Text=r==2?UI.T("TID 已生成   ","TID ")+data[3].ToString("D5"):r==4?UI.T("两项 ID 已验证","Both IDs verified"):UI.T("已回退","Restored");
+    status.Text=r==2?UI.T("按 P 继续对话，在博士最后一句停下。","Press P to resume."):r==4?UI.T("游戏内读数与目标一致。按 P 继续。","IDs verified. Press P."):r==-2?UI.T("未检测到 TID 生成。请把光标放在取名界面的确定键上。","Highlight Done first."):UI.T("本次未命中，请检查目标和对话位置。","Target missed");
    }
   }
   if(!busy&&actualTid!=0)confirmedZero=false;
@@ -217,8 +217,8 @@ public partial class Pilot:Form {
   pause=Btn(179,38,108,UI.T("暂停","Pause"),()=>{paused=!paused;RefreshButtons();});
   modeLabel=TextAt(UI.T("未加载游戏","No game"),621,48,310,10,false);modeLabel.BackColor=Color.White;
   headings[0]=TextAt(UI.T("模拟帧","Frame"),20,584,150,9,false);
-  headings[1]=TextAt(UI.T("RNG 推进","Advances"),180,584,145,9,false);
-  headings[2]=TextAt(UI.T("当前种子","Seed"),340,584,148,9,false);
+  headings[1]=TextAt(UI.T("RNG 帧数","Advances"),180,584,145,9,false);
+  headings[2]=TextAt(UI.T("当前 Seed","Current Seed"),340,584,148,9,false);
   headings[3]=TextAt(UI.T("模拟时钟","RTC"),514,584,220,9,false);
   live=Put(new Label(),20,606,154,32,"—");
   values=Put(new Label(),180,606,155,32,"—");
@@ -227,11 +227,11 @@ public partial class Pilot:Form {
   foreach(var l in new[]{live,values,stats,clockLabel})l.Font=new Font("Consolas",15,FontStyle.Bold);
   t=Put(new NumericUpDown(),784,191,142,36,"");s=Put(new NumericUpDown(),944,191,142,36,"");
   t.Font=s.Font=new Font("Consolas",16);t.Text=s.Text="0";t.TabStop=s.TabStop=false;t.Maximum=s.Maximum=65535;
-  any=Put(new CheckBox(),784,236,300,30,UI.T("接受任意表 ID，只指定里 ID","Any TID"));
+  any=Put(new CheckBox(),784,236,300,30,UI.T("接受任意 TID，只指定 SID","Any TID"));
   any.Checked=true;any.TabStop=false;any.CheckedChanged+=(o,e)=>{RefreshButtons();ActiveControl=null;};
-  tid=Btn(932,295,154,UI.T("生成表 ID","Generate TID"),()=>Search(1));Primary(tid);
-  nameHint=new StepHint{Text=UI.T("输入名字，光标停在确定键上\n然后点击生成表 ID","Highlight Done.\nClick Generate TID.")};
-  sid=Btn(932,400,154,UI.T("生成里 ID","Generate SID"),()=>Search(3));Primary(sid);
+  tid=Btn(932,295,154,UI.T("生成 TID","Generate TID"),()=>Search(1));Primary(tid);
+  nameHint=new StepHint{Text=UI.T("输入名字，光标停在确定键上\n然后点击生成 TID","Highlight Done.\nClick Generate TID.")};
+  sid=Btn(932,400,154,UI.T("生成 SID","Generate SID"),()=>Search(3));Primary(sid);
   dialogHint=new StepHint{Text=UI.T("停在博士邀请你去研究所的最后一句。","Stop at the final prompt.")};
   progress=TextAt(UI.T("等待游戏","Waiting"),784,513,306,11,true);
   status=Put(new Label(),784,545,306,56,UI.T("打开绿宝石 ROM，选择新游戏。","Choose New Game."));

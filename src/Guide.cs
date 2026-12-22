@@ -76,7 +76,7 @@ public partial class Pilot {
     checks[i+1].Checked=active;
     if(active)names.Add(items[i]);
    }
-   Text=names.Count==0?UI.T("全部","Any"):names.Count==1?names[0]:UI.T("已选 ","Selected ")+names.Count;
+   Text=names.Count==0?UI.T("任意","Any"):names.Count==1?names[0]:UI.T("已选 ","Selected ")+names.Count;
    if(Changed!=null)Changed(this,EventArgs.Empty);
   }
  }
@@ -147,12 +147,16 @@ public partial class Pilot {
    livePokemon=report;
    if(guidePage==2)renderStats();
   }
+  if(RubySapphire||Frlg)liveLine.Text+="    "+UI.T("初始 ","Init ")+GbaOrigin.ToString("X4");
   if(HasTrainerIds)monLine.Text=String.Format("{0}    TID {1:D5}    SID {2:D5}",romCode,data[1]&65535,data[1]>>16);
  }
  static string GuideFile(string code,Encounter item){
-  return Path.Combine(Resource(@"assets\guides"),code,item.Source+"-"+item.Species+".png");
+  string name=code=="BPRJ"&&item.Source==1&&(item.Species==1||item.Species==4||item.Species==7)
+   ?"starters.png":item.Source+"-"+item.Species+".png";
+  string file=Path.Combine(Resource(@"assets\guides"),code,name);
+  return file;
  }
- void AddGuide(Form form,ListView grid,ComboBox species,Button run,Label offsetTitle,Encounter[] entries){
+ void AddGuide(Form form,ListView grid,ComboBox species,Button run,Label offsetTitle,Encounter[] entries,Func<int> plannedShiny){
   var tools=staticTools=new Form{Text=UI.T("脚本与自动化","Scripts and Automation")+sessionTag,
    Icon=Icon,Font=form.Font,BackColor=Color.White,ClientSize=new Size(302,650),
    StartPosition=FormStartPosition.Manual,MaximizeBox=false};
@@ -165,8 +169,15 @@ public partial class Pilot {
    l.SetBounds(x,y,w,h);parent.Controls.Add(l);return l;
   };
   var pages=new Panel[3];
-  var steps=new StepRail(tools,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("数值","Stats"));
-  var previous=ActionBtn(tools,UI.T("上一步","Back"),()=>{if(!starterActive&&guidePage>0)guideStep(guidePage-1);});
+  var steps=RubySapphire||Frlg?new StepRail(tools,romCode,UI.T("目标","Target"),Frlg?"Seed":"RTC",UI.T("等待","Wait"),UI.T("核对","Verify")):new StepRail(tools,romCode,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
+  staticRtc=RubySapphire||Frlg?new RsStep(this,tools,steps):null;
+  var previous=ActionBtn(tools,UI.T("上一步","Back"),()=>{
+   if(starterActive||guidePage==0)return;
+   if(guidePage==1&&(RubySapphire||Frlg)&&grid.SelectedItems.Count==1){
+    uint targetSeed=(uint)grid.SelectedItems[0].Tag;
+    guideStep(0);ChooseRs(form,targetSeed,false,setStaticOrigin);
+   }else guideStep(guidePage-1);
+  });
   for(int i=0;i<3;i++){
    var page=pages[i]=new Panel();page.SetBounds(12,56,278,384);tools.Controls.Add(page);
   }
@@ -174,10 +185,21 @@ public partial class Pilot {
   summary.Font=new Font(form.Font,FontStyle.Bold);
   var target=label(pages[0],"",0,44,278,190);target.TextAlign=ContentAlignment.TopLeft;
   Action refreshTarget=()=>{
-   if(guidePage==0)run.Enabled=grid.SelectedItems.Count==1;
+   int wanted=plannedShiny();
+   if(guidePage==0){
+    run.Enabled=grid.SelectedItems.Count==1;
+    run.Text=wanted!=0?UI.T("查 TID/SID","Find IDs"):(RubySapphire||Frlg)&&grid.Columns[0].Text==UI.T("Seed","Seed")?(Frlg?UI.T("选择 Seed","Select seed"):UI.T("选择 RTC","RTC")):UI.T("下一步","Next");
+   }
    summary.Text=species.Text;
    if(grid.SelectedItems.Count==0){target.Text=UI.T("请在左侧选择目标。","Select a result on the left.");return;}
    var cells=grid.SelectedItems[0].SubItems;
+   if(wanted!=0){
+    var pair=StaticTrainer;
+    int kind=pair.HasValue?ShinyType(Convert.ToUInt32(cells[1].Text,16),pair.Value):0;
+    bool match=MatchesShiny(wanted,kind);
+    cells[4].Text=match?(kind==2?UI.T("方块","Square"):UI.T("星星","Star")):UI.T("待定","TBD");
+    if(match&&guidePage==0)run.Text=Frlg?UI.T("选择 Seed","Select seed"):RubySapphire?UI.T("选择 RTC","RTC"):UI.T("下一步","Next");
+   }
    target.Text="PID    "+cells[1].Text+"\n\n"+cells[2].Text+"    "+cells[3].Text+"    "+cells[4].Text+
     "\n\n"+cells[11].Text+"    "+cells[12].Text;
    for(int i=0;i<6;i++)target.Text+=(i%3==0?"\n":"    ")+IVNames[i]+" "+cells[5+i].Text;
@@ -196,13 +218,17 @@ public partial class Pilot {
    if(guidePage!=1)return;
    bool connected=NativeRunning;
    bool missing=offsetField.Text=="";
-   run.Visible=!connected||starterActive||!missing;
+   run.Visible=true;
+   if(connected&&!starterActive){
+    string action=missing||Program.DebugMode?UI.T("自动监控并确认","Auto calibrate"):UI.T("自动确认","Auto confirm");
+    if(run.Text!=action)run.Text=action;
+   }
    monitorButton.Visible=connected;
-   monitorButton.BackColor=missing?color:Color.White;
-   monitorButton.ForeColor=missing?Color.White:color;
+   monitorButton.BackColor=Color.White;
+   monitorButton.ForeColor=color;
    prompt.Text=instruction+"\n"+(!connected?UI.T("请先启动游戏。","Start the game first."):
     monitoring?UI.T("请在游戏里按键。","Press the key in game."):
-    missing?UI.T("先点击监控偏移值，再回游戏按键","Monitor offset, then press the key."):
+    missing||Program.DebugMode?UI.T("自动试按并回退，再按目标确认","Probe, restore, then confirm."):
     UI.T("然后点击自动确认","Click Auto confirm."));
   };
   offsetField.TextChanged+=(o,e)=>updatePrompt();
@@ -214,7 +240,9 @@ public partial class Pilot {
    var file=GuideFile(romCode,item);
    if(picture.Image!=null){picture.Image.Dispose();picture.Image=null;}
    if(File.Exists(file))try{using(var img=Image.FromFile(file))picture.Image=new Bitmap(img);}catch(ArgumentException){}catch(IOException){}
-   string text=bag||item.Category==UI.T("御三家","Starters")?(romCode.EndsWith("J")?UI.T("请停在此画面，光标停在 はい","Highlight はい. Do not press A."):UI.T("请停在此画面，光标停在确认选项","Highlight Yes. Do not press A.")):
+   string text=Frlg&&item.Source==1&&(item.Species==1||item.Species==4||item.Species==7)?
+    UI.T("选好精灵后停在图中博士的对话，不要按 A","Stop at Oak’s dialogue after choosing. Do not press A."):
+    bag||item.Category==UI.T("御三家","Starters")?(romCode.EndsWith("J")?UI.T("请停在此画面，光标停在 はい","Highlight はい. Do not press A."):UI.T("请停在此画面，光标停在确认选项","Highlight Yes. Do not press A.")):
     item.Source==2?UI.T("停在触发战斗前的最后一步。","Stop one input before battle."):UI.T("停在最后一次确认前。","Stop before confirming.");
    layoutStatic();
    instruction=text;updatePrompt();
@@ -265,7 +293,7 @@ public partial class Pilot {
 
     pages[j].SetBounds((tools.ClientSize.Width-278)/2,56,278,body);
    }
-   steps.SetBounds(12,12,width,34);
+   steps.GuideNavigation(12,width,guidePage==0?run:previous);
    picture.Height=compact?96:185;
    int hintTop=picture.Image==null?8:picture.Bottom+4;
    int fieldTop=compact?158:294;
@@ -279,8 +307,8 @@ public partial class Pilot {
    monLine.SetBounds(12,compact?288:454,width,compact?20:24);
    liveLine.SetBounds(12,compact?308:484,width,compact?36:46);
    statusLine.SetBounds(12,compact?344:535,width,compact?end-344:48);
-   previous.SetBounds(12,end,94,38);
-   int actionWidth=guidePage==0?110:width-100;
+   if(guidePage==0)return;
+   int actionWidth=width;
    run.SetBounds(12+width-actionWidth,end,actionWidth,38);
   };
   run.TextChanged+=(o,e)=>previous.Enabled=!starterActive;
@@ -292,7 +320,7 @@ public partial class Pilot {
   tools.VisibleChanged+=(o,e)=>{if(tools.Visible)FollowTracker(tools);};
   layoutStatic();
   guideStep=i=>{
-   guidePage=i;steps.Index=i;previous.Visible=i>0;previous.Enabled=!starterActive;run.Enabled=true;statusLine.Text="";layoutStatic();
+   guidePage=i;steps.Index=(RubySapphire||Frlg)&&i>0?i+1:i;previous.Visible=i>0;previous.Enabled=!starterActive;run.Enabled=true;statusLine.Text="";layoutStatic();
    if(!starterActive){
     if(i==2)run.Text=UI.T("返回目标","Back to targets");
     else if(i==1)run.Text=NativeRunning?UI.T("自动确认","Auto confirm"):UI.T("启动游戏","Start game");
@@ -309,7 +337,7 @@ public partial class Pilot {
   };
   species.SelectedIndexChanged+=(o,e)=>{selectSlot();guideStep(0);};
   form.VisibleChanged+=(o,e)=>{if(!form.Visible&&!tools.IsDisposed)tools.Hide();};
-  tools.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!starterActive)tools.Hide();}};
+  tools.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!starterActive&&seedSearch==null)tools.Hide();}};
   form.Disposed+=(o,e)=>{if(picture.Image!=null)picture.Image.Dispose();tools.Dispose();};
   guideStep(0);
  }

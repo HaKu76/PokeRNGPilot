@@ -27,9 +27,9 @@ public partial class Pilot {
   new Encounter(UI.T("御三家","Starters"),UI.T("水跃鱼   Lv.5","Mudkip Lv.5"),283,31,1,UI.T("激流","Torrent"),UI.T("激流","Torrent")),
   new Encounter(UI.T("化石","Fossils"),UI.T("触手百合   Lv.20","Lileep Lv.20"),388,31,1,UI.T("吸盘","Suction Cups"),UI.T("吸盘","Suction Cups")),
   new Encounter(UI.T("化石","Fossils"),UI.T("太古羽虫   Lv.20","Anorith Lv.20"),390,31,1,UI.T("战斗盔甲","Battle Armor"),UI.T("战斗盔甲","Battle Armor")),
-  new Encounter(UI.T("赠送","Gifts"),UI.T("飘浮泡泡   Lv.25","Castform Lv.25"),385,127,1,UI.T("阴晴不定","Forecast"),UI.T("阴晴不定","Forecast")),
-  new Encounter(UI.T("赠送","Gifts"),UI.T("铁哑铃   Lv.5","Beldum Lv.5"),398,255,1,UI.T("恒净之躯","Clear Body"),UI.T("恒净之躯","Clear Body")),
-  new Encounter(UI.T("赠送","Gifts"),UI.T("小果然的蛋   Lv.5","Wynaut Egg Lv.5"),360,127,1,UI.T("踩影","Shadow Tag"),UI.T("踩影","Shadow Tag")),
+  new Encounter(UI.T("礼物","Gifts"),UI.T("飘浮泡泡   Lv.25","Castform Lv.25"),385,127,1,UI.T("阴晴不定","Forecast"),UI.T("阴晴不定","Forecast")),
+  new Encounter(UI.T("礼物","Gifts"),UI.T("铁哑铃   Lv.5","Beldum Lv.5"),398,255,1,UI.T("恒净之躯","Clear Body"),UI.T("恒净之躯","Clear Body")),
+  new Encounter(UI.T("礼物","Gifts"),UI.T("小果然的蛋   Lv.5","Wynaut Egg Lv.5"),360,127,1,UI.T("踩影","Shadow Tag"),UI.T("踩影","Shadow Tag")),
   new Encounter(UI.T("定点","Stationary"),UI.T("变隐龙   Lv.30","Kecleon Lv.30"),317,127,2,UI.T("变色","Color Change"),UI.T("变色","Color Change")),
   new Encounter(UI.T("定点","Stationary"),UI.T("霹雳电球   Lv.25","Voltorb Lv.25"),100,255,2,UI.T("隔音","Soundproof"),UI.T("静电","Static")),
   new Encounter(UI.T("定点","Stationary"),UI.T("顽皮雷弹   Lv.30","Electrode Lv.30"),101,255,2,UI.T("隔音","Soundproof"),UI.T("静电","Static")),
@@ -42,22 +42,313 @@ public partial class Pilot {
   new Encounter(UI.T("传说","Legends"),UI.T("盖欧卡   Lv.70","Kyogre Lv.70"),404,255,2,UI.T("降雨","Drizzle"),UI.T("降雨","Drizzle")),
   new Encounter(UI.T("传说","Legends"),UI.T("固拉多   Lv.70","Groudon Lv.70"),405,255,2,UI.T("日照","Drought"),UI.T("日照","Drought")),
   new Encounter(UI.T("传说","Legends"),UI.T("烈空坐   Lv.70","Rayquaza Lv.70"),406,255,2,UI.T("气闸","Air Lock"),UI.T("气闸","Air Lock")),
-  new Encounter(UI.T("活动","Events"),UI.T("梦幻   Lv.30","Mew Lv.30"),151,255,2,UI.T("同步","Synchronize"),UI.T("同步","Synchronize")),
-  new Encounter(UI.T("活动","Events"),UI.T("代欧奇希斯（速度）   Lv.30","Deoxys Speed Lv.30"),410,255,2,UI.T("压迫感","Pressure"),UI.T("压迫感","Pressure")),
-  new Encounter(UI.T("活动","Events"),UI.T("洛奇亚   Lv.70","Lugia Lv.70"),249,255,2,UI.T("压迫感","Pressure"),UI.T("压迫感","Pressure")),
-  new Encounter(UI.T("活动","Events"),UI.T("凤王   Lv.70","Ho-Oh Lv.70"),250,255,2,UI.T("压迫感","Pressure"),UI.T("压迫感","Pressure")),
+  new Encounter(UI.T("配信","Events"),UI.T("梦幻   Lv.30","Mew Lv.30"),151,255,2,UI.T("同步","Synchronize"),UI.T("同步","Synchronize")),
+  new Encounter(UI.T("配信","Events"),UI.T("代欧奇希斯（速度）   Lv.30","Deoxys Speed Lv.30"),410,255,2,UI.T("压迫感","Pressure"),UI.T("压迫感","Pressure")),
+  new Encounter(UI.T("配信","Events"),UI.T("洛奇亚   Lv.70","Lugia Lv.70"),249,255,2,UI.T("压迫感","Pressure"),UI.T("压迫感","Pressure")),
+  new Encounter(UI.T("配信","Events"),UI.T("凤王   Lv.70","Ho-Oh Lv.70"),250,255,2,UI.T("压迫感","Pressure"),UI.T("压迫感","Pressure")),
   new Encounter(UI.T("游走","Roamers"),UI.T("拉帝亚斯   Lv.40","Latias Lv.40"),407,254,3,UI.T("飘浮","Levitate"),UI.T("飘浮","Levitate")),
   new Encounter(UI.T("游走","Roamers"),UI.T("拉帝欧斯   Lv.40","Latios Lv.40"),408,0,3,UI.T("飘浮","Levitate"),UI.T("飘浮","Levitate")),
  };
  bool Frlg{get{return romCode.StartsWith("BPR")||romCode.StartsWith("BPG");}}
  bool RubySapphire{get{return romCode.StartsWith("AX");}}
+ // Ruby/Sapphire boot from the RTC. A search row holds the state before
+ // encounter generation, not the 16-bit value that can be set at boot.
+ static readonly Lazy<DateTime[]> RsTimes=new Lazy<DateTime[]>(()=>{
+  var times=new DateTime[65536];
+  var epoch=new DateTime(2000,1,1);
+  for(int minute=0;minute<366*1440;minute++){
+   int h=minute/60%24,m=minute%60;
+   int raw=1440*(minute/1440+1)+960*(h/10)+60*(h%10)+16*(m/10)+m%10;
+   int seed=(raw^(raw>>16))&65535;
+   if(times[seed]==default(DateTime))times[seed]=epoch.AddMinutes(minute);
+  }
+  return times;
+ });
+ // Ten Lines uses a sorted index of the 16-bit origins. Pack each origin
+ // below its position on the full RNG cycle, independent of ROM timing.
+ static readonly Lazy<ulong[]> OriginIndex=new Lazy<ulong[]>(()=>{
+  var index=new ulong[65536];
+  for(uint s=0;s<65536;s++)index[s]=((ulong)idDistance(0,s)<<16)|s;
+  Array.Sort(index);return index;
+ });
+ static IEnumerable<uint> BootOrigins(uint target,bool clock,uint minimum){
+  var index=OriginIndex.Value;
+  uint end=idDistance(0,target),latest=unchecked(end-minimum);
+  int lo=0,hi=index.Length;
+  while(lo<hi){
+   int mid=lo+(hi-lo)/2;
+   if((index[mid]>>16)<=latest)lo=mid+1;else hi=mid;
+  }
+  for(int i=0;i<index.Length;i++){
+   ulong entry=index[(lo-1-i)&65535];
+   uint advances=unchecked(end-(uint)(entry>>16));
+   if(advances>1000000)yield break;
+   uint seed=(uint)(entry&65535);
+   if(!clock||RsTimes.Value[seed]!=default(DateTime))yield return seed;
+  }
+ }
+ Action resumeRtc;
+ DateTime restartDeadline;
+ void BootRs(Form owner,uint seed,Action started){
+  if(!RubySapphire||seed>65535)return;
+  if(busy||starterActive||PairBusy||FieldBusy||resumeRtc!=null){
+   MessageBox.Show(owner,UI.T("请先结束当前任务或等待重启完成。","Finish the current task or wait for restart."));return;
+  }
+  DateTime clock=RsTimes.Value[seed];
+  string path=staticPath;
+  Action boot=()=>{
+   if(owner.IsDisposed||staticPath!=path)return;
+   LaunchClock=clock;
+   try{Home.LaunchStaticGame(path);}finally{LaunchClock=null;}
+   if(NativeRunning)started();
+  };
+  if(!NativeRunning){boot();return;}
+  if(MessageBox.Show(owner,UI.T("将关闭当前 mGBA 并从游戏内存档重新启动。未保存的进度会丢失。请确认已在目标前存档。","Restart mGBA from the in-game save? Unsaved progress will be lost.")+
+   "\n\nRTC   "+clock.ToString("yyyy-MM-dd HH:mm")+"     Seed   "+seed.ToString("X4"),
+   UI.T("按初始 Seed 重启","Restart with RTC"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
+  if(!NativeRunning||!native.CloseMainWindow()){MessageBox.Show(owner,UI.T("无法关闭 mGBA，请手动退出后再试。","Close mGBA and try again."));return;}
+  restartDeadline=DateTime.UtcNow.AddSeconds(15);resumeRtc=boot;
+ }
+ // Shared initial seed step for stationary and wild encounters. Keep the original
+ // selection until the user accepts a seed or the emulator confirms it.
+ sealed class RsStep:Panel {
+  readonly Pilot pilot;
+  readonly Form host;
+  readonly StepRail rail;
+  readonly ListView seeds=new ListView{Name="Origins",View=View.Details,FullRowSelect=true,HideSelection=false,
+   MultiSelect=false,HeaderStyle=ColumnHeaderStyle.Nonclickable,BorderStyle=BorderStyle.FixedSingle};
+  readonly Label title=new Label(),time=new Label(),details=new Label(),hint=new Label();
+  readonly Button back,launch,apply;
+  Action<uint,uint> transfer;
+  uint goal,expected;
+  int previous;
+  bool exact,pending;
+  readonly bool bot;
+  readonly NumericUpDown cap=new NumericUpDown{Name="SeedCap",Minimum=3,Maximum=1000000,Value=100000,ThousandsSeparator=true};
+  readonly Label capTitle=new Label{Text=UI.T("最大帧数","Max Advances"),TextAlign=ContentAlignment.MiddleLeft};
+  readonly PictureBox seedImage;
+  readonly CheckBox multiple=new CheckBox{Text=UI.T("匹配列表中任一 Seed","Match any listed seed"),Checked=true};
+  Form source;
+  byte[] mask;
+  bool stopping;
+  string runningText;
+  public RsStep(Pilot p,Form parent,StepRail steps){
+   pilot=p;host=parent;rail=steps;bot=p.Frlg;Name=bot?"SeedStep":"RtcStep";
+   if(bot){
+    Controls.AddRange(new Control[]{multiple,cap,capTitle});
+    cap.ValueChanged+=(o,e)=>{if(!pending&&!exact)FillOrigins();};
+    var image=Resource(@"assets\guides\"+p.romCode+@"\seed.png");
+    if(File.Exists(image)){
+     seedImage=StepPicture(this,()=>"Seed Bot");
+     using(var original=Image.FromFile(image))seedImage.Image=new Bitmap(original);
+     seedImage.Disposed+=(o,e)=>seedImage.Image.Dispose();
+    }
+    multiple.CheckedChanged+=(o,e)=>RefreshChoice();
+   }
+   BackColor=Color.White;Visible=false;
+   parent.Controls.Add(this);
+   Controls.AddRange(new Control[]{title,time,details,hint,seeds});
+   title.Font=new Font(parent.Font,FontStyle.Bold);
+   time.Font=new Font(parent.Font.FontFamily,13,FontStyle.Bold);
+   hint.ForeColor=Color.FromArgb(76,88,99);
+   seeds.Columns.Add(UI.T("初始 Seed","Initial seed"),114);
+   seeds.Columns.Add(UI.T("帧数","Advances"),126,HorizontalAlignment.Right);
+   seeds.SelectedIndexChanged+=(o,e)=>RefreshChoice();
+   back=p.ActionBtn(this,UI.T("上一步","Back"),()=>{if(bot&&pending)CancelSeed();else Dismiss();});
+   apply=p.ActionBtn(this,UI.T("仅带入生成器","Use in generator"),()=>Accept(false));
+   launch=p.ActionBtn(this,"",()=>Accept(true));p.Primary(launch);
+   launch.Name="Launch";apply.Name="Transfer";
+   parent.Layout+=(o,e)=>{if(Visible)Arrange();};
+   parent.VisibleChanged+=(o,e)=>{if(!parent.Visible)Dismiss();};
+  }
+  void Arrange(){
+   int h=host.ClientSize.Height-(pilot.HasTracker(host)?TrackerHeight:0)-54;
+   SetBounds(0,54,host.ClientSize.Width,h);
+   int w=Width-32;
+   title.SetBounds(16,0,w,26);
+   if(bot){
+    bool small=h<465,preview=seedImage!=null;
+    int footer=h-(exact?55:101),textHeight=small?72:62;
+    int pic=preview?(small?66:Math.Min(158,h-405)):0;
+    int textTop=footer-textHeight;
+    int seedBottom=textTop-(small?0:pic)-(exact?6:34);
+    capTitle.SetBounds(16,29,w-132,28);cap.SetBounds(Width-142,29,126,28);
+    int top=exact?30:63;
+    seeds.SetBounds(16,top,w,exact?62:Math.Max(55,seedBottom-top));
+    multiple.SetBounds(16,seedBottom+3,w,26);
+    int inset=small&&preview?108:0;
+    if(preview)seedImage.SetBounds(16,small?textTop:textTop-pic,small?99:w,pic);
+    hint.SetBounds(16+inset,textTop,w-inset,textHeight);
+    if(exact||!preview){
+     details.Visible=time.Visible=exact;
+     details.SetBounds(16,98,w,22);time.SetBounds(16,122,w,32);
+    }else details.Visible=time.Visible=false;
+    apply.SetBounds(16,h-97,w,36);back.SetBounds(16,h-51,88,38);launch.SetBounds(112,h-51,w-96,38);
+    return;
+   }
+   int listEnd=exact?96:h-234;
+   seeds.SetBounds(16,30,w,listEnd-30);
+   details.SetBounds(16,listEnd+6,w,22);time.SetBounds(16,listEnd+28,w,32);
+   int hintTop=listEnd+63;
+   hint.SetBounds(16,hintTop,w,h-hintTop-101);
+   apply.SetBounds(16,h-97,w,36);back.SetBounds(16,h-51,88,38);launch.SetBounds(112,h-51,w-96,38);
+  }
+  void FillOrigins(){
+   seeds.BeginUpdate();seeds.Items.Clear();
+   // The title transition has already consumed two advances on readback.
+   foreach(uint s in exact?(IEnumerable<uint>)new[]{goal}:BootOrigins(goal,!bot,bot?3u:0u)){
+    if(s>65535||(!bot&&RsTimes.Value[s]==default(DateTime)))continue;
+    uint frames=exact?0:idDistance(s,goal);
+    if(bot&&!exact&&frames>cap.Value)break;
+    seeds.Items.Add(new ListViewItem(new[]{s.ToString("X4"),exact?"—":frames.ToString("N0")}){Tag=s});
+   }
+   seeds.EndUpdate();
+   if(seeds.Items.Count==0){
+    apply.Enabled=launch.Enabled=false;details.Text=time.Text="";
+    hint.Text=bot?UI.T("范围内没有可用 Seed，请调高最大帧数。","No matching seed. Increase Max Advances."):UI.T("未找到启动时间","No boot times.");
+    return;
+   }
+   seeds.Items[0].Selected=seeds.Items[0].Focused=true;seeds.Items[0].EnsureVisible();
+   RefreshChoice();
+  }
+  public void Open(uint target,bool manual,Action<uint,uint> use){
+   if(pending)return;
+   goal=target;transfer=use;exact=manual;capTitle.Visible=cap.Visible=multiple.Visible=bot&&!exact;
+   if(!Visible)previous=rail.Index;
+   title.Text=manual?UI.T("初始 Seed","Initial seed"):UI.T("目标 Seed   ","Target seed   ")+target.ToString("X8");
+   apply.Visible=!manual;
+   if(!host.Visible)host.Show();
+   Arrange();Show();BringToFront();rail.Index=1;host.Activate();
+   FillOrigins();seeds.Focus();
+  }
+  void RefreshChoice(){
+   apply.Enabled=launch.Enabled=!pending&&seeds.SelectedItems.Count==1;
+   if(!launch.Enabled)return;
+   expected=(uint)seeds.SelectedItems[0].Tag;
+   if(bot){
+    details.Text=UI.T("当前选择   初始 Seed","Selected initial seed");
+    time.Text=expected.ToString("X4")+(exact?"":"    "+seeds.SelectedItems[0].SubItems[1].Text+UI.T(" 帧"," advances"));
+    hint.Text=UI.T("在「继续游戏」菜单或标题画面开始。自动尝试按 A，命中即暂停。","Start at Continue or the title screen. The bot presses A and pauses on a match.");
+    launch.Text=!pilot.NativeRunning?UI.T("启动游戏","Start game"):UI.T("开始刷 Seed","Start Seed Bot");
+    return;
+   }
+   details.Text=UI.T("模拟器启动时间","Emulator boot time");
+   time.Text=RsTimes.Value[expected].ToString("yyyy-MM-dd   HH:mm");
+   hint.Text=UI.T("启动后选择「继续游戏」。载入即时存档会覆盖当前 Seed。","Continue from the game save. Loading a save state replaces the seed.");
+   launch.Text=pilot.NativeRunning?UI.T("设时并重启","Restart via RTC"):UI.T("设时并启动","Start via RTC");
+  }
+  void StartSeed(){
+   if(!pilot.NativeRunning){
+    if(pilot.Home!=null)pilot.Home.LaunchStaticGame(pilot.staticPath);
+    RefreshChoice();return;
+   }
+   if(pilot.busy||pilot.starterActive||pilot.FieldBusy||pilot.PairBusy||!pilot.loaded||!pilot.HasTrainerIds){
+    hint.Text=UI.T("请先结束其他任务，并确认已读取游戏存档。","Finish other tasks and check that the save is loaded.");return;
+   }
+   string dir=pilot.bridgeDir;
+   int job=++pilot.tidJob;
+   mask=new byte[65536];
+   foreach(ListViewItem row in seeds.Items)
+    if(row.Selected||(!exact&&multiple.Checked))mask[(uint)row.Tag]=1;
+   try{
+    if(File.Exists(Path.Combine(dir,"request"))||File.Exists(Path.Combine(dir,"tid-pending")))return;
+    Atomic(Path.Combine(dir,"seed-"+job+".mask"),mask);
+    Atomic(Path.Combine(dir,"tid-pending"),Encoding.ASCII.GetBytes("23 "+job+" 0 0 0"));
+   }catch(IOException ex){hint.Text=ex.Message;return;}
+   source=host==pilot.staticTools?pilot.starterWindow:(Form)pilot.field;
+   source.Enabled=false;pilot.seedSearch=this;pilot.busy=pending=true;stopping=false;
+   pilot.RefreshButtons();
+   seeds.Enabled=apply.Enabled=launch.Enabled=cap.Enabled=multiple.Enabled=false;
+   back.Text=UI.T("停止回退","Restore");launch.Text=UI.T("正在刷 Seed","Searching");
+   runningText=UI.T("正在识别标题或继续游戏菜单…","Checking title or Continue…");PauseHint();
+   pilot.StartWorkers(job,0,pilot.staticPath,dir,mask);
+  }
+  void CancelSeed(){
+   if(stopping)return;
+   try{
+    pilot.StopWorkers();
+    File.Delete(Path.Combine(pilot.bridgeDir,"tid-pending"));
+    Atomic(Path.Combine(pilot.bridgeDir,"request"),Encoding.ASCII.GetBytes("9 0 0 0 0"));
+    stopping=true;runningText=UI.T("正在回退…","Restoring…");PauseHint();
+   }catch(IOException ex){hint.Text=ex.Message;}
+  }
+  public void PauseHint(){
+   hint.Text=File.Exists(Path.Combine(pilot.bridgeDir,"frame.paused"))?pilot.ResumeHint:runningText;
+  }
+  public void ProgressSeed(long tries,uint last){
+   if(stopping)return;
+   runningText=UI.T("前台尝试 ","Live attempts ")+tries.ToString("N0")+"    Seed "+last.ToString("X4");
+   PauseHint();
+  }
+  public void EndSeed(int phase,uint hit){
+   pilot.StopWorkers();pilot.seedSearch=null;pilot.busy=pending=false;
+   if(!source.IsDisposed)source.Enabled=true;
+   pilot.RefreshButtons();
+   if(IsDisposed)return;
+   back.Text=UI.T("上一步","Back");cap.Enabled=multiple.Enabled=seeds.Enabled=true;RefreshChoice();
+   if(phase==-3){hint.Text=UI.T("即时状态不可用，请重新进入继续游戏菜单。","State unavailable. Return to Continue.");return;}
+   if(phase!=24||hit>65535||mask[hit]==0||pilot.GbaOrigin!=hit){
+    hint.Text=phase==-2?UI.T("已回退到开始前的画面","Starting state restored"):
+     UI.T("未确认初始 Seed，请从标题或继续游戏菜单重试。","No seed confirmed. Retry at the title or Continue.");return;
+   }
+   expected=hit;FinishChoice();
+   string msg="Seed "+hit.ToString("X4")+String.Format(UI.T(" 已命中，游戏已暂停。按 {0} 恢复后选择「继续游戏」"," matched. Paused. Press {0}, then select Continue."),BindForm.DisplayKey(pilot.keys[11]));
+   pilot.seedNotice=msg;
+   if(host==pilot.staticTools){pilot.guideStep(1);pilot.starterStatus.Text=msg;}
+   else pilot.field.RunStatus.Text=msg;
+  }
+  public void Dismiss(){
+   if(bot&&pending){CancelSeed();return;}
+   if(Visible)rail.Index=previous;
+   Hide();pending=false;transfer=null;
+   seeds.Enabled=apply.Enabled=launch.Enabled=back.Enabled=true;
+  }
+  void Accept(bool boot){
+   if(pending||seeds.SelectedItems.Count!=1)return;
+   if(boot){
+    if(bot){StartSeed();return;}
+    pilot.BootRs(host,expected,()=>{
+     pending=true;seeds.Enabled=apply.Enabled=launch.Enabled=false;
+     hint.Text=UI.T("正在核对开机 Seed…","Checking initial seed…");
+    });
+   }else FinishChoice();
+  }
+  void FinishChoice(){
+   var use=transfer;
+   Dismiss();
+   if(use!=null)use(expected,idDistance(expected,goal));
+  }
+  public void Check(){
+   if(bot||!pending||pilot.nativeFrame<5)return;
+   if(pilot.GbaOrigin!=expected){
+    pending=false;seeds.Enabled=apply.Enabled=launch.Enabled=true;
+    RefreshChoice();
+    hint.Text=UI.T("开机 Seed 不符，实际为 ","Seed mismatch. Actual ")+pilot.GbaOrigin.ToString("X4");
+    return;
+   }
+   FinishChoice();
+   if(host==pilot.staticTools)pilot.guideStep(1);
+  }
+ }
+ RsStep staticRtc;
+ void ChooseRs(Form owner,uint target,bool exact,Action<uint,uint> apply){
+  var panel=owner==starterWindow?staticRtc:((FieldWindow)owner).rtc;
+  panel.Open(target,exact,apply);
+ }
+ void UseRsSeed(Form owner,TextBox box){
+   ushort value;
+   if(!ushort.TryParse(box.Text,System.Globalization.NumberStyles.HexNumber,null,out value)){
+    MessageBox.Show(owner,UI.T("初始 Seed 范围为 0000–FFFF。","Enter a seed from 0000 to FFFF."));return;
+   }
+   ChooseRs(owner,value,true,null);
+ }
  Encounter[] StaticTable(){
   if(!Frlg&&!RubySapphire)return encounters;
   string dir=Resource(@"assets\gen3");
   string suffix=UI.English?"_en.txt":"_zh.txt";
   var names=File.ReadAllLines(Path.Combine(dir,"species"+suffix));
   var abilities=File.ReadAllLines(Path.Combine(dir,"abilities"+suffix));
-  var categories=UI.T("御三家 化石 赠送 游戏厅 定点 传说 活动 游走","Starters Fossils Gifts Casino Stationary Legends Events Roamers").Split();
+  var categories=UI.T("御三家|化石|礼物|游戏城|定点|传说|配信|游走","Starters|Fossils|Gifts|Game Corner|Stationary|Legends|Events|Roamers").Split('|');
   var result=new List<Encounter>();
   foreach(var line in File.ReadAllLines(Path.Combine(dir,"static.txt"))){
    var fields=line.Split();
@@ -71,11 +362,12 @@ public partial class Pilot {
  Form starterWindow;
  Label starterStatus;
  Button starterRun;
- bool starterActive,monitoring;
+ bool starterActive,monitoring,autoMeasuring;
  [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
  static extern IntPtr SetCueBanner(IntPtr handle,int message,IntPtr flags,string text);
  Button monitorButton;
  Action refreshSeed;
+ Action<uint,uint> setStaticOrigin;
  TextBox offsetField;
  string offsetPath;
  static readonly string[] natures=UI.T("勤奋 怕寂寞 勇敢 固执 顽皮 大胆 坦率 悠闲 淘气 乐天 胆小 急躁 认真 爽朗 天真 内敛 慢吞吞 冷静 害羞 马虎 温和 温顺 自大 慎重 浮躁","Hardy Lonely Brave Adamant Naughty Bold Docile Relaxed Impish Lax Timid Hasty Serious Jolly Naive Modest Mild Quiet Bashful Rash Calm Gentle Sassy Careful Quirky").Split(' ');
@@ -133,7 +425,7 @@ public partial class Pilot {
     heading.Click+=(o,e)=>ApplyIV(bounds,stat,ModifierKeys);
    }
    for(int row=0;row<2;row++){
-    string title=row==0?UI.T("最低","Min"):UI.T("最高","Max");
+    string title=row==0?UI.T("最小","Min"):UI.T("最大","Max");
     int y=31+row*33;
     if(i<0){
      var label=new Label{Text=title,TextAlign=ContentAlignment.MiddleLeft};
@@ -259,12 +551,14 @@ public partial class Pilot {
   seed=AdvanceSeed(seed,start);
   for(int i=0;i<count;i++,seed=NextSeed(seed))yield return seed;
  }
- // Local BPEJ rev 0 observations: one bag confirmation per starter.
- static string DefaultOffset(string code,int revision,int species,int options){
-  return code=="BPEJ"&&revision==0&&options==11001&&(species==277||species==280||species==283)?"2":"";
+ // Local AXVJ, AXPJ and BPEJ rev 0 bag confirmations, all three starters.
+ internal static string DefaultOffset(string code,int revision,int species,int options){
+  if(revision!=0||options!=11001)return "";
+  if(code=="BPRJ"&&(species==1||species==4||species==7))return "2";
+  return (code=="BPEJ"||code=="AXVJ"||code=="AXPJ")&&(species==277||species==280||species==283)?"2":"";
  }
  internal void OpenStarter(){
-  if(PairBusy)return;
+  if(PairBusy||seedSearch!=null)return;
   HidePairs();
   if(FieldBusy)return;
   HideField();
@@ -295,14 +589,14 @@ public partial class Pilot {
   var trigger=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
   trigger.Items.AddRange(new[]{UI.T("按 A","Press A"),UI.T("向上","Up"),UI.T("向下","Down"),UI.T("向左","Left"),UI.T("向右","Right")});trigger.SelectedIndex=0;
   int[] keys={1,64,128,32,16};
-  var shiny=new ComboBox{Name="Shiny",AccessibleName=UI.T("闪光类型","Shiny"),DropDownStyle=ComboBoxStyle.DropDownList};
-  string[] labels={UI.T("非闪光","No"),UI.T("星星","Star"),UI.T("方块","Square")};
+  var shiny=new ComboBox{Name="Shiny",AccessibleName=UI.T("异色","Shiny"),DropDownStyle=ComboBoxStyle.DropDownList};
+  string[] labels={UI.T("非异色","No"),UI.T("星星","Star"),UI.T("方块","Square")};
   shiny.Items.AddRange(new[]{UI.T("任意","Any"),UI.T("星星","Star"),UI.T("方块","Square"),UI.T("星星/方块","Star/Square")});
   shiny.SelectedIndex=0;
   var nature=new MultiFilter(UI.T("全部性格","All natures"),natures);
-  var find=new Button{Text=UI.T("搜索后续推进","Generate")};
+  var find=new Button{Text=UI.T("生成","Generate")};
   var grid=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom};
-  string[] names={UI.T("推进","Advances"),"PID",UI.T("性格","Nature"),UI.T("性别","Sex"),UI.T("异色","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],UI.T("特性","Ability"),UI.T("觉醒力量","HP type")};
+  string[] names={UI.T("帧数","Advances"),"PID",UI.T("性格","Nature"),UI.T("性别","Sex"),UI.T("异色","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],UI.T("特性","Ability"),UI.T("觉醒属性","HP type")};
   grid.Font=new Font(f.Font.FontFamily,9);
   int[] widths={84,84,71,52,62,42,46,46,46,46,46,94,95};
   for(int i=0;i<names.Length;i++)grid.Columns.Add(names[i],widths[i]);
@@ -348,8 +642,9 @@ public partial class Pilot {
    note.Text="";
   };
   // Keep the seed shown alongside results fixed to that search, including later pages.
-  var seedLabel=new Label{Text=EmeraldGenerator?UI.T("初始 Seed","Initial seed"):"Seed",TextAlign=ContentAlignment.MiddleLeft};
+  var seedLabel=new Label{Text=UI.T("初始 Seed","Initial seed"),TextAlign=ContentAlignment.MiddleLeft};
   var seedBox=new TextBox{Name="Seed",AccessibleName="Seed",MaxLength=8,CharacterCasing=CharacterCasing.Upper,Text="00000000"};
+
   var fromGame=new CheckBox{Name="ReadSeed",Text=UI.T("从游戏读取","Read from game"),Checked=NativeRunning};
   var trainerLabel=new Label{TextAlign=ContentAlignment.MiddleRight};
   seedLabel.SetBounds(16,54,54,29);seedBox.SetBounds(72,55,142,30);
@@ -360,9 +655,9 @@ public partial class Pilot {
   initial.ValueChanged+=(o,e)=>{if(!updatingInitial){syncInitial=false;invalidate(o,e);}};
   maximum.ValueChanged+=invalidate;
   Action syncFrame=()=>{
-   if(!EmeraldGenerator||!syncInitial||initial.ContainsFocus)return;
+   if(!syncInitial||initial.ContainsFocus)return;
    updatingInitial=true;
-   try{initial.Value=idDistance(emeraldOrigin,data[0]);}finally{updatingInitial=false;}
+   try{initial.Value=GbaAdvances;}finally{updatingInitial=false;}
   };
   var seedControls=new Control[]{seedLabel,seedBox,fromGame,initial,maximum};f.Controls.Add(trainerLabel);
   f.Controls.AddRange(seedControls);
@@ -375,7 +670,7 @@ public partial class Pilot {
   refreshSeed=()=>{
    if(f.IsDisposed||!gen.Checked)return;
    if(!fetching&&cursor==null&&grid.Items.Count==0){
-    if(fromGame.Checked&&loaded){showSeed(EmeraldGenerator?emeraldOrigin:data[0]);syncFrame();}
+    if(fromGame.Checked&&loaded){showSeed(GbaOrigin);syncFrame();}
     var pair=StaticTrainer;
     trainerLabel.Text=pair.HasValue?String.Format("TID {0:D5}    SID {1:D5}",pair.Value&65535,pair.Value>>16):"";
    }
@@ -390,7 +685,7 @@ public partial class Pilot {
   var power=new MultiFilter(UI.T("觉醒力量","Hidden Power"),powerTypes);
   var minPower=new NumericUpDown{Minimum=30,Maximum=70,Value=30,AccessibleName=UI.T("最低威力","Min power")};
   var maxPower=new NumericUpDown{Minimum=30,Maximum=70,Value=70,AccessibleName=UI.T("最高威力","Max power")};
-  var powerLabel=new Label{Text=UI.T("威力","Power"),TextAlign=ContentAlignment.MiddleLeft};
+  var powerLabel=new Label{Text=UI.T("觉醒威力","Power"),TextAlign=ContentAlignment.MiddleLeft};
   var dash=new Label{Text="–",TextAlign=ContentAlignment.MiddleCenter};
   ability.SetBounds(174,111,214,30);power.SetBounds(546,111,136,27);
   nature.SetBounds(16,111,148,27);shiny.SetBounds(398,111,138,30);
@@ -401,7 +696,7 @@ public partial class Pilot {
   species.SelectedIndexChanged+=(o,e)=>{
    var selected=species.SelectedItem as Encounter;
    level.Text=selected==null?"":selected.Name.Substring(selected.Name.LastIndexOf("Lv.",StringComparison.Ordinal)+3);
-   ability.Items.Clear();ability.Items.Add(UI.T("全部","Any"));
+   ability.Items.Clear();ability.Items.Add(UI.T("任意","Any"));
    if(selected!=null)ability.Items.AddRange(selected.Abilities);
    ability.SelectedIndex=0;
   };
@@ -433,31 +728,26 @@ public partial class Pilot {
   };
   run.TextChanged+=(o,e)=>enableInputs(!starterActive);
   uint trainer=0,origin=0;
-  bool known=false;
+  bool known=false;int plannedShiny=0;
   gen.CheckedChanged+=(o,e)=>{
    foreach(var control in seedControls)control.Visible=gen.Checked;
    find.Text=gen.Checked?UI.T("生成","Generate"):UI.T("检索","Search");
-   grid.Columns[0].Text=gen.Checked?UI.T("推进","Advances"):UI.T("种子","Seed");
+   grid.Columns[0].Text=gen.Checked?UI.T("帧数","Advances"):UI.T("Seed","Seed");
    shiny.SelectedIndex=0;
    invalidate(o,e);
   };
   foreach(var control in seedControls)control.Visible=false;
   if(loaded&&HasTrainerIds)gen.Checked=true;
-  else{all.Checked=true;find.Text=UI.T("检索","Search");grid.Columns[0].Text=UI.T("种子","Seed");shiny.SelectedIndex=0;}
+  else{all.Checked=true;find.Text=UI.T("检索","Search");grid.Columns[0].Text=UI.T("Seed","Seed");shiny.SelectedIndex=0;}
   var pidMenu=new ContextMenuStrip();
-  var lookup=new ToolStripMenuItem(UI.T("用 PID 查表里 ID","Find shiny IDs"));
+  var lookup=new ToolStripMenuItem(UI.T("用 PID 查 TID/SID","Find shiny IDs"));
   pidMenu.Items.Add(lookup);
   foreach(int type in new[]{3,1,2}){
    int selectedType=type;
    lookup.DropDownItems.Add(type==3?UI.T("星星/方块","Star/Square"):labels[type],null,(o,e)=>{
     if(grid.SelectedItems.Count!=1||busy||starterActive||fetching||PairBusy)return;
     uint requested=Convert.ToUInt32(grid.SelectedItems[0].SubItems[1].Text,16);
-    if(RubySapphire){
-     Home.RubyPairs(staticPath);
-     if(pairs!=null&&!pairs.IsDisposed&&pairs.PathName==staticPath){
-      f.Hide();staticTools.Hide();pairs.UsePid(requested,selectedType);
-     }
-    }else{Offline();calculator.UsePid(requested,selectedType);}
+    PlanGbaIds(requested,selectedType,false);
    });
   }
   grid.MouseUp+=(o,e)=>{
@@ -478,13 +768,16 @@ public partial class Pilot {
   grid.SelectedIndexChanged+=(o,e)=>{
    if(grid.SelectedItems.Count!=1||starterActive||fetching||!all.Checked)return;
    uint target=(uint)grid.SelectedItems[0].Tag;
-   note.Text=UI.T("推进 ","Advance ")+idDistance(EmeraldGenerator?emeraldOrigin:0,target)+(loaded?UI.T("    距当前 ","    Remaining ")+idDistance(data[0],target):"");
+   if(plannedShiny!=0){note.Text=UI.T("双击结果检索目标 TID/SID","Double-click to find IDs");return;}
+   if(Frlg){note.Text=UI.T("双击目标选择初始 Seed 并自动刷取","Double-click to choose an initial seed and run Seed Bot");return;}
+   if(RubySapphire){note.Text=UI.T("双击结果选择初始 Seed 和启动时间","Double-click to select initial seed and RTC");return;}
+   note.Text=UI.T("帧数 ","Advances ")+idDistance(loaded?GbaOrigin:0,target)+(loaded?UI.T("    距当前 ","    Remaining ")+idDistance(data[0],target):"");
   };
   EventHandler search=async (o,e)=>{
    if(busy||starterActive||fetching)return;
    bool reverse=all.Checked;
    ResultOrder.Reset(grid);
-   grid.Columns[0].Text=reverse?UI.T("种子","Seed"):UI.T("推进","Advances");
+   grid.Columns[0].Text=reverse?UI.T("Seed","Seed"):UI.T("帧数","Advances");
    int[] low=new int[6],high=new int[6];
    for(int j=0;j<6;j++){
     low[j]=(int)bounds[0,j].Value;high[j]=(int)bounds[1,j].Value;
@@ -507,14 +800,16 @@ public partial class Pilot {
     if(!reverse){
      if(fromGame.Checked){
       if(!loaded){note.Text=UI.T("请先打开游戏或手动填写 Seed","Open the game or enter a seed");return;}
-      origin=EmeraldGenerator?emeraldOrigin:data[0];syncFrame();
+      origin=GbaOrigin;syncFrame();
      }else if(!uint.TryParse(seedBox.Text,System.Globalization.NumberStyles.HexNumber,null,out origin)){
       note.Text=UI.T("请输入十六进制 Seed","Enter a hexadecimal seed");seedBox.Focus();return;
      }
      showSeed(origin);
-     trainerLabel.Text=known?String.Format("TID {0:D5}    SID {1:D5}",trainer&65535,trainer>>16):"";
     }
-    if(!known&&shinyFilter!=0){note.Text=UI.T("请先读取表里 ID，或将闪光设为任意。","No IDs. Select Any.");return;}
+    plannedShiny=known?0:shinyFilter;
+    if(plannedShiny!=0)shinyFilter=0;
+    trainerLabel.Text=known?String.Format("TID {0:D5}    SID {1:D5}",trainer&65535,trainer>>16):
+     plannedShiny!=0?UI.T("新档 · 目标","New game · ")+shiny.Text:"";
     cursor=(reverse?(bugged?RoamerSeeds(low,high):StaticSeeds(low,high,method4,required)):ForwardSeeds(origin,(uint)initial.Value,(int)maximum.Value)).GetEnumerator();
    }
    if(cursor==null)return;
@@ -530,7 +825,7 @@ public partial class Pilot {
      uint pid=(a>>16)|(b&0xffff0000);
      if(slot>=0&&(pid&1)!=slot)continue;
      int kind=ShinyType(pid,trainer);
-     if(shinyFilter==3?kind==0:shinyFilter!=0&&kind!=shinyFilter)continue;
+     if(!MatchesShiny(shinyFilter,kind))continue;
      if(filter!=0&&(filter&(1<<(int)(pid%25)))==0)continue;
      ReadIVs(b,method4,values);
      if(bugged){values[1]&=7;Array.Clear(values,2,4);}
@@ -539,7 +834,7 @@ public partial class Pilot {
      int hp=HiddenPower(values,out strength);
      if((element!=0&&(element&(1<<hp))==0)||strength<minimum||strength>powerLimit)continue;
      string first=reverse?seed.ToString("X8"):idDistance(origin,seed).ToString();
-     rows.Add(new ListViewItem(new[]{first,pid.ToString("X8"),natures[pid%25],choice.Gender(pid),known?labels[kind]:"—",values[0].ToString(),values[1].ToString(),values[2].ToString(),values[3].ToString(),values[4].ToString(),values[5].ToString(),choice.Abilities[pid&1],powerTypes[hp]+" "+strength}){Tag=seed});
+     rows.Add(new ListViewItem(new[]{first,pid.ToString("X8"),natures[pid%25],choice.Gender(pid),known?labels[kind]:plannedShiny!=0?UI.T("待定","TBD"):"—",values[0].ToString(),values[1].ToString(),values[2].ToString(),values[3].ToString(),values[4].ToString(),values[5].ToString(),choice.Abilities[pid&1],powerTypes[hp]+" "+strength}){Tag=seed});
     }
     return false;
    });
@@ -549,22 +844,52 @@ public partial class Pilot {
    grid.BeginUpdate();ResultOrder.Reset(grid);grid.Items.Clear();grid.Items.AddRange(rows.ToArray());grid.EndUpdate();
    if(grid.Items.Count>0)grid.Items[0].Selected=true;
    fetching=false;enableInputs(true);run.Enabled=grid.SelectedItems.Count==1;
+   if(plannedShiny!=0){note.Text=rows.Count.ToString("N0")+UI.T(" 条候选    选中 PID 后检索 TID/SID"," candidates · Select a PID to find IDs");return;}
    note.Text=(reverse?(known?String.Format("TID {0:D5}    SID {1:D5}    ",trainer&65535,trainer>>16):UI.T("未指定 ID    ","No IDs    ")):"")+
     (done?rows.Count+UI.T(" 条"," results"):UI.T("仅显示前 10,000 条","First 10,000 only"));
   };
   find.Click+=search;
-  grid.DoubleClick+=(o,e)=>{
-   if(!all.Checked||grid.SelectedItems.Count!=1||fetching||starterActive)return;
+  grid.SelectedIndexChanged+=(o,e)=>{if(staticRtc!=null&&staticRtc.Visible)staticRtc.Dismiss();};
+  setStaticOrigin=(boot,advance)=>{
+   if(grid.SelectedItems.Count!=1)return;
    var row=(ListViewItem)grid.SelectedItems[0].Clone();
    uint target=(uint)row.Tag;
    gen.Checked=true;shiny.SelectedIndex=0;
-   origin=loaded?(EmeraldGenerator?emeraldOrigin:data[0]):0;
-   showSeed(origin);row.Text=idDistance(origin,target).ToString();
+   if(RubySapphire||Frlg){fromGame.Checked=false;initial.Value=advance;}
+   origin=boot;showSeed(origin);
    known=StaticTrainer.HasValue;trainer=StaticTrainer.GetValueOrDefault();
-   row.SubItems[4].Text=StaticTrainer.HasValue?labels[ShinyType(Convert.ToUInt32(row.SubItems[1].Text,16),StaticTrainer.Value)]:"—";
-   grid.Items.Add(row);row.Selected=true;
-   note.Text=loaded?UI.T("距当前 ","Remaining ")+idDistance(data[0],target)+UI.T(" 推进"," advances"):UI.T("已定位目标","Target selected");
+   row.Text=idDistance(origin,target).ToString();
+   row.SubItems[4].Text=known?labels[ShinyType(Convert.ToUInt32(row.SubItems[1].Text,16),trainer)]:"—";
+   ResultOrder.Reset(grid);grid.Items.Clear();grid.Items.Add(row);row.Selected=true;
+   if(Frlg)note.Text="Seed "+origin.ToString("X4")+"    "+UI.T("帧数 ","Advances ")+advance.ToString("N0");
+   else if(RubySapphire)note.Text="RTC  "+RsTimes.Value[origin].ToString("yyyy-MM-dd HH:mm")+"    "+UI.T("帧数 ","Advances ")+advance.ToString("N0");
+   else note.Text=loaded?UI.T("距当前 ","Remaining ")+idDistance(data[0],target)+UI.T(" 帧"," advances"):UI.T("已定位目标","Target selected");
   };
+  Func<bool> planSelected=()=>{
+   if(plannedShiny==0||grid.SelectedItems.Count!=1||fetching||starterActive)return false;
+   var row=grid.SelectedItems[0];
+   uint pid=Convert.ToUInt32(row.SubItems[1].Text,16);
+   var pair=StaticTrainer;
+   if(!pair.HasValue||!MatchesShiny(plannedShiny,ShinyType(pid,pair.Value))){
+    PlanGbaIds(pid,plannedShiny,false);return true;
+   }
+   trainer=pair.Value;known=true;
+   trainerLabel.Text=String.Format("TID {0:D5}    SID {1:D5}",trainer&65535,trainer>>16);
+   row.SubItems[4].Text=labels[ShinyType(pid,trainer)];
+   return false;
+  };
+  Action useResult=()=>{
+   if(planSelected()||!all.Checked||fetching||starterActive)return;
+   if(grid.SelectedItems.Count!=1){note.Text=UI.T("请先选择目标","Select a result");return;}
+   if(RubySapphire||Frlg)ChooseRs(f,(uint)grid.SelectedItems[0].Tag,false,setStaticOrigin);
+   else setStaticOrigin(loaded?GbaOrigin:0,0);
+  };
+  grid.DoubleClick+=(o,e)=>useResult();
+  if(RubySapphire||Frlg){
+   var item=new ToolStripMenuItem(Frlg?UI.T("选择初始 Seed","Select initial seed"):UI.T("选择初始 Seed 和启动时间","Choose initial seed and boot time"));
+   item.Click+=(o,e)=>useResult();pidMenu.Items.Insert(0,item);
+   pidMenu.Opening+=(o,e)=>item.Visible=all.Checked;
+  }
   monitorButton=new Button{FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,Text=UI.T("监控偏移值","Monitor offset")};
   monitorButton.FlatAppearance.BorderColor=UI.Highlight;
   var offsetTitle=new Label{Text=UI.T("偏移值","Offset"),TextAlign=ContentAlignment.MiddleRight};
@@ -601,39 +926,57 @@ public partial class Pilot {
   };
   run.Click+=(o,e)=>{
    if(!starterActive&&guidePage==2){guideStep(0);return;}
-   if(!NativeRunning&&guidePage==1){if(Home!=null)Home.LaunchStaticGame(staticPath);return;}
+   if(!NativeRunning&&guidePage==1){
+    if(RubySapphire&&!fromGame.Checked&&origin<=65535)UseRsSeed(f,seedBox);
+    else if(Home!=null)Home.LaunchStaticGame(staticPath);
+    return;
+   }
    if(!starterActive&&guidePage==0){
+    if(planSelected())return;
+    if((RubySapphire||Frlg)&&all.Checked){useResult();return;}
+    if(grid.SelectedItems.Count==1&&(RubySapphire||Frlg)&&origin<=65535&&(!loaded||GbaOrigin!=origin)){
+     ChooseRs(f,origin,true,null);return;
+    }
     if(grid.SelectedItems.Count==1)guideStep(1);
     else note.Text=UI.T("请选择目标","Select a target");
     return;
    }
    if(!starterActive&&(!NativeRunning||!loaded||!HasTrainerIds)){note.Text=UI.T("尚未读取游戏 ID","Waiting for trainer IDs");return;}
+   if(!starterActive&&plannedShiny!=0&&grid.SelectedItems.Count==1&&!MatchesShiny(plannedShiny,ShinyType(Convert.ToUInt32(grid.SelectedItems[0].SubItems[1].Text,16),data[1]))){
+    note.Text=UI.T("当前 TID/SID 与目标异色不符","IDs do not match the requested shiny type");return;
+   }
    if(!starterActive&&(busy||grid.SelectedItems.Count!=1||(known&&trainer!=data[1]))){note.Text=UI.T("请读取当前游戏并选择目标。","Read the game and select a target.");return;}
    try{
     int offset=0;
     if(!starterActive){
-     if(!Int32.TryParse(offsetField.Text,out offset)||offset<0||offset>1024){
+     autoMeasuring=Program.DebugMode||offsetField.Text=="";
+     if(!autoMeasuring&&(!Int32.TryParse(offsetField.Text,out offset)||offset<0||offset>1024)){
       note.Text=UI.T("请先监控或填写偏移值（0–1024）","Monitor or enter an offset (0–1024)");return;
+     }
+     if((RubySapphire||Frlg)&&origin<=65535&&origin!=GbaOrigin){
+      if(Frlg){ChooseRs(f,origin,true,null);return;}
+      note.Text=UI.T("初始 Seed 不符，请返回目标设时重启","Wrong initial seed. Restart via RTC.");return;
      }
      uint remaining=idDistance(data[0],(uint)grid.SelectedItems[0].Tag);
      if(remaining<=offset){note.Text=UI.T("已错过按键时机","Input time has passed");return;}
-     if(remaining>1000000){note.Text=UI.T("目标距当前 ","Target is ")+remaining+UI.T(" 推进，自动确认范围为 100 万。"," advances away. Auto limit 1,000,000.");return;}
+     if(remaining>1000000){note.Text=UI.T("目标距当前 ","Target is ")+remaining+UI.T(" 帧，自动确认范围为 100 万。"," advances away. Auto limit 1,000,000.");return;}
     }
     string path=Path.Combine(bridgeDir,"request");
     var choice=(Encounter)species.SelectedItem;
     int options=optionsFor();
+    if(!starterActive&&autoMeasuring)offset=-1;
     string command=starterActive?"9 0 0 0 0":"7 "+grid.SelectedItems[0].Tag+" "+data[1]+" "+choice.Species+" "+options+" "+offset;
     File.WriteAllText(path+".tmp",command,Encoding.ASCII);File.Move(path+".tmp",path);
-    starterActive=waitingReply=true;run.Text=monitoring?UI.T("停止监控","Stop monitor"):UI.T("停止并回退","Stop and restore");note.Text=UI.T("等待游戏响应","Waiting for game");
+    starterActive=waitingReply=true;run.Text=monitoring?UI.T("停止监控","Stop monitor"):UI.T("停止并回退","Stop and restore");note.Text=WaitForGame;
    }catch(IOException ex){note.Text=ex.Message;}
   };
   f.FormClosing+=(o,e)=>{
    if(e.CloseReason!=CloseReason.UserClosing)return;
    e.Cancel=true;
-   if(starterActive&&NativeRunning){note.Text=UI.T("请先停止当前任务。","Stop the current task first.");return;}
+   if((starterActive||seedSearch!=null)&&NativeRunning){note.Text=UI.T("请先停止当前任务。","Stop the current task first.");return;}
    f.Hide();DockVisible();
   };
-  AddGuide(f,grid,species,run,offsetTitle,entries);
+  AddGuide(f,grid,species,run,offsetTitle,entries,()=>plannedShiny);
   var toolsButton=new Button{Text=UI.T("脚本与自动化","Automation"),FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand};
   toolsButton.FlatAppearance.BorderColor=Color.LightGray;
   toolsButton.SetBounds(512,596,170,38);toolsButton.Anchor=AnchorStyles.Right|AnchorStyles.Bottom;
@@ -654,6 +997,7 @@ public partial class Pilot {
   caption(method,UI.T("生成方式","Method"));caption(initial,UI.T("初始帧","Initial frame"));
   caption(maximum,UI.T("最大帧数","Frame count"));
   seedLabel.TextAlign=ContentAlignment.MiddleLeft;captions.Add(seedBox,seedLabel);
+  if(RubySapphire||Frlg)seedBox.DoubleClick+=(o,e)=>UseRsSeed(f,seedBox);
   var presetLabel=new Label{Text=IVPresetTitle,TextAlign=ContentAlignment.MiddleLeft};
   f.Controls.Add(presetLabel);
   var matrix=new Dictionary<Control,Rectangle>();
@@ -739,7 +1083,7 @@ public partial class Pilot {
   category.SelectedIndexChanged+=(o,e)=>reflow();
   f.ClientSizeChanged+=(o,e)=>reflow();
   gen.CheckedChanged+=(o,e)=>{reflow();refreshSeed();};
-  f.Disposed+=(o,e)=>{if(starterWindow==f)refreshSeed=null;};
+  f.Disposed+=(o,e)=>{if(starterWindow==f){refreshSeed=null;setStaticOrigin=null;}};
   reflow();refreshSeed();
   selectStarter=item=>{
    gen.Checked=true;category.SelectedIndex=0;species.SelectedIndex=3+item.Starter;
@@ -779,7 +1123,13 @@ public partial class Pilot {
    starterStatus.Text=stage==8?NativeWait(left):UI.T("核对 PID 与个体值","Checking PID and IVs");
    return;
   }
+  if(autoMeasuring&&stage==11&&left>=0&&left<=1024){
+   offsetField.Text=left.ToString();
+   try{Atomic(offsetPath,Encoding.ASCII.GetBytes(offsetField.Text));}
+   catch(IOException ex){starterActive=false;guideStep(2);starterStatus.Text=ex.Message;return;}
+  }
+  autoMeasuring=false;
   starterActive=false;guideStep(stage==11?2:1);
-  starterStatus.Text=stage==11?UI.T("PID 与个体值已核对","PID and IVs verified"):stage==-3?UI.T("回退失败，请检查游戏","Restore failed"):stage==-4?UI.T("目标过期或游戏状态不符","Target passed or game state mismatch"):UI.T("已回退","Restored");
+  starterStatus.Text=stage==11?UI.T("PID 与个体值已核对","PID and IVs verified"):stage==-5?UI.T("自动监控未匹配，已回退","No match. Restored."):stage==-3?UI.T("回退失败，请检查游戏","Restore failed"):stage==-4?UI.T("目标过期或游戏状态不符","Target passed or game state mismatch"):UI.T("已回退","Restored");
  }
 }

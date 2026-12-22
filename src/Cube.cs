@@ -42,10 +42,10 @@ public partial class Pilot {
   void SpotInputs(){
    Input(place,UI.T("地点","Location"),16,8,193);
    Input(species,UI.T("宝可梦","Pokémon"),219,8,206);
-   Input(pickupSeed,UI.T("遇敌种子","Encounter seed"),16,72,138);
+   Input(pickupSeed,UI.T("遇敌 Seed","Encounter seed"),16,72,138);
    Input(pickup,UI.T("遇敌起始帧","Encounter start"),164,72,145);
    Input(pickupCount,UI.T("遇敌数量","Count"),319,72,130);
-   ButtonAt(this,readSpot,UI.T("读取遇敌种子","Read encounter seed"),459,91,223,()=>{
+   ButtonAt(this,readSpot,UI.T("读取遇敌 Seed","Read encounter seed"),459,91,223,()=>{
     if(Connected){pickupSeed.Text=cube.Seed.ToString("X8");pickup.Value=0;}
    });
    count.Value=100;pickupCount.Value=100;pickupSeed.Text="";
@@ -56,9 +56,9 @@ public partial class Pilot {
    if(n>0)place.SelectedIndex=0;
   }
   void CubeInputs(){
-   Input(terrain,UI.T("类型","Category"),16,8,198);
+   Input(terrain,UI.T("分类","Category"),16,8,198);
    StaticSpecies(224,458);
-   terrain.Items.AddRange(new[]{UI.T("定点与赠送","Static and gifts"),UI.T("暗影宝可梦","Shadow Pokémon")});
+   terrain.Items.AddRange(new[]{UI.T("定点与礼物","Static and gifts"),UI.T("暗影宝可梦","Shadow Pokémon")});
    feebas.Text=UI.T("第一只暗影宝可梦尚未生成","First shadow not generated");
    Put(this,feebas,16,91,342,32);
    species.SelectedIndexChanged+=(o,e)=>{
@@ -115,7 +115,7 @@ public partial class Pilot {
     var lines=File.ReadAllLines(path);
     if(lines.Length!=10&&(lines.Length!=11||!lines[10].StartsWith("stats ")))return;
     var header=lines[0].Split();
-    if(header.Length!=6||header[3]!=code)return;
+    if(header.Length<6||header[3]!=code)return;
     uint seed=Convert.ToUInt32(header[0],16),id=uint.Parse(lines[1]),frame=uint.Parse(header[1]);
     int phase=int.Parse(header[4]);
     uint left=uint.Parse(header[5]);

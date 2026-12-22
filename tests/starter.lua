@@ -44,13 +44,20 @@ io.open=function(path,mode)
 end
 os.remove=function()request=nil return true end
 for _,case in ipairs({{277,11001},{406,24064},{407,31001}}) do
-for _,expected in ipairs({11,-1,-2,12}) do
+for _,result in ipairs({11,-1,-2,12,111}) do
+ local pausedAt
+ emu.pilotPause=function()
+  assert(not pausedAt and button==0)
+  pausedAt=frame
+ end
+ local probe=result==111
+ local expected=probe and 11 or result
  bytes={}
  seed,button,count,frame,report=12345,0,0,0,nil
  local target=seed
  for i=1,100 do target=nextSeed(target) end
  manual,logged=0,nil
- request={expected==12 and 8 or 7,target,123,case[1],case[2],2}
+ request={expected==12 and 8 or 7,target,123,case[1],case[2],probe and -1 or 2}
  dofile("scripts/emerald_native.lua")
  local attempts=0
  for i=1,130 do
@@ -88,8 +95,11 @@ for _,expected in ipairs({11,-1,-2,12}) do
   seed=nextSeed(seed)
  end
  assert(report==expected,tostring(report))
+ assert(pausedAt==(expected==11 and frame or nil),"pause only on the verified frame")
+ if pausedAt then frame=frame+1 callback() end
  if expected==12 then assert(logged and logged:match("\t2\n$") and count==1) end
- if expected==11 then assert(attempts==1,"automation must not probe") end
+ if probe then assert(attempts==2 and logged and logged:match("\t2\n$"),"calibration and replay")
+ elseif expected==11 then assert(attempts==1,"automation must not probe") end
  assert(button==0 and (expected==12 or expected==11 or (seed==12345 and count==0)))
 end
 end

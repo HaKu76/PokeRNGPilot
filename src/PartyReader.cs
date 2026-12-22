@@ -384,6 +384,14 @@ internal sealed class PartyReader {
   {
    string records=four?(pt||hg?Records4(ram,team,hg):RecordsDP(ram,team)):
     Stats5(ram,team,code.StartsWith("IRE")||code.StartsWith("IRD"));
+   // PKHeX SaveBlockAccessor5B2W2 block 63, PWTBlock5.GetRecordOffset.
+   // team points eight bytes into block 26. Keep PWT independent of daycare.
+   int tournament=team+(0x23700-0x18e08)+0x5c;
+   if(records!=null&&!four&&(code.StartsWith("IRE")||code.StartsWith("IRD"))&&tournament>=0&&tournament<=ram.Length-58){
+    var scores=new int[29];
+    for(int i=0;i<scores.Length;i++)scores[i]=U16(ram,tournament+i*2);
+    Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]="pwt "+String.Join(" ",scores);
+   }
    if(records!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=records;}
   }
   return rows;
@@ -423,7 +431,7 @@ internal sealed class PartyReader {
   }
   lines.Add("delayed "+String.Join(" ",delayed));
  }
- static string Battle4(byte[] ram,int stage,int member,string[] fields,int slot,bool gravity,out string condition){
+ static string Battle4(byte[] ram,int stage,int member,string[] fields,int slot,bool gravity,bool recovered,out string condition){
   condition=null;
   int b=stage-0x18;
   if(b<0||b>ram.Length-0xc0)return null;
@@ -431,7 +439,7 @@ internal sealed class PartyReader {
   bool transformed=(U32(ram,b+0x70)&(1u<<21))!=0;
   int species=U16(ram,b);
   if(species<1||species>493||(!transformed&&species!=int.Parse(fields[0]))||
-     U32(ram,b+0x68)!=uint.Parse(fields[1])||U32(ram,b+0x74)!=uint.Parse(fields[29])||
+     (!(transformed&&recovered)&&U32(ram,b+0x68)!=uint.Parse(fields[1]))||U32(ram,b+0x74)!=uint.Parse(fields[29])||
      ram[b+0x34]!=int.Parse(fields[2])||U32(ram,b+0x50)!=uint.Parse(fields[4])||
      U32(ram,b+0x4c)>U32(ram,b+0x50))return null;
   int t1=ram[b+0x24],t2=ram[b+0x25],ability=ram[b+0x27];
@@ -462,7 +470,55 @@ internal sealed class PartyReader {
   condition=ram[b+0x6c]+" "+(ram[b+0x26]&31);
   return "active4 "+slot+" "+fields[1]+" "+(t1>9?t1-1:t1)+" "+(t2>9?t2-1:t2)+" "+weight+original;
  }
+ // ndstracker BattleHandlerGen4.lastValidPID, scoped to one consecutive
+ // sequence of validated snapshots at the same battler and party address.
+ sealed class Identity4 {
+  internal int address;
+  internal uint pid,ot;
+ }
+ Identity4[] lastBattle4;
+ static bool Matches4(byte[] ram,int b,string[] f){
+  return U32(ram,b+0x74)==uint.Parse(f[29])&&ram[b+0x34]==int.Parse(f[2])&&
+   U32(ram,b+0x50)==uint.Parse(f[4])&&((U32(ram,b+0x70)&0x200000)!=0||U16(ram,b)==int.Parse(f[0]));
+ }
+ static int FindMember4(byte[] ram,int start,int b,Identity4 previous,out bool recovered){
+  recovered=false;
+  uint pid=U32(ram,b+0x68);
+  int found=-1,exact=-1,count=0;
+  for(int j=0;j<6;j++){
+   int at=start+j*236;
+   if(at>ram.Length-236||U32(ram,at)!=pid)continue;
+   string row=Member(ram,at,4);
+   if(row=="-")continue;
+   count++;found=at;
+   if(!Matches4(ram,b,row.Split()))continue;
+   if(exact>=0)return -1;
+   exact=at;
+  }
+  if(exact>=0)return exact;
+  // Some snapshots only have the PID and stat stages populated.
+  if(count!=0)return count==1&&pid!=0&&(U32(ram,b+0x70)&0x200000)==0?found:-1;
+  if(previous==null||(U32(ram,b+0x70)&0x200000)==0)return -1;
+  int old=previous.address;
+  if(old<start||old>=start+6*236||old>ram.Length-236||U32(ram,old)!=previous.pid||
+     U32(ram,b+0x74)!=previous.ot)return -1;
+  string saved=Member(ram,old,4);
+  if(saved=="-"||!Matches4(ram,b,saved.Split()))return -1;
+  recovered=true;
+  return old;
+ }
+ // Gen V field effect slots 1, 2, 6, 7. Read the active flag separately
+ // from the duration union because expired entries may retain the old timer.
+ static int FieldTurns5(byte[] ram,int field,int index){
+  int at=field+4*index;
+  if(field<0||at>ram.Length-0x14c||U32(ram,at+0x148)!=1)return 0;
+  uint condition=U32(ram,at+0x28),elapsed=U32(ram,at+0x48);
+  uint duration=(condition>>3)&63;
+  return ((condition&7)==2||(condition&7)==4)&&duration==5&&elapsed<duration?(int)(duration-elapsed):0;
+ }
  string[] BattleRows(byte[] ram,string[] rows,out int team){
+  var previous=lastBattle4;
+  lastBattle4=null;
   team=-1;
   if(rows[2]=="-")return rows;
   int[] profile;
@@ -481,7 +537,11 @@ internal sealed class PartyReader {
   if(rows[8]=="-")return rows;
   bool hg=code.StartsWith("IP"),bw=code.StartsWith("IRB")||code.StartsWith("IRA");
   int own=enemy-(four?(hg?0x5d0:0x5b0):(bw?0xac0:0x560));
-  if(own<0||enemy>ram.Length-236||U32(ram,own)==0||U32(ram,own)!=U32(ram,four?baseAt+profile[1]:profile[1]-0x2000000))return rows;
+  if(own<0||enemy>ram.Length-236||team<0||team>ram.Length-156||U32(ram,own)!=U32(ram,team))return rows;
+  if(U32(ram,own)==0){
+   string lead=four?Member(ram,own,4):"-";
+   if(lead=="-"||lead!=Member(ram,team,4))return rows;
+  }
   int root=enemy-(four?(hg?0x523c:code.StartsWith("CPU")?0x488c:0x47f0):(bw?0x1a1c:0x14c8));
   if(root<0)return rows;
   int stride=4,active=2;
@@ -502,7 +562,19 @@ internal sealed class PartyReader {
   // root points to battleMons[0].statBoosts, not the start of BattleMon.
   int fieldAt=root-0x18-0x2bc0;
   uint[] volatile4=four?new uint[64]:null;
-  bool gravity=false;
+  bool gravity=false,magicRoom=false;
+  if(!four&&code.Length==4&&"JDFIOS".IndexOf(code[3])>=0){
+   bool jp=code[3]=='J';
+   int field=team-(bw?(jp?0x3e600:0x3e5c0):(jp?0x40ae4:0x40b04));
+   int[] turns5=Array.ConvertAll(new[]{1,2,6,7},id=>FieldTurns5(ram,field,id));
+   gravity=turns5[1]!=0;magicRoom=turns5[3]!=0;
+   // Weather and remaining turns precede the room tables. 255 never ticks down.
+   uint sky=field>=0&&field<=ram.Length-8?U32(ram,field):0;
+   uint duration=sky>0&&sky<=4?U32(ram,field+4):0;
+   if(duration==0||duration>8&&duration!=255)sky=duration=0;
+   if(sky!=0||Array.Exists(turns5,v=>v>0))
+    battlers.Add("field5 "+String.Join(" ",turns5)+" "+sky+" "+duration);
+  }
   string fieldLine=null;
   if(four&&fieldAt>=0&&fieldAt<=ram.Length-0x54){
    uint mask=U32(ram,fieldAt),turns=U32(ram,fieldAt+4);
@@ -514,25 +586,34 @@ internal sealed class PartyReader {
    }
   }
   var foeColumns=!four&&!multi&&(ordinaryTriple||active==2)?new string[active]:null;
+  var identities=four?new Identity4[4]:null;
   int first=-1,second=-1,third=-1;
   for(int position=0;position<active*2;position++){
    bool opponent=(position&1)!=0;
    // A separate trainer's active member is not a slot in our party.
    if(multi&&!opponent&&position!=0)continue;
+   bool recovered=false,transformed5=false,disguised5=false;
    int stage,member=-1,live=-1;
    if(four){
     stage=root+position*0xc0;
     if(ram[stage]!=6)continue;
-    uint pid=U32(ram,stage+0x50);
-    if(pid==0)continue;
-    for(int j=0;j<6;j++){
-     int at=(opponent?enemy:own)+j*236;
-     if(at<=ram.Length-236&&U32(ram,at)==pid){member=at;break;}
-    }
+    if(stage<24||stage-24>ram.Length-0xc0)continue;
+    member=FindMember4(ram,opponent?enemy:own,stage-24,previous==null?null:previous[position],out recovered);
+    if(member>=0&&position>=2&&identities[position-2]!=null&&identities[position-2].address==member)continue;
    }else{
     live=Pointer(ram,0x2000000+root+(opponent?0x1c:0)+position/2*stride);
-    if(live<0||live>ram.Length-0x138)continue;
-    member=Pointer(ram,0x2000000+live+(opponent&&U32(ram,live+4)!=0?4:0));
+    if(live<0||live>ram.Length-0x142)continue;
+    // TransformSet preserves the party pointer. Illusion supplies a separate
+    // display member at +4, which can have a different level than the user.
+    disguised5=opponent&&(U32(ram,live+4)!=0||(ram[live+0x1b]&0x40)!=0);
+    transformed5=!disguised5&&(ram[live+0x1b]&0x20)!=0;
+    if(disguised5){
+     // A failed snapshot must not expose the underlying lead via the fallback.
+     rows[8]="-";
+     if(position==1)result[8]="-";
+     if(U32(ram,live+4)==0)continue;
+    }
+    member=Pointer(ram,0x2000000+live+(disguised5?4:0));
     stage=live+0xfc;
    }
    if(member<0)continue;
@@ -541,17 +622,29 @@ internal sealed class PartyReader {
    var fields=mon.Split();
    int slot=opponent?8:-1;
    if(!opponent){
-    for(int j=2;j<8;j++)if(rows[j].StartsWith(fields[0]+" "+fields[1]+" ")){slot=j;break;}
+    for(int j=2;j<8;j++)if(rows[j].StartsWith(fields[0]+" "+fields[1]+" ")){
+     if(four){
+      var saved=rows[j].Split();
+      if(saved[29]!=fields[29]||saved[3]!=fields[3]||saved[2]!=fields[2])continue;
+      if(slot>=0){slot=-1;break;}
+     }
+     slot=j;
+     if(!four)break;
+    }
     if(slot<0||slot-2==first||slot-2==second)continue;
    }
    if(!four){
     int hp=U16(ram,live+0x10),max=U16(ram,live+14);
     int level=ram[live+0x18];
     if(max<1||max>1024||hp>max||level<1||level>100)continue;
-    if(opponent&&level!=int.Parse(fields[2]))continue;
+    if(opponent&&!disguised5&&level!=int.Parse(fields[2]))continue;
+    if(disguised5){
+     fields[2]=level.ToString();
+     battlers.Add("active5 "+(6+position/2)+" "+fields[1]);
+    }
     // BattleHandlerGen5._readBattleStats: only player stats are exposed.
     // During a switch the battle block can be partially populated.
-    if(!opponent){
+    if(!opponent&&!transformed5){
      bool complete=true;
      for(int j=0;j<5;j++){
       int stat=U16(ram,live+0xee+2*j);
@@ -563,7 +656,7 @@ internal sealed class PartyReader {
      }else if(level!=int.Parse(fields[2]))continue;
     }
     fields[4]=max.ToString();fields[10]=hp.ToString();
-    for(int j=0;j<4;j++){
+    if(!transformed5&&!disguised5)for(int j=0;j<4;j++){
      int move=live+0x104+14*j;
      fields[12+j*2]=U16(ram,move).ToString();fields[13+j*2]=ram[move+2].ToString();
     }
@@ -572,22 +665,45 @@ internal sealed class PartyReader {
    if(Array.Exists(offsets,n=>ram[stage+n]>12))continue;
    string condition=null;
    if(four){
-    string liveData=Battle4(ram,stage,member,fields,opponent?6+position/2:slot-2,gravity,out condition);
+    string liveData=Battle4(ram,stage,member,fields,opponent?6+position/2:slot-2,gravity,recovered,out condition);
     if(liveData!=null){
+     identities[position]=new Identity4{address=member,pid=uint.Parse(fields[1]),ot=uint.Parse(fields[29])};
      battlers.Add(liveData);
      Volatile4(ram,stage-0x18,volatile4,position);
     }
    }
    // capture.lua uses the species field as its base, 12 bytes past live.
    // Ignore incomplete swaps and the disguised opponent's underlying data.
-   else if(U16(ram,live+12)==int.Parse(fields[0])&&(!opponent||U32(ram,live+4)==0)){
+   else if(U16(ram,live+12)==int.Parse(fields[0])&&!disguised5){
     int t1=ram[live+0xf8],t2=ram[live+0xf9];
     if(t1<=16&&t2<=16){
      int status=0;
      for(int j=0;j<5;j++)if((ram[live+0x20+4*j]&7)!=0){status=j+1;break;}
      string saved=Condition(ram,member);
      condition=status+saved.Substring(saved.IndexOf(' '));
-     battlers.Add("active5 "+(opponent?6+position/2:slot-2)+" "+fields[1]+" "+t1+" "+t2+" 0");
+     // BattleMon in BW overlay 93 and B2W2 overlay 167. SetWeight stores
+     // the current hectograms after Autotomize, before ability/item modifiers.
+     int weight=U16(ram,live+0x13e),ability=U16(ram,live+0x13c);
+     int item=U16(ram,live+0x12),form=ram[live+0x141];
+     // BattleMon conditions 16 and 19 use the low three bits of each word.
+     bool suppressed=(ram[live+0x5c]&7)!=0;
+     bool embargo=(ram[live+0x68]&7)!=0;
+     bool itemOff=magicRoom||embargo||(!suppressed&&ability==103);
+     bool grounded=gravity||(!itemOff&&item==278);
+     int disabled=(suppressed?1:0)|(itemOff?2:0)|(grounded?4:!itemOff&&item==541?8:0);
+     string extra=weight>=1&&weight<=10000&&ability<=164&&item<=638&&form<32
+      ?weight+" "+ability+" "+item+" "+form+" "+disabled:"0";
+     if(transformed5&&extra!="0"){
+      var copied=new int[13];
+      for(int j=0;j<5;j++)copied[j]=U16(ram,live+0xee+2*j);
+      for(int j=0;j<4;j++){
+       int at=live+0x104+14*j;
+       copied[5+2*j]=U16(ram,at);
+       copied[6+2*j]=ram[at+2];
+      }
+      extra+=" "+String.Join(" ",copied);
+     }
+     battlers.Add("active5 "+(opponent?6+position/2:slot-2)+" "+fields[1]+" "+t1+" "+t2+" "+extra);
     }
    }
    mon=String.Join(" ",fields)+" "+String.Join(" ",Array.ConvertAll(offsets,n=>ram[stage+n].ToString()))+" "+(condition??Condition(ram,member));
@@ -626,6 +742,7 @@ internal sealed class PartyReader {
     result[8]="-";
    }
   }
+  lastBattle4=identities;
   result[9]=first+rows[9].Substring(rows[9].IndexOf(' '));
   if(fieldLine!=null&&battlers.Count>=2){
    int count=second>=0?4:2;

@@ -16,3 +16,4 @@ roms/
 *.prp
 *.state
 *.ds?
+__pycache__/

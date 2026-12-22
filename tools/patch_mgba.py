@@ -36,6 +36,32 @@ def patch_once(path, marker, before, after):
         path.write_text(text.replace(before, after), encoding="utf-8")
 
 root = Path(sys.argv[1])
+binding = root/"src/core/scripting.c"
+decl = "mSCRIPT_DECLARE_STRUCT_VOID_D_METHOD(mCore, reset, 0);"
+patch_once(binding, "_pilotPause", decl, """#include <mgba/core/thread.h>
+static void _pilotPause(struct mCore* core) {
+    struct mCoreThread* thread = mCoreThreadGet();
+    if (thread && thread->core == core) mCoreThreadPauseFromThread(thread);
+}
+mSCRIPT_DECLARE_STRUCT_VOID_METHOD(mCore, pilotPause, _pilotPause, 0);
+""" + decl)
+method = "mSCRIPT_DEFINE_STRUCT_METHOD(mCore, setKeys)"
+patch_once(binding, "STRUCT_METHOD(mCore, pilotPause)", method,
+           method + "\n\tmSCRIPT_DEFINE_STRUCT_METHOD(mCore, pilotPause)")
+paused = 'QMetaObject::invokeMethod(controller, "paused");'
+if "pilot pause refresh" not in c:
+    assert c.count(paused)==1
+    c=c.replace(paused, """// pilot pause refresh after suppressed fast-forward frames
+        if (controller->m_pilotQuiet) {
+            if (!controller->m_hwaccel) {
+                unsigned w, h;
+                context->core->desiredVideoDimensions(context->core, &w, &h);
+                QMutexLocker locker(&controller->m_bufferMutex);
+                memcpy(controller->m_completeBuffer.data(), controller->m_activeBuffer.constData(), w * h * BYTES_PER_PIXEL);
+            }
+            QMetaObject::invokeMethod(controller, "frameAvailable");
+        }
+        """ + paused)
 patch_once(root/'include/mgba/core/sync.h', 'pilotSilence', 'bool audioWait;',
            'bool audioWait;\n\tbool pilotSilence;')
 patch_once(root/'src/platform/sdl/sdl-audio.c', 'pilotSilence',
@@ -81,10 +107,10 @@ bridge="""void CoreController::start() {
                     auto fields = state.readLine(256).trimmed().split(' ');
                     if (fields.size() != 8) return;
                     phase = fields[5].toInt();
-                    wildDone = (phase == 11 || phase == 18 || phase < 0) && state.readAll().contains("wild-end ");
+                    wildDone = (phase < 0) && state.readAll().contains("wild-end ");
                 } else if (!m_pilotQuiet) return;
             }
-            bool quiet = phase == 1 || phase == 5;
+            bool quiet = phase == 1 || phase == 5 || phase == 23;
             bool boost = quiet || phase == 3 || phase == 8 || phase == 16;
             bool silence = boost || phase == 6 || phase == 10;
             if (begin || property("pilotMuted").toBool() != silence ||
@@ -103,12 +129,8 @@ bridge="""void CoreController::start() {
                 setProperty("pilotSearchBoost", boost);
                 updateFastForward();
             }
-            // A completed TID remains in the report while the player advances
-            // the dialogue. Pause once, after leaving quiet fast-forward.
             if (wildDone && !property("pilotWildDone").toBool() && !isPaused()) setPaused(true);
             setProperty("pilotWildDone", wildDone);
-            if (phase == 2 && !property("pilotTidDone").toBool() && !isPaused()) setPaused(true);
-            setProperty("pilotTidDone", phase == 2);
             int audio = (silence || phase == 2) && isPaused() ? 2 : (silence ? 1 : 0);
             if (audio != property("pilotAudioState").toInt()) {
                 if (audio) {
@@ -153,7 +175,7 @@ def tool_menu(s):
     return (s.replace("auto addTool = [this](", 'auto tools = menuBar()->addMenu(QStringLiteral("乱数工具"));\n        auto addTool = [this, tools](')
              .replace("auto action = menuBar()->addAction(title);","auto action = tools->addAction(title);")
              .replace('addTool(QStringLiteral("乱数工具"), "calculator");', '''if (qEnvironmentVariableIsSet("PRP_ID_ENABLED"))
-            addTool(QStringLiteral("表里 ID 乱数"), "calculator");
+            addTool(QStringLiteral("TID/SID 乱数"), "calculator");
         addTool(QStringLiteral("定点乱数"), "static");'''))
 def localize(s):
     s=s.replace("孵蛋乱数", "孵化乱数")
@@ -174,7 +196,7 @@ def localize(s):
             if (checked) QFile::remove(detached);
             else QFile(detached).open(QIODevice::WriteOnly);
         });""")
-    for zh,en in [("乱数工具","RNG Tools"),("表里 ID 乱数","Trainer IDs"),("定点乱数","Static Encounters")]:
+    for zh,en in [("乱数工具","RNG Tools"),("TID/SID 乱数","TID/SID"),("定点乱数","Static Encounters")]:
         s=s.replace('QStringLiteral("'+zh+'")','(qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("'+en+'") : tr("'+zh+'"))')
     s=s.replace('tr("乱数工具")','tr("自动驾驶")').replace('QStringLiteral("RNG Tools")','QStringLiteral("Autopilot")')
     if 'PRP_AUX_GBA' not in s:

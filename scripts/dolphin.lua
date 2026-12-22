@@ -108,6 +108,98 @@ local function checkTeam(base)
  return false
 end
 local probe,before,origin,tries,retry,measured,skipped
+local attempted,previous,errorRolls
+-- The original state is reserved for cancellation. Replay the last few
+-- hundred advances from a separate state, counting input polls, not VIs.
+local near,saving,stopAfterSave,stopAfterLoad
+local poll,fire,early,late,nearTries
+-- TID-only requests may advance beyond the displayed search page. Keep
+-- a single horizon relative to the initial prompt, not one per retry.
+local fallback,baseSeed,candidate,requestedDelay,switching
+-- GC6J name confirmation. Each visible seed change combines two naming
+-- steps. The confirmed ID seed is 79 naming steps plus 1000 calls ahead.
+-- Keep two cursors 79 steps apart; the affine jump is nextSeed^1000.
+local model,planned,planSteps
+local function namingStep(v)
+ v=nextSeed(v)
+ if v>>16>=0x199a then return v,1 end
+ return nextSeed(nextSeed(nextSeed(nextSeed(v)))),5
+end
+local function planNaming(after)
+ local input,v,calls=baseSeed,baseSeed,1000
+ for i=1,79 do
+  local cost
+  v,cost=namingStep(v)
+  calls=calls+cost
+ end
+ local targetAt=distance(baseSeed,origin)
+ if targetAt>1000000 then return false end
+ local index=0
+ while calls<=1000000 do
+  if calls>=targetAt and (not after or calls>targetAt) then
+   local idSeed=(v*0xdd867b21+0xd252c5a8)&0xffffffff
+   local first=nextSeed(idSeed)
+   if idSeed==origin or (fallback and first>>16==goal&65535) then
+    local ids=(first>>16)|(nextSeed(first)&0xffff0000)
+    if ids~=0 and index>0 then
+     if idSeed~=origin then candidate=candidate+1 end
+     origin,goal,press,planned,planSteps=idSeed,ids,input,input,index
+     probe=false
+     return true
+    end
+   end
+   if not fallback then return false end
+  end
+  for i=1,2 do
+   local cost
+   input=namingStep(input)
+   v,cost=namingStep(v)
+   calls=calls+cost
+  end
+  index=index+2
+ end
+ return false
+end
+local function nextCandidate()
+ if not fallback then return false end
+ if model then
+  if not planNaming(true) then return false end
+  attempted,previous,errorRolls,tries={},nil,nil,0
+  poll,fire,early,late,nearTries=0,nil,nil,nil,0
+  skipped,switching=false,true
+  return true
+ end
+ local at=distance(baseSeed,origin)
+ if at>1000000 then return false end
+ local delay=measured or requestedDelay
+ local v=origin
+ for i=at+1,1000000 do
+  v=nextSeed(v)
+  local first=nextSeed(v)
+  if i>delay and first>>16==goal&65535 then
+   local pair=(first>>16)|(nextSeed(first)&0xffff0000)
+   if pair~=0 then
+    candidate,origin,goal=candidate+1,v,pair
+    press=v
+    for j=1,delay do press=((press-0x269ec3)*0xb9b33155)&0xffffffff end
+    attempted,previous,errorRolls,tries={},nil,nil,0
+    poll,fire,early,late,nearTries=0,nil,nil,nil,0
+    probe,skipped,switching=false,false,true
+    return true
+   end
+  end
+ end
+ return false
+end
+local function nextPoll(err)
+ if err>0 then late=poll else early=poll end
+ if early and late then
+  if late-early<=1 then return nil end
+  return (early+late)//2
+ end
+ local shift=math.max(1,math.floor(math.abs(err)*1.3))
+ return err>0 and math.max(1,poll-shift) or poll+shift
+end
 local function measure(trainer)
  local a,found=nextSeed(press),nil
  for i=0,10000 do
@@ -124,13 +216,26 @@ local function restore(again)
  retry=again
  ReleaseButton("A")
  phase,steps=7,0
- LoadState(false,rollback)
+ LoadState(false,again and kind==16 and near or rollback)
 end
 function onStateSaved()
- if phase==1 then phase=3 end
+ if phase~=1 then return end
+ if saving then
+  near,saving,poll,nearTries=saving,nil,0,0
+  if stopAfterSave then stopAfterSave=false restore() return end
+ end
+ phase=3
 end
 function onStateLoaded()
  if phase==7 then
+  previous=nil
+  if stopAfterLoad then
+   stopAfterLoad=false
+   if retry and near then restore() return end
+   retry=false
+  end
+  if switching then near,switching=nil,false end
+  if near then poll=0 end
   if retry then phase,steps,retry=3,0,false
   else
    phase,active=skipped and -8 or -1,false
@@ -147,11 +252,16 @@ local function control(seed,trainer)
    f:close()
    if offset and os.remove(path) then
     if k==9 and not active then phase=-2
-    elseif k==9 and active and phase~=7 then
+    elseif k==9 and active and phase==7 then stopAfterLoad=true
+    elseif k==9 and active and saving then stopAfterSave=true
+    elseif k==9 and active then
      if phase==1 then phase,active=-2,false else restore() end
     elseif k==23 and not active then
      -- Same request order as mGBA: seed, PID, packed IVs, trainer, offset, key, species.
+     near,saving,stopAfterSave,stopAfterLoad=nil,nil,false,false
      skipped=false
+     model,planned=false,nil
+     fallback,switching=false,false
      kind,desiredPid,desiredIvs,desiredSpecies=k,s,target,dex
      if not dex or dex<1 or dex>411 or offset~=trainer or button~=1 or adjust<0 or adjust>10000
         or checkTeam(party) or checkTeam(map[3]) then phase=-4
@@ -167,18 +277,25 @@ local function control(seed,trainer)
       end
      end
     elseif k==16 and not active then
+     model,planned,planSteps=code=="GC6J" and button==79,nil,nil
+     fallback,baseSeed,candidate,requestedDelay,switching=not xd and adjust==1,seed,1,offset,false
      kind,origin,tries,measured,skipped=k,target,0,nil,false
+     attempted,previous,errorRolls={},nil,nil
+     near,saving,stopAfterSave,stopAfterLoad=nil,nil,false,false
+     poll,fire,early,late,nearTries=0,nil,nil,nil,0
      local one=nextSeed(target)
      goal=t|(s<<16)
      press=target
      if offset<0 or offset>10000 or goal==0 or (one>>16)~=t or (nextSeed(one)>>16)~=s then
       phase=-4
      else
-      probe=offset==0 and not xd
+      probe=offset==0 and not xd and not model
       if probe then press=seed end
       for i=1,offset do press=((press-0x269ec3)*0xb9b33155)&0xffffffff end
+      local validPlan=not model or planNaming(false)
       remaining=distance(seed,press)
-      if remaining>1000000 then phase=-4
+      if not validPlan then phase=-12
+      elseif remaining>1000000 then phase=-4
       else
        phase,active,steps=1,true,0
        rollback="Pilot-"..dir:match("(%x+)$")..".sav"
@@ -194,19 +311,43 @@ local function control(seed,trainer)
  if phase==3 then
   if kind==16 and probe then press,probe=seed,false end
   remaining=distance(seed,press)
+  if kind==16 and not xd and not near and remaining>=128 and remaining<=300 then
+   saving=rollback..".near.sav"
+   phase,steps=1,0
+   SaveState(false,saving)
+   return
+  end
+  if near then
+   poll=poll+1
+   if fire then
+    if poll<fire then return end
+    press,remaining=seed,0
+   end
+  end
+  -- A video frame can consume multiple RNG calls. Sample the first
+  -- reachable point after a small crossing, then bracket it on replay.
+  if kind==16 and not xd and previous and distance(press,seed)<=64 and not attempted[seed] then
+   press,remaining=seed,0
+  end
   if remaining==0 then
+   if kind==16 then attempted[press]=true end
    before=trainer
    PressButton("A") phase,steps=6,0
-  elseif remaining>1000000 or steps>1001000 then
+  elseif remaining>1000000 or steps>(model and 2001000 or 1001000) then
    skipped=kind==16
-   restore()
-  end
+   restore(skipped and remaining>1000000 and nextCandidate())
+  else previous=seed end
  elseif phase==6 then
-  if steps==1 then ReleaseButton("A") end
+  -- Dolphin can poll twice per video frame. Keep A down through a game input cycle.
+  if kind==16 and not xd and steps<4 then PressButton("A")
+  elseif steps==(kind==16 and not xd and 4 or 1) then ReleaseButton("A") end
   if kind==23 and (checkTeam(party) or checkTeam(map[3])) then phase,active=11,false
   elseif kind==16 and trainer~=0 and trainer~=before and party then
    if trainer==goal then
-    remaining,phase,active=measure(trainer) or 0,4,false
+    if not xd and steps<4 then ReleaseButton("A") end
+    errorRolls=0
+    measured=measure(trainer)
+    remaining,phase,active=measured or 0,4,false
    elseif not xd then
     local delta=measure(trainer)
     if delta then
@@ -214,9 +355,18 @@ local function control(seed,trainer)
      local aim=origin
      for i=1,delta do aim=((aim-0x269ec3)*0xb9b33155)&0xffffffff end
      tries=tries+1
-     local again=tries<=3 and aim~=press
+     errorRolls=distance(aim,press)
+     if errorRolls>=0x80000000 then errorRolls=errorRolls-0x100000000 end
+     if errorRolls>0 and previous and distance(previous,aim)<=64 and not attempted[previous] then aim=previous end
+     local again=tries<=5 and not attempted[aim]
+     if near then
+      nearTries=nearTries+1
+      fire=nextPoll(errorRolls)
+      again=nearTries<12 and fire~=nil and fire~=poll and fire<3000
+     end
+     skipped=not again
      press=aim
-     restore(again)
+     restore(again or nextCandidate())
     elseif steps>600 then restore() end
    elseif steps>600 then restore() end
   elseif steps>600 then restore() end
@@ -228,6 +378,7 @@ function onScriptCancel()
   os.remove(dir.."/frame")
  end
 end
+local sampleFrame,sampleRolls,rate
 function onScriptUpdate()
  if not map then return end
  tick=tick+1
@@ -236,6 +387,13 @@ function onScriptUpdate()
  local step=distance(past,seed)
  rolls=step>1000000 and 0 or rolls+step
  past=seed
+ local frame=GetFrameCount()
+ if not sampleFrame or frame<sampleFrame or step>1000000 then
+  sampleFrame,sampleRolls,rate=frame,rolls,nil
+ elseif frame-sampleFrame>=60 then
+  rate=(rolls-sampleRolls)/(frame-sampleFrame)
+  sampleFrame,sampleRolls=frame,rolls
+ end
  local trainer=0
  party=nil
  if ptr>=0x80000000 and ptr<0x81800000 then
@@ -251,9 +409,19 @@ function onScriptUpdate()
  local path=dir.."/frame"
  local file=io.open(path,"w")
  if not file then return end
+ local predicted=0
+ if phase==3 and rate and rate>0 and remaining<=1000000 then
+  predicted=frame+math.ceil(remaining/rate)
+ end
  local shown=phase
+ local pending=remaining
+ if near and phase==3 and fire then
+  local left=math.max(0,fire-poll)
+  predicted=frame+math.ceil(left/2)
+  pending=rate and math.ceil(left*rate/2) or 0
+ end
  if kind==23 and active then shown=phase==6 and 10 or 8 end
- file:write(string.format("%08X %d %d %s %d %d\n%d\n",seed,GetFrameCount(),rolls,code,shown,remaining,trainer))
+ file:write(string.format("%08X %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d\n%d\n",seed,frame,rolls,code,shown,pending,measured or 0,tries or 0,errorRolls or 0,predicted,near and nearTries or -1,fallback and candidate or 0,fallback and origin or 0,fallback and goal or 0,planned or 0,planSteps or 0,trainer))
  local hasTeam=false
  for i=0,5 do
   local row=party and member(party+i*stride) or "-"

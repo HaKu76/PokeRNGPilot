@@ -19,6 +19,8 @@ public partial class Pilot {
  readonly Label telemetry=new Label{AutoSize=false};
  uint nativeFrame,nativeAdvances,emeraldOrigin;
  ushort? paintingTimer;
+ uint GbaOrigin{get{return EmeraldGenerator?emeraldOrigin:AdvanceSeed(data[0],unchecked(0u-nativeAdvances));}}
+ uint GbaAdvances{get{return EmeraldGenerator?idDistance(emeraldOrigin,data[0]):nativeAdvances;}}
  bool EmeraldGenerator{get{return romCode!=null&&romCode.StartsWith("BPE");}}
  void ReadEmeraldOrigin(string[] report){
   paintingTimer=null;
@@ -41,8 +43,9 @@ public partial class Pilot {
    using(var stream=File.OpenRead(path)){stream.Position=175;nativeJapanese=stream.ReadByte()==74;}
    string exe=Resource(@"mGBA\mGBA.exe");
    if(!File.Exists(exe))throw new FileNotFoundException(UI.T("请使用包含 mGBA 的完整发布目录。","mGBA is missing."),exe);
-   var states=Library.PrepareStorage(path,romCode);
    var batteryPath=Library.Battery(path,romCode);
+   using(var saveLease=new Library.SaveLease(batteryPath,false)){
+   var states=Library.PrepareStorage(path,romCode);
    if(File.Exists(batteryPath)){
     long length=new FileInfo(batteryPath).Length;
     if(!EmeraldSaveSize(length)&&!(RubySapphire&&length==131072))throw new InvalidDataException(UI.T("存档大小为 ","Save size ")+length+UI.T(" 字节。支持 128 KiB 或附带 16 字节 RTC 的存档。\n"," bytes. Expected 128 KiB with optional 16-byte RTC.\n")+batteryPath);
@@ -65,6 +68,8 @@ public partial class Pilot {
     launch.EnvironmentVariables["PRP_RTC_MS"]=new DateTimeOffset(LaunchClock.Value).ToUnixTimeMilliseconds().ToString();
    ApplyKeyboard(Path.Combine(Path.GetDirectoryName(exe),"config.ini"),false);
    native=Process.Start(launch);
+   saveLease.Track(native);
+   }
    gameWindow=IntPtr.Zero;
    lastReport=DateTime.MinValue;showTidPause=tidWasPaused=waitingReply=false;
    loaded=busy=rsIdsReady=confirmedZero=false;Array.Clear(data,0,4);
@@ -77,12 +82,12 @@ public partial class Pilot {
    layoutIds();
    searchFast.Visible=false;
    luaButton.Text=UI.T("脚本目录","Scripts");modeLabel.Text=UI.T("正在连接…","Connecting…");
-   nameHint.Text=nativeJapanese?UI.T("输入名字，光标停在 おわる\n然后点击生成表 ID","Highlight おわる.\nClick Generate TID."):UI.T("输入名字，将光标移到确定\n然后点击生成表 ID","Highlight Done.\nClick Generate TID.");
-   dialogHint.Text=UI.T("请停在博士的最后一句\n然后点击生成里 ID","Stop at the last prompt.\nClick Generate SID.");
-   if(sidGuide.Image!=null)dialogHint.Text=UI.T("请停在此画面\n然后点击生成里 ID","Stop here.\nClick Generate SID.");
-   else if(Frlg)dialogHint.Text=UI.T("停在大木博士的最后一句\n然后点击生成里 ID","Stop at Oak’s last prompt.\nClick Generate SID.");
+   nameHint.Text=nativeJapanese?UI.T("输入名字，光标停在 おわる\n然后点击生成 TID","Highlight おわる.\nClick Generate TID."):UI.T("输入名字，将光标移到确定\n然后点击生成 TID","Highlight Done.\nClick Generate TID.");
+   dialogHint.Text=UI.T("请停在博士的最后一句\n然后点击生成 SID","Stop at the last prompt.\nClick Generate SID.");
+   if(sidGuide.Image!=null)dialogHint.Text=UI.T("请停在此画面\n然后点击生成 SID","Stop here.\nClick Generate SID.");
+   else if(Frlg)dialogHint.Text=UI.T("停在大木博士的最后一句\n然后点击生成 SID","Stop at Oak’s last prompt.\nClick Generate SID.");
    progress.Text=UI.T("正在启动","Starting ")+Library.GameName(romCode.Substring(0,3));
-   status.Text=UI.T("连接后将自动显示游戏帧和种子。","Waiting for game");
+   status.Text=UI.T("连接后将自动显示游戏帧和 Seed。","Waiting for game");
    RefreshButtons();
   }
   if(mode==21||mode==22)OpenBattle(mode==22);
@@ -100,7 +105,7 @@ public partial class Pilot {
  IntPtr gameWindow;
  bool draggingNative;
 
- void OpenPair(){if(FieldBusy||PairBusy)return;HideField();if(RubySapphire){Home.RubyPairs(staticPath);return;}if(starterActive){OpenStarter();return;}if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Hide();if(staticTools!=null&&!staticTools.IsDisposed)staticTools.Hide();ShowCalc();ShowTools();calculator.Activate();}
+ void OpenPair(){if(seedSearch!=null||FieldBusy||PairBusy)return;HideField();if(RubySapphire){Home.RubyPairs(staticPath);return;}if(starterActive){OpenStarter();return;}if(starterWindow!=null&&!starterWindow.IsDisposed)starterWindow.Hide();if(staticTools!=null&&!staticTools.IsDisposed)staticTools.Hide();ShowCalc();ShowTools();calculator.Activate();}
  static Rectangle BoundsOf(IntPtr h,bool visible){
   Edges r;
   if(visible?DwmGetWindowAttribute(h,9,out r,16)!=0:!GetWindowRect(h,out r))return Rectangle.Empty;
@@ -284,15 +289,19 @@ public partial class Pilot {
  delegate void TidTrace(int frame,ulong cycles,int timer,int pcm,int sample,int actual,int latency);
  [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
  static extern int tidSearchLane(byte[] rom,int length,byte[] initial,int size,int target,int lane,int stride,int limit,StopLane stop,[MarshalAs(UnmanagedType.I1)] bool predict,TidTrace trace);
+ [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
+ static extern int frlgSeedLane(byte[] rom,int length,byte[] initial,int size,byte[] mask,int maskSize,int lane,int stride,int limit,StopLane stop);
+ RsStep seedSearch;
+ string seedNotice;
  System.Threading.CancellationTokenSource tidStop;
  int tidJob;
  void StopWorkers(){
   if(tidStop!=null){tidStop.Cancel();tidStop=null;}
  }
- async void StartWorkers(int job,int target,string romPath,string dir){
+ async void StartWorkers(int job,int target,string romPath,string dir,byte[] origins=null){
   StopWorkers();
   var cancel=tidStop=new System.Threading.CancellationTokenSource();
-  string file=Path.Combine(dir,"tid-"+job);
+  string file=Path.Combine(dir,(origins==null?"tid-":"seed-")+job);
   try{
    for(int i=0;i<250&&!File.Exists(file);i++)await Task.Delay(20,cancel.Token);
    if(!File.Exists(file)||cancel.IsCancellationRequested)return;
@@ -303,8 +312,8 @@ public partial class Pilot {
    StopLane stop=()=>cancel.IsCancellationRequested||System.Threading.Volatile.Read(ref winner)>=0?1:0;
    // The extra worker can skip unlikely frames. All original lanes still
    // cover their complete ranges, even if the timer is unavailable.
-   var tasks=new Task[workers+1];
-   tasks[workers]=Task.Run(()=>{
+   var tasks=new Task[origins==null?workers+1:workers];
+   if(origins==null)tasks[workers]=Task.Run(()=>{
     StreamWriter log=null;
     TidTrace trace=null;
     bool failed=false;
@@ -329,15 +338,19 @@ public partial class Pilot {
    for(int i=0;i<workers;i++){
     int index=i;
     tasks[i]=Task.Run(()=>{
-     int frame=tidSearchLane(rom,rom.Length,state,state.Length,target,index,workers,300000,stop,false,null);
+     int frame=origins==null?tidSearchLane(rom,rom.Length,state,state.Length,target,index,workers,300000,stop,false,null):
+      frlgSeedLane(rom,rom.Length,state,state.Length,origins,origins.Length,index,workers,300000,stop);
      if(frame>=0)System.Threading.Interlocked.CompareExchange(ref winner,frame,-1);
     },cancel.Token);
    }
    await Task.WhenAll(tasks);
    if(winner>=0&&!cancel.IsCancellationRequested)Atomic(file+".hit",Encoding.ASCII.GetBytes(winner.ToString()));
   }catch(OperationCanceledException){}catch(IOException){}catch(UnauthorizedAccessException){}
+  catch(EntryPointNotFoundException){} // Older builds still run the foreground sweep.
  }
  void ClearNativeReadings(){
+  seedNotice=null;
+  if(seedSearch!=null)seedSearch.EndSeed(-3,0);
   if(battle!=null&&!battle.IsDisposed)battle.Dispose();
   CloseTracker();
   plan=null;
@@ -350,7 +363,8 @@ public partial class Pilot {
   status.Text=telemetry.Text="";RefreshButtons();
  }
  // mGBA publishes this flag only after its audio callback has been silenced.
- string ResumeHint{get{return String.Format(UI.T("游戏已暂停，按 {0} 继续","Paused. Press {0} to resume."),BindForm.DisplayKey(keys[11]));}}
+ string ResumeHint{get{return String.Format(UI.T("游戏已暂停，按 {0} 解除暂停，继续游戏","Paused. Press {0} to resume."),BindForm.DisplayKey(keys[11]));}}
+ string DolphinWaitHint{get{return String.Format(UI.T("若游戏已暂停，请在 Dolphin 窗口按 {0} 解除暂停，自动操作将继续。","If paused, press {0} in Dolphin to resume automation."),BindForm.DisplayKey(keys[11]));}}
  string WaitForGame{get{return bridgeDir!=null&&File.Exists(Path.Combine(bridgeDir,"frame.paused"))?ResumeHint:UI.T("等待游戏响应","Waiting for game");}}
  Label pauseTarget;
  string beforePause;
@@ -385,8 +399,8 @@ public partial class Pilot {
  }
  string SidFailure(int stage){
   switch(stage){
-   case -7:return UI.T("未读到里 ID，请停在图中最后一句","No SID. Stop on the last prompt.");
-   case -8:return UI.T("表 ID 不符，请重新读取游戏","TID changed. Read the game again.");
+   case -7:return UI.T("未读到 SID，请停在图中最后一句","No SID. Stop on the last prompt.");
+   case -8:return UI.T("TID 不符，请重新读取游戏","TID changed. Read the game again.");
    case -9:return UI.T("已错过按键帧，请选更晚的目标","Too late. Choose a later frame.");
    case -10:return UI.T("无法确定偏移值，请核对目标帧","Cannot identify offset. Check the target.");
    case -11:return UI.T("重试 3 次未命中，请核对等待画面","Missed after 3 retries. Check the prompt.");
@@ -400,7 +414,7 @@ public partial class Pilot {
  readonly Stopwatch tryTimer=new Stopwatch();
  string NativeWait(long left){
   if(nativeAudio==2)return UI.T("已暂停","Paused");
-  return (nativeAudio==1?UI.T("已静音运行    ","Muted    "):"")+UI.T("剩余 ","Remaining ")+left.ToString("N0")+UI.T(" 帧"," frames");
+  return (nativeAudio==1?UI.T("已静音运行    ","Muted    "):"")+UI.T("剩余 ","Remaining ")+left.ToString("N0")+UI.T(" 帧"," advances");
  }
  void UpdateIdRunStatus(){
   if(!busy)return;
@@ -425,30 +439,34 @@ public partial class Pilot {
   progress.Text=String.Format(UI.T("已尝试 {0:N0} 次","{0:N0} attempts"),tries)+rateText;
  }
  void BridgeTick(object sender,EventArgs args){
+  if(resumeRtc!=null&&DateTime.UtcNow>restartDeadline)resumeRtc=null;
   if(!NativeRunning){
+   var restart=resumeRtc;resumeRtc=null;
    CloseTracker();
-   HideStaticSession();
+   if(restart==null)HideStaticSession();
    bridgeTimer.Stop();ClearNativeReadings();
-   telemetry.Text=UI.T("mGBA 已退出","mGBA closed");native=null;Home.EndNative();return;
+   telemetry.Text=UI.T("mGBA 已退出","mGBA closed");native=null;Home.EndNative();if(restart!=null)restart();return;
   }
   if(File.Exists(Path.Combine(bridgeDir,"closed"))){
    if(loaded||busy){
-    ClearNativeReadings();HideStaticSession();
+    ClearNativeReadings();if(resumeRtc==null)HideStaticSession();
    }
    return;
   }
   try{NativeEvents();AlignNative();}catch(IOException){}
   string file=Path.Combine(bridgeDir,"frame");
   try{
+   if(seedSearch!=null)seedSearch.PauseHint();
    if(showTidPause||busy||starterActive||FieldBusy||PairBusy){
     var signal=Path.Combine(bridgeDir,"muted");
     nativeAudio=File.Exists(signal)?(File.ReadAllText(signal)=="2"?2:1):0;
     if(showTidPause&&!busy){
-     if(nativeAudio==2&&!tidWasPaused){
+     bool pausedNow=File.Exists(Path.Combine(bridgeDir,"frame.paused"));
+     if(pausedNow&&!tidWasPaused){
       tidWasPaused=true;RefreshButtons();
-      status.Text=String.Format(UI.T("已暂停，按 {0} 继续对话","Paused. Press {0} to resume."),BindForm.DisplayKey(keys[11]));
-     }else if(tidWasPaused&&nativeAudio!=2){
-      showTidPause=tidWasPaused=false;RefreshButtons();status.Text=UI.T("请停在博士的最后一句","Stop at the final prompt.");
+      status.Text=ResumeHint;
+     }else if(tidWasPaused&&!pausedNow){
+      showTidPause=tidWasPaused=false;RefreshButtons();status.Text=requestedId==3?UI.T("可以继续游戏","Ready"):UI.T("请停在博士的最后一句","Stop at the final prompt.");
      }
     }
     UpdateIdRunStatus();
@@ -462,16 +480,36 @@ public partial class Pilot {
    if(fields.Length!=8)return;
    var x=Array.ConvertAll(fields,long.Parse);
    lastReport=time;
-   nativeFrame=(uint)x[0];nativeAdvances=(uint)x[1];data[0]=(uint)x[2];data[1]=(uint)x[4];
+   nativeFrame=(uint)x[0];nativeAdvances=(uint)x[1];data[0]=(uint)x[2];
+   // Title transitions temporarily overwrite the trainer block. Keep the
+   // Continue identity for the selected encounter until the save reloads.
+   if(seedSearch==null&&!(Frlg&&x[5]==24&&nativeAdvances<16))data[1]=(uint)x[4];
+   if(seedSearch!=null){
+    int phase=(int)x[5];
+    if(phase==23){seedSearch.ProgressSeed(x[6],(uint)x[7]);return;}
+    if(File.Exists(Path.Combine(bridgeDir,"tid-pending"))||File.Exists(Path.Combine(bridgeDir,"request")))return;
+    if(phase!=24&&phase>=0)return;
+    seedSearch.EndSeed(phase,(uint)x[7]);
+    if(phase==24)UpdateStaticLive(GbaAdvances,"");
+    return;
+   }
+   if(seedNotice!=null&&(x[5]!=24||nativeAdvances>2)){
+    if(starterStatus!=null&&starterStatus.Text==seedNotice)starterStatus.Text="";
+    if(field!=null&&!field.IsDisposed&&field.RunStatus.Text==seedNotice)field.RunStatus.Text="";
+    seedNotice=null;
+   }
    ReadEmeraldOrigin(report);
+   if(staticRtc!=null&&!staticRtc.IsDisposed)staticRtc.Check();
+   if(field!=null&&!field.IsDisposed&&field.rtc!=null)field.rtc.Check();
    // RS reuses the temporary TID field for the trainer initialization flag.
    rsIdsReady=RubySapphire&&x[3]==1;
-   data[3]=RubySapphire?0u:(uint)x[3];
-   telemetry.Text=String.Format(UI.T("模拟帧 {0:N0}    RNG 推进 {1:N0}\n当前种子  {2:X8}","Frame {0:N0}    RNG {1:N0}\nSeed  {2:X8}"),nativeFrame,x[1],data[0]);
+   confirmedZero=!RubySapphire&&x[3]==65536;
+   data[3]=RubySapphire||confirmedZero?0u:(uint)x[3];
+   telemetry.Text=String.Format(UI.T("模拟帧 {0:N0}    RNG 帧数 {1:N0}\n当前 Seed  {2:X8}","Frame {0:N0}    RNG {1:N0}\nSeed  {2:X8}"),nativeFrame,GbaAdvances,data[0]);
    if(field!=null&&!field.IsDisposed)field.UpdateRiver(report);
    if(team!=null&&!team.IsDisposed&&report.Length>=8)team.UpdateTeam(report,(uint)x[4]);
-   UpdateStaticLive(EmeraldGenerator?idDistance(emeraldOrigin,data[0]):x[1],report.Length>1?report[1]:"");
-   if(!loaded){loaded=true;if(calculator!=null&&!calculator.IsDisposed)calculator.SetConnected(true);progress.Text=UI.T("已连接 mGBA","Connected");status.Text=UI.T("在取名界面生成表 ID。","Generate TID at the name screen.");RefreshButtons();}
+   UpdateStaticLive(GbaAdvances,report.Length>1?report[1]:"");
+   if(!loaded){loaded=true;if(calculator!=null&&!calculator.IsDisposed)calculator.SetConnected(true);progress.Text=UI.T("已连接 mGBA","Connected");status.Text=UI.T("在取名界面生成 TID。","Generate TID at the name screen.");RefreshButtons();}
    if(battle!=null&&!battle.IsDisposed&&battle.Visible)battle.Report(x,report);
    if(field!=null&&!field.IsDisposed&&field.Visible){
     string info=null;field.NurseryPid=null;field.NurseryTimer=null;
@@ -501,14 +539,20 @@ public partial class Pilot {
     UpdateIdRunStatus();
     if(stage==1&&x[7]>0)progress.Text=String.Format(UI.T("验证候选帧    剩余 {0:N0} 帧","Checking candidate    {0:N0} left"),x[7]);
     else if(stage==1||stage==5)ShowAttempts(x[6]);
-    else if(stage==3)progress.Text=UI.T("里 ID 剩余 ","SID in ")+x[7].ToString("N0")+UI.T(" 帧"," frames");
-    else if(stage==6)progress.Text=sidDelay()==0?UI.T("正在测量偏移值","Measuring offset"):UI.T("正在核对里 ID","Checking SID");
+    else if(stage==3)progress.Text=UI.T("SID 剩余 ","SID in ")+x[7].ToString("N0")+UI.T(" 帧"," frames");
+    else if(stage==6)progress.Text=sidDelay()==0?UI.T("正在测量偏移值","Measuring offset"):UI.T("正在核对 SID","Checking SID");
     else if(stage!=0){
      StopWorkers();
      busy=false;RefreshButtons();
-     if(stage==2){tidWasPaused=false;showTidPause=true;confirmedZero=data[3]==0;t.Value=data[3];SelectPage(true);}
-     progress.Text=stage==2?UI.T("表 ID 已生成 ","TID ")+data[3].ToString("D5"):stage==4?UI.T("两项 ID 已验证","Both IDs verified"):stage==-3?UI.T("即时状态操作失败","State error"):UI.T("已回退","Restored");
+     if(stage==2||stage==4){
+      if(pauseTarget==status)pauseTarget=null;
+      showTidPause=true;tidWasPaused=File.Exists(Path.Combine(bridgeDir,"frame.paused"));
+      if(stage==2){t.Value=data[3];SelectPage(true);}
+      RefreshButtons();
+     }
+     progress.Text=stage==2?UI.T("TID 已生成 ","TID ")+data[3].ToString("D5"):stage==4?UI.T("两项 ID 已验证","Both IDs verified"):stage==-3?UI.T("即时状态操作失败","State error"):UI.T("已回退","Restored");
      status.Text=stage==2?UI.T("请停在博士的最后一句","Stop at the final prompt."):stage==4?UI.T("可以继续游戏","Ready"):SidFailure(stage);
+     if(showTidPause&&tidWasPaused)status.Text=ResumeHint;
      if(stage==4&&requestedId==3)ReadSidCalibration(x[6],true);
      if(stage==2)lastGameTid=null;
      else if(HasTid)lastGameTid=actualTid;
@@ -517,6 +561,10 @@ public partial class Pilot {
    }
    if(!busy&&HasTrainerIds&&plan!=null&&plan.Trainer==data[1]&&automation.Visible)
     ContinueStarterPlan();
+   if(!busy&&!HasTid&&lastGameTid!=null){
+    lastGameTid=null;
+    if(calculator!=null&&!calculator.IsDisposed&&calculator.Visible)calculator.ReadGame();
+   }
    if(!busy&&HasTid&&lastGameTid!=actualTid){
     lastGameTid=actualTid;
     if(calculator!=null&&!calculator.IsDisposed&&calculator.Visible)calculator.ReadGame();
@@ -527,11 +575,12 @@ public partial class Pilot {
  }
  void NativeSearch(int kind){
   if(!NativeRunning||!loaded||starterActive||FieldBusy||PairBusy)return;
+  if(seedSearch!=null)return;
   if(kind!=9&&showTidPause&&tidWasPaused)return;
   uint target=kind==1&&any.Checked?65536:(uint)t.Value;
   uint advance=0;
   if(kind==3){
-   if(!HasTid||data[1]!=0){status.Text=UI.T("需要已生成表 ID、尚未写入里 ID 的游戏。","Generate TID before SID.");return;}
+   if(!HasTid||data[1]!=0){status.Text=UI.T("需要已生成 TID、尚未写入 SID 的游戏。","Generate TID before SID.");return;}
    target=actualTid;
    uint start=idDistance(target,data[0]);
    if(start>10000000){status.Text=UI.T("请检查博士对话位置。","Check the dialogue.");return;}
@@ -543,7 +592,7 @@ public partial class Pilot {
      if(idRows(target,start+sidDelay()+i+20,100000,(int)s.Value,-1,rows)>0){advance=rows[0];break;}
     }
    }
-   if(advance<start+sidDelay()){status.Text=UI.T("推进已过，请重新选择。","Advance passed.");return;}
+   if(advance<start+sidDelay()){status.Text=UI.T("帧已过，请重新选择。","Advance passed.");return;}
   }
   try{
    int job=kind==1&&target<65536&&Environment.ProcessorCount>=4?++tidJob:0;

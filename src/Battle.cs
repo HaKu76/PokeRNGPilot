@@ -74,14 +74,15 @@ public partial class Pilot {
    LabelAt(this,UI.T("起始帧","Start"),16,109,80);Put(this,start,99,109,137,30);
    Put(this,find,246,104,177,36);find.Text=UI.T("搜索目标","Find targets");p.Primary(find);
    Put(this,table,16,155,407,480);table.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
-   table.Columns.Add(UI.T("目标推进","Advances"),82);
-   table.Columns.Add(UI.T("判定前种子","Roll seed"),108);
-   table.Columns.Add(virus?UI.T("队伍位置","Slot"):UI.T("精灵球","Ball"),104);
+   table.Columns.Add(UI.T("帧数","Advances"),82);
+   table.Columns.Add(UI.T("判定前 Seed","Roll seed"),108);
+   table.Columns.Add(virus?UI.T("Slot","Slot"):UI.T("精灵球","Ball"),104);
    table.Columns.Add(UI.T("判定值","Roll"),80);
    table.ColumnClick+=(o,e)=>SortColumn(e.Column);
    Steps=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=Icon,Font=Font,BackColor=Color.White,ClientSize=new Size(326,650)};
    Steps.MinimumSize=Steps.Size;
-   rail=new StepRail(Steps,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));rail.SetBounds(14,10,298,37);
+   rail=new StepRail(Steps,p.romCode,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
+   rail.SetStepBounds(14,298);
    Put(Steps,goal,16,60,294,54);goal.Font=new Font(Font,FontStyle.Bold);
    Put(Steps,guide,16,120,294,64);
    guide.Text=virus?UI.T("请停在此画面\n然后点击自动确认","Wait at the last EXP message.\nClick Auto confirm without pressing A."):
@@ -105,7 +106,7 @@ public partial class Pilot {
    Put(Steps,run,16,365,294,41);p.Primary(run);run.Cursor=Cursors.Hand;rail.PinActions(run);
    if(Program.DebugMode){
     title.Width=276;
-    var log=new Button{Text=UI.T("偏移记录","Offset log")};
+    var log=new Button{Text=UI.T("偏移值记录","Offset log")};
     Put(this,log,304,12,119,33);
     log.Click+=(o,e)=>Library.ShowOffsetLog(this,virus?"pokerus.tsv":"capture.tsv",pilot.bridgeDir);
    }
@@ -264,7 +265,7 @@ public partial class Pilot {
   }
   internal void Report(long[] x,string[] report){
    if(!Visible)return;
-   live.Text=String.Format("Seed  {0:X8}\n",x[2])+UI.T("模拟帧 ","Frame ")+x[0]+UI.T("    推进 ","    Advances ")+x[1];
+   live.Text=String.Format("Seed  {0:X8}\n",x[2])+UI.T("模拟帧 ","Frame ")+x[0]+UI.T("    帧数 ","    Advances ")+x[1];
    if(Working){
     if(File.Exists(request)||x[6]!=job)return;
     if(Virus){
@@ -293,7 +294,7 @@ public partial class Pilot {
     else if(x[5]==16){
      run.Text=UI.T("停止并保留现场","Stop and keep");
      status.Text=again+(pilot.nativeAudio==1?UI.T("已静音快进    ","Muted    "):"")+
-      (offset.Value==0&&observedOffset==0?UI.T("测量投球偏移","Measuring offset"):UI.T("核对摇球结果","Checking throw"));
+      (offset.Value==0&&observedOffset==0?UI.T("测量投球偏移值","Measuring offset"):UI.T("核对摇球结果","Checking throw"));
      if(observedOffset>0)status.Text+="\n"+UI.T("本次偏移值 ","Throw offset ")+observedOffset;
     }
     else if(x[5]==17){
@@ -305,7 +306,7 @@ public partial class Pilot {
      status.Text=UI.T("已保留进度，未确认捕捉结果\n未抓到时，选好球后重新搜索","Result unknown. Progress kept.\nIf missed, select a ball and search again.");
      return;
     }
-    else if(x[5]==10)status.Text=Virus?(x[7]==0?UI.T("正在监控战斗结束时的偏移","Measuring the end of battle"):
+    else if(x[5]==10)status.Text=Virus?(x[7]==0?UI.T("正在监控战斗结束时的偏移值","Measuring the end of battle"):
      again+UI.T("核对偏移值 ","Verifying offset ")+x[7]):again+UI.T("正在核对","Verifying");
     else if(x[5]==11||x[5]<0){
      Working=false;table.Enabled=offset.Enabled=start.Enabled=true;
@@ -318,7 +319,7 @@ public partial class Pilot {
      }
      status.Text=x[5]==11?success:x[5]==-4?UI.T("目标已过或战斗状态已改变","Target passed or battle changed"):
       x[5]==-8?UI.T("战斗未结束，已回退\n请停在最后一条经验值提示","Battle still active. Restored.\nWait at the last EXP message."):
-      x[5]==-9?UI.T("未测到偏移，已回退\n请换一个更晚的目标帧","No offset found. Restored.\nTry a later target."):
+      x[5]==-9?UI.T("未测到偏移值，已回退\n请换一个更晚的目标帧","No offset found. Restored.\nTry a later target."):
       x[5]==-3?UI.T("即时存读档失败","State error"):x[5]==-2?UI.T("已回退","Restored"):UI.T("未命中，已回退","Missed. Restored.");
      if(Virus&&x[5]==11)FillOffset(x[7],true);
      if(x[5]==-1&&x[7]>0&&x[7]<=10000){

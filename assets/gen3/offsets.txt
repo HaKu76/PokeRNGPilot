@@ -1,4 +1,5 @@
-AXVJ|表里 ID|Trainer IDs|75
+AXPJ|TID/SID|TID/SID|75
+AXVJ|TID/SID|TID/SID|75
 AXVJ|裂空座|Rayquaza|4
 AXVJ|铁哑铃|Beldum|165
 AXVJ|甜甜香气|Sweet Scent|259
@@ -7,7 +8,7 @@ BPEJ|甜甜香气|Sweet Scent|263
 BPEJ|裂空座|Rayquaza|96
 BPEJ|游走|Roamer|3
 BPEJ|铁哑铃|Beldum|3
-BPEE|表 ID|TID|76
+BPEE|TID|TID|76
 BPEE|御三家|Starters|2
 BPEE|飘浮泡泡|Castform|12
 BPEE|变隐龙|Kecleon|12
@@ -25,6 +26,6 @@ BPEE|洛奇亚|Lugia|276
 BPEE|代欧奇希斯|Deoxys|501
 BPEE|电球|Voltorb|4
 BPEE|树才怪|Sudowoodo|52
-BPRJ|ID|ID|243
-BPRJ|御三家|Starters|3
+BPRJ|SID|SID|242
+BPRJ|御三家|Starters|2
 BPRJ|卡比兽|Snorlax|3

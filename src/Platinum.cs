@@ -142,7 +142,7 @@ internal sealed class CapturePanel:DsTool {
  readonly CaptureHistory history=new CaptureHistory();
  readonly Label route=new Label{AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(38,64,100)};
  readonly ListView changes=new ListView{View=View.Details,FullRowSelect=true,ShowItemToolTips=true,HeaderStyle=ColumnHeaderStyle.Nonclickable,HideSelection=false};
- readonly Label changeTitle=new Label{Text=UI.T("本场推进记录","Battle RNG log"),TextAlign=ContentAlignment.MiddleLeft};
+ readonly Label changeTitle=new Label{Text=UI.T("本场 RNG 记录","Battle RNG log"),TextAlign=ContentAlignment.MiddleLeft};
  readonly Button finishSample=new Button{Text=UI.T("结束测量","Finish"),FlatStyle=FlatStyle.Flat,Enabled=false};
  bool manualSample;
  string sentBall;
@@ -150,10 +150,10 @@ internal sealed class CapturePanel:DsTool {
  string previousSeed,captureLog,logError,lastSample,lastGap;
  int loggedChanges;
  void LogTitle(bool match){
-  if(!Program.DebugMode){changeTitle.Text=match?UI.T("黄色 · 推进相同","Gold · Match"):UI.T("本场推进记录","Battle RNG log");return;}
+  if(!Program.DebugMode){changeTitle.Text=match?UI.T("黄色 · 调用次数相同","Gold · Match"):UI.T("本场 RNG 记录","Battle RNG log");return;}
   changeTitle.Text=logError!=null?UI.T("日志写入失败","Log failed"):
-   match?UI.T("黄色 · 推进相同","Gold · Match"):
-   UI.T("推进记录 · ","RNG log · ")+loggedChanges;
+   match?UI.T("黄色 · 调用次数相同","Gold · Match"):
+   UI.T("RNG 记录 · ","RNG log · ")+loggedChanges;
   changeTitle.ForeColor=logError==null?Color.FromArgb(38,64,100):Color.Firebrick;
  }
  internal static void AppendCapture(string path,string[] fields){
@@ -318,7 +318,7 @@ internal sealed class CapturePanel:DsTool {
   if(dp)option.Items.AddRange(new object[]{81,95});
   if(gen5)option.Items.AddRange(new object[]{0,1,2,3});
   if(dp||gen5)option.SelectedIndex=0;
-  mode.Text=dp?UI.T("基础偏移","Base skip"):UI.T("捕获之力","Capture Power");
+  mode.Text=dp?UI.T("基础偏移值","Base skip"):UI.T("捕获之力","Capture Power");
   mode.Visible=option.Visible=dp||gen5;
   offset.Minimum=dp?-81:gen5?0:-4;
   if(File.Exists(settings)){
@@ -364,7 +364,7 @@ internal sealed class CapturePanel:DsTool {
    int size=Math.Max(Font.Height+10,Math.Min(36,(table.Height-32)/10));
    foreach(DataGridViewRow row in table.Rows)row.Height=size;
   };
-  foreach(string s in new[]{UI.T("精灵球","Poké Ball"),UI.T("当前预测","Now"),UI.T("所需推进","RNG calls"),UI.T("判定阈值","Threshold")})table.Columns.Add(s,s);
+  foreach(string s in new[]{UI.T("精灵球","Poké Ball"),UI.T("当前预测","Now"),UI.T("RNG 调用次数","RNG calls"),UI.T("判定阈值","Threshold")})table.Columns.Add(s,s);
   foreach(DataGridViewColumn c in table.Columns)c.SortMode=DataGridViewColumnSortMode.Programmatic;
   table.Columns[2].DefaultCellStyle.NullValue="—";
   table.Columns[2].HeaderCell.ToolTipText=UI.T("假设 HP、状态和球效果不变。单位为 RNG 调用次数，不能按等待帧数操作。","RNG calls, not elapsed frames. Assumes unchanged HP, status and ball effects.");
@@ -399,8 +399,8 @@ internal sealed class CapturePanel:DsTool {
   Controls.AddRange(new Control[]{title,seed,caption,offset,table,option,mode,trainer,changeTitle,changes,actionTag,finishSample,route});
   tools=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=Icon,Font=Font,BackColor=Color.White,ShowInTaskbar=false,ClientSize=new Size(328,500)};
   tools.MinimumSize=tools.Size;
-  steps=new Pilot.StepRail(tools,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
-  steps.SetBounds(14,10,300,37);
+  steps=new Pilot.StepRail(tools,code,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
+  steps.SetStepBounds(14,300);
   tools.Controls.AddRange(new Control[]{detail,confirm,tracker,showTeam});
   detail.SetBounds(16,61,296,113);detail.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
   tools.Controls.Add(readings);readings.SetBounds(16,129,296,52);readings.Anchor=detail.Anchor;
@@ -511,13 +511,13 @@ internal sealed class CapturePanel:DsTool {
  }
  static string Explain(string line){
   if(UI.English)return line;
-  return line.Replace("Next hit: ","下次命中 ").Replace(" RNG calls"," 次推进")
-    .Replace("Hit from this command menu","此回合可捕获").Replace("Hit on Use at this offset","此偏移可捕获")
+  return line.Replace("Next hit: ","下次命中 ").Replace(" RNG calls"," 次 RNG 调用")
+    .Replace("Hit from this command menu","此回合可捕获").Replace("Hit on Use at this offset","此偏移值可捕获")
     .Replace("Guaranteed by catch value","必定捕获").Replace("Entry ","重新进场 ");
  }
  void UpdateReadings(){
   readings.Text=seed.Text+"\n"+UI.T("偏移值  ","Offset  ")+offset.Value+
-   UI.T("     上次推进  ","     Last RNG change  ")+(measured<0?"—":"+"+measured);
+   UI.T("     上帧  ","     Last RNG change  ")+(measured<0?"—":"+"+measured);
  }
  void RefreshBattle(){
   if(game.HasExited){Close();return;}
@@ -697,7 +697,7 @@ public sealed partial class Library {
  void DsToolsMenu(){
   if(!RunningPt)return;
   var menu=new ContextMenuStrip{Font=Font,ShowImageMargin=false};
-  menu.Items.Add(UI.T("表里 ID 乱数","Trainer IDs"),null,(o,e)=>ShowDsIds());
+  menu.Items.Add(UI.T("TID/SID 乱数","TID/SID"),null,(o,e)=>ShowDsIds());
   menu.Items.Add(UI.T("定点乱数","Static encounters"),null,(o,e)=>ShowDsField(4));
   menu.Items.Add(UI.T("野生乱数","Wild encounters"),null,(o,e)=>ShowDsField(18));
   menu.Items.Add(UI.T("孵蛋乱数","Eggs"),null,(o,e)=>ShowDsField(19));
@@ -715,7 +715,7 @@ public sealed partial class Library {
  void ShowDsIds(){
   if(!RunningPt||!pilot.CloseDsField())return;
   if(panel!=null&&!panel.IsDisposed)panel.Close();
-  if(dsIds==null||dsIds.IsDisposed)dsIds=new Pilot.DsIds(nds,ptCode,Icon);
+  if(dsIds==null||dsIds.IsDisposed){var path=ptGame;dsIds=new Pilot.DsIds(nds,ptCode,Icon,at=>StartPlannedDs(path,at));}
   if(!dsIds.Visible)dsIds.Show();
   dsIds.WindowState=FormWindowState.Normal;dsIds.Activate();
  }
@@ -754,7 +754,7 @@ public sealed partial class Library {
    if(RunningPt&&ptGame!=Current){MessageBox.Show(this,UI.T("请新建实例启动另一款游戏。","Start a new instance."));return;}
    if(!RunningPt&&mode==0){
     var menu=new ContextMenuStrip{Font=Font,ShowImageMargin=false};
-    string[] names=UI.T("表里 ID 乱数|定点乱数|野生乱数|孵化乱数|捕捉与队伍","Trainer IDs|Static encounters|Wild encounters|Eggs|Capture and party").Split('|');
+    string[] names=UI.T("TID/SID 乱数|定点乱数|野生乱数|孵化乱数|捕捉与队伍","TID/SID|Static encounters|Wild encounters|Eggs|Capture and party").Split('|');
     for(int i=0;i<names.Length;i++){
      int selected=new[]{1,4,18,19,5}[i];
      menu.Items.Add(names[i],null,(o,e)=>OpenPlatinum(selected));
@@ -774,6 +774,7 @@ public sealed partial class Library {
    }
    if(!RunningPt){
     if(panel!=null&&!panel.IsDisposed)panel.Close();
+    Directory.CreateDirectory(PtDir);
     Directory.CreateDirectory(PtSaveDir);
     string exe=Path.Combine(PtDir,"melonDS.exe");
     string config=Path.Combine(PtDir,"melonDS.toml");
@@ -786,6 +787,7 @@ public sealed partial class Library {
      string bundled=Path.Combine(Pilot.Resource("melonDS"),"melonDS.exe");
      if(!File.Exists(bundled))throw new IOException(UI.T("请先构建随包版 melonDS","Build the bundled melonDS first."));
      exe=bundled;
+     using(var saveLease=new SaveLease(Battery(Current,codes[Current]),false)){
      var states=PrepareStorage(Current,codes[Current]);
      string content=File.Exists(config)?File.ReadAllText(config):"[Instance0]\n\n[Instance0.Window0]\nScreenLayout = 0\n";
      var section=System.Text.RegularExpressions.Regex.Match(content,@"(?ms)^\[Instance0\][ \t]*\r?\n(?<body>.*?)(?=^\[|\z)");
@@ -816,14 +818,23 @@ public sealed partial class Library {
       start.EnvironmentVariables["PRP_BOOT_KEYS"]=keys.ToString();
       if(Program.DebugMode)start.EnvironmentVariables["PRP_FRAME_LOG"]=channel+".frames.tsv";
      }
+     if(!codes[Current].StartsWith("IR")){
+      var idCode=codes[Current];
+      var profile=new PartyReader(idCode);
+      start.EnvironmentVariables["PRP_ID_DELAY"]=DsTrainer.DelayAddress(profile,idCode,false).ToString();
+      if(idCode=="ADAJ"||idCode=="APAJ")
+       start.EnvironmentVariables["PRP_ID_DELAY_ORIGINAL"]=DsTrainer.DelayAddress(profile,idCode,true).ToString();
+     }
      if(clock.HasValue)start.EnvironmentVariables["PRP_BOOT_CLOCK"]=clock.Value.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
      start.EnvironmentVariables.Remove("PRP_DS_MAC");
      var macFile=Path.Combine(PtDir,"mac.txt");
      if(codes[Current].StartsWith("IR")&&File.Exists(macFile))
       start.EnvironmentVariables["PRP_DS_MAC"]=File.ReadAllText(macFile).Trim();
      nds=Process.Start(start);
+     saveLease.Track(nds);
      DsChannel=channel;
      WatchDsMenu(nds,channel,PtSaveDir,Current,guard);
+     }
     }catch{guard.Dispose();throw;}
     active=ptGame=Current;ptCode=codes[Current];
     nds.SynchronizingObject=this;

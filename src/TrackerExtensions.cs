@@ -50,6 +50,8 @@ public partial class Pilot {
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern void closeTrackerExtension(IntPtr vm);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
+   static extern int trackerPicture(IntPtr vm);
+   [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern IntPtr trackerDrawOps(IntPtr vm,out int count);
    [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
    static extern int syncTrackerDependency(IntPtr vm,IntPtr source,byte[] key);
@@ -167,7 +169,11 @@ public partial class Pilot {
      }else if(values[0]==4&&values[5]>0&&values[5]<panel.icons.Length&&w>0&&h>0){
       int id=values[5];
       if(!panel.ds)id=panel.icons[id];
-      if(id>0&&id<=panel.stats.Length)panel.Sprite(g,id,x,y,Math.Min(128,Math.Min(w,h)));
+      if(id<=0||id>panel.stats.Length)continue;
+      int size=Math.Min(128,Math.Min(w,h)),mode=values[6]&7;
+      if(mode==5&&(panel.iconSet==7||panel.iconSet==5))panel.StaticIcon(g,id,x,y,size);
+      else if(panel.iconSet!=7||mode<1||mode>4||!panel.DrawPalFrame(g,id,x,y,size,null,mode-1,(values[6]>>3)&7))
+       panel.Sprite(g,id,x,y,size);
      }
     }
    }
@@ -210,6 +216,7 @@ public partial class Pilot {
    }
    internal void Stop(){
     if(started&&live)Tick("unload",snapshot);
+    if(owner!=null)owner.ViewerCommand(this,-3);
     dependencies.Clear();started=fighting=false;
    }
    readonly string settingsPath;
@@ -244,7 +251,8 @@ public partial class Pilot {
     if(name!="unload")foreach(var dep in dependencies){
      if(dep.Value.started&&syncTrackerDependency(vm,dep.Value.vm,Encoding.UTF8.GetBytes(dep.Key+"\0"))!=0)continue;
      error=UI.T("读取依赖失败  ","Dependency unavailable  ")+dep.Key;
-     ClearImages();closeTrackerExtension(vm);vm=IntPtr.Zero;started=false;return;
+     if(owner!=null)owner.ViewerCommand(this,-3);
+    ClearImages();closeTrackerExtension(vm);vm=IntPtr.Zero;started=false;return;
     }
     if(data!=snapshot){
      if(data.Length==45)Array.Clear(snapshot,45,PartyWords-45);
@@ -285,10 +293,14 @@ public partial class Pilot {
        catch(IOException ex){settingsError=ex.Message;}catch(UnauthorizedAccessException ex){settingsError=ex.Message;}
       }
      }
-     if(screen!=0&&owner!=null&&name!="unload")RequestScreen(screen);
+     if(owner!=null&&name!="unload"){
+      if(options>=0&&(options&8388608)!=0)owner.ViewerCommand(this,trackerPicture(vm));
+      if(screen!=0)RequestScreen(screen);
+     }
      return value;
     }
     error=value.Length>0?value:UI.T("扩展执行失败","Extension failed");
+    if(owner!=null)owner.ViewerCommand(this,-3);
     ClearImages();closeTrackerExtension(vm);vm=IntPtr.Zero;started=false;return "";
    }
    int requestedScreen;
@@ -360,11 +372,28 @@ public partial class Pilot {
   }
   void ExtensionScreen(int screen,TrackerExtension source){
    if(IsDisposed||Disposing||editingOptions||optionsPanel!=null||dexPanel!=null||counterPanel!=null)return;
+   if(screen==111){OpenSceneInfo();return;}
    if(screen==110){
     if(customScreen!=null&&customScreen!=source)CloseCustomScreen();
     customScreen=source;hover=-1;tip.SetToolTip(this,"");Invalidate();return;
    }
    if(customScreen!=null)CloseCustomScreen();
+   // InfoScreen packs the category, encounter method and GBA game ID.
+   if(screen>=1<<20){
+    int kind=screen>>20,id=screen&65535,area=(screen>>16)&15;
+    if(kind==1&&id>0&&id<=stats.Length&&stats[id-1]!="0")OpenDex("P",int.Parse(stats[id-1].Split()[0]));
+    else if(kind==2)OpenDex("M",id);
+    else if(kind==3)OpenDex("A",id);
+    else if(kind==5&&trainerTeams.ContainsKey(id))OpenDex("T",id);
+    else if(kind==4){
+     ReadRoutes();
+     int index=routes.FindIndex(r=>r.layout==id);
+     if(index<0)return;
+     string[] methods={"","Walking","Surfing","Underwater","Static","RockSmash","Super Rod","Good Rod","Old Rod","Trainer"};
+     OpenFilteredDex("R",index+1,area>0&&area<methods.Length?methods[area]:null);
+    }
+    return;
+   }
    switch(screen){
     case 101:OpenDex("P",slots[pick]==null?0:int.Parse(stats[slots[pick][0]-1].Split()[0]));return;
     case 102:OpenDex("R",currentRoute);return;
@@ -462,6 +491,7 @@ public partial class Pilot {
    if(page==ViewPage.Coverage){
     if(hit>=100&&hit<118)return typeNames[hit-100];
     if(hit>=120&&hit<126)return coverageFactors[hit-120]+"×";
+    if(hit==130)return UI.T("属性表","Types")+" ›";
     if(hit==131)return UI.T("当前招式","Moves");
     if(hit==132)return UI.T("最终进化","Final only");
     if(hit==136)return expandedRows?UI.T("收起","Less"):UI.T("展开","More");
@@ -471,9 +501,23 @@ public partial class Pilot {
      return species[coverageData[key][0]-1]+FormSuffix(key);
     }
    }
-   var mon=slots[pick];
+   var mon=ViewedMember;
+   if(page==ViewPage.Party&&hit>=30&&hit<36&&slots[hit-30]!=null)
+    return DisplayName(hit-30,MemberData(slots[hit-30])[0]);
    if(page==ViewPage.Home&&mon!=null){
-    if(hit==46)return species[MemberData(mon)[0]-1];
+    if(hit==46)return DisplayName(pick,MemberData(mon)[0]);
+    if(hit==48&&detail>=0&&detail<4){
+     int id=(int)mon[12+2*detail];
+     if(id>0&&id<moves.Length)return moves[id];
+    }
+    if(hit==50)return "Lv."+mon[2];
+    if(hit==51){LearnHeader(LearnKey(mon),(int)mon[2]);return learnedHeader;}
+    if(hit==54)return UI.T("步数 ","Steps ")+Steps;
+    if(hit==55)return Steps==0?UI.T("累计","Total"):UI.T("归零","Reset");
+    if(hit==56&&currentRoute>0&&currentRoute<=routes.Count)return routes[currentRoute-1].title;
+    if(hit>=60&&hit<65)return StageHint(mon,hit-60);
+    if(hit==70&&catchState!=null)return CatchCaption();
+    if(hit==78)return UI.T("队伍 ›","Team ›");
     if(hit==47){
      int skill=ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
      if(skill>0&&skill<=abilities.Length)return abilities[skill-1];
@@ -490,11 +534,21 @@ public partial class Pilot {
    var box=ExtensionBounds(hit,x,y);
    int slot=hit<=6?hit:hit==49?7:hit==57?8:page==ViewPage.Party&&hit>=30&&hit<36?hit-30:
     page==ViewPage.Home&&hit==20?pick:-1;
-   int icon=slot>=0&&slots[slot]!=null?(int)slots[slot][0]:0;
-   int type=icon>0?7:hit>=60&&hit<65?8:hit==15||hit==44||hit==52||hit==53?6:2;
+   var buttonMon=ViewedTarget(slot);
+   int icon=buttonMon!=null?(int)buttonMon[0]:0;
+   bool selected=slot>=0&&slot==pick;
+   if(page==ViewPage.Coverage){
+    if(hit>=100&&hit<118)selected=customTypes.Contains(hit-100);
+    if(hit>=120&&hit<126)selected=coverageGroup==hit-120;
+    if(hit==131)selected=!manualCoverage;
+    if(hit==132)selected=finalOnly;
+    if(hit==136)selected=expandedRows;
+   }
+   if(page==ViewPage.Home&&hit==53&&ViewedMember!=null)selected=bookmarks.Contains((int)ViewedMember[0]);
+   int type=icon>0?7:hit==132?3:hit>=60&&hit<65?8:hit==15||hit==44||hit==52||hit==53?6:2;
    string caption=ExtensionText(hit,point.Y);
    return String.Format("onButtonClicked:{0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}:{9}:{10}:{11}:{12}",
-    hit,point.X,point.Y,box.X,box.Y,box.Width,box.Height,type,icon,slot==pick?1:0,x+240,y,page)+(caption.Length==0?"":":"+caption);
+    hit,point.X,point.Y,box.X,box.Y,box.Width,box.Height,type,icon,selected?1:0,x+240,y,page)+(caption.Length==0?"":":"+caption);
   }
   MouseButtons extensionButtons;
   bool ExtensionMouse(int x,int y,int wheel){
@@ -523,10 +577,11 @@ public partial class Pilot {
   }
   void ExtensionInput(int hit,int x,int y){
    string input=null;
+   int[] current=null;
    foreach(var ext in running){
     if(!ext.clicks)continue;
-    if(input==null)input=ExtensionButton(hit,x,y);
-    ext.Dispatch(input);
+    if(input==null){input=ExtensionButton(hit,x,y);current=ExtensionParty();}
+    ext.Tick(input,current);
     if(!ext.live){ResolveActive();break;}
    }
   }
@@ -692,7 +747,7 @@ public partial class Pilot {
    data[OutcomeWord]=extensionOutcome;
    if(trainerBits!=null)for(int i=0;i<trainerBits.Length;i++)data[MapWord+377+i]=trainerBits[i];
    int layout;
-   if(lastLayout!=null&&int.TryParse(lastLayout.Substring(7),out layout)&&layout>0)data[MapWord]=layout;
+   if(lastLayout!=null&&int.TryParse(lastLayout.Substring(7),out layout)&&layout>0&&layout<1024)data[MapWord]=layout|(playerTile<<10);
    long[] quantities;
    if(extensionBalls!=null&&Numbers(extensionBalls.Substring(6).Split(' '),out quantities)&&quantities.Length==12)
     for(int i=0;i<12;i++)if(quantities[i]>0&&quantities[i]<=999)data[MapWord+i+1]=(int)quantities[i];
@@ -790,6 +845,9 @@ public partial class Pilot {
     text.Append("N ").Append(i).Append(' ').Append(items[i]).Append('\t').Append(english[i]).Append('\n');
    var rivals=new HashSet<int>();
    foreach(var route in routes){
+    if(DarkLayout(route.layout))text.Append("DARK ").Append(route.layout).Append('\n');
+    foreach(var e in route.entries)if(e[0]=="T"&&e[4]!=""&&e[5]!="")
+     text.Append("TILE ").Append(route.layout).Append(' ').Append(e[4]).Append(' ').Append(e[5]).Append(' ').Append(e[2]).Append('\n');
     text.Append("R ").Append(route.layout);
     foreach(var entry in route.entries)if(entry[0]=="T"){
      if(kanto&&entry[8]!="")rivals.Add(int.Parse(entry[2]));

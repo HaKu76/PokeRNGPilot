@@ -397,7 +397,8 @@ public partial class Pilot {
   Panel dexPanel;
   Action dexBack;
   Action<int> dexPage;
-  void OpenDex(string kind,int selected){
+  void OpenDex(string kind,int selected){OpenFilteredDex(kind,selected,null);}
+  void OpenFilteredDex(string kind,int selected,string methodFilter){
    if(dexPanel!=null)return;
    ReadRoutes();
    if(book==null)book=new DexBook(dexVersion,stats);
@@ -417,6 +418,7 @@ public partial class Pilot {
    var link=Color.FromArgb(147,209,253);
    var backStack=new Stack<Action>();
    var routeFilters=new Dictionary<int,string>();
+   if(methodFilter!=null)routeFilters[selected]=methodFilter;
    var trainerPicks=new Dictionary<int,int>();
    var body=new Panel{AutoScroll=true,Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom};
    body.SetBounds(0,32,host.Width,host.Height-32);host.Controls.Add(body);
@@ -833,7 +835,7 @@ public partial class Pilot {
        if(n<0||n>=methods.Count||n==cursor)return;
        routeFilters[id]=methods[n];render("R",id);
       };
-      var selector=new ComboBox{Name="RouteMethod",AccessibleName=UI.T("遇敌方式","Encounter method"),
+      var selector=new ComboBox{Name="RouteMethod",AccessibleName=UI.T("遭遇类型","Encounter method"),
        DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=normal,ForeColor=Color.White};
       selector.Items.Add(UI.T("全部 · 地点资料","All location data"));
       foreach(string method in methods)if(method!="")selector.Items.Add(EncounterName(method));
@@ -924,7 +926,7 @@ public partial class Pilot {
        if(!trainers&&route.region=="")row(UI.T("训练家  ","Trainers  ")+TrainerProgress(route),gold);
        trainers=true;
        string result=trainerBits==null||!CountTrainer(a)?"":Defeated(a)?UI.T("已击败  ","Won  "):UI.T("未击败  ","Unbeaten  ");
-       trainerLink(a[2],result+"#"+a[2]+"   "+(UI.English||a[6]==""?a[3].Replace('-',' '):a[6])+(a[4]==""?"":"    ("+a[4]+", "+a[5]+")"));
+       trainerLink(a[2],result+"#"+a[2]+"   "+(UI.English||a[6]==""?a[3].Replace('-',' '):a[6])+TrainerPosition(a,id));
       }
      }
      }
@@ -1080,7 +1082,11 @@ public partial class Pilot {
     if(scrollTo>=0)body.AutoScrollPosition=new Point(0,scrollTo);
    };
    if(hoenn||kanto)refreshTrainerView=()=>{
-    if(hideUnbeaten&&(kind=="T"||kind=="R"))render(kind,selected);
+    if((kind=="R"&&selected>0)||(hideUnbeaten&&kind=="T")){
+     int pos=-body.AutoScrollPosition.Y;
+     render(kind,selected);
+     body.AutoScrollPosition=new Point(0,pos);
+    }
    };
    render(kind,selected);
    jumpToEvolution=false;

@@ -107,7 +107,7 @@ public partial class Pilot {
    if(!app.NativeRunning&&readTrainer(app.data)==0){summary.Text=UI.T("游戏读取失败。","Read failed");return;}
    if(!app.HasTid){
     baseAdvance=-1;grid.Invalidate();
-    summary.Text=UI.T("尚未确认表 ID","Waiting for TID");
+    summary.Text=UI.T("尚未确认 TID","Waiting for TID");
     return;
    }
    if(app.plan!=null&&app.actualTid==app.plan.Tid&&app.data[1]==0){PlanIds(app.plan);return;}
@@ -183,8 +183,8 @@ public partial class Pilot {
    bool ready=app.loaded&&app.HasTid&&app.actualTid==firstTid&&app.data[1]==0;
    app.selectedFrame=ready?(uint?)rows[i]:null;
    app.progress.Text=UI.T("已选择 RNG 帧 ","Selected advance ")+rows[i];
-   app.status.Text=UI.T("在博士最后一句点击生成里 ID。编辑 ID 将解除推进数锁定。","Generate SID at the last prompt.");
-   if(!ready)app.status.Text=UI.T("先在取名界面生成目标表 ID，再到博士最后一句读取游戏。","Generate TID first.");
+   app.status.Text=UI.T("在博士最后一句点击生成 SID。编辑 ID 将解除帧数锁定。","Generate SID at the last prompt.");
+   if(!ready)app.status.Text=UI.T("先在取名界面生成目标 TID，再到博士最后一句读取游戏。","Generate TID first.");
    app.SelectPage(ready);app.ShowTools();
   }
   public void Compact(int width,int height){
@@ -215,18 +215,18 @@ public partial class Pilot {
 
   }
   public Calculator(Pilot parent){
-   app=parent;Icon=app.Icon;Font=app.Font;Text=Library.GameName(app.romCode.Substring(0,3))+UI.T("表里 ID 乱数"," Trainer IDs")+parent.sessionTag;
+   app=parent;Icon=app.Icon;Font=app.Font;Text=Library.GameName(app.romCode.Substring(0,3))+UI.T(" TID/SID 乱数"," TID/SID")+parent.sessionTag;
    BackColor=Color.White;ClientSize=new Size(486,536);MinimumSize=new Size(390,335);
    StartPosition=FormStartPosition.CenterScreen;
-   Add(new Label(),18,17,110,25,UI.T("表 ID  TID","TID"));
-   Add(new Label(),142,17,120,25,UI.T("起始帧 (RNG)","Initial Advances"));
+   Add(new Label(),18,17,110,25,UI.T("TID","TID"));
+   Add(new Label(),142,17,120,25,UI.T("初始帧","Initial Advances"));
    Add(new Label(),292,17,102,25,UI.T("搜索数量","Count"));
    Add(fs,416,13,111,30,UI.T("筛选 SID","Filter SID"));Add(ft,542,13,109,30,UI.T("筛选 TSV","Filter TSV"));
    Number(input,18,109,65535,app.loaded?(int)app.actualTid:(int)app.t.Value);
    Number(start,142,134,1000000000,0);Number(length,292,106,100000,100000);length.Minimum=1;
    Number(sid,416,110,65535,(int)app.s.Value);Number(tsv,542,102,8191,0);
    fs.CheckedChanged+=(o,e)=>ClearResults();ft.CheckedChanged+=(o,e)=>ClearResults();
-   var go=Add(new Button(),666,38,128,40,UI.T("生成结果","Generate"));go.FlatStyle=FlatStyle.Flat;app.Primary(go);go.Click+=(o,e)=>Generate();
+   var go=Add(new Button(),666,38,128,40,UI.T("生成","Generate"));go.FlatStyle=FlatStyle.Flat;app.Primary(go);go.Click+=(o,e)=>Generate();
    Add(summary,18,96,470,28,"");
    Add(readGame,519,88,122,36,UI.T("读取游戏","Read game")).Click+=(o,e)=>ReadGame();
    var resultsMenu=new ContextMenuStrip();
@@ -245,7 +245,7 @@ public partial class Pilot {
    grid.RowTemplate.Height=27;grid.ColumnHeadersHeight=32;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;
    grid.DefaultCellStyle.Font=new Font("Consolas",11);grid.DefaultCellStyle.SelectionBackColor=app.blue;
    grid.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(242,246,251);
-   foreach(string name in new[]{UI.T("RNG 帧","Advances"),"TID","SID","TSV",UI.T("等待帧","Wait"),UI.T("按 A 帧（估）","A frame")}){
+   foreach(string name in new[]{UI.T("帧数","Advances"),"TID","SID","TSV",UI.T("等待帧","Wait"),UI.T("按 A 帧（估）","A frame")}){
     int idx=grid.Columns.Add(name,name);grid.Columns[idx].SortMode=DataGridViewColumnSortMode.Programmatic;
    }
    grid.ColumnHeaderMouseClick+=(o,e)=>{if(e.Button==MouseButtons.Left)SortColumn(e.ColumnIndex);};

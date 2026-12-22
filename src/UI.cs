@@ -47,7 +47,7 @@ internal sealed class ResultOrder:System.Collections.IComparer {
    order.direction=order.column==e.Column?-order.direction:1;
    order.column=e.Column;
    var header=grid.Columns[e.Column];
-   order.hex=e.Column==order.pid||e.Column==order.seed&&header.Text==UI.T("种子","Seed");
+   order.hex=e.Column==order.pid||e.Column==order.seed&&header.Text==UI.T("Seed","Seed");
    header.Text+=order.direction==1?"▲":"▼";
    header.Width=Math.Max(header.Width,TextRenderer.MeasureText(header.Text,grid.Font).Width+12);
    var row=grid.SelectedItems.Count>0?grid.SelectedItems[0]:null;

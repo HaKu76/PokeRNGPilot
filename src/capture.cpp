@@ -86,6 +86,7 @@ struct ExtensionState {
     lua_Integer options;
     ThemeAccess theme;
     int screen;
+    int picture;
     char pendingSettings[32768];
 };
 // Extensions are owned and dispatched by the panel UI thread. Cached Lua
@@ -128,7 +129,7 @@ int panelOptions(lua_State* L){
     auto ext=static_cast<ExtensionState*>(context);
     if(lua_gettop(L)>0){
         auto value=luaL_checkinteger(L,1);
-        if(ext->options<0||(ext->options&0x10000)||value<0||(value>>60)!=0||(value&0x10000))return 0;
+        if(ext->options<0||(ext->options&0x10000)||value<0||(value>>62)!=0||(value&0x10000))return 0;
         ext->options=value;
     }
     if(ext->options<0)return 0;
@@ -140,7 +141,8 @@ int panelScreen(lua_State* L){
     lua_getallocf(L,&context);
     auto ext=static_cast<ExtensionState*>(context);
     if(ext->options<0||(ext->options&0x10000))return 0;
-    ext->screen=int(luaL_checkinteger(L,1));
+    if(lua_isinteger(L,2))ext->picture=int(lua_tointeger(L,2));
+    else ext->screen=int(luaL_checkinteger(L,1));
     lua_pushboolean(L,1);
     return 1;
 }
@@ -159,15 +161,21 @@ int panelTheme(lua_State* L){
     lua_pushlstring(L,code?code:result,80);
     return 1;
 }
+constexpr char trackerPixels[]=
+#include "TrackerPixels.inc"
+;
 constexpr char drawingAPI[]=R"lua(
 local emit,storeSettings,panelOptions,panelTheme,panelScreen = ...
 Constants={SCREEN={WIDTH=240,HEIGHT=160,RIGHT_GAP=150,MARGIN=5,LINESPACING=11,BOTTOM_AREA=70},Font={SIZE=9,HEADERSIZE=15}}
 Constants.ButtonTypes={FULL_BORDER=1,NO_BORDER=2,CHECKBOX=3,COLORPICKER=4,IMAGE=5,PIXELIMAGE=6,
  POKEMON_ICON=7,STAT_STAGE=8,CIRCLE=9,ICON_BORDER=10,CHEVRON=11}
+local currentButton
 function PilotButton(id,x,y,left,top,w,h,kind,icon,selected,mx,my,page,text)
  local b={id=id,x=x,y=y,box={left,top,w,h},clickableArea={left,top,w,h},
   type=kind,isHighlighted=selected~=0,mouseX=mx,mouseY=my,page=page}
+ currentButton=b
  b.text=text or ""
+ if kind==Constants.ButtonTypes.CHECKBOX then b.toggleState=b.isHighlighted end
  function b:getText() return self.text end
  function b:isVisible() return true end
  if icon>0 then function b:getIconId() return icon end end
@@ -176,11 +184,12 @@ end
 CustomCode={ExtensionLibrary={},EnabledExtensions={}}
 TrackerAPI={}
 local displayOptions={
+ ["Allow sprites to walk"]=1<<60,["Determine friendship readiness"]=1<<61,
  ["Auto swap to enemy"]=1,["Show nicknames"]=2,["Show heals as whole number"]=4,
  ["Right justified numbers"]=8,["Show move effectiveness"]=16,["Count enemy PP usage"]=32,
  ["Show experience points bar"]=64,["Show Poke Ball catch rate"]=128,
  ["Display pedometer"]=256,["Allow carousel rotation"]=512,
- ["Display repel usage"]=4194304,["Display gender"]=8192,["Show physical special icons"]=16384,["Color stat numbers by nature"]=32768,
+ ["Animated Pokemon popout"]=8388608,["Display repel usage"]=4194304,["Display gender"]=8192,["Show physical special icons"]=16384,["Color stat numbers by nature"]=32768,
  ["Calculate variable damage"]=131072,["Show last damage calcs"]=262144
 }
 -- Nibbles 0..8 follow the host padBindings order. Masks describe shared input contexts.
@@ -230,6 +239,21 @@ function TrackerAPI.setOption(key,value,category)
  if not flag or type(value)~="boolean" then return false end
  return panelOptions(value and (state|flag) or (state&~flag))~=nil
 end
+-- Ironmon Options.IconSetMap, with numeric and legacy string keys.
+Options={IconSetMap={
+ {name="Original",author="Besteon",folder="pokemon",extension=".gif",yOffset=0,adjustQuestionMark=true},
+ {name="Stadium",author="AmberCyprian",folder="pokemonStadium",extension=".png",yOffset=4},
+ {name="Gen 7+",author="kittenchilly",folder="pokemonUpdated",extension=".png",yOffset=2,adjustQuestionMark=true},
+ {name="Explorers",author="Fellshadow",folder="pokemonMysteryDungeon",extension=".png",yOffset=4},
+ {name="Virtual Pet",author="Ryastoise",folder="pokemonVPet",extension=".png",yOffset=2},
+ {name="Walking Pals",author="UTDZac",folder="spritesWalkingPals",extension=".png",isAnimated=true,iconKey="WalkingPals"}
+}}
+for i,v in ipairs(Options.IconSetMap) do Options.IconSetMap[tostring(i)]=v end
+function Options.getIconSet()
+ return Options.IconSetMap[TrackerAPI.getOption("Pokemon icon set")] or Options.IconSetMap[1]
+end
+Options.CONTROLS=setmetatable({},{__metatable=false,__index=function(_,k) if controls[k] then return TrackerAPI.getOption(k) end end})
+setmetatable(Options,{__metatable=false,__index=function(_,k) return TrackerAPI.getOption(k) end})
 function TrackerAPI.getExtensionSelf(name)
  local item=CustomCode.ExtensionLibrary[name]
  return item and item.selfObject
@@ -280,6 +304,33 @@ function TrackerAPI.saveExtensionSetting(name,key,value)
 end
 gui={}
 Drawing={allowCachedImages=true}
+local popup={POPUP_WIDTH=250,POPUP_HEIGHT=250,TRANSPARENCY_COLOR="Magenta"}
+Drawing.AnimatedPokemon=popup
+function popup:isVisible() return self.formWindow~=nil and TrackerAPI.getOption("Animated Pokemon popout")==true end
+function popup:show()
+ if TrackerAPI.getOption("Animated Pokemon popout") and panelScreen(nil,self.pokemonID or -1) then
+  self.formWindow=true self.hidden=false
+ end
+end
+function popup:create() self:show() end
+function popup:hide()
+ if self.formWindow and panelScreen(nil,-2) then self.hidden=true end
+end
+function popup:destroy()
+ if self.formWindow then panelScreen(nil,-3) end
+ self.formWindow=nil self.pokemonID=nil self.hidden=false
+end
+function popup:setPokemon(id)
+ if math.type(id)~="integer" or id<1 or id>411 or not TrackerAPI.getOption("Animated Pokemon popout") then return end
+ self.pokemonID=id
+ if not self.hidden then self:show() end
+end
+function popup:relocatePokemon()
+ if self.formWindow and not self.hidden then self:show() end
+end
+function Drawing.setupAnimatedPictureBox() popup:create() end
+function Drawing.setAnimatedPokemon(id) popup:setPokemon(id) end
+function Drawing.relocateAnimatedPokemon() popup:relocatePokemon() end
 Constants.BLANKLINE="---"
 Theme={COLORS={},DRAW_TEXT_SHADOWS=true,MOVE_TYPES_ENABLED=true}
 -- Keep these IDs aligned with the panel's menu actions.
@@ -303,6 +354,30 @@ function TrackerAPI.changeScreen(screen)
  if not panelScreen(id or 110) then return false end
  if not id and type(screen.refreshButtons)=="function" then screen:refreshButtons() end
  Program.currentScreen=screen
+ return true
+end
+InfoScreen.Screens={POKEMON_INFO=1,MOVE_INFO=2,ABILITY_INFO=3,ROUTE_INFO=4}
+RouteData={EncounterArea={LAND="Walking",SURFING="Surfing",UNDERWATER="Underwater",STATIC="Static",
+ ROCKSMASH="RockSmash",SUPERROD="Super Rod",GOODROD="Good Rod",OLDROD="Old Rod",TRAINER="Trainer"}}
+local areaIndex={Walking=1,Surfing=2,Underwater=3,Static=4,RockSmash=5,["Super Rod"]=6,["Good Rod"]=7,["Old Rod"]=8,Trainer=9}
+function InfoScreen.clearScreenData()
+ InfoScreen.viewScreen,InfoScreen.prevScreen,InfoScreen.infoLookup,InfoScreen.prevScreenInfo=0,0,0,0
+end
+InfoScreen.clearScreenData()
+function InfoScreen.changeScreenView(kind,info)
+ if math.type(kind)~="integer" or kind<1 or kind>4 then return false end
+ local id,area=info,0
+ if kind==4 then
+  if type(info)~="table" then return false end
+  id=info.mapId
+  if info.encounterArea then area=areaIndex[info.encounterArea] end
+ end
+ if not area or math.type(id)~="integer" or id<1 or id>65535 then return false end
+ if kind==1 and (id>411 or id>251 and id<277) or kind==2 and id>354 or kind==3 and id>77 then return false end
+ if not panelScreen((kind<<20)|(area<<16)|id) then return false end
+ InfoScreen.prevScreen,InfoScreen.prevScreenInfo=InfoScreen.viewScreen,InfoScreen.infoLookup
+ InfoScreen.viewScreen,InfoScreen.infoLookup=kind,info
+ Program.currentScreen=InfoScreen
  return true
 end
 function PilotPalette(bg,box,border,fg,dim,gold,green,red,lowerText,lowerBorder,lowerBox,heading,types,shadows)
@@ -360,6 +435,11 @@ local function ink(c)
 end
 function gui.drawImage(file,x,y,w,h)
  if not file or file=="" then return end
+ local id=file:match("^ironmon_tracker/images/[%w_]+/(%d+)%.%a+$")
+ if id and file==Drawing.getImagePath("PokemonIcon",id) then
+  emit(4,x,y,w or 32,h or 32,tonumber(id),5)
+  return
+ end
  if not w or not h then w,h=0,0 end
  emit(5,x,y,w,h,0,0,file)
 end
@@ -440,7 +520,7 @@ function input.getmouse()
   Left=buttonsHeld&1~=0,Right=buttonsHeld&2~=0,Middle=buttonsHeld&4~=0}
 end
 function PilotAdvance(count,ms,keys,ext,platform)
- if ms<0 then previousJoypad,currentJoypad=nil,nil
+ if ms<0 then previousJoypad,currentJoypad,Input.prevJoypadInput=nil,nil,{}
  mouseX,mouseY,buttonsHeld,wheel,dual=-1,-1,0,0,false
  mouse,previousMouse=nil,nil
  deliveredWheel=0 end
@@ -451,8 +531,12 @@ function PilotAdvance(count,ms,keys,ext,platform)
  local check=ext.inputCheckBizhawk
  if platform==1 and ext.inputCheckMGBA then check=ext.inputCheckMGBA end
  for i=1,count do
+  previousJoypad,currentJoypad=currentJoypad,joypad.get()
+  Input.prevJoypadInput=previousJoypad or {}
   if check then check() end
   if ext.afterEachFrame then ext.afterEachFrame() end
+  if Input.resumeMouse then Input.resumeMouse=false Input.allowMouse=true end
+  if Input.resumeJoypad then Input.resumeJoypad=false Input.allowJoypad=true end
   deliveredWheel=wheel
   Input.updateMouse()
   if next(timers)==nil and not check and not ext.afterEachFrame then break end
@@ -470,7 +554,7 @@ function PilotResetTimers()
  Program.Frames.Others={}
  clearPending=false
  mask=0
- previousJoypad,currentJoypad=nil,nil
+ previousJoypad,currentJoypad,Input.prevJoypadInput=nil,nil,{}
  mouseX,mouseY,buttonsHeld,wheel,dual=-1,-1,0,0,false
  mouse,previousMouse=nil,nil
  deliveredWheel=0
@@ -587,9 +671,24 @@ function TrackerAPI.getMoveIdFromTMHMNumber(n,hm)
 end
 local recovery={[13]=20,[19]=-100,[20]=-100,[21]=200,[22]=50,[26]=50,[27]=60,[28]=80,[29]=100,[30]=50,[31]=200,[44]=20,[139]=10,[142]=30,[175]=-12.5}
 for id=143,147 do recovery[id]=-12.5 end
+local playerTile=0
+function Program.getPlayerMapTile()
+ if playerTile==0 then return nil end
+ return {x=playerTile&511,y=(playerTile>>9)&511}
+end
+function Program.readFlashLevel() return playerTile==0 and 8 or (playerTile>>18)-1 end
+function RouteData.canSeeDarkArea(id)
+ return not directory:find("\nDARK "..(id or mapId).."\n",1,true) or Program.readFlashLevel()<=1
+end
+TrainerMapData={}
+function TrainerMapData.getTrainerIdFromMapTile(x,y)
+ if math.type(x)~="integer" or math.type(y)~="integer" then return end
+ return tonumber(directory:match("\nTILE "..mapId.." "..x.." "..y.." (%d+)") or "")
+end
 local function readInventory(word,hp)
  local base=9+9*48
- mapId=word(base)
+ mapId=word(base)&1023
+ playerTile=word(base)>>10
  bag={PokeBalls={},HPHeals={},StatusHeals={},PPHeals={},EvoStones={},Other={},healingTotal=0,healingPercentage=0,healingValue=0}
  for id=1,376 do
   local qty=word(base+id)
@@ -734,8 +833,14 @@ function Drawing.drawRepelUsage(x,y)
  if h>0 then gui.drawRectangle(x+18,y+22-h,4,h,0,ink(key)) end
 end
 function Drawing.getImagePath(kind,value)
+ if kind=="AnimatedPokemon" and type(value)=="string" and not value:find("[/\\:]") and value~="" then return "pokemonAnimated/"..value..".gif" end
  if kind=="Repel" then return "ironmon_tracker/images/icons/repel.png" end
  if type(value)~="string" or value=="" then return end
+ if kind=="PokemonIcon" then
+  if not value:match("^%d+$") or tonumber(value)<1 or tonumber(value)>411 then return end
+  local style=Options.getIconSet()
+  return "ironmon_tracker/images/"..style.folder.."/"..value..style.extension
+ end
  if kind=="PokemonType" then
   local name=value:lower()
   local base=name:gsub("_empty$","")
@@ -886,20 +991,17 @@ function Drawing.drawPercentageBar(x,y,w,h,p,c,rtl)
  gui.drawLine(x+w,y+1,x+w,y+h-1,border)
  if fill>0 then gui.drawRectangle(x+(rtl and w-fill or 0),y,fill,h,0,ink(c[1])) end
 end
-function Drawing.drawPokemonIcon(id,x,y,w,h) emit(4,x,y,w or 32,h or w or 32,id) end
-function Drawing.drawSpriteIcon(x,y,id)
- if type(id)=="number" and id>0 then Drawing.drawPokemonIcon(id,x,y,32,32) end
+SpriteData={Types={Idle="idle",Walk="walk",Sleep="sleep",Faint="faint"},DefaultType="idle",DefaultIconSetIndex=6}
+local spriteMode={idle=1,walk=2,sleep=3,faint=4,None=5}
+function Drawing.drawPokemonIcon(id,x,y,w,h,kind)
+ if type(id)~="number" or id<=0 then return end
+ local mode=spriteMode[kind] or 0
+ if mode==2 then mode=mode+8*(Input.getSpriteFacingDirection(kind)-1) end
+ local style=Options.getIconSet()
+ emit(4,x+(style.xOffset or 0),y+(style.yOffset or 0),w or 32,h or 32,id,mode)
 end
-Constants.PixelImages={BACK_ARROW={}}
--- Ironmon Tracker: Constants.PixelImages and TrackerScreen.PokeBalls.
-for _,name in ipairs{"POKEBALL_SMALL","MASTERBALL_SMALL"} do
- local grid={}
- for row,line in ipairs{"000111000","011222110","012222210","122212221","111131111","133313331","013333310","011333110","000111000"} do
-  grid[row]={}
-  for col=1,9 do grid[row][col]=tonumber(line:sub(col,col)) end
- end
- if name=="MASTERBALL_SMALL" then grid[3][3],grid[3][7]=4,4 end
- Constants.PixelImages[name]=grid
+function Drawing.drawSpriteIcon(x,y,id,kind)
+ Drawing.drawPokemonIcon(id,x,y,32,32,kind)
 end
 TrackerScreen.PokeBalls={
  ColorList={0xff000000,0xfff04037,0xffffffff},
@@ -924,15 +1026,6 @@ function Drawing.drawTrainerTeamPokeballs(x,y,shadow)
   if started then x=x+9 end
  end
 end
-for y=1,11 do
- local row={}
- for x=1,16 do
-  local tip=4+math.abs(y-6)
-  row[x]=((y>=3 and y<=9 and (x==tip or x==tip+1 and x<=7))
-   or (y==6 and x>=4 and x<=11) or (x==12 and y>=3 and y<=5)) and 1 or 0
- end
- Constants.PixelImages.BACK_ARROW[y]=row
-end
 function Drawing.createUIElementBackButton(fn,color)
  local x,y=Constants.SCREEN.WIDTH+Constants.SCREEN.MARGIN+124,Constants.SCREEN.MARGIN+137
  return {type=Constants.ButtonTypes.PIXELIMAGE,image=Constants.PixelImages.BACK_ARROW,
@@ -946,7 +1039,33 @@ function PilotClearButtons()
  buttons={}
  if clearPending then clearPending=false gui.clearImageCache() end
 end
-Input={}
+Input={MOUSE_SCROLL_THRESHOLD=100,prevJoypadInput={}}
+function Input.initialize()
+ Input.allowMouse,Input.allowJoypad=true,true
+ Input.resumeMouse,Input.resumeJoypad=false,false
+end
+Input.initialize()
+function Input.infoShortcutPressed()
+ -- The host checks the live page, since native overlays may close without a Lua screen change.
+ if not screenIds[Program.currentScreen] or Input.StatHighlighter:isActive() then return false end
+ return panelScreen(111) or false
+end
+function Input.checkMouseWheel(delta)
+ local screen=Program.currentScreen
+ if not screen then return false end
+ if type(screen.checkWheelInput)=="function" then
+  screen.checkWheelInput(delta)
+  return true
+ end
+ local pager=screen.Pager
+ if type(pager)~="table" then return false end
+ if delta<=-Input.MOUSE_SCROLL_THRESHOLD and type(pager.nextPage)=="function" then
+  pager:nextPage()
+ elseif delta>Input.MOUSE_SCROLL_THRESHOLD and type(pager.prevPage)=="function" then
+  pager:prevPage()
+ else return false end
+ return true
+end
 Input.StatHighlighter={statIndex=1,framesSinceInput=150,framesHighlightMax=150,framesToHighlight=30}
 function Input.StatHighlighter:getSelectedStat()
  self.statIndex=math.max(1,math.min(6,self.statIndex))
@@ -983,6 +1102,8 @@ end
 function PilotMouse(x,y,held,delta,nds)
  mouseX,mouseY,buttonsHeld,wheel,dual=x,y,held,wheel+delta,nds
  Input.updateMouse()
+ if not Input.allowMouse then return "" end
+ if delta~=0 and Input.checkMouseWheel(delta) then return "hover" end
  for _,b in ipairs(buttons) do
   if (not b.isVisible or b:isVisible()) and Input.isMouseInArea(x,y,table.unpack(b.clickableArea or b.box)) then
    return "hover"
@@ -991,7 +1112,6 @@ function PilotMouse(x,y,held,delta,nds)
  return ""
 end
 Input.getJoypadInputFormatted=joypad.get
-SpriteData={Types={Walk="walk"}}
 function SpriteData.screenCanControlWalking(screen)
  return screen==TrackerScreen and Party[1]~=nil and TrackerAPI.getOption("Allow sprites to walk")~=false
 end
@@ -1012,14 +1132,51 @@ function Input.getClickedScreenTile(x,y)
   return {x=x//16,y=(8+y)//16}
  end
 end
+function Input.checkAnyTrainersClicked(x,y)
+ if TrackerAPI.inActiveBattle() or mapId==0 or x>=240 or y>=160 then return false end
+ local pos,tile=Program.getPlayerMapTile(),Input.getClickedScreenTile(x,y)
+ if not pos or not tile then return false end
+ local dx,dy=tile.x-7,tile.y-5
+ local id=TrainerMapData.getTrainerIdFromMapTile(pos.x+dx,pos.y+dy)
+ if id and (RouteData.canSeeDarkArea() or math.max(math.abs(dx),math.abs(dy))<=1) and TrackerAPI.getTrainerGameData(id) then
+  if not panelScreen((5<<20)|id) then return false end
+  if Program.currentScreen~=TrainerInfoScreen then TrainerInfoScreen.previousScreen=Program.currentScreen end
+  Program.currentScreen=TrainerInfoScreen
+  return true
+ end
+ if Program.currentScreen==TrainerInfoScreen then TrackerAPI.changeScreen(TrainerInfoScreen.previousScreen or TrackerScreen) end
+ return false
+end
 function Input.updateJoypad()
- previousJoypad,currentJoypad=currentJoypad,joypad.get()
+ -- PilotAdvance owns the frame boundary, including replayed input samples.
+ if not currentJoypad then currentJoypad=joypad.get() end
 end
 function Input.getPreviousJoypad() return previousJoypad end
 function Input.getJoypad() return currentJoypad end
 function Input.isMouseInArea(mx,my,x,y,w,h)
  return mx>=x and mx<=x+w and my>=y and my<=y+h
 end
+)lua" R"lua(
+Tracker={}
+function Tracker.getViewedPokemon() return Party[viewed] end
+function Input.checkAnyMovesClicked(x,y)
+ local p=Tracker.getViewedPokemon()
+ if not p or not p.moves then return false end
+ local b=currentButton
+ local slot
+ if b and (x==b.mouseX and y==b.mouseY or x==b.x and y==b.y) then
+  -- The native panel has taller rows, and may be scaled or docked.
+  if b.page~="Home" or b.id<10 or b.id>13 then return false end
+  slot=b.id-9
+ else
+  for i=1,4 do
+   if Input.isMouseInArea(x,y,Constants.SCREEN.WIDTH+7,95+10*(i-1),75,10) then slot=i break end
+  end
+ end
+ local move=slot and p.moves[slot]
+ return move~=nil and move.id>0 and InfoScreen.changeScreenView(InfoScreen.Screens.MOVE_INFO,move.id) or false
+end
+function PilotEndClick() currentButton=nil end
 function Drawing.drawButton(b,shadow)
  if not b or not b.box or (b.isVisible and not b:isVisible()) then return end
  if b.onClick and #buttons<128 then buttons[#buttons+1]=b end
@@ -1030,11 +1187,17 @@ function Drawing.drawButton(b,shadow)
   if shadow and not b.noShadowBorder then gui.drawRectangle(x+1,y+1,w,h,ink(shadow),ink(c[2])) end
   gui.drawRectangle(x,y,w,h,ink(c[1]),ink(c[2]))
  end
- local text=b.getText and b:getText() or b.text
+ local text=b.text or ""
+ if type(b.getText)=="function" then text=b:getText() or "" end
  local color=ink(b.textColor)
- local icons=b.iconColors
- if not icons or #icons==0 then icons={color} end
- if b.type==t.POKEMON_ICON and b.getIconId then Drawing.drawPokemonIcon(b:getIconId(),x,y,w,h)
+ local icons={}
+ for i,k in ipairs(b.iconColors or {}) do
+  icons[i]=type(k)=="number" and k or Theme.COLORS[k] or color
+ end
+ if #icons==0 then icons[1]=color end
+ if b.type==t.POKEMON_ICON and b.getIconId then
+  local id,kind=b:getIconId()
+  Drawing.drawPokemonIcon(id,x,y,w,h,kind)
  elseif b.type==t.CHECKBOX then
   Drawing.drawText(x+w+1,y-2,text,b.disabled and "Negative text" or color,shadow)
   if b.toggleState then
@@ -1074,6 +1237,12 @@ function PilotScreenEvent(ext,event)
  if event=="@leaveScreen" then
   buttons={}
   if not screenIds[screen] then Program.currentScreen=TrackerScreen end
+ elseif event=="@padNext" or event=="@padPrev" or event=="@padBack" then
+  if not Input.allowJoypad then return end
+  if event=="@padBack" then return PilotScreenEvent(ext,"@screenBack") end
+  local pager=screen.Pager
+  local fn=pager and pager[event=="@padNext" and "nextPage" or "prevPage"]
+  if type(fn)=="function" then fn(pager) end
  elseif event=="@screenBack" then
   local back=screen.Buttons and (screen.Buttons.Back or screen.Buttons.BackTop)
   if back and type(back.onClick)=="function" then back:onClick()
@@ -1105,8 +1274,16 @@ end
 function Input.checkButtonsClicked(x,y,items)
  dispatchButtons(PilotExtension,x,y,items,pairs)
 end
+function Input.checkMouseInput(x,y)
+ local screen=Program.currentScreen
+ if screen and type(screen.checkInput)=="function" then
+  screen.checkInput(x,y)
+  return true
+ end
+ return dispatchButtons(PilotExtension,x,y,buttons,ipairs)=="clicked"
+end
 function PilotPointer(ext,x,y)
- return dispatchButtons(ext,x,y,buttons,ipairs)
+ return Input.allowMouse and Input.checkMouseInput(x,y) and "clicked" or ""
 end
 )lua";
 void* extensionAlloc(void* ctx,void* ptr,size_t old,size_t size){
@@ -1162,7 +1339,8 @@ int extensionEvent(lua_State* L){
         lua_call(L,3,1);
         return 2;
     }
-    if(!strcmp(event,"@drawScreen")||!strcmp(event,"@leaveScreen")||!strcmp(event,"@screenBack")){
+    if(!strcmp(event,"@drawScreen")||!strcmp(event,"@leaveScreen")||!strcmp(event,"@screenBack")||
+       !strcmp(event,"@padPrev")||!strcmp(event,"@padNext")||!strcmp(event,"@padBack")){
         lua_pushvalue(L,1);
         lua_getglobal(L,"PilotScreenEvent");
         lua_pushvalue(L,1);
@@ -1249,6 +1427,7 @@ int extensionEvent(lua_State* L){
             lua_call(L,14,1);
         }
         lua_call(L,click?1:0,0);
+        if(click){lua_getglobal(L,"PilotEndClick");lua_call(L,0,0);}
     }else lua_pop(L,1);
     lua_pushvalue(L,1);
     if(!strcmp(event,"unload")){
@@ -1559,7 +1738,7 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size,const char
                   luaL_Reg{"string",luaopen_string},luaL_Reg{"table",luaopen_table}}){
         luaL_requiref(L,lib.name,lib.func,1);lua_pop(L,1);
     }
-    for(auto name:{"load","loadfile","dofile","pcall","xpcall","print","warn","collectgarbage","setmetatable"}){
+    for(auto name:{"load","loadfile","dofile","pcall","xpcall","print","warn","collectgarbage"}){
         lua_pushnil(L);lua_setglobal(L,name);
     }
     lua_createtable(L,callbackCapacity,0);
@@ -1575,6 +1754,10 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size,const char
     lua_pushcfunction(L,panelScreen);
     ext->options=-1;
     if(lua_pcall(L,5,0,0)){closeTrackerExtension(ext);return nullptr;}
+    lua_pushnil(L);lua_setglobal(L,"setmetatable");
+    if(luaL_loadbufferx(L,trackerPixels,sizeof(trackerPixels)-1,"pixels","t")||lua_pcall(L,0,0,0)){
+        closeTrackerExtension(ext);return nullptr;
+    }
     if(settings&&length>0&&length<=32768){
         lua_getglobal(L,"PilotRestoreSettings");
         lua_pushlstring(L,settings,length);
@@ -1604,7 +1787,7 @@ CAPTURE int tickTrackerExtension(ExtensionState* ext,const char* event,const int
 }
 
 CAPTURE int tickTrackerPanelUI64(ExtensionState* ext,const char* event,const int* party,char* result,int capacity,lua_Integer* options,ThemeAccess theme,int* screen){
-    ext->screen=0;
+    ext->screen=0;ext->picture=0;
     ext->theme=theme;
     ext->options=*options;
     int rc=tickTrackerExtension(ext,event,party,result,capacity);
@@ -1615,6 +1798,7 @@ CAPTURE int tickTrackerPanelUI64(ExtensionState* ext,const char* event,const int
     return rc;
 }
 
+CAPTURE int trackerPicture(ExtensionState* ext){return ext->picture;}
 CAPTURE const DrawOp* trackerDrawOps(ExtensionState* ext,int* count){
     *count=ext->count;
     return ext->ops;

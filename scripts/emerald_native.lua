@@ -71,10 +71,21 @@ local function overworld()
   end
  end
  return string.format("map %d %d %d %d %d %d %d %d",active and emu:read16(addr+8) or 0,
-  emu:read16(map),emu:read16(base+4),emu:read8(addr+12),emu:read16(addr+10),fish,x,y),emu:read16(base+0x32)
+  emu:read16(map),emu:read16(base+4),emu:read8(addr+12),emu:read16(addr+10),fish,x,y),emu:read16(base+0x32),emu:read16(base),emu:read16(base+2),emu:read8(base+0x30)
 end
 local function seed() return read(rngAddress) end
 local function tid() return rs and 0 or emu:read16(0x02020000) end
+-- FR/LG also writes the title-screen seed to gTrainerId. Only publish
+-- a naming result after the timer stops and the RNG is reseeded with it.
+local namedTid,namingTimer
+local function watchNaming(searching)
+ if rs then return end
+ local running=(emu:read16(0x04000106)&0x80)~=0
+ if running then namedTid=nil
+ elseif namingTimer and not searching and seed()==tid() then namedTid=tid()
+ elseif namedTid~=nil and namedTid~=tid() then namedTid=nil end
+ namingTimer=running
+end
 local function ids()
  local a=rs and block2 or read(block2)
  if a>=0x02000000 and a<0x0203fff2 then return emu:read16(a+10)+65536*emu:read16(a+12) end
@@ -108,7 +119,8 @@ local function distance(x,y)
  end
  return n
 end
-local initial,previous,rolls=0,nil,0
+local initial=0
+local firstRsFrame=true
 -- Emerald mGBA getRngInfo: latch only on a reseed, not every timer tick.
 local function trackEmeraldSeed()
  local current=seed()
@@ -119,22 +131,55 @@ local function trackEmeraldSeed()
   initial=current
  end
 end
+-- RS writes the RTC seed for one frame, often between two bridge reports.
+local function trackSeed()
+ if frlg then initial=tid()
+ elseif rs then
+  local v=seed()
+  local timer=emu:read16(jp and 0x3001700 or 0x3001790)
+  -- At high speed the scripting window can attach after the RTC write.
+  -- During early boot the timer counts exactly one advance per tick.
+  if firstRsFrame and timer>0 and timer<=120 then
+   local candidate=v
+   for _=1,timer do candidate=((candidate-0x6073)*0xeeb9eb65)&0xffffffff end
+   if candidate<=65535 then initial=candidate end
+  end
+  firstRsFrame=false
+  if v==timer or (timer==0 and v<=65535) then initial=v end
+ else trackEmeraldSeed() end
+end
 local function advances()
  if not (rs or frlg) then return read(jp and 0x02024664 or 0x020249c0) end
- local v=seed()
- local timer=rs and emu:read16(jp and 0x3001700 or 0x3001790) or tid()
- if not previous or v==timer or (rs and timer==0 and v<=65535) then
-  initial,rolls=frlg and tid() or v,0
- end
- previous=v
- return distance(initial,v)
+ return distance(initial,seed())
 end
 local stage,n,trial,start,attempt,old,t,s,left,miss,clock=0,0,nil,nil,0,0,0,0,0,0,0
-local infection,virusGoal,sidRun
+local infection,virusGoal,sidRun,autoProbe,staticOffset
+-- One optional in-memory replay point per run. Never replace start: Stop
+-- and final failure must still restore the original prompt.
+local nearby
+local function rememberPrompt()
+ if nearby or left<16 or left>256 then return end
+ local state=emu:saveStateBuffer(0)
+ nearby=state and {state=state,seed=seed()} or {}
+end
+local function replayPrompt(aim)
+ if nearby and nearby.state and nearby.seed~=aim and distance(nearby.seed,aim)<=1000000 then
+  if emu:loadStateBuffer(nearby.state,0) and seed()==nearby.seed then return true end
+ end
+ -- A corrected input can precede the snapshot. Allow a new point on the way.
+ nearby=nil
+ return emu:loadStateBuffer(start,0)
+end
+local seedBot
 local function finish(r)
+ nearby=nil
  emu:setKeys(0)
  if r<0 and start and not emu:loadStateBuffer(start,0) then r=-3 end
- stage,start,trial,infection,sidRun=r,nil,nil,nil,nil
+ if r==2 then namedTid=tid() end
+ autoProbe=nil
+ stage,start,trial,infection,sidRun,seedBot=r,nil,nil,nil,nil,nil
+ -- Pause on this frame callback, before another emulation loop can run.
+ if (r==2 or r==4 or r==11 or r==18 or r==24) and emu.pilotPause then emu:pilotPause() end
 end
 -- The monitor observes one manual trigger. It never injects keys or restores state.
 local origin,target,owner,press,rsOffset
@@ -181,28 +226,31 @@ callbacks:add("keysRead",function()
   stage,n,pressFrame=14,0,emu:currentFrame()
  end
 end)
+local function measureStatic(base,pid,iv)
+ local v=base
+ for offset=0,1024 do
+  if personality(v)==pid and expectedIV(v)==iv then
+   local log=io.open(dir.."offsets.tsv","a")
+   if log then
+    log:write(string.format("%08X\t%d\t%d\t%d\t%d\t%d\t%d\t%08X\t%08X\t%d\n",
+     read(0x080000ac),emu:read8(0x080000bc),speciesId,source,method,key,pressFrame,base,pid,offset))
+    log:close()
+   end
+   return offset,log~=nil
+  end
+  v=nextSeed(v)
+ end
+end
 local function observe()
  if stage==13 then origin=seed() return end
  n=n+1
  local pid,iv=encounter()
  if pid then
-  local v=origin
-  for offset=0,1024 do
-   if personality(v)==pid and expectedIV(v)==iv then
-    local log=io.open(dir.."offsets.tsv","a")
-    if not log then stage=-6 return end
-    log:write(string.format("%08X\t%d\t%d\t%d\t%d\t%d\t%d\t%08X\t%08X\t%d\n",
-     read(0x080000ac),emu:read8(0x080000bc),speciesId,source,method,key,pressFrame,origin,pid,offset))
-    log:close()
-    stage,left=12,offset
-    return
-   end
-   v=nextSeed(v)
-  end
+  local offset,logged=measureStatic(origin,pid,iv)
+  if offset then stage,left=logged and 12 or -6,offset return end
  end
  if n>600 then stage=-5 end
 end
--- The daycare exposes the full PID in Emerald and only the low word elsewhere.
 -- Real96/PokeLua Gen 3, getDayCareInfo(). Do not follow uninitialized pointers.
 local function daycare()
  local base=rs and block1 or read(block1)
@@ -396,8 +444,8 @@ local function checkSid()
  attempt=(r.retries<<16)|(measured+1)
  if hit then finish(4) return end
  if r.retries>=3 then finish(-11) return end
- if not emu:loadStateBuffer(start,0) then finish(-3) return end
  press=beforeRoll(r.goal,measured)
+ if not replayPrompt(press) then finish(-3) return end
  left=distance(seed(),press)
  if left>1000000 then finish(-9) return end
  r.delay,r.retries=measured,r.retries+1
@@ -530,14 +578,14 @@ local function retryCapture(reason)
  c.measured=sampleDelay or c.measured
  if not c.measured then left=0 finish(-9) return end
  -- Adjacent frame boundaries can straddle the first shake call. Retry
- -- distinct offsets only, always from the original ball selection.
+ -- distinct offsets only, before the ball is thrown.
  if c.tries<5 then
   for _,delta in ipairs({0,-1,1,-2,2}) do
    local value=c.measured+delta
    if value>0 and value<=10000 and not c.used[value] then
     c.used[value]=true
-    if not emu:loadStateBuffer(start,0) then finish(-3) return end
     press=beforeRoll(c.goal,value)
+    if not replayPrompt(press) then finish(-3) return end
     left=distance(seed(),press)
     if left>0 and left<=1000000 then
      c.offset,c.tries,c.shakes=value,c.tries+1,nil
@@ -587,14 +635,14 @@ local function retryWild()
   local v=w.base+({1,-1,2,-2})[w.index]
   if v>=0 and v<=10000 then
    local nextPress=beforeRoll(target,v)
-   local remaining=distance(w.anchor or origin,nextPress)
+   local remaining=distance(origin,nextPress)
    if remaining>0 and remaining<=1000000 then
-    if not emu:loadStateBuffer(w.checkpoint or start,0) then
+    if not replayPrompt(nextPress) then
      if w.saved then keepWild() else start=nil finish(-3) end
      return
     end
     emu:setKeys(0)
-    w.value,press,left,n,stage=v,nextPress,remaining,0,8
+    w.value,press,left,n,stage=v,nextPress,distance(seed(),nextPress),0,8
     wildLog("retry")
     return
    end
@@ -642,12 +690,11 @@ local function staticStep()
  n=n+1
  emu:setKeys(0)
  if stage==8 then
-  if fieldKind==21 and capture.probe or wildTrial and wildTrial.probe then press=seed() end
+  if autoProbe or fieldKind==21 and capture.probe or wildTrial and wildTrial.probe then press=seed() end
   left=distance(seed(),press)
   if wildTrial and left>1000000 then retryWild() return end
-  if wildTrial and not wildTrial.probe and not wildTrial.checkpoint and left<=256 and left>=16 then
-   wildTrial.checkpoint=emu:saveStateBuffer(0)
-   if wildTrial.checkpoint then wildTrial.anchor=seed() end
+  if (wildTrial and not wildTrial.probe) or (fieldKind==21 and not capture.probe) then
+   rememberPrompt()
   end
   if fieldKind==21 and left>1000000 then
    if capture.offset>0 then
@@ -692,6 +739,7 @@ local function staticStep()
     left=v.offset
     virusLog(v.probe and "probe" or "press")
    end
+   if not fieldKind then pressFrame=emu:currentFrame() end
    emu:setKeys(key) stage,n=fieldKind==21 and 16 or 10,0
   elseif left>1000000 or n>1001000 then finish(-1) end
  else
@@ -744,7 +792,30 @@ local function staticStep()
   elseif pid and fieldKind then
    if pid==goalPid and iv==goalIV then finish(11)
    elseif n>600 then finish(-1) end
-  elseif pid then finish(pid==personality(target) and iv==expectedIV(target) and 11 or -1)
+  elseif autoProbe then
+   local delay
+   if pid then delay=measureStatic(press,pid,iv) end
+   if delay then
+    autoProbe=nil
+    if not emu:loadStateBuffer(start,0) then finish(-3) return end
+    if ids()~=owner or seed()~=origin or distance(origin,target)<=delay then finish(-4) return end
+    staticOffset,press=delay,target
+    for _=1,delay do press=((press-0x6073)*0xeeb9eb65)&0xffffffff end
+    n,left,stage=0,distance(origin,press),8
+   elseif n>600 then finish(-5) end
+  elseif pid then
+   if not fieldKind then
+    left=staticOffset
+    if pilotDebug then
+     local log=io.open(dir.."static-run.tsv","a")
+     if log then
+      log:write(string.format("%08X\t%d\t%d\t%08X\t%08X\t%d\t%d\t%08X\t%d\t%08X\t%08X\n",
+       code,emu:read8(0x080000bc),speciesId,initial,target,distance(initial,target),pressFrame,press,staticOffset,pid,iv))
+      log:close()
+     end
+    end
+   end
+   finish(pid==personality(target) and iv==expectedIV(target) and 11 or -1)
   elseif n>600 then finish(-1) end
  end
 end
@@ -809,11 +880,24 @@ local function battleStages(battle)
  return " "..table.concat(values," ")
 end
 -- BattlePokemon types use the Gen III mystery slot between Steel and Fire.
-local function battleTypes(battle,slot)
+local function battleTypes(battle,slot,addr)
  local a,b=emu:read8(battle+0x21),emu:read8(battle+0x22)
  if a==9 or b==9 or a>17 or b>17 then return "" end
  local ability=emu:read8(battle+0x20)
- return string.format("active3 %d %d %d %d 0 %d\n",slot,read(battle+0x48),a>9 and a-1 or a,b>9 and b-1 or b,ability)
+ local pid=read(battle+0x48)
+ local line=string.format("active3 %d %d %d %d 0 %d",slot,pid,a>9 and a-1 or a,b>9 and b-1 or b,ability)
+ if addr and read(battle+0x50)&0x200000~=0 then
+  if read(addr)~=pid or read(battle+0x54)~=read(addr+4) or emu:read16(battle+0x2c)~=emu:read16(addr+88)
+   or emu:read8(battle+0x2a)~=emu:read8(addr+84) then return "" end
+  local data={emu:read16(battle)}
+  for _,offset in ipairs({2,4,8,10,6}) do data[#data+1]=emu:read16(battle+offset) end
+  for i=0,3 do
+   data[#data+1]=emu:read16(battle+12+2*i)
+   data[#data+1]=emu:read8(battle+0x24+i)
+  end
+  line=line.." "..table.concat(data," ")
+ end
+ return line.."\n"
 end
 local function rivalName(save)
  local name=jp and "J" or "L"
@@ -861,12 +945,15 @@ local function member(addr,battle)
  local hp=emu:read16(addr+86)
  local stages=""
  local condition=emu:read8(addr+0x50)
- if battle and emu:read16(battle)==tonumber(row:match("^%d+")) and read(battle+0x48)==pid then
+ local transformed=battle and read(battle+0x50)&0x200000~=0
+ if battle and read(battle+0x48)==pid and (transformed and read(battle+0x54)==read(addr+4)
+  and emu:read16(battle+0x2c)==emu:read16(addr+88) and emu:read8(battle+0x2a)==emu:read8(addr+84)
+  or not transformed and emu:read16(battle)==tonumber(row:match("^%d+"))) then
   condition=emu:read8(battle+0x4c)
   stages=battleStages(battle)
   hp=emu:read16(battle+0x28)
   item=emu:read16(battle+0x2e)
-  a,b,pp=read(battle+12),read(battle+16),read(battle+0x24)
+  if not transformed then a,b,pp=read(battle+12),read(battle+16),read(battle+0x24) end
  end
  return row..string.format(" %d %d %d %d %d %d %d %d %d %d",hp,
   (flags>>31)&1,a&65535,pp&255,(a>>16)&65535,(pp>>8)&255,
@@ -911,7 +998,18 @@ end
 local tracking,check,showBattle=false,0,false
 -- Limit host I/O in fast-forward. Never skip an active search frame.
 local nextPoll,nextCommand=0,0
-local hint,replay,resume
+local hint,replay,resume,tidCandidate
+-- Log the live confirmation separately from the worker's speculative samples.
+local function monitorTid(actual)
+ if not tidCandidate and attempt>3 and actual~=t and t~=65536 and actual>=0 and attempt%1024~=0 then return end
+ local f=io.open(dir.."tid-live.tsv","a")
+ if not f then return end
+ if f:seek("end")==0 then f:write("ROM\tRev\tTarget\tAttempt\tCandidateWait\tLatency\tActual\tResult\n") end
+ local result=actual<0 and "timeout" or (actual==t or t==65536) and "hit" or "miss"
+ f:write(string.format("%c%c%c%c\t%d\t%d\t%d\t%d\t%d\t%d\t%s\n",code&255,(code>>8)&255,(code>>16)&255,code>>24,
+  emu:read8(0x080000bc),t,attempt,tidCandidate or -1,n,actual,result))
+ f:close()
+end
 -- Ironmon Battle.update: only reveal damage after the turn changes.
 local function delayedSummary(n)
  local base=mons+((rs or frlg) and 0x33c or 0x34c)
@@ -1026,9 +1124,103 @@ function inputLog:report(frame,keys)
  self.changes=retained
  return table.concat(parts," ").."\n"
 end
+-- FRLG Continue -> B -> title -> A twice. Sweep 128 second-A inputs per
+-- menu delay, sharing the transition; native lanes return only an input index.
+local function seedMenu(b,menu)
+ -- Keep the original screen for cancellation; workers and replay always
+ -- start at the same Continue menu, even when launched from the title.
+ if not menu or not emu:loadStateBuffer(menu,0) then finish(-3) return end
+ b.base,b.menu,b.step=menu,menu,0
+ local out=io.open(b.file..".tmp","wb")
+ if out then out:write(menu) out:close() os.rename(b.file..".tmp",b.file) end
+ emu:setKeys(2)
+end
+local function beginSeedBot(job)
+ local file=dir.."seed-"..job
+ local m=io.open(file..".mask","rb")
+ local mask=m and m:read("*a")
+ if m then m:close() os.remove(file..".mask") end
+ if not mask or #mask~=65536 or not trainerReady(ids()) then stage=-4 return end
+ start=emu:saveStateBuffer(0)
+ if not start then finish(-3) return end
+ seedBot={file=file,mask=mask,index=0,step=0,owner=ids()}
+ stage,attempt,left=23,0,0
+ if namingTimer then emu:setKeys(1) else seedMenu(seedBot,start) end
+end
+local function seedBotFrame()
+ local b=seedBot
+ b.step=b.step+1
+ if not b.base then
+  emu:setKeys(0)
+  if namingTimer then
+   if b.step>=360 then finish(-4)
+   elseif b.step%30==0 then emu:setKeys(1) end
+  elseif not b.settle then
+   if b.mask:byte(tid()+1)==1 and distance(tid(),seed())<32 then left=tid() finish(24) return end
+   b.settle=b.step+120
+  elseif b.step>=b.settle then
+   if ids()~=b.owner then finish(-4) else seedMenu(b,emu:saveStateBuffer(0)) end
+  end
+  return
+ end
+ if b.step<0 then emu:setKeys(0) return end
+ if b.step==0 then
+  b.menu=emu:saveStateBuffer(0)
+  if not b.menu then finish(-3) return end
+ end
+ if b.step<39 then
+  emu:setKeys(b.step<34 and 2 or b.step==34 and 1 or 0)
+  return
+ end
+ if b.step==39 then
+  if not namingTimer then finish(-4) return end
+  if b.skip and b.skip>0 then b.skip=b.skip-1 b.step=38 emu:setKeys(0) return end
+  trial=emu:saveStateBuffer(0)
+  if not trial then finish(-3) return end
+  emu:setKeys(1)
+  return
+ end
+ emu:setKeys(0)
+ -- Some title frames ignore A. Match the native lanes: skip this input
+ -- after 200 frames without comparing the previous menu seed to the mask.
+ if namingTimer and b.step<239 then return end
+ attempt=attempt+1
+ if not namingTimer then left=tid() end
+ local hit=not namingTimer and b.mask:byte(left+1)==1 and distance(left,seed())<32
+ if namingTimer or attempt<=3 or attempt%256==0 or b.resume or hit then
+  local log=io.open(dir.."seed-live.tsv","a")
+  if log then
+   log:write(string.format("%08X\t%d\t%d\t%d\t%s\t%d\t%s\n",code,attempt,b.index//128,b.index%128,namingTimer and "----" or string.format("%04X",left),b.step-39,namingTimer and "timeout" or hit and "hit" or b.resume and "candidate-miss" or "miss"))
+   log:close()
+  end
+ end
+ if hit then finish(24) return end
+ if b.resume then
+  b.index,trial,b.menu=b.resume.index,b.resume.trial,b.resume.menu
+  b.resume=nil
+ elseif not b.checked then
+  local f=io.open(b.file..".hit","r")
+  if f then
+   local candidate=f:read("*n") f:close() os.remove(b.file..".hit") b.checked=true
+   if candidate and candidate>b.index and candidate<300000 then
+    b.resume={index=b.index,trial=trial,menu=b.menu}
+    b.index,b.skip,b.step=candidate,candidate%128,-(candidate//128)
+    if not emu:loadStateBuffer(b.base,0) then finish(-3) return end
+    if b.step==0 then emu:setKeys(2) end
+    return
+   end
+  end
+ end
+ b.index=b.index+1
+ if b.index>=300000 then finish(-1) return end
+ local nextMenu=b.index%128==0
+ if not emu:loadStateBuffer(nextMenu and b.menu or trial,0) then finish(-3) return end
+ b.step=nextMenu and -1 or 38
+end
 local function update()
  if tracking then inputLog:sample(emu:currentFrame(),emu:getKeys()&1023) end
- if not (rs or frlg) then trackEmeraldSeed() end
+ trackSeed()
+ watchNaming(start~=nil)
  if tracking then sampleAttack() elseif attack.turn then attack={} end
  clock=clock+1
  local now=os.clock()
@@ -1036,7 +1228,7 @@ local function update()
  if not poll and not start and stage~=13 and stage~=14 then return end
  if read(0x080000ac)~=code then return end
  local prior=stage
- if poll and (not start or (stage~=1 and stage~=5) or now>=nextCommand) then
+ if poll and (not start or (stage~=1 and stage~=5 and stage~=23) or now>=nextCommand) then
   nextCommand=now+0.02
   if hint and stage==1 then
    local candidate=io.open(hint..".hit","r")
@@ -1048,7 +1240,7 @@ local function update()
     -- Worker lanes count from frame zero. trial is our own pre-A snapshot
     -- for attempt - 1. Only replay the gap, keeping it for a failed prediction.
     if wait and wait>=attempt and wait<300000 and trial and emu:loadStateBuffer(trial,0) then
-     replay,resume=wait-(attempt-1),trial
+     replay,resume,tidCandidate=wait-(attempt-1),trial,wait
      emu:setKeys(0)
     end
    end
@@ -1066,6 +1258,7 @@ local function update()
      if stage==16 then captureLog("stop-keep") finish(17)
      elseif start and wildTrial and wildTrial.saved then keepWild()
      elseif start then finish(-2) else stage=-2 end
+    elseif frlg and not start and k==23 then beginSeedBot(a)
     elseif rs and not start and k==16 then
      local one=nextSeed(c)
      if trainerReady(ids()) or (one>>16)~=b or (nextSeed(one)>>16)~=a or d<0 or d>10000 then stage=-4
@@ -1099,22 +1292,23 @@ local function update()
      slot=emu:read8(countAddress)
      previousPid=nil
      if source==2 then previousPid=read(enemy) end
-     if ids()~=owner or not trainerReady(owner) or (k==7 and (not offset or offset<0 or offset>1024 or distance(origin,target)>1000000 or distance(origin,target)<=offset)) or
+     if ids()~=owner or not trainerReady(owner) or (k==7 and (not offset or offset< -1 or offset>1024 or distance(origin,target)>1000000 or distance(origin,target)<=offset)) or
         source<1 or source>3 or (method~=1 and method~=4) or
         (source==1 and slot>=6) or (source==3 and encounter()) then stage=-4
      elseif k==8 then
       stage,released=13,(emu:getKeys()&key)==0
      else
+      autoProbe,staticOffset=offset==-1,offset
       press=target
       for i=1,offset do press=((press-0x6073)*0xeeb9eb65)%4294967296 end
       left=distance(origin,press)
       start=emu:saveStateBuffer(0)
-      if start then stage=8 else stage=-3 end
+      if start then stage=8 else finish(-3) end
      end
     elseif not rs and not start and (k==1 or k==3) then
      start=emu:saveStateBuffer(0)
      t,s,attempt,miss,left=a,b,0,0,0
-     hint,replay,resume=nil,nil,nil
+     hint,replay,resume,tidCandidate=nil,nil,nil,nil
      if start and k==1 and offset and offset>0 then
       local file=dir.."tid-"..offset
       local out=io.open(file..".tmp","wb")
@@ -1125,7 +1319,11 @@ local function update()
       end
      end
      if not start then stage=-3
-     elseif k==1 then stage=1 begin()
+     elseif k==1 then
+      -- FR/LG Timer 1 can differ after the first state restore. Match the
+      -- worker's starting state once, then replay only the remaining gap.
+      if frlg and hint and not emu:loadStateBuffer(start,0) then finish(-3)
+      else stage=1 begin() end
      else
       beginSid(c,d)
      end
@@ -1134,6 +1332,7 @@ local function update()
   end
  end
  if stage==13 or stage==14 then observe()
+ elseif stage==23 and prior==23 then seedBotFrame()
  elseif (stage==8 or stage==10 or stage==16) and stage==prior then staticStep()
  elseif stage==1 and replay then
   left=replay
@@ -1144,6 +1343,7 @@ local function update()
   local v=seed()
   local seen=v==tid() and old~=v
   old=v
+  if seen or n>=48 then monitorTid(seen and v or -1) tidCandidate=nil end
   if seen and (v==t or t==65536) then finish(2)
   elseif seen or n>=48 then
    if resume then trial,resume=resume,nil end
@@ -1155,13 +1355,14 @@ local function update()
  elseif stage==3 then
   n=n+1
   left=distance(seed(),press)
+  if sidRun or (rs and rsOffset==0) then rememberPrompt() end
   if left==0 then pressSid()
   elseif left>1000000 or n>1001000 then finish(sidRun and -9 or -1) end
  elseif stage==6 and prior==6 then
   emu:setKeys(0)
   n=n+1
   if sidRun then checkSid()
-  elseif rs and n>=301 then
+  elseif rs and (ids()~=0 or rsInTruck() or n>=301) then
    local actual=ids()
    left=0
    local generated=actual~=0 or rsInTruck()
@@ -1174,11 +1375,11 @@ local function update()
     end
    end
    if generated and actual~=t+s*65536 and rsOffset==0 and left>0 then
-    -- A zero offset probes the delay once. Replay from the original prompt.
+    -- A zero offset probes the delay once. Replay from the nearest usable prompt.
     rsOffset=left
     local calibrated=press
     for i=1,rsOffset do calibrated=((calibrated-0x6073)*0xeeb9eb65)&0xffffffff end
-    if not emu:loadStateBuffer(start,0) then finish(-3)
+    if not replayPrompt(calibrated) then finish(-3)
     elseif distance(seed(),calibrated)>1000000 then finish(-1)
     else press,n,left,stage=calibrated,0,distance(seed(),calibrated),3 end
    else
@@ -1193,9 +1394,12 @@ local function update()
   if f then
    -- Keep the eight-field mGBA header. RS has no separate temporary TID.
    local pair=ids()
-   local preliminary=rs and (trainerReady(pair) and 1 or 0) or tid()
+   if stage==23 or (stage==24 and advances()<16) then pair=0 end
+   -- Reserve 65536 for a confirmed TID 00000. Zero means not generated.
+   if stage<0 and frlg then trackSeed() end
+   local preliminary=rs and (trainerReady(pair) and 1 or 0) or (namedTid==0 and 65536 or namedTid or 0)
    f:write(string.format("%d %d %d %d %d %d %d %d\n",emu:currentFrame(),advances(),seed(),preliminary,pair,stage,attempt,left))
-   if stage==1 or stage==5 then f:close() return end
+   if stage==1 or stage==5 or stage==23 then f:close() return end
    local count=emu:read8(countAddress)
    local ours=count>0 and count<=6 and pokemon(party+100*(count-1)) or "-"
    f:write(ours.."|"..pokemon(enemy).."\n")
@@ -1240,10 +1444,10 @@ local function update()
      f:write("double "..partner.." "..second.."\n")
     end
     if own>=0 and foe>=0 and foe<6 then
-     if own<count then f:write(battleTypes(mons,own)) end
-     f:write(battleTypes(mons+88,6))
-     if partner>=0 then f:write(battleTypes(mons+176,partner)) end
-     if right>=0 then f:write(battleTypes(mons+264,7)) end
+     if own<count then f:write(battleTypes(mons,own,party+100*own)) end
+     f:write(battleTypes(mons+88,6,enemy+100*foe))
+     if partner>=0 then f:write(battleTypes(mons+176,partner,party+100*partner)) end
+     if right>=0 then f:write(battleTypes(mons+264,7,enemy+100*right)) end
      f:write(fieldSummary(battlers).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n"..delayedSummary(battlers).."\n") end
     if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write("pal-keys "..(emu:getKeys()&1023).."\n")
@@ -1259,8 +1463,8 @@ local function update()
     if badges>=0 then f:write(trainerFlags(save).."\n") end
    end
    if tracking or not frlg then
-    local info,layout=overworld()
-    if info then f:write(info.."\nlayout "..layout.."\n") end
+    local info,layout,px,py,flash=overworld()
+    if info then f:write(info.."\nlayout "..layout.."\nplayer-tile "..px.." "..py.." "..flash.."\n") end
    end
    if not (rs or frlg) then
     f:write(string.format("emerald-seed %d %d\n",initial,emu:read16(jp and 0x03002384 or 0x030022e4)))

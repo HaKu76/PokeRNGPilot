@@ -57,7 +57,7 @@ assert marker in s
 s = s.replace(marker, marker + '''
             if (!channel.isEmpty()) {
                 auto tools = menubar->addMenu(zh ? "自动驾驶" : "Pilot");
-                addPilot(tools, zh ? "表里 ID 乱数" : "Trainer IDs", "ids");
+                addPilot(tools, zh ? "TID/SID 乱数" : "TID/SID", "ids");
                 addPilot(tools, zh ? "定点乱数" : "Static encounters", "static");
                 addPilot(tools, zh ? "野生乱数" : "Wild encounters", "wild");
                 addPilot(tools, zh ? "孵蛋乱数" : "Eggs", "egg");
@@ -226,11 +226,12 @@ path.write_text(s,'utf8')
 # Hold the planned DS keys until the game builds its initial PID seed.
 path = qt / "EmuThread.cpp"
 s = '#include <QFile>\n' + path.read_text('utf8')
-s="#include <QSaveFile>\n#include <QSharedMemory>\n#include <QCoreApplication>\n#include <atomic>\n#include <new>\n"+s
+s="#include <QSaveFile>\n#include <QDateTime>\n#include <QSharedMemory>\n#include <QCoreApplication>\n#include <atomic>\n#include <new>\n"+s
 anchor = 'emuInstance->nds->SetKeyMask(emuInstance->inputMask);'
 assert s.count(anchor)==1
 s=s.replace(anchor,'''static thread_local unsigned pilotHeld = qEnvironmentVariableIntValue("PRP_BOOT_KEYS") & 4095;
             static thread_local unsigned pilotTicks = 0;
+            bool pilotFast = false;
             static thread_local bool pilotGuard = qEnvironmentVariableIsSet("PRP_DS5") && qEnvironmentVariableIsSet("PRP_BOOT_CLOCK") && qEnvironmentVariableIntValue("PRP_SEED_ADDR") > 0;
             const bool pilotTouch = !pilotGuard && emuInstance->isTouching;
             const unsigned pilotInput = pilotGuard ? (0xfffu & ~pilotHeld) : emuInstance->inputMask;
@@ -246,9 +247,9 @@ s=s.replace(anchor,anchor+'''
                 static thread_local const QString session=qEnvironmentVariable("PRP_DS_SESSION");
                 // Slot zero keeps the legacy snapshot. Publish the history cursor last.
                 struct PilotHistory {
-                    std::atomic<quint64> latest{}, cursor{}, samples[4096]{};
+                    std::atomic<quint64> latest{}, cursor{}, samples[4096]{}, delays[4096]{}, speedTag{0x49444634}, speed{}, rtcTag{0x52544334}, rtcShift{}, rtcEdge{};
                 };
-                static_assert(sizeof(PilotHistory)==4098*8);
+                static_assert(sizeof(PilotHistory)==8199*8);
                 if (!session.isEmpty()) {
                     static thread_local QSharedMemory block;
                     static thread_local PilotHistory* history=nullptr;
@@ -268,6 +269,53 @@ s=s.replace(anchor,anchor+'''
                         history->samples[pilotTicks&4095].store((quint64(pilotTicks&65535)<<48)|value,
                                                                std::memory_order_release);
                         history->latest.store((quint64(0x4453)<<48)|value,std::memory_order_release);
+                        // Preserve the legacy cursor and input ring. Publish both samples before the cursor.
+                        static thread_local const int delayAddr=qEnvironmentVariableIntValue("PRP_ID_DELAY");
+                        static thread_local const int oldDelayAddr=qEnvironmentVariableIntValue("PRP_ID_DELAY_ORIGINAL");
+                        const auto idRam=emuInstance->nds->MainRAM;
+                        const int offset=oldDelayAddr>0 && (idRam[0x3ffe6c]&15)==12 ? oldDelayAddr : delayAddr;
+                        if (offset>0 && offset<=0x3ffff8) {
+                            quint32 delay, counter;
+                            memcpy(&delay,idRam+offset,4);
+                            memcpy(&counter,idRam+offset+4,4);
+                            // Publish the emulator second boundary, independent of the game's RTC polling.
+                            static thread_local int lastSec=-1;
+                            static thread_local quint16 rtcEpoch=0;
+                            int yr,mo,day,hr,minu,secNow;
+                            emuInstance->nds->RTC.GetDateTime(yr,mo,day,hr,minu,secNow);
+                            if (rtcEpoch!=epoch || secNow!=lastSec) {
+                                qint64 stamp=QDateTime(QDate(yr,mo,day),QTime(hr,minu,secNow),Qt::UTC).toSecsSinceEpoch()-946684800;
+                                bool continuous=rtcEpoch==epoch && lastSec>=0 && secNow==(lastSec+1)%60;
+                                history->rtcEdge.store(continuous?(quint64(stamp)<<32)|frame:0,std::memory_order_release);
+                                lastSec=secNow;
+                                rtcEpoch=epoch;
+                            }
+                            // One request, bounded to this run and a recent frame. Keep the RTC ticking.
+                            const quint64 request=history->rtcShift.exchange(0);
+                            if (request && quint16(request>>48)==epoch && quint16(pilotTicks-quint16(request>>32))<120 &&
+                                qEnvironmentVariableIsSet("PRP_BOOT_CLOCK") && !qEnvironmentVariableIsSet("PRP_DS5")) {
+                                int delta=qint32(request);
+                                if (delta>=-5 && delta<=5 && delta!=0) {
+                                    auto& rtc=emuInstance->nds->RTC;
+                                    int y,m,d,h,mi,sec;
+                                    rtc.GetDateTime(y,m,d,h,mi,sec);
+                                    QDateTime shifted=QDateTime(QDate(y,m,d),QTime(h,mi,sec),Qt::UTC).addSecs(delta);
+                                    const auto date=shifted.date();
+                                    const auto time=shifted.time();
+                                    if (shifted.isValid() && date.year()>=2000 && date.year()<=2099)
+                                        rtc.SetDateTime(date.year(),date.month(),date.day(),time.hour(),time.minute(),time.second());
+                                    lastSec=-1;
+                                    history->rtcEdge.store(0);
+                                }
+                            }
+                            // Expire fast-forward on reload, missing controller or arrival at the braking point.
+                            quint64 command=history->speed.load(std::memory_order_acquire);
+                            pilotFast=quint16(command>>48)==epoch && quint16(pilotTicks-quint16(command>>32))<120
+                                      && delay>0 && delay<quint32(command);
+                            if (command && !pilotFast) history->speed.compare_exchange_strong(command,0);
+                            history->delays[pilotTicks&4095].store((quint64(pilotTicks&65535)<<48)|
+                                (quint64(counter>1?2:counter)<<32)|delay,std::memory_order_release);
+                        }
                         history->cursor.store((quint64(0x4454)<<48)|(quint64(epoch)<<32)|pilotTicks,
                                               std::memory_order_release);
                     }
@@ -310,4 +358,7 @@ s=s.replace(anchor,anchor+'''
                         last=seed;lastButtons=buttons;events++;
                     }
                 }''')
+anchor='bool enablefastforward = emuInstance->hotkeyDown(HK_FastForward) | emuInstance->fastForwardToggled;'
+assert s.count(anchor)==1
+s=s.replace(anchor,anchor[:-1]+' | pilotFast;')
 path.write_text(s,'utf8')

@@ -66,6 +66,13 @@ static bool tick(){
     }
     return true;
 }
+// The launcher can use search workers before opening an embedded core.
+// Install the same silent logger once, before any worker starts emulation.
+static void quietWorkerLog(){
+    static mLogger quiet{[](mLogger*,int,mLogLevel,const char*,va_list){},nullptr};
+    static const bool configured=(mLogSetDefaultLogger(&quiet),true);
+    (void)configured;
+}
 API int openGame(const wchar_t* path){
     if(core)return 0;
     std::ifstream f(std::filesystem::path(path),std::ios::binary|std::ios::ate);
@@ -76,8 +83,7 @@ API int openGame(const wchar_t* path){
     const char lang=imageData[175];
     if(!lang || !strchr("JEDFIS",lang))return 0;
     if(lang!='J'){seedAddress=0x03005D80;blockAddress=0x03005D90;}
-    static mLogger quiet{[](mLogger*,int,mLogLevel,const char*,va_list){},nullptr};
-    mLogSetDefaultLogger(&quiet);
+    quietWorkerLog();
     core=GBACoreCreate();
     if(!core || !core->init(core))return 0;
     mCoreInitConfig(core,nullptr);
@@ -247,8 +253,8 @@ API int readTrainer(unsigned* info){
 // the counter sampled by the game. See BZL's Emerald timing study (CREDITS).
 // Use fresh samples per snapshot. Never reject frames in the exhaustive lanes.
 using TidTrace = void (*)(int,uint64_t,int,int,int,int,int);
-API int tidSearchLane(const unsigned char* rom,int length,const char* initial,int size,
-                int target,int lane,int stride,int limit,int (*cancelled)(),bool predict,TidTrace trace){
+static int searchLane(const unsigned char* rom,int length,const char* initial,int size,
+                int target,int lane,int stride,int limit,int (*cancelled)(),bool predict,TidTrace trace,const unsigned char* origins){
     if(!rom || length!=16777216 || !initial ||
        size<=0 || target<0 || target>65535 || lane<0 || lane>=stride || stride>16 ||
        limit<1 || limit>300000 || !cancelled)return -1;
@@ -257,6 +263,7 @@ API int tidSearchLane(const unsigned char* rom,int length,const char* initial,in
     const unsigned addr=kanto?(rom[175]=='J'?(rom[188]==1?0x3004fa0:0x3005040):rom[175]=='E'?0x3005000:0x3004f50)
                             :(rom[175]=='J'?0x3005ae0:0x3005d80);
     try{
+        quietWorkerLog();
         // The emulated cartridge can update GPIO bytes in its mapped ROM.
         std::vector<unsigned char> image(rom,rom+length);
         auto dispose=[](mCore* c){mCoreConfigDeinit(&c->config);c->deinit(c);};
@@ -277,6 +284,35 @@ API int tidSearchLane(const unsigned char* rom,int length,const char* initial,in
         raw->reloadConfigOption(raw,nullptr,nullptr);
         std::vector<char> saved(bytes);
         auto frame=[raw](int key){raw->setKeys(raw,key);raw->runFrame(raw);};
+        if(origins){
+            if(!kanto)return -1;
+            // FRLG: one Continue-screen delay per 128 title inputs. Save the
+            // second A prompt so the B transition is shared by all 128 probes.
+            auto timer=[raw](){return (raw->busRead16(raw,0x04000106)&128)!=0;};
+            std::vector<char> menu(bytes);
+            for(int base=0;base<limit;base+=128){
+                if(cancelled() || timer() || !raw->saveState(raw,menu.data()))return -1;
+                for(int j=0;j<39;j++)frame(j<34?2:j==34?1:0);
+                if(!timer())return -1;
+                for(int j=0;j<lane;j++)frame(0);
+                for(int i=lane;i<128 && base+i<limit;i+=stride){
+                    if(cancelled() || !timer() || !raw->saveState(raw,saved.data()))return -1;
+                    for(int j=0;j<200;j++){
+                        frame(j==0);
+                        if(!timer()){
+                            unsigned seed=raw->busRead16(raw,0x02020000);
+                            if(origins[seed])return base+i;
+                            break;
+                        }
+                    }
+                    if(!raw->loadState(raw,saved.data()))return -1;
+                    for(int j=0;j<stride;j++)frame(0);
+                }
+                if(!raw->loadState(raw,menu.data()))return -1;
+                frame(0);
+            }
+            return -1;
+        }
         if(predict && (lane!=0 || stride!=1))return -1;
         // At most 128 * 193 bins can be marked, even after a long run.
         std::vector<unsigned char> likely(predict?65536:0);
@@ -337,4 +373,14 @@ API int tidSearchLane(const unsigned char* rom,int length,const char* initial,in
         }
     }catch(...){return -1;}
     return -1;
+}
+
+API int tidSearchLane(const unsigned char* rom,int length,const char* initial,int size,
+                int target,int lane,int stride,int limit,int (*cancelled)(),bool predict,TidTrace trace){
+    return searchLane(rom,length,initial,size,target,lane,stride,limit,cancelled,predict,trace,nullptr);
+}
+API int frlgSeedLane(const unsigned char* rom,int length,const char* initial,int size,
+                const unsigned char* mask,int maskSize,int lane,int stride,int limit,int (*cancelled)()){
+    if(!mask || maskSize!=65536)return -1;
+    return searchLane(rom,length,initial,size,0,lane,stride,limit,cancelled,false,nullptr,mask);
 }

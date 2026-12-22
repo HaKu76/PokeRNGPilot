@@ -65,7 +65,7 @@ for _,case in ipairs{{true,false,0x202fc7a,0x202ff5e},{false,true,0x20385e2,0x20
   for _,m in ipairs{0,10,72} do mode=m assert(snapshot()=="") end
  end
 end
-local latch=assert(source:match("(local initial,previous,rolls=.-)local function advances"))
+local latch=assert(source:match("(local initial=.-)local function advances"))
 for _,jp in ipairs{false,true} do
  local timer=jp and 0x03002384 or 0x030022e4
  local ram={[timer]=123,[0x02020000]=0}
@@ -81,6 +81,31 @@ for _,jp in ipairs{false,true} do
  ram[jp and 0x0203b9f8 or 0x0203bd2c]=seed
  assert(tick()==seed)
  seed=0 assert(tick()==0)
+end
+-- Replay the AXVJ boot seed between report polls and a changed FRLG timer.
+local tracking=assert(source:match("(local function distance.-)local stage,n,trial"))
+for _,jp in ipairs{false,true} do
+ local timer,v=0,0x766d
+ local env={math=math,rs=true,jp=jp,seed=function() return v end,tid=function() return timer end,
+  emu={read16=function(_,addr) assert(addr==(jp and 0x3001700 or 0x3001790)) return timer end}}
+ local tick,report=assert(load(tracking.." return trackSeed,advances","seed","t",env))()
+ timer,v=5,29142039
+ tick()
+ assert(report()==5,"late RTC attachment")
+ timer,v=0,0x766d
+ tick()
+ for n=1,888 do
+  timer=n
+  v=(v*0x41c64e6d+0x6073)%4294967296
+  tick()
+ end
+ assert(v==0xf20a6e45 and report()==888)
+ env.rs,env.frlg=false,true
+ for _,origin in ipairs{0,12345,65535} do
+  timer,v=origin,(origin*0x41c64e6d+0x6073)%4294967296
+  tick()
+  assert(report()==1)
+ end
 end
 local body=assert(source:match("(local counters=.-)local function overworld"))
 for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,false,0x159c,0xac}} do
@@ -138,6 +163,23 @@ bytes[0x120],bytes[0x121],bytes[0x122]=26,8,10
 assert(types(256,7)=="active3 7 4294967295 8 9 0 26\n")
 bytes[0x121],bytes[0x122]=17,17
 assert(types(256,0)=="active3 0 4294967295 16 16 0 26\n")
+do
+ local mem={[0x100]=2,[0x102]=31,[0x104]=32,[0x106]=35,[0x108]=33,[0x10a]=34,
+  [0x10c]=85,[0x124]=5,[0x120]=26,[0x121]=10,[0x122]=11,[0x12a]=5,[0x12c]=20,
+  [0x148]=456,[0x150]=0x200000,[0x154]=789,[0x200]=456,[0x204]=789,[0x254]=5,[0x258]=20}
+ local function peek(_,a)return mem[a] or 0 end
+ local battle=assert(load(typeBody.." return battleTypes","transform","t",setmetatable({
+  emu={read8=peek,read16=peek},read=function(a)return peek(nil,a)end
+ },{__index=_G})))()
+ assert(battle(256,6,512)=="active3 6 456 9 10 0 26 2 31 32 33 34 35 85 5 0 0 0 0 0 0\n")
+ for _,addr in ipairs({0x200,0x204,0x254,0x258}) do
+  mem[addr]=mem[addr]+1
+  assert(battle(256,6,512)=="")
+  mem[addr]=mem[addr]-1
+ end
+ mem[0x150]=0
+ assert(battle(256,6,512)=="active3 6 456 9 10 0 26\n")
+end
 bytes[0x121]=9
 assert(types(256,0)=="")
 local nameBody=assert(source:match("(local function partyNames.-\nend)"))

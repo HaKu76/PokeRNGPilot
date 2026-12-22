@@ -54,7 +54,7 @@ public partial class Pilot {
    d.Text=UI.T("模拟时钟  RTC","RTC");d.StartPosition=FormStartPosition.CenterParent;
    d.FormBorderStyle=FormBorderStyle.FixedDialog;d.ClientSize=new Size(410,228);d.Font=Font;
    var mode=new ComboBox(){DropDownStyle=ComboBoxStyle.DropDownList};
-   mode.Items.AddRange(new object[]{UI.T("跟随系统时间","System time"),UI.T("固定时间","Fixed time"),UI.T("从指定时间按模拟帧推进","Advance with frames"),UI.T("与系统保持时间差","Offset")});
+   mode.Items.AddRange(new object[]{UI.T("跟随系统时间","System time"),UI.T("固定时间","Fixed time"),UI.T("从指定时间按模拟帧计时","Advance with frames"),UI.T("与系统保持时间差","Offset")});
    mode.SetBounds(20,20,370,30);d.Controls.Add(mode);
    var date=new DateTimePicker(){Format=DateTimePickerFormat.Custom,CustomFormat="yyyy-MM-dd HH:mm:ss",Value=clockIndex==0?DateTime.Now:selected};
    date.SetBounds(20,65,370,32);d.Controls.Add(date);
@@ -118,7 +118,7 @@ public partial class Pilot {
   home.Click+=(o,e)=>{if(Home!=null)Home.Return();};
   bar.Items.Add(home);
   var rng=new ToolStripMenuItem(UI.T("乱数","RNG"));
-  MenuAction(rng,UI.T("表里 ID 乱数","Trainer IDs"),ShowCalc,true);
+  MenuAction(rng,UI.T("TID/SID 乱数","TID/SID"),ShowCalc,true);
   MenuAction(rng,UI.T("收起工具，继续游戏","Hide tools"),GameOnly,true);
   bar.Items.Add(rng);
   bar.Items.AddRange(new ToolStripItem[]{file,em,av,tools});Controls.Add(bar);MainMenuStrip=bar;
@@ -149,7 +149,7 @@ public partial class Pilot {
   MenuAction(em,UI.T("模拟时钟…","RTC…"),ClockDialog,true);
   ZoomMenu(av);
   MenuAction(av,UI.T("保存截图…","Screenshot…"),()=>{using(var d=new SaveFileDialog(){Filter="PNG|*.png"})if(d.ShowDialog(this)==DialogResult.OK)image.Save(d.FileName,System.Drawing.Imaging.ImageFormat.Png);},true);
-  MenuAction(tools,UI.T("项目来源与许可","Credits"),()=>MessageBox.Show(this,File.ReadAllText(Pilot.Resource(@"CREDITS.md")),"PokeRNGPilot"),false);
+  MenuAction(tools,UI.T("项目来源与许可","Credits"),()=>Library.ShowCredits(this),false);
   MenuAction(tools,UI.T("按键设置…","Keyboard…"),EditKeys,false);
   MenuAction(tools,UI.T("打开即时档目录","State folder"),()=>{Directory.CreateDirectory(slotDir);Process.Start("explorer.exe",slotDir);},true);
   MenuAction(tools,UI.T("启动完整 mGBA（独立窗口）","Open mGBA"),Original,false);

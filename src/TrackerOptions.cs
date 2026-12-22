@@ -7,6 +7,111 @@ using System.Windows.Forms;
 public partial class Pilot {
  internal sealed partial class TeamPanel {
   readonly Timer portraitTimer=new Timer();
+  // Optional user-installed Ironmon add-on. Keep its image stream alive for GIF playback.
+  sealed class LeadViewer:Form{
+   readonly PictureBox picture=new PictureBox{BackColor=Color.Transparent,SizeMode=PictureBoxSizeMode.Zoom};
+   readonly Label missing=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,Padding=new Padding(10)};
+   MemoryStream bytes;
+   string current;
+   public LeadViewer(){
+    ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.FixedToolWindow;
+    StartPosition=FormStartPosition.Manual;ClientSize=new Size(250,250);
+    Controls.Add(picture);Controls.Add(missing);
+    missing.Cursor=Cursors.Hand;
+    missing.Click+=(o,e)=>{
+     if(current==null)return;
+     string path=current;current=null;
+     Display(Path.GetDirectoryName(path),Path.GetFileNameWithoutExtension(path),Text);
+    };
+   }
+   protected override bool ShowWithoutActivation{get{return true;}}
+   void Release(){
+    var image=picture.Image;picture.Image=null;
+    if(image!=null)image.Dispose();
+    if(bytes!=null)bytes.Dispose();
+    bytes=null;current=null;
+   }
+   protected override void Dispose(bool disposing){if(disposing&&!picture.IsDisposed)Release();base.Dispose(disposing);}
+   public void Display(string folder,string name,string title){
+    string path=Path.Combine(folder,name+".gif");
+    if(current==path)return;
+    Release();current=path;Text=title;
+    missing.Visible=true;picture.Visible=false;
+    string retry=Environment.NewLine+UI.T("点击重新加载","Click to reload");
+    missing.Text=UI.T("请添加图片","Add image")+Environment.NewLine+"pokemonAnimated"+Path.DirectorySeparatorChar+name+".gif"+retry;
+    if(name.Length==0||Path.GetFileName(path)!=name+".gif"||!File.Exists(path))return;
+    missing.Text=UI.T("无法读取动图","Cannot load GIF")+Environment.NewLine+name+".gif"+retry;
+    try{
+     if(((File.GetAttributes(folder)|File.GetAttributes(path))&FileAttributes.ReparsePoint)!=0)return;
+     using(var file=File.OpenRead(path)){
+      if(file.Length>8388608||file.Length<10)return;
+      bytes=new MemoryStream();file.CopyTo(bytes);bytes.Position=0;
+     }
+     using(var check=new BinaryReader(bytes,System.Text.Encoding.ASCII,true)){
+      var header=new string(check.ReadChars(6));
+      if(header!="GIF87a"&&header!="GIF89a")return;
+      int width=check.ReadUInt16(),height=check.ReadUInt16();
+      if(width<1||height<1||width>2048||height>2048)return;
+      bytes.Position=0;
+     }
+     var image=Image.FromStream(bytes);
+     double scale=Math.Min(1,Math.Min(250.0/image.Width,210.0/image.Height));
+     int w=Math.Max(1,(int)(image.Width*scale)),h=Math.Max(1,(int)(image.Height*scale));
+     picture.SetBounds((250-w)/2,210-h,w,h);
+     picture.Image=image;missing.Visible=false;picture.Visible=true;
+    }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
+     catch(System.Runtime.InteropServices.ExternalException){}catch(OutOfMemoryException){}
+    finally{if(picture.Image==null&&bytes!=null){bytes.Dispose();bytes=null;}}
+   }
+  }
+  bool showLeadViewer;
+  LeadViewer leadViewer;
+  TrackerExtension viewerOwner;
+  int viewerOverride;
+  void ViewerCommand(TrackerExtension source,int command){
+   if(command==0||Disposing||IsDisposed)return;
+   if(command==-3){
+    if(viewerOwner!=source)return;
+    viewerOwner=null;viewerOverride=0;
+   }else{
+    if(!showLeadViewer||command>stats.Length||command>0&&stats[command-1]=="0")return;
+    viewerOwner=source;viewerOverride=command;
+   }
+   RefreshLeadViewer();
+  }
+  string[] viewerNames;
+  void CloseLeadViewer(){
+   if(leadViewer==null)return;
+   var old=leadViewer;leadViewer=null;old.Dispose();
+  }
+  void RefreshLeadViewer(){
+   if(!showLeadViewer||IsDisposed||Disposing){viewerOwner=null;viewerOverride=0;CloseLeadViewer();return;}
+   var parent=FindForm();
+   var mon=slots[FirstAlly];
+   int id=viewerOverride>0?viewerOverride:mon==null?0:(int)mon[0];
+   if(!Visible||parent==null||!parent.Visible||id==0||viewerOverride==-2){
+    if(leadViewer!=null)leadViewer.Hide();
+    return;
+   }
+   int dex=int.Parse(stats[id-1].Split()[0]);
+   if(viewerNames==null)viewerNames=File.ReadAllLines(Resource(@"assets\gen3\species_en.txt"));
+   if(dex<1||dex>viewerNames.Length||dex>species.Length){CloseLeadViewer();return;}
+   if(leadViewer==null||leadViewer.IsDisposed){
+    leadViewer=new LeadViewer();
+    var area=Screen.FromControl(this).WorkingArea;
+    int x=parent.Right+leadViewer.Width<=area.Right?parent.Right:parent.Left-leadViewer.Width;
+    leadViewer.Location=new Point(Math.Max(area.Left,x),Math.Max(area.Top,Math.Min(parent.Top,area.Bottom-leadViewer.Height)));
+    leadViewer.FormClosed+=(sender,e)=>{
+     if(leadViewer!=sender)return;
+     leadViewer=null;showLeadViewer=false;viewerOwner=null;viewerOverride=0;
+     if(!editingOptions&&!Disposing&&!IsDisposed&&e.CloseReason==CloseReason.UserClosing){
+      try{SavePanelOptions();}catch(IOException){}catch(UnauthorizedAccessException){}
+     }
+    };
+   }
+   leadViewer.Display(Resource(@"scripts\extensions\pokemonAnimated"),viewerNames[dex-1].ToLowerInvariant(),species[dex-1]);
+   if(!leadViewer.Visible)leadViewer.Show(parent);
+  }
   int iconSet,badgeStyle,direction,animation;
   int badgeLayout,badgeRegion;
   bool TwoRegions{get{return gameGroup=="IPK"||gameGroup=="IPG";}}
@@ -166,6 +271,13 @@ public partial class Pilot {
    if(padStat<0)return;
    padStat=-1;padOwner=null;Invalidate();
   }
+  void OpenSceneInfo(){
+   if(page!=ViewPage.Home||bagOpen||statsOpen||detail>=0||padStat>=0||customScreen!=null)return;
+    if(FirstFoe>=0&&opposingTrainer>0)OpenDex("T",opposingTrainer);
+    else if(FirstFoe>=0)OpenDex("P",MemberData(pick>=6?ViewedMember:ViewedTarget(focusedFoe>=6?focusedFoe:FirstFoe))[0]);
+    else if(currentRoute>0)QuickRoute(slots[0]==null?0:(int)slots[0][2]);
+    else if(slots[0]!=null)OpenDex("P",MemberData(slots[0])[0]);
+  }
   void AdvanceGbaPad(int keys,int elapsed){
    if(padStat>=0){
     bool visible=PadHighlightVisible;
@@ -183,11 +295,18 @@ public partial class Pilot {
    previousPad=keys;
    bool gba=hoenn||kanto;
    if(padStat>=0&&(pick<6||ViewedMember==null||Identity(ViewedMember)!=padOwner))ClearPadStat();
-   if(!(gba?gbaPad:ndsPad)||pressed==0||(dexPanel==null&&(statsOpen||detail>=0))||
-      optionsPanel!=null||customScreen!=null)return;
+   if(!(gba?gbaPad:ndsPad)||pressed==0||optionsPanel!=null)return;
+   if(customScreen==null&&dexPanel==null&&(statsOpen||detail>=0))return;
    // Ignore the game's soft-reset chord.
    if((keys&780)==780||(keys&15)==15)return;
    int paging=PadMask(6)|PadMask(7);
+   if(customScreen!=null){
+    if((pressed&paging)!=0){
+     customScreen.Dispatch((keys&paging)==paging?"@padBack":(pressed&PadMask(6))!=0?"@padPrev":"@padNext");
+     Invalidate();
+    }
+    return;
+   }
    if((gba||dexPanel!=null)&&(keys&paging)==paging&&(pressed&paging)!=0){
     if(dexBack!=null)dexBack();
     else{page=ViewPage.Home;bagOpen=false;hover=-1;Invalidate();}
@@ -203,10 +322,7 @@ public partial class Pilot {
     return;
    }
    if(gba&&padStat<0&&(pressed&PadMask(8))!=0){
-    if(FirstFoe>=0&&opposingTrainer>0)OpenDex("T",opposingTrainer);
-    else if(FirstFoe>=0)OpenDex("P",MemberData(pick>=6?ViewedMember:ViewedTarget(focusedFoe>=6?focusedFoe:FirstFoe))[0]);
-    else if(currentRoute>0)QuickRoute(slots[0]==null?0:(int)slots[0][2]);
-    else if(slots[0]!=null)OpenDex("P",MemberData(slots[0])[0]);
+    OpenSceneInfo();
     return;
    }
    if(pick>=6&&ViewedMember!=null&&(pressed&(PadMask(1)|PadMask(2)))!=0){
@@ -223,7 +339,7 @@ public partial class Pilot {
    int targetKeys=PadMask(4)|PadMask(5);
    if((pressed&targetKeys)!=0&&CanFocusFoe&&pick<6){
     // BattleHandlerBase indexes enemy slots from 1. L increments, R decrements.
-    int first=slots[6]!=null?6:slots[7]!=null?7:8,lastEnemy=slots[8]!=null?8:7;
+    int first=FirstFoe,lastEnemy=slots[8]!=null?8:slots[7]!=null?7:6;
     int current=focusedFoe<6?first:focusedFoe;
     int step=(pressed&PadMask(4))!=0?1:-1;
     int next=current+step;
@@ -303,7 +419,7 @@ public partial class Pilot {
   readonly Dictionary<int,PalSheet> palSheets=new Dictionary<int,PalSheet>();
   readonly Dictionary<long,int> faintStart=new Dictionary<long,int>();
   int palKeys,lastInput=Environment.TickCount;
-  bool allowWalking=true;
+  bool allowWalking=true,friendshipReadiness=true;
   static int WalkRow(int keys){
    bool right=(keys&16)!=0,left=(keys&32)!=0,up=(keys&64)!=0,down=(keys&128)!=0;
    if(right)return down?1:up?3:2;
@@ -311,6 +427,9 @@ public partial class Pilot {
    return up?4:0;
   }
   bool DrawPal(Graphics g,int id,int x,int y,int size,long[] mon){
+   return DrawPalFrame(g,id,x,y,size,mon,-1,0);
+  }
+  bool DrawPalFrame(Graphics g,int id,int x,int y,int size,long[] mon,int requested,int facing){
    string path=Asset("walking.bin");
    if(palSheets.Count==0){
     if(!File.Exists(path))return false;
@@ -328,6 +447,7 @@ public partial class Pilot {
    int now=Environment.TickCount,status=Status(mon);
    bool walk=allowWalking&&(palKeys&240)!=0&&FirstFoe<0&&page==ViewPage.Home&&!bagOpen&&!statsOpen;
    int mode=status==6?3:status==2||unchecked((uint)(now-lastInput))>=55000?2:walk?1:0;
+   if(requested>=0)mode=requested;
    PalSheet s;
    if(!palSheets.TryGetValue(mode*1000+id,out s)){
     mode=0;if(!palSheets.TryGetValue(id,out s))return false;
@@ -343,16 +463,18 @@ public partial class Pilot {
     }
    }
    uint elapsed=unchecked((uint)now);
+   // Extension icons have no party PID. Keep their timing separate from live members.
+   long identity=mon!=null?mon[1]:-(long)id;
    if(mode==3){
     int start;
-    if(!faintStart.TryGetValue(mon[1],out start))faintStart[mon[1]]=start=now;
+    if(!faintStart.TryGetValue(identity,out start))faintStart[identity]=start=now;
     elapsed=unchecked((uint)(now-start));
-   }else if(mon!=null)faintStart.Remove(mon[1]);
+   }else if(mon!=null||requested>=0)faintStart.Remove(identity);
    long tick=(long)elapsed*(fastIcons?90:60)/1000;
    tick=mode==3?Math.Min(s.total-1,tick):tick%s.total;
    int col=0;
    while(col<s.end.Length-1&&tick>=s.end[col])col++;
-   int row=mode==1?WalkRow(palKeys):0;
+   int row=mode==1?(requested>=0?facing:WalkRow(palKeys)):0;
    int side=Math.Max(40,Math.Max(s.width,s.height));
    int w=s.width*size/side,h=s.height*size/side;
    g.DrawImage(image,new Rectangle(x+(size-w)/2,y+(size-h)/2,w,h),
@@ -404,7 +526,7 @@ public partial class Pilot {
   }
   double LiveMatchup(int type,int attacker,long[] target,int[] data){
    int skill=EffectiveAbility(target),first=data[2],second=data[3];
-   if(type==4&&generation==4){
+   if(type==4&&(generation==4||generation==5)){
     int effects=InactiveEffects(target);
     // Magnet Rise is independent of Levitate and survives Mold Breaker.
     if((effects&8)!=0)return 0;
@@ -417,33 +539,49 @@ public partial class Pilot {
    }
    return MoveMatchup(type,attacker,skill,first,second);
   }
+  sealed class TargetLine{
+   public string position,name,power,accuracy,effect,notice;
+   public string Describe(){
+    string prefix=position+"  "+(name==null?"":name+"  ");
+    return prefix+(notice??(UI.T("威力 ","Pow ")+power+UI.T("  命中 ","  Acc ")+accuracy+(effect==null?"":"  "+effect)));
+   }
+  }
   string TargetHint(int move,int index){
+   return String.Join(Environment.NewLine,MoveTargets(move,index).ConvertAll(line=>line.Describe()));
+  }
+  const int TargetRowHit=160, TargetRowsY=168;
+  static int TargetRowHeight(int count){return count==3?15:18;}
+  bool HasTargetRows(int move){
    if((generation!=4&&generation!=5)||ViewedMember==null||move<1||move>info.Length||
-      pinnedFoe!=null||FoeColumns<2||TargetSlot(0)<0&&TargetCount==1)return "";
+      pinnedFoe!=null||FoeColumns<2||TargetSlot(0)<0&&TargetCount==1)return false;
+   int type=MoveType(move,ViewedMember);
+   return type>=0&&DamageClass(move,type)!=0;
+  }
+  List<TargetLine> MoveTargets(int move,int index){
+   var lines=new List<TargetLine>();
+   if(!HasTargetRows(move))return lines;
    var user=ViewedMember;
    int type=MoveType(move,user);
-   if(type<0||DamageClass(move,type)==0)return "";
    var fields=info[move-1].Split();
    var powers=MovePower(move,user,index,fields[1]).Split('/');
    var accuracy=MoveAccuracy(move,user,fields[3]).Split('/');
-   var lines=new List<string>();
+
    int count=TargetCount;
    for(int i=0;i<count;i++){
     int slot=TargetSlot(i);
     int column=pick<6&&focusedFoe>=6?focusedFoe-6:i;
-    string title=(column==0?UI.T("左","Left"):column==1&&FoeColumns==3?UI.T("中","Center"):UI.T("右","Right"))+"  ";
+    var line=new TargetLine();lines.Add(line);
+    line.position=(column==0?UI.T("左","Left"):column==1&&FoeColumns==3?UI.T("中","Center"):UI.T("右","Right"));
     var other=ViewedTarget(slot);
-    if(other==null){lines.Add(title+UI.T("空位","Empty"));continue;}
+    if(other==null){line.notice=UI.T("空位","Empty");continue;}
     var data=MemberData(other);
-    title+=DisplayName(slot,data[0])+"  ";
-    if(OutOfReach(move,slot)){lines.Add(title+UI.T("超出射程","Too far"));continue;}
-    string power=powers.Length==count?powers[i]:powers[0];
-    string acc=accuracy.Length==count?accuracy[i]:accuracy[0];
-    string row=title+UI.T("威力 ","Pow ")+power+UI.T("  命中 ","  Acc ")+acc;
-    if(showEffect)row+="  ×"+LiveMatchup(type,EffectiveAbility(user),other,data).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);
-    lines.Add(row);
+    line.name=DisplayName(slot,data[0]);
+    if(OutOfReach(move,slot)){line.notice=UI.T("超出射程","Too far");continue;}
+    line.power=powers.Length==count?powers[i]:powers[0];
+    line.accuracy=accuracy.Length==count?accuracy[i]:accuracy[0];
+    if(showEffect)line.effect="×"+LiveMatchup(type,EffectiveAbility(user),other,data).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);
    }
-   return String.Join(Environment.NewLine,lines);
+   return lines;
   }
   void DrawEffect(Action<string,int,int,string> label,int move,int target,int x,int y){
    int attack=MoveType(move,ViewedMember);
@@ -473,6 +611,7 @@ public partial class Pilot {
    RefreshOptions();
   }
   void RefreshOptions(){
+   RefreshLeadViewer();
    BackColor=PanelColor("111113");
    footerTimer.Interval=new[]{3500,7000,3500,1750,1167,875}[rotation];
    footerTimer.Enabled=Visible&&(pedometer||showRoute||rotateStages||rotateDamage||rotateField)&&rotation!=0&&HasRoamers;
@@ -487,7 +626,7 @@ public partial class Pilot {
    if(!(hoenn||kanto)||IsDisposed||Disposing)return -1;
    long bindings=0;
    for(int i=0;i<padBindings.Length;i++)bindings|=(long)padBindings[i]<<(24+4*i);
-   return bindings|(showRepel?4194304L:0)|(variablePower?131072L:0)|(rotateDamage?262144L:0)|((long)iconSet<<19)|(followEnemy?1L:0)|(showNickname?2:0)|(showHealHP?4:0)|(alignRight?8:0)|
+   return bindings|(allowWalking?1L<<60:0)|(friendshipReadiness?1L<<61:0)|(showLeadViewer?8388608L:0)|(showRepel?4194304L:0)|(variablePower?131072L:0)|(rotateDamage?262144L:0)|((long)iconSet<<19)|(followEnemy?1L:0)|(showNickname?2:0)|(showHealHP?4:0)|(alignRight?8:0)|
     (showEffect?16:0)|(actualPP?32:0)|(showExperience?64:0)|(showCatchRate?128:0)|
     (pedometer?256:0)|(rotation!=0?512:0)|((rotation==0?stoppedSpeed:rotation)<<10)|
     (displayGender?8192:0)|(showCategory?16384:0)|(natureNumbers?32768:0)|(editingOptions?0x10000:0);
@@ -507,6 +646,9 @@ public partial class Pilot {
    if(editingOptions||speed<1||speed>5)return;
    var before=ExportOptions();
    for(int i=0;i<padBindings.Length;i++)padBindings[i]=(int)((flags>>(24+4*i))&15);
+   allowWalking=(flags&(1L<<60))!=0;
+   friendshipReadiness=(flags&(1L<<61))!=0;
+   showLeadViewer=(flags&8388608)!=0;
    showRepel=(flags&4194304)!=0;
    variablePower=(flags&131072)!=0;rotateDamage=(flags&262144)!=0;iconSet=(int)((flags>>19)&7);
    followEnemy=(flags&1)!=0;showNickname=(flags&2)!=0;showHealHP=(flags&4)!=0;
@@ -530,10 +672,12 @@ public partial class Pilot {
    rows.Add("ndsPad="+(ndsPad?1:0));
    rows.Add("allowPin="+(allowPin?1:0));
    rows.Add("doublesMode="+(doublesMode?1:0));
+   rows.Add("nearMaxFriendshipPower="+(nearMaxFriendshipPower?1:0));
    rows.Add("enemyVitalsPower="+(enemyVitalsPower?1:0));
    rows.Add("variablePower="+(variablePower?1:0));
    rows.Add("gender="+(displayGender?1:0));rows.Add("category="+(showCategory?1:0));rows.Add("natureNumbers="+(natureNumbers?1:0));
    rows.Add("stoppedSpeed="+(rotation==0?stoppedSpeed:rotation));
+   rows.Add("leadViewer="+(showLeadViewer?1:0));
    rows.Add("nicknames="+(showNickname?1:0));
    rows.Add("showCatchRate="+(showCatchRate?1:0));
    rows.Add("rotateField="+(rotateField?1:0));
@@ -542,6 +686,7 @@ public partial class Pilot {
    rows.Add("showRoute="+(showRoute?1:0));
    rows.Add("pedometer="+(pedometer?1:0));rows.Add("rotation="+rotation);rows.Add("stepGoal="+stepGoal);
    rows.Add("badgeLayout="+badgeLayout);rows.Add("badgeRegion="+badgeRegion);
+   rows.Add("friendshipReadiness="+(friendshipReadiness?1:0));
    rows.Add("allowWalking="+(allowWalking?1:0));
    rows.Add("icon="+iconSet);rows.Add("badges="+badgeStyle);rows.Add("direction="+direction);
    string[] names="follow hide lock effect fast hp pp iv ev item bag pid align exp repel".Split();
@@ -584,10 +729,12 @@ public partial class Pilot {
    ndsPad=get("ndsPad",0,1)>0;
    allowPin=get("allowPin",0,1)>0;
    doublesMode=get("doublesMode",0,1)>0;
+   nearMaxFriendshipPower=get("nearMaxFriendshipPower",0,1)>0;
    enemyVitalsPower=get("enemyVitalsPower",DefaultEnemyVitalsPower?1:0,1)>0;
    variablePower=get("variablePower",1,1)>0;
    displayGender=get("gender",0,1)>0;showCategory=get("category",1,1)>0;natureNumbers=get("natureNumbers",1,1)>0;
    stoppedSpeed=Math.Max(1,get("stoppedSpeed",2,5));
+   showLeadViewer=get("leadViewer",0,1)>0;
    showNickname=get("nicknames",0,1)>0;
    showCatchRate=get("showCatchRate",0,1)>0;
    rotateField=get("rotateField",1,1)>0;
@@ -596,6 +743,7 @@ public partial class Pilot {
    showRoute=get("showRoute",1,1)>0;
    pedometer=get("pedometer",0,1)>0;rotation=get("rotation",2,5);stepGoal=get("stepGoal",0,999999);
    badgeLayout=get("badgeLayout",0,TwoRegions?5:3);badgeRegion=get("badgeRegion",0,3);
+   friendshipReadiness=get("friendshipReadiness",1,1)>0;
    allowWalking=get("allowWalking",1,1)>0;
    iconSet=get("icon",0,hoenn||kanto?7:6);badgeStyle=get("badges",0,2);direction=get("direction",0,3);
    followEnemy=get("follow",0,1)>0;hideValues=get("hide",0,1)>0;lockEnemy=get("lock",0,1)>0;
@@ -995,7 +1143,9 @@ public partial class Pilot {
       if(TwoRegions)layouts+=UI.T("|分列两侧|分列上下","|Left and right|Above and below");
       combo(UI.T("徽章位置","Position"),layouts.Split('|'),badgeLayout,n=>badgeLayout=n);
      }
+     if(hoenn||kanto)toggle(UI.T("显示亲密度进化进度","Show friendship readiness"),friendshipReadiness,b=>friendshipReadiness=b);
      if(hoenn||kanto)toggle(UI.T("同行伙伴跟随方向键","Walk with directional input"),allowWalking,b=>allowWalking=b);
+     toggle(UI.T("队首动图窗口","Animated Pokémon popout"),showLeadViewer,b=>showLeadViewer=b);
      toggle(UI.T("加快头像动作","Faster animation"),fastIcons,b=>fastIcons=b);
      toggle(UI.T("显示性别","Show gender"),displayGender,b=>displayGender=b);
      toggle(UI.T("性格修正数值着色","Color stats by nature"),natureNumbers,b=>natureNumbers=b);
@@ -1021,6 +1171,7 @@ public partial class Pilot {
      if(hoenn||kanto)toggle(UI.T("底栏显示精灵球捕获率","Poké Ball catch rate"),showCatchRate,b=>showCatchRate=b);
      toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);
      toggle(hoenn||kanto?UI.T("按战况计算威力与一击必杀命中率","Dynamic power and OHKO accuracy"):UI.T("按当前战况计算招式威力","Calculate variable move power"),variablePower,b=>variablePower=b);
+     if(hoenn||kanto)toggle(UI.T("报恩和迁怒仅显示 100 以上的威力","Return / Frustration: show only 100+"),nearMaxFriendshipPower,b=>nearMaxFriendshipPower=b);
      toggle(UI.T("按对手 HP 和亲密度计算其招式威力","Use foe HP and friendship for power"),enemyVitalsPower,b=>enemyVitalsPower=b);
      toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);
     }else if(index==2){

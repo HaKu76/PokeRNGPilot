@@ -131,8 +131,8 @@ public partial class Pilot {
    for(int i=3;i<6;i++)mon.Items.Add(encounters[i]);
    shiny.Items.AddRange(new[]{UI.T("星星/方块","Any shiny"),UI.T("星星","Star"),UI.T("方块","Square")});
    mon.SelectedIndex=shiny.SelectedIndex=0;
-   var useTid=new CheckBox{Text=UI.T("表 ID","TID")};
-   var useSid=new CheckBox{Text=UI.T("里 ID","SID")};
+   var useTid=new CheckBox{Text=UI.T("TID","TID")};
+   var useSid=new CheckBox{Text=UI.T("SID","SID")};
    var tidInput=new NumericUpDown{Maximum=65535,Enabled=false,AccessibleName="TID"};
    var sidInput=new NumericUpDown{Maximum=65535,Enabled=false,AccessibleName="SID"};
    useTid.SetBounds(20,207,75,30);tidInput.SetBounds(98,207,128,30);
@@ -146,7 +146,7 @@ public partial class Pilot {
    useCurrent.SetBounds(531,204,155,34);
    useCurrent.Enabled=loaded&&romCode=="BPEJ"&&HasTid;
    results.SetBounds(20,249,666,239);results.Font=new Font(f.Font.FontFamily,9);
-   string[] titles={UI.T("性格","Nature"),UI.T("异色","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID","TID","SID",UI.T("目标帧","Advances")};
+   string[] titles={UI.T("性格","Nature"),UI.T("异色","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID","TID","SID",UI.T("帧数","Advances")};
    int[] widths={66,61,36,41,41,41,41,41,83,58,58,76};
    for(int i=0;i<titles.Length;i++)results.Columns.Add(titles[i],widths[i]);
    ResultOrder.Enable(results,2,8,-1);
@@ -161,7 +161,7 @@ public partial class Pilot {
 
     if(pending!=null)pending.Cancel();
     debounce.Stop();ResultOrder.Reset(results);results.Items.Clear();apply.Enabled=false;
-    statusLabel.Text=UI.T("正在搜索表里 ID…","Searching for trainer IDs…");debounce.Start();
+    statusLabel.Text=UI.T("正在搜索 TID/SID…","Searching for trainer IDs…");debounce.Start();
    };
    var bounds=IVFields(f,20,97,refresh);
    SetupIVPresets(spread,bounds);
@@ -210,7 +210,7 @@ public partial class Pilot {
   if(!NativeRunning||romCode!="BPEJ"||busy||starterActive)return;
   uint[] test=new uint[3];
   if(idRows(item.Tid,item.Advance,1,(int)item.Sid,-1,test)!=1||test[0]!=item.Advance){
-   MessageBox.Show(Home,UI.T("里 ID 校验失败。","Could not verify the SID."));return;
+   MessageBox.Show(Home,UI.T("SID 校验失败。","Could not verify the SID."));return;
   }
   OpenPair();
   any.Checked=false;t.Value=item.Tid;s.Value=item.Sid;
