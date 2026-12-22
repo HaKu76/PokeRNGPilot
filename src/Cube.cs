@@ -113,7 +113,7 @@ public partial class Pilot {
     var stamp=File.GetLastWriteTimeUtc(path);
     if(stamp==cubeTime)return;
     var lines=File.ReadAllLines(path);
-    if(lines.Length!=10)return;
+    if(lines.Length!=10&&(lines.Length!=11||!lines[10].StartsWith("stats ")))return;
     var header=lines[0].Split();
     if(header.Length!=6||header[3]!=code)return;
     uint seed=Convert.ToUInt32(header[0],16),id=uint.Parse(lines[1]),frame=uint.Parse(header[1]);

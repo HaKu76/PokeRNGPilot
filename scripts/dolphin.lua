@@ -65,6 +65,35 @@ local function member(pidAddress)
  row[31]=math.min(255,word(xd and 0x06 or 0xb0))
  return table.concat(row," ")
 end
+-- PlayerBag3Colosseum / PlayerBag3XD, relative to trainer ID, not PID.
+local heals={[14]=0,[15]=0,[16]=0,[17]=0,[18]=0,[23]=0,[32]=0,[34]=0,[35]=0,[36]=0,[37]=0,[38]=0,
+ [133]=0,[134]=0,[135]=0,[136]=0,[137]=0,[138]=0,[140]=0,[141]=0,[13]=20,[19]=-8,[20]=-8,[21]=200,[22]=50,[26]=50,[27]=60,[28]=80,
+ [29]=100,[30]=50,[31]=200,[44]=20,[139]=10,[142]=30,[143]=-1,[144]=-1,[145]=-1,[146]=-1,[147]=-1}
+local function supplies(id)
+ if not id then return "","" end
+ local pouch=id+(xd and 0x49c or 0x754)
+ local wallet=id+(xd and 0x8b8 or 0xa58)
+ local money,coupons=u32(wallet),u32(wallet+4)
+ local total=not xd and u32(wallet+8) or 0
+ if money>9999999 or coupons>9999999 or total>99999999 then return "","" end
+ local stats="stats "..money.." "..coupons..(xd and "" or " "..total).."\n"
+ local items,seen={},{}
+ local function scan(start,count,limit)
+  for slot=0,count-1 do
+   local at=start+4*slot
+   local item,qty=ReadValue16(at),ReadValue16(at+2)
+   if heals[item] and qty>0 then
+    if seen[item] or qty>limit then return false end
+    seen[item]=true
+    items[#items+1]=item.." "..qty.." "..heals[item]
+   end
+  end
+  return true
+ end
+ if not scan(pouch,xd and 30 or 20,xd and 999 or 99)
+  or not scan(pouch+(xd and 0x264 or 0x23c),46,999) then return "",stats end
+ return " "..#items..(#items>0 and " "..table.concat(items," ") or ""),stats
+end
 local phase,remaining,goal,press,steps,rollback,active=0,0,nil,nil,0,nil,false
 local kind,desiredPid,desiredIvs,desiredSpecies
 local function checkTeam(base)
@@ -225,7 +254,13 @@ function onScriptUpdate()
  local shown=phase
  if kind==23 and active then shown=phase==6 and 10 or 8 end
  file:write(string.format("%08X %d %d %s %d %d\n%d\n",seed,GetFrameCount(),rolls,code,shown,remaining,trainer))
- for i=0,5 do file:write((party and member(party+i*stride) or "-").."\n") end
- file:write((party and member(map[3]) or "-").."\n-1 -1\n")
+ local hasTeam=false
+ for i=0,5 do
+  local row=party and member(party+i*stride) or "-"
+  if row~="-" then hasTeam=true end
+  file:write(row.."\n")
+ end
+ local bag,stats=supplies(hasTeam and party-(xd and 0x2c or 8) or nil)
+ file:write((party and member(map[3]) or "-").."\n-1 -1"..bag.."\n"..stats)
  file:close()
 end

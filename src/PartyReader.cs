@@ -210,14 +210,59 @@ internal sealed class PartyReader {
   return mask;
  }
  // First party member and game records are in the same Gen IV save block.
+ // PKHeX SaveBlockAccessor5BW/B2W2, PlayerData5, Misc5 and Zukan5.
+ // Party member 1 starts eight bytes into block 26. Count species, not forms.
+ static string Stats5(byte[] ram,int team,bool sequel){
+  int clock=team+0x61c,misc=team+(sequel?0x82f8:0x83f8),dex=team+(sequel?0x8600:0x8800);
+  if(team<8||team>ram.Length-0x8800-5*0x54)return null;
+  int hour=U16(ram,clock),minute=ram[clock+2],second=ram[clock+3];
+  uint money=U32(ram,misc);
+  if(minute>=60||second>=60||money>9999999)return null;
+  int badges=0,seen=0,caught=0,shiny=0;
+  for(int bits=ram[misc+4];bits!=0;bits>>=1)badges+=bits&1;
+  for(int i=0;i<82;i++){
+   int mask=i==81?1:255;
+   int rare=(ram[dex+i+3*0x54]|ram[dex+i+4*0x54])&mask;
+   int all=(ram[dex+i+0x54]|ram[dex+i+2*0x54]|rare)&mask;
+   int owned=ram[dex+i]&mask;
+   for(;all!=0;all&=all-1)seen++;
+   for(;owned!=0;owned&=owned-1)caught++;
+   for(;rare!=0;rare&=rare-1)shiny++;
+  }
+  string summary="stats "+(hour*3600+minute*60+second)+" "+money+" "+badges+" "+seen+" "+caught+" "+shiny;
+  // BattleSubway5: past and best arrays both skip a reserved fifth slot.
+  int subway=team+(sequel?0x8cf8:0x8ef8);
+  if(subway>ram.Length-0x2c)return summary;
+  var results=new int[17];
+  results[0]=U16(ram,subway);
+  for(int i=0;i<8;i++){
+   int at=subway+8+2*(i<4?i:i+1);
+   results[1+i]=U16(ram,at);
+   results[9+i]=U16(ram,at+0x12);
+  }
+  return summary+" "+String.Join(" ",results);
+ }
  // Diamond/Pearl store 44 plain u32 counters before the u16 section.
  // pret/pokediamond: unk_02029FB0.c, scrcmd_berry_trees.c and encounter.c.
  static string RecordsDP(byte[] ram,int team){
   int start=team+(0x5f08-0x98);
-  if(team<0||start<0||start>ram.Length-44*4)return null;
+  if(team<0x98||start<0||start>ram.Length-44*4)return null;
   var values=Array.ConvertAll(new[]{0,3,7,8},i=>U32(ram,start+i*4));
   if(values[0]>99999999||Array.Exists(values,v=>v>999999999))return null;
-  return "stats "+String.Join(" ",values);
+  // SAV4DP Trainer1 and Zukan4. Gender flags are separate from seen flags.
+  int trainer=team-0x98+0x64,dex=team-0x98+0x12dc+4;
+  uint money=U32(ram,trainer+0x14);
+  int minutes=ram[trainer+0x24],seconds=ram[trainer+0x25];
+  if(minutes>=60||seconds>=60||money>999999)return null;
+  int played=U16(ram,trainer+0x22)*3600+minutes*60+seconds;
+  int badges=0,seen=0,owned=0;
+  for(int bits=ram[trainer+0x1a];bits!=0;bits&=bits-1)badges++;
+  for(int i=0;i<62;i++){
+   int mask=i==61?31:255;
+   for(int bits=ram[dex+i]&mask;bits!=0;bits&=bits-1)owned++;
+   for(int bits=ram[dex+0x40+i]&mask;bits!=0;bits&=bits-1)seen++;
+  }
+  return "stats "+String.Join(" ",values)+" "+played+" "+money+" "+badges+" "+seen+" "+owned;
  }
  static string Records4(byte[] ram,int team,bool hg){
   int start=team+(hg?0x4b3c-0x98:0x61b0-0xa0),length=hg?448:444;
@@ -320,8 +365,9 @@ internal sealed class PartyReader {
    if(player>=0){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]="location "+player;}
    if(roam!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=roam;}
   }
-  if(four){
-   string records=pt||hg?Records4(ram,team,hg):RecordsDP(ram,team);
+  {
+   string records=four?(pt||hg?Records4(ram,team,hg):RecordsDP(ram,team)):
+    Stats5(ram,team,code.StartsWith("IRE")||code.StartsWith("IRD"));
    if(records!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=records;}
   }
   return rows;
@@ -487,25 +533,121 @@ internal sealed class PartyReader {
    throw new InvalidDataException();
   return response;
  }
+ // PKMN-NTR LookupTable and PKHeX PlayerBag6/7. RPC payload starts at byte 16.
+ static string CtrSummary(string prefix,string[] rows,Func<int,int,byte[]> read){
+  int g=prefix.StartsWith("EK")?0:prefix.StartsWith("EC")?1:prefix.StartsWith("BN")?2:3;
+  int owner=new[]{0x8c79c3c,0x8c81340,0x330d67d0,0x33012818}[g];
+  int clock=new[]{0x8ce2814,0x8cfbd88,0x34197648,0x33f8127c}[g];
+  int wallet=new[]{0x8c6a6ac,0x8c71dc0,0x330d8fc0,0x33015210}[g];
+  int points=new[]{0x34,0x28,0x118,0x118}[g];
+  int rewards=new[]{0x8c82ba0,0x8c8b36c,0x33124d58,0x33061168}[g];
+  int medicine=new[]{0x8c67564+0x968,0x8c6ec70+0x970,0x330d5934+0xb48,0x33011934+0xb74}[g];
+  int slots=new[]{64+64,64+64,64+72,60+67}[g];
+  // Trainer identity is independent of optional bag and statistics reads.
+  rows[1]=U32(read(owner,4),16).ToString();
+  var time=read(clock,4);
+  var cash=read(wallet,points+4);
+  uint money=U32(cash,16),bp=g<2?(uint)U16(cash,16+points):U32(cash,16+points);
+  if(time[18]>=60||time[19]>=60||money>9999999||bp>9999)return null;
+  int seconds=U16(time,16)*3600+time[18]*60+time[19];
+  var reward=read(rewards,g<2?4:8);
+  uint current=U32(reward,16),total=g<2?0:U32(reward,20);
+  if(current>999999999||total>999999999)return null;
+  var raw=read(medicine,slots*4);
+  var list=new List<string>();
+  var seen=new HashSet<int>();
+  for(int i=16;i<16+slots*4;i+=4){
+   uint v=U32(raw,i);
+   int item=g<2?U16(raw,i):(int)(v&1023),qty=g<2?U16(raw,i+2):(int)((v>>10)&1023);
+   if(item==0||qty==0)continue;
+   int heal=Medicine(item);
+   if(heal==int.MinValue)continue;
+   if(qty>999||!seen.Add(item)){list.Clear();break;}
+   if(g>=2){
+    if(item==25)heal=120;
+    if(item==26)heal=60;
+    if(item==30)heal=30;
+    if(item==31)heal=50;
+    if(item==32)heal=70;
+    if(item==34)heal=60;
+    if(item>=159&&item<=163)heal=-4;
+   }
+   list.Add(item+" "+qty+" "+heal);
+  }
+  int badges=-1;
+  if(g<2){
+   try{badges=U16(read(g==0?0x8c6a6a0:0x8c6ddd4,2),16)&255;}
+   catch(SocketException){}catch(InvalidDataException){}
+  }
+  rows[9]="-1 "+badges+" "+list.Count+(list.Count==0?"":" "+String.Join(" ",list));
+  return "stats "+seconds+" "+money+" "+bp+" "+current+(g<2?"":" "+total);
+ }
+ static string CtrSlot(byte[] block,int gen,out int gender){
+  var raw=new byte[254];
+  Buffer.BlockCopy(block,16,raw,0,232);
+  Buffer.BlockCopy(block,16+344,raw,232,22);
+  return MemberWithGender(raw,0,gen,false,out gender);
+ }
+ // Citra-Tracker-v2 getaddresses: wild roster, trainer roster, active species, PP.
+ static readonly int[][] ctrBattles={
+  new[]{142622412,142625484,138545352,136331232,136338160},
+  new[]{0x8cf727c-6000000+815420,0x8cf727c-6000000+812536,0x8cf727c-0xaf2f5c+0x22ea60,0x8cf727c-0xaf2f5c-20,0x8cf727c-0xaf2f5c-20+6928},
+  new[]{0x34195e10-30000000+5702188,0x33f7fa44-30000000+7998364,0x34195e10-68732064+68472752,0x34195e10-68732064-34,0x34195e10-68732064-34},
+  new[]{0x33f7fa44-30000000+7011648,0x33f7fa44-30000000+7113628,0x33f7fa44-0x3f760d4+66286592,0x33f7fa44-0x3f760d4-34,0x33f7fa44-0x3f760d4-34}
+ };
+ static string CtrOpponent(string prefix,Func<int,int,byte[]> read,out int gender){
+  gender=255;
+  int group=prefix.StartsWith("EK")?0:prefix.StartsWith("EC")?1:prefix.StartsWith("BN")?2:3;
+  var addresses=ctrBattles[group];
+  int species=U16(read(addresses[2],2),16);
+  if(species<1||species>(group<2?721:group==2?802:807))return "-";
+  string match=null,tag=species+" ";
+  int sex=255;
+  for(int kind=0;kind<2;kind++){
+   if(read(addresses[3+kind],1)[16]>64)continue;
+   for(int i=0;i<6;i++){
+    int candidate;
+    var row=CtrSlot(read(addresses[kind]+484*i,366),group<2?6:7,out candidate);
+    if(row=="-")break;
+    if(!row.StartsWith(tag,StringComparison.Ordinal))continue;
+    // No slot identity is available for two opponents of the same species.
+    if(match!=null)return "-";
+    match=row;sex=candidate;
+   }
+  }
+  if(match==null||U16(read(addresses[2],2),16)!=species)return "-";
+  gender=sex;
+  return match;
+ }
  internal string[] Azahar(){
   var result=Empty();
   string prefix=code.Substring(0,3);
   int gen="EKJ EK2 ECR ECL".Contains(prefix)?6:7;
   int party=prefix.StartsWith("EK")?0x8ce1ce8:prefix.StartsWith("EC")?0x8cf727c:prefix.StartsWith("BN")?0x34195e10:0x33f7fa44;
-  var genders=new int[6];
+  var genders=new int[7];genders[6]=255;
+  string summary=null;
   using(var client=new UdpClient()){
    client.Connect(IPAddress.Loopback,45987);
    client.Client.ReceiveTimeout=250;
    for(int i=0;i<6;i++){
     var block=Read(client,i+1,party+484*i,366);
-    var raw=new byte[254];
-    Buffer.BlockCopy(block,16,raw,0,232);
-    Buffer.BlockCopy(block,16+344,raw,232,22);
-    result[2+i]=MemberWithGender(raw,0,gen,false,out genders[i]);
+    result[2+i]=CtrSlot(block,gen,out genders[i]);
+   }
+   if(result[2]!="-"){
+    int request=6;
+    Func<int,int,byte[]> read=(addr,len)=>Read(client,++request,addr,len);
+    try{
+     summary=CtrSummary(prefix,result,read);
+    }catch(SocketException){}catch(InvalidDataException){}
+    try{
+     result[8]=CtrOpponent(prefix,read,out genders[6]);
+    }
+    catch(SocketException){}catch(InvalidDataException){}
    }
   }
-  Array.Resize(ref result,result.Length+1);
-  result[result.Length-1]="genders "+String.Join(" ",genders);
+  Array.Resize(ref result,summary==null?11:12);
+  if(summary!=null)result[11]=summary;
+  result[10]="genders "+String.Join(" ",genders);
   return result;
  }
 }
@@ -550,9 +692,9 @@ public partial class Pilot {
    string file=Path.Combine(folder,"frame");
    if(!File.Exists(file))return null;
    var data=File.ReadAllLines(file);
-   if(data.Length!=10)return null;
+   if(data.Length!=10&&(data.Length!=11||!data[10].StartsWith("stats ")))return null;
    string[] head=data[0].Split();
-   return head.Length==6&&head[3]==code?data:null;
+   return head.Length>=6&&head[3]==code?data:null;
   }
   async void RefreshParty(){
    if(reading||IsDisposed)return;

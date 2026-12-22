@@ -27,6 +27,47 @@ foreach($generation in 6,7){
   $params=[object[]]@($raw.PSObject.BaseObject,0,$generation,$false,0)
   $decoded=$partyType.GetMethod('MemberWithGender',$flags).Invoke($null,$params)
   if($decoded -ne $row -or $params[4] -ne @(0,254,255)[$handler]){throw "PK$generation gender"}
+  if($handler -eq 1){
+   $ctrFixture=New-Object byte[] 382
+   [Array]::Copy($raw,0,$ctrFixture,16,232)
+   [Array]::Copy($raw,232,$ctrFixture,360,22)
+   $bench=$ctrFixture.Clone()
+   $bench[136]=$bench[136] -bxor 3
+   [BitConverter]::GetBytes([uint16](($sum+1) -band 65535)).CopyTo($bench,22)
+   $versions=if($generation -eq 6){'EKJ','EK2','ECR','ECL'}else{'BND','BNE','A2A','A2B'}
+   foreach($ver in $versions){
+    $group=@('EK','EC','BN','A2').IndexOf($ver.Substring(0,2))
+    $layout=$partyType.GetField('ctrBattles',$flags).GetValue($null)[$group]
+    $getFoe=$partyType.GetMethod('CtrOpponent',$flags)
+    foreach($mode in 'wild','trainer','later','overlap','switch','invalid','idle','pp'){
+     $reads=[int[]]@(0)
+     $rpc=[Func[int,int,byte[]]]{
+      param($address,$size)
+      $block=New-Object byte[] ($size+16)
+      if($address -eq $layout[2]){
+       $reads[0]++
+       if($mode -ne 'idle'){$block[16]=1}
+       if($mode -eq 'switch' -and $reads[0] -gt 1){$block[16]=2}
+      }elseif($size -eq 1){
+       if($mode -eq 'pp'){$block[16]=65}
+      }elseif($mode -eq 'later' -and $address -eq $layout[1]){
+       $block=$bench
+      }elseif($mode -eq 'later' -and $address -eq ($layout[1]+484)){
+       $block=$ctrFixture
+      }elseif(($address -eq $layout[0] -and $mode -notin 'trainer','later') -or ($address -eq $layout[1] -and $mode -in 'trainer','overlap')){
+       $block=$ctrFixture.Clone()
+       if($mode -eq 'invalid'){$block[22]=$block[22] -bxor 1}
+      }
+      return ,$block
+     }
+     $call=[object[]]@($ver,$rpc,0)
+     $foe=$getFoe.Invoke($null,$call)
+     if($mode -in 'wild','trainer','later'){
+      if($foe -ne $row -or $call[2] -ne 254){throw "CTR opponent $ver $mode"}
+     }elseif($foe -ne '-' -or $call[2] -ne 255){throw "Invalid opponent $ver $mode"}
+    }
+   }
+  }
   if($row -notmatch ' 4 3$'){throw "PK$generation status and form"}
   if(($row -split ' ')[30] -ne @(242,37,-1)[$handler]){throw "PK$generation friendship $handler $row"}
  }
@@ -1167,6 +1208,63 @@ return {afterRedraw=function()
     }}
     if(!$glyphs -or !$pixels){throw "$code drawing missing text or icon"}
    }finally{$graphics.Dispose();$canvas.Dispose();$plugin.Dispose()}
+  }
+  if($code -match '^(EK|EC|BN|A2)'){
+   $set=@('EK','EC','BN','A2').IndexOf($code.Substring(0,2))
+   $addrList=@(0x8ce2814,0x8cfbd88,0x34197648,0x33f8127c)[$set],@(0x8c6a6ac,0x8c71dc0,0x330d8fc0,0x33015210)[$set],@(0x8c79c3c,0x8c81340,0x330d67d0,0x33012818)[$set],@(0x8c82ba0,0x8c8b36c,0x33124d58,0x33061168)[$set],@(0x8c67ecc,0x8c6f5e0,0x330d647c,0x330124a8)[$set]
+   $readCtr=[Func[int,int,byte[]]]{
+    param($address,$size)
+    $block=New-Object byte[] ($size+16)
+    if($set -lt 2 -and $address -eq @(0x8c6a6a0,0x8c6ddd4)[$set] -and $size -eq 2){
+     $block[16]=133;$block[17]=240
+     return ,$block
+    }
+    switch($addrList.IndexOf($address)){
+     0 {$block[16]=1;$block[18]=5}
+     1 {$block[16]=77;$block[$size+12]=14}
+     2 {$block[16]=123}
+     3 {$block[16]=44;if($size -eq 8){$block[20]=98}}
+     4 {$block[16]=25;if($set -ge 2){$block[17]=8;$block[19]=128}else{$block[18]=2}}
+     default {throw "CTR address $address"}
+    }
+    return ,$block
+   }
+   $ctrRows=$partyType.GetMethod('Empty',$flags).Invoke($null,@())
+   $line=$partyType.GetMethod('CtrSummary',$flags).Invoke($null,@($code.Substring(0,3),$ctrRows.PSObject.BaseObject,$readCtr))
+   $want=if($set -lt 2){'stats 3900 77 14 44'}else{'stats 3900 77 14 44 98'}
+   $badgeMask=if($set -lt 2){133}else{-1}
+   $amount=if($set -lt 2){200}else{120}
+   if($line -ne $want -or $ctrRows[1] -ne '123' -or $ctrRows[9] -ne "-1 $badgeMask 1 25 2 $amount"){throw "CTR stats $code $line"}
+   $ctrRows[2]='1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10'
+   $p.UpdateTeam([string[]]($ctrRows+@($line)),$null)
+   if($t.GetField("mask",$f).GetValue($p) -ne $badgeMask){throw "CTR badges $code"}
+   if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $want){throw "CTR stats view $code"}
+   $profileLog=$t.GetField('recordFile',$f)
+   $profileRecords=$t.GetField('records',$f).GetValue($p)
+   $firstLog="$tmp/$code/0000007B.tsv"
+   if(!(Test-Path -LiteralPath $firstLog)){throw "Missing trainer log $code"}
+   $ctrRows[1]='4294967295'
+   $ctrRows[2]=$ctrRows[2].Replace('1 123 ','4 456 ')
+   $p.UpdateTeam($ctrRows,$null)
+   if($profileRecords.ContainsKey('1-0000007B') -or !(Test-Path -LiteralPath "$tmp/$code/FFFFFFFF.tsv")){throw "Trainer separation $code"}
+   $ctrRows[1]=''
+   $ctrRows[2]=$ctrRows[2].Replace('4 456 ','7 789 ')
+   $p.UpdateTeam($ctrRows,$null)
+   if($profileLog.GetValue($p) -or (Test-Path -LiteralPath "$tmp/$code/console.tsv") -or @(Get-Content "$tmp/$code/FFFFFFFF.tsv").Count -ne 1){throw "Unknown trainer leaked $code"}
+   $ctrRows[1]='123'
+   $ctrRows[2]='-'
+   $p.UpdateTeam($ctrRows,$null)
+   if(!$profileRecords.ContainsKey('1-0000007B') -or $profileRecords.Count -ne 1){throw "Trainer reload $code"}
+   $p.UpdateTeam([string[]]@('partial'),$null)
+  }
+  if($code -in 'GC6J','GXXJ'){
+   $gcReport=if($code -eq 'GC6J'){'stats 321 99 500'}else{'stats 321 99'}
+   $gcRows=[string[]]@('10 0 0 0 0 0 0 0','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','-','-1 -1 2 13 4 20 139 11 10',$gcReport)
+   $p.UpdateTeam($gcRows,$null)
+   if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $gcReport -or $t.GetField('bag',$f).GetValue($p)[2] -ne 2){throw "Cube stats and bag $code"}
+   $gcRows[9]='-1 -1'
+   $p.UpdateTeam([string[]]$gcRows[0..9],$null)
+   if($t.GetField('gameCounters',$f).GetValue($p) -or $t.GetField('bag',$f).GetValue($p)){throw "Cube stale $code"}
   }
   if($code -match '^(AX|BP)'){
    $read=$t.GetMethod('ReadCounters',$f)
@@ -2356,7 +2454,16 @@ return {afterRedraw=function()
    if($code -in 'ADAJ','APAJ'){
     $dpBase=$partyAt+0x5e70
     foreach($index in 0,3,7,8){[BitConverter]::GetBytes([int](500000+$index)).CopyTo($ram,($dpBase+4*$index))}
-    $dpExpected='stats 500000 500003 500007 500008'
+    ([byte[]](1,2,0,0)).CopyTo($ram,($partyAt-32))
+    $ram[$partyAt-26]=129
+    ([byte[]](44,1,22,33)).CopyTo($ram,($partyAt-18))
+    $dpDex=$partyAt+0x1248
+    $ram[$dpDex]=1
+    $ram[$dpDex+61]=240
+    $ram[$dpDex+64]=3
+    $ram[$dpDex+125]=240
+    $ram[$dpDex+128]=255
+    $dpExpected='stats 500000 500003 500007 500008 1081353 513 2 3 2'
    }
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     $recordAt=if($hg){$partyAt+0x4aa4}else{$partyAt+0x6110}
@@ -2373,6 +2480,22 @@ return {afterRedraw=function()
     $ram[$recordAt+40]=$ram[$recordAt+40] -bxor 1
     if($records.Invoke($null,@($ram.PSObject.BaseObject,$partyAt,$hg))){throw "Bad checksum accepted $code"}
     $buffer.CopyTo($ram,$recordAt)
+   }
+   if(!$four){
+    $bw=$code -in 'IRBJ','IRAJ'
+    $wallet=if($bw){$partyAt+0x83f8}else{$partyAt+0x82f8}
+    $caughtAt=if($bw){$partyAt+0x8800}else{$partyAt+0x8600}
+    ([byte[]](12,0,34,56)).CopyTo($ram,($partyAt+0x61c))
+    ([byte[]](57,48,0,0,5)).CopyTo($ram,$wallet)
+    $subAt=if($bw){$partyAt+0x8ef8}else{$partyAt+0x8cf8}
+    $ram[$subAt]=85
+    foreach($i in 4..21){$ram[$subAt+2*$i]=$i}
+    $ram[$caughtAt]=1
+    $ram[$caughtAt+84]=3
+    $ram[$caughtAt+168]=2
+    $ram[$caughtAt+252]=2
+    $ram[$caughtAt+336]=2
+    $ram[$caughtAt+336+81]=255
    }
    $plain=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
    $medAt=if(!$four){$partyAt-0x230}elseif($hg){$partyAt+0xacc}elseif($code -eq 'CPUJ'){$partyAt+0xaac}else{$partyAt+0xaa8}
@@ -2540,6 +2663,29 @@ return {afterRedraw=function()
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $expected){throw "Panel stats $code"}
     Test-StatsPages $p $t $f $code
+   }
+   $p.UpdateTeam([string[]]@('partial'),$null)
+   if($t.GetField('gameCounters',$f).GetValue($p)){throw "Stale truncated report $code"}
+   $p.UpdateTeam($liveRows,$null)
+   if(!$t.GetField('gameCounters',$f).GetValue($p)){throw "Stats recovery $code"}
+   if(!$four){
+    if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne 'stats 45296 12345 2 3 1 2 85 4 5 6 7 9 10 11 12 13 14 15 16 18 19 20 21'){throw "Gen5 stats $code $($liveRows[-1])"}
+    $t.GetMethod('ShowCounters',$f).Invoke($p,@())
+    $sv=$t.GetField('counterPanel',$f).GetValue($p)
+    $bmp=New-Object Drawing.Bitmap $sv.Width,$sv.Height
+    try{
+     $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "stats-$code.png"))}
+     $subButton=@($sv.Controls[0].Controls | Where-Object Width -eq 86)[0]
+     [Windows.Forms.Button].GetMethod('OnClick',$f).Invoke($subButton,@([EventArgs]::Empty))
+     $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "subway-$code.png"))}
+    }finally{$bmp.Dispose();$sv.Dispose()}
+    $invalid=$ram.Clone()
+    $invalid[$partyAt+0x61e]=60
+    $p.UpdateTeam($panelRead.Invoke($reader,@($invalid.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
+    if($t.GetField('gameCounters',$f).GetValue($p)){throw "Stale BW stats $code"}
+    $p.UpdateTeam($liveRows,$null)
    }
    if($code -in 'ADAJ','APAJ'){
     if($liveRows[-1] -ne $dpExpected -or ('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $dpExpected){throw "DP counters $code"}
