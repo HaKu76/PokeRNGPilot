@@ -139,7 +139,14 @@ public partial class Pilot {
       optionsPanel!=null||dexPanel!=null||customScreen!=null)return;
    // Ignore the game's soft-reset chord.
    if((keys&780)==780||(keys&15)==15)return;
-   if((pressed&4)!=0&&allowPin){TogglePin(Math.Max(6,pick));return;}
+   if((pressed&4)!=0&&allowPin){TogglePin(pick<6&&focusedFoe>=6?focusedFoe:Math.Max(6,pick));return;}
+   if((pressed&768)!=0&&CanFocusFoe&&pick<6){
+    // BattleHandlerBase indexes enemy slots from 1. L increments, R decrements.
+    int first=slots[6]!=null?6:7,lastEnemy=slots[8]!=null?8:7;
+    int current=focusedFoe<6?first:focusedFoe;
+    FocusFoe((keys&768)==768?-1:Math.Max(first,Math.Min(lastEnemy,current+((pressed&512)!=0?1:-1))));
+    return;
+   }
    if((pressed&8)==0)return;
    if(slots[6]==null&&pinnedFoe==null){CycleBattler(1);return;}
    int[] order=pinnedFoe!=null?new[]{lead>=0?lead:0,6}:new[]{lead,partner,thirdPartner,6,7,8};
@@ -158,6 +165,7 @@ public partial class Pilot {
   void TogglePin(int slot){
    if(pinnedFoe==null){
     if(!allowPin||generation<4||generation>5||slot<6||slot>8||slots[slot]==null)return;
+    focusedFoe=-1;
     pinnedStats=(int[])MemberData(slots[slot]).Clone();
     pinnedFoe=(long[])slots[slot].Clone();
     pick=6;
@@ -471,7 +479,7 @@ public partial class Pilot {
    if(which<0)return base.ProcessCmdKey(ref msg,keyData);
    if(which==11){
     if(!allowPin&&pinnedFoe==null)return base.ProcessCmdKey(ref msg,keyData);
-    TogglePin(Math.Max(6,pick));return true;
+    TogglePin(pick<6&&focusedFoe>=6?focusedFoe:Math.Max(6,pick));return true;
    }
    if(which==10){
     if(generation<4||generation>5||page!=ViewPage.Home||bagOpen||statsOpen||detail>=0)return base.ProcessCmdKey(ref msg,keyData);

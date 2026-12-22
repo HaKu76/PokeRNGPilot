@@ -1091,7 +1091,14 @@ public partial class Pilot {
     default:return "";
    }
   }
+  int focusedFoe=-1;
+  bool CanFocusFoe{get{return (generation==4||generation==5)&&pinnedFoe==null&&slots[7]!=null;}}
+  void FocusFoe(int slot){
+   if(!CanFocusFoe||slot>=6&&(slot>8||slots[slot]==null))return;
+   focusedFoe=slot;hover=-1;tip.SetToolTip(this,"");Invalidate();
+  }
   int TargetSlot(int index){
+   if(pick<6&&focusedFoe>=6&&CanFocusFoe)return index==0?focusedFoe:-1;
    if(pick>=6&&HideFirstFight)return -1;
    if(pinnedFoe!=null&&pick<6)return index==0?6:-1;
    return pick<6?6+index:index==0?lead:index==1?partner:thirdPartner;
@@ -1418,7 +1425,7 @@ public partial class Pilot {
   void SwitchLog(string key){
    string file=Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
-   pinnedFoe=null;pinnedStats=null;
+   focusedFoe=-1;pinnedFoe=null;pinnedStats=null;
    firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
@@ -1662,6 +1669,11 @@ public partial class Pilot {
     }
     if(hit==43&&page==ViewPage.Map)msg=UI.T("返回游走列表","Back to roamers");
     if(allowPin&&(hit==6||hit==49||hit==57))msg=pinnedFoe==null?UI.T("右键锁定对手快照","Right-click to lock opponent"):UI.T("右键解除锁定，返回实时数据","Right-click to resume live data");
+    if(CanFocusFoe&&(hit==6||hit==49||hit==57)){
+     int foeIndex=hit==6?6:hit==49?7:8;
+     string action=focusedFoe==foeIndex?UI.T("中键恢复全部目标","Middle-click for all targets"):UI.T("中键仅计算此目标","Middle-click to focus target");
+     msg=allowPin?action+Environment.NewLine+msg:action;
+    }
     if(hit==7)msg=BagHint();
     if(hit>=80&&hit<=86)msg=hit<=83?BagTab(hit-80):hit==84?UI.T("上一页","Previous"):hit==85?UI.T("下一页","Next"):UI.T("返回","Back");
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
@@ -1677,6 +1689,10 @@ public partial class Pilot {
     }
     if(ExtensionMouse(e.X,e.Y,0)&&e.Button!=MouseButtons.Left)return;
     int hit=Hit(e.X,e.Y);
+    if(CanFocusFoe&&e.Button==MouseButtons.Middle&&(hit==6||hit==49||hit==57)){
+     int clicked=hit==6?6:hit==49?7:8;
+     FocusFoe(focusedFoe==clicked?-1:clicked);return;
+    }
     if(e.Button==MouseButtons.Right){
      if(allowPin&&(hit==6||hit==49||hit==57)){TogglePin(hit==49?7:hit==57?8:6);return;}
      var pos=BodyPoint(e.X,e.Y);
@@ -1967,6 +1983,7 @@ public partial class Pilot {
     }
     slots[i]=a;Observe(a,i>=6);
    }
+   if(!CanFocusFoe||focusedFoe>=6&&slots[focusedFoe]==null)focusedFoe=-1;
    if(gameGroup=="CPU"&&!firstFightComplete&&slots[0]!=null){
     if(active>=0&&slots[6]!=null)firstFightStarted=true;
     else if(firstFightStarted&&active<0&&slots[6]==null&&slots[7]==null)firstFightComplete=true;
@@ -2077,6 +2094,7 @@ public partial class Pilot {
       int size=Math.Min(32,half-1);
       Sprite(g,(int)foe[0],left+(half-size)/2,(32-size)/2,size,IsShiny(foe),foe);
       if(IsShiny(foe))label("★",left,0,gold);
+      if(pick<6&&focusedFoe==6+i)box(left,30,half-1,2,gold);
      }
     }else{
     box(198,0,w-256,32,pick>=6?"613B44":"232326");

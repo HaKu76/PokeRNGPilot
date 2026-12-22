@@ -2491,6 +2491,19 @@ return {afterRedraw=function()
     if($power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne '200/80/120'){throw "triple punishment $code"}
     $p.Width=328
     $hit=$t.GetMethod('Hit',$f)
+    $pad=$t.GetMethod('HandlePad',$f)
+    $t.GetField('ndsPad',$f).SetValue($p,$true)
+    $pad.Invoke($p,@(0))
+    foreach($step in @(@(512,'80'),@(512,'120'),@(512,'120'),@(256,'80'),@(768,'200/80/120'))){
+     $pad.Invoke($p,@($step[0]))
+     $pad.Invoke($p,@(0))
+     if($power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne $step[1]){throw "Target power $code $step"}
+    }
+    $t.GetField('ndsPad',$f).SetValue($p,$false)
+    foreach($expectedPower in '120','200/80/120','120'){
+     $t.GetMethod('OnMouseDown',$f).Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Middle,1,258,10,0)))
+     if($power.Invoke($p,@(386,$activeMon.PSObject.BaseObject,0,'0')) -ne $expectedPower){throw "Target mouse $code $expectedPower"}
+    }
     foreach($pair in @(@(230,7),@(258,8),@(208,6),@(10,0))){
      $t.GetField('statsOpen',$f).SetValue($p,$true)
      $t.GetField('detail',$f).SetValue($p,1)
@@ -2500,6 +2513,7 @@ return {afterRedraw=function()
     if($hit.Invoke($p,@(208,10)) -ne 6 -or $hit.Invoke($p,@(230,10)) -ne 49 -or $hit.Invoke($p,@(258,10)) -ne 57){throw "triple tabs $code"}
     $t.GetField('pick',$f).SetValue($p,8)
     $p.UpdateTeam($pairRows,$null)
+    if($t.GetField('focusedFoe',$f).GetValue($p) -ne -1){throw "Stale focus $code"}
     if($t.GetField('pick',$f).GetValue($p) -ne 6 -or $t.GetField('thirdPartner',$f).GetValue($p) -ne -1){throw "triple to double $code"}
    }
    $ram[$at+2]=13
