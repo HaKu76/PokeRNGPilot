@@ -415,6 +415,21 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     if(!$opened -or $opened.IsDisposed){throw "History click $section $sampleCode"}
     $opened.Dispose()
    }
+   if($sampleCode -eq 'BPEJ'){
+    $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'Home'))
+    $t.GetField('gbaPad',$f).SetValue($histPanel,$true)
+    $histRows[9]='0 0'
+    $hstat=$t.GetField('padStat',$f)
+    $hmarks=$t.GetField('marks',$f).GetValue($histPanel)
+    foreach($batch in @('1 1 0','9 1 0 2 8 3 0 4 512 5 0 6 256 9 0','159 9 0','161 159 0 160 256 161 0','3 3 512')){
+     $n=$batch.Split(' ')[0]
+     $histRows[0]="$n 0 0 0 0 0 0 0"
+     $histPanel.UpdateTeam([string[]]($histRows+@('pal-keys 0',"pal-history $batch")),$null)
+     if($n -eq '9' -and $hstat.GetValue($histPanel) -ne 0){throw 'GBA pad missed short press'}
+     if($n -in '159','161','3' -and $hstat.GetValue($histPanel) -ne -1){throw "GBA pad expiry $n"}
+     if($n -ne '1' -and $hmarks[4][0] -ne '+'){throw "GBA mark repeated $n"}
+    }
+   }
    if($sampleCode -in 'CPUJ','IREJ'){
     $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'Home'))
     $pinEnabled=$t.GetField('allowPin',$f)
@@ -431,6 +446,10 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     $histPanel.UpdateTeam($histRows,$null)
     $live=$t.GetField('slots',$f).GetValue($histPanel)
     if($viewed.GetValue($histPanel,$null)[1] -ne 333 -or $live[6][1] -ne 444){throw "Pin live isolation $sampleCode"}
+    $t.GetField('ndsPad',$f).SetValue($histPanel,$true)
+    $padMark=$t.GetMethod('HandlePad',$f)
+    foreach($button in 0,512,0,512,0,256,256,0){$padMark.Invoke($histPanel,@($button))}
+    if($t.GetField('marks',$f).GetValue($histPanel)[7][1] -ne '+'){throw "NDS locked stat mark $sampleCode"}
     $histPanel.UpdateTeam($sampleRows,$null)
     if($viewed.GetValue($histPanel,$null)[1] -ne 333 -or $live[6]){throw "Pin after battle $sampleCode"}
     $bitmap=New-Object Drawing.Bitmap 328,234

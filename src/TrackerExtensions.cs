@@ -517,7 +517,7 @@ public partial class Pilot {
   int inputCount;
   void ReadGbaHistory(string header,string line){
    inputCount=0;
-   if(running.Count==0||line==null||!extensionFrame.HasValue)return;
+   if((running.Count==0&&!gbaPad)||line==null||!extensionFrame.HasValue)return;
    uint end,reported;
    string[] fields=line.Split(' ');
    if(fields.Length<4||fields.Length>7204||fields.Length%2!=0||
@@ -599,7 +599,8 @@ public partial class Pilot {
   uint? extensionFrame;
   int extensionTime;
   void AdvanceExtensions(string header,int now){
-   if(running.Count==0){extensionFrame=null;return;}
+   bool gameInput=gbaPad&&(hoenn||kanto);
+   if(running.Count==0&&!gameInput){extensionFrame=null;return;}
    var fields=(header??"").Split(' ');
    uint frame;
    int column=fields.Length==8?0:fields.Length==6?1:-1;
@@ -614,6 +615,12 @@ public partial class Pilot {
    bool resetInput=!extensionFrame.HasValue||frame<extensionFrame.Value||delta>3600;
    int ms=unchecked(now-extensionTime);
    extensionFrame=frame;extensionTime=now;
+   if(gameInput){
+    if(resetInput){previousPad=-1;ClearPadStat();}
+    if(inputCount==0||resetInput)AdvanceGbaPad(palKeys,(int)Math.Min(delta,150u));
+    else for(int i=inputCount;i>0;i--)AdvanceGbaPad(inputHistory[i],1);
+    if(running.Count==0)return;
+   }
    // A rewind or large discontinuity starts a new sample, never replay a whole save.
    if(delta>3600)delta=0;
    var party=ExtensionParty();

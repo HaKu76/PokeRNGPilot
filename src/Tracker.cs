@@ -1425,6 +1425,7 @@ public partial class Pilot {
   void SwitchLog(string key){
    string file=Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
+   ClearPadStat();previousPad=-1;
    focusedFoe=-1;pinnedFoe=null;pinnedStats=null;
    firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
@@ -2377,9 +2378,14 @@ public partial class Pilot {
      string c=up==down?white:order[i]==up?green:order[i]==down?red:white;
      char[] marked;
      string mark=i<6&&marks.TryGetValue((int)a[0],out marked)&&marked[i]!=0?marked[i].ToString():"";
+     bool selectedStat=i==padStat&&pick>=6&&Identity(a)==padOwner&&(generation==3?gbaPad:ndsPad);
+     if(selectedStat){
+      box(split+1,y,38,14,"41414A");
+      box(split+1,y,2,14,gold);
+     }
      label(names[i],split+5,y,c);
      int stage=StageView&&i>=1&&i<=5?(int)a[31+i]-6:0;
-     if(stage!=0){
+     if(stage!=0&&!(selectedStat&&mark!="")){
       for(int j=0;j<Math.Min(3,Math.Abs(stage));j++){
        string tint=Math.Abs(stage)>j+3?(stage>0?green:red):white;
        int cx=split+34,cy=y+10-j*4;
