@@ -394,13 +394,13 @@ public partial class Pilot {
   }
   int rotation=2,stepGoal;
   long stepsBase;
-  long Steps{get{return gameCounters==null?0:Math.Max(0L,gameCounters[1]-stepsBase);}}
+  long Steps{get{return dpRecords||gameCounters==null?0:Math.Max(0L,gameCounters[1]-stepsBase);}}
   int CurrentFooter{
    get{
     if(!HasRoamers||page!=ViewPage.Home||statsOpen||bagOpen||pick>=6||ViewedMember==null||slots[6]!=null)return -1;
     for(int i=0;i<3;i++){
      int n=((rotation==0?0:footerPage)+i)%3;
-     if(n==0&&pedometer&&gameCounters!=null&&mapInfo!=null)return 0;
+     if(n==0&&!dpRecords&&pedometer&&gameCounters!=null&&mapInfo!=null)return 0;
      if(n==1&&mask>=0&&badgeStyle!=2&&badgeLayout==0)return 1;
      if(n==2&&showRoute&&currentRoute>0)return 2;
     }
@@ -421,7 +421,7 @@ public partial class Pilot {
    menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
    menu.Show(this,new Point(Width/2,Footer));
   }
-  bool records4,bikeRecords;
+  bool records4,bikeRecords,dpRecords;
   long[] gameCounters;
   string counterReport;
   Panel counterPanel;
@@ -430,7 +430,7 @@ public partial class Pilot {
    counterReport=line;gameCounters=null;Invalidate();
    long[] values;
    if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
-      values.Length==(records4?24:12)&&Array.TrueForAll(values,v=>v>=0&&v<=(records4?999999999:0xffffff)))gameCounters=values;
+      values.Length==(dpRecords?4:records4?24:12)&&Array.TrueForAll(values,v=>v>=0&&v<=(records4?999999999:0xffffff)))gameCounters=values;
    if(counterPanel!=null)counterPanel.Invalidate();
   }
   void ShowCounters(){
@@ -445,7 +445,9 @@ public partial class Pilot {
    var names=UI.T("存档次数|步数|对战总数|野生对战|训练家对战|捕获数|垂钓遇敌|宝可梦中心|在家休息|碎岩|挣扎|购物次数",
     "Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Hooked|Pokémon Center|Rest at home|Rock Smash|Struggle|Purchases").Split('|');
    int pageStart=0;
-   if(records4){
+   if(dpRecords){
+    names=UI.T("训练家得分|种植树果|野生对战|训练家对战","Score|Berries planted|Wild battles|Trainer battles").Split('|');
+   }else if(records4){
     names=UI.T("训练家得分|步数|种植树果|野生对战|训练家对战|捕获数|垂钓捕获|孵化数|本地交换|本地对战胜|本地对战负|对战塔胜利",
      "Score|Steps|Berries planted|Wild battles|Trainer battles|Caught|Fish caught|Eggs hatched|Local trades|Local wins|Local losses|Tower wins").Split('|');
     if(bikeRecords){names[1]=UI.T("步行步数","Walking");names[2]=UI.T("骑车步数","Cycling");}
@@ -466,7 +468,8 @@ public partial class Pilot {
     page.BringToFront();
    }
    view.Paint+=(o,e)=>{
-    int w=view.ClientSize.Width/2,h=(view.ClientSize.Height-header.Height)/6;
+    int rowCount=dpRecords?4:6;
+    int w=view.ClientSize.Width/(dpRecords?1:2),h=(view.ClientSize.Height-header.Height)/rowCount;
     if(h<=0||w<=0)return;
     if(gameCounters==null){
      TextRenderer.DrawText(e.Graphics,UI.T("等待游戏统计数据","Waiting for game data"),Font,view.ClientRectangle,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
@@ -474,8 +477,8 @@ public partial class Pilot {
     }
     using(var font=new Font(fonts.Families[0],Math.Min(14f,Math.Min(h*.56f,w/12f)),FontStyle.Regular,GraphicsUnit.Pixel)){
      var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding;
-     for(int i=0;i<12;i++){
-      int x=i/6*w,y=header.Height+i%6*h;
+     for(int i=0;i<Math.Min(12,names.Length);i++){
+      int x=i/rowCount*w,y=header.Height+i%rowCount*h;
       if(i%2==0)e.Graphics.FillRectangle(Brushes.Black,x,y,w,h);
       string count=gameCounters[pageStart+i].ToString("N0");
       int size=TextRenderer.MeasureText(e.Graphics,count,font,new Size(w,h),flags).Width;
@@ -1562,7 +1565,7 @@ public partial class Pilot {
   public TeamPanel(string code){
    recordRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","battle-records",Path.GetFileName(code));
    string group=code.Substring(0,3);
-   bikeRecords=group=="IPG"||group=="IPK";records4=bikeRecords||group=="CPU";
+   bikeRecords=group=="IPG"||group=="IPK";dpRecords=group=="ADA"||group=="APA";records4=bikeRecords||group=="CPU"||dpRecords;
    gameGroup=group;dexVersion=DexVersion(group);
    hoenn=group=="BPE"||group=="AXV"||group=="AXP";kanto=group=="BPR"||group=="BPG";
    generation="EKJ EK2 ECR ECL".Contains(group)?6:"BND BNE A2A A2B".Contains(group)?7:group.StartsWith("IR")?5:"ADA APA CPU IPG IPK".Contains(group)?4:3;

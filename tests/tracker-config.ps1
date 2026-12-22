@@ -2353,6 +2353,11 @@ return {afterRedraw=function()
     }
    }
    $panelRead=$readerType.GetMethod('NdsPanel',$f)
+   if($code -in 'ADAJ','APAJ'){
+    $dpBase=$partyAt+0x5e70
+    foreach($index in 0,3,7,8){[BitConverter]::GetBytes([int](500000+$index)).CopyTo($ram,($dpBase+4*$index))}
+    $dpExpected='stats 500000 500003 500007 500008'
+   }
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     $recordAt=if($hg){$partyAt+0x4aa4}else{$partyAt+0x6110}
     $length=if($hg){448}else{444}
@@ -2535,6 +2540,21 @@ return {afterRedraw=function()
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $expected){throw "Panel stats $code"}
     Test-StatsPages $p $t $f $code
+   }
+   if($code -in 'ADAJ','APAJ'){
+    if($liveRows[-1] -ne $dpExpected -or ('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $dpExpected){throw "DP counters $code"}
+    $t.GetMethod('ShowCounters',$f).Invoke($p,@())
+    $dpView=$t.GetField('counterPanel',$f).GetValue($p)
+    $bitmap=New-Object Drawing.Bitmap $dpView.Width,$dpView.Height
+    try{
+     $dpView.DrawToBitmap($bitmap,$dpView.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "stats-$code.png"))}
+    }finally{$bitmap.Dispose();$dpView.Dispose()}
+    $invalid=$ram.Clone()
+    $invalid[$dpBase+3]=255
+    $p.UpdateTeam($panelRead.Invoke($reader,@($invalid.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
+    if($t.GetField('gameCounters',$f).GetValue($p)){throw "Stale DP counters $code"}
+    $p.UpdateTeam($liveRows,$null)
    }
    $counts=$t.GetField('encounterStats',$f).GetValue($p)[1]
    $individuals=$counts.GetType().GetField('individuals',$f).GetValue($counts)

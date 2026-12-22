@@ -210,6 +210,15 @@ internal sealed class PartyReader {
   return mask;
  }
  // First party member and game records are in the same Gen IV save block.
+ // Diamond/Pearl store 44 plain u32 counters before the u16 section.
+ // pret/pokediamond: unk_02029FB0.c, scrcmd_berry_trees.c and encounter.c.
+ static string RecordsDP(byte[] ram,int team){
+  int start=team+(0x5f08-0x98);
+  if(team<0||start<0||start>ram.Length-44*4)return null;
+  var values=Array.ConvertAll(new[]{0,3,7,8},i=>U32(ram,start+i*4));
+  if(values[0]>99999999||Array.Exists(values,v=>v>999999999))return null;
+  return "stats "+String.Join(" ",values);
+ }
  static string Records4(byte[] ram,int team,bool hg){
   int start=team+(hg?0x4b3c-0x98:0x61b0-0xa0),length=hg?448:444;
   if(start<0||start>ram.Length-length)return null;
@@ -311,8 +320,8 @@ internal sealed class PartyReader {
    if(player>=0){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]="location "+player;}
    if(roam!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=roam;}
   }
-  if(pt||hg){
-   string records=Records4(ram,team,hg);
+  if(four){
+   string records=pt||hg?Records4(ram,team,hg):RecordsDP(ram,team);
    if(records!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=records;}
   }
   return rows;
