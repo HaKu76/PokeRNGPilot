@@ -416,6 +416,7 @@ public partial class Pilot {
    var muted=Color.FromArgb(186,192,203);
    var link=Color.FromArgb(147,209,253);
    var backStack=new Stack<Action>();
+   var routeFilters=new Dictionary<int,string>();
    var trainerPicks=new Dictionary<int,int>();
    var body=new Panel{AutoScroll=true,Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom};
    body.SetBounds(0,32,host.Width,host.Height-32);host.Controls.Add(body);
@@ -818,6 +819,33 @@ public partial class Pilot {
        }
       }
      }
+     var methods=new List<string>{""};
+     foreach(var encounter in route.entries)
+      if(encounter[0]=="W"&&!methods.Contains(encounter[2]))methods.Add(encounter[2]);
+     string filterKey="";
+     if(methods.Count>1){
+      string saved;
+      if(routeFilters.TryGetValue(id,out saved)&&methods.Contains(saved))filterKey=saved;
+      else if(quickWalkingRoute==id&&methods.Contains("Walking"))filterKey="Walking";
+      routeFilters[id]=filterKey;
+      int cursor=methods.IndexOf(filterKey);
+      Action<int> chooseMethod=n=>{
+       if(n<0||n>=methods.Count||n==cursor)return;
+       routeFilters[id]=methods[n];render("R",id);
+      };
+      var selector=new ComboBox{Name="RouteMethod",AccessibleName=UI.T("遇敌方式","Encounter method"),
+       DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=normal,ForeColor=Color.White};
+      selector.Items.Add(UI.T("全部 · 地点资料","All location data"));
+      foreach(string method in methods)if(method!="")selector.Items.Add(EncounterName(method));
+      selector.SelectedIndex=cursor;selector.DropDownWidth=Math.Max(width,280);
+      selector.SetBounds(39,y+3,width-66,24);body.Controls.Add(selector);
+      selector.SelectionChangeCommitted+=(sender,args)=>chooseMethod(selector.SelectedIndex);
+      int count=methods.Count-1;
+      button(body,"‹",6,y,29,()=>chooseMethod(cursor<=1?count:cursor-1)).Name="PreviousMethod";
+      button(body,"›",width-24,y,29,()=>chooseMethod(cursor>=count?1:cursor+1)).Name="NextMethod";
+      y+=32;
+     }
+     if(filterKey==""){
      if(route.region!=""){
       row(route.regionTitle,gold);
       var floors=button(body,UI.T("全区训练家  ","Area trainers  ")+AreaProgress(route)+UI.T("    选择地点 ▾","    Locations ▾"),6,y,width,()=>{});
@@ -837,7 +865,7 @@ public partial class Pilot {
       };
       row(UI.T("本地点训练家  ","Local trainers  ")+TrainerProgress(route),gold);
      }
-     if(route.entries.Count>0&&route.entries[0][0]=="D")y=32;
+     if(methods.Count==1&&route.entries.Count>0&&route.entries[0][0]=="D")y=32;
      int cards=0;
      int columns=Math.Max(1,width/94);
      int cardWidth=width/columns-3;
@@ -899,12 +927,12 @@ public partial class Pilot {
        trainerLink(a[2],result+"#"+a[2]+"   "+(UI.English||a[6]==""?a[3].Replace('-',' '):a[6])+(a[4]==""?"":"    ("+a[4]+", "+a[5]+")"));
       }
      }
+     }
      string area="";
-     foreach(var a in route.entries)if(a[0]=="W"){
+     foreach(var a in route.entries)if(a[0]=="W"&&(filterKey==""||a[2]==filterKey)){
       if(area!=a[2]){
        area=a[2];
-       if(quickWalkingRoute==id&&area=="Walking")scrollTo=y;
-       row(EncounterName(area),gold);
+       if(filterKey=="")row(EncounterName(area),gold);
       }
       string rate=a[6].EndsWith(".0")?a[6].Substring(0,a[6].Length-2):a[6];
       jump("P",int.Parse(a[3]),"Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5])+(rate==""?"   ":"   "+rate+"%   "));

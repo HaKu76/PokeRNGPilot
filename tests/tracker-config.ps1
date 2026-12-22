@@ -2083,6 +2083,13 @@ return {afterRedraw=function()
     $links=$routeHost.Controls.Find('NextRouteGroup',$true)
     if($links.Count -ne $scenario[2]){throw "Quick route group $code $scenario"}
     if($links.Count){
+     $method=$routeHost.Controls.Find('RouteMethod',$true)[0]
+     if(!$method -or $method.SelectedIndex -lt 1){throw "Quick walking $code $scenario"}
+     $walkIndex=$method.SelectedIndex
+     $click.Invoke($routeHost.Controls.Find('NextMethod',$true)[0],@([EventArgs]::Empty))
+     $click.Invoke($routeHost.Controls.Find('PreviousMethod',$true)[0],@([EventArgs]::Empty))
+     if($routeHost.Controls.Find('RouteMethod',$true)[0].SelectedIndex -ne $walkIndex){throw "Method wrap $code"}
+     $links=$routeHost.Controls.Find('NextRouteGroup',$true)
      $click.Invoke($links[0],@([EventArgs]::Empty))
      if(!$links[0].IsDisposed -or $routeField.GetValue($p) -ne $hereIndex){throw "Quick route changed location $code"}
     }
@@ -2610,6 +2617,16 @@ return {afterRedraw=function()
     & $pressPanel 38 220
     $wildDex=$t.GetField('dexPanel',$f).GetValue($p)
     if(!$wildDex -or $wildDex.IsDisposed){throw "NDS route jump $code"}
+    $selectors=$wildDex.Controls.Find('RouteMethod',$true)
+    if($selectors.Count){
+     $last=$selectors[0].Items.Count-1
+     if($selectors[0].SelectedIndex -ne 0){throw "NDS route overview $code"}
+     $click.Invoke($wildDex.Controls.Find('NextMethod',$true)[0],@([EventArgs]::Empty))
+     if($wildDex.Controls.Find('RouteMethod',$true)[0].SelectedIndex -ne 1){throw "NDS first method $code"}
+     $click.Invoke($wildDex.Controls.Find('PreviousMethod',$true)[0],@([EventArgs]::Empty))
+     if($wildDex.Controls.Find('RouteMethod',$true)[0].SelectedIndex -ne $last){throw "NDS method wrap $code"}
+     Write-Host "NDS route methods $code $last"
+    }
     $preview=New-Object Drawing.Bitmap 328,234
     try{
      $p.DrawToBitmap($preview,$p.ClientRectangle)
