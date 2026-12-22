@@ -401,7 +401,23 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
    $link=$t.GetMethod('HistoryLink',$f)
    $hh=$t.GetMethod('HitBody',$f)
    if($link.Invoke($histPanel,@(0)) -ne 4 -or $hh.Invoke($histPanel,@(30,68)) -ne 150){throw "History lookup $sampleCode"}
-   $t.GetField('scroll',$f).SetValue($histPanel,6)
+   if($sampleCode -in 'BPEJ','CPUJ','IREJ'){
+    $t.GetMethod('ShowOptions',$f).Invoke($histPanel,@(3))
+    $opts=$t.GetField('optionsPanel',$f).GetValue($histPanel)
+    $nextBtn=$opts.Controls.Find('padButton7',$true)[0]
+    $nextBtn.SelectedIndex=9
+    if($nextBtn.SelectedIndex -ne 8 -or !$opts.Controls.Find('padConflict',$true)[0].Text){throw "Pad conflict $sampleCode"}
+    $nextBtn.SelectedIndex=0
+    $savedPad=$t.GetMethod('ExportOptions',$f).Invoke($histPanel,@())
+    $opts.Controls.Find('resetPad',$true)[0].PerformClick()
+    if($nextBtn.SelectedIndex -ne 8){throw "Pad reset $sampleCode"}
+    $opts.Dispose()
+    $t.GetMethod('LoadOptions',$f).Invoke($histPanel,(,$savedPad))
+    $flag=if($sampleCode -eq 'BPEJ'){'gbaPad'}else{'ndsPad'}
+    $t.GetField($flag,$f).SetValue($histPanel,$true)
+    foreach($key in 0,8,0,1){$t.GetMethod('HandlePad',$f).Invoke($histPanel,@($key))}
+    if($t.GetField('scroll',$f).GetValue($histPanel) -ne 6){throw "Pad paging $sampleCode"}
+   }else{$t.GetField('scroll',$f).SetValue($histPanel,6)}
    if($link.Invoke($histPanel,@(0)) -ne 1 -or $hh.Invoke($histPanel,@(30,90)) -ne -1){throw "History page $sampleCode"}
    $known=$t.GetMethod('KnowsMove',[Reflection.BindingFlags]'Static,NonPublic')
    $hm=$t.GetField('slots',$f).GetValue($histPanel)[0]

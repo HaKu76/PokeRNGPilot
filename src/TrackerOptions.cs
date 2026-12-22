@@ -130,6 +130,28 @@ public partial class Pilot {
   bool showFirstFight=true,firstFightStarted,firstFightComplete;
   bool HideFirstFight{get{return gameGroup=="CPU"&&!showFirstFight&&!firstFightComplete;}}
   bool HidePartyBody{get{return HideFirstFight&&pick<6&&page==ViewPage.Home&&ViewedMember!=null;}}
+  static readonly int[] defaultPad={3,9,8,2,9,8,9,8};
+  readonly int[] padBindings=(int[])defaultPad.Clone();
+  bool PadAction(int i){return i<3||i>=6||generation==4||generation==5;}
+  int PadConflict(int action,int key){
+   // Overlapping contexts: home, foe, own battler and paged screens.
+   int[] contexts={3,1,1,3,2,2,4,4};
+   for(int i=0;i<padBindings.Length;i++)
+    if(i!=action&&PadAction(i)&&(contexts[i]&contexts[action])!=0&&padBindings[i]==key)return i;
+   return -1;
+  }
+  int PadMask(int action){return 1<<padBindings[action];}
+  void PageByPad(int step){
+   if(bagOpen)bagPage=Math.Max(0,Math.Min((bagRows.Count-1)/6,bagPage+step));
+   else if(page==ViewPage.History||page==ViewPage.Seen)
+    scroll=Math.Max(0,Math.Min((HistoryRows().Count-1)/6*6,scroll+6*step));
+   else if(page==ViewPage.Coverage&&coverageList){
+    if(step<0?coverageStart>0:coverageStart+RowCount<coverageGroups[coverageGroup].Count)CoverageClick(step<0?134:135);
+   }else if(page==ViewPage.Battle&&weatherCaption!=null)
+    fieldPage=Math.Max(0,Math.Min(1+Math.Max(0,fieldEffects.Count-1)/6,fieldPage+step));
+   else return;
+   hover=-1;Invalidate();
+  }
   bool ndsPad,gbaPad;
   int padStat=-1,padFrames;
   string padOwner;
@@ -147,27 +169,33 @@ public partial class Pilot {
    previousPad=keys;
    bool gba=hoenn||kanto;
    if(padStat>=0&&(pick<6||ViewedMember==null||Identity(ViewedMember)!=padOwner))ClearPadStat();
-   if(!(gba?gbaPad:ndsPad)||pressed==0||page!=ViewPage.Home||bagOpen||statsOpen||detail>=0||
+   if(!(gba?gbaPad:ndsPad)||pressed==0||statsOpen||detail>=0||
       optionsPanel!=null||dexPanel!=null||customScreen!=null)return;
    // Ignore the game's soft-reset chord.
    if((keys&780)==780||(keys&15)==15)return;
-   if(pick>=6&&ViewedMember!=null&&(pressed&768)!=0){
-    if((pressed&512)!=0){
+   if(page!=ViewPage.Home||bagOpen){
+    if((pressed&PadMask(6))!=0)PageByPad(-1);
+    else if((pressed&PadMask(7))!=0)PageByPad(1);
+    return;
+   }
+   if(pick>=6&&ViewedMember!=null&&(pressed&(PadMask(1)|PadMask(2)))!=0){
+    if((pressed&PadMask(1))!=0){
      padStat=(padStat+1)%6;padOwner=Identity(ViewedMember);padFrames=0;Invalidate();
     }else if(padStat>=0){
      ChangeMark((int)ViewedMember[0],padStat);padFrames=0;
     }
     return;
    }
-   if((pressed&4)!=0&&allowPin){TogglePin(pick<6&&focusedFoe>=6?focusedFoe:Math.Max(6,pick));return;}
-   if((pressed&768)!=0&&CanFocusFoe&&pick<6){
+   if(!gba&&(pressed&PadMask(3))!=0&&allowPin){TogglePin(pick<6&&focusedFoe>=6?focusedFoe:Math.Max(6,pick));return;}
+   int targetKeys=PadMask(4)|PadMask(5);
+   if((pressed&targetKeys)!=0&&CanFocusFoe&&pick<6){
     // BattleHandlerBase indexes enemy slots from 1. L increments, R decrements.
     int first=slots[6]!=null?6:7,lastEnemy=slots[8]!=null?8:7;
     int current=focusedFoe<6?first:focusedFoe;
-    FocusFoe((keys&768)==768?-1:Math.Max(first,Math.Min(lastEnemy,current+((pressed&512)!=0?1:-1))));
+    FocusFoe((keys&targetKeys)==targetKeys?-1:Math.Max(first,Math.Min(lastEnemy,current+((pressed&PadMask(4))!=0?1:-1))));
     return;
    }
-   if((pressed&8)==0)return;
+   if((pressed&PadMask(0))==0)return;
    ClearPadStat();
    if(slots[6]==null&&pinnedFoe==null){CycleBattler(1);return;}
    int[] order=pinnedFoe!=null?new[]{lead>=0?lead:0,6}:new[]{lead,partner,thirdPartner,6,7,8};
@@ -407,6 +435,8 @@ public partial class Pilot {
    var rows=new List<string>();
    if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
    if(gameGroup=="CPU")rows.Add("showFirstFight="+(showFirstFight?1:0));
+   if(hoenn||kanto||generation==4||generation==5)
+    for(int i=0;i<padBindings.Length;i++)if(PadAction(i))rows.Add("padButton"+i+"="+padBindings[i]);
    if(hoenn||kanto)rows.Add("gbaPad="+(gbaPad?1:0));
    rows.Add("ndsPad="+(ndsPad?1:0));
    rows.Add("allowPin="+(allowPin?1:0));
@@ -456,6 +486,10 @@ public partial class Pilot {
    };
    hideUnbeaten=(hoenn||kanto)&&get("hideUnbeaten",0,1)>0;
    showFirstFight=get("showFirstFight",1,1)>0;
+   for(int i=0;i<padBindings.Length;i++)padBindings[i]=get("padButton"+i,defaultPad[i],generation==3?9:11);
+   for(int i=0;i<padBindings.Length;i++)if(PadAction(i)&&PadConflict(i,padBindings[i])>=0){
+    defaultPad.CopyTo(padBindings,0);break;
+   }
    gbaPad=get("gbaPad",0,1)>0;
    ndsPad=get("ndsPad",0,1)>0;
    allowPin=get("allowPin",0,1)>0;
@@ -967,11 +1001,46 @@ public partial class Pilot {
      var resetColors=button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();if(NdsTheme)showCategory=true;moveIcons=tintIcons=blackBoxes=autoPartyTheme=false;typeInk=themeShadow=true;RefreshOptions();draw(2);});
      resetColors.Name="resetColors";resetColors.SetBounds(0,y,w-3,26);
     }else{
-     if(hoenn||kanto)toggle(UI.T("游戏按键联动 · Start 切换视图","Game input: Start cycles views"),gbaPad,b=>{gbaPad=b;previousPad=-1;ClearPadStat();});
-     if(generation==4||generation==5)toggle(UI.T("游戏按键联动 · Start 切换 / Select 锁定","Game input: Start cycles, Select locks"),ndsPad,b=>{ndsPad=b;previousPad=-1;ClearPadStat();});
      if(hoenn||kanto||generation==4||generation==5){
-      var hint=new Label{Text=UI.T("查看对手时，L 选能力，R 切换标记","Foe: L selects a stat, R marks it"),ForeColor=Color.Silver};
-      hint.SetBounds(8,y,w-8,23);area.Controls.Add(hint);y+=25;
+      bool gba=hoenn||kanto;
+      toggle(UI.T("游戏按键联动","Game controls"),gba?gbaPad:ndsPad,b=>{
+       if(gba)gbaPad=b;else ndsPad=b;
+       previousPad=-1;ClearPadStat();
+      });
+      var actions=UI.T("切换视图|对手 · 选能力|对手 · 标记|锁定对手|我方 · 目标 +|我方 · 目标 −|上一页|下一页","Switch view|Foe · Stat|Foe · Mark|Lock foe|Target +|Target −|Previous|Next").Split('|');
+      var keys=(gba?"A B Select Start → ← ↑ ↓ R L":"A B Select Start → ← ↑ ↓ R L X Y").Split();
+      var message=new Label{ForeColor=Color.Gold};
+      var bindings=new ComboBox[actions.Length];
+      for(int i=0;i<actions.Length;i++){
+       if(!PadAction(i))continue;
+       int n=i;
+       var title=new Label{Text=actions[i],TextAlign=ContentAlignment.MiddleLeft};
+       title.SetBounds(6,y,102,25);area.Controls.Add(title);
+       var key=bindings[n]=new ComboBox{Name="padButton"+i,DropDownStyle=ComboBoxStyle.DropDownList,
+        BackColor=Color.FromArgb(48,48,54),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
+       key.Items.AddRange(keys);key.SelectedIndex=padBindings[i];
+       key.SetBounds(110,y,w-110,25);area.Controls.Add(key);y+=29;
+       key.SelectedIndexChanged+=(o,e)=>{
+        int value=key.SelectedIndex;
+        if(value<0||value==padBindings[n])return;
+        int conflict=PadConflict(n,value);
+        if(conflict>=0){
+         key.SelectedIndex=padBindings[n];
+         message.Text=keys[value]+UI.T(" 已用于 "," in use by ")+actions[conflict];message.BringToFront();area.ScrollControlIntoView(message);
+         return;
+        }
+        padBindings[n]=value;previousPad=-1;message.Text="";
+       };
+      }
+      var reset=button(area,UI.T("恢复默认","Reset"),()=>{
+       defaultPad.CopyTo(padBindings,0);previousPad=-1;
+       for(int j=0;j<bindings.Length;j++)if(bindings[j]!=null)bindings[j].SelectedIndex=padBindings[j];
+       message.Text="";
+      });
+      reset.Name="resetPad";reset.SetBounds(6,y,90,25);
+      message.Name="padConflict";message.SetBounds(100,y,w-100,25);area.Controls.Add(message);y+=31;
+      var heading=new Label{Text=UI.T("键盘快捷键","Keyboard shortcuts"),ForeColor=Color.Silver};
+      heading.SetBounds(6,y,w-6,23);area.Controls.Add(heading);y+=25;
      }
      var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情|轮换查看|锁定对手","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle|Cycle slot|Lock foe").Split('|');
      for(int i=0;i<names.Length;i++){
