@@ -129,9 +129,29 @@ public partial class Pilot {
   readonly Dictionary<string,Color> palette=new Dictionary<string,Color>();
   bool showFirstFight=true,firstFightStarted,firstFightComplete;
   bool HideFirstFight{get{return gameGroup=="CPU"&&!showFirstFight&&!firstFightComplete;}}
-  bool HidePartyBody{get{return HideFirstFight&&pick<6&&page==ViewPage.Home&&slots[pick]!=null;}}
+  bool HidePartyBody{get{return HideFirstFight&&pick<6&&page==ViewPage.Home&&ViewedMember!=null;}}
+  bool allowPin;
+  long[] pinnedFoe;
+  int[] pinnedStats;
+  long[] ViewedMember{get{return pick>=6&&pinnedFoe!=null?pinnedFoe:slots[pick];}}
+  long[] ViewedTarget(int slot){return slot<0?null:slot>=6&&pinnedFoe!=null?pinnedFoe:slots[slot];}
+  void TogglePin(int slot){
+   if(pinnedFoe==null){
+    if(!allowPin||generation<4||generation>5||slot<6||slot>8||slots[slot]==null)return;
+    pinnedStats=(int[])MemberData(slots[slot]).Clone();
+    pinnedFoe=(long[])slots[slot].Clone();
+    pick=6;
+   }else{
+    pinnedFoe=null;pinnedStats=null;
+    if(pick>=6&&slots[pick]==null)pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));
+   }
+   detail=hover=-1;page=ViewPage.Home;statsOpen=bagOpen=false;Invalidate();
+  }
   bool doublesMode;
   void CycleBattler(int direction){
+   if(pinnedFoe!=null&&pick>=6){
+    pick=lead>=0&&slots[lead]!=null?lead:0;hover=detail=-1;Invalidate();return;
+   }
    int[] order=pick>=6?new[]{6,7,8}:slots[6]!=null?new[]{lead,partner,thirdPartner}:doublesMode?new[]{0,1}:new[]{0,1,2,3,4,5};
    int start=Array.IndexOf(order,pick);
    if(start<0&&direction<0)start=0;
@@ -141,7 +161,7 @@ public partial class Pilot {
     pick=slot;detail=-1;hover=-1;Invalidate();return;
    }
   }
-  readonly Keys[] shortcuts={Keys.D1,Keys.D2,Keys.D3,Keys.D4,Keys.D5,Keys.D6,Keys.D0,Keys.M,Keys.D,Keys.B,Keys.N};
+  readonly Keys[] shortcuts={Keys.D1,Keys.D2,Keys.D3,Keys.D4,Keys.D5,Keys.D6,Keys.D0,Keys.M,Keys.D,Keys.B,Keys.N,Keys.L};
   readonly Dictionary<int,int[]> portraitIndex=new Dictionary<int,int[]>();
   string SettingsFile{get{return Path.Combine(Pilot.root,"tracker",gameGroup+".ini");}}
   Color PanelColor(string key){
@@ -266,11 +286,11 @@ public partial class Pilot {
    return value;
   }
   void DrawEffect(Action<string,int,int,string> label,int move,int target,int x,int y){
-   int attack=MoveType(move,slots[pick]);
-   long[] other=slots[target];
+   int attack=MoveType(move,ViewedMember);
+   long[] other=ViewedTarget(target);
    if(attack<0||other==null)return;
    var data=MemberData(other);
-   var user=slots[pick];
+   var user=ViewedMember;
    int attacker=ds?(int)user[11]:MemberData(user)[4+user[11]];
    int skill=ds?(int)other[11]:data[4+other[11]];
    double factor=MoveMatchup(attack,attacker,skill,data[2],data[3]);
@@ -338,6 +358,7 @@ public partial class Pilot {
    var rows=new List<string>();
    if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
    if(gameGroup=="CPU")rows.Add("showFirstFight="+(showFirstFight?1:0));
+   rows.Add("allowPin="+(allowPin?1:0));
    rows.Add("doublesMode="+(doublesMode?1:0));
    rows.Add("variablePower="+(variablePower?1:0));
    rows.Add("gender="+(displayGender?1:0));rows.Add("category="+(showCategory?1:0));rows.Add("natureNumbers="+(natureNumbers?1:0));
@@ -384,6 +405,7 @@ public partial class Pilot {
    };
    hideUnbeaten=(hoenn||kanto)&&get("hideUnbeaten",0,1)>0;
    showFirstFight=get("showFirstFight",1,1)>0;
+   allowPin=get("allowPin",0,1)>0;
    doublesMode=get("doublesMode",0,1)>0;
    variablePower=get("variablePower",1,1)>0;
    displayGender=get("gender",0,1)>0;showCategory=get("category",1,1)>0;natureNumbers=get("natureNumbers",1,1)>0;
@@ -421,22 +443,26 @@ public partial class Pilot {
     if(keyData==Keys.Escape){CloseCustomScreen();return true;}
     return base.ProcessCmdKey(ref msg,keyData);
    }
-   if(slots[pick]==null&&keyData==shortcuts[7]){Extras();return true;}
+   if(ViewedMember==null&&keyData==shortcuts[7]){Extras();return true;}
    if(keyData==Keys.Escape){page=ViewPage.Home;bagOpen=statsOpen=false;detail=-1;Invalidate();return true;}
    int which=Array.IndexOf(shortcuts,keyData);
    if(which<0)return base.ProcessCmdKey(ref msg,keyData);
+   if(which==11){
+    if(!allowPin&&pinnedFoe==null)return base.ProcessCmdKey(ref msg,keyData);
+    TogglePin(Math.Max(6,pick));return true;
+   }
    if(which==10){
     if(generation<4||generation>5||page!=ViewPage.Home||bagOpen||statsOpen||detail>=0)return base.ProcessCmdKey(ref msg,keyData);
     CycleBattler(1);return true;
    }
    if(which<7){
-    if(which==6){
+    if(which==6&&pinnedFoe==null){
      for(int i=0;i<3;i++){
       int next=6+((pick<6?0:pick-5)+i)%3;
       if(slots[next]!=null){which=next;break;}
      }
     }
-    if(slots[which]==null)return true;
+    if(ViewedTarget(which)==null)return true;
     pick=which;page=ViewPage.Home;
    }else if(which==8){OpenDex("P",0);return true;}
    else page=which==7?ViewPage.Menu:ViewPage.Battle;
@@ -710,7 +736,7 @@ public partial class Pilot {
    editingOptions=true;
    var panel=optionsPanel=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(24,24,27),ForeColor=Color.White};
    var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);
-   panel.Font=font;panel.Disposed+=(o,e)=>{editingOptions=false;optionsPanel=null;font.Dispose();};
+   panel.Font=font;panel.Disposed+=(o,e)=>{editingOptions=false;if(!allowPin&&pinnedFoe!=null)TogglePin(6);optionsPanel=null;font.Dispose();};
    Controls.Add(panel);panel.BringToFront();
    var area=new Panel{AutoScroll=true};
    panel.Controls.Add(area);
@@ -798,6 +824,7 @@ public partial class Pilot {
      toggle(UI.T("用 HP 显示回复量","Show healing as HP"),showHealHP,b=>showHealHP=b);
      toggle(UI.T("没有背包数据时显示 PID","Show PID without bag data"),showPid,b=>showPid=b);
     }else if(index==1){
+     if(generation==4||generation==5)toggle(UI.T("允许右键锁定对手快照","Right-click to lock opponent"),allowPin,b=>allowPin=b);
      if(gameGroup=="CPU")toggle(UI.T("首战结束前显示我方数据","Show party stats before first battle ends"),showFirstFight,b=>showFirstFight=b);
      if(generation==4||generation==5)toggle(UI.T("双打模式（战斗外只轮换前两位）","Cycle first two outside battle"),doublesMode,b=>doublesMode=b);
      toggle(UI.T("遇敌时切换到对手","Switch to new opponent"),followEnemy,b=>followEnemy=b);
@@ -887,7 +914,7 @@ public partial class Pilot {
      var resetColors=button(area,UI.T("恢复默认配色","Reset colors"),()=>{palette.Clear();if(NdsTheme)showCategory=true;moveIcons=tintIcons=blackBoxes=autoPartyTheme=false;typeInk=themeShadow=true;RefreshOptions();draw(2);});
      resetColors.Name="resetColors";resetColors.SetBounds(0,y,w-3,26);
     }else{
-     var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情|轮换查看","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle|Cycle slot").Split('|');
+     var names=UI.T("队员 1|队员 2|队员 3|队员 4|队员 5|队员 6|对手|菜单|图鉴|战斗详情|轮换查看|锁定对手","Party 1|Party 2|Party 3|Party 4|Party 5|Party 6|Enemy|Menu|Pokédex|Battle|Cycle slot|Lock foe").Split('|');
      for(int i=0;i<names.Length;i++){
       if(i==10&&(generation<4||generation>5))break;
       int n=i;

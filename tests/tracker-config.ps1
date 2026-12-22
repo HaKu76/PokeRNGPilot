@@ -415,6 +415,34 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     if(!$opened -or $opened.IsDisposed){throw "History click $section $sampleCode"}
     $opened.Dispose()
    }
+   if($sampleCode -in 'CPUJ','IREJ'){
+    $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'Home'))
+    $pinEnabled=$t.GetField('allowPin',$f)
+    $pinEnabled.SetValue($histPanel,$true)
+    $viewed=$t.GetProperty('ViewedMember',$f)
+    $rightFoe=$histRows[8].Replace('4 222 ','7 333 ')
+    $doubleRows=[string[]]($histRows+@("double -1 $rightFoe"))
+    $doubleRows[9]='0 0'
+    $histPanel.UpdateTeam($doubleRows,$null)
+    $rightClick=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,255,12,0)
+    $t.GetMethod('OnMouseDown',$f).Invoke($histPanel,@($rightClick))
+    if($viewed.GetValue($histPanel,$null)[1] -ne 333){throw "Pin right foe $sampleCode"}
+    $histRows[8]=$histRows[8].Replace('4 222 ','25 444 ')
+    $histPanel.UpdateTeam($histRows,$null)
+    $live=$t.GetField('slots',$f).GetValue($histPanel)
+    if($viewed.GetValue($histPanel,$null)[1] -ne 333 -or $live[6][1] -ne 444){throw "Pin live isolation $sampleCode"}
+    $histPanel.UpdateTeam($sampleRows,$null)
+    if($viewed.GetValue($histPanel,$null)[1] -ne 333 -or $live[6]){throw "Pin after battle $sampleCode"}
+    $bitmap=New-Object Drawing.Bitmap 328,234
+    try{$histPanel.DrawToBitmap($bitmap,$histPanel.ClientRectangle)}finally{$bitmap.Dispose()}
+    $t.GetMethod('ProcessCmdKey',$f).Invoke($histPanel,@((New-Object Windows.Forms.Message).PSObject.BaseObject,[Windows.Forms.Keys]::L))|Out-Null
+    if($viewed.GetValue($histPanel,$null)[1] -ne 123){throw "Unpin after battle $sampleCode"}
+    $histPanel.UpdateTeam($doubleRows,$null)
+    $t.GetMethod('TogglePin',$f).Invoke($histPanel,@(6))
+    $t.GetField('recordRoot',$f).SetValue($histPanel,"$tmp/pin-$sampleCode")
+    $t.GetMethod('SwitchLog',$f).Invoke($histPanel,@('other'))
+    if($t.GetField('pinnedFoe',$f).GetValue($histPanel)){throw "Pin trainer isolation $sampleCode"}
+   }
   }finally{$histPanel.Dispose()}
   if($sampleCode -in 'CPUJ','ADAJ','IREJ'){
    $hideBody=$t.GetProperty('HidePartyBody',$f)
@@ -2496,7 +2524,7 @@ return {afterRedraw=function()
    $snapshot[2]='1 123 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0'
    $p.UpdateTeam($snapshot,$null)
    $p.Width=328
-   if($t.GetField('shortcuts',$f).GetValue($p).Length -ne 11){throw 'shortcut count'}
+   if($t.GetField('shortcuts',$f).GetValue($p).Length -ne 12){throw 'shortcut count'}
    foreach($region in 0..3){
     $t.GetField('badgeRegion',$f).SetValue($p,$region)
     foreach($layout in 0..5){

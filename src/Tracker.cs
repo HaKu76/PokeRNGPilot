@@ -329,12 +329,12 @@ public partial class Pilot {
    enemyMove=(int)values[0];damageTaken=(int)values[1];
   }
   int ActiveBattleStat{
-   get{return (hoenn||kanto)&&rotateStages&&rotation!=0&&StageView&&battleStat>=0&&battleStat<5&&slots[pick][32+battleStat]!=6?battleStat:-1;}
+   get{return (hoenn||kanto)&&rotateStages&&rotation!=0&&StageView&&battleStat>=0&&battleStat<5&&ViewedMember[32+battleStat]!=6?battleStat:-1;}
   }
   void AdvanceBattleStat(){
    if(battleStat>=5){battleStat=battleStat==5&&FieldSummary!=null?6:-1;return;}
    int next=rotateStages?ActiveBattleStat+1:5;
-   while(next<5&&slots[pick][32+next]==6)next++;
+   while(next<5&&ViewedMember[32+next]==6)next++;
    battleStat=next<5?next:rotateDamage&&damageTaken>0?5:FieldSummary!=null?6:-1;
   }
   int currentRoute,footerPage=1;
@@ -397,7 +397,7 @@ public partial class Pilot {
   long Steps{get{return gameCounters==null?0:Math.Max(0L,gameCounters[1]-stepsBase);}}
   int CurrentFooter{
    get{
-    if(!HasRoamers||page!=ViewPage.Home||statsOpen||bagOpen||pick>=6||slots[pick]==null||slots[6]!=null)return -1;
+    if(!HasRoamers||page!=ViewPage.Home||statsOpen||bagOpen||pick>=6||ViewedMember==null||slots[6]!=null)return -1;
     for(int i=0;i<3;i++){
      int n=((rotation==0?0:footerPage)+i)%3;
      if(n==0&&pedometer&&gameCounters!=null&&mapInfo!=null)return 0;
@@ -737,6 +737,7 @@ public partial class Pilot {
   }
   readonly Dictionary<long[],long[]> liveBattlers=new Dictionary<long[],long[]>();
   int[] MemberData(long[] mon){
+   if(pinnedFoe!=null&&mon==pinnedFoe)return pinnedStats;
    int key=FormKey(mon);
    var data=key==0?Array.ConvertAll(stats[mon[0]-1].Split(),int.Parse):formStats[key];
    long[] battle;
@@ -845,7 +846,7 @@ public partial class Pilot {
    return rule.Length<=5?rule:UI.T("条件","Info");
   }
   string LevelTooltip(){
-   long[] mon=slots[pick];
+   long[] mon=ViewedMember;
    int dex=MemberData(mon)[0];
    string hint=page==ViewPage.Home?ExperienceHint()+Environment.NewLine:"";
    if(HasFriendship(mon)&&UsesFriendship(dex,mon))
@@ -866,7 +867,7 @@ public partial class Pilot {
   }
   void SyncCoverage(bool force){
    if(manualCoverage||page!=ViewPage.Coverage)return;
-   var mon=slots[pick];
+   var mon=ViewedMember;
    int mask=0,ability=0;
    if(includeAbility&&mon!=null){
     int skill=ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
@@ -1024,9 +1025,9 @@ public partial class Pilot {
   }
   string ExperienceHint(){
    long remaining;
-   int percent=Experience(slots[pick],out remaining);
+   int percent=Experience(ViewedMember,out remaining);
    if(percent<0)return "";
-   if(slots[pick][2]==100)return UI.T("已达到最高等级","Maximum level");
+   if(ViewedMember[2]==100)return UI.T("已达到最高等级","Maximum level");
    return UI.T("距离升级还差 ","Next level in ")+remaining.ToString("N0")+UI.T(" 点经验"," EXP");
   }
   static readonly int[] speciesWeights=Array.ConvertAll(File.ReadAllLines(Asset("weights.txt")),int.Parse);
@@ -1092,6 +1093,7 @@ public partial class Pilot {
   }
   int TargetSlot(int index){
    if(pick>=6&&HideFirstFight)return -1;
+   if(pinnedFoe!=null&&pick<6)return index==0?6:-1;
    return pick<6?6+index:index==0?lead:index==1?partner:thirdPartner;
   }
   int TargetCount{
@@ -1123,7 +1125,7 @@ public partial class Pilot {
    var values=new string[TargetCount];
    for(int i=0;i<values.Length;i++){
     int slot=TargetSlot(i);
-    var target=slot<0?null:slots[slot];
+    var target=ViewedTarget(slot);
     if(target==null){values[i]="—";continue;}
     long delta=user[2]-target[2];
     values[i]=delta<0?"×":Math.Min(100,30+delta).ToString();
@@ -1145,7 +1147,7 @@ public partial class Pilot {
     var powers=new string[TargetCount];
     for(int i=0;i<powers.Length;i++){
      int slot=TargetSlot(i);
-     var target=slot<0?null:slots[slot];
+     var target=ViewedTarget(slot);
      if(move==386)powers[i]=StagePower(target,true);
      else if(WeightMove(move))powers[i]=WeightPower(move,user,target==null?0:Weight(target));
      else{
@@ -1200,7 +1202,7 @@ public partial class Pilot {
    if(id==546&&generation>=5&&item>=116&&item<=119)return driveTypes[item-116];
    if(id==718&&generation==7&&item>=904&&item<=920)return (int)item-903;
    if(id==237){
-    if(hideValues&&Array.IndexOf(slots,mon)>=6)return -1;
+    if(hideValues&&(mon==pinnedFoe||Array.IndexOf(slots,mon)>=6))return -1;
     int bits=0;
     for(int j=0;j<6;j++)bits|=(int)((mon[3]>>(j*5))&1)<<j;
     return 1+bits*15/63;
@@ -1310,12 +1312,12 @@ public partial class Pilot {
    for(int i=32;i<39;i++)if(mon[i]<0||mon[i]>12)return false;
    return true;
   }
-  bool StageView{get{return (hoenn||kanto||generation==4||generation==5)&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&HasStages(slots[pick]);}}
+  bool StageView{get{return (hoenn||kanto||generation==4||generation==5)&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&HasStages(ViewedMember);}}
   static string StageText(long raw){return (raw-6).ToString("+0;-0;0");}
   static string StageHint(long[] mon,int index){
    return UI.T("攻击 防御 特攻 特防 速度 命中 闪避","Attack Defense Sp.Atk Sp.Def Speed Accuracy Evasion").Split()[index]+" "+StageText(mon[32+index]);
   }
-  bool BadgeView{get{return !StageView&&!((StepView||RouteView)&&badgeLayout==0)&&mask>=0&&badgeStyle!=2&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&slots[pick]!=null;}}
+  bool BadgeView{get{return !StageView&&!((StepView||RouteView)&&badgeLayout==0)&&mask>=0&&badgeStyle!=2&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&ViewedMember!=null;}}
   Rectangle BadgeBody(Graphics g){
    const int top=33;
    int left=0,right=Width,upper=top,bottom=TrackerHeight;
@@ -1372,7 +1374,7 @@ public partial class Pilot {
   List<HistoryEntry> HistoryRows(){
    if(page==ViewPage.Seen)return seen;
    List<HistoryEntry> rows;
-   if(slots[pick]!=null&&history.TryGetValue(Identity(slots[pick]),out rows))return rows;
+   if(ViewedMember!=null&&history.TryGetValue(Identity(ViewedMember),out rows))return rows;
    return new List<HistoryEntry>();
   }
   int HistoryLink(int row){
@@ -1416,6 +1418,7 @@ public partial class Pilot {
   void SwitchLog(string key){
    string file=Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
+   pinnedFoe=null;pinnedStats=null;
    firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
@@ -1611,29 +1614,29 @@ public partial class Pilot {
     int hit=Hit(e.X,e.Y);
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
-    if(hit==51)LearnHeader(LearnKey(slots[pick]),(int)slots[pick][2]);
-    string msg=hit>=60&&hit<65?StageHint(slots[pick],hit-60):hit==56?routes[currentRoute-1].title+UI.T(" · 查看道路资料"," · Route details"):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)slots[pick][0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?LevelTooltip():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(slots[8]!=null?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
-    if(page==ViewPage.Home&&slots[pick]!=null){
-     if(hit==20||hit==22)msg=DefenseHint(slots[pick])+Environment.NewLine+msg;
+    if(hit==51)LearnHeader(LearnKey(ViewedMember),(int)ViewedMember[2]);
+    string msg=hit>=60&&hit<65?StageHint(ViewedMember,hit-60):hit==56?routes[currentRoute-1].title+UI.T(" · 查看道路资料"," · Route details"):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)ViewedMember[0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?LevelTooltip():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(slots[8]!=null?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回菜单","Back to menu"):hit==14?UI.T("返回招式","Back to moves"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    if(page==ViewPage.Home&&ViewedMember!=null){
+     if(hit==20||hit==22)msg=DefenseHint(ViewedMember)+Environment.NewLine+msg;
      if(hit==47){
-      var mon=slots[pick];
+      var mon=ViewedMember;
       int ability=ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
       msg=DexHint("A",ability,msg);
      }
-     if(hit==48&&detail>=0)msg=DexHint("M",(int)slots[pick][12+2*detail],msg);
+     if(hit==48&&detail>=0)msg=DexHint("M",(int)ViewedMember[12+2*detail],msg);
     }
-    if(hit>=10&&hit<=13&&slots[pick]!=null){
-     if(detail<0)msg=DexHint("M",(int)slots[pick][12+2*(hit-10)],msg);
+    if(hit>=10&&hit<=13&&ViewedMember!=null){
+     if(detail<0)msg=DexHint("M",(int)ViewedMember[12+2*(hit-10)],msg);
      else msg=UI.T("返回招式","Back to moves");
-     int hoveredMove=(int)slots[pick][12+2*(hit-10)];
-     if(detail<0&&SameTypeBonus(hoveredMove,slots[pick]))msg=UI.T("本系加成 · 威力栏显示基础或当前威力，未计入加成","STAB applies · Listed power excludes this bonus")+Environment.NewLine+msg;
+     int hoveredMove=(int)ViewedMember[12+2*(hit-10)];
+     if(detail<0&&SameTypeBonus(hoveredMove,ViewedMember))msg=UI.T("本系加成 · 威力栏显示基础或当前威力，未计入加成","STAB applies · Listed power excludes this bonus")+Environment.NewLine+msg;
      string range=TripleRange(hoveredMove);
      if(range!="")msg=UI.T("三打射程 · ","Triple range · ")+range+Environment.NewLine+msg;
     }
     if(hit==46||hit>=0&&hit<6){
      int slot=hit==46?pick:hit;
-     string speciesName=species[int.Parse(stats[slots[slot][0]-1].Split()[0])-1];
-     string shown=DisplayName(slot,int.Parse(stats[slots[slot][0]-1].Split()[0]));
+     string speciesName=species[int.Parse(stats[ViewedTarget(slot)[0]-1].Split()[0])-1];
+     string shown=DisplayName(slot,int.Parse(stats[ViewedTarget(slot)[0]-1].Split()[0]));
      if(shown!=speciesName)msg=shown+" · "+speciesName;
     }
     if(hit>=1000)msg=fieldEffects[(fieldPage-1)*6+(e.Y-66)/23]+Environment.NewLine+UI.T("查看招式 · ","Move details · ")+moves[hit-1000];
@@ -1644,9 +1647,9 @@ public partial class Pilot {
     if(hit>=70&&hit<=74)msg=hit==70?(showCatchRate?Item(catchState[11]>0?5:4)+" · ":"")+UI.T("比较精灵球捕获率","Compare catch rates"):hit==74?UI.T("返回","Back"):UI.T("仅预估捕获率，不改变游戏 HP","Preview only. Game HP stays unchanged.");
     if(hit==20&&page==ViewPage.Home){
      var point=BodyPoint(e.X,e.Y);
-     int status=Status(slots[pick]);
+     int status=Status(ViewedMember);
      if(status!=0&&point.X>=22&&point.X<48&&point.Y<48){
-      long[] current=slots[pick];
+      long[] current=ViewedMember;
       msg=status==5&&generation<=4&&current[current.Length-(current.Length==34||current.Length==41?2:1)]==128?UI.T("剧毒","Badly poisoned"):
        UI.T("正常|麻痹|睡眠|冰冻|灼伤|中毒|濒死","Healthy|Paralyzed|Asleep|Frozen|Burned|Poisoned|Fainted").Split('|')[status];
      }
@@ -1658,6 +1661,7 @@ public partial class Pilot {
      msg=page==ViewPage.Seen?UI.T("查看宝可梦图鉴","View Pokédex"):DexHint("M",id,UI.T("查看招式","Move details"));
     }
     if(hit==43&&page==ViewPage.Map)msg=UI.T("返回游走列表","Back to roamers");
+    if(allowPin&&(hit==6||hit==49||hit==57))msg=pinnedFoe==null?UI.T("右键锁定对手快照","Right-click to lock opponent"):UI.T("右键解除锁定，返回实时数据","Right-click to resume live data");
     if(hit==7)msg=BagHint();
     if(hit>=80&&hit<=86)msg=hit<=83?BagTab(hit-80):hit==84?UI.T("上一页","Previous"):hit==85?UI.T("下一页","Next"):UI.T("返回","Back");
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
@@ -1674,9 +1678,10 @@ public partial class Pilot {
     if(ExtensionMouse(e.X,e.Y,0)&&e.Button!=MouseButtons.Left)return;
     int hit=Hit(e.X,e.Y);
     if(e.Button==MouseButtons.Right){
+     if(allowPin&&(hit==6||hit==49||hit==57)){TogglePin(hit==49?7:hit==57?8:6);return;}
      var pos=BodyPoint(e.X,e.Y);
-     if(!HidePartyBody&&!bagOpen&&slots[pick]!=null&&page==ViewPage.Home&&pos.X>=Width-122&&pos.Y>=36&&pos.Y<120){
-      ChangeMark((int)slots[pick][0],(pos.Y-36)/14);
+     if(!HidePartyBody&&!bagOpen&&ViewedMember!=null&&page==ViewPage.Home&&pos.X>=Width-122&&pos.Y>=36&&pos.Y<120){
+      ChangeMark((int)ViewedMember[0],(pos.Y-36)/14);
       Invalidate();return;
      }
      page=ViewPage.Home;bagOpen=statsOpen=false;detail=-1;Invalidate();return;
@@ -1720,30 +1725,30 @@ public partial class Pilot {
     if(hit==54){ChooseGoal();return;}
     if(hit==55){ResetSteps();return;}
     if(hit==52){ShowOptions(0);return;}
-    if(hit==53){ToggleBookmark((int)slots[pick][0]);return;}
+    if(hit==53){ToggleBookmark((int)ViewedMember[0]);return;}
     if(hit==51){
-     int dex=LearnKey(slots[pick]);
-     LearnHeader(dex,(int)slots[pick][2]);
+     int dex=LearnKey(ViewedMember);
+     LearnHeader(dex,(int)ViewedMember[2]);
      jumpToLevels=true;
      OpenDex(formLevels.ContainsKey(dex)?"F":"P",dex);return;
     }
     if(hit==50){
      jumpToEvolution=true;
-     try{OpenDex("P",MemberData(slots[pick])[0]);}finally{jumpToEvolution=false;}
+     try{OpenDex("P",MemberData(ViewedMember)[0]);}finally{jumpToEvolution=false;}
      return;
     }
     if(hit==49||hit==57||hit>=0&&hit<=6){pick=hit==49?7:hit==57?8:hit;page=ViewPage.Home;detail=-1;bagOpen=statsOpen=false;Invalidate();return;}
     if(hit==45){OpenDex("P",0);return;}
-    if(hit==46){OpenDex("P",int.Parse(stats[slots[pick][0]-1].Split()[0]));return;}
+    if(hit==46){OpenDex("P",int.Parse(stats[ViewedMember[0]-1].Split()[0]));return;}
     if(hit==47){
-     var mon=slots[pick];
+     var mon=ViewedMember;
      OpenDex("A",ds?(int)mon[11]:MemberData(mon)[4+mon[11]]);return;
     }
     if(hit>=1000){OpenDex("M",hit-1000);return;}
     if(hit==76){fieldPage=(fieldPage+1)%(2+Math.Max(0,fieldEffects.Count-1)/6);Invalidate();return;}
     if(hit==77){fieldPage=1+Math.Max(0,SummaryIndex)/6;page=ViewPage.Battle;Invalidate();return;}
     if(hit==75){OpenDex("M",enemyMove);return;}
-    if(hit==48){OpenDex("M",(int)slots[pick][12+detail*2]);return;}
+    if(hit==48){OpenDex("M",(int)ViewedMember[12+detail*2]);return;}
     if(hit==44){Extras();return;}
     if(hit==28){BrowseRecords();return;}
     if(hit>=90&&hit<95&&page==ViewPage.Map){
@@ -1784,13 +1789,14 @@ public partial class Pilot {
    if(y<33){
     if(x>=Width-26)return 8;
     if(x<0)return -1;
-    if(x>=Width-57)return slots[pick]!=null?15:44;
+    if(x>=Width-57)return ViewedMember!=null?15:44;
+    if(x>=198&&pinnedFoe!=null)return 6;
     if(x>=198&&slots[8]!=null&&x>=198+2*((Width-256)/3))return 57;
     if(x>=198&&slots[7]!=null&&x>=198+(Width-256)/(slots[8]!=null?3:2))return 49;
     int n=x<198?x/33:6;
     return slots[n]!=null?n:-1;
    }
-   if(HidePartyBody||slots[pick]==null)return y>=135&&y<167?45:-1;
+   if(HidePartyBody||ViewedMember==null)return y>=135&&y<167?45:-1;
    if(page==ViewPage.Coverage)return CoverageHit(x,y);
    if(page==ViewPage.Menu){
     int column=x<Width/2?0:1;
@@ -1832,7 +1838,7 @@ public partial class Pilot {
     }
     return -1;
    }
-   if(pick<6&&x>=61&&x<Width-(ds?142:122)&&y>=(ds?51:65)&&y<(ds?65:81)&&slots[pick].Length>=32)return 50;
+   if(pick<6&&x>=61&&x<Width-(ds?142:122)&&y>=(ds?51:65)&&y<(ds?65:81)&&ViewedMember.Length>=32)return 50;
    if(ds&&x>=Width-142&&x<Width-122&&y>=35&&y<71)return y<53?52:53;
    if(x<61&&y<110)return y>=81?22:20;
    if(x>=61&&x<Width-122&&y>=35&&y<52)return 46;
@@ -1854,7 +1860,7 @@ public partial class Pilot {
     if(statsOpen)return 14;
     int i=(y-MovesY)/16;
     if(detail>=0)return detail+10;
-    if(slots[pick][12+2*i]>0)return 10+i;
+    if(ViewedMember[12+2*i]>0)return 10+i;
    }
    return -1;
   }
@@ -1965,11 +1971,13 @@ public partial class Pilot {
     if(active>=0&&slots[6]!=null)firstFightStarted=true;
     else if(firstFightStarted&&active<0&&slots[6]==null&&slots[7]==null)firstFightComplete=true;
    }
-   if(!(lockEnemy&&pick>=6&&slots[pick]!=null)&&active!=lead&&active>=0&&active<6&&slots[active]!=null){pick=active;detail=-1;}
-   if(followEnemy&&slots[6]!=null&&(previousFoe==null||previousFoe[1]!=slots[6][1])){pick=6;detail=-1;statsOpen=false;bagOpen=false;page=ViewPage.Home;}
-   else if(followEnemy&&slots[7]!=null&&(previousRight==null||previousRight[1]!=slots[7][1])){pick=7;detail=-1;statsOpen=bagOpen=false;page=ViewPage.Home;}
-   else if(followEnemy&&slots[8]!=null&&(previousThird==null||previousThird[1]!=slots[8][1])){pick=8;detail=-1;statsOpen=bagOpen=false;page=ViewPage.Home;}
-   if(pick>=6&&slots[pick]==null){pick=slots[6]!=null?6:slots[7]!=null?7:8;detail=-1;}
+   if(pinnedFoe==null){
+    if(!(lockEnemy&&pick>=6&&ViewedMember!=null)&&active!=lead&&active>=0&&active<6&&slots[active]!=null){pick=active;detail=-1;}
+    if(followEnemy&&slots[6]!=null&&(previousFoe==null||previousFoe[1]!=slots[6][1])){pick=6;detail=-1;statsOpen=false;bagOpen=false;page=ViewPage.Home;}
+    else if(followEnemy&&slots[7]!=null&&(previousRight==null||previousRight[1]!=slots[7][1])){pick=7;detail=-1;statsOpen=bagOpen=false;page=ViewPage.Home;}
+    else if(followEnemy&&slots[8]!=null&&(previousThird==null||previousThird[1]!=slots[8][1])){pick=8;detail=-1;statsOpen=bagOpen=false;page=ViewPage.Home;}
+    if(pick>=6&&ViewedMember==null){pick=slots[6]!=null?6:slots[7]!=null?7:8;detail=-1;}
+   }
    if(hoenn||kanto){
     ReadCatch(fight,inventory);
     if(page==ViewPage.Catch&&catchState==null)page=ViewPage.Home;
@@ -1979,7 +1987,7 @@ public partial class Pilot {
    AdvanceExtensions(data[0],Environment.TickCount);
    UpdateExtensions();
    if(refreshChart!=null)refreshChart();
-   if(slots[pick]==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
+   if(ViewedMember==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
    SyncCoverage(false);
    Invalidate();
   }
@@ -2056,7 +2064,10 @@ public partial class Pilot {
      box(i*33,0,32,32,pick==i?"41414A":"232326");
      if(slots[i]!=null)Sprite(g,(int)slots[i][0],i*33,0,32,IsShiny(slots[i]),slots[i]);
     }
-    if(slots[7]!=null){
+    if(pinnedFoe!=null){
+     box(198,0,w-256,32,pick>=6?"613B44":"232326");
+     label(UI.T("已锁定","Locked"),198+(w-256-40)/2,10,gold);
+    }else if(slots[7]!=null){
      int enemies=slots[8]!=null?3:2,half=(w-256)/enemies;
      for(int i=0;i<enemies;i++){
       int left=198+i*half;
@@ -2074,7 +2085,7 @@ public partial class Pilot {
     box(w-57,0,29,32,page==ViewPage.Menu||hover==15?"41414A":"232326");
     for(int i=0;i<3;i++)box(w-50,10+5*i,14,2,white);
     label("×",w-21,10,dim);
-    var a=slots[pick];
+    var a=ViewedMember;
     if(a==null||HidePartyBody){
      if(HidePartyBody)label(UI.T("首战结束后显示我方数据","Party stats after first battle"),w/2-(UI.English?96:66),100,dim);
      else label(UI.T("等待队伍数据","Waiting for party"),w/2-50,100,dim);
@@ -2145,7 +2156,7 @@ public partial class Pilot {
      label(pages[9],10,42,gold);
      int own=lead>=0&&lead<6?lead:0;
      for(int side=0;side<2;side++){
-      var mon=slots[side==0?(pick<6&&HasStages(slots[pick])?pick:own):(pick>=6?pick:6)];int col=10+side*w/2;
+      var mon=ViewedTarget(side==0?(pick<6&&HasStages(ViewedMember)?pick:own):(pick>=6?pick:6));int col=10+side*w/2;
       if(mon==null){label("—",col,70,dim);continue;}
       int dex=int.Parse(stats[mon[0]-1].Split()[0]);
       label(species[dex-1]+" Lv."+mon[2],col,68,IsShiny(mon)?gold:white);
