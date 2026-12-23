@@ -4,6 +4,8 @@ import struct
 import sys
 
 import ndspy.rom
+from ndspy.narc import NARC
+import ndspy.codeCompression
 
 
 def verify(path, profiles):
@@ -13,13 +15,104 @@ def verify(path, profiles):
         return 0
     bw = code[2] in "BA"
     key = 93 if bw else 167
-    overlay = ndspy.rom.NintendoDSRom.fromFile(str(path)).loadArm9Overlays([key])[key]
+    rom = ndspy.rom.NintendoDSRom.fromFile(str(path))
+    arm = ndspy.codeCompression.decompress(rom.arm9)
+    # SWAN IRDO BtlSetup_SetNet1v1Single/Double, SetNetTriple/Rotation.
+    # Locate the four wrappers independently of the tracker profile. All
+    # pass their style in r2 to the same Thumb BtlSetup_SetNetImpl.
+    calls = []
+    for style in range(4):
+        marker = bytes.fromhex("0097019402900aa80088311c") + bytes([style, 0x22]) + bytes.fromhex("0390281c0023")
+        pos = arm.index(marker) + len(marker)
+        assert arm.count(marker) == 1, code
+        hi, lo = struct.unpack_from("<HH", arm, pos)
+        assert hi & 0xf800 == 0xf000 and lo & 0xf800 == 0xf800, code
+        calls.append(pos + 4 + ((hi & 2047) - 2048) * 4096 + (lo & 2047) * 2)
+    assert len(set(calls)) == 1 and 0 < calls[0] < pos, code
+    if code == "IRDO":
+        assert calls[0] + rom.arm9RamAddress == 0x20181a4
+
+    if not bw:
+        # PlayerSave_GetNowSpawnZone returns the block base. Next spawn,
+        # escape and return use offsets 0x38, 0x54 and 0x70 respectively.
+        start = arm.index(bytes.fromhex("70470000383070475430704770307047"))
+        assert arm[start-40:start-36] == bytes.fromhex("a8207047"), code
+    # Check the packaged target categories against each game's move table.
+    # DecideMoveTargetAutoForClient checks flag 11 for cross-field moves.
+    moves = NARC(rom.getFileByName("a/0/2/1")).files
+    target_ids = (10, 5, 3, 2, 9, 11, 4, 7, 12, 8, 12, 6, 4, 1)
+    ranges = Path("assets/ironmon/range5.bin").read_bytes()
+    assert len(ranges) == 560 and len(moves) >= 560
+    for move in range(1, 560):
+        record = moves[move]
+        target = target_ids[record[20]]
+        if target in (5, 10) and record[33] & 8:
+            target = 22
+        assert ranges[move] == target, (code, move, ranges[move], target)
+    overlays = rom.loadArm9Overlays([key,key+2])
+    overlay = overlays[key]
+    side = overlays[key+2]
+    assert side.ramAddress == 0x06898020 and side.bssSize == 0x1c0, code
+    assert side.data[0xbfc:0xc08] == bytes.fromhex("e0214143244a280151180c18"), code
+    base = struct.unpack_from("<I",side.data,0xc94)[0]
+    assert base == side.ramAddress+len(side.data) and base in (0x689e7c0,0x689e7e0,0x689e960), code
+    assert bytes.fromhex("68684007400f022816d1a868401ca8606968c905890e88420ed3") in side.data, code
+    table = struct.unpack_from("<I",side.data,0xc98)[0]-side.ramAddress
+    for index,limit in enumerate((1,1,1,1,1,1,3,2,1,1,1,1,1,1)):
+        effect,handler,layers=struct.unpack_from("<III",side.data,table+12*index)
+        assert (effect,layers)==(index,limit),code
+    # Condition_CheckFloating: grounding checks 21/31, then lifting checks 32/30.
+    assert bytes.fromhex("10b50c1c201c152100f022f8002803d04120012100f024f8201c1f2100f028f8002803d04120012100f02af8201c202100f02ef8002805d1201c1e2100f030f8002803d05120012100f032f8") in side.data, code
     data = overlay.data
+    # SWAN IRDO 0219C198, triple target list. A center attacker
+    # (positions 2/3) gets all three opponents. An edge gets column 1
+    # followed by 0 -> 2 or 2 -> 0. Check the actual target converter
+    # reached by BL too, since the other trainer numbers from their left.
+    def branch(at):
+        hi, lo = struct.unpack_from("<HH", data, at)
+        assert hi & 0xf800 == 0xf000 and lo & 0xf800 == 0xf800, code
+        return at + 4 + ((hi & 0x7ff) - ((hi & 0x400) << 1)) * 4096 + (lo & 0x7ff) * 2
+
+    edge = data.index(bytes.fromhex("e805020e01d1022202e0022a00d100220220291c"))
+    assert data[edge-8:edge-6] == bytes.fromhex("0122"), code
+    opposite = branch(edge+20)
+    assert data[opposite:opposite+22] == bytes.fromhex("0120084204d15000401c0006000e70475006000e7047"), code
+    center = branch(edge-100)
+    assert data[center:center+16] == bytes.fromhex("022801d0032801d10120704700207047"), code
+    assert [data[edge-d] for d in (48,36,24)] == [0,1,2], code
+    # TransformCheck at IRDO 021BC594 extracts bit 5 from byte 0x1b.
+    check = bytes.fromhex("c07e8006c00f7047")
+    assert data.count(check) == 1, (code, data.count(check))
+    if code == 'IRDO':
+        assert overlay.ramAddress + data.index(check) == 0x21bc594
+        assert overlay.ramAddress + edge == 0x219c208
+
+    # SWAN IRDO IsSubstituteActive 021BC5BC tests BattleMon +0x1f2 (u16).
+    assert bytes.fromhex("0349405a002801d00120704700207047f2010000") in data, code
     # IsIllusionEnabled and TransformCheck read bits 6 and 5 at +0x1b.
     assert bytes.fromhex("c07e4006c00f7047") in data, code
-    assert bytes.fromhex("c07e8006c00f7047") in data, code
+    # SWAN IRDO TransformSet 021BC490, TransformCheck 021BC594.
+    # Save 29 pairs of words plus one word (0xec), copy 63 pairs
+    # (0x1f8), then restore the prefix including the species at +0xc.
+    check = data.index(check)
+    transform = data[check-260:check]
+    assert transform[46:58] == bytes.fromhex("1d2203cd03c3521efbd12868"), code
+    assert transform[68:80] == bytes.fromhex("3f22844603cb03c5521efbd1"), code
+    assert transform[84:96] == bytes.fromhex("1d2503cb03c26d1efbd11868"), code
+    assert transform[222:230] == bytes.fromhex("e17e20200843e076"), code
+    assert bytes.fromhex("8089704705218901405c7047") in data[check-0x2000:check], code
+    # BattleMon stat writes in panel order. SWAN poke_param.h
+    # defines PF_ATK, PF_DEF, PF_SPA, PF_SPD and PF_SPE.
+    start = data.index(bytes.fromhex("a2210022"), check-0x2000, check)
+    for n, field_id in enumerate((0xa2, 0xa3, 0xa5, 0xa6, 0xa4)):
+        at = start + 16*n
+        assert data[at:at+4] == bytes([field_id, 0x21, 0, 0x22]), code
+        dest = bytes([0xee+2*n, 0x31, 8, 0x80]) if n < 4 else bytes.fromhex("f6352880")
+        assert data[at+(10 if n < 4 else 8):][:4] == dest, code
     # SWAN IRDO 021D5B3C. The countdown skips 255 and clears weather at zero.
     tick = bytes.fromhex("0268002a0bd04168ff2908d0491e416005d111060a0e00210160101c70470020")
+    assert bytes.fromhex("89004018c06970474018ac3000787047") in data, code
+    assert bytes.fromhex("ac35285d401c2855295d01988142") in data, code
     assert data.count(tick) == 1, code
     wrapper = data.index(tick) - 0x88
     assert data[wrapper:wrapper+8] == bytes.fromhex("011c0148014b1847"), code

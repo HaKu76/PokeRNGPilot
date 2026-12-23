@@ -32,19 +32,36 @@ internal sealed class PartyReader {
   int gender;
   return MemberWithGender(raw,offset,gen,egg,out gender);
  }
+ static bool DecodeStored(byte[] b,bool ctr,int size){
+  int tail=8+4*size;
+  uint key=U32(b,0);
+  int checksum=U16(b,6);
+  if(key==0&&checksum==0)return false;
+  Words(b,8,4*size,ctr?key:(uint)checksum);
+  int sum=0;
+  for(int i=8;i<tail;i+=2)sum+=U16(b,i);
+  if((sum&65535)!=checksum)return false;
+  return true;
+ }
+ static int CareSpecies(byte[] source,int offset,int gen){
+  int size=gen<=5?32:56;
+  var data=new byte[8+4*size];
+  if(offset<0||offset>source.Length-data.Length)return 0;
+  Buffer.BlockCopy(source,offset,data,0,data.Length);
+  if(!DecodeStored(data,gen>=6,size))return 0;
+  string layout=Blocks[((U32(data,0)>>13)&31)%24];
+  int id=U16(data,8+size*layout.IndexOf('A'));
+  if((U32(data,8+size*layout.IndexOf('B')+(gen<=5?16:52))&0x40000000)!=0)return 0;
+  return id>(gen==4?493:gen==5?649:gen==6?721:807)?0:id;
+ }
  static string MemberWithGender(byte[] raw,int offset,int gen,bool egg,out int gender){
   gender=255;
   bool ctr=gen>5;
   int size=ctr?56:32,tail=8+4*size,length=tail+(ctr?22:20);
   if(offset<0||offset>raw.Length-length)return "-";
   var b=new byte[length];Buffer.BlockCopy(raw,offset,b,0,length);
+  if(!DecodeStored(b,ctr,size))return "-";
   uint key=U32(b,0);
-  int checksum=U16(b,6);
-  if(key==0&&checksum==0)return "-";
-  Words(b,8,4*size,ctr?key:(uint)checksum);
-  int sum=0;
-  for(int i=8;i<tail;i+=2)sum+=U16(b,i);
-  if((sum&65535)!=checksum)return "-";
   Words(b,tail,length-tail,key);
   string layout=Blocks[((key>>13)&31)%24];
   int a=8+size*layout.IndexOf('A'),m=8+size*layout.IndexOf('B'),d=8+size*layout.IndexOf('D');
@@ -212,6 +229,17 @@ internal sealed class PartyReader {
  // First party member and game records are in the same Gen IV save block.
  // PKHeX SaveBlockAccessor5BW/B2W2, PlayerData5, Misc5 and Zukan5.
  // Party member 1 starts eight bytes into block 26. Count species, not forms.
+ // SaveBlockAccessor5BW/B2W2 block 38, PKHeX Record5 and RecordList_5.
+ static string Records5(byte[] ram,int team){
+  int start=team+(0x1da00-0x18e08);
+  if(start<0||start>ram.Length-0x1e0)return null;
+  var data=new byte[0x1d8];
+  Buffer.BlockCopy(ram,start+4,data,0,data.Length);
+  Words(data,0,data.Length,U32(ram,start+0x1dc));
+  for(int i=0;i<68;i++)if(U32(data,i*4)>999999999)return null;
+  var values=Array.ConvertAll(new[]{1,0,4,5,6,7,8,9,10,11,12,13},i=>U32(data,i*4));
+  return "counts5 "+String.Join(" ",values);
+ }
  static string Stats5(byte[] ram,int team,bool sequel){
   int clock=team+0x61c,misc=team+(sequel?0x82f8:0x83f8),dex=team+(sequel?0x8600:0x8800);
   if(team<8||team>ram.Length-0x8800-5*0x54)return null;
@@ -375,7 +403,15 @@ internal sealed class PartyReader {
   Array.Resize(ref rows,rows.Length+2);
   rows[rows.Length-2]="stones "+(medicine==null?0:EvolutionStones(ram,medicineAt,four,hg));
   rows[rows.Length-1]="names "+String.Join(" ",names);
-  if(four||code.StartsWith("IRB")||code.StartsWith("IRA")){
+  if(!four&&(code.StartsWith("IRE")||code.StartsWith("IRD"))){
+   // B2W2: party block +8 points at slot one. PlayerSaveData starts
+   // 0x700 bytes after the party block. NowSpawnZone.ZoneID is at +4.
+   int zone=team-8+0x700+4;
+   if(team>=8&&zone<=ram.Length-2){
+    Array.Resize(ref rows,rows.Length+1);
+    rows[rows.Length-1]="location "+U16(ram,zone);
+   }
+  }else if(four||code.StartsWith("IRB")||code.StartsWith("IRA")){
    int player=team+0x1af58<=ram.Length-2?U16(ram,team+0x1af58):-1;
    string roam=four?Roamers4(ram,team,hg,pt,out player):Roamer5(ram,team);
    if(player>=0){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]="location "+player;}
@@ -384,6 +420,29 @@ internal sealed class PartyReader {
   {
    string records=four?(pt||hg?Records4(ram,team,hg):RecordsDP(ram,team)):
     Stats5(ram,team,code.StartsWith("IRE")||code.StartsWith("IRD"));
+   if(four){
+    // SAV4 General offsets relative to the first party member. Each slot ends in EXP.
+    int care=team+(hg?0x15fc-0x98:pt?0x1654-0xa0:0x141c-0x98);
+    if(care>=0&&care<=ram.Length-476){
+     int a=CareSpecies(ram,care,4),b=CareSpecies(ram,care+236,4);
+     if((a!=0||U32(ram,care)==0&&U32(ram,care+4)==0)&&
+        (b!=0||U32(ram,care+236)==0&&U32(ram,care+240)==0)){
+      Array.Resize(ref rows,rows.Length+1);
+      rows[rows.Length-1]="care "+(a>0?1:0)+" "+(a>0?U32(ram,care+232):0)+" "+(b>0?1:0)+" "+(b>0?U32(ram,care+468):0)+" "+(U32(ram,care+472)!=0?1:0)+" "+a+" "+b;
+     }
+    }
+   }
+   if(!four&&records!=null){
+    int care=team+(code.StartsWith("IRE")||code.StartsWith("IRD")?0x7ef8:0x7ff8);
+    if(care>=0&&care<=ram.Length-457&&U32(ram,care)<=1&&U32(ram,care+228)<=1){
+     int first=ram[care]==1?CareSpecies(ram,care+4,5):0;
+     int secondId=ram[care+228]==1?CareSpecies(ram,care+232,5):0;
+     Array.Resize(ref rows,rows.Length+1);
+     rows[rows.Length-1]="care "+ram[care]+" "+(ram[care]==1?U32(ram,care+224):0)+" "+ram[care+228]+" "+(ram[care+228]==1?U32(ram,care+452):0)+" "+(ram[care+456]&1)+" "+first+" "+secondId;
+    }
+    string extra=Records5(ram,team);
+    if(extra!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=extra;}
+   }
    // PKHeX SaveBlockAccessor5B2W2 block 63, PWTBlock5.GetRecordOffset.
    // team points eight bytes into block 26. Keep PWT independent of daycare.
    int tournament=team+(0x23700-0x18e08)+0x5c;
@@ -458,6 +517,9 @@ internal sealed class PartyReader {
   bool grounded=rooted||(!itemOff&&U16(ram,b+0x78)==278);
   bool rising=((U32(ram,b+0x8c)>>13)&7)!=0;
   int flags=(suppressed?1:0)|(itemOff?2:0)|(grounded?4:rising?8:0);
+  // BattleMon.moveEffectsData.substituteHP, before transformedPID.
+  uint substituteHP=U32(ram,b+0xa0);
+  if(substituteHP>0&&substituteHP<=255)flags|=32;
   string original=" "+species+" "+String.Join(" ",fields,11,9)+" "+Condition(ram,member).Split()[1]+" "+flags;
   for(int j=0;j<5;j++)fields[5+j]=U16(ram,b+statOffsets[j]).ToString();
   fields[10]=U32(ram,b+0x4c).ToString();
@@ -477,6 +539,22 @@ internal sealed class PartyReader {
   internal uint pid,ot;
  }
  Identity4[] lastBattle4;
+ // BattleSystem_SortMonSpeedOrder initializes only maxBattlers entries.
+ // DP overlay 11: action order +0x21e8, speed order +0x21ec, mons +0x2d40.
+ static bool FourPositionOrders(byte[] ram,int root){
+  int start=root-0x18-0xb58;
+  if(start<0||start>ram.Length-8)return false;
+  for(int offset=0;offset<8;offset+=4){
+   int seen=0;
+   for(int i=0;i<4;i++){
+    int pos=ram[start+offset+i];
+    if(pos>3)return false;
+    seen|=1<<pos;
+   }
+   if(seen!=15)return false;
+  }
+  return true;
+ }
  static bool Matches4(byte[] ram,int b,string[] f){
   return U32(ram,b+0x74)==uint.Parse(f[29])&&ram[b+0x34]==int.Parse(f[2])&&
    U32(ram,b+0x50)==uint.Parse(f[4])&&((U32(ram,b+0x70)&0x200000)!=0||U16(ram,b)==int.Parse(f[0]));
@@ -509,12 +587,20 @@ internal sealed class PartyReader {
  }
  // Gen V field effect slots 1, 2, 6, 7. Read the active flag separately
  // from the duration union because expired entries may retain the old timer.
+ static readonly int[] timedConditions5={11,13,23,30,32,19};
  static int FieldTurns5(byte[] ram,int field,int index){
   int at=field+4*index;
   if(field<0||at>ram.Length-0x14c||U32(ram,at+0x148)!=1)return 0;
   uint condition=U32(ram,at+0x28),elapsed=U32(ram,at+0x48);
   uint duration=(condition>>3)&63;
   return ((condition&7)==2||(condition&7)==4)&&duration==5&&elapsed<duration?(int)(duration-elapsed):0;
+ }
+ static bool SameLead5(byte[] ram,int address,string[] rows){
+  // PP and items can change the checksum mid-battle. Compare only stable
+  // identity fields after validating the party member's own checksum.
+  string[] live=Member(ram,address,5).Split(),saved=rows[2].Split();
+  return live.Length>=30&&saved.Length>=30&&live[0]==saved[0]&&live[1]==saved[1]&&
+   live[3]==saved[3]&&live[29]==saved[29];
  }
  string[] BattleRows(byte[] ram,string[] rows,out int team){
   var previous=lastBattle4;
@@ -536,18 +622,38 @@ internal sealed class PartyReader {
   }
   if(rows[8]=="-")return rows;
   bool hg=code.StartsWith("IP"),bw=code.StartsWith("IRB")||code.StartsWith("IRA");
-  int own=enemy-(four?(hg?0x5d0:0x5b0):(bw?0xac0:0x560));
+  // Real96 uses a different opponent party from NDS Tracker in BW and
+  // Japanese B2W2. Keep the RNG snapshot intact. Only select the player-
+  // relative layout when the copied lead and a live position agree.
+  int battleBase=enemy;
+  if(!four){
+   int candidate=team+(bw?0x26b254-0x2349b4:0x53b70-0x19728);
+   int leadAt=candidate-(bw?0xac0:0x560),table=candidate-(bw?0x1a1c:0x14c8);
+   if(candidate!=enemy&&leadAt>=0&&leadAt<=ram.Length-220&&team>=0&&team<=ram.Length-220&&
+      U32(ram,leadAt)==U32(ram,team)&&SameLead5(ram,leadAt,rows)){
+    for(int column=0;column<3;column++){
+     int liveAt=Pointer(ram,0x2000000+table+4*column);
+     if(liveAt<0||liveAt>ram.Length-0x142)continue;
+     int memberAt=Pointer(ram,0x2000000+liveAt);
+     if(memberAt<0||memberAt>ram.Length-220)continue;
+     int offset=memberAt-leadAt;
+     if(offset>=0&&offset<6*220&&offset%220==0){battleBase=candidate;break;}
+    }
+   }
+  }
+  int own=battleBase-(four?(hg?0x5d0:0x5b0):(bw?0xac0:0x560));
   if(own<0||enemy>ram.Length-236||team<0||team>ram.Length-156||U32(ram,own)!=U32(ram,team))return rows;
   if(U32(ram,own)==0){
-   string lead=four?Member(ram,own,4):"-";
-   if(lead=="-"||lead!=Member(ram,team,4))return rows;
+   int gen=four?4:5;
+   string lead=Member(ram,own,gen);
+   if(lead=="-"||lead!=Member(ram,team,gen))return rows;
   }
-  int root=enemy-(four?(hg?0x523c:code.StartsWith("CPU")?0x488c:0x47f0):(bw?0x1a1c:0x14c8));
+  int root=battleBase-(four?(hg?0x523c:code.StartsWith("CPU")?0x488c:0x47f0):(bw?0x1a1c:0x14c8));
   if(root<0)return rows;
   int stride=4,active=2;
   bool multi=false,ordinaryTriple=false;int trainerCount=0;
   if(!four){
-   int mode=enemy+(bw?0x3b0a4:0x3c530);
+   int mode=battleBase+(bw?0x3b0a4:0x3c530);
    if(mode>=ram.Length||ram[mode]>3)return rows;
    active=Math.Min(3,1+ram[mode]);
    ordinaryTriple=ram[mode]==2;
@@ -561,6 +667,7 @@ internal sealed class PartyReader {
   // DP overlay 11: 0x180 -> 0x2d40. Pt/HGSS share the intervening layout.
   // root points to battleMons[0].statBoosts, not the start of BattleMon.
   int fieldAt=root-0x18-0x2bc0;
+  int[] timed5=four?null:new int[6*timedConditions5.Length];
   uint[] volatile4=four?new uint[64]:null;
   bool gravity=false,magicRoom=false;
   if(!four&&code.Length==4&&"JDFIOS".IndexOf(code[3])>=0){
@@ -585,8 +692,9 @@ internal sealed class PartyReader {
     fieldLine="field4 "+mask+" "+turns;
    }
   }
-  var foeColumns=!four&&!multi&&(ordinaryTriple||active==2)?new string[active]:null;
+  var foeColumns=!four&&active>=2?new string[active]:null;
   var identities=four?new Identity4[4]:null;
+  string rightFoe4=null;
   int first=-1,second=-1,third=-1;
   for(int position=0;position<active*2;position++){
    bool opponent=(position&1)!=0;
@@ -623,13 +731,11 @@ internal sealed class PartyReader {
    int slot=opponent?8:-1;
    if(!opponent){
     for(int j=2;j<8;j++)if(rows[j].StartsWith(fields[0]+" "+fields[1]+" ")){
-     if(four){
-      var saved=rows[j].Split();
-      if(saved[29]!=fields[29]||saved[3]!=fields[3]||saved[2]!=fields[2])continue;
-      if(slot>=0){slot=-1;break;}
-     }
+     // Matching PID and species alone can select a different RNG target.
+     var saved=rows[j].Split();
+     if(saved.Length<30||!four&&saved[22]!=fields[22]||saved[29]!=fields[29]||saved[3]!=fields[3]||saved[2]!=fields[2])continue;
+     if(slot>=0){slot=-1;break;}
      slot=j;
-     if(!four)break;
     }
     if(slot<0||slot-2==first||slot-2==second)continue;
    }
@@ -656,9 +762,18 @@ internal sealed class PartyReader {
      }else if(level!=int.Parse(fields[2]))continue;
     }
     fields[4]=max.ToString();fields[10]=hp.ToString();
-    if(!transformed5&&!disguised5)for(int j=0;j<4;j++){
-     int move=live+0x104+14*j;
-     fields[12+j*2]=U16(ram,move).ToString();fields[13+j*2]=ram[move+2].ToString();
+    if(!transformed5&&!disguised5){
+     // A switch can expose an old moveset or a half-written slot.
+     // Keep the decoded party moves together until all four live slots agree.
+     bool complete=U16(ram,live+12)==int.Parse(fields[0]);
+     for(int j=0;complete&&j<4;j++){
+      int at=live+0x104+14*j,id=U16(ram,at),pp=ram[at+2];
+      complete=id<=559&&pp<=64&&(id!=0||pp==0&&fields[12+2*j]=="0");
+     }
+     if(complete)for(int j=0;j<4;j++){
+      int at=live+0x104+14*j;
+      fields[12+j*2]=U16(ram,at).ToString();fields[13+j*2]=ram[at+2].ToString();
+     }
     }
    }
    int[] offsets=four?new[]{1,2,4,5,3,6,7}:new[]{0,1,2,3,4,5,6};
@@ -685,12 +800,29 @@ internal sealed class PartyReader {
      // the current hectograms after Autotomize, before ability/item modifiers.
      int weight=U16(ram,live+0x13e),ability=U16(ram,live+0x13c);
      int item=U16(ram,live+0x12),form=ram[live+0x141];
+     // Low three bits identify a timed condition. Its counter counts up.
+     bool floating=false;
+     for(int j=0;j<timedConditions5.Length;j++){
+      int index=timedConditions5[j];
+      uint word=U32(ram,live+0x1c+4*index);
+      int duration=(int)(word>>3&63),move=(int)(word>>9&65535);
+      int remaining=duration-ram[live+0xac+index];
+      bool targeted=index==13||index==23;
+      if((word&7)!=2||duration>(index==30||index==19?5:4)||remaining<=0||
+         targeted&&(move==0||move>559))continue;
+      timed5[position*timedConditions5.Length+j]=remaining*1000+(targeted?move:0);
+      if(index==30||index==32)floating=true;
+     }
      // BattleMon conditions 16 and 19 use the low three bits of each word.
      bool suppressed=(ram[live+0x5c]&7)!=0;
      bool embargo=(ram[live+0x68]&7)!=0;
      bool itemOff=magicRoom||embargo||(!suppressed&&ability==103);
-     bool grounded=gravity||(!itemOff&&item==278);
-     int disabled=(suppressed?1:0)|(itemOff?2:0)|(grounded?4:!itemOff&&item==541?8:0);
+     // Condition_CheckFloating checks Ingrain and Smack Down first.
+     bool grounded=gravity||(ram[live+0x70]&7)!=0||(ram[live+0x98]&7)!=0;
+     int disabled=(suppressed?1:0)|(itemOff?2:0)|(grounded?4:!itemOff&&item==278?20:(floating||!itemOff&&item==541)?8:0);
+     // IsSubstituteActive in BW and B2W2 reads a u16.
+     int substituteHP=live<=ram.Length-0x1f4?U16(ram,live+0x1f2):0;
+     if(substituteHP>0&&substituteHP<=255)disabled|=32;
      string extra=weight>=1&&weight<=10000&&ability<=164&&item<=638&&form<32
       ?weight+" "+ability+" "+item+" "+form+" "+disabled:"0";
      if(transformed5&&extra!="0"){
@@ -712,29 +844,47 @@ internal sealed class PartyReader {
     result[slot]=mon;
    }else if(foeColumns!=null)foeColumns[position/2]=mon;
    else if(position==1)result[8]=mon;
-   else if(position==3&&(second>=0||multi)){Array.Resize(ref result,11);result[10]="double "+second+" "+mon;}
-   else if(position==5&&(third>=0||multi)&&(second>=0||multi)){
-    Array.Resize(ref result,12);
-    if(result[10]==null){
-     if(U32(ram,root+0x1c+stride)!=0)return rows;
-     result[10]="double "+second+" -";
+   else if(position==3){
+    if(identities[3]!=null)rightFoe4=mon;
+    else if(second>=0&&first>=0&&identities[2]==null){
+     // Stage-only snapshots can describe a pair but cannot prove a vacancy.
+     Array.Resize(ref result,11);
+     result[10]="double "+second+" "+mon;
     }
-    result[11]="triple "+third+" "+mon;
    }
   }
-  if(foeColumns!=null){
+  bool double4=four&&(identities[2]!=null||rightFoe4!=null||
+   identities[0]!=null&&identities[1]!=null&&FourPositionOrders(ram,root));
+  if(double4){
+   // A surviving right battler is independent of the opposite trainer's party.
+   // Only accept a missing left slot when it is empty or fainted, never mid-switch.
+   for(int pos=0;pos<2;pos++){
+    if(identities[pos]!=null)continue;
+    int b=root-0x18+pos*0xc0;
+    if(identities[pos+2]==null||b<0||b>ram.Length-0xc0||
+       U16(ram,b)!=0&&U32(ram,b+0x4c)!=0)return rows;
+   }
+   if(identities[0]==null)first=-1;
+   if(identities[1]==null)result[8]="-";
+   if(identities[2]==null)second=-1;
+   Array.Resize(ref result,11);
+   result[10]="double "+second+" "+(rightFoe4??"-");
+   battlers.Add("formation4 double");
+  }else if(foeColumns!=null){
    // A null pointer denotes an empty column. Never shift the surviving battlers.
    if(first<0&&second<0&&third<0||Array.TrueForAll(foeColumns,v=>v==null))return rows;
    int[] player={first,second,third};
    for(int i=0;i<active;i++){
-    if(player[i]<0&&U32(ram,root+i*stride)!=0)return rows;
+    if((!multi||i==0)&&player[i]<0&&U32(ram,root+i*stride)!=0)return rows;
     if(foeColumns[i]==null&&U32(ram,root+0x1c+i*stride)!=0)return rows;
    }
    Array.Resize(ref result,9+active);
    result[8]=foeColumns[0]??"-";
    result[10]="double "+second+" "+(foeColumns[1]??"-");
-   if(ordinaryTriple)result[11]="triple "+third+" "+(foeColumns[2]??"-");
-   battlers.Add(ordinaryTriple?"formation5 triple":"formation5 double");
+   if(active==3)result[11]="triple "+third+" "+(foeColumns[2]??"-");
+   // Rotation also has three visible positions but no triple range rule.
+   if(multi||ordinaryTriple||active==2)
+    battlers.Add(multi?"formation5 multi"+active:ordinaryTriple?"formation5 triple":"formation5 double");
   }else{
    if(first<0)return rows;
    if(result[8]==rows[8]){
@@ -744,8 +894,9 @@ internal sealed class PartyReader {
   }
   lastBattle4=identities;
   result[9]=first+rows[9].Substring(rows[9].IndexOf(' '));
+  if(timed5!=null&&Array.Exists(timed5,v=>v>0))battlers.Add("volatile "+String.Join(" ",timed5));
   if(fieldLine!=null&&battlers.Count>=2){
-   int count=second>=0?4:2;
+   int count=double4||second>=0?4:2;
    FieldEffects4(ram,fieldAt,count,battlers);
    battlers.Add("volatile "+String.Join(" ",Array.ConvertAll(volatile4,n=>n.ToString()),0,count*16));
    battlers.Add(fieldLine);
@@ -769,6 +920,30 @@ internal sealed class PartyReader {
   return response;
  }
  // PKMN-NTR LookupTable and PKHeX PlayerBag6/7. RPC payload starts at byte 16.
+ // PKMN-NTR DayCare1Offset points to the stored Pokemon, not the occupied flag.
+ static string CtrCare(string prefix,Func<int,int,byte[]> read){
+  int g=prefix.StartsWith("EK")?0:prefix.StartsWith("EC")?1:prefix.StartsWith("BN")?2:3;
+  int start=new[]{0x8c7ff4c-8,0x8c88180-8,0x3313ec01-1,0x3307b011-1}[g];
+  int stride=g<2?240:233,egg=g<2?480:472;
+  var values=new List<uint>();
+  for(int site=0;site<(g==1?2:1);site++){
+   var raw=read(start+site*496,egg+1);
+   if(raw==null||raw.Length<17+egg||raw[16]>1||raw[16+stride]>1||raw[16+egg]>1)return null;
+   for(int i=0;i<2;i++){
+    int slot=16+i*stride;
+    values.Add(raw[slot]);
+    uint exp=g<2&&raw[slot]==1?U32(raw,slot+4):0;
+    if(exp>999999999)return null;
+    values.Add(exp);
+   }
+   values.Add(raw[16+egg]);
+   for(int i=0;i<2;i++){
+    int slot=16+i*stride;
+    values.Add(raw[slot]==1?(uint)CareSpecies(raw,slot+(g<2?8:1),g<2?6:7):0);
+   }
+  }
+  return "care "+String.Join(" ",values);
+ }
  static string CtrSummary(string prefix,string[] rows,Func<int,int,byte[]> read){
   int g=prefix.StartsWith("EK")?0:prefix.StartsWith("EC")?1:prefix.StartsWith("BN")?2:3;
   int owner=new[]{0x8c79c3c,0x8c81340,0x330d67d0,0x33012818}[g];
@@ -815,7 +990,23 @@ internal sealed class PartyReader {
    catch(SocketException){}catch(InvalidDataException){}
   }
   rows[9]="-1 "+badges+" "+list.Count+(list.Count==0?"":" "+String.Join(" ",list));
-  return "stats "+seconds+" "+money+" "+bp+" "+current+(g<2?"":" "+total);
+  string summary="stats "+seconds+" "+money+" "+bp+" "+current+(g<2?"":" "+total);
+  if(g<2){
+   // PKMN-NTR TrainerPokeMilesOffset is PKHeX RecordList_6 entry 63.
+   // Recheck that anchor in the same sample before exposing nearby records.
+   try{
+    var block=read(rewards-63*4,64*4);
+    if(block==null||block.Length<272||U32(block,16+63*4)!=current)return summary;
+    var extra=new List<uint>();
+    foreach(int record in new[]{1,0,4,5,6,7,9,10}){
+     uint value=U32(block,16+4*record);
+     if(value>999999999)return summary;
+     extra.Add(value);
+    }
+    summary+=" "+String.Join(" ",extra);
+   }catch(SocketException){}catch(InvalidDataException){}
+  }
+  return summary;
  }
  static string CtrSlot(byte[] block,int gen,out int gender){
   var raw=new byte[254];
@@ -830,14 +1021,84 @@ internal sealed class PartyReader {
   new[]{0x34195e10-30000000+5702188,0x33f7fa44-30000000+7998364,0x34195e10-68732064+68472752,0x34195e10-68732064-34,0x34195e10-68732064-34},
   new[]{0x33f7fa44-30000000+7011648,0x33f7fa44-30000000+7113628,0x33f7fa44-0x3f760d4+66286592,0x33f7fa44-0x3f760d4-34,0x33f7fa44-0x3f760d4-34}
  };
- static string CtrOpponent(string prefix,Func<int,int,byte[]> read,out int gender){
+ static string CtrBattleRow(string row,byte[] buffer){
+  // Citra-Tracker-v2: seven stages precede PP by 20 bytes. Each
+  // 14-byte move record starts its PP pair with current, maximum.
+  if(buffer==null||buffer.Length<80)return row;
+  var fields=row.Split();
+  if(fields.Length!=34)return row;
+  bool populated=false;
+  var stages=new string[7];
+  for(int i=0;i<7;i++){
+   byte stage=buffer[16+i];
+   if(stage>12)return row;
+   populated|=stage!=0;
+   stages[i]=stage.ToString();
+  }
+  if(!populated)return row;
+  for(int i=0;i<4;i++){
+   int pp=buffer[36+14*i],max=buffer[37+14*i];
+   if(max>64||pp>max||(fields[12+i*2]=="0")!=(max==0))return row;
+   fields[13+i*2]=pp.ToString();
+  }
+  return String.Join(" ",fields,0,32)+" "+String.Join(" ",stages)+" "+fields[32]+" "+fields[33];
+ }
+ static string CtrLiveMember(string row,int pp,int gen,Func<int,int,byte[]> read){
+  var vitals=read(pp-(gen==6?266:496),11);
+  int max=U16(vitals,16),hp=U16(vitals,18),level=vitals[26];
+  if(max<1||max>1024||hp>max||level<1||level>100)return row;
+  var fields=row.Split();
+  fields[2]=level.ToString();fields[4]=max.ToString();fields[10]=hp.ToString();
+  // Citra-Tracker-v2 reads the type pair at PP-24/PP-26. The
+  // temporary ability is at PP-258 in Gen VI and PP+54 in Gen VII.
+  int before=gen==6?24:26;
+  var battle=read(pp-before,gen==6?68:81);
+  var slice=new byte[80];
+  Buffer.BlockCopy(battle,16+before-20,slice,16,64);
+  string original=String.Join(" ",fields);
+  string current=CtrBattleRow(original,slice);
+  if(current==original)return current;
+  int first=battle[16],second=battle[17],skill=gen==6?vitals[24]:battle[16+before+54];
+  if(first>17||second>17||skill<1||skill>(gen==6?191:233))return current;
+  return current+" "+first+" "+second+" "+skill;
+ }
+ static string[] CtrAllies(string[] team,int group,int kind,int count,Func<int,int,byte[]> read){
+  // Citra-Tracker-v2 battle party order can differ from the overworld order.
+  int roster=ctrBattles[group][kind]+(kind==0&&(group==0||group==2)?2980:-2980);
+  int gen=group<2?6:7;
+  var result=(string[])team.Clone();
+  var used=new bool[8];
+  for(int i=0;i<count;i++){
+   int ignored;
+   var row=CtrSlot(read(roster+i*484,366),gen,out ignored);
+   if(row=="-")return team;
+   var member=row.Split();
+   int slot=-1;
+   for(int j=2;j<8;j++){
+    if(team[j]=="-")continue;
+    var original=team[j].Split();
+    if(original[0]!=member[0]||original[1]!=member[1]||original[3]!=member[3]||original[29]!=member[29])continue;
+    if(slot!=-1)return team;
+    slot=j;
+   }
+   if(slot<0||used[slot])return team;
+   used[slot]=true;
+   // Use the checksum-verified battle copy for held items, status and PP.
+   // Keep overworld order, and publish only after the whole roster matches.
+   result[slot]=CtrLiveMember(row,ctrBattles[group][3+kind]+i*(gen==6?580:816),gen,read);
+  }
+  return result;
+ }
+ static string CtrOpponent(string prefix,Func<int,int,byte[]> read,string[] team,out int gender){
+  int partyCount=0;
+  for(int j=2;j<8;j++)if(team[j]!="-")partyCount++;
   gender=255;
   int group=prefix.StartsWith("EK")?0:prefix.StartsWith("EC")?1:prefix.StartsWith("BN")?2:3;
   var addresses=ctrBattles[group];
   int species=U16(read(addresses[2],2),16);
   if(species<1||species>(group<2?721:group==2?802:807))return "-";
   string match=null,tag=species+" ";
-  int sex=255;
+  int sex=255,ppAddress=0,mode=0;
   for(int kind=0;kind<2;kind++){
    if(read(addresses[3+kind],1)[16]>64)continue;
    for(int i=0;i<6;i++){
@@ -847,10 +1108,21 @@ internal sealed class PartyReader {
     if(!row.StartsWith(tag,StringComparison.Ordinal))continue;
     // No slot identity is available for two opponents of the same species.
     if(match!=null)return "-";
-    match=row;sex=candidate;
+    match=row;sex=candidate;mode=kind;
+    ppAddress=addresses[3+kind]+(group<2?580*(partyCount+i):816*(12+i));
    }
   }
-  if(match==null||U16(read(addresses[2],2),16)!=species)return "-";
+  if(match==null)return "-";
+  var allies=team;
+  if(partyCount>=1&&partyCount<=6){
+   try{
+    match=CtrLiveMember(match,ppAddress,group<2?6:7,read);
+    allies=CtrAllies(team,group,mode,partyCount,read);
+   }
+   catch(InvalidDataException){}
+  }
+  if(U16(read(addresses[2],2),16)!=species)return "-";
+  Array.Copy(allies,2,team,2,6);
   gender=sex;
   return match;
  }
@@ -887,7 +1159,7 @@ internal sealed class PartyReader {
   int gen="EKJ EK2 ECR ECL".Contains(prefix)?6:7;
   int party=prefix.StartsWith("EK")?0x8ce1ce8:prefix.StartsWith("EC")?0x8cf727c:prefix.StartsWith("BN")?0x34195e10:0x33f7fa44;
   var genders=new int[7];genders[6]=255;
-  string summary=null;
+  string summary=null,care=null;
   using(var client=new UdpClient()){
    client.Connect(IPAddress.Loopback,45987);
    client.Client.ReceiveTimeout=250;
@@ -902,16 +1174,20 @@ internal sealed class PartyReader {
      summary=CtrSummary(prefix,result,read);
     }catch(SocketException){}catch(InvalidDataException){}
     try{
-     result[8]=CtrOpponent(prefix,read,out genders[6]);
+     result[8]=CtrOpponent(prefix,read,result,out genders[6]);
     }
     catch(SocketException){}catch(InvalidDataException){}
+   }
+   if(summary!=null){
+    try{care=CtrCare(prefix,read);}catch(SocketException){}catch(InvalidDataException){}
    }
    if(timers){
     try{result[0]=CtrHid(read);}
     catch(SocketException){}catch(InvalidDataException){}
    }
   }
-  Array.Resize(ref result,summary==null?11:12);
+  Array.Resize(ref result,summary==null?11:care==null?12:13);
+  if(care!=null)result[12]=care;
   if(summary!=null)result[11]=summary;
   result[10]="genders "+String.Join(" ",genders);
   return result;
