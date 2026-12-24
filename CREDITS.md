@@ -56,7 +56,7 @@ https://github.com/DevonStudios/LuaScripts
 
 - [No-Intro GBA DAT](https://github.com/mgba-emu/mgba/blob/0.10.5/res/nointro.dat) (20240104-012251)
 
-[Ironmon Tracker](https://github.com/besteon/Ironmon-Tracker/tree/41e671124fbc1e944480adfe62fc62dac26fd5b8) 的队伍图标、属性与异常状态图标、徽章、种族值、战斗地址和招式表。面板与 mGBA 读取逻辑由本项目实现。属性倍率来自 [PokéAPI](https://github.com/PokeAPI/pokeapi/blob/master/data/v2/csv/type_efficacy.csv)，第三至五世代另计钢属性对幽灵和恶的抗性。图像权利归原权利人。
+[Ironmon Tracker](https://github.com/besteon/Ironmon-Tracker/tree/41e671124fbc1e944480adfe62fc62dac26fd5b8) 的队伍图标、训练家与主角图片、道具、按钮、配色工具图片、封面缩略图、属性与异常状态图标、徽章、种族值、战斗地址和招式表。面板与 mGBA 读取逻辑由本项目实现。属性倍率来自 [PokéAPI](https://github.com/PokeAPI/pokeapi/blob/master/data/v2/csv/type_efficacy.csv)，第三至五世代另计钢属性对幽灵和恶的抗性。图像权利归原权利人。
 
 [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) 2026.11.10 简中 12px，许可随字体分发。
 
@@ -109,7 +109,9 @@ Dolphin 键位参考 [GCPadEmu](https://github.com/Real96/dolphin/blob/4f31abb82
 [Real96 PokeLua 五代 DeSmuME 脚本](https://github.com/Real96/PokeLua/tree/main/Gen%205/DeSmuMe) 由 scripts/real96 适配至 Lua 5.4，保留 RNG 读取，使用 Pilot 提供的内存快照与窗口，移除模拟器重置与绘图注册。许可见 scripts/real96/LICENSE。
 
 
-战斗面板图鉴由 `tools/tracker_dex.py` 从 [PokéAPI 数据表](https://github.com/PokeAPI/pokeapi/tree/b5b860c21d16c158c53cf5a26bc576fac17ea1e9/data/v2/csv) 整理。收录各版本升级招式、进化条件、种族值与招式和特性说明。旧版缺少简体中文说明时参考第七世代文本。
+六、七代的 48 个 Mega、2 个 Primal、18 个 Alolan Form 和其他 32 个形态图标来自 [PokéAPI sprites](https://github.com/PokeAPI/sprites/tree/d7b009d97244ac1454f6ef44ed808ad5b9f8edab/sprites/pokemon/versions/generation-vii/icons)。
+
+战斗面板图鉴由 `tools/tracker_dex.py` 从 [PokéAPI 数据表](https://github.com/PokeAPI/pokeapi/tree/b5b860c21d16c158c53cf5a26bc576fac17ea1e9/data/v2/csv) 整理。圆形竞技场和 XD 的地点与遭遇类型来自同一版 PokéAPI，等级和异色限制优先使用 PokéFinder 的 Gen3/encounters.json。《XD》的宝可地点由 `tools/tracker_xd_routes.py` 读取 PokéFinder 的 `xd.bin`，占比依据 `PokeSpotGenerator.cpp`。上述 PokéAPI 版本的地点、遭遇类型、条件和等级由 `tools/tracker_ctr_routes.py` 整理为 3DS 道路资料。收录各版本升级招式、进化条件、种族值与招式和特性说明。旧版缺少简体中文说明时参考第七世代文本。
 
 战斗面板的道路、训练家坐标和重要战斗列表来自两套 Ironmon Tracker 的 RouteData、TrainerRouteData 与 TrainerData，地点名称另参考 PokéAPI location_names。
 

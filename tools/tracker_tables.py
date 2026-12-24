@@ -68,6 +68,16 @@ for gen, game, size, count in [(4,"pt",44,493),(5,"b2w2",76,649)]:
             return (vals[gen-1] if len(vals)>=gen else vals[-1] if vals else "") or "0"
         moves.append(" ".join(field(s) for s in ["type","power","pp","accuracy"]))
     assert len(moves)==(467 if gen==4 else 559)
+    # Keep the original type labels, including Hidden Power's placeholder.
+    # Reapply cartridge values when regenerating from the tracker source.
+    for move, power in {67:0,71:20,284:150,323:150,**({251:0} if gen==5 else {})}.items():
+        fields=moves[move-1].split()
+        fields[1]=str(power)
+        moves[move-1]=" ".join(fields)
+    for move in (171,262):
+        fields=moves[move-1].split()
+        fields[3]="100"
+        moves[move-1]=" ".join(fields)
     write(f"moves{gen}.txt",moves)
 
 (out/"nds").mkdir(exist_ok=True)

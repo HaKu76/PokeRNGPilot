@@ -101,7 +101,7 @@ def gba_teams(f, game, ids):
         profiles.append(" ".join(map(str,(tid, double, ai, total//count, *filter(bool,items)))))
     (assets/f"profiles{game}.gz").write_bytes(gzip.compress(("\n".join(profiles)+"\n").encode(),mtime=0))
 
-def ds_teams(f, game, ids):
+def ds_archive(f):
     header = f.read(80)
     off, size, fat = unpack_from("<III", header, 64)
     f.seek(off)
@@ -111,6 +111,52 @@ def ds_teams(f, game, ids):
         a, b = unpack_from("<II", f.read(8))
         f.seek(a)
         return NARC(f.read(b-a)).files
+    return header, archive
+
+def ds_rosters(archive, game, ids, learn):
+    if game.startswith("IR"):
+        n = 2 if game in ("IRA","IRB") else 1
+        meta, teams = (archive("a/0/9/"+str(i)) for i in (n,n+1))
+    elif game.startswith("IP"):
+        meta, teams = archive("a/0/5/5"), archive("a/0/5/6")
+    else:
+        meta, teams = archive("poketool/trainer/trdata.narc"), archive("poketool/trainer/trpoke.narc")
+    for tid in ids:
+        flags, count = meta[tid][0], meta[tid][3]
+        assert flags <= 3 and 1 <= count <= 6, (game, tid, flags, count)
+        data = teams[tid]
+        pos = 0
+        for i in range(count):
+            difficulty = data[pos]
+            level, mon = unpack_from("<HH", data, pos+2)
+            pos += 6
+            if game.startswith("IR"):
+                form = unpack_from("<H", data, pos)[0]
+                pos += 2
+            else:
+                form, mon = mon >> 10, mon & 1023
+            item = unpack_from("<H", data, pos)[0] if flags & 2 else 0
+            pos += flags & 2
+            moves = unpack_from("<4H", data, pos) if flags & 1 else ()
+            pos += 8 if flags & 1 else 0
+            if game.startswith("IP") or game == "CPU":
+                pos += 2
+            assert form == 0, (game, tid, mon, form)
+            if not flags & 1:
+                moves = learned(learn[mon], 0, level, game.startswith("IR"))
+            yield tid, mon, level, item, difficulty*31//255, *filter(bool, moves)
+        assert 0 <= len(data)-pos < 4, (game, tid, len(data), pos)
+
+def ds_learn(archive, game):
+    if game.startswith("IR"):
+        return archive("a/0/1/8")
+    elif game.startswith("IP"):
+        return archive("a/0/3/3")
+    else:
+        return archive("poketool/personal/wotbl.narc")
+
+def ds_teams(f, game, ids):
+    header, archive = ds_archive(f)
     fifth = game.startswith("IR")
     path = "a/0/1/6" if fifth else "a/0/0/2" if game.startswith("IP") else {
         "APA":"poketool/personal_pearl/personal.narc",
@@ -142,16 +188,7 @@ def ds_teams(f, game, ids):
         if mask != masks[dex]:
             masks[dex*32+form] = mask
     machines(game, decompress(f.read(length)), masks)
-    if game.startswith("IR"):
-        learn = archive("a/0/1/8")
-        n = 2 if game in ("IRA","IRB") else 1
-        meta, teams = (archive("a/0/9/"+str(i)) for i in (n,n+1))
-    elif game.startswith("IP"):
-        learn = archive("a/0/3/3")
-        meta, teams = archive("a/0/5/5"), archive("a/0/5/6")
-    else:
-        learn = archive("poketool/personal/wotbl.narc")
-        meta, teams = archive("poketool/trainer/trdata.narc"), archive("poketool/trainer/trpoke.narc")
+    learn = ds_learn(archive, game)
     records = []
     for key,index in variants.items():
         moves = []
@@ -166,31 +203,7 @@ def ds_teams(f, game, ids):
         hidden = personal[index][26] if fifth else 0
         records.append(f"{key} {hidden} "+",".join(moves))
     (assets/f"variants{game}.txt").write_text("\n".join(records)+"\n",encoding="ascii",newline="\n")
-    for tid in ids:
-        flags, count = meta[tid][0], meta[tid][3]
-        assert flags <= 3 and 1 <= count <= 6, (game, tid, flags, count)
-        data = teams[tid]
-        pos = 0
-        for i in range(count):
-            difficulty = data[pos]
-            level, mon = unpack_from("<HH", data, pos+2)
-            pos += 6
-            if game.startswith("IR"):
-                form = unpack_from("<H", data, pos)[0]
-                pos += 2
-            else:
-                form, mon = mon >> 10, mon & 1023
-            item = unpack_from("<H", data, pos)[0] if flags & 2 else 0
-            pos += flags & 2
-            moves = unpack_from("<4H", data, pos) if flags & 1 else ()
-            pos += 8 if flags & 1 else 0
-            if game.startswith("IP") or game == "CPU":
-                pos += 2
-            assert form == 0, (game, tid, mon, form)
-            if not flags & 1:
-                moves = learned(learn[mon], 0, level, game.startswith("IR"))
-            yield tid, mon, level, item, difficulty*31//255, *filter(bool, moves)
-        assert 0 <= len(data)-pos < 4, (game, tid, len(data), pos)
+    yield from ds_rosters(archive, game, ids, learn)
 
 def export(f, game):
     source = dict(APA="ADA", IPG="IPK", IRD="IRE").get(game, game)

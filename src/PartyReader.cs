@@ -87,6 +87,11 @@ internal sealed class PartyReader {
   string result=String.Join(" ",row);
   return ctr?result+" "+b[tail]+" "+(b[a+21]>>3):result;
  }
+ internal static bool CubeFrame(string[] data){
+  // Older Dolphin scripts stop after the party or wallet.
+  return data.Length==10||((data.Length==11||data.Length==12)&&data[10].StartsWith("stats ")&&
+   (data.Length==11||data[11].StartsWith("stones ")));
+ }
  internal static string[] Empty(){
   return new[]{"","","-","-","-","-","-","-","-","-1 -1"};
  }
@@ -458,11 +463,14 @@ internal sealed class PartyReader {
  // Gen IV BattleMon. The tracker address points to statBoosts at +0x18.
  // Only accept a whole, matching battler. Switch animations can mix two slots.
  // Preserve the first 11 Gen III fields and append the Gen IV duration counters.
+ const int Volatile4Width=17;
  static void Volatile4(byte[] ram,int b,uint[] values,int position){
   uint a=U32(ram,b+0x88),d=U32(ram,b+0x8c);
   uint[] entry={U32(ram,b+0x80),(uint)U16(ram,b+0xa8),(uint)U16(ram,b+0xac),
    (a>>11)&3,(a>>21)&7,(a>>13)&3,(a>>18)&7,0,0,(a>>8)&7,d&3,
-   a&7,(a>>3)&7,(d>>13)&7,(d>>16)&7,(d>>19)&7};
+   a&7,(a>>3)&7,(d>>13)&7,(d>>16)&7,(d>>19)&7,
+   // BattleMon.statusVolatile (HGSS status2). Substitute is verified via HP.
+   U32(ram,b+0x70)&~(1u<<24)};
   entry.CopyTo(values,position*entry.Length);
  }
  static void FieldEffects4(byte[] ram,int field,int count,List<string> lines){
@@ -588,6 +596,31 @@ internal sealed class PartyReader {
  // Gen V field effect slots 1, 2, 6, 7. Read the active flag separately
  // from the duration union because expired entries may retain the old timer.
  static readonly int[] timedConditions5={11,13,23,30,32,19};
+ // The battle overlay supplies its field pointer. Cache only the wrapper
+ // location and validate it again on every snapshot, including state loads.
+ int fieldWrapper5=-1;
+ static int CheckField5(byte[] ram,int pos,int team){
+  if(pos<0||pos>ram.Length-0xa8||U32(ram,pos)!=0x48011c01||U32(ram,pos+4)!=0x47184b01)return -1;
+  int field=Pointer(ram,pos+8+0x2000000);
+  int getter=Pointer(ram,pos+12+0x2000000)-1;
+  if(field<0||(field&3)!=0||field>ram.Length-0x168||Math.Abs(team-field-0x40000)>0x4000)return -1;
+  if(getter<0||(getter&1)!=0||getter>ram.Length-12||U32(ram,getter)!=0x18410089||
+     U32(ram,getter+4)!=0x00802052||U32(ram,getter+8)!=0x47705808)return -1;
+  if(U32(ram,pos+0x88)!=0x2a006802||U32(ram,pos+0x8c)!=0x6841d00b||
+     U32(ram,pos+0x90)!=0xd00829ff||U32(ram,pos+0xa4)!=0x20004770)return -1;
+  return field;
+ }
+ int LocateField5(byte[] ram,int team){
+  int field=CheckField5(ram,fieldWrapper5,team);
+  if(field>=0)return field;
+  fieldWrapper5=-1;
+  for(int pos=0;pos<=ram.Length-0xa8;pos+=2){
+   if(ram[pos]!=1||ram[pos+1]!=0x1c)continue;
+   field=CheckField5(ram,pos,team);
+   if(field>=0){fieldWrapper5=pos;return field;}
+  }
+  return -1;
+ }
  static int FieldTurns5(byte[] ram,int field,int index){
   int at=field+4*index;
   if(field<0||at>ram.Length-0x14c||U32(ram,at+0x148)!=1)return 0;
@@ -668,11 +701,11 @@ internal sealed class PartyReader {
   // root points to battleMons[0].statBoosts, not the start of BattleMon.
   int fieldAt=root-0x18-0x2bc0;
   int[] timed5=four?null:new int[6*timedConditions5.Length];
-  uint[] volatile4=four?new uint[64]:null;
+  uint[] volatile4=four?new uint[4*Volatile4Width]:null;
   bool gravity=false,magicRoom=false;
-  if(!four&&code.Length==4&&"JDFIOS".IndexOf(code[3])>=0){
+  if(!four&&code.Length==4&&"JDFIOSK".IndexOf(code[3])>=0){
    bool jp=code[3]=='J';
-   int field=team-(bw?(jp?0x3e600:0x3e5c0):(jp?0x40ae4:0x40b04));
+   int field=code[3]=='K'?LocateField5(ram,team):team-(bw?(jp?0x3e600:0x3e5c0):(jp?0x40ae4:0x40b04));
    int[] turns5=Array.ConvertAll(new[]{1,2,6,7},id=>FieldTurns5(ram,field,id));
    gravity=turns5[1]!=0;magicRoom=turns5[3]!=0;
    // Weather and remaining turns precede the room tables. 255 never ticks down.
@@ -696,6 +729,7 @@ internal sealed class PartyReader {
   var identities=four?new Identity4[4]:null;
   string rightFoe4=null;
   int first=-1,second=-1,third=-1;
+  int[] enemyAddresses={-1,-1,-1};
   for(int position=0;position<active*2;position++){
    bool opponent=(position&1)!=0;
    // A separate trainer's active member is not a slot in our party.
@@ -725,6 +759,7 @@ internal sealed class PartyReader {
     stage=live+0xfc;
    }
    if(member<0)continue;
+
    string mon=Member(ram,member,four?4:5);
    if(mon=="-")continue;
    var fields=mon.Split();
@@ -823,6 +858,8 @@ internal sealed class PartyReader {
      // IsSubstituteActive in BW and B2W2 reads a u16.
      int substituteHP=live<=ram.Length-0x1f4?U16(ram,live+0x1f2):0;
      if(substituteHP>0&&substituteHP<=255)disabled|=32;
+     // HandlerPersimBerry checks condition 6 via BattleMon + 0x1c + 4 * index.
+     if((ram[live+0x34]&7)!=0)disabled|=64;
      string extra=weight>=1&&weight<=10000&&ability<=164&&item<=638&&form<32
       ?weight+" "+ability+" "+item+" "+form+" "+disabled:"0";
      if(transformed5&&extra!="0"){
@@ -838,6 +875,7 @@ internal sealed class PartyReader {
      battlers.Add("active5 "+(opponent?6+position/2:slot-2)+" "+fields[1]+" "+t1+" "+t2+" "+extra);
     }
    }
+   if(opponent)enemyAddresses[position/2]=member;
    mon=String.Join(" ",fields)+" "+String.Join(" ",Array.ConvertAll(offsets,n=>ram[stage+n].ToString()))+" "+(condition??Condition(ram,member));
    if(!opponent){
     if(position==0)first=slot-2;else if(position==2)second=slot-2;else third=slot-2;
@@ -898,8 +936,33 @@ internal sealed class PartyReader {
   if(fieldLine!=null&&battlers.Count>=2){
    int count=double4||second>=0?4:2;
    FieldEffects4(ram,fieldAt,count,battlers);
-   battlers.Add("volatile "+String.Join(" ",Array.ConvertAll(volatile4,n=>n.ToString()),0,count*16));
+   // SideConditionData.followMeFlag and battlerIdFollowMe. Like the
+   // target resolver, ignore a fainted redirector even before flag reset.
+   int followMask=0;
+   for(int side=0;side<2;side++){
+    uint state=U32(ram,fieldAt+0x44+8*side);
+    int pos=(int)(state>>21)&3;
+    if((state&0x100000)!=0&&(pos&1)==side&&pos<count&&identities[pos]!=null&&
+       U32(ram,root-0x18+0xc0*pos+0x4c)>0)followMask|=1<<pos;
+   }
+   if(followMask!=0)fieldLine+=" "+followMask;
+   battlers.Add("volatile4 "+String.Join(" ",Array.ConvertAll(volatile4,n=>n.ToString()),0,count*Volatile4Width));
    battlers.Add(fieldLine);
+  }
+  // ndstracker MemoryAddresses.enemyTrainerID, relative to the validated
+  // opponent party. Do not treat an empty or stale battle buffer as wild.
+  int trainerAt=battleBase-(four?(hg?0x4f068-0x440aa:code.StartsWith("CPU")?0x4be5c-0x4189e:0x4cd88-0x42a8e):
+   bw?0x26b254-0x2697be:0x53b70-0x5262e);
+  if(!multi&&trainerAt>=0&&trainerAt<=ram.Length-2){
+   int trainer=U16(ram,trainerAt);
+   if(trainer==0){
+    if(!ordinaryTriple&&battlers.Exists(line=>line.StartsWith(four?"active4 6 ":"active5 6 ")))
+     battlers.Add("wild-encounter");
+   }else if(!four||double4||result.Length<=10){
+    string[] columns=foeColumns??new[]{result[8]=="-"?null:result[8],rightFoe4};
+    string roster=TrainerRoster(ram,trainer,four,battleBase,enemy,columns,enemyAddresses,battlers);
+    if(roster!=null)battlers.Add(roster);
+   }
   }
   if(battlers.Count>0){
    int start=result.Length;
@@ -907,6 +970,49 @@ internal sealed class PartyReader {
    battlers.CopyTo(result,start);
   }
   return result;
+ }
+ // BW can use a player-relative battle table with the Real96 opponent
+ // party. Every occupied column must resolve into the same contiguous team.
+ static string TrainerRoster(byte[] ram,int trainer,bool four,int battleBase,int enemy,
+                             string[] columns,int[] addresses,List<string> battlers){
+  int width=four?236:220,first=Array.FindIndex(columns,s=>s!=null);
+  if(first<0)return null;
+  int offset=addresses[first]-battleBase;
+  int start=offset>=0&&offset<6*width?battleBase:enemy;
+  int[] activeHP={-1,-1,-1,-1,-1,-1};
+  for(int col=0;col<columns.Length;col++){
+   if(columns[col]==null)continue;
+   int delta=addresses[col]-start;
+   if(delta<0||delta>=6*width||delta%width!=0||activeHP[delta/width]>=0)return null;
+   var fields=columns[col].Split();
+   string prefix=(four?"active4 ":"active5 ")+(6+col)+" "+fields[1];
+   if(!battlers.Exists(s=>s==prefix||s.StartsWith(prefix+" ",StringComparison.Ordinal)))return null;
+   activeHP[delta/width]=int.Parse(fields[10]);
+  }
+  var roster=new List<string>();
+  var values=new List<string>();
+  var gear=new List<string>();
+  int fainted=0;
+  for(int i=0;i<6;i++){
+   int at=start+i*width;
+   if(at<0||at>ram.Length-width)return null;
+   string member=Member(ram,at,four?4:5);
+   if(member=="-"){
+    if(U32(ram,at)!=0||U32(ram,at+4)!=0||Array.FindLastIndex(activeHP,h=>h>=0)>=i)return null;
+    break;
+   }
+   var parts=member.Split();
+   if(activeHP[i]==0||activeHP[i]<0&&parts[10]=="0")fainted|=1<<i;
+   roster.Add(parts[0]+" "+parts[2]);
+   values.Add(String.Join(" ",parts,4,6));
+   gear.Add(String.Join(" ",parts,12,9));
+  }
+  var order=new[]{-1,-1,-1};
+  for(int col=0;col<columns.Length;col++)if(columns[col]!=null)order[col]=(addresses[col]-start)/width;
+  battlers.Add("trainer-active "+String.Join(" ",order));
+  battlers.Add("trainer-gear "+trainer+" "+String.Join(" ",gear));
+  battlers.Add("trainer-stats "+trainer+" "+String.Join(" ",values));
+  return "trainer-party "+trainer+" "+fainted+" "+String.Join(" ",roster);
  }
  // Azahar RPC v2, local read requests only. No global process/target changes.
  static byte[] Read(UdpClient client,int id,int address,int length){
@@ -944,25 +1050,33 @@ internal sealed class PartyReader {
   }
   return "care "+String.Join(" ",values);
  }
- static string CtrSummary(string prefix,string[] rows,Func<int,int,byte[]> read){
+ static int CtrBagBase(int g){
+  return new[]{0x8c67564,0x8c6ec70,0x330d5934,0x33011934}[g];
+ }
+ static int CtrStones(string prefix,Func<int,int,byte[]> read){
   int g=prefix.StartsWith("EK")?0:prefix.StartsWith("EC")?1:prefix.StartsWith("BN")?2:3;
-  int owner=new[]{0x8c79c3c,0x8c81340,0x330d67d0,0x33012818}[g];
-  int clock=new[]{0x8ce2814,0x8cfbd88,0x34197648,0x33f8127c}[g];
-  int wallet=new[]{0x8c6a6ac,0x8c71dc0,0x330d8fc0,0x33015210}[g];
-  int points=new[]{0x34,0x28,0x118,0x118}[g];
-  int rewards=new[]{0x8c82ba0,0x8c8b36c,0x33124d58,0x33061168}[g];
-  int medicine=new[]{0x8c67564+0x968,0x8c6ec70+0x970,0x330d5934+0xb48,0x33011934+0xb74}[g];
+  int start=CtrBagBase(g),bytes=(g<2?400:g==2?430:427)*4,mask=0;
+  // Read the normal item pocket only. Gen VII packs quantity, order and flags.
+  for(int offset=0;offset<bytes;offset+=512){
+   int size=Math.Min(512,bytes-offset);
+   var raw=read(start+offset,size);
+   if(raw==null||raw.Length!=16+size)return 0;
+   for(int i=16;i<raw.Length;i+=4){
+    uint value=U32(raw,i);
+    int item=g<2?U16(raw,i):(int)(value&1023);
+    int bit=item>=80&&item<=85?item-80:item>=107&&item<=109?item-101:g>=2&&item==849?9:-1;
+    if(bit<0)continue;
+    int qty=g<2?U16(raw,i+2):(int)((value>>10)&1023);
+    if(qty==0)continue;
+    if(qty>999||(mask&(1<<bit))!=0)return 0;
+    mask|=1<<bit;
+   }
+  }
+  return mask;
+ }
+ static string CtrMedicine(int g,Func<int,int,byte[]> read){
+  int medicine=CtrBagBase(g)+new[]{0x968,0x970,0xb48,0xb74}[g];
   int slots=new[]{64+64,64+64,64+72,60+67}[g];
-  // Trainer identity is independent of optional bag and statistics reads.
-  rows[1]=U32(read(owner,4),16).ToString();
-  var time=read(clock,4);
-  var cash=read(wallet,points+4);
-  uint money=U32(cash,16),bp=g<2?(uint)U16(cash,16+points):U32(cash,16+points);
-  if(time[18]>=60||time[19]>=60||money>9999999||bp>9999)return null;
-  int seconds=U16(time,16)*3600+time[18]*60+time[19];
-  var reward=read(rewards,g<2?4:8);
-  uint current=U32(reward,16),total=g<2?0:U32(reward,20);
-  if(current>999999999||total>999999999)return null;
   var raw=read(medicine,slots*4);
   var list=new List<string>();
   var seen=new HashSet<int>();
@@ -972,7 +1086,7 @@ internal sealed class PartyReader {
    if(item==0||qty==0)continue;
    int heal=Medicine(item);
    if(heal==int.MinValue)continue;
-   if(qty>999||!seen.Add(item)){list.Clear();break;}
+   if(qty>999||!seen.Add(item))return "";
    if(g>=2){
     if(item==25)heal=120;
     if(item==26)heal=60;
@@ -984,12 +1098,33 @@ internal sealed class PartyReader {
    }
    list.Add(item+" "+qty+" "+heal);
   }
+  return " "+list.Count+(list.Count==0?"":" "+String.Join(" ",list));
+ }
+ static string CtrSummary(string prefix,string[] rows,Func<int,int,byte[]> read){
+  int g=prefix.StartsWith("EK")?0:prefix.StartsWith("EC")?1:prefix.StartsWith("BN")?2:3;
+  int owner=new[]{0x8c79c3c,0x8c81340,0x330d67d0,0x33012818}[g];
+  int clock=new[]{0x8ce2814,0x8cfbd88,0x34197648,0x33f8127c}[g];
+  int wallet=new[]{0x8c6a6ac,0x8c71dc0,0x330d8fc0,0x33015210}[g];
+  int points=new[]{0x34,0x28,0x118,0x118}[g];
+  int rewards=new[]{0x8c82ba0,0x8c8b36c,0x33124d58,0x33061168}[g];
+  // Trainer identity is independent of optional bag and statistics reads.
+  rows[1]=U32(read(owner,4),16).ToString();
   int badges=-1;
   if(g<2){
    try{badges=U16(read(g==0?0x8c6a6a0:0x8c6ddd4,2),16)&255;}
    catch(SocketException){}catch(InvalidDataException){}
   }
-  rows[9]="-1 "+badges+" "+list.Count+(list.Count==0?"":" "+String.Join(" ",list));
+  rows[9]="-1 "+badges;
+  try{rows[9]+=CtrMedicine(g,read);}
+  catch(SocketException){}catch(InvalidDataException){}
+  var time=read(clock,4);
+  var cash=read(wallet,points+4);
+  uint money=U32(cash,16),bp=g<2?(uint)U16(cash,16+points):U32(cash,16+points);
+  if(time[18]>=60||time[19]>=60||money>9999999||bp>9999)return null;
+  int seconds=U16(time,16)*3600+time[18]*60+time[19];
+  var reward=read(rewards,g<2?4:8);
+  uint current=U32(reward,16),total=g<2?0:U32(reward,20);
+  if(current>999999999||total>999999999)return null;
   string summary="stats "+seconds+" "+money+" "+bp+" "+current+(g<2?"":" "+total);
   if(g<2){
    // PKMN-NTR TrainerPokeMilesOffset is PKHeX RecordList_6 entry 63.
@@ -1089,7 +1224,8 @@ internal sealed class PartyReader {
   }
   return result;
  }
- static string CtrOpponent(string prefix,Func<int,int,byte[]> read,string[] team,out int gender){
+ static string CtrOpponent(string prefix,Func<int,int,byte[]> read,string[] team,out int gender,out uint ec){
+  ec=0;uint matchedEc=0;
   int partyCount=0;
   for(int j=2;j<8;j++)if(team[j]!="-")partyCount++;
   gender=255;
@@ -1098,21 +1234,24 @@ internal sealed class PartyReader {
   int species=U16(read(addresses[2],2),16);
   if(species<1||species>(group<2?721:group==2?802:807))return "-";
   string match=null,tag=species+" ";
-  int sex=255,ppAddress=0,mode=0;
+  int sex=255,ppAddress=0,mode=0,matchedAddress=0;
   for(int kind=0;kind<2;kind++){
    if(read(addresses[3+kind],1)[16]>64)continue;
    for(int i=0;i<6;i++){
     int candidate;
-    var row=CtrSlot(read(addresses[kind]+484*i,366),group<2?6:7,out candidate);
+    var block=read(addresses[kind]+484*i,366);
+    var row=CtrSlot(block,group<2?6:7,out candidate);
     if(row=="-")break;
     if(!row.StartsWith(tag,StringComparison.Ordinal))continue;
     // No slot identity is available for two opponents of the same species.
     if(match!=null)return "-";
-    match=row;sex=candidate;mode=kind;
+    match=row;sex=candidate;mode=kind;matchedEc=U32(block,16);
+    matchedAddress=addresses[kind]+484*i;
     ppAddress=addresses[3+kind]+(group<2?580*(partyCount+i):816*(12+i));
    }
   }
   if(match==null)return "-";
+  string initialRow=match;
   var allies=team;
   if(partyCount>=1&&partyCount<=6){
    try{
@@ -1121,9 +1260,15 @@ internal sealed class PartyReader {
    }
    catch(InvalidDataException){}
   }
+  // Azahar RPC reads span multiple frames. A switch can keep the same
+  // species, so validate the matched party copy again before publishing
+  // either side. Compare the stored row, not the live HP/PP overlay.
+  var check=read(matchedAddress,366);
+  int checkSex;
+  if(U32(check,16)!=matchedEc||CtrSlot(check,group<2?6:7,out checkSex)!=initialRow||checkSex!=sex)return "-";
   if(U16(read(addresses[2],2),16)!=species)return "-";
   Array.Copy(allies,2,team,2,6);
-  gender=sex;
+  gender=sex;ec=matchedEc;
   return match;
  }
  // Azahar HID SharedMem (hid.h, hid.cpp). Both rings are sampled at 234 Hz.
@@ -1158,6 +1303,7 @@ internal sealed class PartyReader {
   string prefix=code.Substring(0,3);
   int gen="EKJ EK2 ECR ECL".Contains(prefix)?6:7;
   int party=prefix.StartsWith("EK")?0x8ce1ce8:prefix.StartsWith("EC")?0x8cf727c:prefix.StartsWith("BN")?0x34195e10:0x33f7fa44;
+  var constants=new uint[7];
   var genders=new int[7];genders[6]=255;
   string summary=null,care=null;
   using(var client=new UdpClient()){
@@ -1166,6 +1312,7 @@ internal sealed class PartyReader {
    for(int i=0;i<6;i++){
     var block=Read(client,i+1,party+484*i,366);
     result[2+i]=CtrSlot(block,gen,out genders[i]);
+    if(result[2+i]!="-")constants[i]=U32(block,16);
    }
    int request=6;
    Func<int,int,byte[]> read=(addr,len)=>Read(client,++request,addr,len);
@@ -1174,22 +1321,32 @@ internal sealed class PartyReader {
      summary=CtrSummary(prefix,result,read);
     }catch(SocketException){}catch(InvalidDataException){}
     try{
-     result[8]=CtrOpponent(prefix,read,result,out genders[6]);
+     result[8]=CtrOpponent(prefix,read,result,out genders[6],out constants[6]);
     }
     catch(SocketException){}catch(InvalidDataException){}
    }
-   if(summary!=null){
+   if(result[2]!="-"){
     try{care=CtrCare(prefix,read);}catch(SocketException){}catch(InvalidDataException){}
+   }
+   int stones=0;
+   if(result[2]!="-"){
+    try{stones=CtrStones(prefix,read);}catch(SocketException){}catch(InvalidDataException){}
    }
    if(timers){
     try{result[0]=CtrHid(read);}
     catch(SocketException){}catch(InvalidDataException){}
    }
+   int last=11+(summary==null?0:1)+(care==null?0:1);
+   Array.Resize(ref result,last+1);
+   result[last]="stones "+stones;
   }
-  Array.Resize(ref result,summary==null?11:care==null?12:13);
-  if(care!=null)result[12]=care;
+  if(care!=null)result[summary==null?11:12]=care;
   if(summary!=null)result[11]=summary;
   result[10]="genders "+String.Join(" ",genders);
+  if(Array.Exists(result,r=>r!=null&&r.StartsWith("265 ",StringComparison.Ordinal))){
+   Array.Resize(ref result,result.Length+1);
+   result[result.Length-1]="ec "+String.Join(" ",constants);
+  }
   return result;
  }
 }
@@ -1234,7 +1391,7 @@ public partial class Pilot {
    string file=Path.Combine(folder,"frame");
    if(!File.Exists(file))return null;
    var data=File.ReadAllLines(file);
-   if(data.Length!=10&&(data.Length!=11||!data[10].StartsWith("stats ")))return null;
+   if(!PartyReader.CubeFrame(data))return null;
    string[] head=data[0].Split();
    return head.Length>=6&&head[3]==code?data:null;
   }

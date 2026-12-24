@@ -581,7 +581,7 @@ public sealed partial class Library:Form {
   if(dolphinFolder!=null&&active!=null&&codes.ContainsKey(active))return DolphinWindow(external,codes[active]);
   external.Refresh();return external.MainWindowHandle;
  }
- string dolphinFolder;
+ string dolphinFolder,dolphinUser;
  void WatchDolphinMenu(Process child,string path,string folder){
   var poll=new Timer{Interval=100};
   string request=Path.Combine(folder,"menu.request"),visible=Path.Combine(folder,"party.visible");
@@ -607,7 +607,7 @@ public sealed partial class Library:Form {
  }
  void OpenDolphinField(string path,bool spot){
   if(external==null||active!=path||dolphinFolder==null)return;
-  pilot.OpenCube(new Pilot.CubeSession{Child=external,Spot=spot,Path=path,Code=codes[path],Directory=dolphinFolder,Revision=revisions[path]});
+  pilot.OpenCube(new Pilot.CubeSession{Child=external,Spot=spot,Path=path,Code=codes[path],Directory=dolphinFolder,UserFolder=dolphinUser,Revision=revisions[path]});
  }
  void OpenMonitor(Process process,string code,string platform,string folder){
   if(monitor==null||monitor.IsDisposed||monitor.Game!=process){
@@ -621,12 +621,133 @@ public sealed partial class Library:Form {
  }
 
  string externalTitle;
- void LaunchExternal(int mode){
+ // GC6J01, bundled Real96 4f31abb82e. Cold boots at 1700000000 and
+ // 1700000001 gave F4DA6E0C and F744692C. One second adds 40,500,000.
+ // Divide by 32 before inverting the odd multiplier modulo 2^27.
+ const uint ColoEpochSeed=0x02683E0C,ColoPeriod=1u<<27;
+ static readonly DateTime ColoEpoch=new DateTime(2000,1,1,0,0,0,DateTimeKind.Utc);
+ struct ClockRow{
+  internal uint Seconds,Seed;
+  internal int Advances;
+ }
+ // Same Seed recurs every 2^27 seconds. Store only one entry per advance.
+ // GC6J01 cold-boot observations on Dolphin 4f31abb82e. Both started one higher.
+ internal static readonly HashSet<uint> MissedOrigins=new HashSet<uint>{0x7b0d3e2c,0x599bba8c};
+ static List<ClockRow> ColoTimes(uint origin,uint target,int min,int max,DateTime end){
+  var rows=new List<ClockRow>();
+  long until=(long)(end.Date-ColoEpoch).TotalSeconds;
+  unchecked{
+   uint seed=target;
+   for(int i=0;i<=max;i++){
+    if(i>=min&&((seed-origin)&31)==0){
+     uint sec=(((seed-origin)>>5)*0x4e4069u)&(ColoPeriod-1);
+     if(sec<until&&(origin!=ColoEpochSeed||!MissedOrigins.Contains(seed)))rows.Add(new ClockRow{Seconds=sec,Seed=seed,Advances=i});
+    }
+    seed=(seed-2531011u)*0xb9b33155u;
+   }
+  }
+  return rows;
+ }
+ internal string ColoTarget="";
+ async void StartColoClock(){await ChooseColoClock(this,null,ColoTarget,105365);}
+ internal async System.Threading.Tasks.Task<bool> ChooseColoClock(Form owner,Pilot.CubeSession session,string selected,int reserve){
+  bool restart=session!=null;
+  string path=restart?session.Path:Current;
+  if(path==null||!codes.ContainsKey(path)||codes[path]!="GC6J"||
+     (restart?(active!=path||external!=session.Child):active!=null))return false;
+  using(var dialog=new Form{Text="GameCube RTC",StartPosition=FormStartPosition.CenterParent,Font=Font,
+   ClientSize=new Size(552,486),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,BackColor=Color.White}){
+   var startSeed=new TextBox{Text=ColoEpochSeed.ToString("X8"),CharacterCasing=CharacterCasing.Upper,MaxLength=8};
+   var target=new TextBox{Text=selected,ReadOnly=restart,CharacterCasing=CharacterCasing.Upper,MaxLength=8};
+   var min=new NumericUpDown{Maximum=10000000,ThousandsSeparator=true,Increment=1000,Value=reserve};
+   var max=new NumericUpDown{Maximum=10000000,ThousandsSeparator=true,Increment=1000,Value=reserve+100000};
+   var end=new DateTimePicker{Format=DateTimePickerFormat.Custom,CustomFormat="yyyy-MM-dd",MinDate=ColoEpoch.AddDays(1),MaxDate=new DateTime(2099,12,31),Value=ColoEpoch.AddDays(1554)};
+   var search=new Button{Text=UI.T("检索","Search")};
+   var launch=new Button{Text=restart?UI.T("重启游戏","Restart game"):UI.T("启动游戏","Start game"),DialogResult=DialogResult.OK};
+   var cancel=new Button{Text=UI.T("取消","Cancel"),DialogResult=DialogResult.Cancel};
+   var note=new Label{ForeColor=muted,Text=restart?UI.T("重启会丢失未保存的进度。请从记忆卡继续游戏，读取即时存档会恢复旧 Seed。","Restarting discards unsaved progress. Continue from the memory card. Loading a state restores its old Seed."):
+    UI.T("仅本次启动使用 RTC。请从记忆卡继续游戏，读取即时存档会恢复旧 Seed。","RTC applies to this launch only. Continue from the memory card. Loading a state restores its old Seed.")};
+   var grid=new ListView{View=View.Details,VirtualMode=true,MultiSelect=false,FullRowSelect=true,HideSelection=false,HeaderStyle=ColumnHeaderStyle.Nonclickable};
+   grid.Columns.Add(UI.T("时间","Time")+" (UTC)",226);grid.Columns.Add(UI.T("帧数","Advances"),124);grid.Columns.Add("Seed",130);
+   var info=new Label{ForeColor=ink,TextAlign=ContentAlignment.MiddleLeft};
+   var captions=new[]{"Origin Seed",UI.T("最小帧数","Min Advance"),UI.T("目标Seed","Target Seed"),UI.T("最大帧数","Max Advance"),UI.T("最后日期","End Date")};
+   Control[] fields={startSeed,min,target,max,end};
+   for(int i=0;i<fields.Length;i++){
+    int x=16+i%2*268,y=16+i/2*37;
+    var label=new Label{Text=captions[i],TextAlign=ContentAlignment.MiddleLeft};
+    label.SetBounds(x,y,100,29);fields[i].SetBounds(x+101,y,149,29);
+    dialog.Controls.AddRange(new Control[]{label,fields[i]});
+   }
+   search.SetBounds(385,87,149,32);grid.SetBounds(16,132,518,236);
+   note.SetBounds(16,379,518,51);info.SetBounds(16,435,248,36);
+   cancel.SetBounds(273,435,116,36);launch.SetBounds(400,435,134,36);
+   dialog.Controls.AddRange(new Control[]{search,grid,note,info,launch,cancel});
+   dialog.CancelButton=cancel;
+   var rows=new List<ClockRow>();
+   var ends=new List<int>();
+   Func<int,ClockRow> rowAt=index=>{
+    int k=ends.BinarySearch(index+1);if(k<0)k=~k;
+    var row=rows[k];row.Seconds+=ColoPeriod*(uint)(index-(k==0?0:ends[k-1]));return row;
+   };
+   grid.RetrieveVirtualItem+=(o,e)=>{
+    var r=rowAt(e.ItemIndex);
+    e.Item=new ListViewItem(new[]{ColoEpoch.AddSeconds(r.Seconds).ToString("yyyy-MM-dd HH:mm:ss"),r.Advances.ToString("N0"),r.Seed.ToString("X8")});
+   };
+   grid.SelectedIndexChanged+=(o,e)=>launch.Enabled=grid.SelectedIndices.Count==1;
+   dialog.AcceptButton=launch;
+   EventHandler reset=(o,e)=>{
+    grid.SelectedIndices.Clear();grid.VirtualListSize=0;launch.Enabled=false;info.Text="";
+    uint value;
+    search.Enabled=min.Value<=max.Value&&uint.TryParse(startSeed.Text,System.Globalization.NumberStyles.HexNumber,null,out value)&&uint.TryParse(target.Text,System.Globalization.NumberStyles.HexNumber,null,out value);
+   };
+   startSeed.TextChanged+=reset;target.TextChanged+=reset;min.ValueChanged+=reset;max.ValueChanged+=reset;end.ValueChanged+=reset;
+   search.Click+=(o,e)=>{
+    reset(null,null);
+    rows=ColoTimes(Convert.ToUInt32(startSeed.Text,16),Convert.ToUInt32(target.Text,16),(int)min.Value,(int)max.Value,end.Value);
+    ends.Clear();int total=0;
+    long last=(long)(end.Value.Date-ColoEpoch).TotalSeconds-1;
+    foreach(var r in rows){total+=1+(int)((last-r.Seconds)/ColoPeriod);ends.Add(total);}
+    grid.VirtualListSize=total;
+    info.Text=total.ToString("N0")+UI.T(" 条"," results");
+    if(total>0){grid.SelectedIndices.Add(0);grid.Items[0].Focused=true;grid.EnsureVisible(0);launch.Enabled=true;}
+   };
+   dialog.Shown+=(o,e)=>{reset(null,null);if(search.Enabled)search.PerformClick();};
+   ClockRow chosen=new ClockRow();
+   bool confirmed=false;
+   launch.Click+=(o,e)=>{
+    if(grid.SelectedIndices.Count!=1){dialog.DialogResult=DialogResult.None;return;}
+    chosen=rowAt(grid.SelectedIndices[0]);confirmed=true;
+   };
+   if(dialog.ShowDialog(owner)!=DialogResult.OK||!confirmed)return false;
+   uint rtc=946684800u+chosen.Seconds,origin=chosen.Seed;
+   int calls=chosen.Advances;
+   ColoTarget=target.Text;
+   if(restart){
+    if(external!=session.Child||active!=path||!File.Exists(Path.Combine(Pilot.Resource("Dolphin"),"Dolphin.exe")))return false;
+    var old=external;old.Refresh();
+    if(!old.CloseMainWindow())return false;
+    owner.Enabled=false;
+    // The existing UI-thread Exited handler releases the process and screenshot watcher.
+    for(int i=0;i<300&&external==old;i++)await System.Threading.Tasks.Task.Delay(100);
+    if(owner.IsDisposed||IsDisposed||external!=null||active!=null)return false;
+   }
+   LaunchExternal(0,rtc,origin,path);
+   if(external==null||active!=path)return false;
+   if(restart){
+    session.Child=external;session.Directory=dolphinFolder;session.UserFolder=dolphinUser;
+    session.RtcOrigin=origin;session.RtcCalls=calls;
+    session.Ready=false;session.Id=session.Seed=session.Frame=0;
+   }
+   return true;
+  }
+ }
+ void LaunchExternal(int mode,uint? rtc=null,uint origin=0,string launchPath=null){
+  string gamePath=launchPath??Current;
   try{
    if(external!=null&&!external.HasExited){
     var handle=ExternalWindow();ShowWindow(handle,9);SetForegroundWindow(handle);if(mode==5)ShowConsole();return;
    }
-   string platform=Platform(GroupOf(Current));
+   string platform=Platform(GroupOf(gamePath));
    string name=platform=="GC"?"Dolphin":platform=="3DS"?"azahar":platform=="NDS"?"melonDS":"mGBA";
    string root=Path.GetDirectoryName(index);
    string setting=Path.Combine(root,name+".path");
@@ -641,7 +762,7 @@ public sealed partial class Library:Form {
    }
    string dir=Path.GetDirectoryName(exe);
    if(name=="mGBA")Pilot.ApplyKeyboard(Path.Combine(dir,"config.ini"),false);
-   string args=(platform=="GC"?"-e ":"")+"\""+Current+"\"";
+   string args=(platform=="GC"?"-e ":"")+"\""+gamePath+"\"";
    var start=new ProcessStartInfo(exe,args){WorkingDirectory=dir,UseShellExecute=false};
    string shotSource=null;
    dolphinFolder=null;
@@ -651,12 +772,17 @@ public sealed partial class Library:Form {
    }
    if(platform=="GC"){
     // Session-only override. Leave Dolphin's standalone preferences intact.
+    if(rtc.HasValue){
+     if(exe!=packaged||codes[gamePath]!="GC6J")throw new InvalidOperationException("GC6J / Dolphin 4f31abb82e");
+     args="-C Dolphin.Core.EnableCustomRTC=True -C Dolphin.Core.CustomRTCValue="+rtc.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)+" "+args;
+     start.EnvironmentVariables["PRP_RTC_ORIGIN"]=origin.ToString("X8");
+    }
     args="-C Dolphin.Display.RenderToMain=True "+args;
     start.Arguments=args;
     dolphinFolder=Path.Combine(root,"sessions",Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(dolphinFolder);
     start.EnvironmentVariables["PRP_SESSION"]=dolphinFolder;
-    start.EnvironmentVariables["PRP_CODE"]=codes[Current];
+    start.EnvironmentVariables["PRP_CODE"]=codes[gamePath];
     if(exe==packaged){
      if(File.Exists(Path.Combine(dir,@"QtPlugins\generic\prppilot.dll"))){
       start.EnvironmentVariables["QT_QPA_GENERIC_PLUGINS"]="prppilot";
@@ -664,7 +790,7 @@ public sealed partial class Library:Form {
      }
      string user=Path.Combine(root,"Dolphin","User");
      Directory.CreateDirectory(user);
-     shotSource=Path.Combine(user,"ScreenShots");
+     dolphinUser=user;shotSource=Path.Combine(user,"ScreenShots");
      Pilot.ApplyDolphinKeyboard(user);
      start.Arguments="-u \""+user+"\" " +args;
     }else{
@@ -672,7 +798,7 @@ public sealed partial class Library:Form {
       Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Dolphin Emulator");
      if(!Directory.Exists(folder)&&!File.Exists(Path.Combine(dir,"portable.txt")))
       folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Dolphin Emulator");
-     shotSource=Path.Combine(folder,"ScreenShots");
+     dolphinUser=folder;shotSource=Path.Combine(folder,"ScreenShots");
      if(Directory.Exists(folder)||File.Exists(Path.Combine(dir,"portable.txt"))){
       try{Pilot.ApplyDolphinKeyboard(folder,true);}
       catch(Exception error){MessageBox.Show(this,error.Message,UI.T("未同步截图键","Screenshot shortcut unchanged"));}
@@ -681,13 +807,13 @@ public sealed partial class Library:Form {
    }
    FileSystemWatcher shots=null;
    if(shotSource!=null){
-    try{shots=WatchShots(shotSource,ShotFolder(codes[Current]),codes[Current],platform=="GC");}
+    try{shots=WatchShots(shotSource,ShotFolder(codes[gamePath]),codes[gamePath],platform=="GC");}
     catch(Exception error){MessageBox.Show(this,error.Message,UI.T("无法归档截图","Cannot archive screenshots"));}
    }
    Process proc;
    try{proc=Process.Start(start);}catch{if(shots!=null)shots.Dispose();throw;}
    if(shots!=null)proc.Exited+=(o,e)=>shots.Dispose();
-   external=proc;externalTitle=GameName(GroupOf(Current));active=Current;
+   external=proc;externalTitle=GameName(GroupOf(gamePath));active=gamePath;
    if(platform=="GC"&&start.EnvironmentVariables["QT_QPA_GENERIC_PLUGINS"]=="prppilot")
     WatchDolphinMenu(proc,active,dolphinFolder);
    proc.SynchronizingObject=this;
@@ -866,7 +992,7 @@ public sealed partial class Library:Form {
   }
  }
  static Form CreditsDialog(Font font){
-  var dialog=new Form{Text=UI.T("关于 PokeRNGPilot","About PokeRNGPilot"),StartPosition=FormStartPosition.CenterParent,Font=font,BackColor=Color.White,MinimizeBox=false,ClientSize=new Size(710,536),Padding=new Padding(16)};
+  var dialog=new Form{Text=UI.T("关于 PokeRNGPilot","About PokeRNGPilot")+" "+Program.VersionLabel,StartPosition=FormStartPosition.CenterParent,Font=font,BackColor=Color.White,MinimizeBox=false,ClientSize=new Size(710,536),Padding=new Padding(16)};
   dialog.MinimumSize=dialog.Size;
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3};
   layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -920,7 +1046,7 @@ public sealed partial class Library:Form {
   group("PokeLua LuaScripts pk_emu_scripts PokeRNG-LuaScripts",UI.T("脚本","Scripts"));
   group("PokemonRNGGuides PokemonRNGGuides_CHN PokémonRNG blog.bzl-web.com DragonflyCave",UI.T("教程与机制","Guides"));
   group("SDL libepoxy Lua Qt",UI.T("运行库","Libraries"));
-  group("fusion-pixel-font Haku76.github.io PSPCN PMDCollab",UI.T("界面与素材","Design & art"));
+  group("fusion-pixel-font Haku76.github.io PSPCN PMDCollab sprites",UI.T("界面与素材","Design & art"));
   var rows=new List<ListViewItem>();
   var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   Action<string,string,string> add=(name,owner,url)=>{
@@ -1259,6 +1385,8 @@ public sealed partial class Library:Form {
      var dir=GameFolder("states",codes[Current]);Directory.CreateDirectory(dir);
      Process.Start("explorer.exe","\""+dir+"\"");
     });
+   if(Current!=null&&codes[Current]=="GC6J"&&active==null)
+    menu.Items.Add("GameCube RTC…",null,(sender,args)=>BeginInvoke(new Action(StartColoClock)));
    if(Current!=null)menu.Items.Add(UI.T("打开截图位置","Open screenshots folder"),null,(sender,args)=>{
     try{Process.Start("explorer.exe","\""+ShotFolder(codes[Current])+"\"");}
     catch(Exception error){MessageBox.Show(this,error.Message);}

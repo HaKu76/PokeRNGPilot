@@ -93,7 +93,7 @@ for version, code in enumerate("ADA APA CPU IPK IPG IRB IRA IRE IRD".split()):
         lines.append(("A", en[area], zh.get(area, en[area]), ",".join(headers.get(area, []))))
         for (flag, method, ranges), periods in sorted(groups.items(), key=lambda item: item[0][:2]):
             for dex, (low, high) in ranges:
-                lines.append(("W", 0, f"{method}:" + "".join(periods) + f":{flag}", dex, low, high, ""))
+                lines.append(("W", area, f"{method}:" + "".join(periods) + f":{flag}", dex, low, high, ""))
     text = "".join("\t".join(map(str, line))+"\n" for line in lines)
     (root / f"assets/ironmon/wild{code}.gz").write_bytes(gzip.compress(text.encode(), mtime=0))
     print(code, len(result), len(lines))

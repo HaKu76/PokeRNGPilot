@@ -359,6 +359,7 @@ public partial class Pilot {
   }
   return result.ToArray();
  }
+ Func<string,string[],List<KeyValuePair<string,Func<bool>>>> staticEncounterActions;
  Form starterWindow;
  Label starterStatus;
  Button starterRun;
@@ -400,6 +401,18 @@ public partial class Pilot {
   };
   host.Controls.Add(title);return title;
  }
+ sealed class IVBound:NumericUpDown {
+  readonly int fallback;
+  internal IVBound(int initial){Maximum=31;fallback=initial;Value=initial;}
+  protected override void OnTextChanged(EventArgs e){
+   base.OnTextChanged(e);
+   if(Text.Length!=0||!UserEdit)return;
+   UserEdit=false;
+   Value=fallback;
+   UpdateEditText();
+   Select(0,Text.Length);
+  }
+ }
  static NumericUpDown[,] IVFields(Form f,int left,int top,EventHandler invalidate){
   var ivPanel=new Panel();
   ivPanel.SetBounds(left,top,666,104);f.Controls.Add(ivPanel);
@@ -432,7 +445,7 @@ public partial class Pilot {
      label.SetBounds(x,y,78,28);ivPanel.Controls.Add(label);
      continue;
     }
-    var field=bounds[row,i]=new NumericUpDown{Maximum=31,Value=row==0?0:31,AccessibleName=stats[i]+title};
+    var field=bounds[row,i]=new IVBound(row==0?0:31){AccessibleName=stats[i]+title};
     field.SetBounds(x,y,90,29);field.ValueChanged+=invalidate;ivPanel.Controls.Add(field);
    }
   }
@@ -977,6 +990,28 @@ public partial class Pilot {
    f.Hide();DockVisible();
   };
   AddGuide(f,grid,species,run,offsetTitle,entries,()=>plannedShiny);
+  var attachedTools=staticTools;
+  // Gen III party species are internal IDs. Route data uses National Dex numbers.
+  var internalNames=File.ReadAllLines(Resource(@"assets\ironmon\species.txt"));
+  staticEncounterActions=(location,record)=>{
+   var actions=new List<KeyValuePair<string,Func<bool>>>();
+   if(record[2]!="Static"||record[4]!=record[5])return actions;
+   Encounter match=null;
+   foreach(var candidate in entries){
+    if(candidate.Source!=2||candidate.Species<1||candidate.Species>internalNames.Length||
+       !internalNames[candidate.Species-1].StartsWith(record[3]+" ",StringComparison.Ordinal)||
+       !candidate.Name.EndsWith("Lv."+record[4],StringComparison.Ordinal))continue;
+    if(match!=null)return actions;
+    match=candidate;
+   }
+   if(match!=null)actions.Add(new KeyValuePair<string,Func<bool>>(UI.T("带入定点乱数","Use static encounter"),()=>{
+    if(f.IsDisposed||starterWindow!=f||!HasTracker(attachedTools)||starterActive||busy||seedSearch!=null||cursor!=null)return false;
+    category.SelectedItem=match.Category;
+    species.SelectedItem=match;
+    return species.SelectedItem==match;
+   }));
+   return actions;
+  };
   var toolsButton=new Button{Text=UI.T("脚本与自动化","Automation"),FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand};
   toolsButton.FlatAppearance.BorderColor=Color.LightGray;
   toolsButton.SetBounds(512,596,170,38);toolsButton.Anchor=AnchorStyles.Right|AnchorStyles.Bottom;
@@ -1083,7 +1118,7 @@ public partial class Pilot {
   category.SelectedIndexChanged+=(o,e)=>reflow();
   f.ClientSizeChanged+=(o,e)=>reflow();
   gen.CheckedChanged+=(o,e)=>{reflow();refreshSeed();};
-  f.Disposed+=(o,e)=>{if(starterWindow==f){refreshSeed=null;setStaticOrigin=null;}};
+  f.Disposed+=(o,e)=>{if(starterWindow==f){refreshSeed=null;setStaticOrigin=null;staticEncounterActions=null;}};
   reflow();refreshSeed();
   selectStarter=item=>{
    gen.Checked=true;category.SelectedIndex=0;species.SelectedIndex=3+item.Starter;

@@ -86,10 +86,10 @@ public partial class Pilot {
    Put(Steps,goal,16,60,294,54);goal.Font=new Font(Font,FontStyle.Bold);
    Put(Steps,guide,16,120,294,64);
    guide.Text=virus?UI.T("请停在此画面\n然后点击自动确认","Wait at the last EXP message.\nClick Auto confirm without pressing A."):
-    UI.T("选好精灵球，停在使用前\n然后点击自动投球","Choose a ball and wait at Use.\nClick Auto throw.");
+    UI.T("光标停在「使用」，不要按 A\n点击自动投球，挣脱后自动回退重试","Highlight Use without pressing A.\nAuto throw retries on breakout.");
    string image=Resource(@"assets\guides\"+p.romCode+(virus?@"\pokerus.png":@"\capture.png"));
    bool hasGuide=File.Exists(image);
-   if(hasGuide&&!virus)guide.Text=UI.T("请停在此画面，光标停在 つかう\n然后点击自动投球","Highlight Use.\nClick Auto throw.");
+   if(hasGuide&&!virus)guide.Text=UI.T("光标停在 つかう，不要按 A\n点击自动投球，挣脱后自动重试","Highlight Use without pressing A.\nAuto throw retries on breakout.");
    if(virus&&!hasGuide)guide.Text=UI.T("请停在获得经验值的画面\n然后点击自动确认","Wait at the EXP message.\nClick Auto confirm.");
    if(hasGuide){
     var pic=new WaitingImage();
@@ -241,6 +241,7 @@ public partial class Pilot {
     string line=Working?"9 0 0 0 0 0 0 0":String.Format("{0} {1} {2} {3} {4} {5} {6} {7}",Virus?22:21,
      t.Seed,state[0],state[2],pilot.data[1],offset.Value,t.Parameter,state[5]);
     line+=" "+job;
+    if(!Virus&&!Working)line+=" "+Threshold();
     if(Virus&&!Working){
      retry=0;
      uint nearest=1000001,alternate=0;
@@ -284,8 +285,10 @@ public partial class Pilot {
      var command=Array.Find(report,s=>s.StartsWith("capture-offset "));
      if(command!=null){
       var timing=command.Split(' ');int delay,index;
-      if(timing.Length==3&&int.TryParse(timing[1],out delay)&&int.TryParse(timing[2],out index)){
+      if(timing.Length>=3&&int.TryParse(timing[1],out delay)&&int.TryParse(timing[2],out index)){
        retry=index;observedOffset=delay;
+       if(timing.Length>=4&&Selected!=null&&timing[3]!=Selected.Seed.ToString("X8"))
+        goal.Text=UI.T("重试目标 Seed  ","Retry Seed  ")+timing[3];
       }
      }
     }

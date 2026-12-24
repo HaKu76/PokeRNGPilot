@@ -1,6 +1,7 @@
 """Read-only Gen IV BattleContext layout checks on local ROM overlays."""
 from pathlib import Path
-from struct import pack
+from struct import pack, unpack_from
+import re
 import sys
 
 import ndspy.rom
@@ -25,6 +26,25 @@ def verify(path):
         # not the current battle or the order values during a switch.
         if data.count(pack("<I", address)) < 2:
             raise AssertionError(f"{game!r} overlay {overlay}: missing {address:#x}")
+    # Follow Me targeting reads the side word at context + 0x1c4
+    # (field + 0x44), tests bit 20 and extracts bits 21-22. JP DP
+    # emits an explicit CMP before BEQ, other builds use the shift flags.
+    marker = rb"\x08\x58\xc1\x02\xc9\x0f(?:\x00\x29)?.\xd0\x40\x02[\x80-\x82]\x0f"
+    for match in re.finditer(marker, data, re.S):
+        at = match.start() - 6
+        if data[at+1] in (0x48, 0x49):  # LDR literal
+            address = ((at + 4) & ~3) + 4 * data[at]
+            base = unpack_from("<I", data, address)[0]
+        elif data[at:at+2] == bytes.fromhex("8000"):  # LSLS r0, r0, #2
+            if bytes.fromhex("7120") not in data[at-32:at]:
+                continue
+            base = 0x71 << 2
+        else:
+            continue
+        if base == 0x180 + 0x44:
+            break
+    else:
+        raise AssertionError(f"{game!r} overlay {overlay}: Follow Me side word")
     return 1
 
 

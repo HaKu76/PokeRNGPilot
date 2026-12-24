@@ -91,7 +91,8 @@ jobs:
           7z x dolphin.7z -odolphin-package
           if ($LASTEXITCODE -ne 0) { throw "Could not extract Dolphin" }
           Copy-Item dolphin-package/Dolphin-x64 -Destination dist/Dolphin -Recurse
-          Copy-Item scripts/dolphin.lua dist/Dolphin/Sys/Scripts/_Pilot.lua
+          cmake -P tools/sync_dolphin.cmake
+          if ($LASTEXITCODE) { throw "Dolphin configuration failed" }
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
@@ -117,25 +118,6 @@ jobs:
           foreach ($item in 'Dolphin/Dolphin.exe','Dolphin/QtPlugins/generic/prppilot.dll','Dolphin/Sys/Scripts/_Pilot.lua','melonDS/melonDS.exe','docs/platinum.md','PokeRNGPilot.exe','pilot_desktop.dll','pilot_pf3.dll') {
             if (!(Test-Path -LiteralPath "dist/$item")) { throw "Missing $item" }
           }
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.8.3'
-          arch: win64_msvc2022_64
-          archives: qtbase
-          cache: true
-      - name: Build Dolphin menu and check embedded viewport
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S tools/dolphin_menu -B work/menu-build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
-          cmake --build work/menu-build --config Release
-          $env:QT_QPA_PLATFORM="offscreen"
-          foreach ($code in "GC6J","GXXJ") {
-            $env:PRP_CODE=$code
-            & work/menu-build/Release/menu_check.exe
-            if ($LASTEXITCODE) { throw "Dolphin menu check failed for $code" }
-          }
-          New-Item -ItemType Directory -Force dist/Dolphin/QtPlugins/generic
-          Copy-Item work/menu-build/Release/generic/prppilot.dll dist/Dolphin/QtPlugins/generic/
       - name: Bundle latest stable Azahar and check RPC compatibility
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -154,3 +136,28 @@ jobs:
           name: PokeRNGPilot-Windows-x64
           path: dist/
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PokeRNGPilot-Windows-x64
+          path: dist
+      - name: Publish Windows x64 portable ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = (Get-Item dist/PokeRNGPilot.exe).VersionInfo.ProductVersion
+          if ($version -ne $tag) { throw "Executable version $version does not match $tag" }
+          $zip = "PokeRNGPilot-$tag-Windows-x64.zip"
+          Push-Location dist
+          7z a -tzip "../$zip" .\*
+          if ($LASTEXITCODE) { throw "ZIP creation failed" }
+          Pop-Location
+          gh release create $tag $zip --repo $env:GITHUB_REPOSITORY --verify-tag --title "PokeRNGPilot $tag" --generate-notes

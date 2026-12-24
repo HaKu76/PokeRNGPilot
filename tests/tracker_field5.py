@@ -1,6 +1,8 @@
 """Offline field layout check. Uses local ROMs only and never writes game data."""
 from pathlib import Path
 import struct
+import subprocess
+import tempfile
 import sys
 
 import ndspy.rom
@@ -8,7 +10,7 @@ from ndspy.narc import NARC
 import ndspy.codeCompression
 
 
-def verify(path, profiles):
+def verify(path, profiles, folder=None):
     with path.open("rb") as f:
         code = f.read(16)[12:16].decode("ascii", errors="replace")
     if code not in profiles or code[:3] not in ("IRB", "IRA", "IRE", "IRD"):
@@ -51,6 +53,18 @@ def verify(path, profiles):
         assert ranges[move] == target, (code, move, ranges[move], target)
     overlays = rom.loadArm9Overlays([key,key+2])
     overlay = overlays[key]
+    # SWAN IRDO HandlerPersimBerry and its use callback pass condition 6.
+    # The default berry dispatcher calls CheckCondition, which indexes
+    # BattleMon + 0x1c + 4 * condition and tests the low three bits.
+    data = overlay.data
+    berry = bytes.fromhex("08b5062300f032f808bd000008b5062300f04ef808bd0000")
+    check = bytes.fromhex("89004018c0694007400f01d00120704700207047")
+    assert data.count(berry) == data.count(check) == 1, code
+    branch = data.index(berry) + 0x13e
+    hi, lo = struct.unpack_from("<HH", data, branch)
+    assert hi & 0xf800 == 0xf000 and lo & 0xf800 == 0xf800, code
+    dest = branch + 4 + ((hi & 2047) - 2048) * 4096 + (lo & 2047) * 2
+    assert dest == data.index(check), code
     side = overlays[key+2]
     assert side.ramAddress == 0x06898020 and side.bssSize == 0x1c0, code
     assert side.data[0xbfc:0xc08] == bytes.fromhex("e0214143244a280151180c18"), code
@@ -120,10 +134,14 @@ def verify(path, profiles):
     offset = getter - 1 - overlay.ramAddress
     # The field flag table is indexed by four-byte words at field + 0x148.
     assert data[offset:offset+12] == bytes.fromhex("890041185220800008587047"), code
+    if folder is not None:
+        # Pass only the loaded overlay to the compiled reader, never a save.
+        name = f"{code}_{overlay.ramAddress-0x2000000}_{profiles[code]-0x2000000}_{field-0x2000000}_{wrapper}.bin"
+        (folder / name).write_bytes(data)
     delta = profiles[code] - field
     if code[3] not in "JDFIOS":
         print(code, "unverified region, observed delta", hex(delta))
-        return 0
+        return int(folder is not None)
     expected = (0x3E600 if bw else 0x40AE4) if code[3] == "J" else (0x3E5C0 if bw else 0x40B04)
     assert delta == expected, (code, hex(delta))
     return 1
@@ -132,8 +150,12 @@ def verify(path, profiles):
 if __name__ == "__main__":
     lines = Path("assets/ironmon/nds.txt").read_text().splitlines()
     profiles = {s.split()[0]: int(s.split()[2]) for s in lines if s.startswith("IR")}
-    files = [Path(s) for s in sys.argv[1:]] or Path("roms").rglob("*.nds")
-    count = sum(verify(path, profiles) for path in files)
+    files = [Path(s) for s in sys.argv[1:] if s != "--reader"] or Path("roms").rglob("*.nds")
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) if "--reader" in sys.argv else None
+        count = sum(verify(path, profiles, folder) for path in files)
+        if folder and count:
+            subprocess.run(["powershell", "-NoProfile", "-File", "tests/tracker_field_reader.ps1", tmp], check=True)
     if not count:
         raise SystemExit("No supported local Gen V ROMs found")
     print("Verified Gen V field and weather layouts:", count)

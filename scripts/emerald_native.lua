@@ -47,6 +47,37 @@ local function gameStats(save)
  end
  return table.concat(values," ")
 end
+-- SaveBlock1: RS keeps both BoxPokemon together, then mail and EXP.
+local function daycare3(save)
+ local base=save+(rs and 0x2f9c or frlg and 0x2f80 or 0x3030)
+ local function slot(addr)
+  local flags=emu:read8(addr+19)
+  if flags&1~=0 then return nil end
+  if flags&2==0 then return 0 end
+  local pid=read(addr)
+  local mask=pid~read(addr+4)
+  local order=pid%24
+  local growth=order<6 and 0 or ({1,1,2,3,2,3})[order%6+1]
+  local misc=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
+  local sum,id,item,iv=0,0,0,0
+  for i=0,11 do
+   local word=(read(addr+32+i*4)~mask)&0xffffffff
+   sum=sum+(word&65535)+(word>>16)
+   if i==growth*3 then id,item=word&65535,word>>16 end
+   if i==misc*3+1 then iv=word&0x3fffffff end
+  end
+  if sum&65535~=emu:read16(addr+28) or id<1 or id>411 or (id>251 and id<277) then return nil end
+  return id,table.concat({id,pid,read(addr+4),item,iv}," ")
+ end
+ local a,pa=slot(base)
+ local b,pb=slot(base+(rs and 80 or 140))
+ if not a or not b then return end
+ local flags=save+(rs and 0x1220 or frlg and 0xee0 or 0x1270)
+ local egg=frlg and 0x266 or 0x86
+ return table.concat({"care",a>0 and 1 or 0,a>0 and read(base+(rs and 272 or 136)) or 0,
+  b>0 and 1 or 0,b>0 and read(base+276) or 0,(emu:read8(flags+egg//8)>>(egg%8))&1,a,b}," "),
+  pa and pb and ("parents "..pa.." "..pb) or nil
+end
 local function trainerFlags(save)
  local first=save+(rs and 0x1220 or frlg and 0xee0 or 0x1270)+0x500//8
  local bytes={}
@@ -261,6 +292,44 @@ local function daycare()
  return ready,255-emu:read8(a-4),(rs or frlg) and emu:read16(a) or read(a)
 end
 local fieldKind,goalPid,goalIV,wildTrial
+-- Walk between the daycare counter and the tile immediately below it.
+-- Coordinates change before the step counter, so release on movement.
+local eggWalk
+local function beginEggWalk(trainer)
+ local base=rs and block1 or read(block1)
+ local ready,steps=daycare()
+ if ready~=false or steps==1 or not trainerReady(trainer) or ids()~=trainer or not select(2,daycare3(base)) then stage=-4 return end
+ start=emu:saveStateBuffer(0)
+ if not start then stage=-3 return end
+ eggWalk={base=base,map=emu:read16(base+4),x=emu:read16(base),y=emu:read16(base+2),down=true,trainer=trainer}
+ stage,left,n=25,steps,0
+end
+local function walkDaycare()
+ local w=eggWalk
+ local ready,steps=daycare()
+ local b=w.base
+ emu:setKeys(0)
+ if ready~=false or ids()~=w.trainer or (not rs and read(block1)~=b) or
+    emu:read16(b+4)~=w.map or emu:read16(b)~=w.x then finish(-4) return end
+ local y=emu:read16(b+2)
+ if y~=w.y and y~=w.y+1 then finish(-4) return end
+ if steps~=left then
+  if steps~=((left-1)&255) or y~=w.y+(w.down and 1 or 0) then finish(-4) return end
+  left,n,w.down=steps,0,not w.down
+ end
+ n=n+1
+ local button=w.down and 128 or 64
+ if left==1 then
+  -- Face the free tile before timing the last step.
+  if n==3 then emu:setKeys(button)
+  elseif n>=28 then
+   w.checkpoint=emu:saveStateBuffer(0)
+   w.button=button
+   left=button finish(w.checkpoint and 26 or -3)
+  end
+ elseif n>90 then finish(-4)
+ elseif n>=3 and y==w.y+(w.down and 0 or 1) then emu:setKeys(button) end
+end
 local function eggMatches(pid)
  return pid==((rs or frlg) and goalPid&65535 or goalPid)
 end
@@ -351,10 +420,11 @@ local function battleText()
 end
 local battleSlot,battleHp,battleStatus,prevRoll,sampleDelay,capture
 -- BtlController_EmitBallThrowAnim writes [13, shakes] before any catch
--- dialogue. Address displacement follows Ironmon's sBattleBuffersTransferData.
-local throwBuffer
-if not rs then throwBuffer=mons-(frlg and 0x1370 or 0x1374)
-elseif en then throwBuffer=0x03004040 end
+-- dialogue. Verified against the literal loaded by the throw command
+-- emitter, including Japanese builds where the relative layout differs.
+local throwBuffer=rs and (jp and 0x03003fb0 or en and 0x03004040 or 0x03004050)
+ or frlg and (jp and 0x020227e4 or 0x02022874)
+ or (jp and 0x020229c4 or 0x02022d10)
 local function throwCommand()
  return throwBuffer and emu:read16(throwBuffer) or -1
 end
@@ -469,7 +539,8 @@ local function battleStart(kind,goal,pid,hp,trainer,offset,param,status,job,alte
    candidates={},seen={},alternate=alternate,scanning=true}
  elseif hp==0 or param<1 or param>12 or (param~=5 and emu:read16(selection)~=param) then stage=-4 return end
  fieldKind,battleSlot,goalPid,battleHp,battleStatus=kind,param,pid,hp,status
- if kind==21 then capture={goal=goal,offset=offset,used={[offset]=true},tries=0} end
+ if kind==21 then capture={goal=goal,offset=offset,used={[offset]=true},tries=0,
+  first=seed(),threshold=alternate,targets=1} end
  sampleDelay,left,prevRoll=nil,0,nil
  owner,press,n,key=trainer,goal,0,1
  press=beforeRoll(goal,offset)
@@ -577,9 +648,9 @@ local function retryCapture(reason)
  c.probe=false
  c.measured=sampleDelay or c.measured
  if not c.measured then left=0 finish(-9) return end
- -- Adjacent frame boundaries can straddle the first shake call. Retry
- -- distinct offsets only, before the ball is thrown.
- if c.tries<5 then
+ -- The VBA guides recommend both neighboring timings. A frame may
+ -- skip the target entirely, so also try later four-shake windows.
+ while c.tries<20 do
   for _,delta in ipairs({0,-1,1,-2,2}) do
    local value=c.measured+delta
    if value>0 and value<=10000 and not c.used[value] then
@@ -595,6 +666,27 @@ local function retryCapture(reason)
     end
    end
   end
+  if c.targets>=4 or not c.threshold or c.threshold<1 or c.threshold>65536 then break end
+  local found=false
+  local candidate=advanceSeed(c.goal,7)
+  for i=distance(c.first,c.goal)+8,1000000 do
+   candidate=nextSeed(candidate)
+   local r=nextSeed(candidate)
+   if r>>16<c.threshold then
+    local hits=1
+    for k=2,4 do
+     r=nextSeed(r)
+     if r>>16>=c.threshold then break end
+     hits=hits+1
+    end
+    if hits==4 then
+     c.goal,c.used,c.targets=candidate,{},c.targets+1
+     found=true
+     break
+    end
+   end
+  end
+  if not found then break end
  end
  left=c.measured
  finish(-1)
@@ -843,6 +935,13 @@ local function pokemon(addr)
 end
 -- Opponent A. Japanese builds differ from the international RAM layout.
 -- The tracker cross-checks all party slots against the vanilla roster.
+local attacks={1,1,2,3,2,3,0,0,0,0,0,0,2,3,1,1,3,2,2,3,1,1,3,2}
+local function partyGear(addr,order,mask,growth)
+ local base=addr+32+attacks[order+1]*12
+ local a,b,pp=read(base)~mask,read(base+4)~mask,read(base+8)~mask
+ local item=((read(addr+32+growth*12)~mask)>>16)&65535
+ return a,b,pp,item
+end
 local function trainerParty()
  local mode=read(flagsAddr)
  if mode&0x4a~=8 then return "" end -- exclude link and multi battles
@@ -851,7 +950,7 @@ local function trainerParty()
   or (jp and 0x203886a or 0x2038bca)
  local id=emu:read16(address)
  if id==0 or id>1023 then return "" end
- local slots={}
+ local slots,values,gear={},{},{}
  local fainted=0
  for i=0,5 do
   local addr=enemy+100*i
@@ -861,13 +960,21 @@ local function trainerParty()
   local species,level=pokemon(addr):match("^(%d+) %d+ (%d+)")
   if not species or hp>maxhp then return "" end
   slots[#slots+1]=species.." "..level
+  local pid=read(addr)
+  local order=pid%24
+  local growth=order<6 and 0 or ({1,1,2,3,2,3})[order%6+1]
+  local a,b,pp,item=partyGear(addr,order,pid~read(addr+4),growth)
+  gear[#gear+1]=table.concat({a&65535,pp&255,(a>>16)&65535,(pp>>8)&255,
+   b&65535,(pp>>16)&255,(b>>16)&65535,(pp>>24)&255,item}," ")
+  for _,offset in ipairs({88,90,92,96,98,94}) do
+   values[#values+1]=emu:read16(addr+offset)
+  end
   if hp==0 then fainted=fainted|(1<<i) end
  end
  if #slots==0 then return "" end
- return "trainer-party "..id.." "..fainted.." "..table.concat(slots," ").."\n"
+ return "trainer-party "..id.." "..fainted.." "..table.concat(slots," ").."\ntrainer-stats "..id.." "..table.concat(values," ").."\ntrainer-gear "..id.." "..table.concat(gear," ").."\n"
 end
 -- Append tracker snapshots only while the panel is open.
-local attacks={1,1,2,3,2,3,0,0,0,0,0,0,2,3,1,1,3,2,2,3,1,1,3,2}
 -- BattlePokemon.statStages, reordered to match the tracker stat columns.
 local function battleStages(battle)
  if emu:read8(battle+0x18)~=6 then return "" end
@@ -885,8 +992,9 @@ local function battleTypes(battle,slot,addr)
  if a==9 or b==9 or a>17 or b>17 then return "" end
  local ability=emu:read8(battle+0x20)
  local pid=read(battle+0x48)
- local line=string.format("active3 %d %d %d %d 0 %d",slot,pid,a>9 and a-1 or a,b>9 and b-1 or b,ability)
- if addr and read(battle+0x50)&0x200000~=0 then
+ local status2=read(battle+0x50)
+ local line=string.format("active3 %d %d %d %d %d %d",slot,pid,a>9 and a-1 or a,b>9 and b-1 or b,(status2>>24)&1,ability)
+ if addr and status2&0x200000~=0 then
   if read(addr)~=pid or read(battle+0x54)~=read(addr+4) or emu:read16(battle+0x2c)~=emu:read16(addr+88)
    or emu:read8(battle+0x2a)~=emu:read8(addr+84) then return "" end
   local data={emu:read16(battle)}
@@ -934,10 +1042,8 @@ local function member(addr,battle)
  local misc=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
  local flags=read(addr+36+misc*12) ~ mask
  if flags&0x40000000~=0 then return "-" end
- local base=addr+32+attacks[order+1]*12
- local a,b,pp=read(base)~mask,read(base+4)~mask,read(base+8)~mask
  local growth=order<6 and 0 or ({1,1,2,3,2,3})[order%6+1]
- local item=((read(addr+32+growth*12)~mask)>>16)&65535
+ local a,b,pp,item=partyGear(addr,order,mask,growth)
  local virus=(read(addr+32+misc*12)~mask)&255
  -- EVs use the remaining substructure. Present Speed last like the stats.
  local ev=addr+32+(6-growth-attacks[order+1]-misc)*12
@@ -1274,6 +1380,15 @@ local function update()
      end
     elseif not start and (k==21 or k==22) then
      battleStart(k,a,b,c,d,offset,button,specie,job,alternate)
+    elseif not start and k==25 then beginEggWalk(d)
+    elseif not start and k==26 then
+     local w=eggWalk
+     eggWalk=nil
+     local ready,steps=daycare()
+     if stage~=26 or not w or not w.checkpoint or ready~=false or steps~=1 or
+        d~=w.trainer or ids()~=d or button~=w.button or emu:read16(w.base+4)~=w.map then stage=-4
+     elseif not emu:loadStateBuffer(w.checkpoint,0) then stage=-3
+     else fieldStart(20,a,b,c,d,offset,button,specie) end
     elseif not start and k==24 then
      fieldStart(18,seed(),0,0,d,0,button,1)
      if stage==8 then wildTrial.probe=true speciesId=0 end
@@ -1332,6 +1447,7 @@ local function update()
   end
  end
  if stage==13 or stage==14 then observe()
+ elseif stage==25 and prior==25 then walkDaycare()
  elseif stage==23 and prior==23 then seedBotFrame()
  elseif (stage==8 or stage==10 or stage==16) and stage==prior then staticStep()
  elseif stage==1 and replay then
@@ -1439,15 +1555,16 @@ local function update()
     if frlg and save>=0x02000000 and save<=0x0203c5ac then f:write("rival-name "..rivalName(save).."\n") end
     f:write("battle-result "..battleResult.."\n")
     f:write("foe-slots "..foe.." "..right.."\n")
+    local second="-"
     if battlers==4 and own>=0 then
-     local second=right>=0 and member(enemy+100*right,mons+264) or "-"
+     second=right>=0 and member(enemy+100*right,mons+264) or "-"
      f:write("double "..partner.." "..second.."\n")
     end
-    if own>=0 and foe>=0 and foe<6 then
+    if own>=0 and (opponent~="-" or second~="-") then
      if own<count then f:write(battleTypes(mons,own,party+100*own)) end
-     f:write(battleTypes(mons+88,6,enemy+100*foe))
+     if opponent~="-" then f:write(battleTypes(mons+88,6,enemy+100*foe)) end
      if partner>=0 then f:write(battleTypes(mons+176,partner,party+100*partner)) end
-     if right>=0 then f:write(battleTypes(mons+264,7,enemy+100*right)) end
+     if second~="-" then f:write(battleTypes(mons+264,7,enemy+100*right)) end
      f:write(fieldSummary(battlers).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n"..delayedSummary(battlers).."\n") end
     if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write("pal-keys "..(emu:getKeys()&1023).."\n")
@@ -1458,8 +1575,9 @@ local function update()
     if balls then f:write(balls.."\n") end
     local remaining=badges>=0 and repelSteps(save)
     if remaining then f:write("repel "..remaining.."\n") end
+    if stats then local care=daycare3(save);if care then f:write(care.."\n") end end
     if stats then f:write(stats.."\n") end
-    if opponent~="-" then f:write(trainerParty()) end
+    if opponent~="-" or second~="-" then f:write(trainerParty()) end
     if badges>=0 then f:write(trainerFlags(save).."\n") end
    end
    if tracking or not frlg then
@@ -1472,7 +1590,7 @@ local function update()
    if showBattle or tracking then f:write(battleText().."\n") end
    if showBattle then
     if fieldKind==21 and capture then
-     f:write(string.format("capture-offset %d %d\n",sampleDelay or capture.offset,capture.tries))
+     f:write(string.format("capture-offset %d %d %08X\n",sampleDelay or capture.offset,capture.tries,capture.goal))
     end
     if virusGoal and fieldKind==22 then
      f:write(string.format("virus-goal %d %d %d\n",virusGoal,infection and infection.offset or 0,
@@ -1492,6 +1610,8 @@ local function update()
    if wildTrial and not start then f:write("wild-end "..(wildTrial.value or 0).."\n") end
    local ready,steps,pid=daycare()
    if ready~=nil then
+    local _,parents=daycare3(rs and block1 or read(block1))
+    if parents then f:write(parents.."\n") end
     if rs or frlg then
      f:write(string.format("egg %d %d %04X\n",ready and 1 or 0,steps,pid))
     else

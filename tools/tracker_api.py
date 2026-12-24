@@ -101,6 +101,13 @@ def export():
     classes = {"STATUS":0, "PHYSICAL":1, "SPECIAL":2}
     gba = bytes(classes[env.MoveData.Moves[i].category.upper()] for i in range(1,355))
     (assets/"categories3.bin").write_bytes(gba)
+    flags = bytearray()
+    for i in range(1,355):
+        move = env.MoveData.Moves[i]
+        priority = int((move.priority or "0").replace(" ", "").replace("--", "-"))
+        assert -7 <= priority <= 5
+        flags.append((priority+8)*2+int(bool(move.iscontact)))
+    (assets/"moveflags3.bin").write_bytes(flags)
     (assets/"gender3.bin").write_bytes(bytes(row[-1] for row in data[1:]))
     move_data = Path("work/ndstracker/ironmon_tracker/constants/MoveData.lua").read_text(encoding="utf8")
     nds = bytes(classes[c] for c in re.findall(r"category = MoveData\.MOVE_CATEGORIES\.(PHYSICAL|SPECIAL|STATUS),", move_data))
@@ -183,7 +190,44 @@ def export_pixels():
     Path("src/TrackerPixels.inc").write_bytes("\n".join(rows).encode("ascii"))
 
 
+def export_languages():
+    """Package data, never executable Lua. Load one resource section on demand."""
+    rows = []
+    for path in sorted((source / "Languages").glob("*.lua")):
+        vm = LuaRuntime()
+        vm.execute("function ScreenResources(t) S=t end function GameResources(t) G=t end")
+        vm.execute(path.read_text(encoding="utf-8-sig"))
+        for group, table in (("Game.", vm.globals().G), ("", vm.globals().S)):
+            for name in sorted(table.keys()):
+                if name.startswith(("Gacha", "Stream")):
+                    continue
+                if group:
+                    for index in sorted(table[name].keys(), key=str):
+                        entry = "\t".join(encode(table[name][index]))
+                        rows.append(f"{path.stem.upper()}.{group}{name}.{index} {entry}\n")
+                row = "\t".join(encode(table[name]))
+                assert len(row.encode()) < 65536, name
+                rows.append(path.stem.upper()+"."+group+name+" "+row+"\n")
+    def names(key):
+        return Path(f"assets/gen3/{key}_zh.txt").read_text(encoding="utf-8-sig").splitlines()
+
+    dex = names("species")
+    species = [int(row.split()[0]) for row in (assets/"species.txt").read_text().splitlines()]
+    zh = {
+        "Game.PokemonNames": [dex[i-1] if i else "none" for i in species[:411]],
+        "Game.MoveNames": names("moves")[1:355],
+        "Game.AbilityNames": names("abilities")[:77],
+        "Game.ItemNames": (assets/"items3_zh.txt").read_text(encoding="utf-8-sig").splitlines()[1:377],
+    }
+    for name, values in zh.items():
+        for index, value in enumerate(values, 1):
+            rows.append(f"CHINESE.{name}.{index} s{value}\n")
+        rows.append("CHINESE."+name+" "+"\t".join(encode(vm.table_from(values)))+"\n")
+    (assets/"languages.gz").write_bytes(gzip.compress("".join(rows).encode(), mtime=0))
+
+
 if __name__ == "__main__":
+    export_languages()
     export_pixels()
     export_themes()
     export_nds_themes()

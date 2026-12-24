@@ -12,7 +12,18 @@ do
   local supplies=assert(load("local xd,u32,ReadValue16=... "..block.." return supplies"))(xd,read,read)
   local items,stats=supplies(id)
   assert(items==" 2 13 4 20 139 11 10")
-  assert(stats==(xd and "stats 321 99\n" or "stats 321 99 500\n"))
+  assert(stats==(xd and "stats 321 99\n" or "stats 321 99 500\n").."stones 0\n")
+  local last=bag+(xd and 29 or 19)*4
+  data[last],data[last+2]=98,1
+  if xd then
+   local key=bag+0x78+42*4
+   data[key],data[key+2]=516,1
+   assert(select(2,supplies(id)):find("stones 96\n",1,true))
+   data[key]=517
+   assert(select(2,supplies(id)):find("stones 160\n",1,true))
+   data[key+2]=2
+  end
+  assert(select(2,supplies(id)):find("stones 32\n",1,true))
   data[bag+2]=1000
   assert(supplies(id)=="")
   data[wallet]=0xffffffff
@@ -40,4 +51,15 @@ for _,xd in ipairs{false,true} do
  env.onScriptStart()
  env.onScriptUpdate()
  assert(out:find("-1 -1 1 13 4 20\nstats 123 456"..(xd and "" or " 789").."\n",1,true),out)
+ -- Rewind from gameplay to a temporary team and back without restarting.
+ for _,scene in ipairs{0xffffffff,922,900,924,929,912,928,1,912} do
+  data[(xd and 0x4c5b28 or 0x464360)-0x178]=scene
+  out=""
+  for i=1,6 do env.onScriptUpdate() end
+  if xd or scene==928 or scene==1 then
+   assert(out:find("stats 123 456",1,true),out)
+  else
+   assert(out:match("\n99\n(.*)")==string.rep("-\n",7).."-1 -1\n",out)
+  end
+ end
 end

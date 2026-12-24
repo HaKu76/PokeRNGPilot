@@ -247,9 +247,9 @@ s=s.replace(anchor,anchor+'''
                 static thread_local const QString session=qEnvironmentVariable("PRP_DS_SESSION");
                 // Slot zero keeps the legacy snapshot. Publish the history cursor last.
                 struct PilotHistory {
-                    std::atomic<quint64> latest{}, cursor{}, samples[4096]{}, delays[4096]{}, speedTag{0x49444634}, speed{}, rtcTag{0x52544334}, rtcShift{}, rtcEdge{};
+                    std::atomic<quint64> latest{}, cursor{}, samples[4096]{}, delays[4096]{}, speedTag{0x49444634}, speed{}, rtcTag{0x52544334}, rtcShift{}, rtcEdge{}, sides{};
                 };
-                static_assert(sizeof(PilotHistory)==8199*8);
+                static_assert(sizeof(PilotHistory)==8200*8);
                 if (!session.isEmpty()) {
                     static thread_local QSharedMemory block;
                     static thread_local PilotHistory* history=nullptr;
@@ -261,6 +261,39 @@ s=s.replace(anchor,anchor+'''
                             history=new(block.data()) PilotHistory{};
                     }
                     if (history) {
+                        static thread_local const bool ds5=qEnvironmentVariableIsSet("PRP_DS5");
+                        if (ds5) {
+                            // The battle overlay lives in VRAM H. Reject other overlays and
+                            // publish both sides in one atomic word, including cleared turns.
+                            auto read=[&](unsigned at){return emuInstance->nds->ARM9Read32(at);};
+                            quint64 packed=0;
+                            if (read(0x06898c1c)==0x434121e0) {
+                                const unsigned base=read(0x06898cb4);
+                                if (base==0x0689e7c0 || base==0x0689e7e0 || base==0x0689e960) {
+                                    // Mixed radix encodes 14 effects in 30 bits per side.
+                                    constexpr unsigned limits[]={8,8,5,5,4,5,3,2,1,1,1,4,4,4};
+                                    for (unsigned side=0;side<2;++side) {
+                                      quint64 step=quint64(1)<<(30*side);
+                                      for (unsigned id=0;id<14;++id) {
+                                        const quint64 unit=step;
+                                        step*=limits[id]+1;
+                                        const unsigned at=base+side*0xe0+id*16;
+                                        unsigned value=read(at+12);
+                                        if (!value || !read(at)) continue;
+                                        if (id<6 || id>=9) {
+                                            const unsigned condition=read(at+4), elapsed=read(at+8);
+                                            const unsigned duration=(condition>>3)&63;
+                                            if (value!=1 || (condition&7)!=2 || duration<=elapsed ||
+                                                (duration!=limits[id] && !(id<2 && duration==5))) continue;
+                                            value=duration-elapsed;
+                                        }
+                                        if (value<=limits[id]) packed+=value*unit;
+                                      }
+                                    }
+                                }
+                            }
+                            history->sides.store(packed ? (0x6ULL<<60)|packed : 0);
+                        }
                         const quint64 keys=((~pilotInput)&4095)|(pilotTouch?4096:0);
                         const quint32 frame=emuInstance->nds->NumFrames;
                         if (frame!=previousFrame+1) ++epoch;

@@ -513,10 +513,14 @@ public partial class Pilot {
    if(battle!=null&&!battle.IsDisposed&&battle.Visible)battle.Report(x,report);
    if(field!=null&&!field.IsDisposed&&field.Visible){
     string info=null;field.NurseryPid=null;field.NurseryTimer=null;
+    field.NurseryParents=Array.Find(report,line=>line.StartsWith("parents "));
+    field.NurserySteps=-1;
     if(report.Length>=3&&report[report.Length-1].StartsWith("egg ")){
      string[] parts=report[report.Length-1].Split();
      uint timer;
      if(parts.Length==5&&uint.TryParse(parts[4],out timer))field.NurseryTimer=timer;
+     int steps;
+     if(parts.Length>=4&&int.TryParse(parts[2],out steps))field.NurserySteps=steps;
      if(parts.Length>=4&&parts[1]=="1")field.NurseryPid=parts[3];
      if(parts.Length>=4)info=parts[1]=="1"?UI.T("已生成蛋  PID ","Egg PID ")+parts[3]:UI.T("剩余步数 ","Steps left ")+parts[2];
     }

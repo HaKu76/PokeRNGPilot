@@ -73,6 +73,7 @@ struct DrawOp {
     int kind,x,y,w,h,ink,fill;
     char text[384];
 };
+using LanguageAccess=int (*)(const char*,int,char*);
 using ThemeAccess=int (*)(const char*,int,int,const char*,char*);
 constexpr int callbackCapacity=512;
 static char callbackRoots;
@@ -85,9 +86,12 @@ struct ExtensionState {
     int pendingSize;
     lua_Integer options;
     ThemeAccess theme;
-    int screen;
+    LanguageAccess language;
+    int screen,statAction;
     int picture;
+    char pictureFolder[256];
     char pendingSettings[32768];
+    char repository[2048];
 };
 // Extensions are owned and dispatched by the panel UI thread. Cached Lua
 // closures carry a serial, never a pointer to a potentially closed VM.
@@ -109,7 +113,13 @@ int queueDrawing(lua_State* L){
     op.x=coordinate(2)-240;op.y=coordinate(3);
     op.w=coordinate(4);op.h=coordinate(5);
     op.ink=int(luaL_optinteger(L,6,0));op.fill=int(luaL_optinteger(L,7,0));
-    snprintf(op.text,sizeof(op.text),"%s",luaL_optstring(L,8,""));
+    int bytes=snprintf(op.text,sizeof(op.text),"%s",luaL_optstring(L,8,""));
+    // Keep the draw op ABI. An optional font follows the text terminator.
+    if(op.kind==3&&bytes>=0&&bytes<int(sizeof(op.text))-1){
+        const char* family=luaL_optstring(L,9,"");
+        auto room=sizeof(op.text)-bytes-1;
+        snprintf(op.text+bytes+1,room,"%s",strlen(family)<room?family:"");
+    }
     return 0;
 }
 int saveTrackerSettings(lua_State* L){
@@ -141,9 +151,41 @@ int panelScreen(lua_State* L){
     lua_getallocf(L,&context);
     auto ext=static_cast<ExtensionState*>(context);
     if(ext->options<0||(ext->options&0x10000))return 0;
-    if(lua_isinteger(L,2))ext->picture=int(lua_tointeger(L,2));
+    if(lua_isinteger(L,3)){
+        int action=int(lua_tointeger(L,3));
+        if(action<0||action>6)return 0;
+        ext->statAction=(ext->statAction&~15)|(action+1);
+        if(action&&lua_toboolean(L,4))ext->statAction|=16<<action;
+    }else if(lua_isinteger(L,2)){
+        ext->picture=int(lua_tointeger(L,2));
+        snprintf(ext->pictureFolder,sizeof(ext->pictureFolder),"%s",luaL_optstring(L,3,""));
+    }
     else ext->screen=int(luaL_checkinteger(L,1));
     lua_pushboolean(L,1);
+    return 1;
+}
+int panelLanguage(lua_State* L){
+    void* context=nullptr;
+    lua_getallocf(L,&context);
+    auto ext=static_cast<ExtensionState*>(context);
+    size_t length=0;
+    auto key=luaL_checklstring(L,1,&length);
+    if(!ext->language||length>128)return 0;
+    char row[65536];
+    int size=ext->language(key,int(length),row);
+    if(size<=0||size>=65536)return 0;
+    lua_pushlstring(L,row,size);
+    return 1;
+}
+int panelRepository(lua_State* L){
+    void* context=nullptr;
+    lua_getallocf(L,&context);
+    auto ext=static_cast<ExtensionState*>(context);
+    size_t length=0;
+    auto request=luaL_checklstring(L,1,&length);
+    if(ext->options<0||(ext->options&0x10000)||!length||length>=sizeof(ext->repository)||memchr(request,0,length))return 0;
+    memcpy(ext->repository,request,length+1);
+    lua_pushboolean(L,true);
     return 1;
 }
 int panelTheme(lua_State* L){
@@ -165,8 +207,8 @@ constexpr char trackerPixels[]=
 #include "TrackerPixels.inc"
 ;
 constexpr char drawingAPI[]=R"lua(
-local emit,storeSettings,panelOptions,panelTheme,panelScreen = ...
-Constants={SCREEN={WIDTH=240,HEIGHT=160,RIGHT_GAP=150,MARGIN=5,LINESPACING=11,BOTTOM_AREA=70},Font={SIZE=9,HEADERSIZE=15}}
+local emit,storeSettings,panelOptions,panelTheme,panelScreen,panelLanguage,panelRepository = ...
+Constants={SCREEN={WIDTH=240,HEIGHT=160,RIGHT_GAP=150,MARGIN=5,LINESPACING=11,BOTTOM_AREA=70},Font={SIZE=9,HEADERSIZE=15,FAMILY="Franklin Gothic Medium",STYLE="regular"}}
 Constants.ButtonTypes={FULL_BORDER=1,NO_BORDER=2,CHECKBOX=3,COLORPICKER=4,IMAGE=5,PIXELIMAGE=6,
  POKEMON_ICON=7,STAT_STAGE=8,CIRCLE=9,ICON_BORDER=10,CHEVRON=11}
 local currentButton
@@ -199,7 +241,22 @@ local contexts={[0]=11,[1]=9,[2]=1,[6]=4,[7]=4,[8]=10}
 local buttons={"A","B","Select","Start","Right","Left","Up","Down","R","L"}
 local function boundButton(state,action) return (state>>(24+4*action))&15 end
 local speeds={"1/2","1","2","3","4"}
+local function safeFolder(value)
+ if type(value)~="string" or #value>180 or value:find('[%c<>:"|?*]') then return end
+ value=value:gsub("\\","/"):gsub("/+$","")
+ if value:sub(1,1)=="/" or value:find("//") then return end
+ for part in value:gmatch("[^/]+") do
+  if part:find("[. ]$") then return end
+ end
+ return value
+end
+local function animatedFolder()
+ local value=safeFolder(TrackerAPI.getExtensionSetting("Pilot","Animated Pokemon"))
+ return value and value~="" and value or "pokemonAnimated"
+end
 function TrackerAPI.getOption(key)
+ if key=="Animated Pokemon" then return safeFolder(TrackerAPI.getExtensionSetting("Pilot",key)) or "" end
+ if key=="Language" then return Resources.currentLanguage.Key end
  local state=panelOptions()
  if not state then return nil end
  if controls[key] then return buttons[boundButton(state,controls[key])+1] end
@@ -209,6 +266,14 @@ function TrackerAPI.getOption(key)
  if flag then return state&flag~=0 end
 end
 function TrackerAPI.setOption(key,value,category)
+ if category=="Overrides" and key=="Animated Pokemon" then
+  local folder=safeFolder(value)
+  if not folder then return false end
+  TrackerAPI.saveExtensionSetting("Pilot",key,folder)
+  if Drawing.AnimatedPokemon:isVisible() and not Drawing.AnimatedPokemon.hidden then Drawing.AnimatedPokemon:show() end
+  return true
+ end
+ if key=="Language" then return TrackerAPI.setLanguage(value) end
  local state=panelOptions()
  if not state or state&0x10000~=0 then return false end
  if category=="CONTROLS" and controls[key] then
@@ -252,6 +317,7 @@ for i,v in ipairs(Options.IconSetMap) do Options.IconSetMap[tostring(i)]=v end
 function Options.getIconSet()
  return Options.IconSetMap[TrackerAPI.getOption("Pokemon icon set")] or Options.IconSetMap[1]
 end
+Options.Overrides=setmetatable({},{__metatable=false,__index=function(_,k) if k=="Animated Pokemon" then return TrackerAPI.getOption(k) end end})
 Options.CONTROLS=setmetatable({},{__metatable=false,__index=function(_,k) if controls[k] then return TrackerAPI.getOption(k) end end})
 setmetatable(Options,{__metatable=false,__index=function(_,k) return TrackerAPI.getOption(k) end})
 function TrackerAPI.getExtensionSelf(name)
@@ -261,6 +327,64 @@ end
 function TrackerAPI.isExtensionEnabled(name)
  local item=CustomCode.ExtensionLibrary[name]
  return item and item.isEnabled or false
+end
+do
+ local function field(v) return type(v)=="string" and not v:find("[%c]") end
+ Utils=Utils or {}
+ function Utils.isNewerVersion(a,b)
+  local function parts(v)
+   local x,y,z=tostring(v):match("(%d+)%.(%d+)%.?(%d*)")
+   return tonumber(x) or 0,tonumber(y) or 0,tonumber(z) or 0
+  end
+  local x,y,z=parts(a)
+  local i,j,k=parts(b)
+  return x>i or x==i and (y>j or y==j and z>k)
+ end
+ local release,source,invalid
+ function Utils.checkForVersionUpdate(url,current,pattern,compare)
+  if not release or type(url)~="string" or url:lower()~=source then invalid=true;return false end
+  local latest=release:match(pattern)
+  if not latest then invalid=true;return false end
+  if type(compare)=="function" then return compare(current,latest) end
+  return current~=latest
+ end
+ function PilotCheckRelease(payload)
+  source,release=nil,nil
+  local url,body=payload:match("^([^%s]+)%s(.+)$")
+  if not url or not body or not body:match('"tag_name"%s*:%s*"[^"]+"') then return "invalid" end
+  source,release,invalid=url:lower(),body:gsub('"tag_name"%s*:%s*','"tag_name": ',1),false
+  local new=PilotExtension.checkForUpdates()
+  release,source=nil,nil
+  if invalid or type(new)~="boolean" then return "invalid" end
+  return new and "new" or "current"
+ end
+ local function exclusions(t)
+  if t==nil then return "" end
+  if type(t)~="table" then return nil end
+  local a={}
+  for _,v in ipairs(t) do
+   if not field(v) or v:find("[/\\]") then return nil end
+   a[#a+1]=v
+  end
+  return table.concat(a,"\t")
+ end
+ function TrackerAPI.installNewExtension(repo,folders,files,branch)
+  local f,n=exclusions(folders),exclusions(files)
+  branch=branch or "main"
+  if not f or not n or not field(repo) or repo=="" or not field(branch) then return false end
+  -- User approval happens after the callback, so do not report an installed package yet.
+  if panelRepository(table.concat({repo,branch,f,n},"\n")) then return false,"pending" end
+  return false
+ end
+ function TrackerAPI.updateExtension(name,folders,files,branch)
+  if type(name)~="string" or name=="" then return false end
+  local ext=TrackerAPI.getExtensionSelf(name)
+  if not ext and PilotExtension and (PilotExtension.name==name or PilotExtension.key==name) then ext=PilotExtension end
+  if not ext then return false end
+  local repo=ext.url
+  if not repo or repo=="" then repo=ext.github end
+  return TrackerAPI.installNewExtension(repo,folders,files,branch)
+ end
 end
 local settings={}
 local function settingsKey(name,key)
@@ -308,7 +432,7 @@ local popup={POPUP_WIDTH=250,POPUP_HEIGHT=250,TRANSPARENCY_COLOR="Magenta"}
 Drawing.AnimatedPokemon=popup
 function popup:isVisible() return self.formWindow~=nil and TrackerAPI.getOption("Animated Pokemon popout")==true end
 function popup:show()
- if TrackerAPI.getOption("Animated Pokemon popout") and panelScreen(nil,self.pokemonID or -1) then
+ if TrackerAPI.getOption("Animated Pokemon popout") and panelScreen(nil,self.pokemonID or -1,animatedFolder()) then
   self.formWindow=true self.hidden=false
  end
 end
@@ -436,7 +560,7 @@ end
 function gui.drawImage(file,x,y,w,h)
  if not file or file=="" then return end
  local id=file:match("^ironmon_tracker/images/[%w_]+/(%d+)%.%a+$")
- if id and file==Drawing.getImagePath("PokemonIcon",id) then
+ if id and file==Drawing.ImagePaths.PokemonIcon:getDefaultPath(id) then
   emit(4,x,y,w or 32,h or 32,tonumber(id),5)
   return
  end
@@ -519,8 +643,16 @@ function input.getmouse()
  return {X=mouseX,Y=dual and mouseY*2-384 or mouseY,Wheel=wheel,
   Left=buttonsHeld&1~=0,Right=buttonsHeld&2~=0,Middle=buttonsHeld&4~=0}
 end
+-- Native mouse events and panel shortcuts already run once at their source.
+-- Consume the extension hook once, even if it calls checkForInput itself.
+local pendingPad,pendingBiz,activityFrames=nil,nil,0
+local function resetInputHistory()
+ pendingPad,pendingBiz,activityFrames=nil,nil,0
+ Input.joypadUsedRecently=false
+ previousJoypad,currentJoypad,Input.prevJoypadInput=nil,nil,{}
+end
 function PilotAdvance(count,ms,keys,ext,platform)
- if ms<0 then previousJoypad,currentJoypad,Input.prevJoypadInput=nil,nil,{}
+ if ms<0 then resetInputHistory()
  mouseX,mouseY,buttonsHeld,wheel,dual=-1,-1,0,0,false
  mouse,previousMouse=nil,nil
  deliveredWheel=0 end
@@ -533,13 +665,15 @@ function PilotAdvance(count,ms,keys,ext,platform)
  for i=1,count do
   previousJoypad,currentJoypad=currentJoypad,joypad.get()
   Input.prevJoypadInput=previousJoypad or {}
-  if check then check() end
+  if platform==1 then pendingPad=check else pendingBiz=check end
+  Input.checkForInput()
   if ext.afterEachFrame then ext.afterEachFrame() end
   if Input.resumeMouse then Input.resumeMouse=false Input.allowMouse=true end
   if Input.resumeJoypad then Input.resumeJoypad=false Input.allowJoypad=true end
   deliveredWheel=wheel
   Input.updateMouse()
-  if next(timers)==nil and not check and not ext.afterEachFrame then break end
+  activityFrames=activityFrames+1
+  if activityFrames>=180 then activityFrames=0 Input.joypadUsedRecently=false end
   local pending={}
   for key,t in pairs(timers) do if not t.paused then pending[key]=t end end
   for key,t in pairs(pending) do
@@ -554,7 +688,7 @@ function PilotResetTimers()
  Program.Frames.Others={}
  clearPending=false
  mask=0
- previousJoypad,currentJoypad,Input.prevJoypadInput=nil,nil,{}
+ resetInputHistory()
  mouseX,mouseY,buttonsHeld,wheel,dual=-1,-1,0,0,false
  mouse,previousMouse=nil,nil
  deliveredWheel=0
@@ -580,11 +714,7 @@ function PilotReference(data)
  reference={}
  for key,row in data:gmatch("([LAMPRT]+%d+) ([^\n]+)\n") do reference[key]=row end
 end
-local function lookup(kind,id)
- if math.type(id)~="integer" or id<=0 then return nil end
- local key=kind..id
- local row=reference[key]
- if not row then return nil end
+local function readRow(row)
  local nextToken=row:gmatch("([^\t]+)")
  local function read(depth)
   if depth>10 then error("Invalid reference nesting") end
@@ -601,12 +731,97 @@ local function lookup(kind,id)
   end
   return fields
  end
- local info=read(0)
+ return read(0)
+end
+)lua" R"lua(
+local meta=setmetatable
+local languages={}
+for i,row in ipairs{{"English","English"},{"Spanish","Espa\195\177ol"},{"German","Deutsch"},{"French","Fran\195\167ais"},{"Italian","Italiano"},{"Chinese","\228\184\173\230\150\135"},{"Japanese","\230\151\165\230\156\172\232\170\158"}} do
+ local key=row[1]:upper()
+ languages[key]={Key=key,DisplayName=row[2],FileName=row[1]..".lua",Ordinal=i,RequiresUTF16=i>5 or nil}
+end
+Resources={Languages=languages}
+local function section(key,name)
+ local raw=panelLanguage(key.."."..name)
+ if raw then return readRow(raw) end
+end
+local function gameField(key,field,id)
+ local name="Game."..field.."."..id
+ local value=section(key,name)
+ if value==nil and key~="ENGLISH" then value=section("ENGLISH",name) end
+ return value
+end
+local function localized(key,name)
+ local t=key~="ENGLISH" and section(key,name)
+ if key=="ENGLISH" then return section("ENGLISH",name) end
+ local en=section("ENGLISH",name)
+ if t and en then return meta(t,{__index=en}) end
+ return t or en
+end
+local defaultChinese
+local function selectLanguage(lang)
+ local key=type(lang)=="table" and lang.Key or lang
+ if type(key)~="string" then return false end
+ key=key:upper()
+ if not languages[key] then return false end
+ Resources.currentLanguage=languages[key]
+ Resources.Data=meta({},{__index=function(t,k)
+  if type(k)~="string" then return end
+  local data
+  if k=="Game" then
+   data=meta({},{__index=function(game,field)
+    if type(field)~="string" then return end
+    local values=localized(key,"Game."..field)
+    game[field]=values
+    return values
+   end})
+  else data=localized(key,k) end
+  t[k]=data
+  return data
+ end})
+ return true
+end
+meta(Resources,{__index=function(_,key) return languages[key] or Resources.Data[key] end})
+function TrackerAPI.getLanguage(key)
+ if type(key)=="string" then return languages[key:upper()] end
+ return Resources.currentLanguage
+end
+function TrackerAPI.setLanguage(lang)
+ if not selectLanguage(lang) then return false end
+ TrackerAPI.saveExtensionSetting("Pilot","Language",Resources.currentLanguage.Key)
+ return true
+end
+Resources.changeLanguageSetting=TrackerAPI.setLanguage
+function PilotLanguage(default)
+ defaultChinese=default=="CHINESE"
+ selectLanguage("ENGLISH")
+ Resources.Default=meta({Language=languages.ENGLISH,Data=Resources.Data},{__index=Resources.Data})
+ if not selectLanguage(TrackerAPI.getExtensionSetting("Pilot","Language")) then selectLanguage(default) end
+end
+
+)lua" R"lua(
+local function lookup(kind,id)
+ if math.type(id)~="integer" or id<=0 then return nil end
+ local key=kind..id
+ local row=reference[key]
+ if not row then return nil end
+ local info=readRow(row)
  local translated=reference["L"..key]
- if translated then
+ local language=Resources.currentLanguage.Key
+ if language=="CHINESE" and translated then
   local name,description=translated:match("^([^\t]+)\t?(.*)$")
   info.name=name or info.name
   if description and description~="" then info[kind=="M" and "summary" or "description"]=description end
+ elseif language~="ENGLISH" and (kind=="P" or kind=="M" or kind=="A") then
+  local base=kind=="P" and "Pokemon" or kind=="M" and "Move" or "Ability"
+  info.name=gameField(language,base.."Names",id) or info.name
+  if kind~="P" then
+   local row=gameField(language,base.."Descriptions",id)
+   if type(row)=="table" then
+    if row.Description then info[kind=="M" and "summary" or "description"]=row.Description end
+    if row.DescriptionEmerald then info.descriptionEmerald=row.DescriptionEmerald end
+   end
+  end
  end
  return info
 end
@@ -721,8 +936,9 @@ end
 function TrackerAPI.getItemName(id,english)
  if math.type(id)~="integer" or id<0 then return nil end
  local localized,original=directory:match("\nN "..id.." ([^\t\n]*)\t([^\n]*)")
- if english then return original end
- return localized
+ if english then return original or gameField("ENGLISH","ItemNames",id) end
+ if Resources.currentLanguage.Key=="CHINESE" and localized and defaultChinese then return localized end
+ return gameField(Resources.currentLanguage.Key,"ItemNames",id) or localized
 end
 function TrackerAPI.getMapId() return mapId end
 function TrackerAPI.getBagItems() return bag end
@@ -747,6 +963,7 @@ function PilotParty(bytes)
   highlighter.framesSinceInput=(selection>>11)&255
   highlighter.panelWidth=selection>>19
  else
+  highlighter.statIndex=selected==7 and ((selection>>11)&7) or 1
   highlighter.framesSinceInput=150
  end
  local roster=word(8)
@@ -832,8 +1049,18 @@ function Drawing.drawRepelUsage(x,y)
  gui.drawRectangle(x+18,y+1,4,21,0xff000000,ink("Upper box background"))
  if h>0 then gui.drawRectangle(x+18,y+22-h,4,h,0,ink(key)) end
 end
-function Drawing.getImagePath(kind,value)
- if kind=="AnimatedPokemon" and type(value)=="string" and not value:find("[/\\:]") and value~="" then return "pokemonAnimated/"..value..".gif" end
+FileManager={slash="/",Folders={TrackerCode="ironmon_tracker",Images="images",Trainers="trainers",
+ TrainersPortraits="trainerPortraits",Badges="badges",Icons="icons",AnimatedPokemon="pokemonAnimated",Custom="extensions"},
+ Files={Other={REPEL="repelUsage.png",ANIMATED_POKEMON="AnimatedPokemon.gif"}},Extensions={ANIMATED_POKEMON=".gif"}}
+function FileManager.buildImagePath(folder,name,ext)
+ return "ironmon_tracker/images/"..tostring(folder).."/"..tostring(name)..(ext or "")
+end
+function FileManager.buildSpritePath(state,name,ext)
+ return FileManager.buildImagePath(Options.getIconSet().folder.."/"..tostring(state),name,ext)
+end
+local function defaultImagePath(kind,value)
+ if kind=="PokemonIcon" and math.type(value)=="integer" then value=tostring(value) end
+ if kind=="AnimatedPokemon" and type(value)=="string" and not value:find("[/\\:]") and value~="" then return animatedFolder().."/"..value..".gif" end
  if kind=="Repel" then return "ironmon_tracker/images/icons/repel.png" end
  if type(value)~="string" or value=="" then return end
  if kind=="PokemonIcon" then
@@ -853,6 +1080,20 @@ function Drawing.getImagePath(kind,value)
   end
  end
 end
+Drawing.ImagePaths={}
+for _,kind in ipairs{"PokemonIcon","PokemonType","PokemonStatus","AnimatedPokemon","Repel"} do
+ Drawing.ImagePaths[kind]={getDefaultPath=function(_,value)return defaultImagePath(kind,value) end}
+end
+function Drawing.getImagePath(kind,value)
+ local path=Drawing.ImagePaths[kind]
+ if not path then return end
+ if type(path.getOverridePath)=="function" and
+    (path.shouldUseOverride==nil or type(path.shouldUseOverride)=="function" and path:shouldUseOverride(value)) then
+  local override=path:getOverridePath(value)
+  if type(override)=="string" and override~="" then return override end
+ end
+ if type(path.getDefaultPath)=="function" then return path:getDefaultPath(value) end
+end
 function Drawing.drawTypeIcon(name,x,y)
  Drawing.drawImage(Drawing.getImagePath("PokemonType",name),x,y,30,12)
 end
@@ -865,18 +1106,25 @@ end
 function gui.drawRectangle(x,y,w,h,border,fill) emit(1,x,y,w,h,border,fill) end
 function gui.drawLine(x,y,r,b,color) emit(2,x,y,r-240,b,color or 0xffffffff) end
 function gui.drawPixel(x,y,color) emit(1,x,y,1,1,0,color) end
-function gui.drawText(x,y,text,fg,bg,size) emit(3,x,y,size or 9,0,fg or 0xffffffff,bg,tostring(text)) end
-function Drawing.drawText(x,y,text,color,shadow,size)
+local fontStyles={regular=0,bold=1,italic=2,underline=4,strikethrough=8,strikeout=8}
+function gui.drawText(x,y,text,fg,bg,size,family,style,horizontal,vertical)
+ local flags=fontStyles[string.lower(tostring(style))] or 0
+ flags=flags+(horizontal=="center" and 16 or horizontal=="right" and 32 or 0)
+ flags=flags+(vertical=="middle" and 64 or vertical=="bottom" and 128 or 0)
+ emit(3,x,y,size or Constants.Font.SIZE,flags,fg or 0xffffffff,bg,tostring(text),family)
+end
+function Drawing.drawText(x,y,text,color,shadow,size,family,style)
  if text==nil or text=="" then return end
- if shadow and Theme.DRAW_TEXT_SHADOWS then gui.drawText(x+1,y+1,text,ink(shadow),nil,size) end
- gui.drawText(x,y,text,ink(color),nil,size)
+ family=family or Constants.Font.FAMILY
+ if shadow and Theme.DRAW_TEXT_SHADOWS and size==nil then gui.drawText(x+1,y+1,text,ink(shadow),nil,size,family,style) end
+ gui.drawText(x,y,text,ink(color),nil,size,family,style)
 end
 )lua" R"lua(
 function Drawing.drawTransparentTextbox(x,y,text,color,bg,shadow)
  if text==nil or text=="" then return end
  local base=ink(bg or "Upper box background")
  -- Let the host measure the actual glyphs, including double-width text.
- gui.drawText(x,y,text,0,math.max(0,base-0x40000000),Constants.Font.SIZE)
+ gui.drawText(x,y,text,0,math.max(0,base-0x40000000),Constants.Font.SIZE,Constants.Font.FAMILY)
  Drawing.drawText(x,y,text,color,shadow or 0x80000000)
 end
 function Drawing.drawTrackerThemePreview(x,y,colors,bars)
@@ -910,8 +1158,11 @@ function Drawing.drawTrackerThemePreview(x,y,colors,bars)
  end
  for i=0,7 do line(2+i*6,48,3,"Lower box text") end
 end
-function Drawing.drawHeader(x,y,text,color,shadow,size) Drawing.drawText(x,y,text,color,shadow,size or 15) end
-function Drawing.drawNumber(x,y,n,spacing,color,shadow,size) Drawing.drawText(x,y,n,color,shadow,size) end
+function Drawing.drawHeader(x,y,text,color,shadow,size,...) Drawing.drawText(x,y,text,color,shadow,size or Constants.Font.HEADERSIZE,...) end
+function Drawing.drawNumber(x,y,n,spacing,...)
+ if Options["Right justified numbers"] then Drawing.drawRightJustifiedNumber(x,y,n,spacing,...)
+ else Drawing.drawText(x,y,n,...) end
+end
 function Drawing.drawRightJustifiedNumber(x,y,n,spacing,...)
  local dx=n==Constants.BLANKLINE and 8 or ((spacing or 3)-#tostring(n))*5
  Drawing.drawText(x+dx,y,n,...)
@@ -998,6 +1249,13 @@ function Drawing.drawPokemonIcon(id,x,y,w,h,kind)
  local mode=spriteMode[kind] or 0
  if mode==2 then mode=mode+8*(Input.getSpriteFacingDirection(kind)-1) end
  local style=Options.getIconSet()
+ if not style.isAnimated or kind=="None" then
+  local path=Drawing.getImagePath("PokemonIcon",tostring(id))
+  if path~=defaultImagePath("PokemonIcon",id) then
+   Drawing.drawImage(path,x+(style.xOffset or 0),y+(style.yOffset or 0),w or 32,h or 32)
+   return
+  end
+ end
  emit(4,x+(style.xOffset or 0),y+(style.yOffset or 0),w or 32,h or 32,id,mode)
 end
 function Drawing.drawSpriteIcon(x,y,id,kind)
@@ -1039,8 +1297,23 @@ function PilotClearButtons()
  buttons={}
  if clearPending then clearPending=false gui.clearImageCache() end
 end
-Input={MOUSE_SCROLL_THRESHOLD=100,prevJoypadInput={}}
+Input={MOUSE_SCROLL_THRESHOLD=100,prevJoypadInput={},NO_KEY_MAPPING="NOTBOUND",
+ OrderedControllerInputs={"A","B","Select","Start","Right","Left","Up","Down","R","L"}}
+function Input.checkJoypadInput()
+ local callback=pendingPad
+ pendingPad=nil
+ if not Input.allowJoypad then return end
+ if callback then callback() end
+ if mask&1023~=0 then Input.joypadUsedRecently=true end
+end
+function Input.checkForInput()
+ local callback=pendingBiz
+ pendingBiz=nil
+ Input.checkJoypadInput()
+ if callback then callback() end
+end
 function Input.initialize()
+ Input.joypadUsedRecently=false
  Input.allowMouse,Input.allowJoypad=true,true
  Input.resumeMouse,Input.resumeJoypad=false,false
 end
@@ -1071,7 +1344,22 @@ function Input.StatHighlighter:getSelectedStat()
  self.statIndex=math.max(1,math.min(6,self.statIndex))
  return ({"hp","atk","def","spa","spd","spe"})[self.statIndex]
 end
-function Input.StatHighlighter:isActive() return self.framesSinceInput<self.framesHighlightMax end
+function Input.StatHighlighter:isActive() return viewed>=7 and self.framesSinceInput<self.framesHighlightMax end
+function Input.StatHighlighter:cycleToNextStat()
+ if viewed<7 then return end
+ local i=self:isActive() and self.statIndex%6+1 or self.statIndex
+ if panelScreen(nil,nil,i) then self.statIndex,self.framesSinceInput=i,0 end
+end
+function Input.StatHighlighter:markSelectedStat()
+ if self:isActive() and panelScreen(nil,nil,self.statIndex,true) then self.framesSinceInput=0 end
+end
+function Input.StatHighlighter:resetSelectedStat()
+ self.statIndex,self.framesSinceInput=1,self.framesHighlightMax
+ panelScreen(nil,nil,0)
+end
+function Input.StatHighlighter:incrementHighlightedFrames()
+ if self:isActive() then self.framesSinceInput=self.framesSinceInput+1/(Program.clientFpsMultiplier>0 and Program.clientFpsMultiplier or 1) end
+end
 function Input.StatHighlighter:shouldDisplay()
  return self:isActive() and self.framesSinceInput%(self.framesToHighlight*2)<self.framesToHighlight
 end
@@ -1305,6 +1593,16 @@ int extensionEvent(lua_State* L){
         lua_pushvalue(L,1);lua_setglobal(L,"PilotExtension");
     }
     const auto event=static_cast<const char*>(lua_touserdata(L,2));
+    if(!strncmp(event,"@extensionKey:",14)){
+        lua_getglobal(L,"CustomCode");
+        lua_getfield(L,-1,"ExtensionLibrary");
+        lua_newtable(L);
+        lua_pushvalue(L,1);lua_setfield(L,-2,"selfObject");
+        lua_pushboolean(L,true);lua_setfield(L,-2,"isEnabled");
+        lua_setfield(L,-2,event+14);
+        lua_pushvalue(L,1);lua_pushnil(L);
+        return 2;
+    }
     bool reference=!strncmp(event,"@reference:",11);
     if(reference||!strncmp(event,"@catalog:",9)){
         lua_getglobal(L,reference?"PilotReference":"PilotDirectory");
@@ -1352,6 +1650,16 @@ int extensionEvent(lua_State* L){
     if(!strcmp(event,"afterRedraw")){
         lua_getglobal(L,"PilotClearButtons");
         lua_call(L,0,0);
+    }
+    if(!strncmp(event,"@release:",9)){
+        lua_pushvalue(L,1);
+        lua_getglobal(L,"PilotCheckRelease");
+        lua_pushstring(L,event+9);
+        if(lua_pcall(L,1,1,0)!=LUA_OK){
+            lua_pop(L,1);
+            lua_pushliteral(L,"invalid");
+        }
+        return 2;
     }
     if(event[0]=='@'){
         lua_pushvalue(L,1);
@@ -1730,8 +2038,9 @@ CAPTURE const char* takeTrackerSettings(ExtensionState* ext,int* size){
     ext->pendingSize=0;
     return ext->pendingSettings;
 }
-CAPTURE ExtensionState* openTrackerExtension(const char* src,int size,const char* settings,int length){
+CAPTURE ExtensionState* openTrackerLocalized(const char* src,int size,const char* settings,int length,LanguageAccess language,int english){
     auto ext=new ExtensionState{};
+    ext->language=language;
     auto L=ext->L=lua_newstate(extensionAlloc,ext);
     if(!L){delete ext;return nullptr;}
     for(auto lib:{luaL_Reg{"_G",luaopen_base},luaL_Reg{"math",luaopen_math},
@@ -1752,8 +2061,10 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size,const char
     lua_pushcfunction(L,panelOptions);
     lua_pushcfunction(L,panelTheme);
     lua_pushcfunction(L,panelScreen);
+    lua_pushcfunction(L,panelLanguage);
+    lua_pushcfunction(L,panelRepository);
     ext->options=-1;
-    if(lua_pcall(L,5,0,0)){closeTrackerExtension(ext);return nullptr;}
+    if(lua_pcall(L,7,0,0)){closeTrackerExtension(ext);return nullptr;}
     lua_pushnil(L);lua_setglobal(L,"setmetatable");
     if(luaL_loadbufferx(L,trackerPixels,sizeof(trackerPixels)-1,"pixels","t")||lua_pcall(L,0,0,0)){
         closeTrackerExtension(ext);return nullptr;
@@ -1764,6 +2075,9 @@ CAPTURE ExtensionState* openTrackerExtension(const char* src,int size,const char
         if(lua_pcall(L,1,0,0))lua_pop(L,1);
     }
     lua_pushnil(L);lua_setglobal(L,"PilotRestoreSettings");
+    lua_getglobal(L,"PilotLanguage");lua_pushstring(L,english?"ENGLISH":"CHINESE");
+    if(lua_pcall(L,1,0,0)){closeTrackerExtension(ext);return nullptr;}
+    lua_pushnil(L);lua_setglobal(L,"PilotLanguage");
     if(luaL_loadbufferx(L,src,size,"tracker","t")){closeTrackerExtension(ext);return nullptr;}
     ext->serial=++nextSerial;ext->next=openExtensions;openExtensions=ext;
     return ext;
@@ -1787,7 +2101,7 @@ CAPTURE int tickTrackerExtension(ExtensionState* ext,const char* event,const int
 }
 
 CAPTURE int tickTrackerPanelUI64(ExtensionState* ext,const char* event,const int* party,char* result,int capacity,lua_Integer* options,ThemeAccess theme,int* screen){
-    ext->screen=0;ext->picture=0;
+    ext->screen=0;ext->picture=0;ext->statAction=0;
     ext->theme=theme;
     ext->options=*options;
     int rc=tickTrackerExtension(ext,event,party,result,capacity);
@@ -1798,6 +2112,15 @@ CAPTURE int tickTrackerPanelUI64(ExtensionState* ext,const char* event,const int
     return rc;
 }
 
+CAPTURE int takeTrackerRepository(ExtensionState* ext,char* output,int capacity){
+    int size=int(strlen(ext->repository));
+    if(size<=0||size>capacity)return 0;
+    memcpy(output,ext->repository,size);
+    ext->repository[0]=0;
+    return size;
+}
+CAPTURE int trackerStatAction(ExtensionState* ext){return ext->statAction;}
+CAPTURE const char* trackerPictureFolder(ExtensionState* ext){return ext->pictureFolder;}
 CAPTURE int trackerPicture(ExtensionState* ext){return ext->picture;}
 CAPTURE const DrawOp* trackerDrawOps(ExtensionState* ext,int* count){
     *count=ext->count;

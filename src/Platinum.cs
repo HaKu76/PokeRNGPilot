@@ -629,7 +629,7 @@ public sealed partial class Library {
   DateTime refresh=DateTime.MinValue;
   watch.Tick+=(o,e)=>{
    if(game.HasExited||game!=nds||IsDisposed){
-    watch.Dispose();guard.Dispose();
+    watch.Dispose();guard.Dispose();if(DsChannel==channel)DsChannel=null;
     if(floating!=null)floating.Dispose();
     try{foreach(string ext in new[]{".prefs",".sample",".screen"})File.Delete(channel+ext);}catch(IOException){}
     try{File.Delete(channel);File.Delete(channel+".mac");File.Delete(channel+".boot");}catch(IOException){}
@@ -742,6 +742,10 @@ public sealed partial class Library {
   }catch(Exception ex){MessageBox.Show(this,ex.Message);}
  }
  internal bool DsRunning {get{return RunningPt;}}
+ internal bool CanRestartDs(Process child,string path){
+  return child==nds&&RunningPt&&ptGame==path&&Current==path&&!sessions;
+ }
+ internal bool DsClosing {get{return DsChannel!=null&&!RunningPt;}}
  internal Process StartPlannedDs(string path,DateTime? clock,int keys=0){
   if(RunningPt)return ptGame==path&&!clock.HasValue?nds:null;
   if(!sessions&&Current!=path&&codes.ContainsKey(path))SelectRom(path);

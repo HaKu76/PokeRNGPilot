@@ -6,8 +6,11 @@ from lupa import LuaRuntime
 
 source = Path("src/capture.cpp").read_text(encoding="utf8")
 decoder = source[source.index("local reference={}"):source.index("local directory,wins=")]
+# C++ concatenates adjacent raw literals before passing the script to Lua.
+decoder = decoder.replace(')lua" R"lua(', '')
 lua = LuaRuntime()
-lua.execute("TrackerAPI={}\n"+decoder)
+lua.execute("TrackerAPI={getExtensionSetting=function() return nil end}\n"+decoder)
+lua.globals().PilotLanguage("ENGLISH")
 data = gzip.decompress(Path("assets/ironmon/api3.gz").read_bytes())
 assert data == gzip.decompress(Path("dist/assets/ironmon/api3.gz").read_bytes())
 lua.globals().PilotReference(data.decode())

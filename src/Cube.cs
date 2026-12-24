@@ -10,9 +10,10 @@ public partial class Pilot {
  [DllImport("pilot_pf3.dll",CallingConvention=CallingConvention.Cdecl)]
  static extern int cubeList(uint version,uint shadow,[Out]uint[] result,int capacity);
  internal sealed class CubeSession {
-  internal string Code,Directory,Path;
+  internal string Code,Directory,Path,UserFolder;
   internal Process Child;
-  internal uint Id,Seed,Frame;
+  internal uint Id,Seed,Frame,RtcOrigin;
+  internal int RtcCalls;
   internal int Revision;
   internal bool Ready,Spot;
  }
@@ -81,47 +82,421 @@ public partial class Pilot {
    };
    terrain.SelectedIndex=0;
   }
+  IEnumerable<int[]> CubeChoices(int wanted,string location){
+   if(Spot){
+    for(int i=0;i<place.Items.Count;i++){
+     if(place.Items[i].ToString()!=location)continue;
+     for(int j=1;j<=13;j++)if((areas[i*14+j]&65535)==wanted){
+      yield return new[]{-1,i,wanted};break;
+     }
+    }
+    yield break;
+   }
+   foreach(var choice in CubeTemplates(wanted,location))yield return choice;
+  }
+  bool CubeHasTemplate(int wanted){
+   using(var choices=CubeTemplates(wanted,"").GetEnumerator())return choices.MoveNext();
+  }
+  IEnumerable<int[]> CubeTemplates(int wanted,string location){
+   var entries=new uint[512*4];
+   for(int category=0;category<=1;category++){
+    int count=cubeList(version,(uint)category,entries,512);
+    for(int i=0;i<count*4;i+=4){
+     if(entries[i+1]!=wanted)continue;
+     // PF separates Spheal at Cipher Lab from Phenac/Citadark.
+     if(version==6&&wanted==363&&location.StartsWith("Cipher Lab")&&entries[i]!=10)continue;
+     yield return new[]{category,(int)entries[i],wanted};
+    }
+   }
+  }
+  bool ApplyCubeChoice(int[] v){
+   if(Working||v==null||v.Length!=3||Spot!=(v[0]==-1))return false;
+   if(Spot)place.SelectedIndex=v[1];else terrain.SelectedIndex=v[0];
+   int index=Spot?dex.IndexOf((uint)v[2]):templates.IndexOf((uint)v[1]);
+   if(index<0||dex[index]!=v[2])return false;
+   species.SelectedIndex=index;
+   return true;
+  }
+  bool Makuhita{get{return Cube&&!Spot&&code=="GC6J"&&terrain.SelectedIndex==1&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==296;}}
+  bool CubeSearch,cubeScanning,stopCubeScan;
+  // Colosseum GCI layout, see PKHeX SAV3Colosseum and ColoCrypto.
+  // Work on a private copy and validate both checksums before trusting ID32.
+  static uint CardWord(byte[] b,int n){
+   return ((uint)b[n]<<24)|((uint)b[n+1]<<16)|((uint)b[n+2]<<8)|b[n+3];
+  }
+  static uint? CardTrainer(byte[] b,string game){
+   const int size=0x1e000;
+   if(b.Length!=0x60040||System.Text.Encoding.ASCII.GetString(b,0,6)!=game+"01"||
+      System.Text.Encoding.ASCII.GetString(b,8,17)!="pokemon_colosseum")return null;
+   int latest=-1,at=0;
+   for(int i=0;i<3;i++){
+    int pos=0x6040+i*size,serial=unchecked((int)CardWord(b,pos+4));
+    if(serial>latest){latest=serial;at=pos;}
+   }
+   if(latest<0)return null;
+   uint sum=0;
+   for(int i=0;i<32;i+=4)sum=unchecked(sum+CardWord(b,at+i));
+   if(sum!=0)return null;
+   var slot=new byte[size];Array.Copy(b,at,slot,0,size);
+   Array.Clear(slot,12,4);
+   using(var sha=System.Security.Cryptography.SHA1.Create()){
+    byte[] block=new byte[20];
+    for(int i=0;i<20;i++)block[i]=(byte)(255-slot[size-20+i]);
+    for(int i=24;i<size-40;i+=20){
+     byte[] next=sha.ComputeHash(b,at+i,20);
+     for(int j=0;j<20;j++)slot[i+j]^=block[j];
+     block=next;
+    }
+    byte[] hash=sha.ComputeHash(slot,0,size-40);
+    for(int i=0;i<20;i++)if(hash[i]!=slot[size-20+i])return null;
+   }
+   return CardWord(slot,0xa4);
+  }
+  uint? cardId;
+  uint? CubeTrainer{get{return cube.Ready&&cube.Id!=0?(uint?)cube.Id:cardId;}}
+  DateTime cardCheck,cardStamp;
+  string cardPath;
+  void ReadCubeCard(){
+   if(!code.StartsWith("GC6")||String.IsNullOrEmpty(cube.UserFolder)||DateTime.UtcNow<cardCheck)return;
+   cardCheck=DateTime.UtcNow.AddSeconds(2);
+   try{
+    string folder=Path.Combine(cube.UserFolder,"GC",code=="GC6J"?"JAP":code=="GC6E"?"USA":"EUR","Card A");
+    var files=Directory.GetFiles(folder,"*-"+code+"-pokemon_colosseum.gci");
+    if(files.Length==1){
+     var file=new FileInfo(files[0]);
+     if(file.FullName==cardPath&&file.LastWriteTimeUtc==cardStamp)return;
+     if(file.Length==0x60040){
+      cardId=CardTrainer(File.ReadAllBytes(file.FullName),code);
+      cardPath=file.FullName;cardStamp=file.LastWriteTimeUtc;return;
+     }
+    }
+   }catch(IOException){}catch(UnauthorizedAccessException){}
+   cardPath=null;cardId=null;
+  }
+  // The title screen contains a temporary trainer. Only the ID tool needs it.
+  void UpdateCubeTrainer(uint raw,string[] lines){
+   if(code.StartsWith("GC6")){
+    bool present=false;
+    for(int i=2;i<8;i++)if(lines[i]!="-"&&lines[i].Length>0){present=true;break;}
+    if(!present)raw=0;
+   }
+   cube.Id=raw;
+   CheckCubeTrainer(raw!=0?(uint?)raw:cardId);
+  }
+  void CheckCubeTrainer(uint? raw){
+   if(!raw.HasValue)return;
+   for(int i=0;i<2;i++){
+    var saved=previousWild[i];
+    if(saved!=null&&saved.trainer!=raw)previousWild[i]=null;
+   }
+   if(Working||identity==raw||!identity.HasValue)return;
+   if(cubeScanning){stopCubeScan=true;return;}
+   if(order!=null){
+    ClearResults();
+    summary.Text=UI.T("TID/SID 已变更，请重新检索或生成","TID/SID changed. Search or generate again.");
+   }
+  }
+  // Split the largest IV dimension until every native search fits the result buffer.
+  async System.Threading.Tasks.Task SearchCubeRows(uint[] q){
+   var pending=new Stack<uint[]>();pending.Push((uint[])q.Clone());
+   var result=new List<uint>();
+   var buffer=new uint[1000000];
+   long total=1,done=0;
+   for(int i=0;i<6;i++)total*=q[20+i]-q[14+i]+1;
+   int mask=IVRequirement(perfect);
+   bool nonShiny=shiny.SelectedIndex==4,limited=false;
+   var disabled=new List<Control>();
+   cubeScanning=true;stopCubeScan=false;
+   foreach(Control c in Controls)if(c.Enabled&&c!=generate&&!(c is Label)&&c!=table){disabled.Add(c);c.Enabled=false;}
+   generate.Text=UI.T("停止","Stop");run.Enabled=false;status.Text="";
+   summary.Text=UI.T("正在检索","Searching");
+   try{
+    while(pending.Count>0&&!stopCubeScan&&!limited){
+     var part=pending.Pop();
+     long combos=1;int axis=0;
+     for(int i=0;i<6;i++){
+      combos*=part[20+i]-part[14+i]+1;
+      if(part[20+i]-part[14+i]>part[20+axis]-part[14+axis])axis=i;
+     }
+     if(combos>16384){
+      uint mid=(part[14+axis]+part[20+axis])/2;
+      var high=(uint[])part.Clone();high[14+axis]=mid+1;part[20+axis]=mid;
+      pending.Push(high);pending.Push(part);continue;
+     }
+     int size=await System.Threading.Tasks.Task.Run(()=>GenerateEncounters(part,part.Length,buffer,100000));
+     if(IsDisposed)return;
+     if(CubeTrainer!=q[7]){
+      ClearResults();summary.Text=UI.T("请读取 TID/SID 后重新检索","Read TID/SID and search again.");return;
+     }
+     if(size<0){summary.Text=UI.T("检索失败","Search failed");return;}
+     for(int k=0;k<size*10;k+=10){
+      if(nonShiny&&buffer[k+8]!=0||mask!=0&&!EnoughPerfect(Values(buffer[k+5]),mask))continue;
+      for(int i=0;i<10;i++)result.Add(buffer[k+i]);
+      if(result.Count==1000000){limited=true;break;}
+     }
+     done+=combos;
+     summary.Text=String.Format("{0:P2}     {1:N0}",(double)done/total,result.Count/10)+UI.T(" 条"," results");
+    }
+    data=result.ToArray();order=new int[data.Length/10];
+    for(int i=0;i<order.Length;i++)order[i]=10*i;
+    table.RowCount=order.Length;
+    summary.Text=(limited?UI.T("仅显示前 ","First "):stopCubeScan?UI.T("已停止  ","Stopped  "):"")+order.Length.ToString("N0")+UI.T(" 条"," results");
+   }finally{
+    cubeScanning=false;
+    if(!IsDisposed){
+     foreach(Control c in disabled)c.Enabled=true;
+     generate.Text=UI.T("检索","Search");SelectTarget();
+    }
+   }
+  }
+  Action<bool> changeCubeMode;
+  readonly Button cubeFill=new Button();
+  readonly Label cubeIds=new Label{TextAlign=ContentAlignment.MiddleLeft};
+  static uint CubeDistance(uint current,uint goal){
+   unchecked{
+    uint distance=0,mul=214013,add=2531011;
+    for(int i=0;i<32;i++){
+     if(((current^goal)&(1u<<i))!=0){
+      current=current*mul+add;distance|=1u<<i;
+     }
+     add*=mul+1;mul*=mul;
+    }
+    return distance;
+   }
+  }
+  bool cubePreview;
+  void UseCubeSeed(){
+   int j=Selected;
+   if(!CubeSearch||j<0||Working||!Enabled||CubeTrainer!=identity)return;
+   uint chosen=data[j+4];
+   changeCubeMode(false);
+   uint distance=CubeDistance(cube.Seed,chosen);
+   bool reachable=cube.Ready&&distance<=(Makuhita?10000000u:1000000u)&&distance>=offset.Value;
+   seed.Text=(reachable?cube.Seed:chosen).ToString("X8");first.Value=reachable?distance:0;count.Value=1;
+   Generate();
+   cubePreview=!reachable;
+   if(cubePreview){
+    status.Text=code=="GC6J"?UI.T("当前 Seed 无法直接到达，请选择初始 Seed。","Out of range. Use GameCube RTC."):
+     UI.T("当前 Seed 无法直接到达该目标。","Target out of range from current Seed.");
+    RefreshCube();
+   }
+  }
+  bool restartingCube,rtcChecked;
+  uint? rtcGoal,rtcActual;
+  int cubePhase;
+  string rtcWarning;
+  void CheckCubeClock(){
+   if(rtcChecked||code!="GC6J"||Spot)return;
+   string file=Path.Combine(cube.Directory,"rtc.txt");
+   if(!File.Exists(file))return;
+   string[] pair=File.ReadAllText(file).Trim().Split();
+   uint expected,actual;
+   var hex=System.Globalization.NumberStyles.HexNumber;
+   if(pair.Length!=2||pair[0].Length!=8||pair[1].Length!=8||
+      !uint.TryParse(pair[0],hex,null,out expected)||!uint.TryParse(pair[1],hex,null,out actual))return;
+   rtcChecked=true;rtcActual=actual;
+   if(expected==actual){
+    if(rtcGoal.HasValue)status.Text=UI.T("初始 Seed 已核对，请从记忆卡继续游戏","Initial Seed verified. Continue from the memory card.");
+    return;
+   }
+   Library.MissedOrigins.Add(expected);
+   rtcWarning=String.Format(UI.T("初始 Seed 不符  {0:X8} → {1:X8}\n右键目标行，重新选择初始 Seed","Initial Seed mismatch  {0:X8} → {1:X8}\nRight-click the row to retry."),expected,actual);
+   status.Text=rtcWarning;
+  }
+  bool ReadPlannedCube(){
+   int j=Selected;
+   if(!rtcGoal.HasValue||j<0||data[j+4]!=rtcGoal.Value)return false;
+   if(!rtcChecked||rtcWarning!=null)return true;
+   uint distance=CubeDistance(cube.Seed,rtcGoal.Value);
+   if(distance>10000000||distance<offset.Value){
+    status.Text=UI.T("目标超出范围，请右键重新选择初始 Seed","Out of range. Right-click to select another initial Seed.");
+    return true;
+   }
+   seed.Text=cube.Seed.ToString("X8");first.Value=distance;count.Value=1;
+   Generate();return true;
+  }
+  async void RestartCube(){
+   int j=Selected;
+   if(j<0||Working||cubeScanning||restartingCube||pilot.Home==null||CubeSearch&&(CubeTrainer!=identity))return;
+   string selected=data[j+4].ToString("X8");
+   restartingCube=true;
+   try{
+    run.Enabled=false;
+    if(!await pilot.Home.ChooseColoClock(this,cube,selected,Makuhita?85000:105365))return;
+    Enabled=true;
+    // Keep the chosen encounter while Dolphin boots without a trainer ID.
+    var row=new uint[10];Array.Copy(data,j,row,0,10);
+    var parameters=(uint[])query.Clone();
+    var trainer=identity;
+    if(CubeSearch)changeCubeMode(false);
+    ClearResults();
+    seed.Text=cube.RtcOrigin.ToString("X8");first.Value=cube.RtcCalls;count.Value=1;
+    parameters[4]=cube.RtcOrigin;parameters[5]=row[0]=(uint)cube.RtcCalls;parameters[6]=1;
+    query=parameters;identity=trainer;data=row;order=new[]{0};
+    table.RowCount=1;SelectTarget();
+    cubePhase=0;rtcChecked=false;rtcActual=null;rtcGoal=row[4];rtcWarning=null;
+    cubeTime=DateTime.MinValue;
+    cubePreview=false;
+    cubeParty.UpdateTeam(PartyReader.Empty());
+    status.Text=UI.T("正在核对初始 Seed","Verifying initial Seed");
+   }catch(Exception error){status.Text=error.Message;}
+   finally{
+    restartingCube=false;
+    if(!IsDisposed){Enabled=true;RefreshCube();}
+   }
+  }
   void SetupCube(){
+   ReadCubeCard();
+   if(!Spot){
+    var forward=new ModeButton();
+    var back=new ModeButton();
+    cubeFill.Text=UI.T("带入生成器","Use in generator");
+    var generatorInputs=new List<Control>{seed,first,count,read};
+    int shift=code.StartsWith("GC6")?54:24;
+    int labelTop=seed.Top-25;
+    foreach(Control item in Controls){
+     if(item is Label&&item.Top==labelTop&&item.Left<read.Left)generatorInputs.Add(item);
+     if(item.Top>=135&&item!=table)item.Top-=shift;
+    }
+    table.Top-=shift;table.Height+=shift;
+    summary.AutoEllipsis=true;
+    feebas.SetBounds(16,70,342,33);
+    Put(this,cubeIds,16,seed.Top-23,539,54);
+    ModeBar(forward,back,cubeFill);
+    ButtonAt(this,lookup,UI.T("遇敌查询","Encounters"),231,5,124,Lookup);
+    changeCubeMode=search=>{
+     if(Working||!Enabled)return;
+     RememberMode(CubeSearch);
+     ClearResults();
+     CubeSearch=search;
+     PaintModeBar(forward,back,cubeFill,search);
+     cubeIds.Visible=cubeFill.Visible=search;
+     foreach(Control input in generatorInputs)input.Visible=!search;
+     generate.Text=search?UI.T("检索","Search"):UI.T("生成","Generate");
+     table.Columns[0].Visible=!search;
+     table.Columns[15].DisplayIndex=search?0:15;
+     table.Columns[10].DisplayIndex=search?2:10;
+     RestoreMode(search,15);
+     SelectTarget();
+     if(cubeParty!=null)LayoutSteps();
+    };
+    forward.Click+=(o,e)=>{if(CubeSearch)changeCubeMode(false);};
+    back.Click+=(o,e)=>{if(!CubeSearch)changeCubeMode(true);};
+    cubeFill.Click+=(o,e)=>UseCubeSeed();
+    PaintModeBar(forward,back,cubeFill,false);
+    cubeIds.Visible=cubeFill.Visible=false;
+   }
+   if(code=="GC6J"&&!Spot){
+    var menu=new ContextMenuStrip{Font=Font};
+    menu.Items.Add(UI.T("选择初始 Seed","Initial Seed"),null,(o,e)=>RestartCube());
+    table.CellMouseDown+=(o,e)=>{
+     if(e.Button==MouseButtons.Right&&e.RowIndex>=0&&e.ColumnIndex>=0&&!Working&&!cubeScanning)
+      table.CurrentCell=table[e.ColumnIndex,e.RowIndex];
+    };
+    menu.Opening+=(o,e)=>{
+     var pos=table.PointToClient(Cursor.Position);
+     e.Cancel=Working||cubeScanning||restartingCube||Selected<0||table.HitTest(pos.X,pos.Y).RowIndex<0||
+      (CubeSearch&&CubeTrainer!=identity);
+    };
+    table.ContextMenuStrip=menu;
+    Disposed+=(o,e)=>menu.Dispose();
+    string file=Resource(@"assets\guides\GC6J\makuhita.png");
+    if(File.Exists(file)){
+     using(var image=Image.FromFile(file))scent.Image=new Bitmap(image);
+     scent.Disposed+=(o,e)=>scent.Image.Dispose();
+     scent.Visible=false;Put(Steps,scent,16,120,132,99);
+    }
+    species.SelectedIndexChanged+=(o,e)=>{
+     count.Maximum=Makuhita?10000000:100000;
+     LayoutSteps();
+    };
+   }
+   if(Spot)ButtonAt(this,lookup,UI.T("遇敌查询","Encounters"),555,28,127,Lookup);
    direction.Enabled=false;direction.SelectedIndex=0;
    game.Click+=(o,e)=>{cubeParty.Visible=!cubeParty.Visible;LayoutSteps();};
    cubeParty=new TeamPanel(code){Dock=DockStyle.Bottom};
+   cubeParty.encounterActions=EncounterActions;
    cubeParty.ClosePanel=()=>{cubeParty.Hide();LayoutSteps();};Steps.Controls.Add(cubeParty);
    var timer=new Timer{Interval=120};timer.Tick+=(o,e)=>PollCube();
    Disposed+=(o,e)=>timer.Dispose();timer.Start();
   }
   void RefreshCube(){
+   if(cubeScanning||restartingCube)return;
+   lookup.Enabled=!Working;
+
    if(cubeParty==null)return;
    game.Text=cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party");
    readSpot.Enabled=read.Enabled=cube.Ready&&!Working;
    run.Text=Working?UI.T("停止并回退","Stop and restore"):UI.T("自动确认","Auto confirm");
    bool initial=!Spot&&Selected>=0&&query[2]==0&&(data[Selected+2]==133||data[Selected+2]==196||data[Selected+2]==197);
-   run.Enabled=Working||cube.Ready&&Selected>=0&&identity==cube.Id&&(initial||cube.Id!=0);
+   bool missed=(!rtcChecked||rtcWarning!=null)&&rtcGoal.HasValue&&Selected>=0&&data[Selected+4]==rtcGoal.Value;
+   run.Enabled=Working||!missed&&!cubePreview&&cube.Ready&&Selected>=0&&(initial||identity==cube.Id&&cube.Id!=0);
+   var trainer=CubeTrainer;
    live.Text=!cube.Ready?UI.T("等待 Dolphin 脚本","Waiting for Dolphin Lua"):
-    String.Format("TID {0:D5}    SID {1:D5}\nSeed  {2:X8}    "+UI.T("帧 ","Frame ")+"{3}",cube.Id&65535,cube.Id>>16,cube.Seed,cube.Frame);
-   guide.Text=Spot?UI.T("按投食帧手动投食\n停在遇敌前，点击自动确认","Set the food manually.\nConfirm at the encounter."):initial?UI.T("停在名字确认前\n然后点击自动确认","Wait before confirming the name.\nClick Auto confirm."):
+    (trainer.HasValue?String.Format("TID {0:D5}    SID {1:D5}",trainer.Value&65535,trainer.Value>>16)+
+      (cube.Id==0?UI.T("  记忆卡","  Memory card"):""):"TID —    SID —")+
+     "\nSeed  "+cube.Seed.ToString("X8")+"    "+UI.T("模拟帧 ","Frame ")+cube.Frame;
+   if(Makuhita&&!CubeSearch&&cube.Ready&&rtcActual.HasValue&&rtcWarning==null){
+    uint elapsed=CubeDistance(rtcActual.Value,cube.Seed);
+    if(elapsed<=10000000){
+     live.Text+="\nRNG "+elapsed.ToString("N0");
+     if(Selected>=0&&rtcGoal.HasValue&&data[Selected+4]==rtcGoal.Value){
+      long left=(long)cube.RtcCalls-elapsed;
+      live.Text+=(left<0?UI.T("  已过 ","  Past "):UI.T("  剩余 ","  Left "))+Math.Abs(left).ToString("N0");
+      if(!Working&&left<offset.Value){
+       run.Enabled=false;
+       if((cubePhase==0||cubePhase==-4)&&cube.Id==identity)
+        status.Text=UI.T("已错过确认时机，右键目标行重新选择初始 Seed","Too late. Right-click the row for another initial Seed.");
+      }
+     }
+    }
+   }
+   if(CubeSearch){
+    cubeFill.Enabled=Selected>=0&&identity==CubeTrainer;
+    cubeIds.Text=trainer.HasValue?String.Format("TID  {0:D5}          SID  {1:D5}",trainer.Value&65535,trainer.Value>>16)+
+     (cube.Ready&&cube.Id!=0?"":UI.T("     记忆卡","     Memory card")):
+     UI.T("未读取到 TID/SID，请从记忆卡继续游戏","TID/SID unavailable. Continue from the memory card.");
+    read.Enabled=false;
+    run.Enabled=cubeFill.Enabled&&Enabled;
+    run.Text=UI.T("带入生成器","Use in Generator");
+    if(Selected>=0)target.Text=names[data[Selected+2]-1]+"    PID "+data[Selected+1].ToString("X8")+"\nSeed  "+data[Selected+4].ToString("X8");
+    guide.Text=code=="GC6J"?UI.T("右键选择初始 Seed\n双击结果带入生成器","Right-click for Initial Seed.\nDouble-click to use the Seed."):
+     UI.T("按个体值范围检索 Seed\n双击结果带入生成器","Search by IV range.\nDouble-click to use the Seed.");
+    return;
+   }
+   guide.Text=Makuhita?UI.T("停在 520 奖金页\n点击自动确认\n自动过帧并核对","Wait at the 520\nprize message.\nAuto confirm."):Spot?UI.T("按投食帧手动投食\n停在遇敌前，点击自动确认","Set the food manually.\nConfirm at the encounter."):initial?UI.T("停在名字确认前\n然后点击自动确认","Wait before confirming the name.\nClick Auto confirm."):
     terrain.SelectedIndex==1?UI.T("停在触发战斗的对话前\n然后点击自动确认","Wait before triggering battle.\nClick Auto confirm."):
     UI.T("停在领取或遇敌前\n然后点击自动确认","Wait at the last prompt.\nClick Auto confirm.");
   }
   void PollCube(){
+   if(restartingCube)return;
    try{
     if(cube.Child.HasExited){Working=false;Close();return;}
     if(!Visible)return;
+    CheckCubeClock();
+    var previous=CubeTrainer;ReadCubeCard();
+    if(previous!=CubeTrainer){CheckCubeTrainer(CubeTrainer);RefreshCube();}
     var h=Library.DolphinWindow(cube.Child,code);
     group.Update(h,this,Steps,pilot.linked.Checked);
     var path=Path.Combine(cube.Directory,"frame");
-    if(!File.Exists(path)){cube.Ready=false;cubeParty.UpdateTeam(PartyReader.Empty());RefreshGame();return;}
+    if(!File.Exists(path)){cube.Ready=false;CheckCubeTrainer(CubeTrainer);cubeParty.UpdateTeam(PartyReader.Empty());RefreshGame();return;}
     var stamp=File.GetLastWriteTimeUtc(path);
     if(stamp==cubeTime)return;
     var lines=File.ReadAllLines(path);
-    if(lines.Length!=10&&(lines.Length!=11||!lines[10].StartsWith("stats ")))return;
+    if(!PartyReader.CubeFrame(lines))return;
     var header=lines[0].Split();
     if(header.Length<6||header[3]!=code)return;
     uint seed=Convert.ToUInt32(header[0],16),id=uint.Parse(lines[1]),frame=uint.Parse(header[1]);
-    int phase=int.Parse(header[4]);
+    int phase=cubePhase=int.Parse(header[4]);
+    if(Makuhita&&phase==3)phase=8;
     uint left=uint.Parse(header[5]);
-    cube.Seed=seed;cube.Frame=frame;cube.Id=id;cube.Ready=true;cubeTime=stamp;
+    cube.Seed=seed;cube.Frame=frame;UpdateCubeTrainer(id,lines);cube.Ready=true;cubeTime=stamp;
     cubeParty.UpdateTeam(lines);
     Report(new long[]{frame,0,seed,0,id,phase,0,left},null);
+    if(Working&&Makuhita&&header.Length>=11){
+     int retries=int.Parse(header[10]);
+     if(retries>=0)status.Text+="  "+UI.T("临近存档","Checkpoint")+(retries>0?UI.T("  重试 ","  Retry ")+retries:"");
+    }
    }catch(IOException){}catch(FormatException){}catch(OverflowException){}
    catch(InvalidOperationException){Working=false;Close();}
   }

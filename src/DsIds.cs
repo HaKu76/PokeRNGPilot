@@ -136,6 +136,7 @@ public partial class Pilot {
   readonly CheckBox ft=new CheckBox{Text="TID"},fs=new CheckBox{Text="SID"},initial=new CheckBox();
   readonly TextBox seed=new TextBox{MaxLength=16,CharacterCasing=CharacterCasing.Upper};
   readonly ListView grid=new ListView{View=View.Details,FullRowSelect=true,HideSelection=false,MultiSelect=false};
+  Button readSeed5;
   readonly Label liveRng=new Label{TextAlign=ContentAlignment.MiddleLeft};
   [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)] static extern IntPtr dsLuaOpen(byte[] src,int length,byte[] ram);
   [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)] static extern int dsLuaSample(IntPtr vm,byte[] ram,ulong origin,int frame,int block,[Out]uint[] output);
@@ -487,6 +488,7 @@ public partial class Pilot {
     initial.Text=UI.T("用初始 Seed","Initial seed");Add(initial,16,y,147,27);Add(seed,166,y,225,28);
     seed.Enabled=false;initial.CheckedChanged+=(o,e)=>seed.Enabled=initial.Checked;
     var read=new Button{Text=UI.T("读取游戏","Read game"),FlatStyle=FlatStyle.Flat};
+    readSeed5=read;read.Enabled=game!=null;
     Add(read,402,y-2,122,32);read.Click+=(o,e)=>{
      if(armed!=null)return;
      ulong start;int frame;
@@ -697,6 +699,10 @@ public partial class Pilot {
   void UpdateLaunch(){
    go.Text=UI.T("启动游戏","Start game");
    now.Text=UI.T("游戏未启动","Game not started");
+   if(five){
+    actual.Text="TID —     SID —";
+    liveRng.Text=UI.T("初始 Seed  —    PID 帧  —    MT 帧  —","Initial seed  —    PID  —    MT  —");
+   }
    go.Enabled=!searching&&(five||!planning.Checked||grid.SelectedItems.Count==1&&((Plan)grid.SelectedItems[0].Tag).When!=DateTime.MinValue);
   }
   void Selected(){
@@ -999,6 +1005,7 @@ public partial class Pilot {
    Stop(UI.T("偏移值已更新为 ","Offset updated to ")+corrected+UI.T("。请读取即时存档，再点击自动确认。",". Load the state and confirm again."));
   }
   void TickGame(){
+   if(five)readSeed5.Enabled=game!=null&&armed==null;
    if(searching)FlushHits4();
    if(searching)hint.Text=UI.T("正在检索 TID/SID","Searching for IDs")+"\nDelay  "+scannedDelay+" / "+limit4+UI.T("\n已找到 ","\nMatches ")+found4;
    if(game==null){

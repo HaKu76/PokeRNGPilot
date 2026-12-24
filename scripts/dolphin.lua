@@ -9,6 +9,8 @@ local maps={
 }
 local dir=os.getenv("PRP_SESSION")
 local code,map,xd,tick,stride,party,past,rolls
+local rtcOrigin
+local trace,traceEvent,traceSlots,traceCount
 local function u32(a) return ReadValue32(a)&0xffffffff end
 local function nextSeed(a) return (a*0x343fd+0x269ec3)&0xffffffff end
 local function distance(a,b)
@@ -32,6 +34,21 @@ function onScriptStart()
  xd=map[4]~=nil
  stride=xd and 0xc4 or 0x138
  tick,past,rolls=0,u32(map[1]),0
+ if code=="GC6J" and SetScreenText then
+  rtcOrigin=tonumber(os.getenv("PRP_RTC_ORIGIN") or "",16)
+ end
+ if code=="GC6J" and GetInputFrameCount and SetScreenText then
+  local flag=io.open(dir.."/../shadow-monitor.enabled","r")
+  if flag then
+   flag:close()
+   trace=io.open(dir.."/shadow.csv","a")
+   if trace then
+    traceEvent,traceSlots,traceCount="start",{},0
+    trace:write("poll,frame,input,seed,scene,event,slot,species_internal,pid,level,ivs,shadow\n")
+    SetScreenText("GC6J  Shadow monitor ON")
+   end
+  end
+ end
 end
 local function member(pidAddress)
  local addr=(pidAddress-(xd and 0x28 or 4))&0x1ffffff
@@ -58,12 +75,75 @@ local function member(pidAddress)
   row[#row+1]=word(off)
   row[#row+1]=byte(off+2)
  end
- row[21],row[22]=word(xd and 2 or 0x88),byte(xd and 0x13 or 0xca)&15
+ row[21]=word(xd and 2 or 0x88)
+ -- CK3/XK3 store strain and signed days separately (0xff means cured).
+ local strain=byte(xd and 0x13 or 0xca)&15
+ local days=byte(xd and 0x15 or 0xd0)
+ row[22]=strain==0 and 0 or (strain<<4)|(days<=15 and days or 0)
  row[23]=row[2]%25
  for i=0,5 do row[24+i]=math.min(255,word((xd and 0x9c or 0x98)+2*i)) end
  row[30]=u32(addr+(xd and 0x24 or 0x14))
  row[31]=math.min(255,word(xd and 0x06 or 0xb0))
+ -- PKHeX XK3 / CK3 EXP. Separate shadow EXP is not yet applied.
+ row[32]=u32(addr+(xd and 0x20 or 0x5c))
+ -- CK3 purification -100 marks completion. XK3 stores this outside the party.
+ local shadow=word(xd and 0xba or 0xd8)
+ if shadow>0 then
+  row[33]=shadow
+  row[34]=xd and 0 or (u32(addr+0xdc)==0xffffff9c and 2 or 1)
+  row[35]=row[34]==1 and u32(addr+0xc0) or 0
+ end
  return table.concat(row," ")
+end
+-- Sample before UI throttling. Retain the raw PID even while CK3 is incomplete.
+local pausedShadow,lastEnemyPid=false,{}
+local function monitorShadow(automating)
+ local seed,frame=u32(map[1]),GetFrameCount()
+ local head=string.format("%d,%d,%d,%08X,%d,",tick,frame,GetInputFrameCount(),seed,u32(map[1]-0x178))
+ local event=traceEvent
+ traceEvent=nil
+ if event=="save" or event=="load" or tick==1800 then
+  SetScreenText(string.format("GC6J  Shadow monitor ON  %s  Frame %d",event or "",frame))
+ end
+ local changed,pauseRow=false,nil
+ if event=="load" or event=="start" then pausedShadow=false end
+ for i=0,5 do
+  local a=map[3]+i*stride
+  local species,pid=ReadValue16(a-4),u32(a)
+  local level,iv,shadow=0,"",0
+  if species>0 and species<=411 then
+   level=ReadValue8(a-4+0x60)
+   shadow=ReadValue16(a-4+0xd8)
+   iv=member(a):match("^%d+ %d+ %d+ (%d+)") or ""
+  end
+  local row=string.format("%d,%d,%08X,%d,%s,%d",i+1,species,pid,level,iv,shadow)
+  -- A reused slot can still contain the previous opponent's PID.
+  if not automating and not pausedShadow and event~="start" and event~="load"
+    and species==335 and pid~=0 and pid~=0xffffffff and pid~=lastEnemyPid[i]
+    and PauseEmulation then
+   pauseRow=row
+   pausedShadow=true
+  end
+  lastEnemyPid[i]=pid
+  if traceSlots[i]~=row or event then
+   traceSlots[i]=row
+   trace:write(head,event or "change",",",row,"\n")
+   changed=true
+   if species==335 and level==30 and iv~="" then
+    SetScreenText(string.format("Makuhita  Slot %d  PID %08X  Frame %d",i+1,pid,frame))
+   end
+  end
+ end
+ if not changed then trace:write(head,"seed,,,,,,\n") end
+ if pauseRow then
+  trace:write(head,"pause,",pauseRow,"\n")
+  trace:flush()
+  SetScreenText(string.format("Makuhita  PID %s  Frame %d  [P]",pauseRow:match("^%d+,%d+,([^,]+)"),frame))
+  PauseEmulation()
+ end
+ if changed or tick%120==0 then trace:flush() end
+ traceCount=traceCount+1
+ if traceCount>=1500000 then trace:close() trace=nil SetScreenText("Shadow monitor OFF") end
 end
 -- PlayerBag3Colosseum / PlayerBag3XD, relative to trainer ID, not PID.
 local heals={[14]=0,[15]=0,[16]=0,[17]=0,[18]=0,[23]=0,[32]=0,[34]=0,[35]=0,[36]=0,[37]=0,[38]=0,
@@ -78,10 +158,14 @@ local function supplies(id)
  if money>9999999 or coupons>9999999 or total>99999999 then return "","" end
  local stats="stats "..money.." "..coupons..(xd and "" or " "..total).."\n"
  local items,seen={},{}
+ local stones=0
  local function scan(start,count,limit)
   for slot=0,count-1 do
    local at=start+4*slot
    local item,qty=ReadValue16(at),ReadValue16(at+2)
+   if start==pouch and item>=93 and item<=98 and qty>0 and qty<=limit then
+    stones=stones|(1<<(item-93))
+   end
    if heals[item] and qty>0 then
     if seen[item] or qty>limit then return false end
     seen[item]=true
@@ -92,9 +176,20 @@ local function supplies(id)
  end
  if not scan(pouch,xd and 30 or 20,xd and 999 or 99)
   or not scan(pouch+(xd and 0x264 or 0x23c),46,999) then return "",stats end
- return " "..#items..(#items>0 and " "..table.concat(items," ") or ""),stats
+ if xd then
+  -- XD key items: Sun Shard and Moon Shard are in the Bag, not held.
+  for slot=0,42 do
+   local at=pouch+0x78+4*slot
+   local item=ReadValue16(at)
+   if (item==516 or item==517) and ReadValue16(at+2)==1 then
+    stones=stones|(1<<(item-510))
+   end
+  end
+ end
+ return " "..#items..(#items>0 and " "..table.concat(items," ") or ""),stats.."stones "..stones.."\n"
 end
 local phase,remaining,goal,press,steps,rollback,active=0,0,nil,nil,0,nil,false
+local reward,tgtReward,dialogue,pressSeed,stalled
 local kind,desiredPid,desiredIvs,desiredSpecies
 local function checkTeam(base)
  if not base then return false end
@@ -216,9 +311,10 @@ local function restore(again)
  retry=again
  ReleaseButton("A")
  phase,steps=7,0
- LoadState(false,again and kind==16 and near or rollback)
+ LoadState(false,again and (kind==16 or reward) and near or rollback)
 end
 function onStateSaved()
+ if trace then traceEvent="save" end
  if phase~=1 then return end
  if saving then
   near,saving,poll,nearTries=saving,nil,0,0
@@ -227,6 +323,7 @@ function onStateSaved()
  phase=3
 end
 function onStateLoaded()
+ if trace then traceEvent="load" end
  if phase==7 then
   previous=nil
   if stopAfterLoad then
@@ -256,20 +353,25 @@ local function control(seed,trainer)
     elseif k==9 and active and saving then stopAfterSave=true
     elseif k==9 and active then
      if phase==1 then phase,active=-2,false else restore() end
-    elseif k==23 and not active then
+    elseif (k==23 or k==24) and not active then
      -- Same request order as mGBA: seed, PID, packed IVs, trainer, offset, key, species.
      near,saving,stopAfterSave,stopAfterLoad=nil,nil,false,false
+     poll,fire,early,late,nearTries=0,nil,nil,nil,0
      skipped=false
      model,planned=false,nil
      fallback,switching=false,false
-     kind,desiredPid,desiredIvs,desiredSpecies=k,s,target,dex
-     if not dex or dex<1 or dex>411 or offset~=trainer or button~=1 or adjust<0 or adjust>10000
+     kind,desiredPid,desiredIvs,desiredSpecies=23,s,target,dex
+     reward,dialogue,stalled,tgtReward=k==24,nil,0,t
+     previous,tries,measured,errorRolls=nil,0,nil,0
+     local invalidReward=reward and (code~="GC6J" or dex~=335 or u32(map[1]-0x178)~=204
+       or ReadValue16(map[3]-4)~=370 or ReadValue16(map[3]+stride-4)~=295)
+     if invalidReward or not dex or dex<1 or dex>411 or offset~=trainer or button~=1 or adjust<0 or adjust>10000
         or checkTeam(party) or checkTeam(map[3]) then phase=-4
      else
       press=t
       for i=1,adjust do press=((press-0x269ec3)*0xb9b33155)&0xffffffff end
       remaining=distance(seed,press)
-      if remaining>1000000 then phase=-4
+      if remaining>(reward and 10000000 or 1000000) then phase=-4
       else
        phase,active,steps=1,true,0
        rollback="Pilot-"..dir:match("(%x+)$")..".sav"
@@ -277,6 +379,7 @@ local function control(seed,trainer)
       end
      end
     elseif k==16 and not active then
+     reward=false
      model,planned,planSteps=code=="GC6J" and button==79,nil,nil
      fallback,baseSeed,candidate,requestedDelay,switching=not xd and adjust==1,seed,1,offset,false
      kind,origin,tries,measured,skipped=k,target,0,nil,false
@@ -295,7 +398,7 @@ local function control(seed,trainer)
       local validPlan=not model or planNaming(false)
       remaining=distance(seed,press)
       if not validPlan then phase=-12
-      elseif remaining>1000000 then phase=-4
+      elseif remaining>(reward and 10000000 or 1000000) then phase=-4
       else
        phase,active,steps=1,true,0
        rollback="Pilot-"..dir:match("(%x+)$")..".sav"
@@ -311,7 +414,9 @@ local function control(seed,trainer)
  if phase==3 then
   if kind==16 and probe then press,probe=seed,false end
   remaining=distance(seed,press)
-  if kind==16 and not xd and not near and remaining>=128 and remaining<=300 then
+  -- GC6 Makuhita uses internal slot 335. Preserve the initial rollback
+  -- even when the player wants to replay just the final approach.
+  if (kind==16 or reward) and not xd and not near and remaining>=(reward and 24 or 128) and remaining<=300 then
    saving=rollback..".near.sav"
    phase,steps=1,0
    SaveState(false,saving)
@@ -329,16 +434,47 @@ local function control(seed,trainer)
   if kind==16 and not xd and previous and distance(press,seed)<=64 and not attempted[seed] then
    press,remaining=seed,0
   end
+  if reward then
+   stalled=previous==seed and stalled+1 or 0
+   if stalled>1200 or u32(map[1]-0x178)~=204 then restore() return end
+   if previous and distance(press,seed)<=32 then remaining=0 end
+  end
   if remaining==0 then
+   if reward then pressSeed,dialogue=seed,nil end
    if kind==16 then attempted[press]=true end
    before=trainer
    PressButton("A") phase,steps=6,0
-  elseif remaining>1000000 or steps>(model and 2001000 or 1001000) then
+  elseif remaining>(reward and 10000000 or 1000000) or steps>(reward and 50000000 or model and 2001000 or 1001000) then
    skipped=kind==16
    restore(skipped and remaining>1000000 and nextCandidate())
   else previous=seed end
  elseif phase==6 then
   -- Dolphin can poll twice per video frame. Keep A down through a game input cycle.
+  if reward then
+   -- At the prize message the battle is still consuming RNG calls.
+   -- The following dialogue freezes it, four calls before team generation.
+   local scene=u32(map[1]-0x178)
+   if scene==0xffffffff and steps>30 and not dialogue then
+    dialogue=seed
+    for j=1,4 do dialogue=nextSeed(dialogue) end
+    measured=distance(pressSeed,dialogue)
+   end
+   if steps<8 or (dialogue and scene==0xffffffff and steps%100<8) then PressButton("A")
+   else ReleaseButton("A") end
+   local a=map[3]+2*stride
+   if ReadValue16(a-4)==335 and member(a)~="-" then
+    ReleaseButton("A")
+    if checkTeam(map[3]) then phase,active=11,false return end
+    if not dialogue or not near or nearTries>=10 then restore() return end
+    errorRolls=distance(tgtReward,dialogue)
+    if errorRolls>=0x80000000 then errorRolls=errorRolls-0x100000000 end
+    if errorRolls==0 or math.abs(errorRolls)>200 then restore() return end
+    nearTries=nearTries+1
+    fire=nextPoll(errorRolls)
+    if fire and fire~=poll and fire<3000 then restore(true) else restore() end
+   elseif steps>1800 then restore() end
+   return
+  end
   if kind==16 and not xd and steps<4 then PressButton("A")
   elseif steps==(kind==16 and not xd and 4 or 1) then ReleaseButton("A") end
   if kind==23 and (checkTeam(party) or checkTeam(map[3])) then phase,active=11,false
@@ -373,6 +509,7 @@ local function control(seed,trainer)
  elseif (phase==1 or phase==7) and steps>1200 then phase,active=-3,false end
 end
 function onScriptCancel()
+ if trace then trace:close() trace=nil end
  if map then
   if active then ReleaseButton("A") end
   os.remove(dir.."/frame")
@@ -382,6 +519,17 @@ local sampleFrame,sampleRolls,rate
 function onScriptUpdate()
  if not map then return end
  tick=tick+1
+ if rtcOrigin then
+  local initial=u32(map[1])
+  if (initial~=1 and initial~=0) or tick>=600 then
+   local match=initial==rtcOrigin
+   SetScreenText(string.format("RTC  %08X  %s",initial,match and "OK" or "Seed mismatch"))
+   local file=io.open(dir.."/rtc.txt","w")
+   if file then file:write(string.format("%08X %08X\n",rtcOrigin,initial)) file:close() end
+   rtcOrigin=nil
+  end
+ end
+ if trace then monitorShadow(active) end
  if tick%6~=1 and not active then return end
  local ptr,seed=u32(map[2]),u32(map[1])
  local step=distance(past,seed)
@@ -420,15 +568,24 @@ function onScriptUpdate()
   predicted=frame+math.ceil(left/2)
   pending=rate and math.ceil(left*rate/2) or 0
  end
- if kind==23 and active then shown=phase==6 and 10 or 8 end
+ if kind==23 and active then shown=phase==6 and 10 or reward and phase==3 and 3 or 8 end
  file:write(string.format("%08X %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d\n%d\n",seed,frame,rolls,code,shown,pending,measured or 0,tries or 0,errorRolls or 0,predicted,near and nearTries or -1,fallback and candidate or 0,fallback and origin or 0,fallback and goal or 0,planned or 0,planSteps or 0,trainer))
+ -- Colosseum initializes a complete temporary party before the name prompt.
+ -- Filter only tracker output. ID automation above needs the raw trainer.
+ local visible=party
+ if visible and not xd then
+  local scene=u32(map[1]-0x178)
+  if scene==0xffffffff or scene==922 or scene==900 or scene==912 or scene==924 or scene==929 then
+   visible=nil
+  end
+ end
  local hasTeam=false
  for i=0,5 do
-  local row=party and member(party+i*stride) or "-"
+  local row=visible and member(visible+i*stride) or "-"
   if row~="-" then hasTeam=true end
   file:write(row.."\n")
  end
  local bag,stats=supplies(hasTeam and party-(xd and 0x2c or 8) or nil)
- file:write((party and member(map[3]) or "-").."\n-1 -1"..bag.."\n"..stats)
+ file:write((visible and member(map[3]) or "-").."\n-1 -1"..bag.."\n"..stats)
  file:close()
 end

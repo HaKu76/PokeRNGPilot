@@ -56,7 +56,7 @@ def condition(r,lang):
         return table.get((i,lang),table.get((i,9),"#"+str(i)))
     bits=[]
     trigger=int(r["evolution_trigger_id"])
-    if trigger==2:bits.append(t("通信交换","Trade"))
+    if trigger==2 and not r["trade_species_id"]:bits.append(t("通信交换","Trade"))
     if trigger==4:bits.append(t("队伍留空位并备精灵球","Empty slot and Poke Ball"))
     if r["minimum_level"]:bits.append("Lv."+r["minimum_level"])
     if r["gender_id"]:bits.append("♀" if r["gender_id"]=="1" else "♂")
@@ -77,9 +77,36 @@ for kind in ["move","ability"]:
         v,l=int(r["version_group_id"]),int(r["language_id"])
         if l in (9,12) and v<=18:
             flavor[kind,int(r[kind+"_id"]),l][v]=" ".join(r["flavor_text"].split())
+# Group IDs 12 and 13 are Gen III GameCube games, not Gen V.
+def historical_descriptions():
+    for kind in ("ability","move","move_effect"):
+        notes={}
+        if kind=="move_effect":
+            notes={r["move_effect_changelog_id"]:" ".join(r["effect"].split())
+                   for r in rows("move_effect_changelog_prose") if r["local_language_id"]=="9"}
+        changes=defaultdict(list)
+        for r in rows(kind+"_changelog"):
+            if kind=="move" and not (r["effect_id"] or r["effect_chance"] or r["type_id"]):continue
+            group=int(r["changed_in_version_group_id"])
+            if 5<group<=17 and group not in (12,13):
+                key=int(r["effect_id" if kind=="move_effect" else kind+"_id"])
+                changes[key].append((group,notes.get(r.get("id"),"")))
+        yield changes
+ability_changes,move_changes,effect_changes=historical_descriptions()
+move_effects={int(r["id"]):int(r["effect_id"]) for r in rows("moves") if r["effect_id"]}
+def historical_text(kind,i,v):
+    group=5 if v in (12,13) else v
+    changes=ability_changes.get(i,[]) if kind=="ability" else move_changes.get(i,[])+effect_changes.get(move_effects[i],[])
+    later=sorted(c for c in changes if c[0]>group)
+    en=text(kind,i,9,v)
+    if not later or not en:return [text(kind,i,12,v),en]
+    # Do not present a later game's Chinese effect as a rule for this game.
+    note=later[0][1]
+    return ["",en+(" "+note if note else "")]
 def text(kind,i,l,v):
     data=flavor[kind,i,l]
     if not data:return ""
+    if v in (12,13) and v not in data:v=5
     ordered=[x for x in data if x<=v and x not in (12,13)]
     return data.get(v,data[max(ordered) if ordered else min(data)])
 base={(int(r["pokemon_id"]),int(r["stat_id"])):r["base_stat"] for r in rows("pokemon_stats")}
@@ -114,7 +141,11 @@ for file_id in [*versions,107]:
         if parent=="0":continue
         # Evolution rows describe the first version group for a method.
         # Remakes may lack the required map or clock, even within one generation.
-        if v==7 and p in (196,197):
+        if v==13 and p in (196,197):
+            shard="Sun Shard" if p==196 else "Moon Shard"
+            lines.append(["E",p,f"背包中有 {shard}，亲密度220 升级",f"Friendship 220, level up with {shard} in the Bag"])
+            continue
+        if v in (7,12) and p in (196,197):
             lines.append(["E",p,"本作无法进化，需传至红蓝宝石或绿宝石","Trade to Ruby, Sapphire or Emerald to evolve"])
             continue
         if v==10 and p in (462,470,471,476):
@@ -129,6 +160,15 @@ for file_id in [*versions,107]:
             digits="0–4" if p==266 else "5–9"
             lines.append(["E",p,"Lv.7 · "+key+" 高 16 位的十进制尾数为 "+digits,
                           "Lv.7 · Last decimal digit of upper 16 bits of "+key+": "+digits])
+            continue
+        if p==678:
+            # Both sexes evolve at the same level, only the resulting form differs.
+            lines.append(["E",p,"Lv.25","Lv.25"])
+            continue
+        if p in (791,792):
+            names=(("太阳","Sun"),("月亮","Moon")) if v==17 else (("究极之日","Ultra Sun"),("究极之月","Ultra Moon"))
+            zh,en=names[p-791]
+            lines.append(["E",p,"Lv.53 · "+zh,"Lv.53 · "+en])
             continue
         if p==745:
             lines.append(["E",p,"Lv.25 白天（太阳版，白昼形态）","Lv.25 daytime (Sun, Midday Form)"] if v==17 else
@@ -160,10 +200,17 @@ for file_id in [*versions,107]:
                     if p in (470,471):
                         zh=zh.replace(" 升级",(" 青苔岩石" if p==470 else " 冰之岩石")+"附近升级")
                         en+= " near the Moss Rock" if p==470 else " near the Ice Rock"
-                lines.append(["E",p,zh,en])
-    for kind,limit in [("move",[354,467,559,621,728][g-3]),("ability",[77,123,164,191,233][g-3])]:
+                # Several forms (e.g. Vivillon patterns) share one evolution.
+                if ["E",p,zh,en] not in lines:lines.append(["E",p,zh,en])
+    # X/Y and Sun/Moon precede additional moves and abilities in their generation.
+    limits={15:(617,188),16:(621,191),17:(719,232),18:(728,233)}
+    counts=limits[v] if v in limits else [(354,77),(467,123),(559,164)][g-3]
+    for kind,limit in zip(("move","ability"),counts):
+        if v in limits:
+            assert all(v in flavor[kind,i,9] for i in range(1,limit+1))
+            assert v not in flavor[kind,limit+1,9]
         for i in range(1,limit+1):
-            lines.append([kind[0].upper(),i,text(kind,i,12,v),text(kind,i,9,v)])
+            lines.append([kind[0].upper(),i,*historical_text(kind,i,v)])
     keys={line[0]+str(line[1]) for line in lines}
     for line in lines:
         if line[0]!="P":continue

@@ -40,6 +40,9 @@ gba=Path("work/iron/ironmon_tracker/data")
 nds=Path("work/ndstracker/ironmon_tracker/constants")
 def save(code,rows):
     data="\n".join("\t".join(map(str,localize(row))) for row in rows)
+    if code in ("AXV","AXP","BPE","BPR","BPG"):
+        from tracker_gba_routes import reconcile
+        data=reconcile(code,data)
     (Path("assets/ironmon")/("routes"+code+".gz")).write_bytes(gzip.compress(data.encode(),mtime=0))
     print(code,len(rows))
 

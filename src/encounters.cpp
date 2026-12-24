@@ -11,6 +11,7 @@
 #include <Core/RNG/LCRNG.hpp>
 #include <Core/Enum/Lead.hpp>
 #include <Core/Gen3/Searchers/WildSearcher3.hpp>
+#include <Core/Gen3/Searchers/GameCubeSearcher.hpp>
 #include <thread>
 #include <Core/Enum/Method.hpp>
 #include <Core/Gen3/EncounterArea3.hpp>
@@ -95,7 +96,7 @@ API int cubeList(u32 version,u32 shadow,u32 *out,int capacity) try{
 
 // Common parameters 0..13, requested IVs 14..25, daycare / lead options 26..44.
 API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
- if(!p||!out||fields!=45||capacity<1||p[0]>=7||p[2]>=6||p[6]==0||p[6]>100000||p[5]>1000000000)return -1;
+ if(!p||!out||(fields!=45&&(fields!=47||p[1]!=1))||capacity<1||p[0]>=7||p[2]>=6||p[6]==0||p[6]>100000||p[5]>1000000000)return -1;
  const Game game=games[p[0]];
  Profile3 profile("Pilot",game,p[7]&65535,p[7]>>16,false);
  std::array<u8,6> lo,hi;
@@ -129,6 +130,30 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   const StaticTemplate &enc=p[2]?static_cast<const StaticTemplate&>(locked[p[3]]):static_cast<const StaticTemplate&>(fixed[p[3]]);
   if((enc.getVersion()&game)==Game::None||enc.getSpecie()!=p[12])return -1;
   StateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
+  if(p[1]==4){
+   unsigned long long combinations=1;
+   for(int i=0;i<6;i++)combinations*=hi[i]-lo[i]+1;
+   if(combinations>65536)return -2;
+   GameCubeSearcher search(Method::None,p[13]!=0,profile,filter);
+   if(p[2])search.startSearch(lo,hi,locked+p[3]);else search.startSearch(lo,hi,fixed+p[3]);
+   while(search.isSearching())std::this_thread::sleep_for(std::chrono::milliseconds(1));
+   GameCubeGenerator verify(0,0,0,Method::None,p[13]!=0,profile,filter);
+   for(const auto &hit:search.getResults()){
+    const auto seed=hit.getSeed();
+    auto matches=p[2]?verify.generate(seed,locked+p[3]):verify.generate(seed,fixed+p[3]);
+    for(const auto &match:matches){
+     if(match.getPID()!=hit.getPID())continue;
+     bool same=true;
+     for(int i=0;i<6;i++)if(match.getIV(i)!=hit.getIV(i))same=false;
+     if(!same)continue;
+     if(n==capacity)return -2;
+     out[n]=row(match,enc.getSpecie());
+     out[n].slot=seed;
+     out[n++].inheritance=match.getShiny();
+    }
+   }
+   return n;
+  }
   GameCubeGenerator generator(p[5],p[6]-1,0,Method::None,p[13]!=0,profile,filter);
   auto states=p[2]?generator.generate(p[4],locked+p[3]):generator.generate(p[4],fixed+p[3]);
   for(const auto& s:states){
@@ -176,7 +201,9 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   const bool emerald=game==Game::Emerald;
   const u32 last=p[13]?p[13]:p[43];
   if(p[2]>2||last>255||last<p[43]||last-p[43]+1>1000000/p[6])return -1;
-  EggGenerator3 generator(p[5],p[6]-1,0,p[40],p[41]-1,0,p[42],p[43],last,eggs[p[11]],parents,profile,filter);
+  const u32 heldOffset=fields==47?p[45]:0, pickupOffset=fields==47?p[46]:0;
+  if(heldOffset>1000000000||pickupOffset>1000000000)return -1;
+  EggGenerator3 generator(p[5],p[6]-1,heldOffset,p[40],p[41]-1,pickupOffset,p[42],p[43],last,eggs[p[11]],parents,profile,filter);
   generator.minimumPerfect=p[2]==0&&p[3]<=6?p[3]:0;
   generator.resultLimit=capacity;
   std::vector<EggState3> results;

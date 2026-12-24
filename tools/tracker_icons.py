@@ -20,12 +20,31 @@ for style,folder in enumerate(("defaultIconSet","stadiumSet","mysteryDungeonSet"
             if shiny and not path.exists():continue
             assert path.is_file(),path
             files[(style+10*shiny)*1000+dex]=path
+# Keep the original sheet format. A separate key range prevents collisions
+# with both the base portraits and the per-species shiny cache.
+for line in (dest.parent/"forms/nds.txt").read_text(encoding="utf8").splitlines():
+    version,form,_,_,number,*_=line.split()
+    if version!="b2w2":continue
+    for shiny in (0,1):
+        name=number+("s" if shiny else "")+"_"+form+".png"
+        path=root/"hgsssprites"/name
+        if not path.exists():continue
+        w,h=struct.unpack(">II",path.read_bytes()[16:24])
+        assert w==h and w%4==0
+        files[100000+shiny*100000+int(number)*32+int(form)]=path
 for style,folder in enumerate(("pokemonVPet","pokemonStadium","pokemonMysteryDungeon","pokemonUpdated"),6):
     for slot,dex in enumerate(species,1):
         if not dex:continue
         path=gba/folder/(str(slot)+".png")
         assert path.is_file(),path
         files[style*1000+dex]=path
+import re
+misc=(gba.parent/"data/MiscData.lua").read_text(encoding="utf8")
+items=misc[misc.index("MiscData.HealingItems = {"):misc.index("MiscData.OtherItems = {")]
+for number,icon in re.findall(r'\[(\d+)\]\s*=\s*\{[^{}]*?icon\s*=\s*"([^"]+)"',items):
+    files[300000+int(number)]=gba/"icons"/(icon+".png")
+for number in range(73,80):
+    files[300000+number]=gba/"icons/x-item.png"
 with dest.open("wb") as f:
     f.write(struct.pack("<i",len(files)))
     pos=4+12*len(files)

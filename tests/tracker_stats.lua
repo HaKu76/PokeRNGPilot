@@ -49,18 +49,40 @@ assert(events:report(16,0)=="pal-history 16 10 0 12 1 13 0\n")
 assert(events:report(5,2)=="pal-history 5 5 2\n")
 for n=6,3620 do events:sample(n,n%2) end
 assert(#events.changes==3601 and events:report(3620,0):match("^pal%-history 3620 20 0 21 1 "))
-local partySource=assert(source:match("(local function trainerParty.-)%-%- Append tracker snapshots"))
+do
+ local body=assert(source:match('(local second="%-"%s+if battlers==4.-)if own>=0 and attack.line'))
+ local trainer=assert(source:match('(if opponent~="%-" or second~="%-" then f:write%(trainerParty%(%)%) end)'))
+ local function check(left,right)
+  local output={}
+  local function blank()return "" end
+  local ctx={f={write=function(_,v)output[#output+1]=v end},party=0,enemy=1000,mons=2000,
+   battlers=4,own=0,count=2,foe=left=="-" and 65535 or 0,partner=1,right=right,opponent=left,
+   member=function()return "right" end,trainerParty=function()return "trainer" end,
+   battleTypes=function(_,slot)return "slot"..slot end,fieldSummary=blank,sideSummary=blank,
+   volatileSummary=blank,delayedSummary=blank}
+  assert(load(body..trainer,"double","t",ctx))()
+  return table.concat(output," ")
+ end
+ local right=check("-",1)
+ assert(right:find("slot0 slot1 slot7") and right:find("trainer") and not right:find("slot6"))
+ assert(check("left",-1):find("slot0 slot6 slot1"))
+ assert(not check("-",-1):find("trainer"))
+end
+local partySource=assert(source:match("(local attacks=.-)%-%- Append tracker snapshots"))
 for _,case in ipairs{{true,false,0x202fc7a,0x202ff5e},{false,true,0x20385e2,0x20386ae},{false,false,0x203886a,0x2038bca}} do
  for _,jp in ipairs{true,false} do
   local ram={[jp and case[3] or case[4]]=265,[88]=27,[86]=27,[188]=27,[186]=0,[288]=40,[286]=40}
   local mode=8
-  local ctx={rs=case[1],frlg=case[2],jp=jp,enemy=0,table=table,
-   read=function()return mode end,emu={read16=function(_,a)return ram[a] or 0 end},
+  local ctx={rs=case[1],frlg=case[2],jp=jp,enemy=0,table=table,ipairs=ipairs,
+   flagsAddr=999,read=function(a)if a==999 then return mode end return ram[a] or 0 end,emu={read16=function(_,a)return ram[a] or 0 end},
    pokemon=function(a)return a==200 and "320 99 15 0" or "74 77 12 0" end}
   local snapshot=assert(load(partySource.." return trainerParty","trainer","t",ctx))()
-  assert(snapshot()=="trainer-party 265 2 74 12 74 12 320 15\n")
+  ram[32]=25<<16 ram[44]=1|(2<<16) ram[48]=3|(4<<16) ram[52]=0x08070605
+  for i=90,98,2 do ram[i]=i end
+  local values="trainer-stats 265 27 90 92 96 98 94 27 0 0 0 0 0 40 0 0 0 0 0\ntrainer-gear 265 1 5 2 6 3 7 4 8 25"..string.rep(" 0",18).."\n"
+  assert(snapshot()=="trainer-party 265 2 74 12 74 12 320 15\n"..values)
   mode=9 ram[286]=0 assert(snapshot():match("^trainer%-party 265 6 "))
-  mode=8 ram[286]=40 ram[186]=27 assert(snapshot()=="trainer-party 265 0 74 12 74 12 320 15\n")
+  mode=8 ram[286]=40 ram[186]=27 assert(snapshot()=="trainer-party 265 0 74 12 74 12 320 15\n"..values)
   ram[186]=0
   for _,m in ipairs{0,10,72} do mode=m assert(snapshot()=="") end
  end
@@ -157,7 +179,7 @@ bytes[3],bytes[1]=0,0
 assert(readStages(0)=="")
 local typeBody=assert(source:match("(local function battleTypes.-\nend)"))
 local types=assert(load(typeBody.." return battleTypes","types","t",setmetatable({
- emu={read8=function(_,a)return bytes[a]end},read=function(a)assert(a==0x148)return 4294967295 end
+ emu={read8=function(_,a)return bytes[a]end},read=function(a)if a==0x150 then return 0 end assert(a==0x148)return 4294967295 end
 },{__index=_G})))()
 bytes[0x120],bytes[0x121],bytes[0x122]=26,8,10
 assert(types(256,7)=="active3 7 4294967295 8 9 0 26\n")
@@ -177,6 +199,8 @@ do
   assert(battle(256,6,512)=="")
   mem[addr]=mem[addr]-1
  end
+ mem[0x150]=0x1000000
+ assert(battle(256,6,512)=="active3 6 456 9 10 1 26\n")
  mem[0x150]=0
  assert(battle(256,6,512)=="active3 6 456 9 10 0 26\n")
 end
@@ -259,12 +283,45 @@ do
   local data={[0]=1,[xd and 0x11 or 0x60]=5,[xd and 0x90 or 0x8c]=20}
   local function read(a) return data[a-base] or 0 end
   local member=assert(load("local xd,ReadValue16,ReadValue8,u32=... "..body.." return member"))(xd,read,read,read)
+  for _,case in ipairs{{0,0,0},{0,3,0},{0x83,2,0x32},{3,0xff,0x30},{3,0,0x30},{15,4,0xf4}} do
+   data[xd and 0x13 or 0xca],data[xd and 0x15 or 0xd0]=case[1],case[2]
+   local fields={}
+   for n in member(base+(xd and 0x28 or 4)):gmatch("%d+") do fields[#fields+1]=tonumber(n) end
+   assert(fields[22]==case[3], "CK3/XK3 Pokerus")
+  end
   for _,value in ipairs{0,127,255,300} do
    data[xd and 6 or 0xb0]=value
+   data[xd and 0x20 or 0x5c]=1059860
+   data[0xc0]=900
    local result=member(base+(xd and 0x28 or 4))
    local fields={}
    for n in result:gmatch("%d+") do fields[#fields+1]=tonumber(n) end
-   assert(#fields==31 and fields[31]==math.min(255,value),result)
+   assert(#fields==32 and fields[31]==math.min(255,value) and fields[32]==1059860,result)
+   local offset=xd and 0xba or 0xd8
+   data[offset]=12
+   assert(member(base+(xd and 0x28 or 4))==result..(xd and " 12 0 0" or " 12 1 900"))
+   data[0xdc]=0xffffff9c
+   assert(member(base+(xd and 0x28 or 4))==result..(xd and " 12 0 0" or " 12 2 0"))
+   data[offset],data[0xdc]=nil,nil
   end
  end
+end
+
+local careSource=assert(source:match("(local function daycare3.-)local function trainerFlags"))
+for _,v in ipairs{{true,false,0x2f9c,80,272,0x1230},{false,false,0x3030,140,136,0x1280},{false,true,0x2f80,140,136,0xf2c}} do
+ local ram={[v[6]]=64}
+ local base=v[3]
+ local function at(a)return ram[a] or 0 end
+ local env=setmetatable({rs=v[1],frlg=v[2],read=at,emu={read8=function(_,a)return at(a)end,read16=function(_,a)return at(a)end}},{__index=_G})
+ local care=assert(load(careSource.."return daycare3","care","t",env))()
+ assert(care(0)=="care 0 0 0 0 1 0 0")
+ for _,a in ipairs{base,base+v[4]} do
+  ram[a],ram[a+19],ram[a+28]=6,2,277
+  for i=0,11 do ram[a+32+4*i]=6 end
+  ram[a+44]=277~6
+ end
+ ram[base+v[5]],ram[base+276]=123,456
+ assert(care(0)=="care 1 123 1 456 1 277 277")
+ ram[base+28]=0
+ assert(care(0)==nil)
 end

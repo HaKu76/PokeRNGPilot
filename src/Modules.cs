@@ -239,7 +239,7 @@ public partial class Pilot {
   public int Index{get{return current;}set{if(current==value&&AccessibleName!=null)return;current=value;AccessibleName=(value+1)+"/"+labels.Length+" "+labels[value]+" · "+All;Invalidate();if(list!=null)list.Invalidate();}}
   readonly Panel split=new Panel{Height=1,BackColor=Color.FromArgb(219,226,234),Visible=false,TabStop=false};
   // Action buttons always sit just above the visible party panel, even after reparenting it.
-  public void PinActions(Button primary,Button secondary=null){
+  public void PinActions(Button primary,Button secondary=null,Button middle=null){
    var host=Parent;
    bool layingOut=false;
    Action place=()=>{
@@ -250,7 +250,13 @@ public partial class Pilot {
      const int pad=14,gap=8,height=38;
      int w=host.ClientSize.Width-2*pad,y=bottom-height-10;
      if(secondary!=null){
-      int left=(w-gap)*46/100;
+      bool three=middle!=null&&middle.Visible;
+      int center=106;
+      int left=three?(w-2*gap-center)/2:(w-gap)*46/100;
+      if(three){
+       middle.SetBounds(pad+left+gap,y,center,height);
+       w-=center+gap;
+      }
       secondary.SetBounds(pad,y,left,height);
       w-=left+gap;
      }

@@ -12,6 +12,7 @@ for folder in ("src", "tools", "scripts", "docs", "tests"):
                    and p.resolve() != Path(__file__).resolve())
 legacy = re.compile(r"表里\s*ID|[表里裏]\s*ID|Trainer IDs?\b|Secret ID\b|推进|偏移量|(?<!妙蛙)(?<!向日)(?<!寄生)(?<!烦恼)种子(?!机关枪|炸弹|闪光|铁球)|[| ](?:赠送|活动|游戏厅)[| ]")
 terms = {
+    "EggSettings": {"Parent A": "父母A", "Parent B": "父母B"},
     "Static3": {"Initial Advances": "初始帧", "Max Advances": "最大帧数",
                 "Offset": "Offset", "Gifts": "礼物", "Events": "配信", "Game Corner": "游戏城"},
     "Filter": {"Star": "星星", "Square": "方块", "Star/Square": "星星/方块"},
