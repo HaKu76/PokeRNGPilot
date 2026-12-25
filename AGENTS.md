@@ -5,5 +5,5 @@
 - 修改术语前，核对 HaKu76/PokeFinder_CHN 最新源码的提交号、对应 Form、Model 和 Form/i18n/PokeFinder_zh.ts。确认本地工作树与远端版本是否一致。按相同功能和翻译上下文核对，不凭印象翻译，不跨上下文套词。
 - PF 有有效中文译名就沿用。缺失、未完成或保留英文的术语沿用英文原文。译名冲突、含义不明或新增术语拿不准时先问用户，确认前保留原文。不得自行创造中文术语。
 - 用户明确指定所有位置和语言只用 TID、SID，组合用 TID/SID。不得重复标注中英文全称。
-- 本次核对基准为 98e82116。Advances 用帧数，Initial Advances 用初始帧，Max Advances 用最大帧数。Seed、Slot、Delay 保留英文。用户指定乱数参数 Offset 在中文界面和中文文档统一用「偏移值」，英文界面保留 Offset。Star、Square、Star/Square 分别用星星、方块、星星/方块。Static 在野生队首特性中是静电，在乱数模块中是定点乱数。区分模拟帧、RNG 帧数和 RNG 调用次数。
+- 本次核对基准为 98e82116。Advances 用帧数，Initial Advances 用初始帧，Max Advances 用最大帧数。Seed、Slot、Delay 保留英文。Soft Reset 统一用「软复位」，mGBA 快捷键为 Ctrl+R。用户指定孵化乱数 Compatibility 中文用「好感度」，指每次判定的生蛋概率。用户指定乱数参数 Offset 在中文界面和中文文档统一用「偏移值」，英文界面保留 Offset。Star、Square、Star/Square 分别用星星、方块、星星/方块。Static 在野生队首特性中是静电，在乱数模块中是定点乱数。区分模拟帧、RNG 帧数和 RNG 调用次数。
 - 发现一处问题就全仓检查同类入口、共用控件、独立实现、提示和文档，验证中英文、窄窗口和模式切换。保留游戏专名、第三方源码、协议字段和用户数据。优先共用实现。执行 python tests/pf_terms.py 检查回归。

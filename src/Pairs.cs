@@ -82,7 +82,8 @@ public partial class Pilot {
   readonly NumericUpDown first=new NumericUpDown{Maximum=1000000000},count=new NumericUpDown{Minimum=1,Maximum=100000,Value=100000};
   readonly NumericUpDown tid=new NumericUpDown{Maximum=65535},sid=new NumericUpDown{Maximum=65535};
   readonly CheckBox predict=new CheckBox{Text=UI.T("仅显示预计可达结果","Reachable only")};
-  bool Predicting{get{return code=="GC6J"&&predict.Checked;}}
+  int NamingSteps{get{return code=="GC6E"?73:79;}}
+  bool Predicting{get{return Library.ColoRtc(code)&&predict.Checked;}}
   uint[] inputs;
   readonly NumericUpDown offset=new NumericUpDown{Maximum=10000};
   readonly CheckBox ft=new CheckBox{Text="TID"},fs=new CheckBox{Text="SID"};
@@ -109,7 +110,8 @@ public partial class Pilot {
   uint[] rows;
   int[] order;
   bool byDate,valid,generated;
-  uint current,currentAdvance,verifiedTrainer;
+  uint current,currentAdvance;
+  uint? verifiedTrainer;
   string dir;
   DateTime last;
   internal Label RunStatus{get{return status;}}
@@ -133,10 +135,9 @@ public partial class Pilot {
     seed.Text=AdvanceSeed(current,unchecked(0u-currentAdvance)).ToString("X8");
     first.Value=currentAdvance;Generate(false);
    });
-   Setup(this,dates,UI.T("反查启动日期","Find boot time"),238,145,220,34,()=>Generate(true));
-   if(gc){dates.Visible=false;read.Width=442;}
+   Setup(this,dates,gc?UI.T("TID/SID 反查 Seed","Find Seed by TID/SID"):UI.T("反查启动日期","Find boot time"),238,145,220,34,()=>{if(gc)FindIdSeeds();else Generate(true);});
    summary.SetBounds(16,187,442,27);
-   if(code=="GC6J"){
+   if(Library.ColoRtc(code)){
     predict.SetBounds(264,186,194,27);predict.Checked=true;
     Controls.Add(predict);summary.Width=246;
     count.Maximum=1000000;
@@ -199,25 +200,26 @@ public partial class Pilot {
    Steps.MinimumSize=Steps.Size;
    rail=new StepRail(Steps,code,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
    rail.SetStepBounds(14,298);
+   rail.Describe(()=>target.Text,()=>rail.Index==1?status.Text:UI.T("在确认名字前停下，等待自动确认。","Stop before confirming the name."),()=>rail.Index==2?status.Text:UI.T("核对游戏中的 TID/SID。","Check the in-game TID/SID."));
    var pic=new WaitingImage();
    string image=Resource(@"assets\guides\"+code+(gc?@"\tid.png":@"\birch.png"));
    if(code=="AXPJ"&&!File.Exists(image))image=Resource(@"assets\guides\AXVJ\birch.png");
    if(File.Exists(image)){using(var original=Image.FromFile(image))pic.Image=new Bitmap(original);pic.Disposed+=(o,e)=>pic.Image.Dispose();}
    // Keep only the emulator viewport visible in both the rail and zoom view.
-   string prompt=Resource(@"assets\guides\GC6J\name-confirmation.png");
-   promptPreview=code=="GC6J"&&pic.Image==null&&File.Exists(prompt);
+   string prompt=Resource(@"assets\guides\"+code+@"\name-confirmation.png");
+   promptPreview=Library.ColoRtc(code)&&pic.Image==null&&File.Exists(prompt);
    if(promptPreview){
-    using(var screen=new Bitmap(prompt))pic.Image=screen.Clone(new Rectangle(3,143,816,610),screen.PixelFormat);
-    pic.AccessibleName=UI.T("取名确认 · 停在「はい」","Name confirmation · Wait on Yes");
+    using(var screen=new Bitmap(prompt))pic.Image=code=="GC6E"?new Bitmap(screen):screen.Clone(new Rectangle(3,143,816,610),screen.PixelFormat);
+    pic.AccessibleName=code=="GC6E"?UI.T("取名确认 · 停在 Yes","Name confirmation · Wait on Yes"):UI.T("取名确认 · 停在「はい」","Name confirmation · Wait on Yes");
     pic.Disposed+=(o,e)=>pic.Image.Dispose();
    }
    int y=62;
    if(gc){
-    Steps.ClientSize=new Size(326,y+(promptPreview?18:pic.Image==null?0:156)+314+TrackerHeight);Steps.MinimumSize=Steps.Size;
+    Steps.ClientSize=new Size(326,y+(promptPreview?58:pic.Image==null?0:156)+314+TrackerHeight);Steps.MinimumSize=Steps.Size;
     party=new TeamPanel(code){Dock=DockStyle.Bottom};
     party.ClosePanel=()=>party.Hide();Steps.Controls.Add(party);
    }
-   if(promptPreview){pic.SetBounds(163,55,149,112);Steps.Controls.Add(pic);y+=18;}
+   if(promptPreview){pic.SetBounds(163,55,149,112);Steps.Controls.Add(pic);y+=58;}
    else if(pic.Image!=null){pic.SetBounds(14,y,298,145);Steps.Controls.Add(pic);y+=156;}
    else pic.Dispose();
    if(!gc){
@@ -226,13 +228,12 @@ public partial class Pilot {
    }
    Steps.Controls.AddRange(new Control[]{target,offset,live,status});
    target.SetBounds(14,y,298,52);target.Font=new Font(Font,FontStyle.Bold);
-   AddLabel(Steps,UI.T("偏移值","Offset"),14,promptPreview?135:y+62,promptPreview?62:117);
+   AddLabel(Steps,UI.T("偏移值","Offset"),14,y+62,117);
    rail.ParametersAt(y+54);
    offset.SetBounds(144,y+60,168,30);
    if(promptPreview){
-    target.SetBounds(14,54,146,70);
+    target.SetBounds(14,66,146,90);
     rail.ParametersAt(173);
-    offset.SetBounds(76,132,80,30);
    }
    int value;
    if(File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out value)&&value>=0&&value<=10000)offset.Value=value;
@@ -254,10 +255,18 @@ public partial class Pilot {
    Setup(Steps,game,UI.T("启动游戏","Start game"),14,y+260,133,40,StartGame);
    Setup(Steps,run,UI.T("自动确认","Auto confirm"),155,y+260,157,40,Submit);owner.Primary(run);rail.PinActions(run,game);
    grid.SelectionChanged+=(o,e)=>Selected();
-   EventHandler changed=(o,e)=>{if(!Working){grid.RowCount=0;summary.Text="";Selected();}};
+   EventHandler changed=(o,e)=>{if(!Working){grid.RowCount=0;EndIdSearch();summary.Text="";Selected();}};
    ft.CheckedChanged+=changed;fs.CheckedChanged+=changed;seed.TextChanged+=changed;
    tid.ValueChanged+=changed;sid.ValueChanged+=changed;count.ValueChanged+=changed;first.ValueChanged+=changed;
-   if(code=="GC6J"){
+   if(Library.ColoRtc(code)){
+    var rtcMenu=new ContextMenuStrip{Font=Font};
+    rtcMenu.Items.Add(UI.T("选择初始 Seed","Initial Seed"),null,(o,e)=>RestartIds());
+    grid.CellMouseDown+=(o,e)=>{
+     if(!Working&&e.Button==MouseButtons.Right&&e.RowIndex>=0&&e.ColumnIndex>=0)
+      grid.CurrentCell=grid[e.ColumnIndex,e.RowIndex];
+    };
+    rtcMenu.Opening+=(o,e)=>e.Cancel=Working||restartingIds||grid.CurrentCell==null;
+    grid.ContextMenuStrip=rtcMenu;Disposed+=(o,e)=>rtcMenu.Dispose();
     offset.Enabled=false;
     predict.CheckedChanged+=(o,e)=>{offset.Enabled=!Predicting;Generate(false);};
    }
@@ -307,7 +316,7 @@ public partial class Pilot {
    foreach(DataGridViewColumn c in grid.Columns)c.HeaderCell.SortGlyphDirection=SortOrder.None;
    head.SortGlyphDirection=sign==1?SortOrder.Ascending:SortOrder.Descending;
    Array.Sort(order,(a,b)=>sign*SortKey(a,col).CompareTo(SortKey(b,col)));
-   grid.CurrentCell=grid[0,Array.IndexOf(order,keep)];grid.Invalidate();Selected();
+   grid.CurrentCell=grid[idSearch?1:0,Array.IndexOf(order,keep)];grid.Invalidate();Selected();
   }
   void ShowPidInputs(bool show){
    if(show==pidMode)return;
@@ -361,19 +370,19 @@ public partial class Pilot {
    }
    return v;
   }
-  // One GC6J input opportunity per two naming steps. The two cursors
-  // preserve the 79-step separation while the actual call count varies.
+  // One Colosseum input opportunity per two naming steps. The two cursors
+  // preserve the version-specific separation while the actual call count varies.
   int NamingRows(uint start){
    uint v=start,input=start,calls=1000,used=0;
    uint from=(uint)first.Value,end=Math.Min(1000001u,from+(uint)count.Value);
    inputs=new uint[(int)count.Value];
-   for(int i=0;i<79;i++)v=NamingStep(v,ref calls);
+   for(int i=0;i<NamingSteps;i++)v=NamingStep(v,ref calls);
    int size=0;
    while(calls<end){
     if(calls>=from&&used>0){
      uint goal=unchecked(v*0xdd867b21u+0xd252c5a8u);
      uint one=GameCubeNext(goal),pair=(one>>16)|(GameCubeNext(one)&0xffff0000u);
-     if(pair!=0&&(!ft.Checked||(pair&65535)==tid.Value)&&(!fs.Checked||(pair>>16)==sid.Value)){
+     if((!ft.Checked||(pair&65535)==tid.Value)&&(!fs.Checked||(pair>>16)==sid.Value)){
       int j=3*size;
       rows[j]=calls;rows[j+1]=pair;rows[j+2]=goal;inputs[size++]=input;
      }
@@ -382,8 +391,44 @@ public partial class Pilot {
    }
    return size;
   }
+  bool idSearch;
+  void EndIdSearch(){
+   if(!idSearch)return;
+   idSearch=false;grid.Columns[0].Visible=true;
+   if(Library.ColoRtc(code))predict.Visible=true;
+  }
+  void FindIdSeeds(){
+   if(!gc||Working)return;
+   if(!ft.Checked&&!fs.Checked){
+    summary.Text=UI.T("请勾选 TID 或 SID","Check TID or SID");return;
+   }
+   grid.RowCount=0;byDate=false;inputs=null;idSearch=true;
+   grid.Columns[0].Visible=false;predict.Visible=false;
+   foreach(DataGridViewColumn col in grid.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
+   var matches=new System.Collections.Generic.List<uint>();
+   bool useTid=ft.Checked,useSid=fs.Checked;
+   uint high=(uint)(useTid?tid.Value:sid.Value)<<16;
+   uint wantedSid=(uint)sid.Value;
+   for(uint low=0;low<65536;low++){
+    uint draw=high|low;
+    uint one=useTid?draw:unchecked((draw-2531011u)*0xb9b33155u);
+    uint two=GameCubeNext(one);
+    if(useSid&&(two>>16)!=wantedSid)continue;
+    matches.Add(unchecked((one-2531011u)*0xb9b33155u));
+   }
+   rows=new uint[matches.Count*3];order=new int[matches.Count];
+   for(int i=0;i<matches.Count;i++){
+    uint one=GameCubeNext(matches[i]);
+    order[i]=i;rows[3*i+1]=(one>>16)|(GameCubeNext(one)&0xffff0000u);rows[3*i+2]=matches[i];
+   }
+   grid.RowCount=matches.Count;
+   summary.Text=matches.Count==0?UI.T("该组合没有对应的 Seed","No Seed for this pair"):matches.Count+UI.T(" 条"," results");
+   Selected();
+   if(matches.Count==0)status.Text=UI.T("请更换 TID 或 SID，扩大帧数范围无效。","Change TID or SID. A wider range will not help.");
+  }
   void Generate(bool date){
-   grid.RowCount=0;byDate=date;
+   EndIdSearch();
+   clockMiss=false;grid.RowCount=0;byDate=date;
    foreach(DataGridViewColumn col in grid.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
    grid.Columns[4].HeaderText=date?UI.T("启动时间","Boot time"):"Seed";
    uint origin=0;
@@ -429,7 +474,7 @@ public partial class Pilot {
    int number=int.Parse(h[11]);
    if(number<=candidateNumber)return;
    uint next=uint.Parse(h[12]),pair=uint.Parse(h[13]);
-   if((pair&65535)!=(uint)tid.Value||pair==0)return;
+   if((pair&65535)!=(uint)tid.Value)return;
    int index=Array.FindIndex(order,x=>rows[3*x+2]==next&&rows[3*x+1]==pair);
    if(index<0){
     int prior=Index(grid.CurrentCell.RowIndex);
@@ -453,7 +498,7 @@ public partial class Pilot {
   void Selected(){
    if(Working)return;
    int j=grid.CurrentCell==null||grid.RowCount==0||grid.CurrentCell.RowIndex<0||grid.CurrentCell.RowIndex>=order.Length?-1:Index(grid.CurrentCell.RowIndex);
-   if(gc)generated=valid&&j>=0&&verifiedTrainer!=0&&verifiedTrainer==rows[j+1];
+   if(gc)generated=valid&&j>=0&&verifiedTrainer.HasValue&&verifiedTrainer==rows[j+1];
    if(j<0){rail.Index=0;target.Text=UI.T("选择一行结果","Select a result");run.Enabled=false;return;}
    ShowTarget(j);
    status.Text=code.StartsWith("GC6")?UI.T("取好名字，停在确认名字的「はい」\n不要按 A，点击自动确认\n偏移值填 0 可自动试按校准","Wait on Yes at name confirmation.\nClick Auto confirm instead of A.\nOffset 0 calibrates automatically."):gc?UI.T("在取名确认前等待\n核对偏移值后点击自动确认","Wait at the name prompt.\nCheck the offset, then confirm."):
@@ -464,11 +509,14 @@ public partial class Pilot {
      UI.T("预计按 A  Seed ","Input seed ")+inputs[j/3].ToString("X8")+"\n"+
      (TidOnly?UI.T("同 TID 自动顺延，SID 可变","Retry same TID, any SID"):UI.T("锁定所选 TID/SID","Selected IDs locked"));
    }
+   if(idSearch&&Library.ColoRtc(code)&&!TidOnly)status.Text=UI.T("右键选择初始 Seed，配置 RTC。\n锁定所选 TID/SID。","Right-click for Initial Seed and RTC.\nSelected IDs locked.");
+   if(code=="GC6E")status.Text=status.Text.Replace("「はい」","Yes");
    if(gc&&generated)status.Text=UI.T("TID/SID 已核对","IDs verified");
    rail.Index=valid?(generated?2:1):0;
-   run.Enabled=valid&&!generated;
+   run.Enabled=valid&&!generated&&!clockMiss&&!expectedClock.HasValue;
   }
   void StartGame(){
+   if(Library.ColoRtc(code)&&grid.CurrentCell!=null&&process()==null){RestartIds();return;}
    if(pidMode&&grid.CurrentCell!=null&&pilot.NativeRunning){
     uint boot=rows[Index(grid.CurrentCell.RowIndex)+2];
     pilot.BootRs(this,boot,()=>{dir=pilot.bridgeDir;last=DateTime.MinValue;valid=false;});
@@ -489,7 +537,6 @@ public partial class Pilot {
     }
     goal=AdvanceSeed(goal,rows[j]);
    }
-   if(gc&&!Working&&ids==0){status.Text=UI.T("Dolphin 暂不支持核对双零 ID","Dolphin cannot verify two zero IDs yet");return;}
    string file=Path.Combine(dir,"request");
    try{
     if(File.Exists(file)){
@@ -499,10 +546,10 @@ public partial class Pilot {
      }else return;
     }
     string line=Working?"9 0 0 0 0":"16 "+(ids&65535)+" "+(ids>>16)+" "+goal+" "+offset.Value;
-    if(!Working){candidateNumber=1;if(Predicting)line+=TidOnly?" 1 79":" 0 79";else if(TidOnly)line+=" 1";}
+    if(!Working){candidateNumber=1;if(Predicting)line+=(TidOnly?" 1 ":" 0 ")+NamingSteps;else if(TidOnly)line+=" 1";}
     File.WriteAllText(file+".tmp",line,System.Text.Encoding.ASCII);File.Move(file+".tmp",file);
     if(gc){
-     verifiedTrainer=0;
+     verifiedTrainer=null;
      live.Text=UI.T("等待生成 TID/SID","Waiting for TID/SID");
     }
     sent=DateTime.UtcNow;
@@ -517,27 +564,66 @@ public partial class Pilot {
    predict.Enabled=true;offset.Enabled=!Predicting;
    run.Text=UI.T("自动确认","Auto confirm");status.Text=message;
   }
+  bool restartingIds;
+  uint? expectedClock;
+  bool clockMiss;
+  async void RestartIds(){
+   if(Working||restartingIds||grid.CurrentCell==null||pilot.Home==null)return;
+   int j=Index(grid.CurrentCell.RowIndex);
+   uint goal=rows[j+2],pair=rows[j+1];
+   var session=new CubeSession{Child=process(),Path=PathName,Code=code};
+   restartingIds=true;run.Enabled=false;
+   try{
+    if(!await pilot.Home.ChooseColoClock(this,session,goal.ToString("X8"),30000,true))return;
+    dir=session.Directory;last=DateTime.MinValue;valid=generated=false;verifiedTrainer=null;
+    EndIdSearch();expectedClock=session.RtcOrigin;clockMiss=false;
+    seed.Text=session.RtcOrigin.ToString("X8");first.Value=session.RtcCalls;
+    // Naming input predictions belong to the previous naming screen.
+    grid.RowCount=0;inputs=null;order=new[]{0};rows=new[]{(uint)session.RtcCalls,pair,goal};
+    grid.RowCount=1;Selected();party.UpdateTeam(PartyReader.Empty());
+    summary.Text=UI.T("正在核对初始 Seed","Verifying initial Seed");
+   }catch(Exception ex){status.Text=ex.Message;}
+   finally{restartingIds=false;if(!IsDisposed){Enabled=true;Selected();}}
+  }
   void Poll(){
-   if(!Visible)return;
-   var child=process();
-   bool running=child!=null&&!child.HasExited;
+   if(!Visible||restartingIds)return;
+   Process child=null;
+   bool running=false;
+   try{
+    child=process();
+    running=child!=null&&!child.HasExited;
+    if(gc&&running)group.Update(Library.DolphinWindow(child,code),this,Steps,pilot.linked.Checked);
+   }catch(InvalidOperationException){running=false;}
+   catch(System.ComponentModel.Win32Exception){running=false;}
    game.Enabled=!running&&(!byDate||grid.CurrentCell!=null);
    game.Text=running?UI.T("运行中","Running"):byDate?UI.T("按所选日期启动","Start at selected time"):UI.T("启动游戏","Start game");
+   if(!running&&Library.ColoRtc(code)&&grid.CurrentCell!=null)game.Text=UI.T("设时并启动","Start via RTC");
    if(pidMode&&running&&!Working&&grid.CurrentCell!=null){
     game.Enabled=true;game.Text=UI.T("设时并重启","Restart via RTC");
    }
    if(running&&dir==null)dir=start(null);
    if(!running||dir==null||File.Exists(Path.Combine(dir,"closed"))){
     if(Working)Complete(UI.T("游戏已关闭","Game closed"));
-    if(gc){verifiedTrainer=0;generated=false;}
+    if(gc){verifiedTrainer=null;generated=false;}
     valid=read.Enabled=run.Enabled=false;live.Text=UI.T("未连接","Offline");rail.Index=0;
     if(gc)party.UpdateTeam(PartyReader.Empty());
-    if(!running){dir=null;if(gc)group.Update(IntPtr.Zero,this,Steps,false);}
+    if(!running){dir=null;expectedClock=null;last=DateTime.MinValue;if(gc)group.Update(IntPtr.Zero,this,Steps,false);}
     return;
    }
-   if(gc)group.Update(Library.DolphinWindow(child,code),this,Steps,pilot.linked.Checked);
    string file=Path.Combine(dir,"frame");
    try{
+    if(expectedClock.HasValue){
+     string clock=Path.Combine(dir,"rtc.txt");
+     if(File.Exists(clock)){
+      var parts=File.ReadAllText(clock).Trim().Split();
+      if(parts.Length==2&&parts[1].Length==8){
+       clockMiss=parts[1]!=expectedClock.Value.ToString("X8");
+       if(clockMiss)Library.ClockMisses(code).Add(expectedClock.Value);
+       summary.Text=clockMiss?UI.T("初始 Seed 不符，请重选","Initial Seed mismatch. Retry."):UI.T("初始 Seed 已核对","Initial Seed verified");
+       expectedClock=null;
+      }
+     }
+    }
     if(!File.Exists(file)){
      valid=read.Enabled=false;run.Enabled=Working;
      if(gc){party.UpdateTeam(PartyReader.Empty());live.Text=UI.T("等待 Dolphin 脚本","Waiting for Dolphin Lua");}
@@ -562,9 +648,9 @@ public partial class Pilot {
     // Phase 4 confirms a change after A and a match against this request.
     if(gc){
      if(replied&&TidOnly&&h.Length>=14&&grid.CurrentCell!=null)FollowCandidate(h);
-     if(phase!=4||actual!=verifiedTrainer)verifiedTrainer=0;
+     if(phase!=4||actual!=verifiedTrainer)verifiedTrainer=null;
      if(replied&&phase==4)verifiedTrainer=actual;
-     generated=verifiedTrainer!=0&&grid.CurrentCell!=null&&verifiedTrainer==rows[Index(grid.CurrentCell.RowIndex)+1];
+     generated=verifiedTrainer.HasValue&&grid.CurrentCell!=null&&verifiedTrainer==rows[Index(grid.CurrentCell.RowIndex)+1];
     }else generated=actual!=0||h[3]=="1";
     last=time;
     if(gc&&party.Visible)party.UpdateTeam(lines);
@@ -629,7 +715,7 @@ public partial class Pilot {
      else if(phase==3)status.Text=gc?UI.T("剩余 RNG 调用次数 ","Calls to input ")+left.ToString("N0")+"\n"+UI.T("累计帧数 ","Advances ")+h[2]+frameRate+"\n"+(h.Length>9&&h[9]!="0"?UI.T("预计按键帧 ≈ ","Est. input frame ≈ ")+h[9]:UI.T("采样帧速率中","Sampling advances")):pilot.NativeWait(left);
      else if(phase==6)status.Text=UI.T("正在核对 TID/SID","Checking TID/SID");
     }
-    read.Enabled=!Working;run.Enabled=Working||reachable&&!generated&&grid.CurrentCell!=null;
+    read.Enabled=!Working;run.Enabled=Working||reachable&&!generated&&grid.CurrentCell!=null&&!clockMiss&&!expectedClock.HasValue;
     rail.Index=grid.CurrentCell==null?0:generated||Working&&phase==6?2:1;
    }catch(IOException){}catch(FormatException){}catch(OverflowException){}
   }

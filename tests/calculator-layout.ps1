@@ -196,6 +196,17 @@ foreach($id in 'GC6J','GXXJ'){
   $cube.GetType().GetField('Spot',$f).SetValue($cube,$spot)
   $window=$ctor.Invoke(@($p,$false,$cube,$null))
   $type=$window.GetType()
+  if(!$spot){
+   $category=$type.GetField('terrain',$f).GetValue($window)
+   $species=$type.GetField('species',$f).GetValue($window)
+   $counts=if($id -eq 'GC6J'){@(48,1,8)}else{@(21,1,69)}
+   foreach($i in 0,1,2,0){
+    $category.SelectedIndex=$i
+    if($species.Items.Count -ne $counts[$i] -or ($species.Items -match '#[0-9]')){throw "GC species list $id $i"}
+    if($i -eq 1 -and $type.GetField('dex',$f).GetValue($window)[0] -ne 385){throw "Channel $id"}
+   }
+   if($id -eq 'GC6J' -and $type.GetField('nextBird',$f).GetValue($window).Parent -ne $type.GetField('Steps',$f).GetValue($window)){throw 'Swablu automation panel'}
+  }
   $factory=$type.GetMethod('CreateLookup',[Reflection.BindingFlags]'Static,NonPublic')
   $form=$factory.Invoke($null,@($window,$id.Substring(0,3),$window))
   try{

@@ -200,3 +200,37 @@ for _,allowNext in ipairs({0,1}) do
  io.open=open
 end
 print("GC6J prediction, unreachable SID and first press OK")
+-- Zero-filled trainer memory must not count until a new valid starter exists.
+do
+ local addr=0x3e42e0
+ local mon=addr+4
+ local pid=0
+ seed,trainer,request=0xc9c502ce,0,true
+ function ReadValue32(a)
+  if a==0x464360 then return seed end
+  if a==0x75e088 then return 0x80400000 end
+  if a==mon+4 then return pid end
+  return 0
+ end
+ function ReadValue16(a)
+  if a==mon then return 197 end
+  if a==mon+0x8c then return 90 end
+  return 0
+ end
+ function ReadValue8(a) return a==mon+0x60 and 26 or 0 end
+ local open=io.open
+ function io.open(path,mode)
+  local f=open(path,mode)
+  if f and mode=="r" then f.read=function() return 16,0,0,seed,0 end end
+  return f
+ end
+ dofile("scripts/dolphin.lua")
+ onScriptStart()
+ onScriptUpdate()
+ onStateSaved()
+ for i=1,8 do onScriptUpdate() end
+ assert(header:find("GC6J 6 "),header)
+ pid=1234
+ onScriptUpdate()
+ assert(header:find("GC6J 4 "),header)
+end

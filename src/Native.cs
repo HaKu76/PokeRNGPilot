@@ -35,6 +35,25 @@ public partial class Pilot {
  }
  bool waitingReply,nativeJapanese;
  DateTime lastReport;
+ // mGBA publishes no new frames while paused. A newly opened egg window
+ // still needs the current snapshot, without replaying automation events.
+ string[] latestGbaReport;
+ void SyncNursery(FieldWindow field){
+  if(!field.Eggs||latestGbaReport==null)return;
+  var report=latestGbaReport;
+  field.NurseryPid=null;field.NurseryTimer=null;
+  field.NurseryParents=Array.Find(report,line=>line.StartsWith("parents "));
+  field.NurserySteps=-1;
+  string egg=Array.Find(report,line=>line.StartsWith("egg "));
+  if(egg!=null){
+   string[] parts=egg.Split();
+   uint timer;
+   if(parts.Length==5&&uint.TryParse(parts[4],out timer))field.NurseryTimer=timer;
+   int steps;
+   if(parts.Length>=4&&int.TryParse(parts[2],out steps))field.NurserySteps=steps;
+   if(parts.Length>=4&&parts[1]=="1")field.NurseryPid=parts[3];
+  }
+ }
  internal void NativeGame(string path,int mode){
   if(!NativeRunning){
    SetStaticRom(path);
@@ -55,7 +74,8 @@ public partial class Pilot {
    }
    bridgeDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","sessions",Guid.NewGuid().ToString("N"));
    Directory.CreateDirectory(bridgeDir);
-   var script=(Program.DebugMode?"local pilotDebug=true\n":"")+"local pilotDir=[["+bridgeDir.Replace('\\','/')+"/]]\n"+File.ReadAllText(Resource(@"scripts\emerald_native.lua"));
+   eggCheckpoint=Path.Combine(states,romCode+"-"+romRevision+"-egg-before.state");
+   var script="local pilotEggPath=[["+eggCheckpoint.Replace('\\','/')+"]]\n"+(Program.DebugMode?"local pilotDebug=true\n":"")+"local pilotDir=[["+bridgeDir.Replace('\\','/')+"/]]\n"+File.ReadAllText(Resource(@"scripts\emerald_native.lua"));
    File.WriteAllText(Path.Combine(bridgeDir,"Pilot.lua"),script,new UTF8Encoding(false));
    var launch=new ProcessStartInfo(exe,"\""+path+"\""){WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false};
    launch.Arguments="-C \"savegamePath="+Path.GetDirectoryName(batteryPath)+"\" -C \"screenshotPath="+Library.ShotFolder(romCode)+"\" -C \"savestatePath="+states+"\" "+launch.Arguments;
@@ -71,7 +91,7 @@ public partial class Pilot {
    saveLease.Track(native);
    }
    gameWindow=IntPtr.Zero;
-   lastReport=DateTime.MinValue;showTidPause=tidWasPaused=waitingReply=false;
+   lastReport=DateTime.MinValue;latestGbaReport=null;showTidPause=tidWasPaused=waitingReply=false;
    loaded=busy=rsIdsReady=confirmedZero=false;Array.Clear(data,0,4);
    lastGameTid=null;
    bridgeTimer.Tick-=BridgeTick;bridgeTimer.Tick+=BridgeTick;bridgeTimer.Start();
@@ -259,10 +279,36 @@ public partial class Pilot {
    if(next!=null)MoveVisible(next.Handle,BoundsOf(first.Handle,true).Right,frame.Top);
   }finally{SetThreadDpiAwarenessContext(dpi);}
  }
- void NativeEvents(){
+ // Qt serializes WId as qulonglong. A sign-extended HWND can exceed Int64.MaxValue.
+ static IntPtr ParseGameWindow(string value){
+  ulong bits;
+  long signed;
+  if(!ulong.TryParse(value,out bits)){
+   if(!long.TryParse(value,out signed))return IntPtr.Zero;
+   bits=unchecked((ulong)signed);
+  }
+  return IntPtr.Size==8?new IntPtr(unchecked((long)bits)):new IntPtr(unchecked((int)bits));
+ }
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
+ bool IsGameWindow(IntPtr handle){
+  uint pid;
+  return handle!=IntPtr.Zero&&GetWindowThreadProcessId(handle,out pid)!=0&&pid==native.Id;
+ }
+ void LocateGameWindow(){
+  if(!NativeRunning||IsGameWindow(gameWindow))return;
+  gameWindow=IntPtr.Zero;
   string file=Path.Combine(bridgeDir,"window");
-  long handle;
-  if(gameWindow==IntPtr.Zero&&File.Exists(file)&&long.TryParse(File.ReadAllText(file),out handle))gameWindow=new IntPtr(handle);
+  if(File.Exists(file)){
+   var reported=ParseGameWindow(File.ReadAllText(file));
+   if(IsGameWindow(reported)){gameWindow=reported;return;}
+  }
+  native.Refresh();
+  var main=native.MainWindowHandle;
+  if(IsGameWindow(main))gameWindow=main;
+ }
+ void NativeEvents(){
+  LocateGameWindow();
+  string file;
   linked.Checked=!File.Exists(Path.Combine(bridgeDir,"detached"));
   if(linked.Checked)SyncFocus(gameWindow,ref frontGame,this,calculator,automation,starterWindow,staticTools,pairs,pairs==null?null:pairs.Steps,field,field==null?null:field.Steps,battle,battle==null?null:battle.Steps,trackerHost);
   file=Path.Combine(bridgeDir,"tracker");
@@ -355,7 +401,7 @@ public partial class Pilot {
   CloseTracker();
   plan=null;
   StopWorkers();loaded=busy=rsIdsReady=confirmedZero=waitingReply=false;
-  showTidPause=false;lastGameTid=null;selectedFrame=null;nativeFrame=0;lastReport=DateTime.MinValue;
+  showTidPause=false;lastGameTid=null;selectedFrame=null;nativeFrame=0;lastReport=DateTime.MinValue;latestGbaReport=null;
   Array.Clear(data,0,data.Length);savedTrainer=null;
   if(field!=null&&!field.IsDisposed)field.RefreshGame();
   if(calculator!=null&&!calculator.IsDisposed)calculator.Disconnect();
@@ -365,6 +411,7 @@ public partial class Pilot {
  // mGBA publishes this flag only after its audio callback has been silenced.
  string ResumeHint{get{return String.Format(UI.T("游戏已暂停，按 {0} 解除暂停，继续游戏","Paused. Press {0} to resume."),BindForm.DisplayKey(keys[11]));}}
  string DolphinWaitHint{get{return String.Format(UI.T("若游戏已暂停，请在 Dolphin 窗口按 {0} 解除暂停，自动操作将继续。","If paused, press {0} in Dolphin to resume automation."),BindForm.DisplayKey(keys[11]));}}
+ string eggCheckpoint;
  string WaitForGame{get{return bridgeDir!=null&&File.Exists(Path.Combine(bridgeDir,"frame.paused"))?ResumeHint:UI.T("等待游戏响应","Waiting for game");}}
  Label pauseTarget;
  string beforePause;
@@ -498,6 +545,7 @@ public partial class Pilot {
     if(field!=null&&!field.IsDisposed&&field.RunStatus.Text==seedNotice)field.RunStatus.Text="";
     seedNotice=null;
    }
+   latestGbaReport=report;
    ReadEmeraldOrigin(report);
    if(staticRtc!=null&&!staticRtc.IsDisposed)staticRtc.Check();
    if(field!=null&&!field.IsDisposed&&field.rtc!=null)field.rtc.Check();
@@ -512,20 +560,9 @@ public partial class Pilot {
    if(!loaded){loaded=true;if(calculator!=null&&!calculator.IsDisposed)calculator.SetConnected(true);progress.Text=UI.T("已连接 mGBA","Connected");status.Text=UI.T("在取名界面生成 TID。","Generate TID at the name screen.");RefreshButtons();}
    if(battle!=null&&!battle.IsDisposed&&battle.Visible)battle.Report(x,report);
    if(field!=null&&!field.IsDisposed&&field.Visible){
-    string info=null;field.NurseryPid=null;field.NurseryTimer=null;
-    field.NurseryParents=Array.Find(report,line=>line.StartsWith("parents "));
-    field.NurserySteps=-1;
-    if(report.Length>=3&&report[report.Length-1].StartsWith("egg ")){
-     string[] parts=report[report.Length-1].Split();
-     uint timer;
-     if(parts.Length==5&&uint.TryParse(parts[4],out timer))field.NurseryTimer=timer;
-     int steps;
-     if(parts.Length>=4&&int.TryParse(parts[2],out steps))field.NurserySteps=steps;
-     if(parts.Length>=4&&parts[1]=="1")field.NurseryPid=parts[3];
-     if(parts.Length>=4)info=parts[1]=="1"?UI.T("已生成蛋  PID ","Egg PID ")+parts[3]:UI.T("剩余步数 ","Steps left ")+parts[2];
-    }
+    SyncNursery(field);
     if(field.Working)field.ObserveWild(report);
-    field.Report(x,info,Array.Find(report,line=>line.StartsWith("wild-sample ")||line.StartsWith("wild-result ")));
+    field.Report(x,null,Array.Find(report,line=>line.StartsWith("wild-sample ")||line.StartsWith("wild-result ")));
    }
    if(FieldBusy)return;
    if(waitingReply&&(File.Exists(Path.Combine(bridgeDir,"tid-pending"))||File.Exists(Path.Combine(bridgeDir,"request"))||(starterActive&&x[5]==0)))return;

@@ -401,6 +401,7 @@ internal sealed class CapturePanel:DsTool {
   tools.MinimumSize=tools.Size;
   steps=new Pilot.StepRail(tools,code,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
   steps.SetStepBounds(14,300);
+  steps.Describe(()=>title.Text,()=>steps.Index==1?detail.Text:UI.T("在野生战斗中选好球，等待投球指令。","Select a ball in the wild battle and wait for the throw prompt."),()=>steps.Index==2?detail.Text:UI.T("投球后核对队伍和捕捉结果。","Check the party and capture result after the throw."));
   tools.Controls.AddRange(new Control[]{detail,confirm,tracker,showTeam});
   detail.SetBounds(16,61,296,113);detail.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
   tools.Controls.Add(readings);readings.SetBounds(16,129,296,52);readings.Anchor=detail.Anchor;
@@ -701,7 +702,7 @@ public sealed partial class Library {
   menu.Items.Add(UI.T("定点乱数","Static encounters"),null,(o,e)=>ShowDsField(4));
   menu.Items.Add(UI.T("野生乱数","Wild encounters"),null,(o,e)=>ShowDsField(18));
   menu.Items.Add(UI.T("孵蛋乱数","Eggs"),null,(o,e)=>ShowDsField(19));
-  menu.Items.Add(UI.T("捕捉与队伍","Capture & party"),null,(o,e)=>ShowDsPanel());
+  menu.Items.Add(UI.T("捕捉乱数","Capture RNG"),null,(o,e)=>ShowDsPanel());
   if(!ptCode.StartsWith("IR"))menu.Items.Add("Seed to Time",null,(o,e)=>new SeedTimeWindow().Show(this));
   menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
   menu.Show(Cursor.Position);
@@ -715,7 +716,7 @@ public sealed partial class Library {
  void ShowDsIds(){
   if(!RunningPt||!pilot.CloseDsField())return;
   if(panel!=null&&!panel.IsDisposed)panel.Close();
-  if(dsIds==null||dsIds.IsDisposed){var path=ptGame;dsIds=new Pilot.DsIds(nds,ptCode,Icon,at=>StartPlannedDs(path,at));}
+  if(dsIds==null||dsIds.IsDisposed){var path=ptGame;dsIds=new Pilot.DsIds(nds,ptCode,Icon,at=>StartPlannedDs(path,at),(time,buttons)=>StartPlannedDs(path,time,buttons),()=>DsChannel);}
   if(!dsIds.Visible)dsIds.Show();
   dsIds.WindowState=FormWindowState.Normal;dsIds.Activate();
  }
@@ -758,7 +759,7 @@ public sealed partial class Library {
    if(RunningPt&&ptGame!=Current){MessageBox.Show(this,UI.T("请新建实例启动另一款游戏。","Start a new instance."));return;}
    if(!RunningPt&&mode==0){
     var menu=new ContextMenuStrip{Font=Font,ShowImageMargin=false};
-    string[] names=UI.T("TID/SID 乱数|定点乱数|野生乱数|孵化乱数|捕捉与队伍","TID/SID|Static encounters|Wild encounters|Eggs|Capture and party").Split('|');
+    string[] names=UI.T("TID/SID 乱数|定点乱数|野生乱数|孵化乱数|捕捉乱数","TID/SID|Static encounters|Wild encounters|Eggs|Capture RNG").Split('|');
     for(int i=0;i<names.Length;i++){
      int selected=new[]{1,4,18,19,5}[i];
      menu.Items.Add(names[i],null,(o,e)=>OpenPlatinum(selected));
@@ -772,7 +773,7 @@ public sealed partial class Library {
     if(mode==1){
      if(!pilot.CloseDsField())return;
      var path=Current;
-     dsIds=new Pilot.DsIds(null,codes[path],Icon,at=>StartPlannedDs(path,at));dsIds.Show();
+     dsIds=new Pilot.DsIds(null,codes[path],Icon,at=>StartPlannedDs(path,at),(time,buttons)=>StartPlannedDs(path,time,buttons),()=>DsChannel);dsIds.Show();
     }else pilot.OpenDsField(null,codes[Current],Current,mode);
     return;
    }

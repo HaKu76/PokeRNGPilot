@@ -4,6 +4,8 @@ AXVJ|裂空座|Rayquaza|4
 AXVJ|铁哑铃|Beldum|165
 AXVJ|甜甜香气|Sweet Scent|259
 BPEJ|御三家|Starters|3
+BPEJ|蛋生成（最后一步）|Held (last step)|17
+BPEJ|蛋领取（A）|Pickup (A)|3
 BPEJ|甜甜香气|Sweet Scent|263
 BPEJ|裂空座|Rayquaza|96
 BPEJ|游走|Roamer|3

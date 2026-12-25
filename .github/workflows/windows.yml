@@ -16,7 +16,7 @@ jobs:
         id: mgba
         with:
           path: dist/mGBA
-          key: windows-2022-mgba-${{ hashFiles('tools/patch_mgba.py', 'CMakeLists.txt', '.github/workflows/windows.yml') }}
+          key: windows-2022-mgba-${{ hashFiles('tools/patch_mgba.py', 'tools/emulator-utf8.manifest', 'CMakeLists.txt', '.github/workflows/windows.yml') }}
       - uses: jurplel/install-qt-action@v4
         if: steps.mgba.outputs.cache-hit != 'true'
         with:
@@ -52,6 +52,9 @@ jobs:
           cmake --build buildQt --config Release --target updater-stub mgba-qt
           New-Item -ItemType Directory dist/mGBA
           Copy-Item buildQt/Release/mGBA.exe,"$sdl/lib/x64/SDL2.dll",ep/bin/epoxy-0.dll dist/mGBA/
+          # Lua file I/O and emulator paths must use the same encoding.
+          mt.exe -nologo "-inputresource:dist/mGBA/mGBA.exe;#1" -manifest tools/emulator-utf8.manifest "-outputresource:dist/mGBA/mGBA.exe;#1"
+          if ($LASTEXITCODE) { throw "mGBA UTF-8 manifest failed" }
           New-Item -ItemType File dist/mGBA/portable.ini
           windeployqt --release --no-translations --no-compiler-runtime dist/mGBA/mGBA.exe
       - name: Cache melonDS
@@ -59,7 +62,7 @@ jobs:
         id: melon
         with:
           path: dist/melonDS
-          key: melon-1.1-${{ hashFiles('tools/patch_melonds.py', 'tools/bundle_melonds.ps1', '.github/workflows/windows.yml') }}
+          key: melon-1.1-${{ hashFiles('tools/patch_melonds.py', 'tools/emulator-utf8.manifest', 'tools/bundle_melonds.ps1', '.github/workflows/windows.yml') }}
       - uses: msys2/setup-msys2@v2
         id: msys
         if: steps.melon.outputs.cache-hit != 'true'
@@ -75,6 +78,11 @@ jobs:
         if: steps.melon.outputs.cache-hit != 'true'
         shell: pwsh
         run: ./tools/bundle_melonds.ps1 -Ucrt "${{ steps.msys.outputs.msys2-location }}/ucrt64"
+      - name: Enable UTF-8 paths in melonDS
+        if: steps.melon.outputs.cache-hit != 'true'
+        run: |
+          mt.exe -nologo "-inputresource:dist/melonDS/melonDS.exe;#1" -manifest tools/emulator-utf8.manifest "-outputresource:dist/melonDS/melonDS.exe;#1"
+          if ($LASTEXITCODE) { throw "melonDS UTF-8 manifest failed" }
       - name: Cache Real96 Dolphin
         id: dolphin
         uses: actions/cache@v4
@@ -91,6 +99,8 @@ jobs:
           7z x dolphin.7z -odolphin-package
           if ($LASTEXITCODE -ne 0) { throw "Could not extract Dolphin" }
           Copy-Item dolphin-package/Dolphin-x64 -Destination dist/Dolphin -Recurse
+          mt.exe -nologo "-inputresource:dist/Dolphin/Dolphin.exe;#1" -manifest tools/emulator-utf8.manifest "-outputresource:dist/Dolphin/Dolphin.exe;#1"
+          if ($LASTEXITCODE) { throw "Dolphin UTF-8 manifest failed" }
           cmake -P tools/sync_dolphin.cmake
           if ($LASTEXITCODE) { throw "Dolphin configuration failed" }
       - uses: jurplel/install-qt-action@v4

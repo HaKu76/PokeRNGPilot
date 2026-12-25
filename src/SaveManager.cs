@@ -52,7 +52,9 @@ public sealed partial class Library {
  [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,PreserveSig=false)]
  static extern void SHCreateItemFromParsingName(string path,IntPtr bind,ref Guid id,out IntPtr item);
  static void RecycleBattery(string save,long ticks,long size,IntPtr owner){
-  using(new SaveLease(save,true)){
+  using(new SaveLease(save,true))RecycleFile(save,ticks,size,owner,true);
+ }
+ static void RecycleFile(string save,long ticks,long size,IntPtr owner,bool battery){
    var info=new FileInfo(save);
    if(!info.Exists||info.Length!=size||info.LastWriteTimeUtc.Ticks!=ticks||(info.Attributes&FileAttributes.ReparsePoint)!=0)
     throw new IOException(UI.T("存档已更改，请刷新。","Save changed. Refresh and try again."));
@@ -67,7 +69,7 @@ public sealed partial class Library {
     // FOFX_RECYCLEONDELETE | FOF_ALLOWUNDO | FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOCONFIRMATION
     op.SetOperationFlags(0x80000|0x40|0x4000|4|0x10);
     op.DeleteItem(item,IntPtr.Zero);
-    using(File.Open(Path.Combine(HistoryDirectory(save),"skip-import"),FileMode.OpenOrCreate)){}
+    if(battery)using(File.Open(Path.Combine(HistoryDirectory(save),"skip-import"),FileMode.OpenOrCreate)){}
     op.PerformOperations();
     bool aborted;op.GetAnyOperationsAborted(out aborted);
     if(!aborted&&File.Exists(save))throw new IOException(UI.T("未能移到回收站。","Could not move the save to the Recycle Bin."));
@@ -75,7 +77,6 @@ public sealed partial class Library {
     if(item!=IntPtr.Zero)Marshal.Release(item);
     Marshal.FinalReleaseComObject(op);
    }
-  }
  }
  Button manageSaves;
  static void ImportBattery(string source,string save){
@@ -86,10 +87,12 @@ public sealed partial class Library {
    CopyNew(source,save);
   }
  }
- static string ChooseImport(Form owner,string root,string[] known,Func<string,string> label,string preset){
-  using(var picker=new OpenFileDialog{Title=UI.T("导入游戏内存档","Import in-game save"),Filter="*.sav|*.sav",CheckFileExists=true}){
+ static string ChooseImport(Form owner,string root,string[] known,Func<string,string> label,string preset,string home){
+  using(var picker=new OpenFileDialog{Title=UI.T("导入游戏内存档","Import in-game save"),Filter=preset=="NGC"?CubeFilter:home!=null&&preset!="GBA"&&preset!="NDS"?"GBA / NDS / NGC|*.sav;*.gci;*.gcs;*.raw;*.gcp":"*.sav|*.sav",CheckFileExists=true}){
    if(picker.ShowDialog(owner)!=DialogResult.OK)return null;
    string source=picker.FileName;
+   if(preset=="NGC"||!Path.GetExtension(source).Equals(".sav",StringComparison.OrdinalIgnoreCase)||CubeSav(source))
+    return ImportCard(owner,home,source);
    using(var d=new Form{Font=owner.Font,Icon=owner.Icon,Text=picker.Title,BackColor=Color.White,StartPosition=FormStartPosition.CenterParent,
     FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,ClientSize=new Size(550,226)}){
     var name=new Label{Text=Path.GetFileName(source),AutoEllipsis=true,UseMnemonic=false};
@@ -146,15 +149,97 @@ public sealed partial class Library {
    if(platform=="GBA"||platform=="NDS")known[Battery(rom,codes[rom])]=rom;
   }
   Func<string,string> label=file=>known.ContainsKey(file)?GameName(GroupOf(known[file]))+"    "+VariantLabel(known[file]):Path.GetFileNameWithoutExtension(file);
-  using(var dlg=SaveLibrary(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"saves"),known.Keys.ToArray(),label,Font,Icon))
+  using(var dlg=SaveLibraryWithCards(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"saves"),known.Keys.ToArray(),label,Font,Icon,Path.GetDirectoryName(index)))
    dlg.ShowDialog(this);
  }
  static Form SaveLibrary(string root,string[] known,Func<string,string> label,Font font,Icon icon){
+  return SaveLibraryWithCards(root,known,label,font,icon,null);
+ }
+ static string CardCode(string path){
+  using(var stream=File.OpenRead(path)){
+   var head=new byte[64];
+   if(stream.Read(head,0,64)!=64||stream.Length!=64L+8192L*(head[56]*256+head[57]))return null;
+   string id=System.Text.Encoding.ASCII.GetString(head,0,6);
+   if(!id.EndsWith("01")||!(id.StartsWith("GC6")||id.StartsWith("GXX"))||"JEP".IndexOf(id[3])<0)return null;
+   return id.Substring(0,4);
+  }
+ }
+ static string CardFolder(string home,string code){
+  return Path.Combine(home,"Dolphin","User","GC",code[3]=='J'?"JAP":code[3]=='E'?"USA":"EUR","Card A");
+ }
+ static void RequireCardClosed(){
+  if(Process.GetProcessesByName("Dolphin").Length!=0)
+   throw new IOException(UI.T("请先关闭 Dolphin 再修改记忆卡。","Close Dolphin before changing the memory card."));
+ }
+ static string ImportCard(Form owner,string home,string source){
+  RequireCardClosed();
+  byte[] bytes=SelectCubeSave(owner,source);
+  if(bytes==null)return null;
+  string code=System.Text.Encoding.ASCII.GetString(bytes,0,4);
+  if(bytes.Length!=(code.StartsWith("GC6")?0x60040:0x56040))
+   throw new InvalidDataException(UI.T("无效的 NGC 存档","Invalid NGC save"));
+  string name=System.Text.Encoding.ASCII.GetString(bytes,8,32).Split((char)0)[0];
+  if(!System.Text.RegularExpressions.Regex.IsMatch(name,@"^[a-zA-Z0-9_-]+$")||
+     (code.StartsWith("GC6")&&!Pilot.ValidColoCard(bytes,code)))
+   throw new InvalidDataException(UI.T("存档校验失败","Save validation failed"));
+  string dir=CardFolder(home,code);
+  var existing=Directory.Exists(dir)?Directory.GetFiles(dir,"*-"+code+"-*.gci"):new string[0];
+  if(existing.Length>1)throw new IOException(UI.T("存在多个同版本存档","Multiple saves for this version"));
+  string dest=existing.Length==1?existing[0]:Path.Combine(dir,"01-"+code+"-"+name+".gci");
+  if(String.Equals(source,dest,StringComparison.OrdinalIgnoreCase))throw new IOException(UI.T("已是当前存档","Already the current save"));
+  // The first block is a location on the original card, not part of the progress.
+  if(existing.Length==1&&new FileInfo(dest).Length==bytes.Length){
+   var current=File.ReadAllBytes(dest);
+   current[54]=bytes[54];current[55]=bytes[55];
+   if(current.SequenceEqual(bytes)){
+    if(owner!=null)MessageBox.Show(owner,UI.T("与当前存档相同，已跳过导入和备份。","Identical to the current save. Import and backup skipped."),owner.Text);
+    return dest;
+   }
+  }
+  if(owner!=null&&MessageBox.Show(owner,GameName(code.Substring(0,3))+"  "+code+"  ·  Card A\n\n"+
+    Path.GetFileName(source)+"  →  GCI\n"+dest+"\n\n"+
+    UI.T("只导入这份存档，保留原文件。","Only this save will be imported. The source file stays unchanged.")+"\n"+
+    (existing.Length==0?UI.T("导入此存档？","Import this save?"):UI.T("先备份当前存档，再导入此版本？","Back up the current save and import this version?")),
+    owner.Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return null;
+  RequireCardClosed();
+  Directory.CreateDirectory(dir);
+  string stage=Path.Combine(home,Guid.NewGuid()+".tmp");
+  try{
+   File.WriteAllBytes(stage,bytes);
+   if(existing.Length==0)File.Move(stage,dest);
+   else ChangeCard(Path.Combine(home,"Backups",code),dest,stage);
+   return dest;
+  }finally{if(File.Exists(stage))File.Delete(stage);}
+ }
+ static string ChangeCard(string folder,string activeCard,string restore){
+  if(restore!=null&&Process.GetProcessesByName("Dolphin").Length!=0)
+   throw new IOException(UI.T("恢复前请先关闭 Dolphin。","Close Dolphin before restoring."));
+  string code=CardCode(activeCard);
+  if(code==null||Path.GetFileName(folder)!=code)throw new InvalidDataException();
+  Directory.CreateDirectory(folder);
+  string copy=Path.Combine(folder,code+"-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".gci");
+  if(restore==null){
+   CopyNew(activeCard,copy);
+   File.SetLastWriteTime(copy,DateTime.Now);
+   return copy;
+  }
+  string temp=Path.Combine(folder,Guid.NewGuid()+".tmp");
+  try{
+   File.Copy(restore,temp,false);
+   if(CardCode(temp)!=code||new FileInfo(temp).Length!=new FileInfo(activeCard).Length||
+      !File.ReadAllBytes(temp).Take(40).Skip(8).SequenceEqual(File.ReadAllBytes(activeCard).Take(40).Skip(8)))
+    throw new InvalidDataException(UI.T("存档与当前记忆卡不匹配","Save does not match the memory card"));
+   File.Replace(temp,activeCard,copy);
+   File.SetLastWriteTime(copy,DateTime.Now);
+   return activeCard;
+  }finally{if(File.Exists(temp))File.Delete(temp);}
+ }
+ static Form SaveLibraryWithCards(string root,string[] known,Func<string,string> label,Font font,Icon icon,string home){
   var dlg=new Form{Text=UI.T("存档管理","Manage saves"),Font=font,Icon=icon,BackColor=Color.White,
    StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,AutoScaleMode=AutoScaleMode.Dpi,ClientSize=new Size(760,460)};
   dlg.MinimumSize=dlg.Size;
   var filter=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
-  filter.Items.AddRange(new[]{"GBA + NDS","GBA","NDS"});filter.SelectedIndex=0;
+  filter.Items.AddRange(new[]{UI.T("全部平台","All systems"),"GBA","NDS","NGC"});filter.SelectedIndex=0;
   filter.SetBounds(18,18,142,32);
   var find=new Label{Text=UI.T("搜索","Search"),TextAlign=ContentAlignment.MiddleRight};
   find.SetBounds(164,18,72,26);
@@ -175,12 +260,50 @@ public sealed partial class Library {
   summary.SetBounds(18,405,235,36);
   var import=new Button{Name="ImportSave",Text=UI.T("导入存档…","Import save…"),Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
   import.SetBounds(456,405,160,38);
+  var card=new Button{Name="CardAction",Text=UI.T("备份","Back up"),Enabled=false,Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
+  card.SetBounds(268,405,172,38);
   var close=new Button{Text=UI.T("关闭","Close"),DialogResult=DialogResult.Cancel,Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
   close.SetBounds(632,405,110,38);
-  dlg.Controls.AddRange(new Control[]{filter,find,query,refresh,rows,summary,import,close});
+  dlg.Controls.AddRange(new Control[]{filter,find,query,refresh,rows,summary,import,close,card});
+  if(home!=null){
+   summary.Width=148;
+   var convert=new Button{Text=UI.T("转换…","Convert…"),Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
+   convert.SetBounds(170,405,90,38);
+   convert.Click+=(s,e)=>{
+    try{ExportCube(dlg,null);}catch(Exception ex){MessageBox.Show(dlg,ex.Message,dlg.Text);}
+   };
+   dlg.Controls.Add(convert);
+  }
   dlg.CancelButton=close;
   var entries=new System.Collections.Generic.List<ListViewItem>();
   Func<string> selected=()=>rows.SelectedItems.Count==0?null:(string)rows.SelectedItems[0].Tag;
+  var cards=new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  Func<string,bool> isCard=f=>f!=null&&cards.ContainsKey(f);
+  Action updateCard=()=>{
+   import.Text=filter.Text=="NGC"?UI.T("导入为 GCI…","Import as GCI…"):UI.T("导入存档…","Import save…");
+   string f=selected();
+   card.Enabled=isCard(f);
+   card.Text=isCard(f)&&cards[f]!=f?UI.T("恢复备份…","Restore backup…"):UI.T("备份记忆卡存档","Back up GCI");
+   import.Enabled=true;
+  };
+  rows.SelectedIndexChanged+=(s,e)=>updateCard();
+  Action loadCards=()=>{
+   cards.Clear();
+   if(home==null)return;
+   foreach(string code in new[]{"GC6J","GC6E","GC6P","GXXJ","GXXE","GXXP"}){
+    string dir=CardFolder(home,code);
+    string folder=Path.Combine(home,"Backups",code);
+    var files=Directory.Exists(dir)?Directory.GetFiles(dir,"*-"+code+"-*.gci").Where(f=>CardCode(f)==code).ToArray():new string[0];
+    string current=files.Length==1?files[0]:null;
+    Action<string,bool> add=(f,backup)=>{
+     cards[f]=backup?current:f;
+     string title=GameName(code.Substring(0,3))+"  "+code;
+     entries.Add(new ListViewItem(new[]{"NGC",title,backup?Path.GetFileName(f):UI.T("当前存档  ·  Card A","Current  ·  Card A"),File.GetLastWriteTime(f).ToString("yyyy-MM-dd HH:mm")}){Tag=f,ToolTipText=f,ForeColor=backup?SystemColors.WindowText:Color.FromArgb(24,101,145)});
+    };
+    foreach(string f in files)add(f,false);
+    if(Directory.Exists(folder))foreach(string f in Directory.GetFiles(folder,"*.gci").OrderByDescending(File.GetLastWriteTimeUtc))add(f,true);
+   }
+  };
   Action render=()=>{
    string prior=selected(),term=query.Text.Trim();
    rows.BeginUpdate();rows.Items.Clear();
@@ -193,7 +316,8 @@ public sealed partial class Library {
    if(rows.Items.Count>0&&selected()==null)rows.Items[0].Selected=true;
    if(selected()!=null)rows.SelectedItems[0].EnsureVisible();
 
-   summary.Text=rows.Items.Count==0?UI.T("未找到游戏内存档","No in-game saves found"):rows.Items.Count+UI.T(" 项   ·   仅游戏内存档"," items   ·   In-game saves only");
+   updateCard();
+   summary.Text=home!=null?rows.Items.Count+UI.T(" 项"," items"):rows.Items.Count==0?UI.T("未找到游戏内存档","No in-game saves found"):rows.Items.Count+UI.T(" 项   ·   仅游戏内存档"," items   ·   In-game saves only");
   };
   Action load=()=>{
    entries.Clear();
@@ -205,11 +329,32 @@ public sealed partial class Library {
      string platform=Path.GetFileName(Path.GetDirectoryName(file));
      entries.Add(new ListViewItem(new[]{platform,label(file),Path.GetFileName(file),File.GetLastWriteTime(source).ToString("yyyy-MM-dd HH:mm")}){Tag=file,ToolTipText=source});
     }
+    loadCards();
     render();
    }catch(Exception ex){render();MessageBox.Show(dlg,ex.Message,dlg.Text);}
   };
+  card.Click+=(s,e)=>{
+   string file=selected();
+   if(!isCard(file))return;
+   string current=cards[file];
+   try{
+    if(file!=current){
+     if(CardCode(file)!=Path.GetFileName(Path.GetDirectoryName(file)))throw new InvalidDataException();
+     string restored=ImportCard(dlg,home,file);
+     if(restored!=null){query.Clear();load();foreach(ListViewItem item in rows.Items)if((string)item.Tag==restored)item.Selected=true;}
+     return;
+    }
+    string code=CardCode(current);
+    if(code==null)throw new InvalidDataException();
+    string dest=ChangeCard(Path.Combine(home,"Backups",code),current,null);
+    query.Clear();load();
+    foreach(ListViewItem item in rows.Items)if((string)item.Tag==dest){item.Selected=true;item.EnsureVisible();break;}
+   }catch(Exception ex){MessageBox.Show(dlg,ex.Message,dlg.Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+  };
   import.Click+=(s,e)=>{
-   string dest=ChooseImport(dlg,root,known,label,filter.Text);
+   string dest;
+   try{dest=ChooseImport(dlg,root,known,label,filter.Text,home);}
+   catch(Exception error){MessageBox.Show(dlg,error.Message,dlg.Text);return;}
    if(dest==null)return;
    query.Clear();load();
    foreach(ListViewItem row in rows.Items)if(String.Equals((string)row.Tag,dest,StringComparison.OrdinalIgnoreCase)){
@@ -219,6 +364,8 @@ public sealed partial class Library {
   var menu=new ContextMenuStrip();
   var reveal=menu.Items.Add(UI.T("打开存档所在位置","Show in folder"));
   var delete=menu.Items.Add(UI.T("删除存档文件","Delete save file"));
+  ToolStripItem export=null;
+  if(home!=null)export=menu.Items.Add(UI.T("导出存档…","Export save…"));
   rows.ContextMenuStrip=menu;
   dlg.Disposed+=(s,e)=>menu.Dispose();
   rows.MouseDown+=(s,e)=>{
@@ -228,11 +375,14 @@ public sealed partial class Library {
    if(row!=null){row.Selected=true;row.Focused=true;}
   };
   string target=null;
-  menu.Opening+=(s,e)=>{target=selected();e.Cancel=target==null;};
+  menu.Opening+=(s,e)=>{target=selected();e.Cancel=target==null;if(export!=null)export.Visible=isCard(target);};
   Action<string> show=file=>{
    if(file==null)return;
    try{if(File.Exists(file))Process.Start("explorer.exe","/select,\""+file+"\"");else load();}
    catch(Exception ex){MessageBox.Show(dlg,ex.Message,dlg.Text);}
+  };
+  if(export!=null)export.Click+=(s,e)=>{
+   try{ExportCube(dlg,target);}catch(Exception ex){MessageBox.Show(dlg,ex.Message,dlg.Text);}
   };
   reveal.Click+=(s,e)=>show(target);
   rows.ItemActivate+=(s,e)=>show(selected());
@@ -240,12 +390,18 @@ public sealed partial class Library {
    string file=target;
    if(file==null)return;
    try{
-    try{using(new SaveLease(file,true)){}}
+    bool gci=isCard(file);
+    if(gci&&cards[file]==file)RequireCardClosed();
+    if(!gci)try{using(new SaveLease(file,true)){}}
     catch(IOException){MessageBox.Show(dlg,UI.T("请先关闭使用此存档的游戏。","Close the game using this save first."),dlg.Text);return;}
     var info=new FileInfo(file);long ticks=info.LastWriteTimeUtc.Ticks,size=info.Length;
     if(MessageBox.Show(dlg,UI.T("将此存档移到回收站？","Move this save to the Recycle Bin?")+"\n\n"+label(file)+"\n"+file,
-     dlg.Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.OK)
-     RecycleBattery(file,ticks,size,dlg.Handle);
+     dlg.Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.OK){
+     if(gci){
+      if(cards[file]==file)RequireCardClosed();
+      RecycleFile(file,ticks,size,dlg.Handle,false);
+     }else RecycleBattery(file,ticks,size,dlg.Handle);
+    }
    }catch(Exception ex){MessageBox.Show(dlg,ex.Message,dlg.Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
    load();
   };

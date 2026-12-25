@@ -83,6 +83,7 @@ public partial class Pilot {
    Steps.MinimumSize=Steps.Size;
    rail=new StepRail(Steps,p.romCode,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
    rail.SetStepBounds(14,298);
+   rail.Describe(()=>goal.Text,()=>guide.Text,()=>rail.Index==2?status.Text:virus?UI.T("核对队伍中的宝可病毒感染状态。","Check the party for Pokérus."):UI.T("投球后核对捕捉结果。","Check the outcome after throwing the ball."));
    Put(Steps,goal,16,60,294,54);goal.Font=new Font(Font,FontStyle.Bold);
    Put(Steps,guide,16,120,294,64);
    guide.Text=virus?UI.T("请停在此画面\n然后点击自动确认","Wait at the last EXP message.\nClick Auto confirm without pressing A."):

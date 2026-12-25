@@ -374,6 +374,11 @@ public sealed partial class Library:Form {
   foreach(var dir in Directory.GetDirectories(root)){
    var id=Path.GetFileName(dir);if(!memo.ContainsKey(id))memo[id]=new Dictionary<string,string>();
   }
+  if(Directory.Exists(local))foreach(var file in Directory.GetFiles(local,"????-*-*.txt")){
+   string[] parts=Path.GetFileNameWithoutExtension(file).Split('-');
+   if(parts.Length!=4||parts[0].Length!=4||(parts[2]!="held"&&parts[2]!="pickup"))continue;
+   if(!memo.ContainsKey(parts[0]))memo[parts[0]]=new Dictionary<string,string>();
+  }
   using(var d=new Form{Text=UI.T("偏移值与等待画面","Offsets and waiting screens"),Icon=Icon,Font=Font,BackColor=Color.White,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,ClientSize=new Size(720,400)}){
    var pick=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};pick.SetBounds(16,15,330,32);
    var logs=new Button{Text=UI.T("偏移值记录","Offset log")};logs.SetBounds(564,12,140,34);
@@ -394,7 +399,7 @@ public sealed partial class Library:Form {
    pick.SelectedIndexChanged+=(o,e)=>{
     clear();pic.Hide();rows.Items.Clear();if(pick.SelectedIndex<0)return;string id=ids[pick.SelectedIndex];var notes=memo[id];
     var used=new HashSet<string>();
-    foreach(string item in new[]{"birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","seed|Seed Bot|Seed Bot|","1-1|妙蛙种子|Bulbasaur|1-11001","1-4|小火龙|Charmander|4-11001","1-7|杰尼龟|Squirtle|7-11001","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
+    foreach(string item in new[]{"birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","seed|Seed Bot|Seed Bot|","1-1|妙蛙种子|Bulbasaur|1-11001","1-4|小火龙|Charmander|4-11001","1-7|杰尼龟|Squirtle|7-11001","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
      var f=item.Split('|');var path=Path.Combine(root,id,f[0]+".png");
      if(f[0].StartsWith("1-")){
       bool kanto=id.StartsWith("BPR")||id.StartsWith("BPG");
@@ -407,10 +412,16 @@ public sealed partial class Library:Form {
       string setting=Path.Combine(local,id+"-pair.txt");
       int n;if(File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out n))value=n.ToString();
      }
-     if(f[3]!=""&&Directory.Exists(local))foreach(var file in Directory.GetFiles(local,id+"-*-"+f[3]+".txt")){
-      int n;if(Int32.TryParse(File.ReadAllText(file),out n)){
+     if(f[3]!=""&&Directory.Exists(local)){
+      var files=Directory.GetFiles(local,id+"-*-"+f[3]+".txt");
+      bool egg=f[0].StartsWith("egg-");
+      if(egg)Array.Sort(files,(a,b)=>File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a)));
+      foreach(var file in files){
+       int n;
+       if(!Int32.TryParse(File.ReadAllText(file),out n)||egg&&(n<=0||n>10000))continue;
        string rev=Path.GetFileName(file).Split('-')[1];
        value=(value=="—"?"":value+", ")+rev+" → "+n;
+       if(egg)break;
       }
      }
      bool hasLocal=value!="—",hasMeasured=false;
@@ -631,9 +642,14 @@ public sealed partial class Library:Form {
   internal int Advances;
  }
  // Same Seed recurs every 2^27 seconds. Store only one entry per advance.
- // GC6J01 cold-boot observations on Dolphin 4f31abb82e. Both started one higher.
- internal static readonly HashSet<uint> MissedOrigins=new HashSet<uint>{0x7b0d3e2c,0x599bba8c};
+ // GC6J01 cold-boot observations on Dolphin 4f31abb82e. These started one higher.
+ internal static readonly HashSet<uint> MissedOrigins=new HashSet<uint>{0x7b0d3e2c,0x599bba8c,0x7b8cf02c};
+ static readonly HashSet<uint> UsMissedOrigins=new HashSet<uint>{0x134e1bec};
+ internal static HashSet<uint> ClockMisses(string code){return code=="GC6E"?UsMissedOrigins:MissedOrigins;}
  static List<ClockRow> ColoTimes(uint origin,uint target,int min,int max,DateTime end){
+  return ClockRows(origin,target,min,max,end,MissedOrigins);
+ }
+ static List<ClockRow> ClockRows(uint origin,uint target,int min,int max,DateTime end,HashSet<uint> misses){
   var rows=new List<ClockRow>();
   long until=(long)(end.Date-ColoEpoch).TotalSeconds;
   unchecked{
@@ -641,24 +657,25 @@ public sealed partial class Library:Form {
    for(int i=0;i<=max;i++){
     if(i>=min&&((seed-origin)&31)==0){
      uint sec=(((seed-origin)>>5)*0x4e4069u)&(ColoPeriod-1);
-     if(sec<until&&(origin!=ColoEpochSeed||!MissedOrigins.Contains(seed)))rows.Add(new ClockRow{Seconds=sec,Seed=seed,Advances=i});
+     if(sec<until&&(origin!=ColoEpochSeed||!misses.Contains(seed)))rows.Add(new ClockRow{Seconds=sec,Seed=seed,Advances=i});
     }
     seed=(seed-2531011u)*0xb9b33155u;
    }
   }
   return rows;
  }
+ internal static bool ColoRtc(string code){return code=="GC6J"||code=="GC6E";}
  internal string ColoTarget="";
  async void StartColoClock(){await ChooseColoClock(this,null,ColoTarget,105365);}
- internal async System.Threading.Tasks.Task<bool> ChooseColoClock(Form owner,Pilot.CubeSession session,string selected,int reserve){
-  bool restart=session!=null;
-  string path=restart?session.Path:Current;
-  if(path==null||!codes.ContainsKey(path)||codes[path]!="GC6J"||
+ internal async System.Threading.Tasks.Task<bool> ChooseColoClock(Form owner,Pilot.CubeSession session,string selected,int reserve,bool ids=false){
+  bool restart=session!=null&&session.Child!=null;
+  string path=session!=null?session.Path:Current;
+  if(path==null||!codes.ContainsKey(path)||!ColoRtc(codes[path])||
      (restart?(active!=path||external!=session.Child):active!=null))return false;
   using(var dialog=new Form{Text="GameCube RTC",StartPosition=FormStartPosition.CenterParent,Font=Font,
    ClientSize=new Size(552,486),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,BackColor=Color.White}){
    var startSeed=new TextBox{Text=ColoEpochSeed.ToString("X8"),CharacterCasing=CharacterCasing.Upper,MaxLength=8};
-   var target=new TextBox{Text=selected,ReadOnly=restart,CharacterCasing=CharacterCasing.Upper,MaxLength=8};
+   var target=new TextBox{Text=selected,ReadOnly=session!=null,CharacterCasing=CharacterCasing.Upper,MaxLength=8};
    var min=new NumericUpDown{Maximum=10000000,ThousandsSeparator=true,Increment=1000,Value=reserve};
    var max=new NumericUpDown{Maximum=10000000,ThousandsSeparator=true,Increment=1000,Value=reserve+100000};
    var end=new DateTimePicker{Format=DateTimePickerFormat.Custom,CustomFormat="yyyy-MM-dd",MinDate=ColoEpoch.AddDays(1),MaxDate=new DateTime(2099,12,31),Value=ColoEpoch.AddDays(1554)};
@@ -667,6 +684,8 @@ public sealed partial class Library:Form {
    var cancel=new Button{Text=UI.T("取消","Cancel"),DialogResult=DialogResult.Cancel};
    var note=new Label{ForeColor=muted,Text=restart?UI.T("重启会丢失未保存的进度。请从记忆卡继续游戏，读取即时存档会恢复旧 Seed。","Restarting discards unsaved progress. Continue from the memory card. Loading a state restores its old Seed."):
     UI.T("仅本次启动使用 RTC。请从记忆卡继续游戏，读取即时存档会恢复旧 Seed。","RTC applies to this launch only. Continue from the memory card. Loading a state restores its old Seed.")};
+   if(ids)note.Text=(restart?UI.T("重启会丢失未保存的进度。","Restarting discards unsaved progress. "):"")+
+    UI.T("开始新游戏，停在名字确认画面。读取即时存档会恢复旧 Seed。","Start a new game and wait at name confirmation. Loading a state restores the old Seed.");
    var grid=new ListView{View=View.Details,VirtualMode=true,MultiSelect=false,FullRowSelect=true,HideSelection=false,HeaderStyle=ColumnHeaderStyle.Nonclickable};
    grid.Columns.Add(UI.T("时间","Time")+" (UTC)",226);grid.Columns.Add(UI.T("帧数","Advances"),124);grid.Columns.Add("Seed",130);
    var info=new Label{ForeColor=ink,TextAlign=ContentAlignment.MiddleLeft};
@@ -703,7 +722,7 @@ public sealed partial class Library:Form {
    startSeed.TextChanged+=reset;target.TextChanged+=reset;min.ValueChanged+=reset;max.ValueChanged+=reset;end.ValueChanged+=reset;
    search.Click+=(o,e)=>{
     reset(null,null);
-    rows=ColoTimes(Convert.ToUInt32(startSeed.Text,16),Convert.ToUInt32(target.Text,16),(int)min.Value,(int)max.Value,end.Value);
+    rows=ClockRows(Convert.ToUInt32(startSeed.Text,16),Convert.ToUInt32(target.Text,16),(int)min.Value,(int)max.Value,end.Value,ClockMisses(codes[path]));
     ends.Clear();int total=0;
     long last=(long)(end.Value.Date-ColoEpoch).TotalSeconds-1;
     foreach(var r in rows){total+=1+(int)((last-r.Seconds)/ColoPeriod);ends.Add(total);}
@@ -731,9 +750,10 @@ public sealed partial class Library:Form {
     for(int i=0;i<300&&external==old;i++)await System.Threading.Tasks.Task.Delay(100);
     if(owner.IsDisposed||IsDisposed||external!=null||active!=null)return false;
    }
+   if(active!=null||external!=null)return false;
    LaunchExternal(0,rtc,origin,path);
    if(external==null||active!=path)return false;
-   if(restart){
+   if(session!=null){
     session.Child=external;session.Directory=dolphinFolder;session.UserFolder=dolphinUser;
     session.RtcOrigin=origin;session.RtcCalls=calls;
     session.Ready=false;session.Id=session.Seed=session.Frame=0;
@@ -773,7 +793,7 @@ public sealed partial class Library:Form {
    if(platform=="GC"){
     // Session-only override. Leave Dolphin's standalone preferences intact.
     if(rtc.HasValue){
-     if(exe!=packaged||codes[gamePath]!="GC6J")throw new InvalidOperationException("GC6J / Dolphin 4f31abb82e");
+     if(exe!=packaged||!ColoRtc(codes[gamePath]))throw new InvalidOperationException("GC6J / GC6E / Dolphin 4f31abb82e");
      args="-C Dolphin.Core.EnableCustomRTC=True -C Dolphin.Core.CustomRTCValue="+rtc.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)+" "+args;
      start.EnvironmentVariables["PRP_RTC_ORIGIN"]=origin.ToString("X8");
     }
@@ -817,7 +837,11 @@ public sealed partial class Library:Form {
    if(platform=="GC"&&start.EnvironmentVariables["QT_QPA_GENERIC_PLUGINS"]=="prppilot")
     WatchDolphinMenu(proc,active,dolphinFolder);
    proc.SynchronizingObject=this;
-   proc.Exited+=(o,e)=>{if(!IsDisposed&&external==proc){external=null;active=null;if(sessions)Populate(true);else UpdateState();}proc.Dispose();};
+   proc.Exited+=(o,e)=>{
+    if(!IsDisposed&&monitor!=null&&!monitor.IsDisposed&&monitor.Game==proc)monitor.Close();
+    if(!IsDisposed&&external==proc){external=null;active=null;if(sessions)Populate(true);else UpdateState();}
+    proc.Dispose();
+   };
    proc.EnableRaisingEvents=true;UpdateState();if(mode==5)ShowConsole();
   }catch(Exception e){MessageBox.Show(this,e.Message);}
  }
@@ -857,7 +881,10 @@ public sealed partial class Library:Form {
        if(input.ReadByte()!=73||input.ReadByte()!=69||input.ReadByte()!=78||input.ReadByte()!=68)continue;
        var target=Path.Combine(dest,name);
        if(File.Exists(target))target=Path.Combine(dest,Path.GetFileNameWithoutExtension(name)+"-"+Guid.NewGuid().ToString("N")+".png");
-       CopyNew(path,target);
+       if(gc&&source.StartsWith(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","Dolphin","User")+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)){
+        input.Dispose();
+        File.Move(path,target);
+       }else CopyNew(path,target);
        return;
       }
      }catch(IOException){}catch(UnauthorizedAccessException){break;}
@@ -912,20 +939,26 @@ public sealed partial class Library:Form {
   }
   return states;
  }
- static string ImportRom(string file){
-  string dest=Path.Combine(RomFolder,Path.GetFileName(file));
+ static string ImportRom(string file,string folder){
+  file=Path.GetFullPath(file);
+  string dest=Path.Combine(folder,Path.GetFileName(file));
   if(String.Equals(dest,file,StringComparison.OrdinalIgnoreCase))return dest;
-  if(File.Exists(dest)){
+  bool exists=File.Exists(dest);
+  if(exists){
    using(var hash=System.Security.Cryptography.SHA256.Create())
    using(var a=File.OpenRead(file))
    using(var b=File.OpenRead(dest)){
     if(!Convert.ToBase64String(hash.ComputeHash(a)).Equals(Convert.ToBase64String(hash.ComputeHash(b))))
      throw new IOException(UI.T("同名 ROM 内容不同，请改名后再添加。","Different ROM with the same name. Rename it first.")+"\n"+dest);
    }
-  }else CopyNew(file,dest);
+  }
   string code=Code(file);
   if(code!=null&&(Platform(code.Substring(0,3))=="GBA"||Platform(code.Substring(0,3))=="NDS"))
    PrepareStorage(file,code);
+  if(!exists){
+   Directory.CreateDirectory(folder);
+   File.Move(file,dest);
+  }
   return dest;
  }
  string HiddenFile{get{return index+".hidden";}}
@@ -962,8 +995,13 @@ public sealed partial class Library:Form {
   }
   revisions[path]=rev;codes.Add(path,code);games.Add(path);
  }
- void ChangeLibrary(string path,bool add){
+ void ChangeLibrary(string path,bool add,string movedFrom=null){
   var entries=File.Exists(index)?new List<string>(File.ReadAllLines(index)):new List<string>();
+  if(movedFrom!=null){
+   entries.RemoveAll(f=>String.Equals(f,movedFrom,StringComparison.OrdinalIgnoreCase));
+   games.RemoveAll(f=>String.Equals(f,movedFrom,StringComparison.OrdinalIgnoreCase));
+   codes.Remove(movedFrom);revisions.Remove(movedFrom);
+  }
   entries.RemoveAll(f=>String.Equals(f,path,StringComparison.OrdinalIgnoreCase));
   if(String.Equals(Path.GetDirectoryName(path),RomFolder,StringComparison.OrdinalIgnoreCase)){
    var hidden=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1086,6 +1124,8 @@ public sealed partial class Library:Form {
    var romDir=Directory.Exists(Pilot.Resource("roms"))?Pilot.Resource("roms"):Path.GetFullPath(@"..\roms");
    if(Directory.Exists(romDir))dialog.InitialDirectory=romDir;
    if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+   if(Array.Exists(dialog.FileNames,f=>!String.Equals(Path.GetDirectoryName(f),RomFolder,StringComparison.OrdinalIgnoreCase)) &&
+      MessageBox.Show(this,UI.T("将选中的 ROM 移到以下文件夹？移动后原位置不再保留文件。已有同名文件时保留原件。","Move selected ROMs to this folder? Originals will leave their current location unless the name already exists.")+"\n\n"+RomFolder,UI.T("添加 ROM","Add ROM"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
    importing=true;
    try{
     var rejected=new List<string>();
@@ -1094,8 +1134,8 @@ public sealed partial class Library:Form {
      Text=Program.Title+"   "+UI.T("校验中  ","Checking  ")+Path.GetFileName(file);
      if(await CheckImport(file)&&!IsDisposed){
       Text=Program.Title+"   "+UI.T("正在导入  ","Importing  ")+Path.GetFileName(file);
-      var dest=await System.Threading.Tasks.Task.Run(()=>ImportRom(file));
-      if(!IsDisposed)ChangeLibrary(dest,true);
+      var dest=await System.Threading.Tasks.Task.Run(()=>ImportRom(file,RomFolder));
+      if(!IsDisposed)ChangeLibrary(dest,true,File.Exists(file)?null:file);
      }
      if(IsDisposed)return;
     }
@@ -1233,7 +1273,7 @@ public sealed partial class Library:Form {
   ids.Visible=gba||gc||DsGame;
   tracker.Visible=Current!=null&&!gba&&!DsGame;
   tracker.Top=gc?523:433;
-  capture.Text=UI.T("捕捉计算器与队伍","Capture & party");
+  capture.Text=catch3.Text;
   seedTime.Visible=DsGame&&Generation(GroupOf(Current))==4;
   capture.Visible=DsGame;
   remove.Visible=!sessions;
@@ -1385,7 +1425,7 @@ public sealed partial class Library:Form {
      var dir=GameFolder("states",codes[Current]);Directory.CreateDirectory(dir);
      Process.Start("explorer.exe","\""+dir+"\"");
     });
-   if(Current!=null&&codes[Current]=="GC6J"&&active==null)
+   if(Current!=null&&ColoRtc(codes[Current])&&active==null)
     menu.Items.Add("GameCube RTC…",null,(sender,args)=>BeginInvoke(new Action(StartColoClock)));
    if(Current!=null)menu.Items.Add(UI.T("打开截图位置","Open screenshots folder"),null,(sender,args)=>{
     try{Process.Start("explorer.exe","\""+ShotFolder(codes[Current])+"\"");}
@@ -1459,7 +1499,7 @@ public sealed partial class Library:Form {
    Launch(1);
    if(active==Current)pilot.ApplyStarterPlan(item);
   },"plan");
-  capture=Action(UI.T("捕捉计算器","Capture"),626,433,318,45,Color.White,ink,()=>Launch(5),UI.T("野生单打  各球种捕获预测","Wild singles"));
+  capture=Action(UI.T("捕捉乱数","Capture RNG"),626,433,318,45,Color.White,ink,()=>Launch(5),UI.T("野生单打  各球种捕获预测","Wild singles"));
   tracker=Action(UI.T("队伍面板","Party tracker"),290,433,654,45,Color.White,ink,()=>Launch(5),"tracker");
   manageSaves=Action(UI.T("存档管理","Saves"),16,554,112,44,Color.White,ink,ManageSaves);
   remove=Action(UI.T("移除版本","Remove"),138,554,112,44,Color.White,ink,RemoveGame);

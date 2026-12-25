@@ -29,3 +29,17 @@ query[1], query[4], query[10] = 0, 0xA29A5090, 0
 assert dll.encounters(query, 45, rows, 1) == 1
 assert (rows[1], rows[8]) == (0x3D9624E0, 0)
 print("GC6J Searcher and Generator OK")
+
+for version in (5, 6):
+    assert dll.cubeList(version, 2, rows, 512) == 1
+    assert rows[:3] == [0, 385, 5]
+    query = (c.c_uint * 45)(version, 0, 2, 0, 1234, 0, 1, 0, 0, 0, 0, 0, 385, 0,
+                             *([0] * 6 + [31] * 6))
+    assert dll.encounters(query, 45, rows, 1) == 1
+    assert (rows[1], rows[5]) == (2584532483, 777780799)
+    query[1] = 4
+    for i in range(6):
+        query[14+i] = query[20+i] = (rows[5] >> (5*i)) & 31
+    count = dll.encounters(query, 45, rows, 100000)
+    assert any(rows[i+1] == 2584532483 for i in range(0, count*10, 10))
+print("Channel Searcher and Generator OK")

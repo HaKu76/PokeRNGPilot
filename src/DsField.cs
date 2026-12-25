@@ -84,14 +84,14 @@ public partial class Pilot {
   ulong observedBoot;
   bool? bootMatched;
   DateTime checkBootAt;
-  static string BootKeyText(int mask){
+  internal static string BootKeyText(int mask){
    if(mask==0)return UI.T("无","None");
    var names=new[]{"A","B","Select","Start","→","←","↑","↓","R","L","X","Y"};
    var keys=new List<string>();
    for(int i=0;i<12;i++)if((mask&(1<<i))!=0)keys.Add(names[i]);
    return String.Join("+",keys);
   }
-  static IEnumerable<int> BootKeys(int counts){
+  internal static IEnumerable<int> BootKeys(int counts){
    for(int count=0;count<=8;count++)if((counts&(1<<count))!=0)
     for(int keys=0;keys<4096;keys++){
      if((keys&48)==48||(keys&192)==192||(keys&780)==780)continue;
@@ -200,7 +200,7 @@ public partial class Pilot {
    }
    if(chosen>=0){
     DateTime at=date.AddSeconds(chosen);
-    var ids=new DsIds(null,code,Icon,clock=>pilot.Home.StartPlannedDs(GamePath,clock??at,keys));
+    var ids=new DsIds(null,code,Icon,clock=>pilot.Home.StartPlannedDs(GamePath,clock??at,keys),(time,buttons)=>pilot.Home.StartPlannedDs(GamePath,time,buttons),()=>pilot.Home.DsChannel);
     ids.Show();ids.SetStarterPlan(pid,match,seeds[chosen],at,BootKeyText(keys));
     plannedTrainer=match;
     pidFirst.Checked=false;
@@ -236,7 +236,7 @@ public partial class Pilot {
   uint bootTimer,bootHardware;
   bool profileReady;
   string ProfileFile{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",code,"boot-profile.txt");}}
-  [DllImport("pilot_pf3.dll")] static extern int dsBootKeys(uint keys,uint version,uint language,ulong mac,uint timer,uint hardware,uint day,uint start,uint count,[Out]ulong[] seeds);
+  [DllImport("pilot_pf3.dll")] internal static extern int dsBootKeys(uint keys,uint version,uint language,ulong mac,uint timer,uint hardware,uint day,uint start,uint count,[Out]ulong[] seeds);
   void LoadProfile(){
    try{
     if(Five&&DsStatic&&File.Exists(ProfileFile+".ivpath")){
@@ -277,8 +277,8 @@ public partial class Pilot {
    bootFrom.ValueChanged+=save;bootTo.ValueChanged+=save;
   }
   string MacFile{get{return Path.Combine(Path.GetDirectoryName(ProfileFile),"mac.txt");}}
-  static string CleanMac(string value){return value.Trim().Replace(":","").Replace("-","").ToUpperInvariant();}
-  static bool ValidMac(string value){
+  internal static string CleanMac(string value){return value.Trim().Replace(":","").Replace("-","").ToUpperInvariant();}
+  internal static bool ValidMac(string value){
    ulong n;
    return value.Length==12&&ulong.TryParse(value,NumberStyles.AllowHexSpecifier,null,out n)&&n!=0&&(n&(1UL<<40))==0;
   }
@@ -769,11 +769,14 @@ public partial class Pilot {
    }
    uint left=Distance(DsGoal());
    if(left==0||left>1000000)return;
-   string prompt=(Gift5&&data[Selected+6]!=0?UI.T("鹦鹉过帧不改变个体值帧。目标个体值帧 ","Chatot does not advance IVs. Target IV frame ")+data[Selected+6]+"\n\n":"")+String.Format(UI.T("队伍第 {0}、{1} 位是聒噪鸟。请先即时存档，确认两只都已录音，并已打开第 {0} 位的能力查看。\n\n将交替按下、上，前进 {2} 帧后停止。继续吗？","Chatot in slots {0} and {1}. Save a state first. Confirm both have recorded Chatter and slot {0}’s summary is open.\n\nAlternate Down and Up for {2} advances?"),slot-1,slot,left);
-   if(MessageBox.Show(Steps,prompt,chatot.Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
-    AdvanceChatot(slot,left);
+   string prompt=(Gift5&&data[Selected+6]!=0?UI.T("鹦鹉过帧不改变个体值帧。目标个体值帧 ","Chatot does not advance IVs. Target IV frame ")+data[Selected+6]+"\n\n":"")+String.Format(UI.T("队伍第 {0}、{1} 位是聒噪鸟。请先即时存档，确认两只都已录音，并已打开第 {0} 位的能力查看。\n\n将交替按下、上，前进 {2} 帧。","Chatot in slots {0} and {1}. Save a state first. Confirm both have recorded Chatter and slot {0}’s summary is open.\n\nAlternate Down and Up for {2} advances."),slot-1,slot,left);
+   bool allowTalk=direction.SelectedIndex==0;
+   if(allowTalk)prompt+=UI.T("\n\n到达目标后自动进入对话？\n是：退出三层菜单并按一次 A。请确认已面对目标，按 A 可能直接触发战斗或领取。\n否：停在聒噪鸟页面。","\n\nInteract at the target?\nYes: Close three menus and press A once. Face the target first. This may start a battle or claim a gift.\nNo: Stay on the summary.");
+   var action=MessageBox.Show(Steps,prompt,chatot.Text,allowTalk?MessageBoxButtons.YesNoCancel:MessageBoxButtons.OKCancel,
+    MessageBoxIcon.Question,allowTalk&&Pansage5?MessageBoxDefaultButton.Button1:MessageBoxDefaultButton.Button2);
+   if(action!=DialogResult.Cancel)AdvanceChatot(slot,left,action==DialogResult.Yes);
   }
-  async void AdvanceChatot(int slot,uint left){
+  async void AdvanceChatot(int slot,uint left,bool talk){
    saving=true;stopSaving=false;LockDs(true);
    string result=UI.T("已停止，请核对帧数","Stopped. Check advances.");
    Keys fastKey=ds.Keys[12];
@@ -806,7 +809,24 @@ public partial class Pilot {
      if(!ds.Read()||ds.Id!=identity||Distance(DsGoal())!=left-1)return;
      left--;down=!down;
     }
-    result=ReachedHint;
+    if(!talk){result=ReachedHint;return;}
+    if(fast){
+     PostMessage(dsWindow,0x101,(IntPtr)fastKey,new IntPtr(unchecked(scan|(int)0xc0000000)));
+     fast=false;
+    }
+    status.Text=UI.T("正在退出菜单","Closing menus");
+    await Task.Delay(300);
+    // Summary -> party -> field menu -> map. BW ignores A during the closing animation.
+    foreach(int pause in new[]{1450,1650,915}){
+     CheckInputWindow(true);
+     if(!ds.Read()||ds.Id!=identity||Distance(DsGoal())!=0)return;
+     await TapDsKey(1,true);
+     await Task.Delay(pause);
+    }
+    CheckInputWindow(true);
+    if(!ds.SampleSeed()||Distance(DsGoal())!=0)return;
+    await TapDsKey(0,true);
+    result=UI.T("已按 A，请核对对话和帧数","A sent. Check dialogue and advances.");
    }catch(OperationCanceledException){}
    finally{
     if(fast&&!ds.Child.HasExited)PostMessage(dsWindow,0x101,(IntPtr)fastKey,new IntPtr(unchecked(scan|(int)0xc0000000)));

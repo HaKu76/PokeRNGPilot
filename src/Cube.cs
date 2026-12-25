@@ -9,6 +9,7 @@ using System.Windows.Forms;
 public partial class Pilot {
  [DllImport("pilot_pf3.dll",CallingConvention=CallingConvention.Cdecl)]
  static extern int cubeList(uint version,uint shadow,[Out]uint[] result,int capacity);
+ internal static bool ValidColoCard(byte[] bytes,string code){return FieldWindow.CardTrainer(bytes,code).HasValue;}
  internal sealed class CubeSession {
   internal string Code,Directory,Path,UserFolder;
   internal Process Child;
@@ -56,11 +57,15 @@ public partial class Pilot {
    for(int i=0;i<n;i++)place.Items.Add(labels[areas[i*14]]);
    if(n>0)place.SelectedIndex=0;
   }
+  // PF display order differs from the existing native and saved offset keys.
+  static readonly int[] cubeCategories={0,2,1};
+  int CubeCategory{get{return terrain.SelectedIndex<0?-1:cubeCategories[terrain.SelectedIndex];}}
+  bool IsChannel{get{return Cube&&!Spot&&CubeCategory==2;}}
   void CubeInputs(){
    Input(terrain,UI.T("分类","Category"),16,8,198);
    StaticSpecies(224,458);
-   terrain.Items.AddRange(new[]{UI.T("定点与礼物","Static and gifts"),UI.T("暗影宝可梦","Shadow Pokémon")});
-   feebas.Text=UI.T("第一只暗影宝可梦尚未生成","First shadow not generated");
+   terrain.Items.AddRange(new[]{"Non Shadow Locks",UI.T("频道","Channel"),"Shadow Locks"});
+   feebas.Text="First Shadow Unset";
    Put(this,feebas,16,91,342,32);
    species.SelectedIndexChanged+=(o,e)=>{
     int index=species.SelectedIndex;
@@ -70,13 +75,13 @@ public partial class Pilot {
    };
    terrain.SelectedIndexChanged+=(o,e)=>{
     var entries=new uint[512*4];
-    int n=cubeList(version,(uint)terrain.SelectedIndex,entries,512);
+    int n=cubeList(version,(uint)CubeCategory,entries,512);
     species.Items.Clear();templates.Clear();dex.Clear();levels.Clear();secondShadow.Clear();
     for(int i=0;i<n*4;i+=4){
      uint id=entries[i+1];
      if(id==0||id>386)continue;
      dex.Add(id);templates.Add(entries[i]);secondShadow.Add(entries[i+3]!=0);
-     levels.Add(entries[i+2]);species.Items.Add(names[id-1]+"    #"+(entries[i]+1));
+     levels.Add(entries[i+2]);species.Items.Add(names[id-1]);
     }
     if(templates.Count>0)species.SelectedIndex=0;
    };
@@ -111,20 +116,92 @@ public partial class Pilot {
   }
   bool ApplyCubeChoice(int[] v){
    if(Working||v==null||v.Length!=3||Spot!=(v[0]==-1))return false;
-   if(Spot)place.SelectedIndex=v[1];else terrain.SelectedIndex=v[0];
+   if(Spot)place.SelectedIndex=v[1];else terrain.SelectedIndex=Array.IndexOf(cubeCategories,v[0]);
    int index=Spot?dex.IndexOf((uint)v[2]):templates.IndexOf((uint)v[1]);
    if(index<0||dex[index]!=v[2])return false;
    species.SelectedIndex=index;
    return true;
   }
-  bool Makuhita{get{return Cube&&!Spot&&code=="GC6J"&&terrain.SelectedIndex==1&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==296;}}
+  readonly CheckBox nextBird=new CheckBox{Text=UI.T("顺延到下一异色","Next shiny"),Checked=true};
+  int[] birdRows;
+  bool birdRolling,birdSent;
+  int birdBatch,birdMask;
+  string BirdCommand(int selected){
+   birdRolling=nextBird.Checked&&data[selected+8]!=0;
+   birdBatch=1;birdSent=false;birdMask=IVRequirement(perfect);
+   return PackBirdRows(selected,birdRolling?"30":"27");
+  }
+  string PackBirdRows(int selected,string kind){
+   var indices=new List<int>();
+   for(int i=0;i<order.Length;i++){
+    int k=order[i];
+    if(k==selected||nextBird.Checked&&data[selected+8]!=0&&data[k+8]!=0&&data[k]>data[selected])indices.Add(i);
+   }
+   indices.Sort((a,b)=>data[order[a]].CompareTo(data[order[b]]));
+   var cmd=new System.Text.StringBuilder(kind);
+   var chosen=new List<int>();
+   foreach(int i in indices){
+    int k=order[i];
+    uint left=CubeDistance(cube.Seed,data[k+4]);
+    if(left<8||left>1000000)continue;
+    int[] iv=Values(data[k+5]);uint packed=0;
+    for(int j=0;j<6;j++)packed|=(uint)iv[powerOrder[j]]<<(j*5);
+    cmd.AppendFormat(" {0} {1} {2}",data[k+4],data[k+1],packed);
+    if(chosen.Count==0)cmd.AppendFormat(" {0} 0 1 358",identity);
+    chosen.Add(i);
+    if(chosen.Count==512)break;
+   }
+   birdRows=chosen.ToArray();
+   return chosen.Count==0?null:cmd.ToString();
+  }
+  // Rebase each batch at the last tested seed. The original rollback stays in Lua.
+  void ContinueBird(uint last){
+   string file=Path.Combine(cube.Directory,"request");
+   if(birdSent||File.Exists(file))return;
+   var q=(uint[])query.Clone();
+   q[4]=last;q[5]=1;q[6]=100000;
+   if(q[10]==0)q[10]=3;
+   var buffer=new uint[1000000];
+   int size=GenerateEncounters(q,q.Length,buffer,100000);
+   var rows=new List<int>();
+   for(int k=0;k<size*10;k+=10)
+    if(buffer[k+8]!=0&&(birdMask==0||EnoughPerfect(Values(buffer[k+5]),birdMask)))rows.Add(k);
+   string command=null;
+   if(rows.Count>0){
+    table.RowCount=0;
+    query=q;data=buffer;order=rows.ToArray();
+    seed.Text=last.ToString("X8");first.Value=1;count.Value=100000;
+    table.RowCount=order.Length;table.CurrentCell=table[0,0];
+    summary.Text=order.Length.ToString("N0")+UI.T(" 条"," results");
+    command=PackBirdRows(order[0],"28");
+   }
+   if(command==null){
+    // No matches in this interval. Advance without pressing A.
+    uint end=last;
+    for(int i=0;i<100000;i++)end=unchecked(end*214013u+2531011u);
+    command=size<0?"9 0 0 0 0":"29 "+end+" 0 0 "+identity+" 0 1 358";
+    birdRows=null;
+    target.Text=UI.T("正在查找下一批异色","Searching for more shinies");
+   }
+   File.WriteAllText(file+".tmp",command,System.Text.Encoding.ASCII);
+   File.Move(file+".tmp",file);
+   birdSent=true;birdBatch++;
+  }
+  bool Swablu{get{return Cube&&!Spot&&code=="GC6J"&&terrain.SelectedIndex==0&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==333;}}
+  Image prizeImage,birdImage;
+  static Image LoadCubeGuide(string name){
+   string file=Resource(@"assets\guides\GC6J\"+name+".png");
+   if(!File.Exists(file))return null;
+   using(var image=Image.FromFile(file))return new Bitmap(image);
+  }
+  bool Makuhita{get{return Cube&&!Spot&&code=="GC6J"&&CubeCategory==1&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==296;}}
   bool CubeSearch,cubeScanning,stopCubeScan;
   // Colosseum GCI layout, see PKHeX SAV3Colosseum and ColoCrypto.
   // Work on a private copy and validate both checksums before trusting ID32.
   static uint CardWord(byte[] b,int n){
    return ((uint)b[n]<<24)|((uint)b[n+1]<<16)|((uint)b[n+2]<<8)|b[n+3];
   }
-  static uint? CardTrainer(byte[] b,string game){
+  internal static uint? CardTrainer(byte[] b,string game){
    const int size=0x1e000;
    if(b.Length!=0x60040||System.Text.Encoding.ASCII.GetString(b,0,6)!=game+"01"||
       System.Text.Encoding.ASCII.GetString(b,8,17)!="pokemon_colosseum")return null;
@@ -184,7 +261,7 @@ public partial class Pilot {
    CheckCubeTrainer(raw!=0?(uint?)raw:cardId);
   }
   void CheckCubeTrainer(uint? raw){
-   if(!raw.HasValue)return;
+   if(!raw.HasValue||IsChannel)return;
    for(int i=0;i<2;i++){
     var saved=previousWild[i];
     if(saved!=null&&saved.trainer!=raw)previousWild[i]=null;
@@ -225,7 +302,7 @@ public partial class Pilot {
      }
      int size=await System.Threading.Tasks.Task.Run(()=>GenerateEncounters(part,part.Length,buffer,100000));
      if(IsDisposed)return;
-     if(CubeTrainer!=q[7]){
+     if(!IsChannel&&CubeTrainer!=q[7]){
       ClearResults();summary.Text=UI.T("请读取 TID/SID 后重新检索","Read TID/SID and search again.");return;
      }
      if(size<0){summary.Text=UI.T("检索失败","Search failed");return;}
@@ -267,9 +344,10 @@ public partial class Pilot {
   bool cubePreview;
   void UseCubeSeed(){
    int j=Selected;
-   if(!CubeSearch||j<0||Working||!Enabled||CubeTrainer!=identity)return;
+   if(!CubeSearch||j<0||Working||!Enabled||!IsChannel&&CubeTrainer!=identity)return;
    uint chosen=data[j+4];
    changeCubeMode(false);
+   if(IsChannel){seed.Text=chosen.ToString("X8");first.Value=0;count.Value=1;Generate();return;}
    uint distance=CubeDistance(cube.Seed,chosen);
    bool reachable=cube.Ready&&distance<=(Makuhita?10000000u:1000000u)&&distance>=offset.Value;
    seed.Text=(reachable?cube.Seed:chosen).ToString("X8");first.Value=reachable?distance:0;count.Value=1;
@@ -387,6 +465,8 @@ public partial class Pilot {
     cubeIds.Visible=cubeFill.Visible=false;
    }
    if(code=="GC6J"&&!Spot){
+    Put(Steps,nextBird,16,327,273,28);nextBird.Visible=false;
+    statusTip.SetToolTip(nextBird,UI.T("按当前条件持续查找异色，直到命中或停止。取消勾选只尝试选中目标。","Keep searching for matching shinies until a hit or stop. Uncheck for the selected target only."));
     var menu=new ContextMenuStrip{Font=Font};
     menu.Items.Add(UI.T("选择初始 Seed","Initial Seed"),null,(o,e)=>RestartCube());
     table.CellMouseDown+=(o,e)=>{
@@ -395,19 +475,32 @@ public partial class Pilot {
     };
     menu.Opening+=(o,e)=>{
      var pos=table.PointToClient(Cursor.Position);
-     e.Cancel=Working||cubeScanning||restartingCube||Selected<0||table.HitTest(pos.X,pos.Y).RowIndex<0||
+     e.Cancel=IsChannel||Working||cubeScanning||restartingCube||Selected<0||table.HitTest(pos.X,pos.Y).RowIndex<0||
       (CubeSearch&&CubeTrainer!=identity);
     };
     table.ContextMenuStrip=menu;
     Disposed+=(o,e)=>menu.Dispose();
-    string file=Resource(@"assets\guides\GC6J\makuhita.png");
-    if(File.Exists(file)){
-     using(var image=Image.FromFile(file))scent.Image=new Bitmap(image);
-     scent.Disposed+=(o,e)=>scent.Image.Dispose();
-     scent.Visible=false;Put(Steps,scent,16,120,132,99);
-    }
+    prizeImage=LoadCubeGuide("makuhita");birdImage=LoadCubeGuide("swablu");
+    scent.Disposed+=(o,e)=>{if(prizeImage!=null)prizeImage.Dispose();if(birdImage!=null)birdImage.Dispose();};
+    scent.Visible=false;Put(Steps,scent,16,120,132,99);
+    guide.Click+=(o,e)=>{
+     if(!Swablu||CubeSearch)return;
+     using(var before=LoadCubeGuide("swablu-before"))
+     using(var help=new Form{Text=names[332],Font=Font,Icon=Icon,ClientSize=new Size(710,445),StartPosition=FormStartPosition.CenterParent,BackColor=Color.White,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false}){
+      var intro=new Label{Text=UI.T("从记忆卡继续游戏，前往 Pyrite Cave。须在首次触发这场战斗前操作。","Continue from the memory card. Reach Hunter Zalo in Pyrite Cave before the first battle.")};
+      intro.SetBounds(16,12,678,48);help.Controls.Add(intro);
+      for(int k=0;k<2;k++){
+       var pic=new WaitingImage{Image=k==0?before:birdImage};
+       pic.SetBounds(16+346*k,62,332,266);help.Controls.Add(pic);
+       var step=new Label{Text=k==0?UI.T("1. 在楼梯口面向训练家，先建即时存档，再按一次 A。","1. Face the trainer at the stairs. Save a state, then press A once."):
+        UI.T("2. 等到「出世しよ～！」，不要再按 A。读取当前 Seed，重新生成目标。","2. Wait at 「出世しよ～！」. Do not press A again. Read the current Seed and generate new targets.")};
+       step.SetBounds(16+346*k,338,332,100);help.Controls.Add(step);
+      }
+      help.ShowDialog(Steps);
+     }
+    };
     species.SelectedIndexChanged+=(o,e)=>{
-     count.Maximum=Makuhita?10000000:100000;
+     count.Maximum=Makuhita?10000000:Swablu?1000000:100000;
      LayoutSteps();
     };
    }
@@ -423,6 +516,10 @@ public partial class Pilot {
   void RefreshCube(){
    if(cubeScanning||restartingCube)return;
    lookup.Enabled=!Working;
+   nextBird.Visible=Swablu&&!CubeSearch;
+   nextBird.Enabled=Swablu&&!Working&&Selected>=0&&data[Selected+8]!=0;
+   offsetLabel.Visible=offset.Visible=!Swablu||CubeSearch;
+   offset.Enabled=!Working&&!Swablu;
 
    if(cubeParty==null)return;
    game.Text=cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party");
@@ -452,20 +549,26 @@ public partial class Pilot {
     }
    }
    if(CubeSearch){
-    cubeFill.Enabled=Selected>=0&&identity==CubeTrainer;
-    cubeIds.Text=trainer.HasValue?String.Format("TID  {0:D5}          SID  {1:D5}",trainer.Value&65535,trainer.Value>>16)+
+    cubeFill.Enabled=Selected>=0&&(IsChannel||identity==CubeTrainer);
+    cubeIds.Text=IsChannel?"TID  40122":trainer.HasValue?String.Format("TID  {0:D5}          SID  {1:D5}",trainer.Value&65535,trainer.Value>>16)+
      (cube.Ready&&cube.Id!=0?"":UI.T("     记忆卡","     Memory card")):
      UI.T("未读取到 TID/SID，请从记忆卡继续游戏","TID/SID unavailable. Continue from the memory card.");
     read.Enabled=false;
     run.Enabled=cubeFill.Enabled&&Enabled;
     run.Text=UI.T("带入生成器","Use in Generator");
     if(Selected>=0)target.Text=names[data[Selected+2]-1]+"    PID "+data[Selected+1].ToString("X8")+"\nSeed  "+data[Selected+4].ToString("X8");
-    guide.Text=code=="GC6J"?UI.T("右键选择初始 Seed\n双击结果带入生成器","Right-click for Initial Seed.\nDouble-click to use the Seed."):
+    guide.Text=!IsChannel&&code=="GC6J"?UI.T("右键选择初始 Seed\n双击结果带入生成器","Right-click for Initial Seed.\nDouble-click to use the Seed."):
      UI.T("按个体值范围检索 Seed\n双击结果带入生成器","Search by IV range.\nDouble-click to use the Seed.");
     return;
    }
-   guide.Text=Makuhita?UI.T("停在 520 奖金页\n点击自动确认\n自动过帧并核对","Wait at the 520\nprize message.\nAuto confirm."):Spot?UI.T("按投食帧手动投食\n停在遇敌前，点击自动确认","Set the food manually.\nConfirm at the encounter."):initial?UI.T("停在名字确认前\n然后点击自动确认","Wait before confirming the name.\nClick Auto confirm."):
-    terrain.SelectedIndex==1?UI.T("停在触发战斗的对话前\n然后点击自动确认","Wait before triggering battle.\nClick Auto confirm."):
+   if(IsChannel){
+    run.Enabled=read.Enabled=false;
+    live.Text="TID  40122";guide.Text="Pokémon Channel";
+    return;
+   }
+   guide.Cursor=Swablu?Cursors.Hand:Cursors.Default;
+   guide.Text=Swablu?UI.T("停在图示对话\n不要再按 A\n点击查看步骤","Wait here.\nDo not press A.\nClick for steps."):Makuhita?UI.T("停在 520 奖金页\n点击自动确认\n自动过帧并核对","Wait at the 520\nprize message.\nAuto confirm."):Spot?UI.T("按投食帧手动投食\n停在遇敌前，点击自动确认","Set the food manually.\nConfirm at the encounter."):initial?UI.T("停在名字确认前\n然后点击自动确认","Wait before confirming the name.\nClick Auto confirm."):
+    CubeCategory==1?UI.T("停在触发战斗的对话前\n然后点击自动确认","Wait before triggering battle.\nClick Auto confirm."):
     UI.T("停在领取或遇敌前\n然后点击自动确认","Wait at the last prompt.\nClick Auto confirm.");
   }
   void PollCube(){
@@ -488,11 +591,31 @@ public partial class Pilot {
     if(header.Length<6||header[3]!=code)return;
     uint seed=Convert.ToUInt32(header[0],16),id=uint.Parse(lines[1]),frame=uint.Parse(header[1]);
     int phase=cubePhase=int.Parse(header[4]);
-    if(Makuhita&&phase==3)phase=8;
+    if(phase==3)phase=8;
     uint left=uint.Parse(header[5]);
     cube.Seed=seed;cube.Frame=frame;UpdateCubeTrainer(id,lines);cube.Ready=true;cubeTime=stamp;
     cubeParty.UpdateTeam(lines);
+    if(Working&&Swablu&&birdRolling&&header.Length>=13){
+     if(phase==13){
+      status.Text=UI.T("正在查找下一批异色","Searching for more shinies");
+      ContinueBird(uint.Parse(header[12]));return;
+     }
+     if(phase==8||phase==10)birdSent=false;
+    }
+    int candidate=0;
+    if(Working&&Swablu&&birdRows!=null&&header.Length>=13){
+     candidate=int.Parse(header[11]);
+     if(candidate>0&&candidate<=birdRows.Length){
+      int row=birdRows[candidate-1],k=order[row];
+      if(data[k+4]==uint.Parse(header[12])&&(Selected!=k||birdBatch>1)){
+       if(Selected!=k)table.CurrentCell=table[0,row];
+       target.Text=names[332]+"    "+natures[data[k+1]%25]+"\nPID  "+data[k+1].ToString("X8")+"\n"+UI.T("目标帧 ","Frame ")+data[k];
+      }
+     }
+    }
     Report(new long[]{frame,0,seed,0,id,phase,0,left},null);
+    if(Working&&Swablu&&candidate>0&&birdRows!=null&&phase==8)
+     status.Text=String.Format(UI.T("第 {3} 批  {0}/{1}    剩余帧数 {2:N0}","Batch {3}  {0}/{1}    Left {2:N0}"),candidate,birdRows.Length,left,birdBatch);
     if(Working&&Makuhita&&header.Length>=11){
      int retries=int.Parse(header[10]);
      if(retries>=0)status.Text+="  "+UI.T("临近存档","Checkpoint")+(retries>0?UI.T("  重试 ","  Retry ")+retries:"");

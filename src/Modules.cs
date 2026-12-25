@@ -237,7 +237,18 @@ public partial class Pilot {
   }
   int current;
   public int Index{get{return current;}set{if(current==value&&AccessibleName!=null)return;current=value;AccessibleName=(value+1)+"/"+labels.Length+" "+labels[value]+" · "+All;Invalidate();if(list!=null)list.Invalidate();}}
-  readonly Panel split=new Panel{Height=1,BackColor=Color.FromArgb(219,226,234),Visible=false,TabStop=false};
+  // Center the section break in the gutter, independent of the width of navigation buttons.
+  sealed class SectionBreak:Control{
+   internal SectionBreak(){
+    Name="parameters";TabStop=false;Visible=false;Enabled=false;
+    DoubleBuffered=true;ResizeRedraw=true;BackColor=Color.FromArgb(229,235,242);
+   }
+   protected override void OnPaint(PaintEventArgs e){
+    using(var edge=new Pen(Color.FromArgb(174,189,205)))e.Graphics.DrawLine(edge,0,0,Width,0);
+    using(var edge=new Pen(Color.FromArgb(202,212,224)))e.Graphics.DrawLine(edge,0,Height-1,Width,Height-1);
+   }
+  }
+  readonly SectionBreak split=new SectionBreak();
   // Action buttons always sit just above the visible party panel, even after reparenting it.
   public void PinActions(Button primary,Button secondary=null,Button middle=null){
    var host=Parent;
@@ -267,13 +278,10 @@ public partial class Pilot {
    host.VisibleChanged+=(o,e)=>place();
    place();
   }
-  public static void Rule(Control page,int top,int width){
-   var line=page.Controls["parameters"];
-   if(line==null){line=new Panel{Name="parameters",BackColor=Color.FromArgb(219,226,234)};page.Controls.Add(line);}
-   line.SetBounds(0,top,width,1);
-  }
   public void ParametersAt(int y){
-   split.SetBounds(Left,y,Width,1);split.Visible=true;
+   split.SetBounds(0,y-2,Parent.ClientSize.Width,5);
+   if(!split.Visible)split.Visible=true;
+   if(Parent.Controls.GetChildIndex(split)!=0)split.BringToFront();
   }
   public StepRail(Control host,string game,params string[] titles){
    SetTheme(game);
@@ -296,13 +304,44 @@ public partial class Pilot {
   ToolStripDropDown menu;
   Overview list;
   internal Func<int,string> Review;
-  int reviewing=-1;
+  int reviewing=-1,hot=-1;
+  readonly TextBox detail=new TextBox{Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=Color.White,ForeColor=ink,Visible=false};
+  internal void Describe(Func<string> target,Func<string> wait,Func<string> verify){
+   Review=i=>i==0?target():i==labels.Length-1?verify():i==labels.Length-2?wait():null;
+  }
+  string Description(int i){
+   string text=Review==null?null:Review(i);
+   if(!String.IsNullOrWhiteSpace(text))return text;
+   if(i==0)return UI.T("在结果列表中选择目标，查看对应的参数。","Select a result to see its parameters.");
+   if(i==labels.Length-1)return UI.T("操作完成后，在这里核对游戏结果与目标是否一致。","After the action, compare the game result with your target.");
+   if(i==labels.Length-2)return UI.T("选好目标后，按提示停在确认前的画面。","Select a target and stop at the indicated screen before confirming.");
+   return labels[i]=="RTC"?UI.T("选择目标 Seed 对应的启动时间，再启动游戏。","Choose a start time for the target Seed before launching."):UI.T("选择目标 Seed，启动游戏后核对实际 Seed。","Select the target Seed and check it after launch.");
+  }
+  int Row(int y){return y<36||y>=36+36*labels.Length?-1:(y-36)/36;}
   void ReviewAt(int y){
-   int index=(y-36)/36;
-   if(Review==null||y<36||index>=current||index==reviewing){menu.Close();return;}
-   reviewing=index;
-   var size=new Size(Width,42+labels.Length*36+124);
-   menu.Size=size;menu.Items[0].Size=size;list.Invalidate();
+   int i=Row(y);
+   if(i<0)return;
+   reviewing=reviewing==i?-1:i;
+   ResizeMenu();
+  }
+  void ResizeMenu(){
+   int w=Math.Max(278,Width),h=42+labels.Length*36;
+   detail.Visible=false;
+   if(reviewing>=0){
+    detail.Text=Description(reviewing).Replace("\r\n","\n").Replace("\n","\r\n");
+    detail.AccessibleName=labels[reviewing];
+    int needed=TextRenderer.MeasureText(detail.Text,Font,new Size(w-32,10000),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height+10;
+    detail.ScrollBars=needed>154?ScrollBars.Vertical:ScrollBars.None;
+    detail.SetBounds(14,h+32,w-28,Math.Min(154,needed));
+    h=detail.Bottom+12;
+    detail.Visible=true;
+   }
+   var size=new Size(w,h);
+   menu.Size=size;menu.Items[0].Size=size;list.Size=size;list.Invalidate();
+  }
+  void Hover(int i){
+   if(hot==i)return;
+   hot=i;list.Cursor=i<0?Cursors.Default:Cursors.Hand;list.Invalidate();
   }
   bool over;
   sealed class Overview:Control{
@@ -315,6 +354,9 @@ public partial class Pilot {
   void Toggle(){
    if(menu==null){
     list=new Overview(this);
+    list.Controls.Add(detail);
+    list.MouseMove+=(s,e)=>Hover(Row(e.Y));
+    list.MouseLeave+=(s,e)=>Hover(-1);
     menu=new ToolStripDropDown{Padding=Padding.Empty,AutoSize=false};
     menu.Items.Add(new ToolStripControlHost(list){AutoSize=false,Margin=Padding.Empty,Padding=Padding.Empty});
     // Let the header click close the menu once, without reopening it on mouse-up.
@@ -323,12 +365,17 @@ public partial class Pilot {
       e.Cancel=true;
     };
     menu.Closed+=(s,e)=>Invalidate();
-    list.MouseClick+=(s,e)=>ReviewAt(e.Y);
+    list.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)ReviewAt(e.Y);};
+    menu.KeyDown+=(s,e)=>{
+     if(e.KeyCode==Keys.Up||e.KeyCode==Keys.Down){
+      Hover(hot<0?current:(hot+labels.Length+(e.KeyCode==Keys.Up?-1:1))%labels.Length);
+     }else if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Space)ReviewAt(54+36*(hot<0?current:hot));
+     else return;
+     e.SuppressKeyPress=true;
+    };
    }
    if(menu.Visible){menu.Close();return;}
-   reviewing=-1;
-   var size=new Size(Width,42+labels.Length*36);
-   menu.Items[0].Size=size;menu.Size=size;
+   reviewing=-1;Hover(-1);ResizeMenu();
    menu.Show(this,new Point(0,Height+3));Invalidate();
   }
   protected override void Dispose(bool disposing){
@@ -389,19 +436,19 @@ public partial class Pilot {
     for(int i=0;i<labels.Length;i++){
      int cy=54+i*36;
      bool done=i<current,now=i==current;
+     if(i==hot||i==reviewing)Pill(g,i==hot?hoverTint:pale,6,cy-16,width-12,32);
      Pill(g,now?accent:done?pale:surface,15,cy-11,22,22);
      if(done)g.DrawLines(active,new[]{new Point(21,cy),new Point(25,cy+4),new Point(31,cy-4)});
      else TextAt(g,(i+1).ToString(),Font,now?Color.White:ink,15,cy-11,22,22,TextFormatFlags.HorizontalCenter);
      TextAt(g,labels[i],now?bold:Font,ink,48,cy-16,width-142,32,TextFormatFlags.Left);
-     if(done||now)TextAt(g,now?UI.T("当前","Current"):Review!=null?UI.T("回看 ›","Review ›"):UI.T("已完成","Done"),Font,now?accent:muted,width-90,cy-16,74,32,TextFormatFlags.Right);
+     string state=now?UI.T("当前","Current"):done?UI.T("回看","Review"):UI.T("预览","Preview");
+     TextAt(g,state+(i==reviewing?"  ▴":"  ›"),Font,now?accent:muted,width-100,cy-16,84,32,TextFormatFlags.Right);
     }
     int bottom=41+36*labels.Length;
-    if(reviewing>=0&&Review!=null){
+    if(reviewing>=0){
      g.DrawLine(track,12,bottom,width-12,bottom);
      TextAt(g,labels[reviewing],bold,accent,14,bottom+4,width-28,24,TextFormatFlags.Left);
-     TextRenderer.DrawText(g,Review(reviewing),Font,new Rectangle(14,bottom+30,width-28,90),ink,
-      TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
-     bottom+=124;
+     bottom=list.Height-1;
     }
     using(var border=new Pen(line))g.DrawRectangle(border,0,0,width-1,bottom);
    }
@@ -513,6 +560,7 @@ public partial class Pilot {
   automation.Controls.Add(card);card.BackColor=Color.White;
   card.Controls.Add(page1);card.Controls.Add(page2);
   idSteps=new StepRail(automation,romCode,UI.T("TID","TID"),UI.T("SID","SID"));
+  idSteps.Review=i=>i==0?UI.T("给主角取名，确认生成的 TID 后再进入下一步。","Name the player and check the TID before continuing."):UI.T("停在博士的最后一句，选择目标 SID 后再确认。","Stop at the final dialogue and choose the target SID before confirming.");
   prev=ActionBtn(automation,UI.T("上一步","Back"),()=>SelectPage(false));
   next=ActionBtn(automation,UI.T("下一步","Next"),()=>SelectPage(true));
   next.EnabledChanged+=(o,e)=>{next.BackColor=next.Enabled?blue:Color.FromArgb(233,238,243);next.ForeColor=Color.White;};
@@ -560,7 +608,7 @@ public partial class Pilot {
    if(tidGuide.Image==null)nameHint.SetBounds(0,8,inner,pic+32);
    if(sidGuide.Image==null)dialogHint.SetBounds(0,8,inner,pic+32);
    int line=pic+48;
-   foreach(var page in new[]{page1,page2})StepRail.Rule(page,line-5,inner);
+   idSteps.ParametersAt(card.Top+line-4);
    tl.SetBounds(0,line,inner,21);sl.SetBounds(0,line,d,21);offsetLabel.SetBounds(d+8,line,d-8,21);
    sidOffset.SetBounds(d+8,line+22,d-8,30);
    t.SetBounds(0,line+22,106,30);s.SetBounds(0,line+22,d-8,30);any.SetBounds(113,line+20,inner-113,32);

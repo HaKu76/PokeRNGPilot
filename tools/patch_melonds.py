@@ -61,7 +61,7 @@ s = s.replace(marker, marker + '''
                 addPilot(tools, zh ? "定点乱数" : "Static encounters", "static");
                 addPilot(tools, zh ? "野生乱数" : "Wild encounters", "wild");
                 addPilot(tools, zh ? "孵蛋乱数" : "Eggs", "egg");
-                addPilot(tools, zh ? "捕捉乱数" : "Capture", "capture");
+                addPilot(tools, zh ? "捕捉乱数" : "Capture RNG", "capture");
                 tools->addSeparator();
                 auto party = tools->addAction(zh ? "战斗面板" : "Battle panel");
                 auto dock = tools->addAction(zh ? "窗口吸附" : "Snap windows");

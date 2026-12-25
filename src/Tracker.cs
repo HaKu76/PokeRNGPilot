@@ -3186,10 +3186,13 @@ public partial class Pilot {
    if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
+  int partyEggs;
   public void UpdateTeam(string[] data,uint? trainer=null){
    // Validate before applying any part of the snapshot. An interrupted read
    // must invalidate the same live data as a disconnected emulator.
    if(data==null||data.Length<10||Array.IndexOf(data,null)>=0)data=PartyReader.Empty();
+   string eggSlots=Array.Find(data,line=>line.StartsWith("egg-slots "));
+   int.TryParse(eggSlots==null?"0":eggSlots.Substring(10),out partyEggs);
    var flags=data[9].Split(' ');
    long[] dataFlags;
    if(!Numbers(flags,out dataFlags)||flags.Length<2||dataFlags[0]<-1||dataFlags[0]>5){
@@ -3859,7 +3862,7 @@ public partial class Pilot {
      PixelIcon(g,gearIcon,split-14,39,hover==52?gold:drawingPartyTheme?white:"gear");
      PixelIcon(g,favorite?markedIcon:bookmarkIcon,split-14,56,favorite||hover==53?gold:dim);
     }
-    string displayed=BattleName(a,meta[0]);
+    string displayed=(pick>=0&&pick<6&&(partyEggs&(1<<pick))!=0?UI.T("蛋·","Egg "):"")+BattleName(a,meta[0]);
     int gender=displayGender?MonGender(a):255;
     int nameSpace=split-(ds?82:67)-(gender==255?0:12);
     while(displayed.Length>1&&g.MeasureString(displayed,font,1000,StringFormat.GenericTypographic).Width>nameSpace)

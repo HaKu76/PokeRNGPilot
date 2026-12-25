@@ -183,7 +183,7 @@ public partial class Pilot {
   }
   var summary=label(pages[0],"",0,0,278,40);
   summary.Font=new Font(form.Font,FontStyle.Bold);
-  var target=label(pages[0],"",0,44,278,190);target.TextAlign=ContentAlignment.TopLeft;
+  var target=label(pages[0],"",0,54,278,178);target.TextAlign=ContentAlignment.TopLeft;
   Action refreshTarget=()=>{
    int wanted=plannedShiny();
    if(guidePage==0){
@@ -281,6 +281,7 @@ public partial class Pilot {
   monLine=label(tools,saveText,12,454,278,26);
   liveLine=label(tools,"",12,484,278,46);
   var statusLine=label(tools,"",12,535,278,48);
+  steps.Describe(()=>summary.Text+"\n"+target.Text,()=>prompt.Text,()=>info.Text+"\n"+(guidePage==2?statusLine.Text:""));
   statusLine.ForeColor=color;
   starterStatus.TextChanged+=(o,e)=>statusLine.Text=guidePage==0?"":starterStatus.Text;
   tools.Controls.Add(run);run.SetBounds(12,592,278,42);run.Anchor=AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right;
@@ -297,11 +298,12 @@ public partial class Pilot {
    picture.Height=compact?96:185;
    int hintTop=picture.Image==null?8:picture.Bottom+4;
    int fieldTop=compact?158:294;
-   StepRail.Rule(offsetField.Parent,fieldTop-5,278);
+   steps.ParametersAt(pages[0].Top+(guidePage==1?fieldTop-5:guidePage==0?46:compact?81:104));
    prompt.SetBounds(0,hintTop,278,fieldTop-hintTop-7);
    offsetTitle.Top=offsetField.Top=fieldTop;
    monitorButton.SetBounds(0,compact?192:334,278,compact?32:38);
-   name.Top=compact?30:36;info.Top=compact?58:70;
+   name.SetBounds(0,compact?30:36,278,compact?25:32);
+   info.SetBounds(0,compact?55:70,278,compact?23:28);
    for(int r=0;r<7;r++)for(int c=0;c<3;c++)
     values[r,c].SetBounds(c*92,(compact?85:110)+r*(compact?21:35),92,compact?21:35);
    monLine.SetBounds(12,compact?288:454,width,compact?20:24);

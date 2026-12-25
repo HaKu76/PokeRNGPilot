@@ -78,11 +78,13 @@ API int areaList(u32 version,u32 type,u32 feebas,u32 *out,int capacity) try{
 }catch(...){return -1;}
 
 // Preserve original template indices: multiple shadow teams can share a species.
-API int cubeList(u32 version,u32 shadow,u32 *out,int capacity) try{
+API int cubeList(u32 version,u32 category,u32 *out,int capacity) try{
  if((version!=5&&version!=6)||!out||capacity<1)return -1;
+ if(category>2)return -1;
+ bool shadow=category==1;
  int count=0,n=0;
  const auto *locks=shadow?Encounters3::getShadowTeams(&count):nullptr;
- const auto *fixed=shadow?nullptr:Encounters3::getStaticEncounters(8,&count);
+ const auto *fixed=shadow?nullptr:Encounters3::getStaticEncounters(category==2?9:8,&count);
  for(int i=0;i<count;i++){
   const StaticTemplate& s=shadow?static_cast<const StaticTemplate&>(locks[i]):static_cast<const StaticTemplate&>(fixed[i]);
   if((s.getVersion()&games[version])==Game::None)continue;
@@ -123,24 +125,27 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
    out[n++].inheritance=s.getShiny();
   }
  }else if(p[0]>=5){
+  if(p[2]>2)return -1;
+  const bool shadow=p[2]==1,channel=p[2]==2;
+  const Method method=channel?Method::Channel:Method::None;
   int size=0;
-  const auto *locked=p[2]?Encounters3::getShadowTeams(&size):nullptr;
-  const auto *fixed=p[2]?nullptr:Encounters3::getStaticEncounters(8,&size);
+  const auto *locked=shadow?Encounters3::getShadowTeams(&size):nullptr;
+  const auto *fixed=shadow?nullptr:Encounters3::getStaticEncounters(channel?9:8,&size);
   if(p[3]>=u32(size))return -1;
-  const StaticTemplate &enc=p[2]?static_cast<const StaticTemplate&>(locked[p[3]]):static_cast<const StaticTemplate&>(fixed[p[3]]);
+  const StaticTemplate &enc=shadow?static_cast<const StaticTemplate&>(locked[p[3]]):static_cast<const StaticTemplate&>(fixed[p[3]]);
   if((enc.getVersion()&game)==Game::None||enc.getSpecie()!=p[12])return -1;
   StateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
   if(p[1]==4){
    unsigned long long combinations=1;
    for(int i=0;i<6;i++)combinations*=hi[i]-lo[i]+1;
    if(combinations>65536)return -2;
-   GameCubeSearcher search(Method::None,p[13]!=0,profile,filter);
-   if(p[2])search.startSearch(lo,hi,locked+p[3]);else search.startSearch(lo,hi,fixed+p[3]);
+   GameCubeSearcher search(method,p[13]!=0,profile,filter);
+   if(shadow)search.startSearch(lo,hi,locked+p[3]);else search.startSearch(lo,hi,fixed+p[3]);
    while(search.isSearching())std::this_thread::sleep_for(std::chrono::milliseconds(1));
-   GameCubeGenerator verify(0,0,0,Method::None,p[13]!=0,profile,filter);
+   GameCubeGenerator verify(0,0,0,method,p[13]!=0,profile,filter);
    for(const auto &hit:search.getResults()){
     const auto seed=hit.getSeed();
-    auto matches=p[2]?verify.generate(seed,locked+p[3]):verify.generate(seed,fixed+p[3]);
+    auto matches=shadow?verify.generate(seed,locked+p[3]):verify.generate(seed,fixed+p[3]);
     for(const auto &match:matches){
      if(match.getPID()!=hit.getPID())continue;
      bool same=true;
@@ -154,8 +159,8 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
    }
    return n;
   }
-  GameCubeGenerator generator(p[5],p[6]-1,0,Method::None,p[13]!=0,profile,filter);
-  auto states=p[2]?generator.generate(p[4],locked+p[3]):generator.generate(p[4],fixed+p[3]);
+  GameCubeGenerator generator(p[5],p[6]-1,0,method,p[13]!=0,profile,filter);
+  auto states=shadow?generator.generate(p[4],locked+p[3]):generator.generate(p[4],fixed+p[3]);
   for(const auto& s:states){
    if(n==capacity)break;
    out[n]=row(s,enc.getSpecie());
@@ -228,7 +233,7 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
    if(held.empty())return 0;
    results=generator.generateEmeraldPickup(held);
   }else results=generator.generate(p[4],p[44]);
-  if(results.size()>capacity)return -2;
+  if(results.size()>capacity)results.erase(results.begin()+capacity,results.end());
   for(auto& s:results){
    if(p[2]==1&&emerald&&(!filter.compareNature(s.getNature())||!filter.compareShiny(s.getShiny())))continue;
    if(s.getAdvances()>1000000000||n==capacity)continue;

@@ -52,14 +52,16 @@ for _,xd in ipairs{false,true} do
  env.onScriptUpdate()
  assert(out:find("-1 -1 1 13 4 20\nstats 123 456"..(xd and "" or " 789").."\n",1,true),out)
  -- Rewind from gameplay to a temporary team and back without restarting.
- for _,scene in ipairs{0xffffffff,922,900,924,929,912,928,1,912} do
+ local field=false
+ for _,scene in ipairs{0xffffffff,922,900,924,929,912,928,1,32,0xffffffff,912} do
   data[(xd and 0x4c5b28 or 0x464360)-0x178]=scene
   out=""
   for i=1,6 do env.onScriptUpdate() end
-  if xd or scene==928 or scene==1 then
+  if xd or scene==928 or scene==1 or scene==32 or scene==0xffffffff and field then
    assert(out:find("stats 123 456",1,true),out)
   else
    assert(out:match("\n99\n(.*)")==string.rep("-\n",7).."-1 -1\n",out)
   end
+  field=scene==32
  end
 end

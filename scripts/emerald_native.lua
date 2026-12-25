@@ -67,16 +67,16 @@ local function daycare3(save)
    if i==misc*3+1 then iv=word&0x3fffffff end
   end
   if sum&65535~=emu:read16(addr+28) or id<1 or id>411 or (id>251 and id<277) then return nil end
-  return id,table.concat({id,pid,read(addr+4),item,iv}," ")
+  return id,table.concat({id,pid,read(addr+4),item,iv}," "),iv
  end
- local a,pa=slot(base)
- local b,pb=slot(base+(rs and 80 or 140))
+ local a,pa,iva=slot(base)
+ local b,pb,ivb=slot(base+(rs and 80 or 140))
  if not a or not b then return end
  local flags=save+(rs and 0x1220 or frlg and 0xee0 or 0x1270)
  local egg=frlg and 0x266 or 0x86
  return table.concat({"care",a>0 and 1 or 0,a>0 and read(base+(rs and 272 or 136)) or 0,
   b>0 and 1 or 0,b>0 and read(base+276) or 0,(emu:read8(flags+egg//8)>>(egg%8))&1,a,b}," "),
-  pa and pb and ("parents "..pa.." "..pb) or nil
+  pa and pb and ("parents "..pa.." "..pb) or nil,iva,ivb
 end
 local function trainerFlags(save)
  local first=save+(rs and 0x1220 or frlg and 0xee0 or 0x1270)+0x500//8
@@ -187,7 +187,7 @@ local stage,n,trial,start,attempt,old,t,s,left,miss,clock=0,0,nil,nil,0,0,0,0,0,
 local infection,virusGoal,sidRun,autoProbe,staticOffset
 -- One optional in-memory replay point per run. Never replace start: Stop
 -- and final failure must still restore the original prompt.
-local nearby
+local nearby,pickupTrial,heldTrial
 local function rememberPrompt()
  if nearby or left<16 or left>256 then return end
  local state=emu:saveStateBuffer(0)
@@ -203,14 +203,14 @@ local function replayPrompt(aim)
 end
 local seedBot
 local function finish(r)
- nearby=nil
+ nearby,pickupTrial,heldTrial=nil,nil,nil
  emu:setKeys(0)
  if r<0 and start and not emu:loadStateBuffer(start,0) then r=-3 end
  if r==2 then namedTid=tid() end
  autoProbe=nil
  stage,start,trial,infection,sidRun,seedBot=r,nil,nil,nil,nil,nil
  -- Pause on this frame callback, before another emulation loop can run.
- if (r==2 or r==4 or r==11 or r==18 or r==24) and emu.pilotPause then emu:pilotPause() end
+ if (r==2 or r==4 or r==11 or r==18 or r==24 or r==29) and emu.pilotPause then emu:pilotPause() end
 end
 -- The monitor observes one manual trigger. It never injects keys or restores state.
 local origin,target,owner,press,rsOffset
@@ -333,24 +333,115 @@ end
 local function eggMatches(pid)
  return pid==((rs or frlg) and goalPid&65535 or goalPid)
 end
-local function fieldStart(kind,goal,pid,iv,trainer,offset,button,specie)
+-- Emerald Start menu task and Pokédex CB2, verified against the six ROM layouts.
+local dexRun
+local function beginRedraws(count)
+ if not count or count==0 then return end
+ if rs or frlg or count<1 or count>255 then finish(-4) return end
+ local lang=code>>24
+ local menu=jp and 0x809f30d or en and 0x809fa35 or lang==68 and 0x809fa51 or 0x809fa49
+ local dex=jp and 0x80baeb1 or en and 0x80bb775 or lang==68 and 0x80bb7a5 or 0x80bb79d
+ dexRun={menu=menu,dex=dex,remaining=count,mode="start",ticks=0}
+ stage,left=27,count
+end
+local function redrawStep()
+ local d=dexRun
+ emu:setKeys(0)
+ d.ticks=d.ticks+1
+ if d.ticks>300 or ids()~=owner then finish(-12) return end
+ local cb=read(jp and 0x3002364 or 0x30022c4)
+ local cursor=jp and 0x20372ae or 0x203760e
+ local menu=false
+ for i=0,15 do
+  local task=(jp and 0x3005b60 or 0x3005e00)+40*i
+  if emu:read8(task+4)==1 and read(task)==d.menu then menu=true break end
+ end
+ if d.mode=="start" then
+  if not menu then emu:setKeys(8) end
+  d.mode,d.ticks="menu",0
+ elseif d.mode=="menu" and menu and d.ticks>=32 then
+  local i=emu:read8(cursor)
+  if i>=emu:read8(cursor+1) or emu:read8(cursor+2+i)~=0 then finish(-13) return end
+  d.seed,d.timer=seed(),read(jp and 0x3002384 or 0x30022e4)
+  emu:setKeys(1)
+  d.mode,d.ticks="dex",0
+ elseif d.mode=="dex" and cb==d.dex and d.ticks>=82 then
+  emu:setKeys(2)
+  d.mode,d.ticks="return",0
+ elseif d.mode=="return" and menu and d.ticks>=82 then
+  local elapsed=(read(jp and 0x3002384 or 0x30022e4)-d.timer)&0xffffffff
+  if distance(d.seed,seed())~=elapsed+3 then finish(-12) return end
+  d.remaining=d.remaining-1
+  left=d.remaining
+  d.ticks=0
+  if left>0 then d.mode="menu"
+  else emu:setKeys(2) d.mode="close" end
+ elseif d.mode=="close" and not menu and d.ticks>=16 then
+  left=distance(seed(),press)
+  if left>1000000 then finish(-4) return end
+  stage,n=8,0
+ end
+end
+-- A private state, separate from numbered slots and the battery save.
+function PilotEggState(restore,buffer)
+ local path=pilotEggPath or (dir.."egg-before.state")
+ if restore then
+  local f=io.open(path,"rb")
+  if not f then return false end
+  local data=f:read("*a")
+  f:close()
+  return data and #data>0 and emu:loadStateBuffer(data,0)
+ end
+ local f=io.open(path..".tmp","wb")
+ if not f then return false end
+ local ok=f:write(buffer)
+ if not f:close() or not ok then return false end
+ local old=path..".prev"
+ os.remove(old)
+ local moved=os.rename(path,old)
+ if os.rename(path..".tmp",path) then return true end
+ if moved then os.rename(old,path) end
+ return false
+end
+local function fieldStart(kind,goal,pid,iv,trainer,offset,button,specie,redraws)
  fieldKind,goalPid,goalIV=kind,pid,iv
+ heldTrial=nil
  wildTrial=kind==18 and {base=offset,value=offset,index=0} or nil
  local ready,steps,held=daycare()
  slot=emu:read8(countAddress)
+ if kind==19 then
+  if slot>=6 then stage=-16 return end
+  if not ready or not eggMatches(held) then stage=-17 return end
+ end
  if not offset or offset<0 or offset>10000 or not button or not specie or specie<1 or specie>411 or
     not trainerReady(trainer) or ids()~=trainer or slot>6 or
-    (kind==20 and (ready~=false or steps~=1 or button==1)) or
-    (kind==19 and (slot==6 or not ready or not eggMatches(held))) then stage=-4 return end
+    (kind==20 and (ready~=false or steps~=1 or button==1)) then stage=-4 return end
  origin,target,owner,n=seed(),goal,trainer,0
  source,key,speciesId=kind==18 and 2 or 1,button,specie
  previousPid=kind==18 and read(enemy) or nil
+ -- RS/FRLG final step. Only keep a delay after matching the held low PID.
+ if kind==20 and (rs or frlg) and offset==0 then
+  heldTrial={17,19}
+  offset=18
+ end
  press=goal
  for i=1,offset do press=((press-0x6073)*0xeeb9eb65)&0xffffffff end
  left=distance(origin,press)
- if left>1000000 then stage=-4 return end
+ if kind==19 then
+  local gap=distance(origin,goal)
+  if gap>0x7fffffff or gap<2 then stage=-14 return end
+  if gap>1000000 then stage=-18 return end
+  local _,_,a,b=daycare3(rs and block1 or read(block1))
+  if not a or not b then stage=-17 return end
+  pickupTrial={parents={a,b},probe=offset==0 or left<2 or left>1000000,value=offset,seen={},index=0}
+  attempt=pickupTrial.probe and -1 or 0
+  if pickupTrial.probe then left=gap end
+ elseif left>1000000 then stage=-4 return end
  start=emu:saveStateBuffer(0)
- stage=start and 8 or -3
+ if not start then finish(-3) return end
+ stage=8
+ if kind==19 and not PilotEggState(false,start) then finish(-22) return end
+ if start and kind==20 then beginRedraws(redraws) end
 end
 -- Battle layout from Ironmon and PokeLua. The Japanese RS and Emerald
 -- addresses use the language-specific displacement of gBattleMons.
@@ -778,12 +869,89 @@ local function battleStep()
   virusStep()
  end
 end
+-- PF EggGenerator3 pickup calls, in party IV order (Speed fourth).
+-- Infer Delay only from a unique matching roll between input and party write.
+local function pickupDelay(v,pid,iv)
+ local other=rs or frlg
+ local span=distance(press,seed())
+ if span>10000 or (other and (pid&65535)~=(goalPid&65535) or not other and pid~=goalPid) then return end
+ local r,x={},press
+ for i=1,span do x=nextSeed(x) r[i]=x>>16 end
+ local found,kind
+ for d=0,span-9 do
+  if not other or r[d+1]==pid>>16 then
+   for m=0,other and 3 or 2 do
+    local first=d+1+(other and ((m==0 or m==2) and 2 or 1) or 0)
+    local second=first+(m==1 and 2 or 1)
+    local stat=second+(m>=2 and 3 or 2)
+    if stat+5<=span then
+     local value=(r[first]&32767)|((r[second]&32767)<<15)
+     local available={0,1,2,3,4,5}
+     for j=0,2 do
+      local index=available[1+r[stat+j]%(6-j)]
+      local shift=index*5
+      local mask=31<<shift
+      value=(value&~mask)|(v.parents[1+r[stat+j+3]%2]&mask)
+      -- Emerald drops HP then Defense. RS/FRLG remove by stat value.
+      local remove=other and index or j
+      for k=remove+1,5-j do available[k]=available[k+1] end
+     end
+     if value==iv then
+      if found and found~=d then return end
+      kind=found and -1 or m
+      found=d
+     end
+    end
+   end
+  end
+ end
+ return found,kind
+end
+local function retryPickup()
+ local v=pickupTrial
+ local gap=distance(origin,target)
+ while v.index<=32 do
+  local i=v.index
+  v.index=i+1
+  local value=v.base+(i%2==0 and i//2 or -((i+1)//2))
+  if value>=0 and value<=10000 and value<gap and not v.seen[value] then
+   v.seen[value]=true
+   press=advanceSeed(origin,gap-value)
+   if not replayPrompt(press) then finish(-3) return end
+   v.value,v.probe=value,false
+   n,left,stage,attempt=0,distance(seed(),press),8,v.measured and (v.measured+1)*10+v.method+1 or 0
+   return
+  end
+ end
+ left=-1
+ finish(v.base>=gap and -14 or -15)
+end
+local function retryHeld()
+ if not heldTrial or #heldTrial==0 then finish(-1) return end
+ press=advanceSeed(target,0x100000000-table.remove(heldTrial,1))
+ if not replayPrompt(press) then finish(-3) return end
+ left=distance(seed(),press)
+ n,stage=0,8
+end
 local function staticStep()
  n=n+1
  emu:setKeys(0)
  if stage==8 then
+  if pickupTrial and pickupTrial.probe then press=seed() end
   if autoProbe or fieldKind==21 and capture.probe or wildTrial and wildTrial.probe then press=seed() end
   left=distance(seed(),press)
+  if heldTrial and fieldKind==20 then
+   if left>1000000 then retryHeld() return end
+   rememberPrompt()
+  end
+  if pickupTrial and not pickupTrial.probe then
+   if left>1000000 then
+    pickupTrial.base=pickupTrial.base or pickupTrial.value
+    pickupTrial.seen[pickupTrial.value]=true
+    retryPickup() return
+   end
+   rememberPrompt()
+  end
   if wildTrial and left>1000000 then retryWild() return end
   if (wildTrial and not wildTrial.probe) or (fieldKind==21 and not capture.probe) then
    rememberPrompt()
@@ -831,6 +999,10 @@ local function staticStep()
     left=v.offset
     virusLog(v.probe and "probe" or "press")
    end
+   if pickupTrial then
+    local ready,_,pid=daycare()
+    if not ready or not eggMatches(pid) or ids()~=owner or emu:read8(countAddress)~=slot then finish(-17) return end
+   end
    if not fieldKind then pressFrame=emu:currentFrame() end
    emu:setKeys(key) stage,n=fieldKind==21 and 16 or 10,0
   elseif left>1000000 or n>1001000 then finish(-1) end
@@ -838,11 +1010,57 @@ local function staticStep()
   if fieldKind==21 or fieldKind==22 then battleStep() return end
   if fieldKind==20 then
    local ready,steps,pid=daycare()
-   if ready then finish(eggMatches(pid) and 11 or -1)
-   elseif n>120 then finish(-1) end
+   if ready then
+    if not eggMatches(pid) then retryHeld() return end
+    left=distance(press,target)
+    finish(11)
+   elseif n>120 then retryHeld() end
    return
   end
   local pid,iv,actualSpecies=encounter(wildTrial~=nil)
+  if pickupTrial then
+   local v=pickupTrial
+   if pid and emu:read8(party+slot*100+19)&7==6 then
+    local measured,kind=pickupDelay(v,pid,iv)
+    if pilotDebug then
+     local log=io.open(dir.."pickup.tsv","a")
+     if log then
+      log:write(string.format("%08X\t%08X\t%08X\t%08X\t%08X\t%d\t%d\n",target,press,seed(),pid,iv,measured or -1,kind or -1))
+      log:close()
+     end
+    end
+    local eligible=kind and kind>=0 and measured==v.value and v.accepted and v.accepted[kind]==iv
+    if pid==goalPid and (iv==goalIV or eligible) and not v.probe and attempt>=0 then
+     attempt,left=(kind or -1)+1,measured or v.value
+     finish(11)
+    else
+     if attempt>=0 then v.seen[v.value]=true end
+     if measured then
+      if not v.measured or measured~=v.measured then v.index=0 end
+      v.base,v.measured,v.method=measured,measured,kind
+      if attempt>=0 and measured==v.value then
+       -- The PF roll itself was reached. Moving A to a different roll
+       -- cannot repair a different inheritance call sequence.
+       attempt,left=measured*10+kind+1,iv
+       finish(-21)
+       return
+      end
+     end
+     if not v.base then
+      -- Ambiguous sample: change the probe time without changing the target.
+      v.samples=(v.samples or 0)+1
+      if v.samples>5 then finish(-20) return end
+      if not emu:loadStateBuffer(start,0) then finish(-3) return end
+      v.probe=false
+      v.value=distance(origin,target)-v.samples*3
+      if v.value<=0 then finish(-14) return end
+      press=advanceSeed(origin,v.samples*3)
+      n,left,stage,attempt=0,v.samples*3,8,-1
+     else retryPickup() end
+    end
+   elseif n>600 then finish(-19) end
+   return
+  end
   if wildTrial and wildTrial.probe then
    if pid and actualSpecies>0 and actualSpecies<=411 and battleValid() then
     local xor=pid~read(enemy+4)
@@ -1041,7 +1259,7 @@ local function member(addr,battle)
  local order=pid%24
  local misc=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
  local flags=read(addr+36+misc*12) ~ mask
- if flags&0x40000000~=0 then return "-" end
+ if flags&0x40000000~=0 then battle=nil end
  local growth=order<6 and 0 or ({1,1,2,3,2,3})[order%6+1]
  local a,b,pp,item=partyGear(addr,order,mask,growth)
  local virus=(read(addr+32+misc*12)~mask)&255
@@ -1354,6 +1572,8 @@ local function update()
   local f=io.open(dir.."request","r")
   if f then
    local k,a,b,c,d,offset,button,specie,job,alternate=f:read("*n","*n","*n","*n","*n","*n","*n","*n","*n","*n")
+   local accepted
+   if k==19 and job then accepted={[0]=job,alternate,f:read("*n"),f:read("*n")} end
    f:close()
    if d and os.remove(dir.."request") then
     if not start and k~=9 then wildTrial=nil end
@@ -1380,6 +1600,8 @@ local function update()
      end
     elseif not start and (k==21 or k==22) then
      battleStart(k,a,b,c,d,offset,button,specie,job,alternate)
+    elseif not start and k==28 then
+     if PilotEggState(true) then finish(29) else stage=-23 end
     elseif not start and k==25 then beginEggWalk(d)
     elseif not start and k==26 then
      local w=eggWalk
@@ -1388,12 +1610,13 @@ local function update()
      if stage~=26 or not w or not w.checkpoint or ready~=false or steps~=1 or
         d~=w.trainer or ids()~=d or button~=w.button or emu:read16(w.base+4)~=w.map then stage=-4
      elseif not emu:loadStateBuffer(w.checkpoint,0) then stage=-3
-     else fieldStart(20,a,b,c,d,offset,button,specie) end
+     else fieldStart(20,a,b,c,d,offset,button,specie,job) end
     elseif not start and k==24 then
      fieldStart(18,seed(),0,0,d,0,button,1)
      if stage==8 then wildTrial.probe=true speciesId=0 end
     elseif not start and (k==18 or k==19 or k==20) then
-     fieldStart(k,a,b,c,d,offset,button,specie)
+     fieldStart(k,a,b,c,d,offset,button,specie,job)
+     if k==19 and pickupTrial then pickupTrial.accepted=accepted end
      if wildTrial then
       wildTrial.retryShiny=job==1
       wildTrial.method=(alternate or 0)%10
@@ -1448,6 +1671,7 @@ local function update()
  end
  if stage==13 or stage==14 then observe()
  elseif stage==25 and prior==25 then walkDaycare()
+ elseif stage==27 and prior==27 then redrawStep()
  elseif stage==23 and prior==23 then seedBotFrame()
  elseif (stage==8 or stage==10 or stage==16) and stage==prior then staticStep()
  elseif stage==1 and replay then
@@ -1608,6 +1832,13 @@ local function update()
    if wildTrial and not start and wildTrial.observed then f:write(wildTrial.observed) end
    if wildTrial and stage==-10 and wildTrial.sample then f:write(wildTrial.sample.."\n") end
    if wildTrial and not start then f:write("wild-end "..(wildTrial.value or 0).."\n") end
+   if tracking then
+    local eggs=0
+    for i=0,math.min(count,6)-1 do
+     if emu:read8(party+i*100+19)&7==6 then eggs=eggs|(1<<i) end
+    end
+    f:write("egg-slots "..eggs.."\n")
+   end
    local ready,steps,pid=daycare()
    if ready~=nil then
     local _,parents=daycare3(rs and block1 or read(block1))

@@ -11,6 +11,7 @@ local dir=os.getenv("PRP_SESSION")
 local code,map,xd,tick,stride,party,past,rolls
 local rtcOrigin
 local trace,traceEvent,traceSlots,traceCount
+local watchSpecies,watchLevel,watchName=335,30,"Makuhita"
 local function u32(a) return ReadValue32(a)&0xffffffff end
 local function nextSeed(a) return (a*0x343fd+0x269ec3)&0xffffffff end
 local function distance(a,b)
@@ -34,18 +35,19 @@ function onScriptStart()
  xd=map[4]~=nil
  stride=xd and 0xc4 or 0x138
  tick,past,rolls=0,u32(map[1]),0
- if code=="GC6J" and SetScreenText then
+ if (code=="GC6J" or code=="GC6E") and SetScreenText then
   rtcOrigin=tonumber(os.getenv("PRP_RTC_ORIGIN") or "",16)
  end
  if code=="GC6J" and GetInputFrameCount and SetScreenText then
   local flag=io.open(dir.."/../shadow-monitor.enabled","r")
   if flag then
+   if flag.read and flag:read("*l")=="Swablu" then watchSpecies,watchLevel,watchName=358,33,"Swablu" end
    flag:close()
    trace=io.open(dir.."/shadow.csv","a")
    if trace then
     traceEvent,traceSlots,traceCount="start",{},0
     trace:write("poll,frame,input,seed,scene,event,slot,species_internal,pid,level,ivs,shadow\n")
-    SetScreenText("GC6J  Shadow monitor ON")
+    SetScreenText("GC6J  Shadow monitor ON  "..watchName)
    end
   end
  end
@@ -103,7 +105,7 @@ local function monitorShadow(automating)
  local event=traceEvent
  traceEvent=nil
  if event=="save" or event=="load" or tick==1800 then
-  SetScreenText(string.format("GC6J  Shadow monitor ON  %s  Frame %d",event or "",frame))
+  SetScreenText(string.format("GC6J  Shadow monitor ON  %s  %s  Frame %d",watchName,event or "",frame))
  end
  local changed,pauseRow=false,nil
  if event=="load" or event=="start" then pausedShadow=false end
@@ -119,7 +121,7 @@ local function monitorShadow(automating)
   local row=string.format("%d,%d,%08X,%d,%s,%d",i+1,species,pid,level,iv,shadow)
   -- A reused slot can still contain the previous opponent's PID.
   if not automating and not pausedShadow and event~="start" and event~="load"
-    and species==335 and pid~=0 and pid~=0xffffffff and pid~=lastEnemyPid[i]
+    and species==watchSpecies and pid~=0 and pid~=0xffffffff and pid~=lastEnemyPid[i]
     and PauseEmulation then
    pauseRow=row
    pausedShadow=true
@@ -129,8 +131,8 @@ local function monitorShadow(automating)
    traceSlots[i]=row
    trace:write(head,event or "change",",",row,"\n")
    changed=true
-   if species==335 and level==30 and iv~="" then
-    SetScreenText(string.format("Makuhita  Slot %d  PID %08X  Frame %d",i+1,pid,frame))
+   if species==watchSpecies and level==watchLevel and iv~="" then
+    SetScreenText(string.format(watchName.."  Slot %d  PID %08X  Frame %d",i+1,pid,frame))
    end
   end
  end
@@ -138,7 +140,7 @@ local function monitorShadow(automating)
  if pauseRow then
   trace:write(head,"pause,",pauseRow,"\n")
   trace:flush()
-  SetScreenText(string.format("Makuhita  PID %s  Frame %d  [P]",pauseRow:match("^%d+,%d+,([^,]+)"),frame))
+  SetScreenText(string.format(watchName.."  PID %s  Frame %d  [P]",pauseRow:match("^%d+,%d+,([^,]+)"),frame))
   PauseEmulation()
  end
  if changed or tick%120==0 then trace:flush() end
@@ -191,6 +193,12 @@ end
 local phase,remaining,goal,press,steps,rollback,active=0,0,nil,nil,0,nil,false
 local reward,tgtReward,dialogue,pressSeed,stalled
 local kind,desiredPid,desiredIvs,desiredSpecies
+local bird,fieldTrainer
+local function birdTarget(b)
+ local row=b.rows[b.index]
+ press,desiredPid,desiredIvs=row[1],row[2],row[3]
+ b.last,b.edge,b.fire=nil,nil,nil
+end
 local function checkTeam(base)
  if not base then return false end
  for i=0,5 do
@@ -202,6 +210,7 @@ local function checkTeam(base)
  end
  return false
 end
+local beforePid
 local probe,before,origin,tries,retry,measured,skipped
 local attempted,previous,errorRolls
 -- The original state is reserved for cancellation. Replay the last few
@@ -211,9 +220,9 @@ local poll,fire,early,late,nearTries
 -- TID-only requests may advance beyond the displayed search page. Keep
 -- a single horizon relative to the initial prompt, not one per retry.
 local fallback,baseSeed,candidate,requestedDelay,switching
--- GC6J name confirmation. Each visible seed change combines two naming
--- steps. The confirmed ID seed is 79 naming steps plus 1000 calls ahead.
--- Keep two cursors 79 steps apart; the affine jump is nextSeed^1000.
+-- Colosseum name confirmation. Each visible seed change combines two naming
+-- steps. The confirmed ID seed is 79 (J) or 73 (E) naming steps plus 1000 calls ahead.
+-- Keep two cursors a fixed number of steps apart; the affine jump is nextSeed^1000.
 local model,planned,planSteps
 local function namingStep(v)
  v=nextSeed(v)
@@ -222,7 +231,7 @@ local function namingStep(v)
 end
 local function planNaming(after)
  local input,v,calls=baseSeed,baseSeed,1000
- for i=1,79 do
+ for i=1,(code=="GC6E" and 73 or 79) do
   local cost
   v,cost=namingStep(v)
   calls=calls+cost
@@ -236,7 +245,7 @@ local function planNaming(after)
    local first=nextSeed(idSeed)
    if idSeed==origin or (fallback and first>>16==goal&65535) then
     local ids=(first>>16)|(nextSeed(first)&0xffff0000)
-    if ids~=0 and index>0 then
+    if index>0 then
      if idSeed~=origin then candidate=candidate+1 end
      origin,goal,press,planned,planSteps=idSeed,ids,input,input,index
      probe=false
@@ -273,7 +282,6 @@ local function nextCandidate()
   local first=nextSeed(v)
   if i>delay and first>>16==goal&65535 then
    local pair=(first>>16)|(nextSeed(first)&0xffff0000)
-   if pair~=0 then
     candidate,origin,goal=candidate+1,v,pair
     press=v
     for j=1,delay do press=((press-0x269ec3)*0xb9b33155)&0xffffffff end
@@ -281,7 +289,6 @@ local function nextCandidate()
     poll,fire,early,late,nearTries=0,nil,nil,nil,0
     probe,skipped,switching=false,false,true
     return true
-   end
   end
  end
  return false
@@ -311,7 +318,7 @@ local function restore(again)
  retry=again
  ReleaseButton("A")
  phase,steps=7,0
- LoadState(false,again and (kind==16 or reward) and near or rollback)
+ LoadState(false,again and (kind==16 or reward or bird) and near or rollback)
 end
 function onStateSaved()
  if trace then traceEvent="save" end
@@ -326,18 +333,92 @@ function onStateLoaded()
  if trace then traceEvent="load" end
  if phase==7 then
   previous=nil
+  if bird and bird.refill and not stopAfterLoad then
+   phase,steps,retry,bird.refill,near=13,0,false,nil,nil
+   return
+  end
   if stopAfterLoad then
+   if bird then bird.refill=nil end
    stopAfterLoad=false
    if retry and near then restore() return end
    retry=false
   end
   if switching then near,switching=nil,false end
   if near then poll=0 end
+  if bird and bird.next then near,bird.next=nil,nil end
   if retry then phase,steps,retry=3,0,false
   else
    phase,active=skipped and -8 or -1,false
    if kind==16 then remaining=measured or 0 end
   end
+ end
+end
+local function finishBird(b)
+ if not b.rolling then restore() return end
+ if near then b.refill=true restore(true)
+ else phase,steps=13,0 end
+end
+-- Observe the actual field RNG jumps, then replay from the nearby state.
+-- On GC6J the last dialogue input precedes the transition by 21 input polls.
+local function advanceBird(seed,trainer)
+ local b=bird
+ if phase==3 then
+  remaining=distance(seed,press)
+  if trainer~=b.owner or u32(map[1]-0x178)~=32 or steps>2000000 then restore() return end
+  if b.empty then
+   if remaining<=1000 or remaining>1000000 then phase,steps=13,0 end
+   return
+  end
+  if not near and remaining<=1400 then
+   saving=rollback..".near.sav"
+   phase,steps=1,0
+   SaveState(false,saving)
+   return
+  end
+  poll=poll+1
+  if b.fire then
+   if poll>=b.fire then
+    PressButton("A")
+    phase,steps=6,0
+   end
+   return
+  end
+  if remaining<=8 or remaining>1000000 then
+   -- The field advances twice per input window. In fallback mode avoid
+   -- loading a battle when the measured midpoint is far from the target.
+   local jump=b.last and distance(b.last,seed) or 0
+   local gap=b.last and distance(b.last,press) or 0
+   local unlikely=b.rows[b.index+1] and math.abs(gap-8-jump/2)>4
+   if near and b.edge and b.edge>21 and not unlikely then
+    b.fire=b.edge-21
+    nearTries=nearTries+1
+    restore(true)
+   else
+    b.index=b.index+1
+    if not b.rows[b.index] then b.index=b.index-1 finishBird(b) return end
+    birdTarget(b)
+    if remaining>1000000 then remaining=distance(seed,press) end
+    if distance(seed,press)>1400 then near=nil end
+   end
+   return
+  end
+  if b.last~=seed then b.edge,b.last=poll,seed end
+ elseif phase==6 then
+  if steps<10 then PressButton("A") elseif steps==10 then ReleaseButton("A") end
+  local a=map[3]
+  if ReadValue16(a-4)==358 and member(a)~="-" then
+   local pid=u32(a)
+   if checkTeam(a) then phase,active=11,false return end
+   if ((pid~(pid>>16)~b.owner~(b.owner>>16))&65535)<8 then
+    phase,active=12,false return
+   end
+   if b.rows[b.index+1] then
+    b.index=b.index+1
+    birdTarget(b)
+    b.next=true
+    restore(true)
+   else finishBird(b) end
+  elseif steps>480 then restore() end
  end
 end
 local function control(seed,trainer)
@@ -346,6 +427,15 @@ local function control(seed,trainer)
   local f=io.open(path,"r")
   if f then
    local k,t,s,target,offset,adjust,button,dex=f:read("*n","*n","*n","*n","*n","*n","*n","*n")
+   local candidates
+   if k==27 or k==28 or k==30 then
+    candidates={{t,s,target}}
+    for i=1,511 do
+     local a,b,c=f:read("*n","*n","*n")
+     if not c then break end
+     candidates[#candidates+1]={a,b,c}
+    end
+   end
    f:close()
    if offset and os.remove(path) then
     if k==9 and not active then phase=-2
@@ -353,7 +443,17 @@ local function control(seed,trainer)
     elseif k==9 and active and saving then stopAfterSave=true
     elseif k==9 and active then
      if phase==1 then phase,active=-2,false else restore() end
-    elseif (k==23 or k==24) and not active then
+    elseif (k==28 or k==29) and active and phase==13 and bird and bird.rolling then
+     if trainer~=bird.owner or trainer~=offset or u32(map[1]-0x178)~=32 then restore()
+     else
+      bird={rows=candidates,index=1,owner=trainer,rolling=true,empty=k==29}
+      phase,steps,near,poll,nearTries=3,0,nil,0,0
+      press=t
+      if k==28 then birdTarget(bird) end
+      remaining=distance(seed,press)
+     end
+    elseif (k==23 or k==24 or k==27 or k==30) and not active then
+     bird=(k==27 or k==30) and {rows=candidates,index=1,owner=trainer,rolling=k==30} or nil
      -- Same request order as mGBA: seed, PID, packed IVs, trainer, offset, key, species.
      near,saving,stopAfterSave,stopAfterLoad=nil,nil,false,false
      poll,fire,early,late,nearTries=0,nil,nil,nil,0
@@ -365,7 +465,8 @@ local function control(seed,trainer)
      previous,tries,measured,errorRolls=nil,0,nil,0
      local invalidReward=reward and (code~="GC6J" or dex~=335 or u32(map[1]-0x178)~=204
        or ReadValue16(map[3]-4)~=370 or ReadValue16(map[3]+stride-4)~=295)
-     if invalidReward or not dex or dex<1 or dex>411 or offset~=trainer or button~=1 or adjust<0 or adjust>10000
+     if bird and (code~="GC6J" or dex~=358 or u32(map[1]-0x178)~=32) then phase=-9
+     elseif invalidReward or not dex or dex<1 or dex>411 or offset~=trainer or button~=1 or adjust<0 or adjust>10000
         or checkTeam(party) or checkTeam(map[3]) then phase=-4
      else
       press=t
@@ -379,8 +480,9 @@ local function control(seed,trainer)
       end
      end
     elseif k==16 and not active then
+     bird=nil
      reward=false
-     model,planned,planSteps=code=="GC6J" and button==79,nil,nil
+     model,planned,planSteps=(code=="GC6J" and button==79 or code=="GC6E" and button==73),nil,nil
      fallback,baseSeed,candidate,requestedDelay,switching=not xd and adjust==1,seed,1,offset,false
      kind,origin,tries,measured,skipped=k,target,0,nil,false
      attempted,previous,errorRolls={},nil,nil
@@ -389,7 +491,7 @@ local function control(seed,trainer)
      local one=nextSeed(target)
      goal=t|(s<<16)
      press=target
-     if offset<0 or offset>10000 or goal==0 or (one>>16)~=t or (nextSeed(one)>>16)~=s then
+     if offset<0 or offset>10000 or (one>>16)~=t or (nextSeed(one)>>16)~=s then
       phase=-4
      else
       probe=offset==0 and not xd and not model
@@ -411,6 +513,8 @@ local function control(seed,trainer)
  end
  if not active then return end
  steps=steps+1
+ if bird and phase==13 then if steps>1800 then restore() end return end
+ if bird and (phase==3 or phase==6) then advanceBird(seed,trainer) return end
  if phase==3 then
   if kind==16 and probe then press,probe=seed,false end
   remaining=distance(seed,press)
@@ -442,6 +546,7 @@ local function control(seed,trainer)
   if remaining==0 then
    if reward then pressSeed,dialogue=seed,nil end
    if kind==16 then attempted[press]=true end
+   beforePid=party and u32(party)
    before=trainer
    PressButton("A") phase,steps=6,0
   elseif remaining>(reward and 10000000 or 1000000) or steps>(reward and 50000000 or model and 2001000 or 1001000) then
@@ -478,7 +583,11 @@ local function control(seed,trainer)
   if kind==16 and not xd and steps<4 then PressButton("A")
   elseif steps==(kind==16 and not xd and 4 or 1) then ReleaseButton("A") end
   if kind==23 and (checkTeam(party) or checkTeam(map[3])) then phase,active=11,false
-  elseif kind==16 and trainer~=0 and trainer~=before and party then
+  elseif kind==16 and party and ((trainer~=0 and trainer~=before) or
+    (trainer==0 and goal==0 and beforePid and
+     u32(party)~=beforePid and
+     u32(party+(xd and -4 or 0x10))==0 and
+     member(party)~="-")) then
    if trainer==goal then
     if not xd and steps<4 then ReleaseButton("A") end
     errorRolls=0
@@ -568,15 +677,19 @@ function onScriptUpdate()
   predicted=frame+math.ceil(left/2)
   pending=rate and math.ceil(left*rate/2) or 0
  end
- if kind==23 and active then shown=phase==6 and 10 or reward and phase==3 and 3 or 8 end
- file:write(string.format("%08X %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d\n%d\n",seed,frame,rolls,code,shown,pending,measured or 0,tries or 0,errorRolls or 0,predicted,near and nearTries or -1,fallback and candidate or 0,fallback and origin or 0,fallback and goal or 0,planned or 0,planSteps or 0,trainer))
+ if kind==23 and active and phase~=13 then shown=phase==6 and 10 or phase==3 and 3 or 8 end
+ file:write(string.format("%08X %d %d %s %d %d %d %d %d %d %d %d %d %d %d %d\n%d\n",seed,frame,rolls,code,shown,pending,measured or 0,tries or 0,errorRolls or 0,predicted,near and nearTries or -1,bird and bird.index or fallback and candidate or 0,bird and press or fallback and origin or 0,fallback and goal or 0,planned or 0,planSteps or 0,trainer))
  -- Colosseum initializes a complete temporary party before the name prompt.
  -- Filter only tracker output. ID automation above needs the raw trainer.
  local visible=party
  if visible and not xd then
   local scene=u32(map[1]-0x178)
-  if scene==0xffffffff or scene==922 or scene==900 or scene==912 or scene==924 or scene==929 then
-   visible=nil
+  if scene==922 or scene==900 or scene==912 or scene==924 or scene==929 then
+   visible,fieldTrainer=nil,nil
+  elseif scene==0xffffffff then
+   if trainer~=fieldTrainer then visible=nil end
+  elseif scene>0 and scene<900 and trainer~=0 and member(party)~="-" then
+   fieldTrainer=trainer
   end
  end
  local hasTeam=false

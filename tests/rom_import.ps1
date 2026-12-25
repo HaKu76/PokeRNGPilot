@@ -31,3 +31,37 @@ $catalog=$assembly.GetType("Library").GetMethod("DiscDatabase",[Reflection.Bindi
 foreach($key in '5b460ab10358fba74d14a704db0d9517172ee3b6','96B2B686D202A13DD15261FB7CFFBCB2F08C0A77','237CC2E34E51DC291EB61238B8E75F9E78BA1285'){
  if(!$catalog.ContainsKey($key)){throw "Missing ROM checksum $key"}
 }
+$library=$assembly.GetType('Library')
+$import=$library.GetMethod('ImportRom',[Reflection.BindingFlags]'NonPublic,Static')
+
+$unicode=([string][char]0x4e2d)+[char]0x6587+' '
+$name=$unicode+[guid]::NewGuid().ToString()+'.iso'
+$root=Join-Path ([IO.Path]::GetTempPath()) ($unicode+[guid]::NewGuid().ToString())
+[IO.Directory]::CreateDirectory($root) | Out-Null
+$folder=Join-Path $root ($unicode+'roms')
+$dest=Join-Path $folder $name
+$a=Join-Path $root $name
+$b=Join-Path ([IO.Path]::GetTempPath()) $name
+try {
+    $data=New-Object byte[] 256
+    [Text.Encoding]::ASCII.GetBytes('GC6J').CopyTo($data,0)
+    ([byte[]](0xc2,0x33,0x9f,0x3d)).CopyTo($data,28)
+    [IO.File]::WriteAllBytes($a,$data)
+    [IO.File]::WriteAllBytes($b,$data)
+    if($import.Invoke($null,@([string]$a,[string]$folder)) -ne $dest -or (Test-Path $a) -or !(Test-Path $dest)){throw 'ROM move failed'}
+    foreach($source in $dest,$b){
+        if($import.Invoke($null,@([string]$source,[string]$folder)) -ne $dest -or !(Test-Path $source)){throw 'Duplicate handling failed'}
+    }
+    $data[99]=1
+    [IO.File]::WriteAllBytes($b,$data)
+    $blocked=$false
+    try { $import.Invoke($null,@([string]$b,[string]$folder)) } catch { $blocked=$_.Exception.GetBaseException() -is [IO.IOException] }
+    if(!$blocked -or !(Test-Path $b) -or [IO.File]::ReadAllBytes($dest)[99] -ne 0){throw 'Conflicting ROM accepted'}
+    Write-Output 'ROM path, duplicate and conflict checks passed'
+} finally {
+    [IO.File]::Delete($a)
+    [IO.File]::Delete($b)
+    [IO.File]::Delete($dest)
+    if(Test-Path $folder){[IO.Directory]::Delete($folder)}
+    [IO.Directory]::Delete($root)
+}

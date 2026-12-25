@@ -1396,11 +1396,14 @@ public partial class Pilot {
    return head.Length>=6&&head[3]==code?data:null;
   }
   async void RefreshParty(){
-   if(reading||IsDisposed)return;
-   if(Game.HasExited){Close();return;}
+   if(reading||IsDisposed||Disposing)return;
    reading=true;
    try{
-    AttachWindow();
+    try{
+     if(Game.HasExited){Close();return;}
+     AttachWindow();
+    }catch(InvalidOperationException){Close();return;}
+    catch(System.ComponentModel.Win32Exception){Close();return;}
     string[] rows=null;
     bool timers=platform=="3DS"&&tracker.HasExtensionTimers;
     try{rows=await Task.Run(()=>Snapshot(timers));}
