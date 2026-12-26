@@ -403,7 +403,10 @@ public partial class Pilot {
       Array.Exists(data,v=>v<0||v>uint.MaxValue))return;
    for(int i=0;i<positions.Length;i++){
     int p=width*i;
-    if(extended)ReadBattleStatus(data[p+16]&~(1L<<24),i,positions);
+    if(extended){
+     int wrapper=data[p+8]>=1&&data[p+8]<=positions.Length?(int)data[p+8]-1:-1;
+     ReadBattleStatus(data[p+16]&~(1L<<24),i,positions,wrapper);
+    }
     long bits=data[p];
     Action<int,string> add=(id,extra)=>{
      if(id>0)fieldMoves.Add(fieldEffects.Count,id);
@@ -451,7 +454,7 @@ public partial class Pilot {
     if(data[p+3]>0&&data[p+3]<=255)add(182," ×"+data[p+3]);
     if(data[p+4]>0&&data[p+4]<=3)add(254," ×"+data[p+4]);
     if(data[p+6]>0&&data[p+6]<=5)add(210," ×"+data[p+6]);
-    if(data[p+7]>0&&data[p+7]<=5&&(data[p+8]==205||data[p+8]==301))add((int)data[p+8],turns(data[p+7]));
+    if(generation!=4&&data[p+7]>0&&data[p+7]<=5&&(data[p+8]==205||data[p+8]==301))add((int)data[p+8],turns(data[p+7]));
     if(data[p+9]>0&&data[p+9]<=(generation==4?5:2))add(269,turns(data[p+9]));
    }
   }

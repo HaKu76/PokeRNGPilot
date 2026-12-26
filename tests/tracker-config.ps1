@@ -5267,6 +5267,16 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $p.UpdateTeam([string[]](& $read4),$null)
      if($links4.Count -or $t.GetField('affectedMoves',$f).GetValue($p).Count){throw "Expired effects $code"}
      $sourceData4=$t.GetField('fieldSources',$f).GetValue($p)
+     $battleRam[$actor+113]=32
+     foreach($binding4 in 64,0,192,64){
+      $battleRam[$actor+140]=$binding4
+      $boundRows=[string[]](& $read4)
+      $p.UpdateTeam($boundRows,$null)
+      if($sourceData4.ContainsValue(6) -ne ($binding4 -eq 64)){throw "Binding source $code $binding4"}
+     }
+     $p.UpdateTeam([string[]]@($boundRows|Where-Object {$_ -notmatch '^active4 6 '}),$null)
+     if($sourceData4.Count){throw "Stale binding source $code"}
+     $battleRam[$actor+113]=0
      $battleRam[$actor+128]=13
      $battleRam[$actor+140]=1
      $battleRam[$actor+114]=2
