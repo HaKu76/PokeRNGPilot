@@ -2416,8 +2416,22 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   if($enemyPower.GetValue($p) -ne ($code -match '^(GC|GX|EK|EC|BN|A2)')){throw "Default foe power $code"}
   $t.GetMethod('LoadOptions',$f).Invoke($p,(,$beforePower))
   $enemyPower.SetValue($p,$false)
+  if($gen -in 4,5){
+   $remainingPP=$t.GetField('actualPP',$f)
+   $previousPP=$remainingPP.GetValue($p)
+   try{
+    $remainingPP.SetValue($p,$false)
+    foreach($remaining in 1,2,5){
+     $hpSample[13]=$remaining
+     if($power.Invoke($p,@(376,$hpSample.PSObject.BaseObject,0,'0')) -cne '<PP'){throw "Hidden Trump Card PP $code"}
+    }
+   }finally{$remainingPP.SetValue($p,$previousPP)}
+  }
+  $hasMarkers=$code -match '^(AX|BP|ADA|APA|CPU|IPK|IPG|IR.)'
+  $markers=@{175='<HP';179='<HP';284='>HP';323='>HP';216='>FR';218='<FR'}
   foreach($id in 175,179,284,323,216,218){
-   if($power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,'150')) -ne [string][char]0x2014){throw "Foe power $code $id"}
+   $hiddenPowerText=if($hasMarkers){$markers[$id]}else{[string][char]0x2014}
+   if($power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,'150')) -cne $hiddenPowerText){throw "Foe power $code $id"}
   }
   $enemyPower.SetValue($p,$true)
   if($power.Invoke($p,@(175,$sample.PSObject.BaseObject,0,'0')) -ne '200'){throw "Visible foe power $code"}
@@ -2464,7 +2478,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }finally{$powerSlots[6]=$originalFoe;$powerPick.SetValue($p,$oldPick)}
   }
   $togglePower.SetValue($p,$false)
-  if($power.Invoke($p,@(175,$sample.PSObject.BaseObject,0,'0')) -ne '-' -or $power.Invoke($p,@(284,$sample.PSObject.BaseObject,0,'150')) -ne '150'){throw "Base power $code"}
+  if($hasMarkers){
+   $markers+=@{67='WT';217='RNG';222='RNG';237='VAR'}
+   if($gen -ge 4){$markers+=@{360='<SP';363='BRY';374='ITM';376='<PP';378='>HP';386='STA';447='WT';462='>HP'}}
+   if($gen -eq 5){$markers+=@{251='VAR';484='>WT';486='>SP';515='HP';535='>WT'}}
+   foreach($id in $markers.Keys){
+    if($power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,'0')) -cne $markers[$id]){throw "Move marker $code $id"}
+   }
+  }elseif($power.Invoke($p,@(175,$sample.PSObject.BaseObject,0,'0')) -ne '-'  -or $power.Invoke($p,@(284,$sample.PSObject.BaseObject,0,'150')) -ne '150'){throw "Base power $code"}
   $powerSettings=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
   $togglePower.SetValue($p,$true)
   $enemyPower.SetValue($p,$false)

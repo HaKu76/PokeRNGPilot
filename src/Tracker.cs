@@ -2149,10 +2149,33 @@ public partial class Pilot {
    return Array.TrueForAll(values,v=>v==values[0])?values[0]:String.Join("/",values);
   }
   bool variablePower=true,enemyVitalsPower,nearMaxFriendshipPower;
+  // Ironmon MoveData markers describe the dependency without exposing a hidden value.
+  string PowerMarker(int move){
+   if(!GbaTracker&&generation!=4&&generation!=5)return null;
+   switch(move){
+    case 67:case 447:return "WT";
+    case 175:case 179:return "<HP";
+    case 216:return ">FR";
+    case 218:return "<FR";
+    case 217:case 222:return "RNG";
+    case 237:return "VAR";
+    case 251:return generation==5?"VAR":null;
+    case 284:case 323:case 378:case 462:return ">HP";
+    case 360:return "<SP";
+    case 363:return "BRY";
+    case 374:return "ITM";
+    case 376:return "<PP";
+    case 386:return "STA";
+    case 484:case 535:return ">WT";
+    case 486:return ">SP";
+    case 515:return "HP";
+    default:return null;
+   }
+  }
   string MovePower(int move,long[] mon,int index,string original){
-   if(!variablePower)return original=="0"?"-":original;
+   if(!variablePower)return PowerMarker(move)??(original=="0"?"-":original);
    if(pick>=6&&!enemyVitalsPower&&(move==175||move==179||move==284||move==323||move==216||move==218))
-    return "—";
+    return PowerMarker(move)??"—";
    if((move==175||move==179||move==284||move==323)&&(mon[4]<=0||mon[10]<0||mon[10]>mon[4]))return "—";
    if(move==311&&EffectiveWeatherType!=0)return "100";
    if(move==512&&generation>=5){
@@ -2217,11 +2240,11 @@ public partial class Pilot {
      return friendshipPower.ToString();
     case 237:return hideValues&&pick>=6?"—":HiddenStrength(mon[3]).ToString();
     case 376:
-     if(pick>=6&&!actualPP)return "—";
+     if(pick>=6&&!actualPP)return PowerMarker(move)??"—";
      long pp=mon[13+index*2];
      return pp<=0?"0":pp==1?"200":pp==2?"80":pp==3?"60":pp==4?"50":"40";
    }
-   return original=="0"?"-":original;
+   return PowerMarker(move)??(original=="0"?"-":original);
   }
   // Item ids are shared by the DS and 3DS games. Type indices use the panel order.
   static readonly int[] plateTypes={9,10,12,11,14,1,3,4,2,13,6,5,7,15,16,8};
