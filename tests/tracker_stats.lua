@@ -308,6 +308,12 @@ for _,cfg in ipairs{{true,false,0x338},{false,true,0x338},{false,false,0x348}} d
  for j=0,3 do data[base+20+j]=3-j end
  data[80]=8192
  assert(summarize(4):find("wrapped-by 3 2 1 0",1,true))
+ local first=(cfg[1] or cfg[2]) and 0x228 or 0x238
+ for j=0,3 do data[first+j*28+20]=(j+1)%4 end
+ data[80]=0x04002000
+ assert(summarize(4):find("wrapped-by 3 2 1 0\nescape-by 1 2 3 0",1,true))
+ assert(summarize(2):find("escape-by 1 2",1,true))
+ data[80]=8192
  data[ptr]=0x40000000
  if not cfg[1] then assert(summarize(2)=="field-status 32 4 8192 0") end
  data[80]=1

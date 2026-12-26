@@ -1455,6 +1455,16 @@ local function fieldSummary(n,terrainAddress)
    break
   end
  end
+ -- DisableStruct.battlerPreventingEscape is independent of wrappedBy.
+ for i=0,n-1 do
+  if values[3+i]&0x04000000~=0 then
+   local first=mons+((rs or frlg) and 0x218 or 0x228)+16
+   local sources={}
+   for j=0,n-1 do sources[j+1]=emu:read8(first+j*28+0x14) end
+   report=report.."\nescape-by "..table.concat(sources," ")
+   break
+  end
+ end
  if terrainAddress then
   local terrain=emu:read8(terrainAddress)
   if terrain<=19 then report=report.."\nbattle-terrain "..terrain end

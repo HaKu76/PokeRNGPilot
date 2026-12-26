@@ -5098,6 +5098,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($sources.Count -ne 1 -or $sources.ContainsKey(0)){throw "Invalid bound source $code"}
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 196608 0')),$null)
    if($sources.Count){throw "Ambiguous source $code"}
+   foreach($trap in '1 0','0 0','3 0','1','1 0'){
+    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 67108864 0',"escape-by $trap")),$null)
+    if($sources.ContainsValue(6) -ne ($trap -eq '1 0')){throw "Escape link $code $trap"}
+   }
+   $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0','escape-by 1 0')),$null)
+   if($sources.Count){throw "Stale escape link $code"}
    $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,100,90,0)))
    $links=$t.GetField('fieldMoves',$f).GetValue($p)
    $delayed='delayed 0 0 0 1 4 0 2 0 248 0 0 0 0 0 0 0 0 0 3 2 353 0 0 1'
@@ -5783,6 +5789,31 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      }
      $p.UpdateTeam([string[]]@($boundRows|Where-Object {$_ -notmatch '^active4 6 '}),$null)
      if($sourceData4.Count){throw "Stale binding source $code"}
+     $battleRam[$actor+115]=4
+     $battleRam[$actor+141]=1
+     $trapScreen=$t.GetField('page',$f)
+     $savedScreen=$trapScreen.GetValue($p)
+     $trapScreen.SetValue($p,[Enum]::Parse($trapScreen.FieldType,'Battle'))
+     $trapHit=$t.GetMethod('HitBody',$f)
+     foreach($bindingId in 20,35,83,128,250,328,463,85,65535,0){
+      [BitConverter]::GetBytes([uint16]$bindingId).CopyTo($battleRam,($actor+170))
+      $p.UpdateTeam([string[]](& $read4),$null)
+      $t.GetField('fieldPage',$f).SetValue($p,1)
+      $wantedHit=if($bindingId -in 85,65535,0){2006}else{1000+$bindingId}
+      if($trapHit.Invoke($p,@(20,70)) -ne $wantedHit -or $trapHit.Invoke($p,@(($p.Width-30),70)) -ne 2006 -or
+         $trapHit.Invoke($p,@(20,93)) -ne 2006){throw "Trap links $code $bindingId $($effects4.GetValue($p))"}
+     }
+     $trapScreen.SetValue($p,$savedScreen)
+     $t.GetField('fieldPage',$f).SetValue($p,0)
+     $battleRam[$actor+113]=0
+     $battleRam[$actor+170]=35
+     foreach($sourceIndex in 0,3,1){
+      $battleRam[$actor+141]=$sourceIndex
+      $p.UpdateTeam([string[]](& $read4),$null)
+      if($links4.Count -or $sourceData4.ContainsValue(6) -ne ($sourceIndex -eq 1)){throw "Escape source $code $sourceIndex"}
+     }
+     $battleRam[$actor+115]=0
+     $battleRam[$actor+141]=0
      $battleRam[$actor+113]=0
      $battleRam[$actor+128]=13
      $battleRam[$actor+140]=1

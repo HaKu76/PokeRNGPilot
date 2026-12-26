@@ -377,7 +377,7 @@ public partial class Pilot {
    fieldSources[fieldEffects.Count]=slot;
    return effect+" ← "+species[dex-1];
   }
-  void ReadBattleStatus(long bits,int position,string[] positions,int wrapper=-1){
+  void ReadBattleStatus(long bits,int position,string[] positions,int wrapper=-1,int bindingMove=0,int trapper=-1){
     Action<string> add=text=>AddEffect(position,positions[position]+"    "+text);
     if((bits&7)!=0){
      add(UI.T("混乱","Confusion"));
@@ -387,7 +387,15 @@ public partial class Pilot {
     if((bits&768)!=0)fieldMoves.Add(fieldEffects.Count,117);
     if((bits&768)!=0)add(moves[117]+" · "+((bits>>8)&3)+UI.T(" 回合"," turns"));
     else if((bits&4096)!=0)add(UI.T("必须继续攻击","Locked into move"));
-    if((bits&57344)!=0)add(FieldSource(UI.T("束缚","Bound"),wrapper,position,positions.Length));
+    if((bits&57344)!=0){
+     string effect=UI.T("束缚","Bound");
+     switch(bindingMove){
+      case 20:case 35:case 83:case 128:case 250:case 328:case 463:
+       fieldMoves.Add(fieldEffects.Count,bindingMove);
+       effect=moves[bindingMove];break;
+     }
+     add(FieldSource(effect,wrapper,position,positions.Length));
+    }
     if((bits&983040)!=0){
      long mask=(bits>>16)&15;
      int source=mask==1?0:mask==2?1:mask==4?2:mask==8?3:-1;
@@ -395,20 +403,21 @@ public partial class Pilot {
     }
     for(int j=0;j<statusMoves.Length;j++)if((bits&(1L<<(20+j)))!=0){
      if(statusMoves[j]!=0)fieldMoves.Add(fieldEffects.Count,statusMoves[j]);
-     add(statusMoves[j]!=0?moves[statusMoves[j]]:j==2?UI.T("无法行动","Cannot act"):UI.T("无法逃走","Cannot escape"));
+     add(statusMoves[j]!=0?moves[statusMoves[j]]:j==2?UI.T("无法行动","Cannot act"):FieldSource(UI.T("无法逃走","Cannot escape"),trapper,position,positions.Length));
     }
    }
   void ReadVolatile(string line,string[] positions){
    long[] data;
    bool extended=generation==4&&line!=null&&line.StartsWith("volatile4 ");
-   int width=extended?17:generation==4?16:11;
-   if(line==null||!Numbers(line.Substring(extended?10:9).Split(' '),out data)||data.Length!=width*positions.Length||
-      Array.Exists(data,v=>v<0||v>uint.MaxValue))return;
+   if(line==null||!Numbers(line.Substring(extended?10:9).Split(' '),out data))return;
+   int width=extended?(data.Length==17*positions.Length?17:19):generation==4?16:11;
+   if(data.Length!=width*positions.Length||Array.Exists(data,v=>v<0||v>uint.MaxValue))return;
    for(int i=0;i<positions.Length;i++){
     int p=width*i;
     if(extended){
      int wrapper=data[p+8]>=1&&data[p+8]<=positions.Length?(int)data[p+8]-1:-1;
-     ReadBattleStatus(data[p+16]&~(1L<<24),i,positions,wrapper);
+     int trapper=width==19&&data[p+18]>=1&&data[p+18]<=positions.Length?(int)data[p+18]-1:-1;
+     ReadBattleStatus(data[p+16]&~(1L<<24),i,positions,wrapper,width==19?(int)data[p+17]:0,trapper);
     }
     long bits=data[p];
     Action<int,string> add=(id,extra)=>{
@@ -490,7 +499,7 @@ public partial class Pilot {
   int confusedAllies;
   // Ironmon BattleDetailsScreen.Maps.TerrainToNameKey, including indoor variants.
   static readonly string[] gbaTerrains={"Grass","Long Grass","Sand","Underwater","Water","Pond","Mountain","Cave","Building"};
-  void ReadField(string line,string sides,string effects,string delayed,string terrain=null,string wrapped=null){
+  void ReadField(string line,string sides,string effects,string delayed,string terrain=null,string wrapped=null,string escape=null){
    confusedAllies=0;
    for(int i=0;i<firstEffect.Length;i++)firstEffect[i]=-1;
    fieldMoves.Clear();pledgePartners.Clear();fieldSources.Clear();
@@ -568,12 +577,16 @@ public partial class Pilot {
    ReadSides(sides);
    string[] positions=values.Length==4?UI.T("我方|对手","Ally|Foe").Split('|'):UI.T("我方左|对手左|我方右|对手右","Ally L|Foe L|Ally R|Foe R").Split('|');
    ReadDelayed(delayed,positions);
-   long[] sources=null;
+   long[] sources=null,trappers=null;
+   if(escape!=null&&(!Numbers(escape.Substring("escape-by ".Length).Split(' '),out trappers)||
+      trappers.Length!=positions.Length))trappers=null;
    if(wrapped!=null&&(!Numbers(wrapped.Substring("wrapped-by ".Length).Split(' '),out sources)||
       sources.Length!=positions.Length))sources=null;
    for(int i=2;i<values.Length;i++){
     long source=sources==null?-1:sources[i-2];
-    ReadBattleStatus(values[i],i-2,positions,source>=0&&source<positions.Length?(int)source:-1);
+    long trappedBy=trappers==null?-1:trappers[i-2];
+    ReadBattleStatus(values[i],i-2,positions,source>=0&&source<positions.Length?(int)source:-1,
+     trapper:trappedBy>=0&&trappedBy<positions.Length?(int)trappedBy:-1);
    }
    ReadVolatile(effects,positions);
    fieldPage=Math.Min(fieldPage,Math.Max(1,(fieldEffects.Count+5)/6));
@@ -4292,6 +4305,7 @@ public partial class Pilot {
     if(palKeys!=0)lastInput=Environment.TickCount;
     ReadGbaHistory(data[0],Array.Find(data,line=>line.StartsWith("pal-history ")));
    }
+   var escapeLine=GbaTracker?Array.Find(data,line=>line.StartsWith("escape-by ")):null;
    var wrappedLine=GbaTracker?Array.Find(data,line=>line.StartsWith("wrapped-by ")):null;
    var terrainLine=GbaTracker?Array.Find(data,line=>line.StartsWith("battle-terrain ")):null;
    var fieldStatus=Array.Find(data,line=>line.StartsWith(generation==4?"field4 ":generation==5?"field5 ":"field-status "));
@@ -4316,7 +4330,7 @@ public partial class Pilot {
    int tile=ReadPlayerTile(Array.Find(data,line=>line.StartsWith("player-tile ")));
    bool knownTrainer=trainer.HasValue||uint.TryParse(data[1],out id);
    bool wildEncounter=knownTrainer&&NdsRows&&Array.IndexOf(data,"wild-encounter")>=0;
-   string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+terrainLine+fieldStatus+attack+usedLine+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
+   string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+escapeLine+terrainLine+fieldStatus+attack+usedLine+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
    ordinaryTriple=tripleLayout;
    ExpireTrainerSummary(data[0]);
    if(last==key){AdvanceGbaButtons(data[0]);return;}
@@ -4511,7 +4525,7 @@ public partial class Pilot {
    }
    if(FirstFoe<0)ReadField(null,null,null,null);
    else{
-    ReadField(fieldStatus,sideStatus,effects,delayed,terrainLine,wrappedLine);
+    ReadField(fieldStatus,sideStatus,effects,delayed,terrainLine,wrappedLine,escapeLine);
     AddBattlerEffects(previousFieldPage,generation==4&&delayed!=null&&delayed.Split(' ').Length==25);
    }
    if(hover==56&&NdsRows){

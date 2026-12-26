@@ -663,17 +663,21 @@ internal sealed class PartyReader {
  // Gen IV BattleMon. The tracker address points to statBoosts at +0x18.
  // Only accept a whole, matching battler. Switch animations can mix two slots.
  // Preserve the first 11 Gen III fields and append the Gen IV duration counters.
- const int Volatile4Width=17;
+ const int Volatile4Width=19;
  static void Volatile4(byte[] ram,int b,uint[] values,int position){
   uint a=U32(ram,b+0x88),d=U32(ram,b+0x8c);
   // Gen IV has no Rollout move id in slot 8. Store battlerIdBinding
   // there as position + 1 so older snapshots with zero have no source.
-  uint binding=(U32(ram,b+0x70)&0xe000)!=0?1u+((d>>6)&3):0u;
+  uint status=U32(ram,b+0x70);
+  uint binding=(status&0xe000)!=0?1u+((d>>6)&3):0u;
   uint[] entry={U32(ram,b+0x80),(uint)U16(ram,b+0xa8),(uint)U16(ram,b+0xac),
    (a>>11)&3,(a>>21)&7,(a>>13)&3,(a>>18)&7,0,binding,(a>>8)&7,d&3,
    a&7,(a>>3)&7,(d>>13)&7,(d>>16)&7,(d>>19)&7,
    // BattleMon.statusVolatile (HGSS status2). Substitute is verified via HP.
-   U32(ram,b+0x70)&~(1u<<24)};
+   status&~(1u<<24),
+   // MoveEffectData.bindingMove, battlerIdMeanLook. Ignore stale fields after release.
+   binding!=0?(uint)U16(ram,b+0xaa):0u,
+   (status&(1u<<26))!=0?1u+((d>>8)&3):0u};
   entry.CopyTo(values,position*entry.Length);
  }
  static void FieldEffects4(byte[] ram,int field,int count,List<string> lines){
