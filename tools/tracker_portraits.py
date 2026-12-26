@@ -42,7 +42,8 @@ print(len(icons), "portraits")
 
 nds = Path("work/ndstracker/ironmon_tracker/images/trainers")
 for family in ("DPPT", "HGSS", "BW", "BW2"):
-    for card in sorted(assets.glob(f"vs_{family}_*.png")):
-        name = card.stem[len(f"vs_{family}_"):]
-        portrait = nds / family / (name + "_team.png")
-        shutil.copyfile(portrait, dest / card.name[3:])
+    for portrait in sorted((nds / family).glob("*_team.png")):
+        shutil.copyfile(portrait, dest / (family + "_" + portrait.stem[:-5] + ".png"))
+    for rival in sorted((nds / family).glob("*_rival.png")):
+        shutil.copyfile(rival, dest / (family + "_" + rival.name))
+shutil.copyfile(nds / "pokeball.png", dest / "pokeball.png")

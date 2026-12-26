@@ -1269,8 +1269,8 @@ public partial class Pilot {
        Action<int> cycleTrainer=delta=>render("T",int.Parse(battles[(index+delta+battles.Count)%battles.Count][2]));
        int destination=routes.IndexOf(group)+1;
        int left=6,space=width;
-       string portraitFile=Asset(@"trainerPortraits\"+badgeFamily+"_"+entry[3]+".png");
-       if(entry[3]!=""&&File.Exists(portraitFile)){
+       string portraitFile=Asset(@"trainerPortraits\"+badgeFamily+"_"+(entry[3]==""?entry[1]:entry[3])+".png");
+       if(File.Exists(portraitFile)){
         var portrait=button(body,"",6,0,66,()=>go("R",destination));
         portrait.Name="TrainerPortrait";portrait.Height=88;
         portrait.AccessibleName=group.title;
@@ -1567,6 +1567,17 @@ public partial class Pilot {
      int cards=0;
      int columns=Math.Max(1,width/94);
      int cardWidth=width/columns-3;
+     Image rivalBall=null;
+     if(route.entries.Count>0&&route.entries[0][0]=="D"&&route.entries[0][3]==""){
+      string bannerFile=Asset(@"trainerPortraits\"+badgeFamily+"_"+route.entries[0][1]+"_rival.png");
+      if(File.Exists(bannerFile)){
+       var banner=new PictureBox{Name="RivalBanner",Image=Image.FromFile(bannerFile),SizeMode=PictureBoxSizeMode.CenterImage};
+       banner.SetBounds(6,y,width,64);body.Controls.Add(banner);y+=67;
+       rivalBall=Image.FromFile(Asset(@"trainerPortraits\pokeball.png"));
+       banner.Disposed+=(sender,args)=>{banner.Image.Dispose();rivalBall.Dispose();};
+       columns=3;cardWidth=width/columns-3;
+      }
+     }
      bool trainers=false;
      foreach(var a in route.entries){
       if(a[0]=="D"){
@@ -1594,20 +1605,6 @@ public partial class Pilot {
          continue;
         }
        }
-       if(cards>0){cards=0;y+=84;}
-       trainerLink(a[2],"#"+a[2]+"   "+(trainer==""?"":trainer+"   ")+(UI.English||a[8]==""?a[4]:a[8]));
-       if(trainer==""&&trainerTeams.ContainsKey(teamId)){
-        var preview=button(body,"",6,y,width,()=>go("T",teamId));
-        preview.AccessibleName="#"+teamId;preview.Height=32;
-        preview.Paint+=(sender,args)=>{
-         int x=2;
-         foreach(var member in trainerTeams[teamId]){
-          Sprite(args.Graphics,book.slot[member[1]],x,0,32);
-          x+=33;
-         }
-        };
-        y+=34;
-       }
        string ivText=a[5];
        if(trainerTeams.ContainsKey(teamId)){
         int minIv=31,maxIv=0;
@@ -1616,6 +1613,34 @@ public partial class Pilot {
         }
         ivText=minIv==maxIv?minIv.ToString():minIv+"–"+maxIv;
        }
+       string place=UI.English||a[8]==""?a[4]:a[8];
+       if(rivalBall!=null&&trainer==""&&trainerTeams.ContainsKey(teamId)){
+        int col=cards++%columns;
+        if(col==0&&cards>1)y+=84;
+        var roster=trainerTeams[teamId];
+        string details="#"+teamId+"  IV "+ivText;
+        var card=button(body,"",6+col*(cardWidth+3),y,cardWidth,()=>go("T",teamId));
+        card.Name="RivalTeam";card.Height=81;card.Tag=teamId;
+        card.AccessibleName=place+" "+details;tip.SetToolTip(card,card.AccessibleName);
+        card.Paint+=(sender,args)=>{
+         var g=args.Graphics;
+         var align=TextFormatFlags.HorizontalCenter|TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine;
+         TextRenderer.DrawText(g,place,card.Font,new Rectangle(1,3,card.Width-2,17),link,align);
+         int slot=Math.Min(14,(card.Width-4)/6);
+         for(int j=0;j<6;j++){
+          int x=(card.Width-slot*6)/2+j*slot+slot/2;
+          if(j<roster.Count)g.DrawImage(rivalBall,x-4,23,8,8);
+          else g.FillRectangle(Brushes.Gray,x-1,26,2,2);
+         }
+         int size=Math.Min(28,(card.Width-2)/roster.Count);
+         for(int j=0;j<roster.Count;j++)
+          Sprite(g,book.slot[roster[j][1]],(card.Width-size*roster.Count)/2+j*size,46-size/2,size);
+         TextRenderer.DrawText(g,details,card.Font,new Rectangle(1,61,card.Width-2,18),muted,align);
+        };
+        continue;
+       }
+       if(cards>0){cards=0;y+=84;}
+       trainerLink(a[2],"#"+a[2]+"   "+(trainer==""?"":trainer+"   ")+place);
        if(ivText!=""||a[6]!="")row((a[6]==""?"":UI.T("徽章 ","Badge ")+a[6]+"   ")+(ivText==""?"":UI.T("个体值 ","IV ")+ivText),muted);
       }else if(a[0]=="T"){
        if(a.Length>=9&&a[7]=="1"&&!CountTrainer(a))continue;

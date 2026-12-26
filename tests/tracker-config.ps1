@@ -3103,8 +3103,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $open.Invoke($p,@('R',[int]$routeNumber))
      $cardHost=$t.GetField('dexPanel',$f).GetValue($p)
      $cardBody=$cardHost.Controls | Where-Object {$_.AutoScroll} | Select-Object -First 1
-     $portraits=@($cardBody.Controls | Where-Object {$_.Height -eq 81 -and $_.Tag})
+     $portraits=@($cardBody.Controls | Where-Object {$_.Height -eq 81 -and $_.Tag -and $_.Name -ne 'RivalTeam'})
      if($portraits.Count -ne @($entries | Where-Object {$_[3]}).Count){throw "Portrait count $code $routeNumber"}
+     if(!$entries[0][3]){
+      $rivals=@($cardBody.Controls | Where-Object {$_.Name -eq 'RivalTeam'})
+      if(!$cardBody.Controls['RivalBanner'] -or $rivals.Count -ne $entries.Count){throw "Rival overview $code $routeNumber"}
+      if($rivals[2].Right -gt $cardBody.ClientSize.Width){throw "Rival width $code"}
+      $pressRival=[Windows.Forms.Control].GetMethod('OnClick',$f)
+      $targetRival=$rivals[1].Tag
+      $pressRival.Invoke($rivals[1],@([EventArgs]::Empty))
+      if(!$cardBody.Controls['TrainerPortrait'] -or $cardBody.Controls['TrainerName'].Text -notlike "*#$targetRival"){throw "Rival team $code $targetRival"}
+      $pressRival.Invoke($cardBody.Controls['TrainerPortrait'],@([EventArgs]::Empty))
+      if(!$cardBody.Controls['RivalBanner']){throw "Rival return $code $targetRival"}
+     }
      if($portraits.Count -ge 6 -and $portraits[5].Bottom -gt $cardBody.ClientSize.Height){throw "Trainer card clipping $code"}
      $cardPic=New-Object Drawing.Bitmap 328,234
      try{
@@ -3149,7 +3160,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
         if($isDsTeam){
          if(@($bodyDex.Controls | Where-Object {$_.Name -like 'Member*'}).Count -ne $team.Count){throw "Team slots $code"}
          $activate=[Windows.Forms.Control].GetMethod('OnClick',$f)
-         if($r[3] -and !$bodyDex.Controls['TrainerPortrait']){throw "Trainer portrait $code $tid"}
+         if(!$bodyDex.Controls['TrainerPortrait']){throw "Trainer portrait $code $tid"}
          if($bodyDex.Controls['NextTrainer']){
          $activate.Invoke($bodyDex.Controls['NextTrainer'],@([EventArgs]::Empty))
          $activate.Invoke($bodyDex.Controls['PrevTrainer'],@([EventArgs]::Empty))
