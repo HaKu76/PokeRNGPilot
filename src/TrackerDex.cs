@@ -1594,10 +1594,11 @@ public partial class Pilot {
      var l=new Label{Text=value,ForeColor=color,UseMnemonic=false,AutoSize=true,MaximumSize=new Size(width,0)};
      l.Location=new Point(6,y);body.Controls.Add(l);y+=Math.Max(16,l.GetPreferredSize(new Size(width,0)).Height)+5;
     };
+    int jumpHeight=28;
     Action<string,int,string> jump=(target,index,prefix)=>{
      if(index<1||(target=="P"?!book.pokemon.ContainsKey(index):!book.text.ContainsKey(target+index)))return;
      var b=button(body,prefix+name(target,index)+"   ›",6,y,width,()=>go(target,index));
-     b.TextAlign=ContentAlignment.MiddleLeft;b.ForeColor=link;y+=30;
+     b.Height=jumpHeight;b.TextAlign=ContentAlignment.MiddleLeft;b.ForeColor=link;y+=jumpHeight+2;
     };
     int levelScroll=-1;
     Action<string> drawLevels=learned=>{
@@ -2394,12 +2395,15 @@ public partial class Pilot {
       }
      }
      }
+     bool sectionIsMethod=sections!=null&&sections.Count>1&&methods.Count==2&&
+      WildTitlePart(route.title,true)==EncounterName(methods[1]);
+     if(sectionIsMethod&&route.entries.Count<=5)jumpHeight=Math.Min(28,Math.Max(22,body.Font.Height+6));
      string area="",lastHorde="";
      int tileIndex=0,tileColumns=Math.Max(1,width/71);
      if(!specific||routeDisplay!=0)foreach(var a in route.entries)if(a[0]=="W"&&(filterKey==""||a[2]==filterKey)){
       if(area!=a[2]){
        area=a[2];
-       if(filterKey=="")row(EncounterName(area)+(GbaTracker?"    "+MethodProgress(route,area):""),gold);
+       if(filterKey==""&&!sectionIsMethod)row(EncounterName(area)+(GbaTracker?"    "+MethodProgress(route,area):""),gold);
       }
       int dexNumber=int.Parse(a[3]);
       if(MixedHorde(a)){

@@ -203,6 +203,35 @@ for v,area,weight,main,alt in ((23,"716",5,311,312),(23,"719",35,335,336),(25,"4
         counts={e[1]:n for e,w,n in horde_rows[game,area] if w==weight}
         assert counts==({main:4,alt:1} if game==v else {main:1,alt:4})
 
+# Hoenn has no PokéAPI Rock Smash rows outside the Mirage areas.
+# The tool specifies a location, not a floor or tide, for the two caves.
+rock_data=(ref6/"LocationTable6.cs").read_text(encoding="utf-8-sig").split("RockSmash_ORAS =")[1].split("RockSmash_XY =")[0]
+wild_rng=(ref6.parents[1]/"Core"/"WildRNG.cs").read_text(encoding="utf-8-sig")
+weights=list(map(int,re.search(r"\{ ([\d,]+) \}, // Rock Smash",wild_rng)[1].split(",")))
+assert weights==[50,30,15,4,1]
+rock_areas={194:"352",224:"403",230:"406",274:"360",280:"900437",294:"376",300:"900445"}
+rock_sections={"900437":"437","900445":"445"}
+for area,loc in rock_sections.items():
+    assert area not in areas
+    areas[area]=(loc,"Rock Smash")
+seen=set()
+for key,title,mon_ids,levels in re.findall(r"Location = (\d+), // ([^\n]+)\n\s+Species = new\[\]\{ (.*?) \},\s+Level = new byte\[\]\{ (.*?) \}",rock_data):
+    if int(key) not in rock_areas:
+        assert title.startswith("Mirage ")
+        continue
+    area=rock_areas[int(key)]
+    assert area not in seen and english[areas[area][0]]==title, (area,title)
+    seen.add(area)
+    for v in (25,26):
+        assert not any(e[0].startswith("RockSmash") for e in tables[v][area])
+        for dex,level,weight in zip(map(int,mon_ids.split(",")),map(int,levels.split(",")),weights,strict=True):
+            assert 1<=dex<=721 and 1<=level<=100
+            entry=("RockSmash",dex,level,level,False)
+            tables[v][area].add(entry)
+            rates[v,area,entry]+=weight
+        assert sum(rates[v,area,e] for e in tables[v][area] if e[0]=="RockSmash")==100
+assert seen==set(rock_areas.values())
+
 def location_names(language):
     path=ref.parent.parent/"Resources"/"text"/f"text_Location_sm_{language}.txt"
     return path.read_text(encoding="utf-8-sig").splitlines()
@@ -221,7 +250,7 @@ for version, code in versions.items():
             if section.startswith("(") and section.endswith(")"):
                 section=section[1:-1]
         suffix=(" · "+section) if section else ""
-        zh_suffix=suffix
+        zh_suffix=" · 碎岩" if area in rock_sections else suffix
         if area in ("1036","1038"):
             index=231 if area=="1038" else 7
             suffix=" · "+names_en[index]

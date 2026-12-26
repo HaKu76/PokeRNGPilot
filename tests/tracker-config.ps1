@@ -3630,10 +3630,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   if($code -match '^(GC6|GXX|EK|EC|BN|A2)'){
    $t.GetMethod('ReadRoutes',$f).Invoke($p,@())
    $ctrRoutes=$t.GetField('routes',$f).GetValue($p)
-   $total=@{GC6=29;GXX=40;EKJ=79;EK2=79;ECR=121;ECL=121;BND=100;BNE=99;A2A=123;A2B=123}
+   $total=@{GC6=29;GXX=40;EKJ=79;EK2=79;ECR=124;ECL=124;BND=100;BNE=99;A2A=123;A2B=123}
    if($ctrRoutes.Count -ne $total[$code.Substring(0,3)]){throw "XD/3DS routes $code $($ctrRoutes.Count)"}
    $clusters=$t.GetField('wildSections',$f).GetValue($p)
-   $expectedSections=@{GC6=27;GXX=34;EKJ=39;EK2=39;ECR=75;ECL=75;BND=49;BNE=48;A2A=69;A2B=69}
+   $expectedSections=@{GC6=27;GXX=34;EKJ=39;EK2=39;ECR=79;ECL=79;BND=49;BNE=48;A2A=69;A2B=69}
    if($code -match '^(BN|A2)'){
     $alola=$clusters['711']
     $open.Invoke($p,@('R',$alola[0]))
@@ -3708,6 +3708,25 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ambushRates=0
     $unratedHordes=0
     $mixedAreas=0
+    if($code -match '^EC'){
+     $expectedRock=@{'431'='75/28/50';'436'='74/17/5';'437'='299/12/1';'442'='75/36/5';'445'='75/34/5';'459'='74/15/15';'462'='74/15/50'}
+     foreach($locationKey in $expectedRock.Keys){
+      $matchCount=0
+      foreach($sectionId in $clusters[$locationKey]){
+       $section=$ctrRoutes[$sectionId-1]
+       $rockEntries=@($section.GetType().GetField('entries',$f).GetValue($section)|Where-Object {$_[2] -eq 'RockSmash'})
+       if(!$rockEntries.Count){continue}
+       $matchCount++
+       $rockResults=@($rockEntries|ForEach-Object {$_[3]+'/'+$_[4]+'/'+$_[6]})
+       if($expectedRock[$locationKey] -notin $rockResults){throw "Rock Smash $code $locationKey $rockResults"}
+       if($locationKey -in '437','445'){
+        if($section.GetType().GetField('entries',$f).GetValue($section).Count -ne $rockEntries.Count){throw "Rock floor $code $locationKey"}
+        $routeChecks+=$sectionId
+       }
+      }
+      if($matchCount -ne 1){throw "Rock section $code $locationKey $matchCount"}
+     }
+    }
     $restriction=$t.GetMethod('EncounterRestriction',$flags)
     for($ri=0;$ri -lt $ctrRoutes.Count;$ri++){
      $area=$ctrRoutes[$ri]
@@ -3749,7 +3768,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $expectedPeriods=if($code -match "^BN"){41}elseif($code -match "^A2"){23}else{0}
     if($timedAreas -ne $expectedPeriods){throw "Encounter periods $code $timedAreas"}
     $expectedLocks=@{EKJ=6;EK2=6;ECR=2;ECL=2;BND=14;BNE=14;A2A=8;A2B=8}
-    $expectedRates=@{EKJ=1088;EK2=1087;ECR=407;ECL=407;BND=673;BNE=684;A2A=592;A2B=592}
+    $expectedRates=@{EKJ=1088;EK2=1087;ECR=436;ECL=436;BND=673;BNE=684;A2A=592;A2B=592}
     if($code -match '^EK' -and ($hordeRates -ne 72 -or $ambushRates -ne 38 -or $mixedAreas -ne 10 -or $unratedHordes -ne 0)){throw "XY rates $code"}
     if($code -match '^EC' -and ($hordeRates -ne 108 -or $mixedAreas -ne 3 -or $unratedHordes -ne 6)){throw "ORAS rates $code"}
     if($marked -ne $expectedLocks[$code.Substring(0,3)] -or $ratesFound -ne $expectedRates[$code.Substring(0,3)]){throw "Encounter details $code $marked $ratesFound"}
