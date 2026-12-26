@@ -638,6 +638,18 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
      $liveHistory[0]=7
      if($shownMove.Invoke($histPanel,@(0)) -ne 0 -or $t.GetMethod('HitBody',$f).Invoke($histPanel,@(60,157)) -eq 10){throw "Untracked slot selectable $sampleCode"}
      $histPanel.DrawToBitmap($screenShot,$histPanel.ClientRectangle)
+     $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'Coverage'))
+     $trackedTypes=$t.GetField('customTypes',$f).GetValue($histPanel)
+     $t.GetMethod('CurrentCoverage',$f).Invoke($histPanel,@())
+     if($trackedTypes.Count){throw "Coverage exposed untracked foe $sampleCode"}
+     $refreshTracked=$t.GetMethod('RefreshOptions',$f)
+     $trackPref.SetValue($histPanel,$false)
+     $refreshTracked.Invoke($histPanel,@())
+     if(!$trackedTypes.Contains(0)){throw "Coverage missing live moves $sampleCode"}
+     $trackPref.SetValue($histPanel,$true)
+     $refreshTracked.Invoke($histPanel,@())
+     if($trackedTypes.Count){throw "Coverage stale after restoring tracking $sampleCode"}
+     $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'Home'))
      $liveHistory[0]=$backupMon[0]
      $ppPref.SetValue($histPanel,$false)
      if($shownPP.Invoke($histPanel,@($liveHistory.PSObject.BaseObject,1,'40')) -ne '40'){throw "Hidden tracked PP $sampleCode"}
@@ -1166,12 +1178,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $probe3.UpdateTeam($battle3,$null)
     $t.GetField('pick',$f).SetValue($probe3,6)
     if($moves3.Invoke($probe3,@(0)) -ne 0){throw "GBA initial PP $code"}
+    $probePage=$t.GetField('page',$f)
+    $probePage.SetValue($probe3,[Enum]::Parse($probePage.FieldType,'Coverage'))
+    $probeTypes=$t.GetField('customTypes',$f).GetValue($probe3)
+    $t.GetMethod('CurrentCoverage',$f).Invoke($probe3,@())
+    if($probeTypes.Count){throw "GBA unobserved coverage $code"}
     foreach($wrong in 'used3 7 456 1','used3 6 457 1','used3 6 456 165','used3 6 456 999','used3 6 456 55'){
      $probe3.UpdateTeam([string[]]($battle3+@($wrong)),$null)
      if($moves3.Invoke($probe3,@(0)) -ne 0){throw "GBA wrong action $code $wrong"}
     }
     $probe3.UpdateTeam([string[]]($battle3+@('used3 6 456 1')),$null)
     if($moves3.Invoke($probe3,@(0)) -ne 1){throw "GBA reported move $code"}
+    if($probeTypes.Count -ne 1 -or !$probeTypes.Contains(0)){throw "GBA first observed coverage $code"}
+    $probePage.SetValue($probe3,[Enum]::Parse($probePage.FieldType,'Home'))
     foreach($move3 in 1,45,52,242){
      $battle3[8]=$battle3[8].Replace(" $move3 10"," $move3 9")
      $probe3.UpdateTeam($battle3,$null)
@@ -2303,6 +2322,28 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $sync=$t.GetMethod('SyncCoverage',$f)
   $savedMoves=@($coverageSlots[0][12],$coverageSlots[0][14],$coverageSlots[0][16],$coverageSlots[0][18])
   $typesSelected=$t.GetField('customTypes',$f).GetValue($p)
+  if($code -match '^(AX|BP)'){
+   $gbaList=$t.GetField('coverageList',$f)
+   $gbaGroup=$t.GetField('coverageGroup',$f)
+   & $pressPanel ($p.Width-20) 42
+   if($navView.GetValue($p).ToString() -ne 'Coverage' -or $gbaList.GetValue($p)){throw "Coverage nested back $code"}
+   $coverageSlots[0][12]=52
+   $sync.Invoke($p,@($false))
+   & $pressPanel 12 42
+   $activeGroup=$gbaGroup.GetValue($p)
+   if($groups[0].Count -or !$gbaList.GetValue($p) -or !$groups[$activeGroup].Count){throw "Coverage first nonempty group $code"}
+   & $pressPanel 20 121
+   $sync.Invoke($p,@($false))
+   if($gbaGroup.GetValue($p) -ne 0){throw "Coverage explicit empty selection $code"}
+   & $pressPanel 20 67
+   & $pressPanel ($p.Width-20) 42
+   if(!$typesSelected.Contains(0) -or !$typesSelected.Contains(9) -or $gbaList.GetValue($p)){throw "Coverage preserve manual types $code"}
+   & $pressPanel ($p.Width-20) 42
+   if($navView.GetValue($p).ToString() -ne 'Menu'){throw "Coverage menu back $code"}
+   $coverageSlots[0][12]=$savedMoves[0]
+   & $pressPanel 215 88
+   & $pressPanel 12 42
+  }
   foreach($id in 12,32,49,68,69,82,90,101,117,149,162,165,243,283,329,248,251,353){
    foreach($slot in 12,14,16,18){$coverageSlots[0][$slot]=$id}
    $sync.Invoke($p,@($false))
@@ -3422,6 +3463,28 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }
     & $hpClick 12 'Right'
     if($hpTimer.Enabled -or $hpLabel.Invoke($hpPanel,@($slotMon,1)) -ne $hpName -or $hpType.Invoke($hpPanel,@(237,$slotMon)) -ne 1){throw "Hidden Power reset $code"}
+    $hpNavigate=$t.GetMethod('NavigatePanel',$f)
+    $hpPreview=$t.GetProperty('CoveragePreview',$f)
+    $hpTypes=$t.GetField('customTypes',$f).GetValue($hpPanel)
+    & $hpClick 12 'Left'
+    $hpNavigate.Invoke($hpPanel,@(23,$false))
+    if(!$hpPreview.GetValue($hpPanel) -or !$hpTypes.Contains(12) -or $hpTypes.Count -ne 1){throw "Coverage ignores Hidden Power preview $code"}
+    $hpEdit=$t.GetMethod('CoverageClick',$f)
+    $hpEdit.Invoke($hpPanel,@(133))
+    if($hpPreview.GetValue($hpPanel) -or $hpTypes.Count){throw "Coverage manual preview $code"}
+    $hpEdit.Invoke($hpPanel,@(131))
+    if(!$hpPreview.GetValue($hpPanel) -or !$hpTypes.Contains(12)){throw "Coverage restore preview $code"}
+    if($env:PRP_PREVIEW_DIR -and $code -in 'ADAJ','IRBJ'){
+     $img=New-Object Drawing.Bitmap 300,235
+     try{$hpPanel.DrawToBitmap($img,$hpPanel.ClientRectangle);$img.Save("$env:PRP_PREVIEW_DIR/hidden-coverage-$code.png")}finally{$img.Dispose()}
+    }
+    $hpNavigate.Invoke($hpPanel,@(20,$false))
+    if($hpType.Invoke($hpPanel,@(237,$slotMon)) -ne 1 -or $slotMon[3]){throw "Coverage preview leaked into profile $code"}
+    $hpNavigate.Invoke($hpPanel,@(16,$false))
+    & $hpClick 12 'Right'
+    $hpNavigate.Invoke($hpPanel,@(23,$false))
+    if($hpPreview.GetValue($hpPanel) -or !$hpTypes.Contains(1) -or $hpTypes.Contains(12)){throw "Coverage stale preview $code"}
+    $hpNavigate.Invoke($hpPanel,@(16,$false))
     & $hpClick 26 'Left'
     $hpRows[2]=$hpMon.Replace('124','125')
     $hpPanel.UpdateTeam($hpRows,$null)

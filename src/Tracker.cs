@@ -2048,7 +2048,7 @@ public partial class Pilot {
     if(skill==104||skill==113||skill==163||skill==164)ability=skill;
    }
    for(int i=0;i<4;i++){
-    int move=mon==null?0:(int)mon[12+i*2];
+    int move=ScreenMove(i);
     int type=UsesTypeMultiplier(move)?MoveType(move,mon):-1;
     if(generation>=6&&(coverageMoves[i]!=move||coverageTypes[i]!=type)){
      coverageMoves[i]=move;coverageTypes[i]=type;force=true;
@@ -2131,7 +2131,14 @@ public partial class Pilot {
     try{SavePanelOptions();}catch(IOException){}catch(UnauthorizedAccessException){}
    }
    else if(hit==131)CurrentCoverage();
-   else if(hit==130)coverageList=!coverageList;
+   else if(hit==130){
+    coverageList=!coverageList;
+    // Like Ironmon, open a populated group. An explicit choice of an empty group stays put while browsing.
+    if(GbaTracker&&coverageList&&coverageGroups[coverageGroup].Count==0){
+     int group=Array.FindIndex(coverageGroups,rows=>rows.Count>0);
+     if(group>=0){coverageGroup=group;coverageAnchor=coverageStart=0;}
+    }
+   }
    else if(hit>=120){coverageGroup=hit-120;coverageAnchor=coverageStart=0;}
    else{
     manualCoverage=true;
@@ -2140,8 +2147,16 @@ public partial class Pilot {
    }
    Invalidate();
   }
+  bool CoveragePreview{
+   get{
+    if(manualCoverage||!PreviewingHidden(ViewedMember))return false;
+    for(int i=0;i<4;i++)if(ScreenMove(i)==237)return true;
+    return false;
+   }
+  }
   string CoverageTip(int hit){
    if(hit==137)return "";
+   if(hit==131&&CoveragePreview)return moves[237]+"  "+typeNames[ActualHiddenType(ViewedMember[3])]+Environment.NewLine+UI.T("试算","Preview")+"  "+typeNames[hiddenPreview];
    if(hit==136)return expandedRows?UI.T("显示筛选","Show filters"):UI.T("展开列表","Expand list");
    if(hit>=140){
     int id=coverageGroups[coverageGroup][coverageStart+hit-140];
@@ -2157,11 +2172,11 @@ public partial class Pilot {
    const string white="FFFFFF",gold="FFE464",dim="B9B9C0";
    int w=Width;
    if(expandedRows){
-    label(UI.T("‹ 筛选","‹ Filters")+"   "+coverageFactors[coverageGroup]+"×   "+coverageGroups[coverageGroup].Count,8,39,gold);
+    label(UI.T("‹ 筛选","‹ Filters")+(CoveragePreview?"  ~ ":"   ")+coverageFactors[coverageGroup]+"×   "+coverageGroups[coverageGroup].Count,8,39,gold);
     label(UI.T("返回","Back"),w-44,39,gold);
    }else{
     label(UI.T("属性表","Types")+" ›",8,39,gold);
-    label(UI.T("当前招式","Moves"),81,39,manualCoverage?dim:gold);
+    label((CoveragePreview?"~":"")+UI.T("当前招式","Moves"),81,39,manualCoverage?dim:gold);
     label((finalOnly?"☑ ":"☐ ")+UI.T("最终进化","Final only"),w-140,39,finalOnly?gold:white);
     label(UI.T("返回","Back"),w-44,39,gold);
     for(int i=0;i<18;i++){
@@ -2616,7 +2631,7 @@ public partial class Pilot {
    return 1+bits*15/63;
   }
   bool PreviewingHidden(long[] mon){
-   return NdsRows&&hiddenPreview>0&&pick<6&&page==ViewPage.Home&&mon==ViewedMember&&SameEncounter(hiddenOwner,mon);
+   return NdsRows&&hiddenPreview>0&&pick<6&&(page==ViewPage.Home||page==ViewPage.Coverage)&&mon==ViewedMember&&SameEncounter(hiddenOwner,mon);
   }
   string HiddenHint(){
    var mon=ViewedMember;
@@ -3510,6 +3525,22 @@ public partial class Pilot {
     load.SetBounds(448,352,115,38);save.SetBounds(575,352,119,38);
     load.Anchor=save.Anchor=AnchorStyles.Right|AnchorStyles.Bottom;UI.PrimaryButton(save);
     dialog.Controls.AddRange(new Control[]{search,list,count,load,save});
+    Button bySpecies=null;
+    if(NdsRows){
+     count.Width=284;
+     bySpecies=new Button{Name="BrowseSpecies",Text=UI.T("遇见记录","Encounters")+"  ›",Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
+     bySpecies.SetBounds(310,352,126,38);
+     dialog.Controls.Add(bySpecies);
+     Action<int> browse=slot=>{
+      var viewer=TrackedSpeciesPage(slot);
+      foreach(Control control in dialog.Controls)control.Visible=false;
+      dialog.Controls.Add(viewer);viewer.BringToFront();viewer.SelectNextControl(null,true,true,true,false);
+     };
+     bySpecies.Click+=(s,e)=>browse(0);
+     list.ItemActivate+=(s,e)=>{
+      if(list.SelectedItems.Count==1&&list.SelectedItems[0].Tag!=null)browse((int)list.SelectedItems[0].Tag);
+     };
+    }
     Action populate=()=>{
      list.BeginUpdate();list.Items.Clear();
      try{
@@ -3520,10 +3551,15 @@ public partial class Pilot {
        string[] cols={(marked?"♥ ":"")+species[int.Parse(stats[mon[0]-1].Split()[0])-1],mon[1].ToString("X8"),RecordShiny(mon),hideValues&&encountered.Contains(pair.Key)?"—":IvText(mon[3]),
         encountered.Contains(pair.Key)?UI.T("对手","Foe"):UI.T("队伍","Party"),String.Join("  ",history[pair.Key])};
        if(String.Join(" ",cols).IndexOf(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0)
-        list.Items.Add(new ListViewItem(cols));
+        list.Items.Add(new ListViewItem(cols){Tag=encountered.Contains(pair.Key)?(object)(int)mon[0]:null});
       }
       count.Text=logError.Length>0?logError:list.Items.Count+UI.T(" 条记录"," records");
      }finally{list.EndUpdate();}
+    };
+    dialog.ControlRemoved+=(s,e)=>{
+     if(e.Control.Name!="TrackedSpecies"||dialog.Disposing||dialog.IsDisposed)return;
+     foreach(Control control in dialog.Controls)control.Visible=true;
+     populate();bySpecies.Focus();
     };
     load.Click+=(o,e)=>{using(var picker=new OpenFileDialog{Filter="PokeRNGPilot (*.tsv)|*.tsv"}){
      if(picker.ShowDialog(dialog)==DialogResult.OK){ReadRecords(picker.FileName,true);populate();}
@@ -3945,7 +3981,8 @@ public partial class Pilot {
   bool returnToMenu;
   void BackPanel(){
    HideHoverGrids();
-   if(page==ViewPage.Defense&&partyReturnSlot>=0){
+   if(GbaTracker&&page==ViewPage.Coverage&&coverageList)coverageList=false;
+   else if(page==ViewPage.Defense&&partyReturnSlot>=0){
     if(ViewedTarget(partyReturnSlot)!=null)pick=partyReturnSlot;
     partyReturnSlot=-1;
     page=ViewPage.Party;
@@ -5021,7 +5058,7 @@ public partial class Pilot {
         factor==1?dim:(factor>1)==defense?red:green);
       }
       label(defense?DefenseToggleText():
-       (!manualCoverage?UI.T("当前招式  ·  查看宝可梦打击面","Current moves · Matchups"):UI.T("自选攻击属性  ","Custom types  ")+customTypes.Count+UI.T(" 种  ·  修改"," · Edit")),9,212,gold);
+       (!manualCoverage?(CoveragePreview?"~":"")+UI.T("当前招式  ·  查看宝可梦打击面","Current moves · Matchups"):UI.T("自选攻击属性  ","Custom types  ")+customTypes.Count+UI.T(" 种  ·  修改"," · Edit")),9,212,gold);
      }
      return;
     }
