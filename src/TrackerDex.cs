@@ -1166,6 +1166,7 @@ public partial class Pilot {
    ReadRoutes();
    if(book==null)book=new DexBook(dexVersion,stats);
    if(kind=="F"){if(!formLevels.ContainsKey(selected)){kind="P";selected=0;}}
+   else if(kind=="W"){if(selected<1||!book.pokemon.ContainsKey(selected)||EncountersFor(selected)==null)selected=0;}
    else if(kind=="T"){if(!trainerTeams.ContainsKey(selected)){kind="R";selected=0;}}
    else if(selected<1||(kind=="R"?selected>routes.Count:kind=="P"?!book.pokemon.ContainsKey(selected):!book.text.ContainsKey(kind+selected)))selected=0;
    ReadMachines();

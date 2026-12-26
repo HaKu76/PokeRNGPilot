@@ -3067,6 +3067,8 @@ public partial class Pilot {
     if(hit==17)msg=WildRouteLink?RouteHint(0):UI.T("道路","Routes");
     if(hit==89)msg=BagTab(4);
     if(hit>=80&&hit<=86)msg=hit<=83?BagTab(hit-80):hit==84?UI.T("上一页","Previous"):hit==85?UI.T("下一页","Next"):UI.T("返回","Back");
+    if(hit>=600&&hit<600+cubeCount)msg=species[CubeDex(hit-600)-1];
+    if(hit==606)msg=UI.T("遇敌查询","Encounter Lookup")+" · "+species[CubeDex(cubeOrdinal-1)-1];
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
@@ -3131,6 +3133,8 @@ public partial class Pilot {
      return;
     }
     if(hit==18){NavigatePanel(15);return;}
+    if(hit>=600&&hit<=605){CycleCubeEnemy(hit-600+1-cubeOrdinal);return;}
+    if(hit==606){OpenDex("W",CubeDex(cubeOrdinal-1));return;}
     if(hit==17||hit==56){
      HideRouteGrid();
      string method=null;
@@ -3469,6 +3473,11 @@ public partial class Pilot {
     if(x<Width-54&&OpponentDexHit(19))return 19;
     return hideValues&&pick>=6?-1:9;
    }
+   if(y>=111&&y<134&&x>=6&&CubeStrip){
+    int index=(x-6)/CubeSpan;
+    if(index<cubeCount)return 600+index;
+    if(CubeLookup().Contains(x,y))return 606;
+   }
    if(y>=111&&y<134&&(RouteShortcut(ViewedMember).Contains(x,y)||
       WildRouteLink&&x>=6&&x<Width-122))return 17;
    if(TrainerStrip&&y>=111&&y<134&&x>=6&&x<Math.Min(Width-122,56+16*trainerTeams[opposingTrainer].Count))return 78;
@@ -3490,16 +3499,29 @@ public partial class Pilot {
   string[] cubeSource;
   uint? cubeOwner;
   int cubeSlot,cubeCount,cubeOrdinal;
+  readonly int[] cubeSpecies=new int[6];
+  bool CubeStrip{get{return CubeStats&&pick==6&&cubeCount>0&&pinnedFoe==null&&ViewedMember!=null;}}
+  int CubeSpan{get{return Math.Min(23,Math.Max(1,(Width-150-(showPid||PokerusText(ViewedMember)!=""?56:0))/cubeCount));}}
+  int CubeDex(int index){return int.Parse(stats[cubeSpecies[index]-1].Split()[0]);}
+  Rectangle CubeLookup(){
+   ReadRoutes();
+   return EncountersFor(CubeDex(cubeOrdinal-1))==null?Rectangle.Empty:new Rectangle(6+cubeCount*CubeSpan,111,22,23);
+  }
   string[] SelectCubeEnemy(string[] data,uint? trainer,int step){
    // real96 exposes party order, not battlefield positions. Keep the raw
    // snapshot intact for automation and for repeated wheel navigation.
    string line=Array.Find(data,s=>s.StartsWith("cube-roster "));
    string[] tail=line==null?null:line.Substring(12).Split('|');
-   cubeSource=null;cubeCount=cubeOrdinal=0;
+   cubeSource=null;cubeCount=cubeOrdinal=0;Array.Clear(cubeSpecies,0,6);
    if(tail==null||tail.Length!=5){cubeSlot=0;return data;}
    string[] rows=new[]{data[8],tail[0],tail[1],tail[2],tail[3],tail[4]};
    var occupied=new List<int>();
-   for(int i=0;i<6;i++)if(rows[i]!="-"&&rows[i].Length>0)occupied.Add(i);
+   for(int i=0;i<6;i++){
+    int id;
+    if(!int.TryParse(rows[i].Split(' ')[0],out id)||id<1||id>stats.Length||String.IsNullOrEmpty(stats[id-1])||stats[id-1]=="0")continue;
+    cubeSpecies[occupied.Count]=id;
+    occupied.Add(i);
+   }
    cubeCount=occupied.Count;
    if(cubeCount==0){cubeSlot=0;return data;}
    int current=Math.Max(0,occupied.IndexOf(cubeSlot));
@@ -3589,7 +3611,7 @@ public partial class Pilot {
    int tile=ReadPlayerTile(Array.Find(data,line=>line.StartsWith("player-tile ")));
    bool knownTrainer=trainer.HasValue||uint.TryParse(data[1],out id);
    bool wildEncounter=knownTrainer&&NdsRows&&Array.IndexOf(data,"wild-encounter")>=0;
-   string key=cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+terrainLine+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
+   string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+terrainLine+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
    ordinaryTriple=tripleLayout;
    if(last==key){AdvanceGbaButtons(data[0]);return;}
    int previousRoute=currentRoute;
@@ -3888,8 +3910,10 @@ public partial class Pilot {
      box(203,24,span-10,3,"41414A");
      box(203,24,Math.Max(1,(span-10)*repelSteps/repelDuration),3,ink);
     }else if(CubeStats&&cubeCount>1&&pinnedFoe==null){
-     label(IsShiny(slots[6])?"★":UI.T("对手","Foe"),foeLeft+4,10,IsShiny(slots[6])?gold:"FF9393");
-     label(cubeOrdinal+"/"+cubeCount,foeLeft+foeWidth-28,10,white);
+     bool stacked=foeWidth<60,shiny=IsShiny(slots[6]);
+     int center=foeLeft+foeWidth/2;
+     label(shiny?"★":UI.T("对手","Foe"),stacked?center-(shiny?6:UI.English?9:12):foeLeft+4,stacked?2:10,shiny?gold:"FF9393");
+     label(cubeOrdinal+"/"+cubeCount,stacked?center-9:foeLeft+foeWidth-28,stacked?17:10,white);
     }else label(IsShiny(slots[6])?UI.T("异色","★"):UI.T("对手","Foe"),foeLeft+(foeWidth-24)/2,10,slots[6]==null?"858998":IsShiny(slots[6])?gold:"FF9393");
     }
     box(w-57,0,29,32,page==ViewPage.Menu||page==ViewPage.Extras||hover==15?"41414A":"232326");
@@ -4325,6 +4349,17 @@ public partial class Pilot {
      label(UI.T("队伍 ›","Team ›"),11+16*count,116,hover==78?gold:white);
      if(showPid&&infection==""&&split>=16*count+108)
       label(a[1].ToString("X8"),split-54,116,dim);
+    }else if(CubeStrip){
+     int span=CubeSpan;
+     for(int i=0;i<cubeCount;i++){
+      int x=6+i*span;
+      if(hover==600+i)box(x,111,span,22,"34343A");
+      Sprite(g,cubeSpecies[i],x,111+(22-span)/2,span);
+      if(i+1==cubeOrdinal)box(x,131,span,2,gold);
+     }
+     var lookup=CubeLookup();
+     if(!lookup.IsEmpty)DrawRouteShortcut(g,lookup,hover==606?gold:dim);
+     if(showPid&&infection=="")label(a[1].ToString("X8"),split-54,116,dim);
     }else if(showPid)label("PID "+a[1].ToString("X8"),10,116,dim);
     if(infection!="")label(infection,split-54,116,(a[21]&15)>0?red:dim);
     if(OpponentDexHit(hover))box(split+1,35,67,98,"34343A");

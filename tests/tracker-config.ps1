@@ -1487,6 +1487,39 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($live.GetValue($p)[6][0] -ne 25 -or $roster[8] -ne '-'){throw "Cube sixth slot $code"}
    $cycle.Invoke($p,@(-1))
    if($t.GetField('cubeSlot',$f).GetValue($p) -ne 2){throw "Cube reverse $code"}
+   $oldWidth=$p.Width
+   $oldPid=$t.GetField('showPid',$f).GetValue($p)
+   $targetDex=if($code -eq 'GC6J'){176}else{27}
+   $six=[string[]]$roster.Clone()
+   $six[8]=$gcRows[2] -replace '^1 ',"$targetDex "
+   $six[-1]='cube-roster '+((2,3,4,5,25 | ForEach-Object {$gcRows[2] -replace '^1 ',"$_ "}) -join '|')
+   $p.UpdateTeam($six,$null)
+   $t.GetMethod('SelectBattler',$f).Invoke($p,@(6,$true))
+   $clickRoster=$t.GetMethod('OnMouseDown',$f)
+   foreach($w in 300,328,355){
+    $p.Width=$w
+    $t.GetField('showPid',$f).SetValue($p,($w -ne 328))
+    $span=$t.GetProperty('CubeSpan',$f).GetValue($p)
+    foreach($pos in 5,0){
+     $x=8+$pos*$span
+     if($t.GetMethod('Hit',$f).Invoke($p,@($x,120)) -ne (600+$pos)){throw "Roster hit $code $w"}
+     $clickRoster.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,$x,120,0)))
+     if($t.GetField('cubeSlot',$f).GetValue($p) -ne $pos){throw "Roster click $code $w"}
+    }
+    $lens=$t.GetMethod('CubeLookup',$f).Invoke($p,@())
+    if($lens.IsEmpty -or $lens.Right -gt ($w-122)){throw "Roster lookup $code $w"}
+    if($env:PRP_PREVIEW_DIR){
+     $shot=[Drawing.Bitmap]::new($p.Width,$p.Height)
+     try{$p.DrawToBitmap($shot,$p.ClientRectangle);$shot.Save("$env:PRP_PREVIEW_DIR/roster-$code-$w.png")}finally{$shot.Dispose()}
+    }
+   }
+   $clickRoster.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,($lens.Left+8),120,0)))
+   $lookupPanel=$t.GetField('dexPanel',$f).GetValue($p)
+   if(!$lookupPanel){throw "Roster dex $code"}
+   $lookupPanel.Dispose()
+   $p.Width=$oldWidth
+   $t.GetField('showPid',$f).SetValue($p,$oldPid)
+   $t.GetMethod('SelectBattler',$f).Invoke($p,@(0,$true))
    $p.UpdateTeam($gcRows,$null)
    if($live.GetValue($p)[6] -or $t.GetField('cubeSource',$f).GetValue($p)){throw "Cube stale opponent $code"}
    $cubeCare=$t.GetField('daycareData',$f)
