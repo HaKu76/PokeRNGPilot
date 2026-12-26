@@ -62,7 +62,7 @@ try{
  $events=[Reflection.BindingFlags]'Instance,NonPublic'
  $keys=[Windows.Forms.Control].GetMethod('OnKeyDown',$events)
  $keys.Invoke($rows,@([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]::Control -bor [Windows.Forms.Keys]::A)))
- if($rows.SelectedItems.Count -ne 2){throw 'Select all saves'}
+ if(!$rows.CheckBoxes -or $rows.CheckedItems.Count -ne 2 -or $rows.SelectedItems.Count -ne 2){throw 'Select all saves'}
  $click=[Windows.Forms.Control].GetMethod('OnMouseDown',$events)
  $point=$rows.Items[1].Bounds.Location
  $click.Invoke($rows,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,($point.X+8),($point.Y+4),0)))
@@ -71,11 +71,23 @@ try{
  $opening=[Windows.Forms.ToolStripDropDown].GetMethod('OnOpening',$events)
  $opening.Invoke($menu,@([ComponentModel.CancelEventArgs]::new()))
  if(@($menu.Items|Where-Object Available).Count -ne 1 -or $menu.Items[3].Text -notmatch '2'){throw 'Multi-save menu'}
- $rows.Items[1].Selected=$false
+ $rows.Items[1].Checked=$false
+ if($rows.CheckedItems.Count -ne 1 -or $rows.SelectedItems.Count -ne 1){throw 'Uncheck one save'}
  $opening.Invoke($menu,@([ComponentModel.CancelEventArgs]::new()))
  if(@($menu.Items|Where-Object Available).Count -ne 4){throw 'Single-save menu'}
+ $rows.Items[0].Checked=$false
+ if($rows.SelectedItems.Count){throw 'Stale selection after unchecking'}
  $click.Invoke($rows,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,($point.X+8),($point.Y+4),0)))
  if($rows.SelectedItems.Count -ne 1 -or !$rows.Items[1].Selected){throw 'Right click on unselected save'}
+ $rows.Items[0].Checked=$true
+ $rows.Items[1].Checked=$true
+ if($env:PRP_PREVIEW_DIR){
+  $preview=New-Object Drawing.Bitmap $form.Width,$form.Height
+  try{$form.DrawToBitmap($preview,$([Drawing.Rectangle]::new(0,0,$form.Width,$form.Height)));$preview.Save((Join-Path $env:PRP_PREVIEW_DIR "save-check.png"))}finally{$preview.Dispose()}
+ }
+ $rows.Items[0].Selected=$false
+ $opening.Invoke($menu,@([ComponentModel.CancelEventArgs]::new()))
+ if($menu.Items[3].Text -notmatch '2'){throw 'Checked saves lost after focus change'}
  'Save multi-select and context menu OK'
  if($env:PRP_RECYCLE_TEST -eq '1'){
   Add-Type @"
@@ -95,7 +107,7 @@ public static class SavePromptTest {
 "@
   $temporary=@($rows.Items|ForEach-Object {$_.Tag})
   foreach($path in $temporary){if(!$path.StartsWith($root+'\')){throw 'Expected temporary saves'}}
-  $rows.Items[0].Selected=$true
+  if($rows.CheckedItems.Count -ne 2){throw 'Missing checks before delete'}
   $timer=[Windows.Forms.Timer]::new()
   $timer.Interval=100
   $timer.Add_Tick({if([SavePromptTest]::Answer($form.Handle,$answer)){$timer.Stop()}elseif([DateTime]::Now -gt $deadline){[Environment]::Exit(32)}})
@@ -118,6 +130,7 @@ public static class SavePromptTest {
  }
  $query=$form.Controls['SearchSaves']
  $query.Text='test-note'
+ if($rows.CheckedItems.Count){throw 'Hidden checks after filter'}
  if($rows.Items.Count -ne 1 -or $rows.Items[0].Text -ne 'NDS' -or $rows.Items[0].SubItems[4].Text -ne 'test-note'){throw 'Note search or platform isolation'}
  $writeNote.Invoke($null,@([string]$memo,''))
  if(Test-Path -LiteralPath $memo){throw 'Note clear'}

@@ -51,6 +51,13 @@ public sealed partial class Library {
  }
  [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,PreserveSig=false)]
  static extern void SHCreateItemFromParsingName(string path,IntPtr bind,ref Guid id,out IntPtr item);
+ static ListViewItem[] SaveSelection(ListView rows){
+  return rows.CheckedIndices.Count>0?rows.CheckedItems.Cast<ListViewItem>().ToArray():rows.SelectedItems.Cast<ListViewItem>().ToArray();
+ }
+ static string SingleSave(ListView rows){
+  if(rows.CheckedIndices.Count>0)return rows.CheckedIndices.Count==1?(string)rows.CheckedItems[0].Tag:null;
+  return rows.SelectedItems.Count==1?(string)rows.SelectedItems[0].Tag:null;
+ }
  static void RecycleBattery(string save,long ticks,long size,IntPtr owner){
   using(new SaveLease(save,true))RecycleFile(save,ticks,size,owner,true);
  }
@@ -158,7 +165,7 @@ public sealed partial class Library {
    string linked=null;
    menu.Opening+=(s,e)=>{
     linked=null;
-    string save=rows.SelectedItems.Count==1?rows.SelectedItems[0].Tag as string:null;
+    string save=SingleSave(rows);
     profile.Visible=save!=null&&known.TryGetValue(save,out linked);
     profile.Enabled=linked!=null&&File.Exists(linked)&&(active==null||active==linked);
    };
@@ -338,11 +345,11 @@ public sealed partial class Library {
   query.SetBounds(244,18,524,28);
   var refresh=new Button{Text=UI.T("刷新","Refresh"),Anchor=AnchorStyles.Top|AnchorStyles.Right};
   refresh.SetBounds(782,14,110,34);
-  var rows=new ListView{Name="AllSaves",View=View.Details,FullRowSelect=true,MultiSelect=true,HideSelection=false,
+  var rows=new ListView{Name="AllSaves",CheckBoxes=true,View=View.Details,FullRowSelect=true,MultiSelect=true,HideSelection=false,
    ShowItemToolTips=true,HeaderStyle=ColumnHeaderStyle.Nonclickable,BorderStyle=BorderStyle.FixedSingle,
    Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right};
   rows.SetBounds(18,62,874,328);
-  rows.Columns.Add(UI.T("平台","System"),80);
+  rows.Columns.Add(UI.T("平台","System"),102);
   rows.Columns.Add(UI.T("游戏与版本","Game / version"),209);
   rows.Columns.Add(UI.T("存档文件","Save file"),244);
   rows.Columns.Add(UI.T("修改时间","Modified"),179);
@@ -375,13 +382,16 @@ public sealed partial class Library {
   sizeColumns();
   dlg.CancelButton=close;
   var entries=new System.Collections.Generic.List<ListViewItem>();
-  Func<string> selected=()=>rows.SelectedItems.Count!=1?null:(string)rows.SelectedItems[0].Tag;
+  Func<string> selected=()=>SingleSave(rows);
   var cards=new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
   var backups=new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
   Func<string,bool> isCard=f=>f!=null&&cards.ContainsKey(f);
+  bool syncing=false;
   Action updateCard=()=>{
-   int count=rows.SelectedIndices.Count;
-   if(count>1)summary.Text=UI.T("已选 "+count+" / "+rows.Items.Count+" 项",count+" of "+rows.Items.Count+" selected");
+   if(syncing)return;
+   int marked=rows.CheckedIndices.Count;
+   int count=marked>0?marked:rows.SelectedIndices.Count;
+   if(marked>0||count>1)summary.Text=UI.T("已选 "+count+" / "+rows.Items.Count+" 项",count+" of "+rows.Items.Count+" selected");
    else summary.Text=home!=null?rows.Items.Count+UI.T(" 项"," items"):rows.Items.Count==0?UI.T("未找到游戏内存档","No in-game saves found"):rows.Items.Count+UI.T(" 项   ·   仅游戏内存档"," items   ·   In-game saves only");
    import.Text=filter.Text=="NGC"?UI.T("导入为 GCI…","Import as GCI…"):UI.T("导入存档…","Import save…");
    string f=selected();
@@ -394,6 +404,14 @@ public sealed partial class Library {
    import.Enabled=true;
   };
   rows.SelectedIndexChanged+=(s,e)=>updateCard();
+  rows.ItemChecked+=(s,e)=>{
+   if(syncing)return;
+   syncing=true;
+   try{
+    foreach(ListViewItem item in rows.Items)if(item.Selected!=item.Checked)item.Selected=item.Checked;
+   }finally{syncing=false;}
+   updateCard();
+  };
   Func<string,string> notePath=f=>backups.ContainsKey(f)?f+".txt":SaveNotePath(root,f,isCard(f)&&cards[f]!=f);
   Action loadCards=()=>{
    cards.Clear();
@@ -414,13 +432,16 @@ public sealed partial class Library {
   };
   Action render=()=>{
    string prior=selected(),term=query.Text.Trim();
+   syncing=true;
    rows.BeginUpdate();rows.Items.Clear();
+   foreach(var item in entries)item.Checked=false;
    foreach(var item in entries){
     if(filter.SelectedIndex>0&&item.Text!=filter.Text)continue;
     if((item.SubItems[1].Text+" "+item.SubItems[2].Text+" "+item.SubItems[4].Text).IndexOf(term,StringComparison.OrdinalIgnoreCase)<0)continue;
     rows.Items.Add(item);item.Selected=(string)item.Tag==prior;
    }
    rows.EndUpdate();
+   syncing=false;
    if(rows.Items.Count>0&&selected()==null)rows.Items[0].Selected=true;
    if(selected()!=null)rows.SelectedItems[0].EnsureVisible();
 
@@ -524,6 +545,13 @@ public sealed partial class Library {
   if(home!=null)export=menu.Items.Add(UI.T("导出存档…","Export save…"));
   rows.ContextMenuStrip=menu;
   dlg.Disposed+=(s,e)=>menu.Dispose();
+  rows.MouseUp+=(s,e)=>{
+   if(e.Button!=MouseButtons.Left||(Control.ModifierKeys&(Keys.Control|Keys.Shift))==0||
+      (rows.HitTest(e.Location).Location&ListViewHitTestLocations.StateImage)!=0)return;
+   syncing=true;
+   try{foreach(ListViewItem row in rows.Items)row.Checked=row.Selected;}
+   finally{syncing=false;updateCard();}
+  };
   rows.MouseDown+=(s,e)=>{
    if(e.Button!=MouseButtons.Right)return;
    var row=rows.GetItemAt(e.X,e.Y);
@@ -534,7 +562,7 @@ public sealed partial class Library {
   string target=null;
   ListViewItem[] targets=null;
   menu.Opening+=(s,e)=>{
-   targets=rows.SelectedItems.Cast<ListViewItem>().ToArray();
+   targets=SaveSelection(rows);
    target=selected();
    e.Cancel=targets.Length==0;
    snapshot.Visible=note.Visible=reveal.Visible=target!=null;
@@ -552,7 +580,7 @@ public sealed partial class Library {
   };
   note.Click+=(s,e)=>edit(target);
   reveal.Click+=(s,e)=>show(target);
-  rows.ItemActivate+=(s,e)=>show(selected());
+  rows.ItemActivate+=(s,e)=>{if(rows.SelectedItems.Count==1&&selected()==(string)rows.SelectedItems[0].Tag)show(selected());};
   Action<ListViewItem[]> recycleSelection=selection=>{
    if(selection==null||selection.Length==0)return;
    var files=selection.Select(row=>(string)row.Tag).ToArray();
@@ -608,10 +636,17 @@ public sealed partial class Library {
    if(e.KeyData==(Keys.Control|Keys.A)){
     e.SuppressKeyPress=true;
     rows.BeginUpdate();
-    try{foreach(ListViewItem row in rows.Items)row.Selected=true;}finally{rows.EndUpdate();}
+    syncing=true;
+    try{foreach(ListViewItem row in rows.Items)row.Checked=row.Selected=true;}
+    finally{rows.EndUpdate();syncing=false;updateCard();}
+   }else if(e.KeyData==Keys.Escape&&rows.CheckedIndices.Count>0){
+    e.SuppressKeyPress=true;
+    syncing=true;
+    try{foreach(ListViewItem row in rows.Items)row.Checked=row.Selected=false;}
+    finally{syncing=false;updateCard();}
    }else if(e.KeyData==Keys.Delete){
     e.SuppressKeyPress=true;
-    recycleSelection(rows.SelectedItems.Cast<ListViewItem>().ToArray());
+    recycleSelection(SaveSelection(rows));
    }
   };
   query.TextChanged+=(s,e)=>render();filter.SelectedIndexChanged+=(s,e)=>render();
