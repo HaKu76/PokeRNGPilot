@@ -707,18 +707,18 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     $quick.Invoke($histPanel,@(0))
     $t.GetMethod('OpenDex',$f).Invoke($histPanel,@('P',0))
     $dexHost=$panelField.GetValue($histPanel)
-    $idx=$dexHost.Controls.Find('DexIndex',$true)[0]
-    $idx.SelectedIndex=30
+    $cards=$dexHost.Controls.Find('PokemonGrid',$true)[0]
+    $start=$cards.Controls[0].Tag
     $quick.Invoke($histPanel,@(0))
     $quick.Invoke($histPanel,@(1))
-    $selectedRow=$idx.SelectedIndex
-    $firstRow=$idx.TopIndex
-    if($selectedRow -le 30){throw 'Dex pad paging'}
-    [Windows.Forms.Control].GetMethod('OnKeyDown',$f).Invoke($idx,@([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]::Enter)))
-    if(!$idx.IsDisposed){throw 'Dex index navigation'}
+    $selectedRow=$cards.Controls[0].Tag
+    if($selectedRow -le $start){throw 'Dex pad paging'}
+    $query=$dexHost.Controls.Find('DexQuery',$true)[0]
+    [Windows.Forms.Control].GetMethod('OnKeyDown',$f).Invoke($query,@([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]::Enter)))
+    if(!$cards.IsDisposed){throw 'Dex index navigation'}
     $quick.Invoke($histPanel,@(513))
-    $restored=$dexHost.Controls.Find('DexIndex',$true)[0]
-    if($restored.SelectedIndex -ne $selectedRow -or $restored.TopIndex -ne $firstRow){throw 'Dex list position'}
+    $restored=$dexHost.Controls.Find('PokemonGrid',$true)[0]
+    if($restored.Controls[0].Tag -ne $selectedRow){throw 'Dex grid position'}
     $t.GetMethod('ProcessCmdKey',$f).Invoke($histPanel,@((New-Object Windows.Forms.Message).PSObject.BaseObject,[Windows.Forms.Keys]::Escape))|Out-Null
     if(!$dexHost.IsDisposed){throw 'Dex keyboard back'}
     if($t.GetField('pick',$f).GetValue($histPanel) -ne 6){throw 'GBA lost selection'}
@@ -3077,6 +3077,39 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if(!$gridHost.Controls.Find('TeamSpecies',$true).Length){throw "Trainer grid jump $code"}
     $t.GetField('dexBack',$f).GetValue($p).Invoke()
     if($gridHost.Controls.Find('TrainerGrid',$true)[0].Controls[0].Tag -ne $nextId){throw "Trainer grid return $code"}
+    $gridHost.Dispose()
+    $open.Invoke($p,@('P',0))
+    $gridHost=$t.GetField('dexPanel',$f).GetValue($p)
+    $pg=$gridHost.Controls.Find('PokemonGrid',$true)[0]
+    $psort=$gridHost.Controls.Find('PokemonSort',$true)[0]
+    $pfilt=$gridHost.Controls.Find('PokemonFilter',$true)[0]
+    $pq=$gridHost.Controls.Find('DexQuery',$true)[0]
+    $pq.Text='#001'
+    if($pg.Controls.Count -ne 1 -or $pg.Controls[0].Tag -ne 1){throw "Dex number $code"}
+    $pfilt.SelectedIndex=1
+    $pq.Text=$t.GetField('abilities',$f).GetValue($p)[64]
+    if($pg.Controls[0].Tag -ne 1){throw "Dex ability $code"}
+    $pfilt.SelectedIndex=2
+    $pq.Text=$t.GetField('moves',$f).GetValue($p)[33]
+    if($pg.Controls[0].Tag -ne 1){throw "Dex move $code"}
+    $pq.Text=''
+    foreach($idx in 2..8){
+     $psort.SelectedIndex=$idx
+     $prevScore=9999
+     foreach($card in $pg.Controls){
+      $stats=[int[]]$gridData[$card.Tag][4].Split(' ')
+      $score=if($idx -eq 2){($stats | Measure-Object -Sum).Sum}else{$stats[$idx-3]}
+      if($score -gt $prevScore){throw "Dex order $code $idx"}
+      $prevScore=$score
+     }
+    }
+    $firstId=$pg.Controls[0].Tag
+    $t.GetField('dexPage',$f).GetValue($p).Invoke(1)
+    $nextId=$pg.Controls[0].Tag
+    if($firstId -eq $nextId){throw "Dex page $code"}
+    $pressGrid.Invoke($pg.Controls[0],@([EventArgs]::Empty))
+    $t.GetField('dexBack',$f).GetValue($p).Invoke()
+    if($gridHost.Controls.Find('PokemonGrid',$true)[0].Controls[0].Tag -ne $nextId){throw "Dex return $code"}
     $gridHost.Dispose()
    }
    $open.Invoke($p,@('M',0))
