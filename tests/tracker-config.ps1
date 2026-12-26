@@ -4952,6 +4952,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $rec5At=$partyAt+0x4bf8
     $sample5=New-Object byte[] 472
     foreach($id in 0..67){$sample5[$id*4]=100+$id}
+    foreach($id in 68..167){[BitConverter]::GetBytes([uint16](65000+$id)).CopyTo($sample5,(272+2*($id-68)))}
     $words.Invoke($null,@($sample5.PSObject.BaseObject,0,472,[uint32]1234))
     $invalid5=New-Object byte[] 480
     $sample5.CopyTo($invalid5,4)
@@ -5563,11 +5564,28 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "records-$code.png"))}
-     if($extraStats.Text -notmatch '2/2'){throw "Missing second page $code"}
+     if($extraStats.Text -notmatch '2/3'){throw "Missing second page $code"}
      $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "links-$code.png"))}
+     $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
+     $detailList=$sv.Controls.Find('recordDetails5',$true)[0]
+     $expectedSize=if($bw){53}else{62}
+     if($detailList.Items.Count -ne $expectedSize){throw "Gen5 detail count $code $($detailList.Items.Count)"}
+     $detailValues=$t.GetField('details5',$f).GetValue($p)
+     if($detailValues[0] -ne 102 -or $detailValues[24] -ne 151 -or $detailValues[25] -ne 65071 -or $detailValues[-1] -ne 65129){throw "Gen5 detail offsets $code"}
+     if($detailList.Items.Contains(21) -eq $bw -or $detailList.Items.Contains(61) -eq $bw){throw "Gen5 sequel only $code"}
+     $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bmp.Save("$env:PRP_PREVIEW_DIR/details5-$code.png")}
+     $detailList.TopIndex=16
      $readExtra=$t.GetMethod('ReadCounts5',$f)
+     $allRecords=@($liveRows -match '^counts5 ')[0]
+     $readExtra.Invoke($p,(,$allRecords.Replace(' 65071 ',' 65535 ')))
+     if($detailList.TopIndex -ne 16 -or $t.GetField('details5',$f).GetValue($p)[25] -ne 65535){throw "Gen5 scroll and upper bound $code"}
+     $readExtra.Invoke($p,(,$allRecords.Replace(' 65071 ',' 65536 ')))
+     if($t.GetField('details5',$f).GetValue($p) -or $detailList.Items.Count -ne 1 -or $t.GetField('counts5',$f).GetValue($p).Length -ne 24){throw "Invalid short record $code"}
+     $readExtra.Invoke($p,(,('counts5 '+(1..24 -join ' '))))
+     if($t.GetField('details5',$f).GetValue($p) -or $t.GetField('counts5',$f).GetValue($p).Length -ne 24){throw "Legacy 24 records $code"}
      $readExtra.Invoke($p,(,'counts5 1 2 3'))
      if($t.GetField('counts5',$f).GetValue($p)){throw "Truncated extra stats $code"}
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)

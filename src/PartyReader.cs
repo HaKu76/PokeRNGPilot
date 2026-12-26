@@ -241,6 +241,77 @@ internal sealed class PartyReader {
  // PKHeX SaveBlockAccessor5BW/B2W2, PlayerData5, Misc5 and Zukan5.
  // Party member 1 starts eight bytes into block 26. Count species, not forms.
  // SaveBlockAccessor5BW/B2W2 block 38, PKHeX Record5 and RecordList_5.
+ internal sealed class RecordField5 {
+  internal readonly int id;
+  internal readonly string name;
+  internal RecordField5(int key,string label){id=key;name=label;}
+  internal bool SequelOnly{get{return id>=48&&id<=51||id>=125;}}
+ }
+ // Named entries in PKHeX RecordList_5 beyond the original two pages.
+ internal static readonly RecordField5[] ExtraFields5={
+  new RecordField5(2,"Storyline Completed Time"),
+  new RecordField5(3,"Times Bicycled"),
+  new RecordField5(22,"TVs Watched"),
+  new RecordField5(24,"Pokemon Defeated"),
+  new RecordField5(25,"EXP Earned (highest)"),
+  new RecordField5(26,"EXP Earned (today)"),
+  new RecordField5(28,"Mail Sent"),
+  new RecordField5(29,"Nicknames Given"),
+  new RecordField5(30,"Premier Balls earned"),
+  new RecordField5(31,"Nimbasa Stadium Battles"),
+  new RecordField5(35,"IR Trades"),
+  new RecordField5(36,"IR Battles"),
+  new RecordField5(37,"IR Wins"),
+  new RecordField5(38,"IR Losses"),
+  new RecordField5(41,"Times used Fly"),
+  new RecordField5(42,"Trash Cans Checked"),
+  new RecordField5(43,"Hidden Items Found"),
+  new RecordField5(44,"Pass Powers Used"),
+  new RecordField5(45,"Pokemon Caught in Entralink"),
+  new RecordField5(46,"Super Effective Moves Used"),
+  new RecordField5(47,"Times Challenged Battle Subway"),
+  new RecordField5(48,"Tower/Treehollow Trainers Defeated"),
+  new RecordField5(49,"Balloon Game Total Points"),
+  new RecordField5(50,"Highest Box Office Gross"),
+  new RecordField5(51,"Total Box Office Gross"),
+  new RecordField5(71,"Champion Beaten"),
+  new RecordField5(72,"Healed with Mom"),
+  new RecordField5(73,"Used Splash"),
+  new RecordField5(74,"Used Struggle"),
+  new RecordField5(75,"Noneffective move used on you"),
+  new RecordField5(76,"Own Pokémon Attacked"),
+  new RecordField5(77,"Own Pokémon Fainted"),
+  new RecordField5(78,"Failed to Run"),
+  new RecordField5(79,"Pokemon Fled"),
+  new RecordField5(80,"Failed Fishing"),
+  new RecordField5(81,"Pokemon defeated (highest)"),
+  new RecordField5(82,"Pokemon defeated (today)"),
+  new RecordField5(83,"Trainers defeated (highest)"),
+  new RecordField5(84,"Trainers defeated (today)"),
+  new RecordField5(85,"Pokemon evolved (highest)"),
+  new RecordField5(86,"Pokemon evolved (today)"),
+  new RecordField5(87,"Fossils Restored"),
+  new RecordField5(88,"Spin Trade"),
+  new RecordField5(110,"Disturbed Tile Encounters"),
+  new RecordField5(111,"Feeling Check"),
+  new RecordField5(112,"Musicals Participated In"),
+  new RecordField5(113,"Musicals Won"),
+  new RecordField5(114,"Musicals with Friends"),
+  new RecordField5(115,"Musicals with Friends Won"),
+  new RecordField5(116,"Musical Fame Score"),
+  new RecordField5(117,"Pokemon Tucked In"),
+  new RecordField5(118,"Poketransfer Minigame Played"),
+  new RecordField5(119,"Battle Institute Attempts"),
+  new RecordField5(121,"Battle Institute Max Rank reached"),
+  new RecordField5(122,"Battle Test High Score"),
+  new RecordField5(123,"Vending Machines Used"),
+  new RecordField5(124,"Rode Royal Unova"),
+  new RecordField5(125,"Passers-by Guided"),
+  new RecordField5(126,"Shops Created"),
+  new RecordField5(127,"Xtransciever minigames Played"),
+  new RecordField5(128,"Souvenirs Collected"),
+  new RecordField5(129,"Movie Shoots")
+ };
  static string Records5(byte[] ram,int team){
   int start=team+(0x1da00-0x18e08);
   if(start<0||start>ram.Length-0x1e0)return null;
@@ -249,7 +320,9 @@ internal sealed class PartyReader {
   Words(data,0,data.Length,U32(ram,start+0x1dc));
   for(int i=0;i<68;i++)if(U32(data,i*4)>999999999)return null;
   var values=Array.ConvertAll(new[]{1,0,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,23,27,32,33},i=>U32(data,i*4));
-  return "counts5 "+String.Join(" ",values);
+  // Record5.GetOffset: the 68 UInt32 values are followed by 100 UInt16 values.
+  var extra=Array.ConvertAll(ExtraFields5,field=>field.id<68?U32(data,field.id*4):(uint)U16(data,272+(field.id-68)*2));
+  return "counts5 "+String.Join(" ",values)+" "+String.Join(" ",extra);
  }
  static string Stats5(byte[] ram,int team,bool sequel){
   int clock=team+0x61c,misc=team+(sequel?0x82f8:0x83f8),dex=team+(sequel?0x8600:0x8800);

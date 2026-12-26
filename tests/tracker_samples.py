@@ -42,7 +42,8 @@ if(!$row){exit 2}
 if($r[1] -eq 'Stats5'){
  $extra=$a.GetType('PartyReader').GetMethod('Records5',[Reflection.BindingFlags]'Static,NonPublic')
  $record=$extra.Invoke($null,@($b.PSObject.BaseObject,[int]$r[2]))
- if(!$record -or $record.Split(' ').Length -ne 25){exit 4}
+ if(!$record -or $record.Split(' ').Length -ne 87){exit 4}
+ $row+=' '+$record.Substring(8)
 }
 $parts=if($r[1] -eq 'Trainer4'){@('trainer4')+$row}else{$row.Split(' ')}
 for($i=0;$i -lt $r[3].Count;$i++){
@@ -91,6 +92,16 @@ def gen5(path, data, base, sequel, snapshot=False):
         occupied=number(data,slot)
         expected.extend((occupied,number(data,slot+224) if occupied else 0))
     expected.append(data[care+456]&1)
+    # Check the complete mixed-width block, independent of the display ordering.
+    seed=number(data,0x1da00+476)
+    raw=bytearray()
+    for stored in struct.unpack_from('<236H',data,0x1da04):
+        seed=(seed*0x41c64e6d+0x6073)&0xffffffff
+        raw.extend(struct.pack('<H',stored^(seed>>16)))
+    records=struct.unpack('<68I100H',raw)
+    basic=[1,0,*range(4,22),23,27,32,33]
+    known=[*range(34),*range(35,39),*range(41,52),*range(71,89),*range(110,120),*range(121,130)]
+    expected.extend(records[i] for i in basic+[i for i in known if i not in basic])
     check(path,'Stats5',base+0x18e08,expected)
     return 1
 
