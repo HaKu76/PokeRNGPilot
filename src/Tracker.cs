@@ -2126,7 +2126,7 @@ public partial class Pilot {
    return from>=0&&from==to&&from!=1&&(pick<6)!=(target<6);
   }
   string TripleRange(int move){
-   if(generation!=5||(!ordinaryTriple&&slots[8]==null)||move<=0||move>=ranges5.Length)return "";
+   if(generation!=5||pinnedFoe!=null||(!ordinaryTriple&&slots[8]==null)||move<=0||move>=ranges5.Length)return "";
    if(pick<6&&focusedFoe>=6&&OutOfReach(move,focusedFoe))return UI.T("超出射程","Too far");
    switch(ranges5[move]){
     case 22:return UI.T("可跨位","Long range");
@@ -2252,7 +2252,7 @@ public partial class Pilot {
     }
     if(move==59&&generation>=4&&EffectiveWeatherType==14)return "-";
    }
-   if(!variablePower||!(hoenn||kanto||generation==4||generation==5)||(slots[6]==null&&slots[7]==null&&slots[8]==null)||!OneHitKO(move))
+   if(!variablePower||!(hoenn||kanto||generation==4||generation==5)||(FirstFoe<0&&pinnedFoe==null)||!OneHitKO(move))
     return original=="0"?"-":original;
    var values=new string[TargetCount];
    for(int i=0;i<values.Length;i++){
@@ -2730,7 +2730,7 @@ public partial class Pilot {
   readonly string[] colors="C5C2B9 FF896C B2C1FF DC94FF F1CC87 D4B76B C7DB68 BD9BF7 CADAE7 FF8866 76BFFF 83E398 FFE470 FF8EBD 93ECEB B39AFF C5AAA1 FFA4D3 C5C5C5".Split();
   readonly long[][] slots=new long[9][];
   readonly Image[] trainerBalls=new Image[2];
-  bool TrainerStrip{get{return pick>=6&&opposingTrainer>0&&trainerBalls[0]!=null;}}
+  bool TrainerStrip{get{return pick>=6&&pinnedFoe==null&&opposingTrainer>0&&trainerBalls[0]!=null;}}
   static Image KalosBadge(int index){
    var image=new Bitmap(18,18);
    using(var g=Graphics.FromImage(image))
@@ -2985,6 +2985,12 @@ public partial class Pilot {
     for(int y=0;y<10;y++)for(int x=0;x<10;x++)
      if((routeLens[y]&(512>>x))!=0)g.FillRectangle(ink,area.Left+6+x,area.Top+6+y,1,1);
   }
+  // NDS Tracker IconDrawer.LOCKED / UNLOCKED, MSB first.
+  const int PinHit=69;
+  static readonly byte[] lockedIcon={0,48,72,72,252,252,252,252,252,252};
+  static readonly byte[] unlockedIcon={0,48,72,8,252,132,132,132,132,252};
+  bool PinVisible{get{return NdsRows&&allowPin&&pick>=6&&ViewedMember!=null&&page==ViewPage.Home&&!bagOpen&&!statsOpen;}}
+  string PinHint(){return pinnedFoe==null?UI.T("锁定对手快照","Lock opponent"):UI.T("解除锁定，返回实时数据","Resume live data");}
   static readonly byte[] gearIcon={24,126,126,231,231,126,126,24};
   static readonly byte[] bookmarkIcon={126,129,129,129,129,129,153,165,195};
   static readonly byte[] markedIcon={126,255,255,255,255,255,255,231,195};
@@ -3329,6 +3335,7 @@ public partial class Pilot {
     if(hit>=FavoriteStart&&hit<FavoriteStart+3)msg=species[FavoriteDex(hit)-1];
     if(hit==HiddenPrev||hit==HiddenNext)msg=HiddenHint();
     if(hit==79)msg=RecordShiny(ViewedMember)+UI.T(" · 点击重播异色特效"," · Click to replay sparkles");
+    if(hit==PinHit)msg=PinHint();
     if(hit==7)msg=BagHint();
     if(hit==58||hit==59||hit==87)msg=StatCopyHint(hit);
     if(OpponentDexHit(hit)){
@@ -3437,6 +3444,11 @@ public partial class Pilot {
     }
     if(hit==54){ChooseGoal();return;}
     if(hit==55){ResetSteps();return;}
+    if(hit==PinHit){
+     TogglePin(pick);
+     tip.SetToolTip(this,PinVisible?PinHint():"");
+     return;
+    }
     if(hit==52){ShowOptions(0);return;}
     if(hit==53){ToggleBookmark((int)ViewedMember[0]);return;}
     if(hit==51){
@@ -3722,6 +3734,7 @@ public partial class Pilot {
    if((pick<6||ViewedMember!=null&&ViewedMember[0]==265&&PersonalBranch(265,ViewedMember)!=0)&&x>=61&&x<Width-(ds?142:122)&&y>=(ds?51:65)&&y<(ds?65:81)&&ViewedMember.Length>=32)return 50;
    if(x>=Width-142&&x<Width-122&&y>=35){
     if(GbaTracker&&y<52)return 18;
+    if(PinVisible&&y>=66&&y<80)return PinHit;
     if(ds&&y<71)return y<53?52:53;
    }
    if(GbaTracker&&x>=6&&x<22&&y>=35&&y<51&&IsShiny(ViewedMember))return 79;
@@ -4018,7 +4031,9 @@ public partial class Pilot {
     if((active>=0||partner>=0||thirdPartner>=0)&&FirstFoe>=0)firstFightStarted=true;
     else if(firstFightStarted&&active<0&&FirstFoe<0)firstFightComplete=true;
    }
-   if(pinnedFoe==null){
+   // Pinning freezes only the opponent. Keep tracking our active slot
+   // and invalidate its move detail when switching or learning a move.
+   if(pinnedFoe==null||pick<6){
     int primary=active>=0||!(tripleLayout||ordinaryDouble)?active:partner>=0?partner:thirdPartner;
     bool lostPosition=(tripleLayout||ordinaryDouble)&&wasOnField&&pick<6&&pick!=active&&pick!=partner&&pick!=thirdPartner;
     // Keep the inspected battler and move detail when another column changes.
@@ -4031,7 +4046,7 @@ public partial class Pilot {
     }
     var before=new[]{previousFoe,previousRight,previousThird};
     int next=-1;
-    if(followEnemy)for(int slot=6;slot<=8;slot++){
+    if(pinnedFoe==null&&followEnemy)for(int slot=6;slot<=8;slot++){
      if(slots[slot]!=null&&!SameEncounter(before[slot-6],slots[slot])){next=slot;break;}
     }
     if(next<0&&pick>=6&&!SameEncounter(before[pick-6],slots[pick]))
@@ -4547,6 +4562,10 @@ public partial class Pilot {
      bool favorite=bookmarks.Contains((int)a[0]);
      PixelIcon(g,gearIcon,split-14,39,hover==52?gold:drawingPartyTheme?white:"gear");
      PixelIcon(g,favorite?markedIcon:bookmarkIcon,split-14,56,favorite||hover==53?gold:dim);
+     if(PinVisible){
+      if(hover==PinHit)box(split-19,66,18,14,"41414A");
+      PixelIcon(g,pinnedFoe==null?unlockedIcon:lockedIcon,split-13,68,pinnedFoe!=null||hover==PinHit?gold:white);
+     }
     }
     string displayed=(pick>=0&&pick<6&&(partyEggs&(1<<pick))!=0?UI.T("蛋·","Egg "):"")+BattleName(a,meta[0]);
     int gender=displayGender?MonGender(a):255;

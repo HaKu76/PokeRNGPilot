@@ -1235,7 +1235,7 @@ public partial class Pilot {
      toggle(UI.T("用 HP 显示回复量","Show healing as HP"),showHealHP,b=>showHealHP=b);
      toggle(UI.T("没有背包数据时显示 PID","Show PID without bag data"),showPid,b=>showPid=b);
     }else if(index==1){
-     if(generation==4||generation==5)toggle(UI.T("允许右键锁定对手快照","Right-click to lock opponent"),allowPin,b=>allowPin=b);
+     if(generation==4||generation==5)toggle(UI.T("允许锁定对手快照","Enable opponent locking"),allowPin,b=>allowPin=b);
      if(gameGroup=="CPU")toggle(UI.T("首战结束前显示我方数据","Show party stats before first battle ends"),showFirstFight,b=>showFirstFight=b);
      if(generation==4||generation==5)toggle(UI.T("双打模式（战斗外只轮换前两位）","Cycle first two outside battle"),doublesMode,b=>doublesMode=b);
      toggle(UI.T("遇敌时切换到对手","Switch to new opponent"),followEnemy,b=>followEnemy=b);

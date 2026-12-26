@@ -740,6 +740,27 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     $doubleRows=[string[]]($histRows+@("double -1 $rightFoe"))
     $doubleRows[9]='0 0'
     $histPanel.UpdateTeam($doubleRows,$null)
+    $pinX=$histPanel.Width-132
+    $pinClick=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,$pinX,73,0)
+    $pinDown=$t.GetMethod('OnMouseDown',$f)
+    $pinHit=$t.GetMethod('Hit',$f)
+    $pinPick=$t.GetField('pick',$f)
+    $pinPick.SetValue($histPanel,0)
+    if($pinHit.Invoke($histPanel,@($pinX,73)) -eq 69){throw "Pin on ally $sampleCode"}
+    $pinPick.SetValue($histPanel,7)
+    $pinEnabled.SetValue($histPanel,$false)
+    if($pinHit.Invoke($histPanel,@($pinX,73)) -eq 69){throw "Pin disabled $sampleCode"}
+    $pinEnabled.SetValue($histPanel,$true)
+    foreach($locked in $false,$true){
+     if($pinHit.Invoke($histPanel,@($pinX,73)) -ne 69 -or $pinHit.Invoke($histPanel,@($pinX,61)) -ne 53){throw "Pin bounds $sampleCode"}
+     if(($null -ne $t.GetField('pinnedFoe',$f).GetValue($histPanel)) -ne $locked -or $viewed.GetValue($histPanel)[1] -ne 333){throw "Pin target $sampleCode"}
+     if($env:PRP_PREVIEW_DIR){
+      $pinBmp=[Drawing.Bitmap]::new($histPanel.Width,$histPanel.Height)
+      try{$histPanel.DrawToBitmap($pinBmp,$histPanel.ClientRectangle);$pinBmp.Save("$env:PRP_PREVIEW_DIR/pin-$sampleCode-$locked.png")}finally{$pinBmp.Dispose()}
+     }
+     $pinDown.Invoke($histPanel,@($pinClick))
+    }
+    if($pinPick.GetValue($histPanel) -ne 7){throw "Pin release slot $sampleCode"}
     $rightClick=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,255,12,0)
     $t.GetMethod('OnMouseDown',$f).Invoke($histPanel,@($rightClick))
     if($viewed.GetValue($histPanel,$null)[1] -ne 333){throw "Pin right foe $sampleCode"}
@@ -762,6 +783,30 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     $samePidRows[-1]="double -1 "+$rightFoe.Replace('7 333 ','25 333 ')
     $pinAction=$t.GetMethod('TogglePin',$f)
     $pinAction.Invoke($histPanel,@(7))
+    $followPin=$t.GetField('followEnemy',$f)
+    $followBefore=$followPin.GetValue($histPanel)
+    $followPin.SetValue($histPanel,$true)
+    $selectPin=$t.GetMethod('SelectBattler',$f)
+    $selectPin.Invoke($histPanel,@(0,$true))
+    $pinDetail=$t.GetField('detail',$f)
+    $pinDetail.SetValue($histPanel,0)
+    $switchRows=$histRows.Clone()
+    $switchRows[3]=$switchRows[2].Replace('1 123 5 ','1 321 9 ')
+    $switchRows[9]='1 0'
+    $histPanel.UpdateTeam($switchRows,$null)
+    if($viewed.GetValue($histPanel)[1] -ne 321 -or $pinDetail.GetValue($histPanel) -ne -1){throw "Pinned ally switch $sampleCode"}
+    $pinDetail.SetValue($histPanel,0)
+    $switchRows[3]=$switchRows[3].Replace('2 10 3 10','1 10 3 10')
+    $switchRows[8]='-'
+    $switchRows[9]='-1 0'
+    $histPanel.UpdateTeam($switchRows,$null)
+    if($pinDetail.GetValue($histPanel) -ne -1){throw "Pinned ally move change $sampleCode"}
+    $accPin=$t.GetMethod('MoveAccuracy',$f).Invoke($histPanel,@(12,$viewed.GetValue($histPanel).PSObject.BaseObject,'30'))
+    if($accPin -ne '34'){throw "Pinned OHKO $sampleCode $accPin"}
+    $followPin.SetValue($histPanel,$followBefore)
+    $selectPin.Invoke($histPanel,@(6,$true))
+    $histPanel.UpdateTeam($doubleRows,$null)
+    if($viewed.GetValue($histPanel)[1] -ne 333){throw "Lost snapshot on switch $sampleCode"}
     $hoverTab=$t.GetMethod('OnMouseMove',$f)
     $hoverTab.Invoke($histPanel,(,[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,230,10,0)))
     $tabTip=$t.GetField('tip',$f).GetValue($histPanel)
