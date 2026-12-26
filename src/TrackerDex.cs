@@ -490,21 +490,26 @@ public partial class Pilot {
    internal int id,slot,score;
    internal string name,description,group;
   }
+  string[][] dexEnglish;
   List<GridEntry> FindSpecies(GridState state){
    var results=new List<GridEntry>();
+   bool nds=generation==4||generation==5;
+   if(nds&&dexEnglish==null)dexEnglish=Array.ConvertAll(new[]{"species","abilities","moves"},n=>File.ReadAllLines(Resource(@"assets\gen3\"+n+"_en.txt")));
    string needle=state.query.Trim().TrimStart('#');
    Func<string,bool> contains=text=>text.IndexOf(needle,StringComparison.OrdinalIgnoreCase)>=0;
+   Func<int,bool> alias=i=>nds&&i<dexEnglish[state.filter].Length&&contains(dexEnglish[state.filter][i]);
    foreach(var pair in book.pokemon){
     int dex=pair.Key;
+    if(state.group==1&&!bookmarks.Contains(book.slot[dex]))continue;
     string title=species[dex-1]+(dex==386?FormSuffix(dex):"");
     string detail="";
     if(needle!=""){
      if(state.filter==0){
-      if(!contains(title)&&!contains(dex.ToString("000")))continue;
+      if(!contains(title)&&!contains(dex.ToString("000"))&&!alias(dex-1))continue;
      }else if(state.filter==1){
       foreach(string token in pair.Value[6].Split(',')){
        int ability;
-       if(int.TryParse(token,out ability)&&ability>0&&ability<=abilities.Length&&contains(abilities[ability-1])){
+       if(int.TryParse(token,out ability)&&ability>0&&ability<=abilities.Length&&(contains(abilities[ability-1])||alias(ability-1))){
         detail=abilities[ability-1];break;
        }
       }
@@ -513,7 +518,7 @@ public partial class Pilot {
       foreach(string token in pair.Value[5].Split(',')){
        var level=token.Split(':');
        int move;
-       if(level.Length==2&&int.TryParse(level[1],out move)&&move>0&&move<moves.Length&&contains(moves[move])){
+       if(level.Length==2&&int.TryParse(level[1],out move)&&move>0&&move<moves.Length&&(contains(moves[move])||alias(move))){
         detail="Lv."+level[0]+"  "+moves[move];break;
        }
       }
@@ -1080,7 +1085,8 @@ public partial class Pilot {
    var routeFilters=new Dictionary<int,string>();
    if(methodFilter!=null)routeFilters[selected]=methodFilter;
    var trainerGrid=new GridState();
-   var pokemonGrid=new GridState();
+   bool ndsDex=generation==4||generation==5;
+   var pokemonGrid=new GridState{sort=ndsDex?1:0};
    Action<int> turnGrid=null;
    Action refreshGrid=null;
    var trainerPicks=new Dictionary<int,int>();
@@ -1174,7 +1180,8 @@ public partial class Pilot {
     string tabKey=k=="J"||k=="T"||k=="W"?"R":k=="G"?"M":k=="L"||k=="H"||k=="F"?"P":k;
     foreach(var tab in tabs){tab.Value.BackColor=tab.Key==tabKey?active:normal;tab.Value.ForeColor=tab.Key==tabKey?gold:Color.White;}
     int width=body.Width-26;
-    bool speciesGrid=k=="P"&&id==0&&(hoenn||kanto);
+    bool dsGrid=k=="P"&&id==0&&ndsDex;
+    bool speciesGrid=k=="P"&&id==0&&(hoenn||kanto||dsGrid);
     if(id==0&&!speciesGrid){
      var field=new TextBox{Name="DexQuery",BorderStyle=BorderStyle.FixedSingle,BackColor=normal,ForeColor=Color.White,Text=query[k]};
      bool routeList=k=="R";
@@ -1425,7 +1432,36 @@ public partial class Pilot {
      body.Controls.Add(searchFrame);
      searchBox.BorderStyle=BorderStyle.None;searchBox.SetBounds(4,3,searchFrame.Width-8,16);
      searchFrame.Controls.Add(searchBox);
-     int pitch=speciesGrid?49:60,rows=speciesGrid?3:2;
+     if(dsGrid){
+      // PokemonOverviewScreen: four matches and a keyboard with a bookmark toggle.
+      string[] keyRows={"1234567890","QWERTYUIOP","ASDFGHJKL","ZXCVBNM-"};
+      for(int keyRow=0;keyRow<keyRows.Length;keyRow++){
+       int inset=(10-keyRows[keyRow].Length)*room/24;
+       for(int j=0;j<keyRows[keyRow].Length;j++){
+        string key=keyRows[keyRow][j].ToString();
+        var b=button(body,key,6+room*j/12+inset,27+keyRow*24,room*(j+1)/12-room*j/12-1,()=>{
+         searchBox.SelectedText=key;searchBox.Focus();
+        });
+        b.Name="DexKey"+key;b.Height=23;b.BackColor=active;
+       }
+      }
+      int right=6+room*10/12;
+      var erase=button(body,"←",right,27,room-room*10/12,()=>{
+       if(searchBox.SelectionLength==0&&searchBox.SelectionStart>0)searchBox.Select(searchBox.SelectionStart-1,1);
+       searchBox.SelectedText="";searchBox.Focus();
+      });
+      erase.Name="DexErase";erase.Height=23;
+      var clear=button(body,"×",right,51,erase.Width,()=>{searchBox.Clear();searchBox.Focus();});
+      clear.Name="DexClear";clear.Height=23;
+      Button mark=null;
+      mark=button(body,"♥",right,75,erase.Width,()=>{
+       browser.group=1-browser.group;browser.page=0;
+       mark.ForeColor=browser.group==1?gold:muted;refreshGrid();
+      });
+      mark.Name="DexBookmarks";mark.Height=47;mark.ForeColor=browser.group==1?gold:muted;
+      tip.SetToolTip(mark,UI.T("收藏","Bookmarks"));
+     }
+     int pitch=dsGrid?51:speciesGrid?49:60,rows=dsGrid?1:speciesGrid?3:2;
      var cards=new Panel{Name=prefix+"Grid"};cards.SetBounds(6,175-rows*pitch,room,rows*pitch);body.Controls.Add(cards);
      var status=new Label{Name=prefix+"Page",TextAlign=ContentAlignment.MiddleCenter,ForeColor=gold};
      status.SetBounds(49,176,room-86,23);body.Controls.Add(status);
@@ -1435,11 +1471,12 @@ public partial class Pilot {
      var ball=speciesGrid?null:Image.FromFile(Asset(@"trainerPortraits\pokeball.png"));
      if(ball!=null)cards.Disposed+=(sender,args)=>ball.Dispose();
      var results=new List<GridEntry>();
-     int columns=speciesGrid?Math.Max(4,room/65):Math.Max(3,room/94),capacity=rows*columns;
+     int columns=dsGrid?4:speciesGrid?Math.Max(4,room/65):Math.Max(3,room/94),capacity=rows*columns;
      turnGrid=step=>{
       int pages=(results.Count+capacity-1)/capacity;
-      browser.page=Math.Min(Math.Max(0,browser.page+step),Math.Max(0,pages-1));
-      previous.Enabled=browser.page>0;following.Enabled=browser.page+1<pages;
+      bool cycle=dsGrid&&pages>1;
+      browser.page=cycle?(browser.page+pages+step)%pages:Math.Min(Math.Max(0,browser.page+step),Math.Max(0,pages-1));
+      previous.Enabled=cycle||browser.page>0;following.Enabled=cycle||browser.page+1<pages;
       status.Text=pages==0?UI.T("无结果","No results"):(browser.page+1)+" / "+pages+"    ("+results.Count+")";
       cards.SuspendLayout();
       while(cards.Controls.Count>0)cards.Controls[0].Dispose();

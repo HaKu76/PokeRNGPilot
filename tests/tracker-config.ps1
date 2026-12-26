@@ -2470,6 +2470,50 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($correct.Invoke($null,$sample[0..3]) -ne $sample[4]){throw 'incorrect marking grade'}
   }
   $open=$t.GetMethod('OpenDex',$f)
+  if($gen -in 4,5){
+   $open.Invoke($p,@('P',0))
+   $dsHost=$t.GetField('dexPanel',$f).GetValue($p)
+   $dsCards=$dsHost.Controls.Find('PokemonGrid',$true)[0]
+   $dsQuery=$dsHost.Controls.Find('DexQuery',$true)[0]
+   $dsMarks=$t.GetField('bookmarks',$f).GetValue($p)
+   $savedMarks=@($dsMarks)
+   $dsClick=[Windows.Forms.Control].GetMethod('OnClick',$f)
+   $tapKey={param($keyName) $dsClick.Invoke($dsHost.Controls.Find($keyName,$true)[0],@([EventArgs]::Empty))}
+   try{
+    if($dsCards.Controls.Count -ne 4){throw "DS overview $code"}
+    $firstDex=$dsCards.Controls[0].Tag
+    & $tapKey PokemonPrevious
+    if($dsCards.Controls[0].Tag -eq $firstDex){throw "DS previous $code"}
+    & $tapKey PokemonNext
+    if($dsCards.Controls[0].Tag -ne $firstDex){throw "DS cycle $code"}
+    foreach($keyName in 'B','U','L','B','A','X'){& $tapKey "DexKey$keyName"}
+    if($dsCards.Controls.Count){throw "DS empty $code"}
+    & $tapKey DexErase
+    if($dsQuery.Text -ne 'BULBA' -or $dsCards.Controls[0].Tag -ne 1){throw "DS keyboard $code"}
+    & $tapKey DexClear
+    $dsMarks.Clear()
+    [void]$dsMarks.Add(25)
+    & $tapKey DexBookmarks
+    if($dsCards.Controls.Count -ne 1 -or $dsCards.Controls[0].Tag -ne 25){throw "DS bookmarks $code"}
+    $dsClick.Invoke($dsCards.Controls[0],@([EventArgs]::Empty))
+    $t.GetField('dexBack',$f).GetValue($p).Invoke()
+    $dsCards=$dsHost.Controls.Find('PokemonGrid',$true)[0]
+    if($dsCards.Controls.Count -ne 1 -or $dsCards.Controls[0].Tag -ne 25){throw "DS bookmark return $code"}
+    & $tapKey DexBookmarks
+    $dsQuery=$dsHost.Controls.Find('DexQuery',$true)[0]
+    $dsFilter=$dsHost.Controls.Find('PokemonFilter',$true)[0]
+    $dsHost.Controls.Find('PokemonSort',$true)[0].SelectedIndex=0
+    foreach($item in @(@(1,'Overgrow'),@(2,'Tackle'),@(0,'#001'))){
+     $dsFilter.SelectedIndex=$item[0]
+     $dsQuery.Text=$item[1]
+     if($dsCards.Controls[0].Tag -ne 1){throw "DS filter $code $item"}
+    }
+   }finally{
+    $dsMarks.Clear()
+    foreach($bm in $savedMarks){[void]$dsMarks.Add($bm)}
+    $dsHost.Dispose()
+   }
+  }
   if($gen -ge 3){
    $t.GetMethod('ReadRoutes',$f).Invoke($p,@())
    $lookupRoutes=$t.GetField('routes',$f).GetValue($p)
