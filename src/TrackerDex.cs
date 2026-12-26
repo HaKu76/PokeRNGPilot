@@ -138,6 +138,102 @@ public partial class Pilot {
    return RouteHint(0);
   }
   readonly List<string> routePreviews=new List<string>();
+  sealed class RoutePreviewRow {
+   internal int dex;
+   internal string detail;
+   internal bool seen;
+  }
+  sealed class RoutePreviewPage {
+   internal string title;
+   internal List<RoutePreviewRow> rows;
+  }
+  readonly List<RoutePreviewPage> routeCards=new List<RoutePreviewPage>();
+  void AddRoutePages(string title,List<RoutePreviewRow> rows){
+   for(int start=0;start<rows.Count;start+=10){
+    var slice=rows.GetRange(start,Math.Min(10,rows.Count-start));
+    routeCards.Add(new RoutePreviewPage{title=title,rows=slice});
+    var lines=slice.ConvertAll(r=>r.dex==0?"?":(r.seen?"✓ ":"")+species[r.dex-1]+"    "+r.detail);
+    routePreviews.Add(title+Environment.NewLine+String.Join(Environment.NewLine,lines));
+   }
+  }
+  ToolTip routeGrid;
+  void HideRouteGrid(){
+   if(routeGrid==null||routeGrid.GetToolTip(this).Length==0)return;
+   if(IsHandleCreated)routeGrid.Hide(this);
+   routeGrid.SetToolTip(this,"");
+  }
+  void SetRouteHint(string hint){
+   if(!NdsRows||hint.Length==0||previewIndex>=routeCards.Count){
+    HideRouteGrid();
+    if(tip.GetToolTip(this)!=hint)tip.SetToolTip(this,hint);
+    return;
+   }
+   if(tip.GetToolTip(this).Length!=0)tip.SetToolTip(this,"");
+   if(routeGrid==null){
+    routeGrid=new ToolTip{OwnerDraw=true,UseAnimation=false,UseFading=false,AutoPopDelay=30000};
+    routeGrid.Popup+=(o,e)=>{if(previewIndex>=routeCards.Count)e.Cancel=true;else e.ToolTipSize=RouteGridSize();};
+    routeGrid.Draw+=(o,e)=>DrawRouteGrid(e.Graphics);
+   }
+   if(routeGrid.GetToolTip(this)==hint)return;
+   HideRouteGrid();
+   routeGrid.SetToolTip(this,hint);
+   // Keep the footer accessible and refresh without requiring pointer movement.
+   if(IsHandleCreated&&Visible&&ContainsPointerOverRoute()){
+    Size size=RouteGridSize();
+    Rectangle bounds=Screen.FromControl(this).WorkingArea;
+    Point origin=PointToScreen(new Point((Width-size.Width)/2,Footer-4));
+    int left=Math.Max(bounds.Left,Math.Min(origin.X,bounds.Right-size.Width));
+    int top=Math.Max(bounds.Top,Math.Min(origin.Y-size.Height,bounds.Bottom-size.Height));
+    routeGrid.Show(hint,this,PointToClient(new Point(left,top)),30000);
+   }
+  }
+  bool ContainsPointerOverRoute(){
+   Point cursor=PointToClient(MousePosition);
+   return ClientRectangle.Contains(cursor)&&Hit(cursor.X,cursor.Y)==56;
+  }
+  Size RouteGridSize(){
+   int rows=previewIndex<routeCards.Count?routeCards[previewIndex].rows.Count:0;
+   return new Size(Math.Max(300,Math.Min(Width,420)),76+rows*27);
+  }
+  void DrawRouteGrid(Graphics g){
+   if(previewIndex>=routeCards.Count||currentRoute<=0||currentRoute>routes.Count)return;
+   var card=routeCards[previewIndex];
+   var size=RouteGridSize();
+   int w=size.Width,h=size.Height;
+   bool previous=drawingPartyTheme;
+   drawingPartyTheme=PreparePartyTheme();
+   try{
+    if(book==null)book=new DexBook(dexVersion,stats);
+    Color box=PanelColor("212123"),dim=PanelColor("97979C"),ink=PanelColor("FFFFFF"),gold=PanelColor("FFE464");
+    using(var bg=new SolidBrush(box))
+    using(var pen=new Pen(dim))
+    using(var stripe=new SolidBrush(Color.FromArgb(13,ink)))
+    using(var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel)){
+     g.FillRectangle(bg,0,0,w,h);
+     g.DrawRectangle(pen,0,0,w-1,h-1);
+     var flags=TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
+     Action<string,int,int,int,Color,bool> text=(s,x,y,width,color,right)=>
+      TextRenderer.DrawText(g,s,font,new Rectangle(x,y,width,23),color,flags|(right?TextFormatFlags.Right:0));
+     text(routes[currentRoute-1].title,9,2,w-82,gold,false);
+     text((previewIndex+1)+" / "+routeCards.Count,w-74,2,64,ink,true);
+     text(card.title,9,24,w-18,ink,false);
+     g.DrawLine(pen,1,48,w-2,48);
+     for(int i=0;i<card.rows.Count;i++){
+      var row=card.rows[i];
+      int y=49+i*27,slot;
+      if((i&1)==0)g.FillRectangle(stripe,1,y,w-2,27);
+      if(row.dex==0){text("?",14,y+2,34,dim,false);continue;}
+      if(book.slot.TryGetValue(row.dex,out slot))Sprite(g,slot,5,y,26);
+      int split=Math.Min(w/2,Math.Max(119,40+TextRenderer.MeasureText(g,species[row.dex-1],font,Size.Empty,flags).Width));
+      text(species[row.dex-1],36,y+2,split-36,row.seen?gold:ink,false);
+      text(row.detail,split,y+2,w-split-9,ink,true);
+     }
+     if(routeCards.Count>1)text(UI.T("滚轮切换","Scroll to switch"),9,h-25,118,ink,false);
+     bool toggle=previewObservedPages>0&&previewObservedPages<routeCards.Count;
+     text(toggle?UI.T("右键切换记录与遇敌表","Right-click to switch"):UI.T("查看道路资料","Route details"),125,h-25,w-134,gold,true);
+    }
+   }finally{drawingPartyTheme=previous;}
+  }
   string RouteHint(int step){
    if(currentRoute<=0||currentRoute>routes.Count)return "";
    var here=routes[currentRoute-1];
@@ -145,39 +241,34 @@ public partial class Pilot {
    if(previewRoute!=currentRoute){
     previewRoute=currentRoute;
     previewIndex=0;
-    routePreviews.Clear();
+    routePreviews.Clear();routeCards.Clear();
     var methods=new List<string>();
-    var groups=new Dictionary<string,List<string>>();
+    var groups=new Dictionary<string,List<RoutePreviewRow>>();
+    var pool=new HashSet<int>();
     SortedDictionary<int,WildSightings> observed;
     wildByMap.TryGetValue(EncounterMap(here),out observed);
     foreach(var entry in here.entries){
      if(entry[0]!="W")continue;
      int dex;
      if(!int.TryParse(entry[3],out dex)||dex<1||dex>species.Length)continue;
-     List<string> rows;
+     pool.Add(dex);
+     List<RoutePreviewRow> rows;
      if(!groups.TryGetValue(entry[2],out rows)){
       methods.Add(entry[2]);
-      groups.Add(entry[2],rows=new List<string>());
+      groups.Add(entry[2],rows=new List<RoutePreviewRow>());
      }
-     string line=WildMark(observed,dex)+species[dex-1]+"    "+EncounterSummary(entry);
-     if(!rows.Contains(line))rows.Add(line);
+     string detail=EncounterSummary(entry);
+     if(!rows.Exists(r=>r.dex==dex&&r.detail==detail))
+      rows.Add(new RoutePreviewRow{dex=dex,detail=detail,seen=observed!=null&&observed.ContainsKey(dex)});
     }
     if(observed!=null){
-     string title=WildHeading(here,observed);
-     var lines=new List<string>();
-     foreach(int id in WildOrder(observed))lines.Add(species[id-1]+"    "+WildCaption(observed[id]));
-     for(int start=0;start<lines.Count;start+=10)
-      routePreviews.Add(title+Environment.NewLine+
-       String.Join(Environment.NewLine,lines.GetRange(start,Math.Min(10,lines.Count-start))));
+     var lines=WildOrder(observed).ConvertAll(id=>new RoutePreviewRow{dex=id,detail=WildCaption(observed[id])});
+     if(NdsRows)foreach(int id in pool)if(!observed.ContainsKey(id))lines.Add(new RoutePreviewRow());
+     AddRoutePages(WildHeading(here,observed),lines);
     }
     previewLastObserved=0;
     previewLastTable=previewObservedPages=routePreviews.Count;
-    foreach(string method in methods){
-     var rows=groups[method];
-     for(int start=0;start<rows.Count;start+=10)
-      routePreviews.Add(EncounterName(method)+Environment.NewLine+
-       String.Join(Environment.NewLine,rows.GetRange(start,Math.Min(10,rows.Count-start))));
-    }
+    foreach(string method in methods)AddRoutePages(EncounterName(method),groups[method]);
    }
    int count=routePreviews.Count;
    if(count==0)return heading;

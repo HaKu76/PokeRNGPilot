@@ -2744,7 +2744,7 @@ public partial class Pilot {
    focusedFoe=-1;pinnedFoe=null;pinnedStats=null;pinnedBattle=null;
    firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
-   wildLog.Clear();wildByMap.Clear();previewRoute=0;routePreviews.Clear();
+   wildLog.Clear();wildByMap.Clear();previewRoute=0;routePreviews.Clear();routeCards.Clear();HideRouteGrid();
    records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
    ReadRepel(null);stepsBase=0;footerPage=1;recordFile=file;last=null;scroll=0;
    recordReadFailed=false;
@@ -2971,14 +2971,14 @@ public partial class Pilot {
     footerPage=(shown+1)%3;if(CurrentFooter!=shown)Invalidate();
    };
    SetupOptions();
-   MouseLeave+=(o,e)=>{HideLevelGrid();tabPointer=-1;detailPointer=null;hover=-1;Invalidate();};
+   MouseLeave+=(o,e)=>{HideRouteGrid();HideLevelGrid();tabPointer=-1;detailPointer=null;hover=-1;Invalidate();};
    MouseWheel+=(o,e)=>{
     if(e.Delta==0||optionsPanel!=null||dexPanel!=null)return;
     int step=e.Delta<0?1:-1;
     if(CubeStats&&Hit(e.X,e.Y)==6){CycleCubeEnemy(step);return;}
     if(Hit(e.X,e.Y)==56){
      string hint=RouteHint(step);
-     if(tip.GetToolTip(this)!=hint)tip.SetToolTip(this,hint);
+     SetRouteHint(hint);
      return;
     }
     if(!bagOpen&&(generation==4||generation==5)&&page==ViewPage.Home&&!statsOpen&&detail<0)
@@ -2991,9 +2991,11 @@ public partial class Pilot {
     if(page==ViewPage.Home&&detail>=0&&(hit==48||hit>=TargetRowHit&&hit<TargetRowHit+9))detailPointer=e.Location;
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
+    if(hit!=56)HideRouteGrid();
     if(IsLevelHover(hit)){RefreshLevelHover();return;}
     HideLevelGrid();
-    string msg=hit>=60&&hit<65?StageHint(ViewedMember,hit-60):hit==56?RouteHint(0):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)ViewedMember[0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==50?LevelTooltip():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(FoeColumns==3?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回","Back"):hit==14?UI.T("返回","Back"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    if(hit==56){SetRouteHint(RouteHint(0));return;}
+    string msg=hit>=60&&hit<65?StageHint(ViewedMember,hit-60):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)ViewedMember[0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==50?LevelTooltip():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(FoeColumns==3?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回","Back"):hit==14?UI.T("返回","Back"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(page==ViewPage.Home&&ViewedMember!=null){
      if(hit==20||hit==22)msg=DefenseHint(ViewedMember)+Environment.NewLine+msg;
      if(hit==47||hit==88){
@@ -3088,7 +3090,7 @@ public partial class Pilot {
      FocusFoe(focusedFoe==clicked?-1:clicked);return;
     }
     if(e.Button==MouseButtons.Right){
-     if(hit==56){tip.SetToolTip(this,SwitchRoutePreview());return;}
+     if(hit==56){SetRouteHint(SwitchRoutePreview());return;}
      if(allowPin&&(hit==6||hit==49||hit==57)){TogglePin(hit==49?7:hit==57?8:6);return;}
      var pos=BodyPoint(e.X,e.Y);
      if(!HidePartyBody&&!bagOpen&&ViewedMember!=null&&page==ViewPage.Home&&pos.X>=Width-122&&pos.Y>=36&&pos.Y<120){
@@ -3130,6 +3132,7 @@ public partial class Pilot {
     }
     if(hit==18){NavigatePanel(15);return;}
     if(hit==17||hit==56){
+     HideRouteGrid();
      string method=null;
      if(hit==17&&WildRouteLink&&slots[6]!=null){
       var foe=slots[6];
@@ -3480,7 +3483,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
+   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();if(routeGrid!=null)routeGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   int partyEggs;
@@ -3610,7 +3613,7 @@ public partial class Pilot {
    if(previousRoute!=currentRoute){
     previewRoute=0;
     routePreviews.Clear();
-    if(hover==56)tip.SetToolTip(this,currentRoute>0&&RouteView?RouteHint(0):"");
+    if(hover==56)SetRouteHint(currentRoute>0&&RouteView?RouteHint(0):"");
     if(currentRoute==0)routeSummary="";
     if(refreshRouteIndex!=null)refreshRouteIndex();
    }
@@ -3757,6 +3760,10 @@ public partial class Pilot {
    else{
     ReadField(fieldStatus,sideStatus,effects,delayed,terrainLine,wrappedLine);
     AddBattlerEffects(previousFieldPage,generation==4&&delayed!=null&&delayed.Split(' ').Length==25);
+   }
+   if(hover==56&&NdsRows){
+    if(!RouteView||dexPanel!=null)HideRouteGrid();
+    else if(previewRoute!=currentRoute)SetRouteHint(RouteHint(0));
    }
    if(showLeadViewer)RefreshLeadViewer();
    AdvanceGbaButtons(data[0]);

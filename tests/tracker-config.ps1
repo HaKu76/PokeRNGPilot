@@ -1167,6 +1167,20 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $table=$toggle.Invoke($testPanel,@())
     if($t.GetField('routePreviews',$f).GetValue($testPanel).Count -gt 1 -and $table -eq $hint){throw "Wild table $code"}
     if($toggle.Invoke($testPanel,@()) -ne $hint){throw "Wild return $code"}
+    if($t.GetProperty('NdsRows',$f).GetValue($testPanel)){
+     $setRoute=$t.GetMethod('SetRouteHint',$f)
+     $setRoute.Invoke($testPanel,@($hint))
+     $grid=$t.GetField('routeGrid',$f).GetValue($testPanel)
+     $size=$t.GetMethod('RouteGridSize',$f).Invoke($testPanel,@())
+     $bmpWild=[Drawing.Bitmap]::new($size.Width,$size.Height)
+     $gWild=[Drawing.Graphics]::FromImage($bmpWild)
+     try{
+      $t.GetMethod('DrawRouteGrid',$f).Invoke($testPanel,@($gWild))
+      if($env:PRP_PREVIEW_DIR){$bmpWild.Save("$env:PRP_PREVIEW_DIR/observed-$code.png")}
+     }finally{$gWild.Dispose();$bmpWild.Dispose()}
+     $setRoute.Invoke($testPanel,@($table))
+     if($grid.GetToolTip($testPanel) -ne $table){throw "Encounter grid refresh $code"}
+    }
     $areas=$t.GetField('routes',$f).GetValue($testPanel)
     $localArea=$areas[$t.GetField('currentRoute',$f).GetValue($testPanel)-1]
     $rowsHere=$localArea.GetType().GetField('entries',$f).GetValue($localArea)
@@ -6387,7 +6401,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($hit.Invoke($p,@(38,220)) -ne 56){throw "NDS route footer $code"}
     $routeMouse=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,38,220,0)
     $t.GetMethod('OnMouseMove',$f).Invoke($p,@($routeMouse))
-    $hoverTip=$t.GetField('tip',$f).GetValue($p)
+    $hoverTip=$t.GetField('routeGrid',$f).GetValue($p)
+    if(!$hoverTip.OwnerDraw -or $t.GetField('tip',$f).GetValue($p).GetToolTip($p)){throw "Route tooltip conflict $code"}
+    $drawCard=$t.GetMethod('DrawRouteGrid',$f)
+    $cardSize=$t.GetMethod('RouteGridSize',$f)
     $firstRouteHint=$hoverTip.GetToolTip($p)
     $previews=$t.GetField('routePreviews',$f).GetValue($p)
     if($previews.Count -lt 2 -or !$firstRouteHint.Contains('Lv.') -or !$firstRouteHint.Contains($previews[0])){throw "Route preview $code $firstRouteHint"}
@@ -6396,8 +6413,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      if($t.GetField('pick',$f).GetValue($p) -ne 1){throw "Route wheel changed battler $code"}
      $cursor=$t.GetField('previewIndex',$f).GetValue($p)
      if(!$hoverTip.GetToolTip($p).Contains($previews[$cursor])){throw "Route wheel tooltip $code"}
+     $card=$cardSize.Invoke($p,@())
+     if($card.Width -lt 300 -or $card.Height -lt 103 -or $card.Height -gt 346){throw "Route size $code"}
+     $picture=[Drawing.Bitmap]::new($card.Width,$card.Height)
+     $canvas=[Drawing.Graphics]::FromImage($picture)
+     try{
+      $drawCard.Invoke($p,@($canvas))
+      if($env:PRP_PREVIEW_DIR){$picture.Save("$env:PRP_PREVIEW_DIR/encounters-$code-$cursor.png")}
+     }finally{$canvas.Dispose();$picture.Dispose()}
     }
     if($hoverTip.GetToolTip($p) -ne $firstRouteHint){throw "Route wheel wrap $code"}
+    $t.GetMethod('OnMouseLeave',$f).Invoke($p,@([EventArgs]::Empty))
+    if($hoverTip.GetToolTip($p)){throw "Stale route grid $code"}
+    $t.GetMethod('OnMouseMove',$f).Invoke($p,@($routeMouse))
     $badgeSettings=@{}
     foreach($name in 'mask','badgeLayout','badgeStyle'){$badgeSettings[$name]=$t.GetField($name,$f).GetValue($p)}
     try{
@@ -6414,7 +6442,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }
     & $pressPanel 38 220
     $wildDex=$t.GetField('dexPanel',$f).GetValue($p)
-    if(!$wildDex -or $wildDex.IsDisposed){throw "NDS route jump $code"}
+    if(!$wildDex -or $wildDex.IsDisposed -or $hoverTip.GetToolTip($p)){throw "NDS route jump $code"}
     $selectors=$wildDex.Controls.Find('RouteMethod',$true)
     if($selectors.Count){
      $last=$selectors[0].Items.Count-1
