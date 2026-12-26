@@ -4866,17 +4866,23 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if(!$displayButton){throw "Missing route display $code $display"}
     $click.Invoke($displayButton,@([EventArgs]::Empty))
     $selected=$openedRoute.Controls.Find("RouteDisplay$display",$true)[0]
-    $texts=@($selected.Parent.Controls | Where-Object {$_ -is [Windows.Forms.Button] -and $_.Text.Length -gt 4} | ForEach-Object {$_.Text})
+    $texts=@($selected.Parent.Controls | Where-Object {$_ -is [Windows.Forms.Button] -and ($_.Text.Length -gt 4 -or $_.Name -like 'RouteSpecies*')} | ForEach-Object {$_.Text})
     $sampleText=($texts -join ' ')
     if(($display -eq 0 -and !$sampleText.Contains('Lv.3    '+[char]215+'1')) -or
        ($display -eq 1 -and (!$sampleText.Contains('Lv.') -or $sampleText.Contains('%'))) -or
        ($display -eq 2 -and ($sampleText.Contains('Lv.') -or !$sampleText.Contains('%'))) -or
        ($display -eq 3 -and (!$sampleText.Contains('Lv.') -or !$sampleText.Contains('%')))){throw "Route mode $code $display $sampleText"}
-    if($env:PRP_PREVIEW_DIR -and $display -eq 3){
+    if($display -in 1,2){
+     $tiles=@($selected.Parent.Controls | Where-Object {$_.Name -like 'RouteSpecies*'})
+     if($tiles.Count -lt 2 -or $tiles[0].Right -gt $tiles[1].Left -or !$tiles[0].AccessibleName){throw "Route grid $code $display"}
+    }
+    if($env:PRP_PREVIEW_DIR -and $display -in 1,3){
      $routeBmp=[Drawing.Bitmap]::new($openedRoute.Width,$openedRoute.Height)
-     try{$openedRoute.DrawToBitmap($routeBmp,$openedRoute.ClientRectangle);$routeBmp.Save("$env:PRP_PREVIEW_DIR/route-modes-$code.png")}finally{$routeBmp.Dispose()}
+     try{$openedRoute.DrawToBitmap($routeBmp,$openedRoute.ClientRectangle);$routeBmp.Save("$env:PRP_PREVIEW_DIR/route-modes-$code-$display.png")}finally{$routeBmp.Dispose()}
     }
    }
+   $click.Invoke($tiles[0],@([EventArgs]::Empty))
+   if(!$openedRoute.Controls.Find('DexPortrait',$true).Count){throw "Route species link $code"}
    $openedRoute.Dispose()
    $reloadRoute=$t.GetMethod('SwitchLog',$f)
    $routeKey=[IO.Path]::GetFileNameWithoutExtension($t.GetField('recordFile',$f).GetValue($p))
@@ -4898,6 +4904,33 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($resolveWild.Invoke($p,@(129,10)) -ne $expectedRod){throw "Fishing route $code $rod"}
    }
    $p.UpdateTeam($routeWild,$null)
+   if(!$fr){
+    $fishSlot=1
+    while($fishSlot -le $routeStats.Length -and !$routeStats[$fishSlot-1].StartsWith('349 ')){$fishSlot++}
+    $fishRows=$wild.Clone()
+    $fishRows[8]=$staged.Replace('1 123 5 ',"$fishSlot 87654 23 ")
+    $fishRows[11]=$fishRows[11].Replace('battle 123 1 ',"battle 87654 $fishSlot ")
+    $fishRows=[string[]]($fishRows+@('layout 35'))
+    $p.UpdateTeam($fishRows,$null)
+    if($resolveWild.Invoke($p,@(349,23))){throw "Assumed unknown rod $code"}
+    $rods=@('Old Rod','Good Rod','Super Rod')
+    foreach($n in 0,1,2,0){
+     $p.UpdateTeam([string[]]($fishRows+@("fishing-rod $(262+$n)")),$null)
+     $tile=$resolveWild.Invoke($p,@(349,23))
+     if($tile -ne ($rods[$n]+' '+[char]183+' Feebas Tile') -or $resolveWild.Invoke($p,@(349,26))){throw "Tile method $code $tile"}
+     if($t.GetMethod('BattleRouteProgress',$f).Invoke($p,@($tile)) -notmatch '^1/'){throw "Tile progress $code $tile"}
+    }
+    $t.GetMethod('WriteMarks',$f).Invoke($p,@())
+    $reloadRoute.Invoke($p,@('0000EEEE'))
+    $reloadRoute.Invoke($p,@($routeKey))
+    $rodRecords=@($t.GetMethod('EntriesWithMarks',$f).Invoke($p,@())|Where-Object {$_ -match '^W\s+\w+\s+35\s+349\s+23\s+87654\s'})
+    if($rodRecords.Count -ne 3){throw "Rod export $code $rodRecords"}
+    foreach($r in $rods){
+     $tile=$r+' '+[char]183+' Feebas Tile'
+     if($t.GetMethod('BattleRouteProgress',$f).Invoke($p,@($tile)) -notmatch '^1/'){throw "Rod reload $code $tile"}
+    }
+    $p.UpdateTeam($routeWild,$null)
+   }
    $rockMap=if($fr){151}else{27}
    $rockLevel=if($fr){40}else{10}
    $p.UpdateTeam([string[]]($wild+@("layout $rockMap",'wild-area RockSmash')),$null)

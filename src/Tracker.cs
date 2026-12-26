@@ -2960,6 +2960,12 @@ public partial class Pilot {
     int low,high;
     if(entry.Length<6||entry[0]!="W"||entry[3]!=dex.ToString()||
        !int.TryParse(entry[4],out low)||!int.TryParse(entry[5],out high)||level<low||level>high)continue;
+    // The conditional Route 119 table also contains the ordinary fish.
+    // A rod alone cannot tell us that those were caught on a Feebas tile.
+    if(entry[2].EndsWith(FeebasSuffix,StringComparison.Ordinal)){
+     if(dex==349&&fishingMethod!=null&&entry[2]==fishingMethod+FeebasSuffix)return entry[2];
+     continue;
+    }
     if(fishingMethod==entry[2])return fishingMethod;
     terrainMatch|=entry[2]==terrainMethod;
     rodMatch|=entry[2].EndsWith(" Rod");

@@ -86,13 +86,21 @@ public partial class Pilot {
   void StoreWild(int map,int dex,int level,uint pid,uint iv,bool fromFile,string method){
    if(!HasRouteLocation||map<0||map>65535||dex<1||dex>species.Length||level<1||level>100||iv>0x3fffffff)return;
    string line="W\t"+gameGroup+"\t"+map+"\t"+dex+"\t"+level+"\t"+pid+"\t"+iv;
-   if(!wildIdentities.Add(line))return;
-   if(!String.IsNullOrEmpty(method)&&GbaTracker&&method.Length<=64)line+="\t"+method;
-   else method=null;
-   wildLog.Add(line);
+   // A legacy sighting may acquire a method later. Replace its bare row
+   // without counting it twice, but retain distinct rods for the same PID/IVs.
+   bool first=wildIdentities.Add(line),upgrade=false;
+   if(!String.IsNullOrEmpty(method)&&GbaTracker&&method.Length<=64){
+    method=method.Replace(" · 丑丑鱼钓点",FeebasSuffix);
+    upgrade=wildLog.Remove(line);
+    line+="\t"+method;
+   }else{
+    if(!first)return;
+    method=null;
+   }
+   if(!wildLog.Add(line))return;
    SortedDictionary<int,WildSightings> group;
    if(!wildByMap.TryGetValue(map,out group))wildByMap[map]=group=new SortedDictionary<int,WildSightings>();
-   CountSighting(group,dex,level);
+   if(!upgrade)CountSighting(group,dex,level);
    if(method!=null)CountSighting(MethodSightings(map,method,true),dex,level);
    previewRoute=0;
    if(!fromFile&&recordFile!=null&&!recordReadFailed){
@@ -774,7 +782,7 @@ public partial class Pilot {
       // Keep ordinary encounters intact and show the conditional pool separately.
       if(a[0]=="W"&&a[1]=="35"&&a[3]=="349"&&a[6]=="0.0"&&
          (gameGroup=="BPE"||gameGroup=="AXV"||gameGroup=="AXP")){
-       string tile=a[2]+UI.T(" · 丑丑鱼钓点"," · Feebas Tile");
+       string tile=a[2]+FeebasSuffix;
        var culture=System.Globalization.CultureInfo.InvariantCulture;
        foreach(var normal in route.entries.FindAll(e=>e[0]=="W"&&e[2]==a[2])){
         var other=(string[])normal.Clone();
@@ -828,7 +836,10 @@ public partial class Pilot {
     var periods=(five?UI.T("春|夏|秋|冬","Spring|Summer|Fall|Winter"):UI.T("早晨|白天|夜晚","Morning|Day|Night")).Split('|');
     return method+"  "+String.Join("/",Array.ConvertAll(parts[1].ToCharArray(),c=>periods[c-'0']));
   }
+  const string FeebasSuffix=" · Feebas Tile";
   static string WildMethod(string key){
+   if(key.EndsWith(FeebasSuffix,StringComparison.Ordinal))
+    return WildMethod(key.Substring(0,key.Length-FeebasSuffix.Length))+UI.T(" · 丑丑鱼钓点",FeebasSuffix);
    if(key=="Walking · Day"||key=="Walking · Night")
     return WildMethod("Walking")+" · "+(key=="Walking · Day"?UI.T("白天","Day"):UI.T("夜晚","Night"));
    int suffix=key.IndexOf(" · ",StringComparison.Ordinal);
@@ -2373,6 +2384,7 @@ public partial class Pilot {
      }
      }
      string area="";
+     int tileIndex=0,tileColumns=Math.Max(1,width/71);
      if(!specific||routeDisplay!=0)foreach(var a in route.entries)if(a[0]=="W"&&(filterKey==""||a[2]==filterKey)){
       if(area!=a[2]){
        area=a[2];
@@ -2383,6 +2395,26 @@ public partial class Pilot {
       string details=EncounterSummary(a);
       if(specific&&routeDisplay==1)details="Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5]);
       if(specific&&routeDisplay==2)details=a[6]==""?"—":(a[6].EndsWith(".0")?a[6].Substring(0,a[6].Length-2):a[6])+"%";
+      int spriteSlot;
+      if(specific&&(routeDisplay==1||routeDisplay==2)&&book.slot.TryGetValue(dexNumber,out spriteSlot)){
+       int col=tileIndex%tileColumns,left=6+col*width/tileColumns;
+       var tile=button(body,details,left,y+tileIndex/tileColumns*54,6+(col+1)*width/tileColumns-left-2,()=>go("P",dexNumber));
+       tile.Name="RouteSpecies"+dexNumber;
+       tile.AccessibleName=name("P",dexNumber)+" "+details;
+       tip.SetToolTip(tile,name("P",dexNumber)+"   "+EncounterSummary(a));
+       tile.Disposed+=(sender,args)=>tip.SetToolTip(tile,null);
+       tile.Height=52;
+       tile.TextAlign=ContentAlignment.BottomCenter;
+       bool seen=seenHere!=null&&seenHere.ContainsKey(dexNumber);
+       tile.ForeColor=seen?gold:Color.White;
+       tile.Paint+=(sender,args)=>{
+        Sprite(args.Graphics,spriteSlot,(tile.Width-32)/2,0,32);
+        if(seen)using(var mark=new Pen(gold,2))
+         args.Graphics.DrawLines(mark,new[]{new Point(5,9),new Point(8,12),new Point(13,5)});
+       };
+       tileIndex++;
+       continue;
+      }
       jump("P",dexNumber,WildMark(seenHere,dexNumber)+details+"   ");
       string requirement=CubeRequirement(gameGroup,dexNumber,species);
       if(requirement!="")row(requirement,muted);
