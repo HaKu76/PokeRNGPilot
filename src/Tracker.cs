@@ -615,12 +615,12 @@ public partial class Pilot {
   }
   int rotation=2,stepGoal;
   long stepsBase;
-  bool SupportsSteps{get{return hoenn||kanto||records4||generation==5||generation==6;}}
+  bool SupportsSteps{get{return hoenn||kanto||records4||generation>=5;}}
   long TotalSteps{
    get{
     if(!SupportsSteps||gameCounters==null)return -1;
     if(generation==5)return counts5==null?-1:counts5[1];
-    if(generation==6)return gameCounters.Length>=12?gameCounters[5]:-1;
+    if(generation>=6)return gameCounters.Length>=12?gameCounters[generation-1]:-1;
     return gameCounters[1];
    }
   }
@@ -703,7 +703,7 @@ public partial class Pilot {
    counterReport=line;gameCounters=null;Invalidate();
    long[] values;
    if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
-      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24):values.Length==(generation>=6?generation-2:CubeStats?(gameGroup=="GC6"?3:2):records4&&!dpRecords?24:12))&&
+      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24):generation==7?(values.Length==5||values.Length==24):values.Length==(CubeStats?(gameGroup=="GC6"?3:2):records4&&!dpRecords?24:12))&&
       Array.TrueForAll(values,v=>v>=0&&v<=(records4||generation>=5||CubeStats?999999999:0xffffff))&&
       (generation<6||(values[0]<65536L*3600&&values[1]<=9999999&&values[2]<=9999))&&
       (!CubeStats||(values[0]<=9999999&&values[1]<=9999999&&(values.Length==2||values[2]<=99999999)))&&
@@ -729,7 +729,7 @@ public partial class Pilot {
    int pageStart=0;
    if(generation>=6){
     names=generation==6?UI.T("游戏时间|持有金钱|对战点数|宝可里程点数|存档次数|步数|对战总数|野生对战|训练家对战|捕获数|孵化数|进化次数","Play time|Money|BP|Poké Miles|Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Eggs hatched|Evolutions").Split('|'):
-     UI.T("游戏时间|持有金钱|对战点数|圆庆币|累计圆庆币","Play time|Money|BP|Festival Coins|Total Festival Coins").Split('|');
+     UI.T("游戏时间|持有金钱|对战点数|圆庆币|累计圆庆币|存档次数|步数|对战总数|野生对战|训练家对战|捕获数|孵化数|进化次数|垂钓捕获|宝可梦中心|累计花费|寄放屋|本地交换|本地对战|本地对战胜|本地对战负|Battle Spot|Battle Spot Wins|Battle Spot Losses","Play time|Money|BP|Festival Coins|Total Festival Coins|Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Eggs hatched|Evolutions|Fish caught|Pokémon Center|Money spent|Day Care|Link trades|Link battles|Link wins|Link losses|Battle Spot|Battle Spot Wins|Battle Spot Losses").Split('|');
    }else if(CubeStats){
     names=UI.T("持有金钱|宝可券|累计宝可券","Money|Poké Coupons|Total coupons").Split('|');
     if(gameGroup=="GXX")Array.Resize(ref names,2);
@@ -754,7 +754,7 @@ public partial class Pilot {
      "Fish caught|Pokémon Center|Money spent|Day Care|Link trades|Link battles|Link wins|Link losses|Wi-Fi trades|Wi-Fi battles|Wi-Fi wins|Wi-Fi losses").Split('|').CopyTo(names,12);
    }
    Button moreStats=null;
-   if(generation==5||generation==6){
+   if(generation>=5){
     moreStats=new Button{Name="moreStats"+generation,Text=UI.T("更多统计","More"),Dock=DockStyle.Bottom,Height=26,FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(53,53,57)};
     moreStats.FlatAppearance.BorderSize=0;
     moreStats.Click+=(o,e)=>{
@@ -762,7 +762,7 @@ public partial class Pilot {
      string nextTitle=moreStats.Text;
      moreStats.Text=currentTab.Text;
      currentTab.Text=nextTitle;
-     pageStart=pageStart==0?(generation==6?12:5):0;
+     pageStart=pageStart==0?(generation>=6?12:5):0;
      view.Invalidate();
     };
     view.Controls.Add(moreStats);
@@ -817,12 +817,12 @@ public partial class Pilot {
     int rowCount=CubeStats?5:6;
     bool extra5=generation==5&&pageStart==5;
     bool carePage=(records4||hoenn||kanto)?pageStart==1:generation>=6&&pageStart>0&&pageStart<12;
-    bool twoColumns=extra5||!carePage&&generation==6&&gameCounters!=null&&gameCounters.Length>=12||!carePage&&generation<5&&!CubeStats;
+    bool twoColumns=extra5||!carePage&&generation>=6&&gameCounters!=null&&gameCounters.Length>=12||!carePage&&generation<5&&!CubeStats;
     int available=view.ClientSize.Height-header.Height-(moreStats!=null&&moreStats.Visible?moreStats.Height:0);
     int w=view.ClientSize.Width/(twoColumns?2:1),h=available/rowCount;
     if(h<=0||w<=0)return;
     bool tournamentPage=HasPwt&&(pageStart==3||pageStart==4);
-    if(carePage?daycareData==null||daycareData.Length<7*pageStart:extra5?counts5==null:tournamentPage?pwtCounters==null:gameCounters==null||(generation==6&&pageStart==12&&gameCounters.Length<24)||(generation==5&&pageStart!=0&&gameCounters.Length<(pageStart==2?28:23))){
+    if(carePage?daycareData==null||daycareData.Length<7*pageStart:extra5?counts5==null:tournamentPage?pwtCounters==null:gameCounters==null||(generation>=6&&pageStart==12&&gameCounters.Length<24)||(generation==5&&pageStart!=0&&gameCounters.Length<(pageStart==2?28:23))){
      TextRenderer.DrawText(e.Graphics,UI.T("等待游戏统计数据","Waiting for game data"),Font,view.ClientRectangle,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
      return;
     }

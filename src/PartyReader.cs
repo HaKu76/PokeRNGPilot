@@ -1100,6 +1100,32 @@ internal sealed class PartyReader {
   }
   return " "+list.Count+(list.Count==0?"":" "+String.Join(" ",list));
  }
+ // SaveBlockAccessor7SM/USUM: blocks 21..27 occupy at least 0x18D74
+ // bytes, and 28..32 at least 0x1594. Allow for alignment in RAM.
+ // JoinFesta7: total FC = current FC + RecordList_7[38].
+ static string CtrRecords7(int rewards,uint current,uint total,Func<int,int,byte[]> read){
+  if(current>=total||total>=9999999)return "";
+  const int span=0xA8+39*4;
+  var block=read(rewards-0x508+0x18D74,span);
+  if(block==null||block.Length<16+span)return "";
+  int start=-1;
+  for(int pos=16;pos<=16+0xA8;pos+=4){
+   if(U32(block,pos+38*4)!=total-current)continue;
+   if(start>=0)return "";
+   start=pos;
+  }
+  if(start<0)return "";
+  Func<int,uint> get=i=>U32(block,start+4*i);
+  if(get(0)==0||get(7)>get(6)||get(4)+0L+get(5)>get(3)||
+     get(13)+0L+get(14)>get(12)||get(16)+0L+get(17)>get(15))return "";
+  var values=new List<uint>();
+  foreach(int id in new[]{1,0,3,4,5,6,8,9,7,10,19,20,11,12,13,14,15,16,17}){
+   uint value=get(id);
+   if(value>999999999)return "";
+   values.Add(value);
+  }
+  return " "+String.Join(" ",values);
+ }
  static string CtrSummary(string prefix,string[] rows,Func<int,int,byte[]> read){
   int g=prefix.StartsWith("EK")?0:prefix.StartsWith("EC")?1:prefix.StartsWith("BN")?2:3;
   int owner=new[]{0x8c79c3c,0x8c81340,0x330d67d0,0x33012818}[g];
@@ -1148,6 +1174,10 @@ internal sealed class PartyReader {
     }
     summary+=" "+String.Join(" ",extra);
    }catch(SocketException){}catch(InvalidDataException){}
+  }
+  if(g>=2){
+   try{summary+=CtrRecords7(rewards,current,total,read);}
+   catch(SocketException){}catch(InvalidDataException){}
   }
   return summary;
  }
