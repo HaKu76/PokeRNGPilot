@@ -586,10 +586,10 @@ public partial class Pilot {
    get{return (hoenn||kanto)&&rotateStages&&rotation!=0&&StageView&&battleStat>=0&&battleStat<5&&ViewedMember[32+battleStat]!=6?battleStat:-1;}
   }
   void AdvanceBattleStat(){
-   if(battleStat>=5){battleStat=battleStat==5&&FieldSummary!=null?6:-1;return;}
+   if(battleStat>=5){battleStat=battleStat==5&&FieldSummary!=null?6:battleStat<7&&BattleRouteMethod()!=null?7:-1;return;}
    int next=rotateStages?ActiveBattleStat+1:5;
    while(next<5&&ViewedMember[32+next]==6)next++;
-   battleStat=next<5?next:rotateDamage&&damageTaken>0?5:FieldSummary!=null?6:-1;
+   battleStat=next<5?next:rotateDamage&&damageTaken>0?5:FieldSummary!=null?6:BattleRouteMethod()!=null?7:-1;
   }
   int currentRoute,footerPage=1;
   string routeSummary="";
@@ -3013,7 +3013,7 @@ public partial class Pilot {
    focusedFoe=-1;pinnedFoe=null;pinnedStats=null;pinnedBattle=null;
    firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
-   wildLog.Clear();wildByMap.Clear();previewRoute=0;routePreviews.Clear();routeCards.Clear();HideRouteGrid();
+   wildLog.Clear();wildIdentities.Clear();wildByMap.Clear();wildByMethod.Clear();previewRoute=0;routePreviews.Clear();routeCards.Clear();HideRouteGrid();
    records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
    trainerEndFrame=null;trainerBattleRoute=0;
    ReadRepel(null);stepsBase=0;footerPage=1;recordFile=file;last=null;scroll=0;
@@ -3234,7 +3234,7 @@ public partial class Pilot {
    footerTimer.Tick+=(o,e)=>{
     var cursor=PointToClient(MousePosition);
     if(ClientRectangle.Contains(cursor)&&cursor.Y>=Footer)return;
-    if(StageView&&(rotateStages||rotateDamage||rotateField)){
+    if(StageView&&(rotateStages||rotateDamage||rotateField||BattleRouteMethod()!=null)){
      AdvanceBattleStat();Invalidate();return;
     }
     int shown=CurrentFooter;if(shown<0||shown==3)return;
@@ -3343,6 +3343,7 @@ public partial class Pilot {
      msg=hit==19?action:msg+Environment.NewLine+action;
     }
     if(hit==18)msg=UI.T("面板菜单","Menu");
+    if(hit==608)msg=routes[currentRoute-1].title+" · "+EncounterName(BattleRouteMethod());
     if(hit==17)msg=WildRouteLink?RouteHint(0):UI.T("道路","Routes");
     if(hit==89)msg=BagTab(4);
     if(hit>=80&&hit<=86)msg=hit<=83?BagTab(hit-80):hit==84?UI.T("上一页","Previous"):hit==85?UI.T("下一页","Next"):UI.T("返回","Back");
@@ -3417,6 +3418,7 @@ public partial class Pilot {
     }
     if(hit==18){NavigatePanel(15);return;}
     if(hit>=600&&hit<=605){CycleCubeEnemy(hit-600+1-cubeOrdinal);return;}
+    if(hit==608){OpenFilteredDex("R",currentRoute,BattleRouteMethod());return;}
     if(hit==607){OpenFilteredDex("R",currentRoute,"@trainers");return;}
     if(hit==606){OpenDex("W",CubeDex(cubeOrdinal-1));return;}
     if(hit==17||hit==56){
@@ -3759,6 +3761,7 @@ public partial class Pilot {
    }
    if(y>=134&&y<MovesY&&x<Width-148&&!statsOpen)return x<MoveHistoryEdge(UI.English)?26:51;
    if(y>=Footer&&(CatchFooter||StageView&&catchState!=null&&x>=Width-152&&x<Width-82))return 70;
+   if(y>=Footer&&battleStat==7&&x<Width-152&&BattleRouteMethod()!=null)return 608;
    if(y>=Footer&&battleStat==6&&FieldSummary!=null&&x<(catchState==null?Width-82:Width-152))return 77;
    if(y>=Footer&&DamageView&&enemyMove>0&&x<(catchState==null?Width-82:Width-152))return 75;
    if(StageView&&y>=Footer)return 29;
@@ -4877,7 +4880,13 @@ public partial class Pilot {
     g.Restore(badgeState);bodyFrame=Rectangle.Empty;
     if(StageView){
      int stat=ActiveBattleStat;
-     if(battleStat==6&&FieldSummary!=null){
+     string encounter=battleStat==7?BattleRouteMethod():null;
+     if(encounter!=null){
+      string ratio=BattleRouteProgress(encounter);
+      int room=(int)Math.Ceiling(g.MeasureString(ratio,font,w,StringFormat.GenericTypographic).Width);
+      label(fitText(EncounterName(encounter),w-172-room),9,217,hover==608?gold:white);
+      label(ratio,w-158-room,217,green);
+     }else if(battleStat==6&&FieldSummary!=null){
       using(var format=new StringFormat(StringFormat.GenericTypographic))
       using(var brush=new SolidBrush(PanelColor(gold))){
        format.FormatFlags|=StringFormatFlags.NoWrap;

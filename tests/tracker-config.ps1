@@ -1255,6 +1255,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $heading=$t.GetMethod('RouteHint',$f).Invoke($testPanel,@(0))
     $marked=$toggle.Invoke($testPanel,@())
     $names=$t.GetField('species',$f).GetValue($testPanel)
+    if($t.GetProperty('GbaTracker',$f).GetValue($testPanel)){
+     if(!$marked.Contains('  0/2') -or $marked.Contains([string][char]0x2713)){throw "Legacy method leak $code $marked"}
+     $store=$t.GetMethod('StoreWild',$f)
+     $store.Invoke($testPanel,@($map,1,5,[uint32]987654,[uint32]1,$true,[string]$originalRow[2]))
+     $heading=$t.GetMethod('RouteHint',$f).Invoke($testPanel,@(0))
+     $marked=$toggle.Invoke($testPanel,@())
+     if(!$marked.Contains('  1/2')){throw "Method progress $code $marked"}
+    }
     if(!$heading.Contains('    1/2') -or !$marked.Contains("$([char]0x2713) $($names[0])") -or $marked.Contains("$([char]0x2713) $($names[2])")){throw "Wild coverage $code $heading $marked"}
    }finally{$testPanel.Dispose()}
   }
@@ -4833,6 +4841,52 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.UpdateTeam($routeWild,$null)
    $resolveWild=$t.GetMethod('WildRouteMethod',$f)
    $walkingDex=if($fr){16}else{265}
+   $routeStats=$t.GetField('stats',$f).GetValue($p)
+   $internalDex=1
+   while($internalDex -le $routeStats.Length -and !$routeStats[$internalDex-1].StartsWith("$walkingDex ")){$internalDex++}
+   $walkingRows=$routeWild.Clone()
+   $walkingRows[8]=$staged.Replace('1 123 5 ',"$internalDex 123 3 ")
+   $walkingRows[11]=$walkingRows[11].Replace('battle 123 1 ',"battle 123 $internalDex ")
+   $p.UpdateTeam($walkingRows,$null)
+   $rot=$t.GetField('battleStat',$f)
+   $rot.SetValue($p,6)
+   $advanceRoute=$t.GetMethod('AdvanceBattleStat',$f)
+   $advanceRoute.Invoke($p,@())
+   $progress=$t.GetMethod('BattleRouteProgress',$f).Invoke($p,@('Walking'))
+   if($rot.GetValue($p) -ne 7 -or $progress -notmatch '^1/' -or $hit.Invoke($p,@(15,219)) -ne 608 -or $hit.Invoke($p,@(200,219)) -ne 70){throw "Route footer $code $progress $internalDex"}
+   if($env:PRP_PREVIEW_DIR){
+    $footBmp=[Drawing.Bitmap]::new($p.Width,$p.Height)
+    try{$p.DrawToBitmap($footBmp,$p.ClientRectangle);$footBmp.Save("$env:PRP_PREVIEW_DIR/route-footer-$code.png")}finally{$footBmp.Dispose()}
+   }
+   & $pressPanel 15 219
+   $openedRoute=$t.GetField('dexPanel',$f).GetValue($p)
+   if(!$openedRoute -or !$openedRoute.Controls.Find('RouteMethod',$true).Count){throw "Battle route jump $code"}
+   foreach($display in 0,2,3,1){
+    $displayButton=$openedRoute.Controls.Find("RouteDisplay$display",$true)[0]
+    if(!$displayButton){throw "Missing route display $code $display"}
+    $click.Invoke($displayButton,@([EventArgs]::Empty))
+    $selected=$openedRoute.Controls.Find("RouteDisplay$display",$true)[0]
+    $texts=@($selected.Parent.Controls | Where-Object {$_ -is [Windows.Forms.Button] -and $_.Text.Length -gt 4} | ForEach-Object {$_.Text})
+    $sampleText=($texts -join ' ')
+    if(($display -eq 0 -and !$sampleText.Contains('Lv.3    '+[char]215+'1')) -or
+       ($display -eq 1 -and (!$sampleText.Contains('Lv.') -or $sampleText.Contains('%'))) -or
+       ($display -eq 2 -and ($sampleText.Contains('Lv.') -or !$sampleText.Contains('%'))) -or
+       ($display -eq 3 -and (!$sampleText.Contains('Lv.') -or !$sampleText.Contains('%')))){throw "Route mode $code $display $sampleText"}
+    if($env:PRP_PREVIEW_DIR -and $display -eq 3){
+     $routeBmp=[Drawing.Bitmap]::new($openedRoute.Width,$openedRoute.Height)
+     try{$openedRoute.DrawToBitmap($routeBmp,$openedRoute.ClientRectangle);$routeBmp.Save("$env:PRP_PREVIEW_DIR/route-modes-$code.png")}finally{$routeBmp.Dispose()}
+    }
+   }
+   $openedRoute.Dispose()
+   $reloadRoute=$t.GetMethod('SwitchLog',$f)
+   $routeKey=[IO.Path]::GetFileNameWithoutExtension($t.GetField('recordFile',$f).GetValue($p))
+   $reloadRoute.Invoke($p,@('0000EEEE'))
+   if($t.GetMethod('BattleRouteProgress',$f).Invoke($p,@('Walking')) -notmatch '^0/'){throw "Route footer isolation $code"}
+   $reloadRoute.Invoke($p,@($routeKey))
+   if($t.GetMethod('BattleRouteProgress',$f).Invoke($p,@('Walking')) -ne $progress){throw "Route footer reload $code"}
+   $advanceRoute.Invoke($p,@())
+   if($rot.GetValue($p) -ne -1){throw "Route rotation $code"}
+   $p.UpdateTeam($routeWild,$null)
    if($resolveWild.Invoke($p,@($walkingDex,3)) -ne 'Walking' -or
       $null -ne $resolveWild.Invoke($p,@($walkingDex,80)) -or
       $null -ne $resolveWild.Invoke($p,@(1,5))){throw "Wild method filter $code"}

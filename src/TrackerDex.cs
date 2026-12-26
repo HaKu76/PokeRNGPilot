@@ -61,17 +61,39 @@ public partial class Pilot {
   readonly HashSet<string> wildLog=new HashSet<string>();
   readonly Dictionary<int,SortedDictionary<int,WildSightings>> wildByMap=new Dictionary<int,SortedDictionary<int,WildSightings>>();
   int EncounterMap(RoutePage route){return NdsRows?route.encounterMap:route.layout;}
-  void AddWild(int map,int dex,int level,uint pid,uint iv,bool fromFile){
-   if(!HasRouteLocation||map<0||map>65535||dex<1||dex>species.Length||level<1||level>100||iv>0x3fffffff)return;
-   string line="W\t"+gameGroup+"\t"+map+"\t"+dex+"\t"+level+"\t"+pid+"\t"+iv;
-   if(!wildLog.Add(line))return;
+  readonly HashSet<string> wildIdentities=new HashSet<string>();
+  readonly Dictionary<int,Dictionary<string,SortedDictionary<int,WildSightings>>> wildByMethod=new Dictionary<int,Dictionary<string,SortedDictionary<int,WildSightings>>>();
+  SortedDictionary<int,WildSightings> MethodSightings(int map,string method,bool create=false){
+   Dictionary<string,SortedDictionary<int,WildSightings>> groups;
+   if(!wildByMethod.TryGetValue(map,out groups)){
+    if(!create)return null;
+    wildByMethod[map]=groups=new Dictionary<string,SortedDictionary<int,WildSightings>>();
+   }
    SortedDictionary<int,WildSightings> group;
-   if(!wildByMap.TryGetValue(map,out group))wildByMap[map]=group=new SortedDictionary<int,WildSightings>();
+   if(!groups.TryGetValue(method,out group)&&create)groups[method]=group=new SortedDictionary<int,WildSightings>();
+   return group;
+  }
+  static void CountSighting(SortedDictionary<int,WildSightings> group,int dex,int level){
    WildSightings info;
    if(!group.TryGetValue(dex,out info))group[dex]=info=new WildSightings();
    int index=info.levels.BinarySearch(level);
    if(index<0)info.levels.Insert(~index,level);
    info.count++;
+  }
+  void AddWild(int map,int dex,int level,uint pid,uint iv,bool fromFile){
+   StoreWild(map,dex,level,pid,iv,fromFile,null);
+  }
+  void StoreWild(int map,int dex,int level,uint pid,uint iv,bool fromFile,string method){
+   if(!HasRouteLocation||map<0||map>65535||dex<1||dex>species.Length||level<1||level>100||iv>0x3fffffff)return;
+   string line="W\t"+gameGroup+"\t"+map+"\t"+dex+"\t"+level+"\t"+pid+"\t"+iv;
+   if(!wildIdentities.Add(line))return;
+   if(!String.IsNullOrEmpty(method)&&GbaTracker&&method.Length<=64)line+="\t"+method;
+   else method=null;
+   wildLog.Add(line);
+   SortedDictionary<int,WildSightings> group;
+   if(!wildByMap.TryGetValue(map,out group))wildByMap[map]=group=new SortedDictionary<int,WildSightings>();
+   CountSighting(group,dex,level);
+   if(method!=null)CountSighting(MethodSightings(map,method,true),dex,level);
    previewRoute=0;
    if(!fromFile&&recordFile!=null&&!recordReadFailed){
     try{Directory.CreateDirectory(recordRoot);File.AppendAllText(recordFile,line+Environment.NewLine);}
@@ -80,16 +102,37 @@ public partial class Pilot {
   }
   void ReadWild(string[] fields){
    int map,dex,level;uint pid,iv;
-   if(fields.Length==7&&fields[1]==gameGroup&&int.TryParse(fields[2],out map)&&int.TryParse(fields[3],out dex)&&
+   if((fields.Length==7||fields.Length==8&&GbaTracker)&&fields[1]==gameGroup&&int.TryParse(fields[2],out map)&&int.TryParse(fields[3],out dex)&&
     int.TryParse(fields[4],out level)&&uint.TryParse(fields[5],out pid)&&uint.TryParse(fields[6],out iv))
-    AddWild(map,dex,level,pid,iv,true);
+    StoreWild(map,dex,level,pid,iv,true,fields.Length==8?fields[7]:null);
   }
   void TrackWild(long[] mon){
    if(mon==null||currentRoute<=0||recordFile==null||mon[3]<0)return;
    int dex=int.Parse(stats[mon[0]-1].Split()[0]);
-   AddWild(EncounterMap(routes[currentRoute-1]),dex,(int)mon[2],(uint)mon[1],(uint)mon[3],false);
+   StoreWild(EncounterMap(routes[currentRoute-1]),dex,(int)mon[2],(uint)mon[1],(uint)mon[3],false,
+    GbaTracker?WildRouteMethod(dex,(int)mon[2]):null);
+  }
+  string BattleRouteMethod(){
+   if(!GbaTracker||!showRoute||rotation==0||catchState==null||opposingTrainer!=0||slots[6]==null||!StageView)return null;
+   var foe=slots[6];
+   return WildRouteMethod(int.Parse(stats[foe[0]-1].Split()[0]),(int)foe[2]);
+  }
+  string BattleRouteProgress(string method){
+   return MethodProgress(routes[currentRoute-1],method);
+  }
+  string MethodProgress(RoutePage route,string method){
+   var observed=MethodSightings(EncounterMap(route),method);
+   var pool=new HashSet<int>();
+   int seen=0;
+   foreach(var entry in route.entries){
+    int dex;
+    if(entry.Length>=4&&entry[0]=="W"&&entry[2]==method&&int.TryParse(entry[3],out dex)&&pool.Add(dex)&&
+       observed!=null&&observed.ContainsKey(dex))seen++;
+   }
+   return seen+"/"+pool.Count;
   }
   sealed class WildSightings{
+
    internal readonly List<int> levels=new List<int>();
    internal int count;
   }
@@ -257,9 +300,10 @@ public partial class Pilot {
       methods.Add(entry[2]);
       groups.Add(entry[2],rows=new List<RoutePreviewRow>());
      }
+     var sightings=GbaTracker?MethodSightings(EncounterMap(here),entry[2]):observed;
      string detail=EncounterSummary(entry);
      if(!rows.Exists(r=>r.dex==dex&&r.detail==detail))
-      rows.Add(new RoutePreviewRow{dex=dex,detail=detail,seen=observed!=null&&observed.ContainsKey(dex)});
+      rows.Add(new RoutePreviewRow{dex=dex,detail=detail,seen=sightings!=null&&sightings.ContainsKey(dex)});
     }
     if(observed!=null){
      var lines=WildOrder(observed).ConvertAll(id=>new RoutePreviewRow{dex=id,detail=WildCaption(observed[id])});
@@ -268,7 +312,7 @@ public partial class Pilot {
     }
     previewLastObserved=0;
     previewLastTable=previewObservedPages=routePreviews.Count;
-    foreach(string method in methods)AddRoutePages(EncounterName(method),groups[method]);
+    foreach(string method in methods)AddRoutePages(EncounterName(method)+(GbaTracker&&observed!=null?"  "+MethodProgress(here,method):""),groups[method]);
    }
    int count=routePreviews.Count;
    if(count==0)return heading;
@@ -1321,6 +1365,7 @@ public partial class Pilot {
    var muted=Color.FromArgb(186,192,203);
    var link=Color.FromArgb(147,209,253);
    var backStack=new Stack<Action>();
+   int routeDisplay=1;
    var routeFilters=new Dictionary<int,string>();
    if(methodFilter!=null)routeFilters[selected]=methodFilter;
    var trainerGrid=new GridState();
@@ -2197,6 +2242,21 @@ public partial class Pilot {
      }
      SortedDictionary<int,WildSightings> observed=null;
      if(HasRouteLocation)wildByMap.TryGetValue(EncounterMap(route),out observed);
+     bool specific=GbaTracker&&filterKey!=""&&filterKey!="@trainers";
+     if(specific){
+      observed=MethodSightings(EncounterMap(route),filterKey);
+      string[] modes=UI.T("记录|等级|%|全部","Records|Level|%|All").Split('|');
+      for(int n=0;n<modes.Length;n++){
+       int mode=n,x=6+width*n/4;
+       var control=button(body,modes[n],x,y,6+width*(n+1)/4-x-2,()=>{routeDisplay=mode;render("R",id);});
+       control.Name="RouteDisplay"+mode;
+       if(mode==routeDisplay){control.BackColor=active;control.ForeColor=gold;}
+      }
+      y+=31;
+      row(EncounterName(filterKey)+"    "+MethodProgress(route,filterKey),gold);
+      if(routeDisplay==0&&observed!=null)
+       foreach(int seenDex in WildOrder(observed))jump("P",seenDex,WildCaption(observed[seenDex])+"    ");
+     }
      if(filterKey==""||filterKey=="@trainers"){
      if(filterKey==""&&observed!=null){
       row(WildHeading(route,observed),gold);
@@ -2313,13 +2373,17 @@ public partial class Pilot {
      }
      }
      string area="";
-     foreach(var a in route.entries)if(a[0]=="W"&&(filterKey==""||a[2]==filterKey)){
+     if(!specific||routeDisplay!=0)foreach(var a in route.entries)if(a[0]=="W"&&(filterKey==""||a[2]==filterKey)){
       if(area!=a[2]){
        area=a[2];
-       if(filterKey=="")row(EncounterName(area),gold);
+       if(filterKey=="")row(EncounterName(area)+(GbaTracker?"    "+MethodProgress(route,area):""),gold);
       }
       int dexNumber=int.Parse(a[3]);
-      jump("P",dexNumber,WildMark(observed,dexNumber)+EncounterSummary(a)+"   ");
+      var seenHere=GbaTracker?MethodSightings(EncounterMap(route),area):observed;
+      string details=EncounterSummary(a);
+      if(specific&&routeDisplay==1)details="Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5]);
+      if(specific&&routeDisplay==2)details=a[6]==""?"—":(a[6].EndsWith(".0")?a[6].Substring(0,a[6].Length-2):a[6])+"%";
+      jump("P",dexNumber,WildMark(seenHere,dexNumber)+details+"   ");
       string requirement=CubeRequirement(gameGroup,dexNumber,species);
       if(requirement!="")row(requirement,muted);
      }
