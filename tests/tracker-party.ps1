@@ -13,8 +13,9 @@ $f=[Reflection.BindingFlags]'Instance,Public,NonPublic'
 $static=[Reflection.BindingFlags]'Static,NonPublic,Public'
 $tmp=Join-Path ([IO.Path]::GetTempPath()) ('prp-party-'+[guid]::NewGuid())
 [void][IO.Directory]::CreateDirectory($tmp)
-$a.GetType('Pilot').GetField('root',$static).SetValue($null,$tmp)
+# Pilot caches the nature names at type initialization.
 $a.GetType('UI').GetField('English',$static).SetValue($null,($Locale -eq 'en'))
+$a.GetType('Pilot').GetField('root',$static).SetValue($null,$tmp)
 function Get-PanelField($name){return ,$t.GetField($name,$f).GetValue($p)}
 function Set-PanelField($name,$value){$t.GetField($name,$f).SetValue($p,$value)}
 function Get-PanelProperty($name){return ,$t.GetProperty($name,$f).GetValue($p,$null)}

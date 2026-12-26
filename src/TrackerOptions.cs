@@ -127,9 +127,8 @@ public partial class Pilot {
    if(!autoPartyTheme||generation<4||generation>5)return false;
    var mon=LeadMember;
    if(mon==null)return false;
-   int id=(int)mon[0]*32;
-   long form=mon.Length==34||mon.Length==41?mon[mon.Length-1]:0;
-   if(form>0&&form<32&&partyThemes.Value.ContainsKey(id+(int)form))id+=(int)form;
+   int id=PortraitKey(mon);
+   if(id==0||!partyThemes.Value.ContainsKey(id))id=BattleSpecies(mon)*32;
    if(id==cachedTheme)return true;
    string[] fields;
    if(!partyThemes.Value.TryGetValue(id,out fields))return false;
@@ -447,12 +446,13 @@ public partial class Pilot {
    }
    return true;
   }
-  bool IndexPortraits(string file){
-   if(portraitIndex.Count==0){
+  readonly Dictionary<int,int[]> ndsPortraitIndex=new Dictionary<int,int[]>();
+  static bool IndexPortraits(string file,Dictionary<int,int[]> index){
+   if(index.Count==0){
     if(!File.Exists(file))return false;
     using(var r=new BinaryReader(File.OpenRead(file))){
      int count=r.ReadInt32();
-     for(int i=0;i<count;i++)portraitIndex.Add(r.ReadInt32(),new[]{r.ReadInt32(),r.ReadInt32()});
+     for(int i=0;i<count;i++)index.Add(r.ReadInt32(),new[]{r.ReadInt32(),r.ReadInt32()});
     }
    }
    return true;
@@ -505,15 +505,32 @@ public partial class Pilot {
    if(!ds&&style>=2&&style<=4)style+=5;
    int key=style*1000+dex;
    string file=Asset("portraits.bin");
-   if(!IndexPortraits(file))return false;
+   if(!IndexPortraits(file,portraitIndex))return false;
    if(shiny&&style==5&&portraitIndex.ContainsKey(key+10000))key+=10000;
    return DrawIndexedPortrait(g,key,style,x,y,size);
   }
+  bool DrawNdsForm(Graphics g,int form,int x,int y,int size,bool shiny){
+   int style=iconSet>=1&&iconSet<=5?iconSet:1;
+   if(style==5){
+    // Stat forms already have their HGSS sheets in the shared archive.
+    if(formStats.ContainsKey(form)){
+     if(shiny&&DrawIndexedPortrait(g,200000+form,5,x,y,size))return true;
+     if(DrawIndexedPortrait(g,100000+form,5,x,y,size))return true;
+    }else{
+     if(shiny&&DrawIndexedPortrait(g,580000+form,5,x,y,size))return true;
+     if(DrawIndexedPortrait(g,550000+form,5,x,y,size))return true;
+    }
+    // A few forms have no walking sheet. Keep the correct appearance.
+    style=1;
+   }
+   return DrawIndexedPortrait(g,400000+style*30000+form,style,x,y,size);
+  }
   bool DrawIndexedPortrait(Graphics g,int key,int style,int x,int y,int size){
-   string file=Asset("portraits.bin");
-   if(!IndexPortraits(file))return false;
+   string file=Asset(key>=400000?"forms/nds-icons.bin":"portraits.bin");
+   var index=key>=400000?ndsPortraitIndex:portraitIndex;
+   if(!IndexPortraits(file,index))return false;
    int[] entry;
-   if(!portraitIndex.TryGetValue(key,out entry))return false;
+   if(!index.TryGetValue(key,out entry))return false;
    Image image;
    if(!sprites.TryGetValue(key,out image)){
     using(var f=File.OpenRead(file)){
@@ -609,7 +626,7 @@ public partial class Pilot {
   double MoveFactor(int move,int type,int attacker,long[] target,int[] data){
    if(OneHitKO(move)&&SturdyBlocks(attacker,target))return 0;
    if(DsStatusMatchup(move))return BlockedByType(move,data[2],data[3])?0:1;
-   if(generation<5&&(move==248||move==353||generation==3&&move==251))return 1;
+   if(TypelessDamage(move))return 1;
    double factor=LiveAttack(move,type,attacker,target,data);
    // Ironmon Utils.netEffectiveness: fixed damage retains immunity only.
    return FixedDamage(move)&&factor!=0?1:factor;
@@ -720,6 +737,7 @@ public partial class Pilot {
   void RefreshOptions(){
    ApplyEggVisibility();
    SyncCoverage(false);
+   if(GbaTracker)RefreshMoveHover();
    RefreshLeadViewer();
    BackColor=PanelColor("111113");
    footerTimer.Interval=new[]{3500,7000,3500,1750,1167,875}[rotation];
@@ -1359,7 +1377,7 @@ public partial class Pilot {
       for(int i=0;i<6;i++){
        if(IsPartyEgg(i)){SpecialIcon(e.Graphics,412,(preview.Width*i)/6,0,40);continue;}
        var mon=slots[i];
-       Sprite(e.Graphics,mon!=null?(int)mon[0]:1+i,(preview.Width*i)/6,0,40,IsShiny(mon));
+       Sprite(e.Graphics,mon!=null?(int)mon[0]:1+i,(preview.Width*i)/6,0,40,IsShiny(mon),mon);
       }
      };
      EventHandler previewFrame=(o,e)=>{if((iconSet==5||iconSet==7)&&!preview.IsDisposed)preview.Invalidate();};
@@ -1414,7 +1432,11 @@ public partial class Pilot {
      toggle(UI.T("换队员时继续查看对手","Keep opponent selected"),lockEnemy,b=>lockEnemy=b);
      toggle(UI.T("隐藏对手个体值和努力值","Hide opponent IVs and EVs"),hideValues,b=>hideValues=b);
      if(hoenn||kanto)toggle(UI.T("隐藏未击败训练家的队员","Hide unbeaten trainers’ teams"),hideUnbeaten,b=>hideUnbeaten=b);
-     if(GbaTracker||NdsRows)toggle(UI.T("主屏显示同种对手的招式记录","Show tracked enemy moves on the main screen"),trackedFoeMoves,b=>{trackedFoeMoves=b;detail=hover=-1;HideMoveGrid();Invalidate();});
+     if(GbaTracker||NdsRows)toggle(UI.T("主屏显示同种对手的招式记录","Show tracked enemy moves on the main screen"),trackedFoeMoves,b=>{
+      trackedFoeMoves=b;detail=hover=-1;HideMoveGrid();
+      if(GbaTracker)tip.SetToolTip(this,"");
+      Invalidate();
+     });
      toggle(UI.T("显示对手剩余 PP","Show remaining enemy PP"),actualPP,b=>actualPP=b);
      if(hoenn||kanto)toggle(UI.T("底栏显示精灵球捕获率","Poké Ball catch rate"),showCatchRate,b=>showCatchRate=b);
      toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);

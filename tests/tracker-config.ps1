@@ -1208,6 +1208,81 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $add3.Invoke($probe3,@($species3.PSObject.BaseObject,1))
     }
     if(($seen3[[long]4].id -join ',') -ne '1,33,242,52,45' -or $seen3[[long]4][0].lastLevel -ne 9){throw "GBA species promotion $code"}
+
+    # Weather Ball's type, category, STAB and coverage must follow the same setting as its power.
+    $probe3.Size=[Drawing.Size]::new(300,234)
+    $probePick=$t.GetField('pick',$f)
+    $probeSlots=$t.GetField('slots',$f).GetValue($probe3)
+    $probePower=$t.GetMethod('MovePower',$f)
+    $probeType=$t.GetMethod('MoveType',$f)
+    $probeClass=$t.GetMethod('DamageClass',$f)
+    $probeStab=$t.GetMethod('SameTypeBonus',$f)
+    $probeHover=$t.GetMethod('MoveHoverText',$f)
+    $probeCoverage=$t.GetMethod('CurrentCoverage',$f)
+    $probeBasePower=$t.GetMethod('ListedBasePower',$f)
+    if($probeBasePower.Invoke($probe3,@(67,'1')) -ne 'WT' -or $probeBasePower.Invoke($probe3,@(237,'1')) -ne 'VAR'){throw "GBA move reference power $code"}
+    $t.GetField('followEnemy',$f).SetValue($probe3,$false)
+    $t.GetField('hideValues',$f).SetValue($probe3,$false)
+    $t.GetField('variablePower',$f).SetValue($probe3,$true)
+    $battle3[2]='7 123 5 0 20 10 10 10 10 10 20 0 311 10 67 10 237 10 0 0'
+    $probe3.UpdateTeam($battle3,$null)
+    $probePick.SetValue($probe3,0)
+    if($probePower.Invoke($probe3,@(67,$probeSlots[0].PSObject.BaseObject,1,'1')) -ne 'WT'){throw "GBA Low Kick outside battle $code"}
+    $battle3[8]='19 77 5 0 20 10 10 10 10 10 20 0 237 14 0 0 0 0 0 0'
+    $probe3.UpdateTeam([string[]]($battle3+@('used3 6 77 237','field-status 5 4 0 0')),$null)
+    if($probePower.Invoke($probe3,@(67,$probeSlots[0].PSObject.BaseObject,1,'1')) -ne '20'){throw "GBA Low Kick in battle $code"}
+    foreach($dynamic3 in $true,$false,$true){
+     $t.GetField('variablePower',$f).SetValue($probe3,$dynamic3)
+     $probeWater=if($dynamic3){10}else{0}
+     $probeExpected=if($dynamic3){'100'}else{'50'}
+     $probeUser=$probeSlots[0].PSObject.BaseObject
+     if($probeType.Invoke($probe3,@(311,$probeUser)) -ne $probeWater -or
+        $probeClass.Invoke($probe3,@(311,$probeWater)) -ne (1+[int]$dynamic3) -or
+        $probePower.Invoke($probe3,@(311,$probeUser,0,'50')) -ne $probeExpected -or
+        $probeStab.Invoke($probe3,@(311,$probeUser)) -ne $dynamic3 -or
+        ($probeHover.Invoke($probe3,@(10)) -match 'STAB|\u672C\u7CFB\u52A0\u6210') -ne $dynamic3){throw "GBA Weather Ball $code $dynamic3"}
+     $probePage.SetValue($probe3,[Enum]::Parse($probePage.FieldType,'Coverage'))
+     $probeCoverage.Invoke($probe3,@())
+     if(!$probeTypes.Contains($probeWater) -or $probeTypes.Contains(10-$probeWater)){throw "GBA Weather Ball coverage $code $dynamic3"}
+     $probePage.SetValue($probe3,[Enum]::Parse($probePage.FieldType,'Home'))
+    }
+
+    # An observed Hidden Power also appears on a second foe of the same species, even if it never learned it.
+    $probeDetail=$t.GetField('detail',$f)
+    $t.GetField('moveIcons',$f).SetValue($probe3,$true)
+    $t.GetField('showEffect',$f).SetValue($probe3,$true)
+    $t.GetField('showCategory',$f).SetValue($probe3,$true)
+    foreach($pid3 in 77,78,79){
+     if($pid3 -ne 77){
+      $battle3[8]='-'
+      $probe3.UpdateTeam($battle3,$null)
+      $move3=if($pid3 -eq 78){33}else{237}
+      $battle3[8]="19 $pid3 5 1073741823 20 10 10 10 10 10 20 0 $move3 15 0 0 0 0 0 0"
+      $probe3.UpdateTeam($battle3,$null)
+     }
+     $probePick.SetValue($probe3,6)
+     $t.GetField('trackedFoeMoves',$f).SetValue($probe3,($pid3 -ne 79))
+     $probeFoe=$probeSlots[6].PSObject.BaseObject
+     if($moves3.Invoke($probe3,@(0)) -ne 237){throw "GBA Hidden Power record $code $pid3"}
+     if($pid3 -eq 79){
+      if($probeType.Invoke($probe3,@(237,$probeFoe)) -ne 16 -or $probePower.Invoke($probe3,@(237,$probeFoe,0,'1')) -ne '70'){throw "GBA direct Hidden Power $code"}
+      continue
+     }
+     if($probeType.Invoke($probe3,@(237,$probeFoe)) -ne -1 -or $probeClass.Invoke($probe3,@(237,18)) -ne 0 -or
+        $probePower.Invoke($probe3,@(237,$probeFoe,0,'1')) -ne 'VAR' -or
+        $probeStab.Invoke($probe3,@(237,$probeFoe)) -or $probeHover.Invoke($probe3,@(10)) -match 'STAB|\u672C\u7CFB\u52A0\u6210'){throw "GBA tracked Hidden Power $code $pid3"}
+     $probePage.SetValue($probe3,[Enum]::Parse($probePage.FieldType,'Coverage'))
+     $probeCoverage.Invoke($probe3,@())
+     if($probeTypes.Count){throw "GBA tracked Hidden Power coverage $code $pid3"}
+     $probePage.SetValue($probe3,[Enum]::Parse($probePage.FieldType,'Home'))
+     $probeShot=[Drawing.Bitmap]::new($probe3.Width,$probe3.Height)
+     try{
+      foreach($row3 in -1,0){
+       $probeDetail.SetValue($probe3,$row3)
+       $probe3.DrawToBitmap($probeShot,$probe3.ClientRectangle)
+      }
+     }finally{$probeShot.Dispose();$probeDetail.SetValue($probe3,-1)}
+    }
    }finally{$probe3.Dispose()}
   }
   if($code -in 'BPEJ','CPUJ','IREJ'){
@@ -5834,6 +5909,47 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[$caughtAt+336+81]=255
    }
    $plain=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
+   if(!$four){
+    # During a switch the BattleMon may already describe a different
+    # species. Keep the checked party member and the other column intact.
+    $switchRam5=$ram.Clone()
+    foreach($at5 in 0x300000,0x300200){
+     $switchRam5[$at5+12]=1
+     $switchRam5[$at5+0x20]=1
+     $switchRam5[$at5+0x104]=33
+     $switchRam5[$at5+0x106]=9
+     $switchRam5[$at5+0x13c]=65
+     $switchRam5[$at5+0x13e]=80
+    }
+    $beforeSwitch5=$panelRead.Invoke($reader,@($switchRam5.PSObject.BaseObject,$null))
+    foreach($side5 in 0,1){
+     $slot5=1+5*$side5
+     $row5=2+$slot5
+     $at5=0x300000+512*$side5
+     $original5=$plain[$row5]+' 4 '+(1-$side5)
+     $current5=$beforeSwitch5[$row5].Split()
+     if($current5.Count -ne 41 -or $current5[10] -ne 9 -or $current5[12] -ne 33 -or $current5[39] -ne 1 -or
+        !($beforeSwitch5 -match "^active5 $slot5 \d+ 0 0 80 65 ")){throw "Gen5 switch setup $code $slot5"}
+     $other5=$switchRam5.Clone()
+     $other5[$at5+12]=2
+     $other5[$at5+14]=61
+     $other5[$at5+16]=0
+     $other5[$at5+0xfc]=2
+     $other5[$at5+0x104]=85
+     if(!$side5){$other5[$at5+24]=32}
+     $during5=$panelRead.Invoke($reader,@($other5.PSObject.BaseObject,$null))
+     if($during5[$row5] -ne $original5 -or $during5[11-$row5] -ne $beforeSwitch5[11-$row5] -or
+        $during5[9] -notmatch '^1 ' -or $during5 -match "^(active|original)5 $slot5 "){
+      throw "Gen5 switch leaked level, stats, HP, ability, moves, stages or status $code $slot5"
+     }
+     $resumed5=$panelRead.Invoke($reader,@($switchRam5.PSObject.BaseObject,$null))
+     if(($resumed5 -join '|') -ne ($beforeSwitch5 -join '|')){throw "Gen5 switch recovery $code $slot5"}
+    }
+    [Array]::Clear($switchRam5,$enemyAt,$step)
+    $retreat5=$panelRead.Invoke($reader,@($switchRam5.PSObject.BaseObject,$null))
+    if($retreat5[8] -ne '-' -or $retreat5[9] -notmatch '^-1 ' -or $retreat5[3] -ne ($plain[3]+' 4 1') -or
+       $retreat5 -match '^(active|original)5 '){throw "Gen5 switch battle exit $code"}
+   }
    # Egg in slot one, active nicknamed member in the original second/sixth
    # slot. The panel must not mutate the normal or egg-only RNG snapshots.
    $eggReader=[Activator]::CreateInstance($readerType,$f,$null,@($code),$null)
@@ -7272,9 +7388,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $multiRam[0x300200+0x30]=0
     $multiRam[0x300200+0x24]=2
     $multiRam[0x300600+12]=2
+    $multiRam[0x300600+16]=0
     $multiRows=$panelRead.Invoke($reader,@($multiRam.PSObject.BaseObject,$null))
     $p.UpdateTeam($multiRows,$null)
-    if($null -ne $team5[8] -or $team5[6][39] -ne 2 -or $team5[7][39] -ne 4 -or $liveMeta.Invoke($p,(,$team5[7]))[2] -ne 11){throw "Multi switch $code"}
+    if($null -ne $team5[8] -or $team5[6][39] -ne 2 -or $team5[7].Length -ne 34 -or $team5[7][32] -ne 4 -or
+       $team5[7][10] -ne 12 -or $liveMeta.Invoke($p,(,$team5[7]))[2] -ne 11){throw "Multi switch $code"}
     $p.UpdateTeam($trio,$null)
     $range=$t.GetMethod('TripleRange',$f)
     $near=$range.Invoke($p,@(33))

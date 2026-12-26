@@ -944,18 +944,26 @@ public partial class Pilot {
    }
   }
   DexBook book;
-  // HoverFrameFactory.buildTopInfoFrame uses the move table, not live PP or target power.
+  // Only main-screen rows have a live PP slot. History uses the original move table.
   ToolTip moveGrid;
-  int gridMove;
-  string gridDescription;
+  int gridMove,gridType;
+  string gridDescription,gridPP,gridPower,gridAccuracy;
   void HideMoveGrid(){
    if(gridMove==0)return;
-   gridMove=0;gridDescription=null;
+   gridMove=0;gridDescription=gridPP=gridPower=gridAccuracy=null;
    if(IsHandleCreated)moveGrid.Hide(this);
    moveGrid.SetToolTip(this,"");
   }
-  void SetMoveGrid(int id,string message){
+  void SetMoveGrid(int id,string message,int row=-1){
    if(id<1||id>info.Length){HideMoveGrid();return;}
+   // A history entry has no live user or PP slot, even if its ID matches a current move.
+   var user=row>=0?ViewedMember:null;
+   var fields=info[id-1].Split();
+   int type=user==null?Array.IndexOf(types,fields[0]):MoveElement(id,user,fields[0]);
+   if(type<0)type=types.Length-1;
+   string pp=user==null?fields[2]:ScreenPP(user,row,fields[2]);
+   string power=user==null?ListedBasePower(id,fields[1]):MovePower(id,user,row,fields[1]);
+   string accuracy=user==null?(fields[3]=="0"?"—":fields[3]):MoveAccuracy(id,user,fields[3]);
    if(tip.GetToolTip(this).Length!=0)tip.SetToolTip(this,"");
    if(moveGrid==null){
     moveGrid=new ToolTip{OwnerDraw=true,UseAnimation=false,UseFading=false,AutoPopDelay=30000};
@@ -965,13 +973,14 @@ public partial class Pilot {
     };
     moveGrid.Draw+=(o,e)=>MoveGridLayout(e.Graphics);
    }
-   if(gridMove==id&&gridDescription==message)return;
+   if(gridMove==id&&gridDescription==message&&gridType==type&&gridPP==pp&&gridPower==power&&gridAccuracy==accuracy)return;
    HideMoveGrid();
    gridMove=id;gridDescription=message;
+   gridType=type;gridPP=pp;gridPower=power;gridAccuracy=accuracy;
    moveGrid.SetToolTip(this,message);
   }
   string ListedBasePower(int id,string value){
-   return (NdsRows?PowerMarker(id):null)??(value=="0"?"—":value);
+   return PowerMarker(id)??(value=="0"?"—":value);
   }
   Size MoveGridLayout(Graphics g){
    if(gridMove==0)return Size.Empty;
@@ -984,8 +993,7 @@ public partial class Pilot {
     bool previous=drawingPartyTheme;
     drawingPartyTheme=PreparePartyTheme();
     try{
-     var fields=info[gridMove-1].Split();
-     int type=Array.IndexOf(types,fields[0]),category=DamageClass(gridMove,type);
+     int type=gridType,category=DamageClass(gridMove,type);
      Color ink=PanelColor("FFFFFF");
      g.Clear(PanelColor("212123"));
      using(var pen=new Pen(PanelColor("97979C"))){
@@ -1001,9 +1009,10 @@ public partial class Pilot {
       header(typeNames[type],22,45,PanelColor("121212"));
      }
      int col=(width-72)/3;
-     header("PP "+fields[2],70,col,ink);
-     header(UI.T("威力 ","Pow ")+ListedBasePower(gridMove,fields[1]),70+col,col,ink);
-     header(UI.T("命中 ","Acc ")+(fields[3]=="0"?"—":fields[3]),70+2*col,col,ink);
+     header("PP "+gridPP,70,col,ink);
+     // Split values are already listed by target below the header.
+     header(UI.T("威力 ","Pow ")+(gridPower.Contains("/")?"↓":gridPower),70+col,col,ink);
+     header(UI.T("命中 ","Acc ")+(gridAccuracy.Contains("/")?"↓":gridAccuracy),70+2*col,col,ink);
      TextRenderer.DrawText(g,gridDescription,font,new Rectangle(9,30,width-18,height),ink,flags);
     }finally{drawingPartyTheme=previous;}
     return size;
@@ -1191,7 +1200,7 @@ public partial class Pilot {
    var groups=DefenseGroups(mon,meta);
    groups.Remove(1);
    var lines=new List<string>();
-   lines.Add(species[meta[0]-1]+FormSuffix(meta[0]==386&&generation==3?386:FormKey(mon))+" · "+(includeAbility&&skill>0&&skill<=abilities.Length?abilities[skill-1]:UI.T("仅看属性","Types only")));
+   lines.Add(species[meta[0]-1]+MemberSuffix(mon)+" · "+(includeAbility&&skill>0&&skill<=abilities.Length?abilities[skill-1]:UI.T("仅看属性","Types only")));
    foreach(var group in groups){
     string tag=group.Key==0?UI.T("免疫","Immune"):group.Key>1?UI.T("弱点","Weak"):UI.T("抵抗","Resists");
     lines.Insert(1,tag+" ×"+group.Key.ToString("0.###")+"   "+String.Join("  ",group.Value.ConvertAll(type=>typeNames[type])));
@@ -1242,7 +1251,7 @@ public partial class Pilot {
   void OpenMemberDex(long[] mon){
    if(mon==null){OpenDex("P",0);return;}
    int previous=jumpToForm;
-   jumpToForm=FormKey(mon);
+   jumpToForm=PortraitKey(mon);
    try{OpenDex("P",MemberData(mon)[0]);}
    finally{jumpToForm=previous;}
   }
@@ -1405,6 +1414,7 @@ public partial class Pilot {
    if(methodFilter!=null)routeFilters[selected]=methodFilter;
    var trainerGrid=new GridState();
    bool ndsDex=generation==4||generation==5;
+   var appearanceChoice=new Dictionary<int,int>();
    var pokemonGrid=new GridState{sort=ndsDex?1:0};
    Action<int> turnGrid=null;
    Action refreshGrid=null;
@@ -2473,7 +2483,13 @@ public partial class Pilot {
      string[] p=book.pokemon[id];int local=book.slot[id];
      int[] m=Array.ConvertAll(stats[local-1].Split(),int.Parse);
      var sprite=new Panel{Name="DexPortrait"};sprite.SetBounds(5,y,44,44);
-     sprite.Paint+=(o,e)=>Sprite(e.Graphics,local,0,0,44);body.Controls.Add(sprite);
+     int displayedForm=0;
+     sprite.Paint+=(o,e)=>{
+      e.Graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+      e.Graphics.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
+      Sprite(e.Graphics,local,0,0,44,false,null,displayedForm);
+     };
+     body.Controls.Add(sprite);
      int textLeft=sprite.Right+7;
      if(ndsDex){
       Button favorite=null;
@@ -2501,6 +2517,33 @@ public partial class Pilot {
       ForeColor=muted,TextAlign=ContentAlignment.MiddleLeft};
      summary.SetBounds(textLeft,y+21,width+6-textLeft,21);body.Controls.Add(summary);
      y=sprite.Bottom+3;
+     string[] looks;
+     if(ndsDex&&appearanceNames.TryGetValue(id,out looks)){
+      var choices=new Button[looks.Length];
+      Action<int> choose=index=>{
+       appearanceChoice[id]=index;
+       displayedForm=index==0?0:VariantKey(id,index);
+       sprite.AccessibleName=species[id-1]+" · "+looks[index];
+       tip.SetToolTip(sprite,sprite.AccessibleName);
+       sprite.Invalidate();
+       for(int j=0;j<choices.Length;j++){
+        choices[j].BackColor=j==index?active:normal;
+        choices[j].ForeColor=j==index?gold:Color.White;
+       }
+      };
+      for(int i=0;i<looks.Length;i++){
+       int index=i,left=i*width/looks.Length,right=(i+1)*width/looks.Length;
+       var choice=button(body,looks[i],6+left,y,right-left-2,()=>choose(index));
+       choice.Name="DexAppearance"+i;
+       choice.AccessibleName=species[id-1]+" · "+looks[i];
+       choices[i]=choice;
+      }
+      int initial;
+      if(!appearanceChoice.TryGetValue(id,out initial)&&jumpToForm/32==id&&jumpToForm%32<looks.Length)
+       initial=jumpToForm%32;
+      choose(initial);
+      y+=31;
+     }
      var vals=p[4].Split();
      var cells=new Label[6];
      Button toggle=null;
@@ -2591,6 +2634,11 @@ public partial class Pilot {
     }else{
      if(k=="M"){
       string[] move=info[id-1].Split();int type=Array.IndexOf(types,move[0]);
+      if(id==237&&GbaTracker){
+       type=-1;
+       for(int i=0;i<4;i++)if(ScreenMove(i)==id){type=MoveType(id,ViewedMember);break;}
+       if(type<0)type=types.Length-1;
+      }
       row((type>=0?typeNames[type]:move[0])+"   PP "+move[2]+"   "+UI.T("威力 ","Pow ")+ListedBasePower(id,move[1])+"   "+UI.T("命中 ","Acc ")+(move[3]=="0"?"—":move[3]),link);
      }
      if(k=="M"){

@@ -996,7 +996,13 @@ internal sealed class PartyReader {
     }
     if(slot<0||slot-2==first||slot-2==second)continue;
    }
-   if(!four){
+   // The party pointer and BattleMon can update on different frames. Keep
+   // the verified member in its column but discard the other species' entire
+   // battle block. Illusion deliberately displays a different party member.
+   int liveSpecies=four?0:U16(ram,live+12);
+   bool matching5=!four&&!disguised5&&liveSpecies==int.Parse(fields[0]);
+   bool switching5=!four&&!disguised5&&liveSpecies!=0&&!matching5;
+   if(!four&&!switching5){
     int hp=U16(ram,live+0x10),max=U16(ram,live+14);
     int level=ram[live+0x18];
     if(max<1||max>1024||hp>max||level<1||level>100)continue;
@@ -1022,7 +1028,7 @@ internal sealed class PartyReader {
     if(!transformed5&&!disguised5){
      // A switch can expose an old moveset or a half-written slot.
      // Keep the decoded party moves together until all four live slots agree.
-     bool complete=U16(ram,live+12)==int.Parse(fields[0]);
+     bool complete=matching5;
      for(int j=0;complete&&j<4;j++){
       int at=live+0x104+14*j,id=U16(ram,at),pp=ram[at+2];
       complete=id<=559&&pp<=64&&(id!=0||pp==0&&fields[12+2*j]=="0");
@@ -1041,7 +1047,7 @@ internal sealed class PartyReader {
     }
    }
    int[] offsets=four?new[]{1,2,4,5,3,6,7}:new[]{0,1,2,3,4,5,6};
-   if(Array.Exists(offsets,n=>ram[stage+n]>12))continue;
+   if(!switching5&&Array.Exists(offsets,n=>ram[stage+n]>12))continue;
    string condition=null;
    if(four){
     string liveData=Battle4(ram,stage,member,fields,opponent?6+position/2:slot-2,gravity,recovered,out condition);
@@ -1053,7 +1059,7 @@ internal sealed class PartyReader {
    }
    // capture.lua uses the species field as its base, 12 bytes past live.
    // Ignore incomplete swaps and the disguised opponent's underlying data.
-   else if(U16(ram,live+12)==int.Parse(fields[0])&&!disguised5){
+   else if(matching5){
     int t1=ram[live+0xf8],t2=ram[live+0xf9];
     if(t1<=16&&t2<=16){
      int status=0;
@@ -1109,7 +1115,8 @@ internal sealed class PartyReader {
     }
    }
    if(opponent)enemyAddresses[position/2]=member;
-   mon=String.Join(" ",fields)+" "+String.Join(" ",Array.ConvertAll(offsets,n=>ram[stage+n].ToString()))+" "+(condition??Condition(ram,member));
+   if(switching5)mon+=" "+Condition(ram,member);
+   else mon=String.Join(" ",fields)+" "+String.Join(" ",Array.ConvertAll(offsets,n=>ram[stage+n].ToString()))+" "+(condition??Condition(ram,member));
    if(!opponent){
     if(position==0)first=slot-2;else if(position==2)second=slot-2;else third=slot-2;
     result[slot]=mon;
@@ -1174,7 +1181,8 @@ internal sealed class PartyReader {
     battlers.Add(multi?"formation5 multi"+active:ordinaryTriple?"formation5 triple":"formation5 double");
   }else{
    if(first<0)return rows;
-   if(result[8]==rows[8]){
+   // A verified switching opponent can equal the party row byte for byte.
+   if(enemyAddresses[0]<0){
     if(result.Length<=10||four||U32(ram,root+0x1c)!=0)return rows;
     result[8]="-";
    }

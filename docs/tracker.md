@@ -34,6 +34,17 @@ HP 回复量至少能用掉三分之二时高亮，PP 剩余 0 或 1 时提示�
 
 离线测试见 \`tests/gba_tracker_slots.lua\`、\`tests/tracker-party.ps1\` 和 \`tests/tracker-config.ps1\`。实际游戏中的剧情触发和各地区版本的内存读数仍待核对。
 
+## 战斗中换人、招式和形态
+
+| 原版入口 | 操作与显示 | 核对范围 |
+| --- | --- | --- |
+| NDS BattleHandlerGen5 | 换人时，若场上物种和队伍位置暂时对不上，保留该队员的队伍数据。匹配后恢复场上的 HP、等级、能力变化、招式和状态。幻觉和变身单独判断 | 黑、白、黑 2、白 2 的我方和对方切换、多人战斗、退战。用合成内存复现旧队员被误判为濒死的情况 |
+| NDS MainScreen、HoverFrameFactory | 招式悬停表头跟随当前属性、PP、威力和命中。多个目标数值不同时，向下箭头指向各目标明细。历史记录和图鉴仍显示基础资料 | 四、五代九个版本。核对气象球、打雷、觉醒力量试算、双打、单独消耗 PP 和招式移除。挣扎和四代围攻不显示属性克制，固定伤害仍判断属性免疫 |
+| GBA DataHelper、MoveData | 关闭动态计算时，气象球的属性、分类、威力和本系提示一起恢复。战斗外下踢显示 WT。使用同种对手的招式记录时，觉醒力量显示未知属性和 VAR，不推算本系与打击面 | 五版核对雨天、开关切换、同种不同 PID 和直接读取 |
+| NDS GameConfigurator、Program.checkForAlternateForm、DrawingUtils | 使用对应头像集的形态图。主屏、队伍、锁定对手和图鉴共用外观。图鉴可切换结草儿的蓑衣、樱花儿的形态、无壳海兔和海兔兽的东海与西海、四季鹿和萌芽鹿的四季外观，以及高傲雉鸡、轻飘飘和胖嘟嘟的雌雄外观。外观差异不额外计入打击面。缺少对应动态图时显示该形态的静态图 | 九个 NDS 版本，中英文，七档头像设置。检查 300、328、355 像素宽度下从队员打开图鉴、查看防御属性后返回。四代另支持飘浮泡泡的天气外观。3DS 八版共用的 24 种形态名称按 PF 核对 |
+
+\`python tools/tracker_form_icons.py --check\` 从本地 ndstracker 和 PokeFinder_CHN 重新核对头像与名称。界面回归见 \`tests/tracker-forms.ps1\`、\`tests/tracker-move-preview.ps1\` 和 \`tests/tracker-config.ps1\`。未取得五代韩版 ROM，韩版场上状态仍待核对。
+
 ## GBA 主屏入口核对
 
 | Ironmon 页面 | 已核对的入口和行为 | 尚需核对或保留差异 |
