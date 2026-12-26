@@ -1162,15 +1162,18 @@ public partial class Pilot {
    }
    var exit=button(host,"×",keys.Length*unit,0,host.Width-keys.Length*unit,back);
    Action layoutTabs=()=>{
-    int available=host.Width-50,total=0,left=0;
-    foreach(string key in keys)total+=tabs[key].PreferredSize.Width;
+    int backWidth=UI.English?42:50;
+    int available=host.Width-backWidth,total=0,left=0;
+    var desired=Array.ConvertAll(keys,key=>TextRenderer.MeasureText(tabs[key].Text,tabs[key].Font,
+     Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine).Width);
+    foreach(int pixels in desired)total+=pixels;
     int extra=available-total;
     for(int i=0;i<keys.Length;i++){
      var tab=tabs[keys[i]];
-     int cell=tab.PreferredSize.Width+extra*(i+1)/keys.Length-extra*i/keys.Length;
+     int cell=desired[i]+extra*(i+1)/keys.Length-extra*i/keys.Length;
      tab.SetBounds(left,0,Math.Max(1,cell-1),28);left+=cell;
     }
-    exit.SetBounds(available,0,50,28);
+    exit.SetBounds(available,0,backWidth,28);
    };
    host.Resize+=(o,e)=>layoutTabs();
    layoutTabs();
@@ -1182,7 +1185,7 @@ public partial class Pilot {
     kind=k;selected=id;
     reset();
     exit.Text=backStack.Count>0?UI.T("返回","Back"):"×";
-    string tabKey=k=="J"||k=="T"||k=="W"?"R":k=="G"?"M":k=="L"||k=="H"||k=="F"?"P":k;
+    string tabKey=k=="J"||k=="T"||k=="W"?"R":k=="G"?"M":k=="L"||k=="H"||k=="F"||k=="D"||k=="V"?"P":k;
     foreach(var tab in tabs){tab.Value.BackColor=tab.Key==tabKey?active:normal;tab.Value.ForeColor=tab.Key==tabKey?gold:Color.White;}
     int width=body.Width-26;
     bool dsGrid=k=="P"&&id==0&&ndsDex;
@@ -1317,6 +1320,38 @@ public partial class Pilot {
      prevDetail.Name="DexPrevious";nextDetail.Name="DexNext";
      prevDetail.Enabled=nextDetail.Enabled=cursorIndex<0||detailOrder.Count>1;
     };
+    if(k=="D"||k=="V"){
+     // Species pages use intrinsic typing. Live battle overrides and
+     // the party's passive ability toggle belong to the battler view.
+     int[] profile=k=="V"?formStats[id]:Array.ConvertAll(stats[book.slot[id]-1].Split(),int.Parse);
+     row(name("P",profile[0])+(k=="V"?"   "+formNames[id]:"")+"   ·   "+pages[2],gold);
+     row(typeNames[profile[2]]+(profile[2]==profile[3]?"":" / "+typeNames[profile[3]])+"   ·   "+UI.T("仅看属性","Types only"),muted);
+     var groups=new SortedDictionary<double,List<int>>();
+     for(int attack=0;attack<(generation<6?17:18);attack++){
+      double factor=Factor(attack,profile[2]);
+      if(profile[2]!=profile[3])factor*=Factor(attack,profile[3]);
+      if(factor==1)continue;
+      if(!groups.ContainsKey(factor))groups.Add(factor,new List<int>());
+      groups[factor].Add(attack);
+     }
+     int columns=Math.Max(1,Math.Min(4,width/(UI.English?63:52)));
+     foreach(var group in groups){
+      string caption=group.Key==0?UI.T("免疫","Immune"):group.Key>1?UI.T("弱点","Weak"):UI.T("抵抗","Resists");
+      string multiplier=group.Key==0.25?"¼":group.Key==0.5?"½":group.Key.ToString();
+      row(multiplier+"×   "+caption,PanelColor(group.Key>1?"FF6161":"7CF65A"));
+      for(int n=0;n<group.Value.Count;n++){
+       int attack=group.Value[n],col=n%columns;
+       var badge=new Label{Name="DefenseType"+attack,Text=typeNames[attack],Tag=group.Key,
+        BackColor=PanelColor(colors[attack]),ForeColor=Color.FromArgb(17,17,19),
+        TextAlign=ContentAlignment.MiddleCenter,UseMnemonic=false};
+       badge.SetBounds(6+col*width/columns,y+n/columns*22,width/columns-3,19);
+       body.Controls.Add(badge);
+      }
+      y+=((group.Value.Count+columns-1)/columns)*22+4;
+     }
+     body.ResumeLayout();
+     return;
+    }
     if(k=="W"){
      string captionText=name("P",id)+"   ·   "+UI.T("遇敌查询","Encounter Lookup");
      if(detailOrder==null)row(captionText,gold);
@@ -2063,6 +2098,8 @@ public partial class Pilot {
       int type=m[2+i];
       var tag=new Label{Name="DexType"+i,Text=typeNames[type],TextAlign=ContentAlignment.MiddleCenter,
        BackColor=PanelColor(colors[type]),ForeColor=Color.FromArgb(17,17,19),UseMnemonic=false};
+      tag.Cursor=Cursors.Hand;tip.SetToolTip(tag,pages[2]);
+      tag.Click+=(o,e)=>go("D",id);
       tag.SetBounds(textLeft+i*70,y+1,66,18);body.Controls.Add(tag);
      }
      int bst=0;foreach(string stat in p[4].Split())bst+=int.Parse(stat);
@@ -2093,6 +2130,8 @@ public partial class Pilot {
      }
      y+=4;
      updateStats();
+     var defenses=button(body,pages[2]+"   ›",6,y,width,()=>go("D",id));
+     defenses.Name="DexDefenses";defenses.ForeColor=link;y+=31;
      var locations=EncountersFor(id);
      if(locations!=null){
       var lookup=button(body,UI.T("遇敌查询","Encounter Lookup")+"    "+locations.Count+"   ›",6,y,width,()=>go("W",id));
@@ -2122,6 +2161,8 @@ public partial class Pilot {
        cell.SetBounds(45+cellWidth*column,y+18*(stat/3),cellWidth,18);body.Controls.Add(cell);
       }
       y+=41;
+      var formDefense=button(body,pages[2]+"   ›",6,y,width,()=>go("V",formId));
+      formDefense.Name="FormDefense"+formId;formDefense.ForeColor=link;y+=31;
       if(formLevels.ContainsKey(formId)){
        var details=button(body,formNames[formId]+UI.T(" · 特性与升级招式 ›"," · Abilities and moves ›"),6,y,width,()=>go("F",formId));
        details.Name="FormLevels"+formId;details.ForeColor=link;

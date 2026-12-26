@@ -1693,6 +1693,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($gen -eq 5){& $pressPanel 20 (155+20*$cell)}
    else{& $pressPanel (20+54*($cell%6)) (155+31*[math]::Floor($cell/6))}
    $rotomDex=$t.GetField('dexPanel',$f).GetValue($p)
+   $rotomDex.Controls.Find('FormDefense15332',$true)[0].PerformClick()
+   $fanGround=$rotomDex.Controls.Find('DefenseType4',$true)[0]
+   if(!$fanGround -or $fanGround.Tag -ne 0){throw "Fan Rotom Ground immunity $code"}
+   $t.GetField('dexBack',$f).GetValue($p).Invoke()
    $rotomEntry=$rotomDex.Controls.Find('FormIcon15332',$true)[0]
    if(!$rotomEntry -or $rotomEntry.Top -lt 0 -or $rotomEntry.Bottom -gt $rotomEntry.Parent.ClientSize.Height){throw "Coverage form focus $code $rotomRow $($rotomEntry.Bounds) $($p.IsHandleCreated)"}
    $t.GetField('dexBack',$f).GetValue($p).Invoke()
@@ -1810,6 +1814,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }
   }
   $goBack=$t.GetField('dexBack',$f).GetValue($p)
+  $navDex.Controls.Find('DexDefenses',$true)[0].PerformClick()
+  foreach($entry in @{9=2;10=0.5;11=0.25}.GetEnumerator()){
+   $badge=$navDex.Controls.Find("DefenseType$($entry.Key)",$true)[0]
+   if(!$badge -or $badge.Tag -ne $entry.Value -or $badge.Right -gt $badge.Parent.ClientSize.Width){throw "Dex defenses $code $($entry.Key)"}
+  }
+  if($navDex.Controls.Find('DefenseType4',$true).Count){throw "Neutral Ground $code"}
+  if($env:PRP_PREVIEW_DIR -and $code -in 'BPEJ','IRBJ'){
+   $previewDefense=New-Object Drawing.Bitmap $navDex.Width,$navDex.Height
+   try{$navDex.DrawToBitmap($previewDefense,$navDex.ClientRectangle);$previewDefense.Save("$env:PRP_PREVIEW_DIR/defenses-$code.png")}finally{$previewDefense.Dispose()}
+  }
+  $goBack.Invoke()
+  if(!$navDex.Controls.Find('DexPortrait',$true).Count){throw "Defense return $code"}
   $navDex.Controls['DexTabM'].PerformClick()
   $navDex.Controls.Find('DexQuery',$true)[0].Text='0'
   $oldList=$navDex.Controls.Find('DexIndex',$true)[0]
@@ -2484,6 +2500,29 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $switch.Invoke($p,@('one'))
   $mon=New-Object long[] 30
   $mon[0]=1;$mon[1]=123;$mon[2]=5;$mon[12]=1;$mon[29]=123
+  if($code -in 'BPEJ','AXVJ','AXPJ','BPRJ','BPGJ'){
+   $spark=[Activator]::CreateInstance($t,@($code))
+   try{
+    $t.GetField('recordRoot',$f).SetValue($spark,"$tmp/$code/spark")
+    $spark.Width=320
+    $sparkRows=[string[]]@('','123','1 124 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0','-','-','-','-','-','1 123 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 123','0 -1')
+    $spark.UpdateTeam($sparkRows,$null)
+    $ticks=$t.GetField('sparkleTicks',$f)
+    $advance=$t.GetMethod('AdvanceSparkle',$f)
+    $t.GetField('pick',$f).SetValue($spark,6)
+    if($ticks.GetValue($spark) -ne 20 -or $t.GetMethod('HitBody',$f).Invoke($spark,@(12,41)) -ne 79){throw "Shiny trigger $code"}
+    $advance.Invoke($spark,@())
+    $sparkRows[8]=$sparkRows[8] -replace '20 0 1 10','19 0 1 10'
+    $spark.UpdateTeam($sparkRows,$null)
+    if($ticks.GetValue($spark) -ne 19){throw "Shiny reset on damage $code"}
+    $t.GetField('pick',$f).SetValue($spark,6)
+    $t.GetMethod('OnMouseDown',$f).Invoke($spark,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,12,41,0)))
+    if($ticks.GetValue($spark) -ne 20){throw "Replay $code"}
+    foreach($phase in 1..20){$advance.Invoke($spark,@())}
+    if($t.GetField('sparkleTimer',$f).GetValue($spark).Enabled){throw "Shiny timer $code"}
+    if($t.GetMethod('HitBody',$f).Invoke($spark,@(30,41)) -ne 20){throw "Portrait $code"}
+   }finally{$spark.Dispose()}
+  }
   $rareCheck=$t.GetMethod('IsShiny',$f)
   $sameCheck=$t.GetMethod('SameEncounter',$flags)
   $cutoff=if($code -match '^(EK|EC|BN|A2)'){16}else{8}

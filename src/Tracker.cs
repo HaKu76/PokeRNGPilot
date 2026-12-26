@@ -214,6 +214,32 @@ public partial class Pilot {
    return showNickname&&slot>=0&&slot<6&&!String.IsNullOrEmpty(nicknames[slot])?nicknames[slot]:species[dex-1];
   }
   int[] mapInfo;
+  // Ironmon TrackerScreen.ShinyEffect, 45 frames per phase at 60 Hz.
+  static readonly int[] sparkleRows={0,528,1296,552,198,2088,16,272,256,1732,256,256};
+  readonly Timer sparkleTimer=new Timer{Interval=750};
+  long[] sparkleOwner;
+  int sparkleTicks;
+  void StartSparkle(long[] mon){
+   sparkleTimer.Stop();
+   sparkleOwner=mon;
+   sparkleTicks=20;
+   sparkleTimer.Start();
+   Invalidate();
+  }
+  void AdvanceSparkle(){
+   if(--sparkleTicks<=0){
+    sparkleTimer.Stop();
+    sparkleOwner=null;
+    sparkleTicks=0;
+   }
+   Invalidate();
+  }
+  void DrawSparkle(Graphics g,long[] mon){
+   bool bright=hover==79||SameEncounter(sparkleOwner,mon)&&(sparkleTicks&1)==0;
+   using(var ink=new SolidBrush(PanelColor(bright?"FFFFFF":"FFE464")))
+    for(int y=0;y<12;y++)for(int x=0;x<12;x++)
+     if((sparkleRows[y]&(2048>>x))!=0)g.FillRectangle(ink,8+x,37+y,1,1);
+  }
   readonly Timer footerTimer=new Timer();
   bool pedometer,showRoute=true,rotateStages=true;
   int battleStat=-1,enemyMove,damageTaken;
@@ -2747,6 +2773,7 @@ public partial class Pilot {
    Size=new Size(328,TrackerHeight);
    for(int i=0;i<16;i++)badges[i]=set=="XY"?KalosBadge(i):Image.FromFile(Asset(set+"_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
    if(TwoRegions)for(int i=0;i<16;i++)badges[16+i]=Image.FromFile(Asset("HGSS_K_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
+   sparkleTimer.Tick+=(o,e)=>AdvanceSparkle();
    footerTimer.Tick+=(o,e)=>{
     var cursor=PointToClient(MousePosition);
     if(ClientRectangle.Contains(cursor)&&cursor.Y>=Footer)return;
@@ -2845,6 +2872,7 @@ public partial class Pilot {
     if(page==ViewPage.Party&&(hit>=30&&hit<36||hit>=220&&hit<238))msg=PartyCaption(hit);
     if(hit==DefenseToggle)msg=DefenseToggleText();
     if(hit>=FavoriteStart&&hit<FavoriteStart+3)msg=species[FavoriteDex(hit)-1];
+    if(hit==79)msg=RecordShiny(ViewedMember)+UI.T(" · 点击重播异色特效"," · Click to replay sparkles");
     if(hit==7)msg=BagHint();
     if(hit==58||hit==59||hit==87)msg=StatCopyHint(hit);
     if(hit==89)msg=BagTab(4);
@@ -2855,6 +2883,7 @@ public partial class Pilot {
     HideLevelGrid();
     Focus();
     int hit=Hit(e.X,e.Y);
+    if(hit==79){if(e.Button==MouseButtons.Left)StartSparkle(ViewedMember);return;}
     if(page==ViewPage.Home&&hit>=TargetRowHit&&hit<TargetRowHit+9&&e.Button!=MouseButtons.Right){
      int slot=hit-TargetRowHit;
      if(e.Button==MouseButtons.Middle&&slot>=6&&CanFocusFoe)FocusFoe(focusedFoe==slot?-1:slot);
@@ -3175,6 +3204,7 @@ public partial class Pilot {
    }
    if((pick<6||ViewedMember!=null&&ViewedMember[0]==265&&PersonalBranch(265,ViewedMember)!=0)&&x>=61&&x<Width-(ds?142:122)&&y>=(ds?51:65)&&y<(ds?65:81)&&ViewedMember.Length>=32)return 50;
    if(ds&&x>=Width-142&&x<Width-122&&y>=35&&y<71)return y<53?52:53;
+   if(GbaTracker&&x>=6&&x<22&&y>=35&&y<51&&IsShiny(ViewedMember))return 79;
    if(x<61&&y<110)return y>=81?22:20;
    if(x>=61&&x<Width-122&&y>=35&&y<52)return 46;
    if(x>=61&&x<Width-122&&y>=80&&y<94){
@@ -3213,7 +3243,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
+   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   int partyEggs;
@@ -3459,6 +3489,7 @@ public partial class Pilot {
     }
    }
    if(hoenn||kanto){
+    if(IsShiny(slots[6])&&!SameEncounter(previousFoe,slots[6]))StartSparkle(slots[6]);
     ReadCatch(fight,inventory,previousFoe);
     if(knownTrainer&&catchState!=null&&trainerParty==null)TrackWild(slots[6]);
     if(page==ViewPage.Catch&&catchState==null)page=ViewPage.Home;
@@ -3931,7 +3962,7 @@ public partial class Pilot {
      int end=67+(int)Math.Ceiling(g.MeasureString(displayed,font,1000,StringFormat.GenericTypographic).Width);
      PixelIcon(g,gender==0?maleIcon:femaleIcon,end,41,white);
     }
-    if(IsShiny(a))label("★",8,38,gold);
+    if(IsShiny(a)){if(GbaTracker)DrawSparkle(g,a);else label("★",8,38,gold);}
     label("HP "+a[10]+"/"+a[4],63,ds?66:52,a[10]*5<=a[4]?red:white);
     string levelText="Lv."+a[2]+"  "+natures[nature];
     label(levelText,63,ds?52:66,white);
