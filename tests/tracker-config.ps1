@@ -1388,6 +1388,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $duplicate=[string[]]($standalone+@('care 0 0 0 0'))
     if($frameCheck.Invoke($null,(,$duplicate))){throw "Duplicate Cube daycare $code"}
    }
+   $roster=[string[]]($gcRows+@("cube-roster -|$($gcRows[2])|-|-|$($gcRows[2] -replace '^\d+ ','25 ')"))
+   if(!$frameCheck.Invoke($null,(,$roster))){throw "Cube roster $code"}
+   $p.UpdateTeam($roster,$null)
+   $cycle=$t.GetMethod('CycleCubeEnemy',$f)
+   $live=$t.GetField('slots',$f)
+   $cycle.Invoke($p,@(1))
+   if($live.GetValue($p)[6][0] -ne 25 -or $roster[8] -ne '-'){throw "Cube sixth slot $code"}
+   $cycle.Invoke($p,@(-1))
+   if($t.GetField('cubeSlot',$f).GetValue($p) -ne 2){throw "Cube reverse $code"}
+   $p.UpdateTeam($gcRows,$null)
+   if($live.GetValue($p)[6] -or $t.GetField('cubeSource',$f).GetValue($p)){throw "Cube stale opponent $code"}
    $cubeCare=$t.GetField('daycareData',$f)
    foreach($payload in '25 10 12 810','0 0 0 0','25 13 12 810','25 1 12 -1','0 1 1 1'){
     $snapshot=[string[]]($gcRows+@('stones 0',"care $payload"))

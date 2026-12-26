@@ -1,6 +1,18 @@
 do
  local file=assert(io.open("scripts/dolphin.lua"))
- local block=assert(file:read("*a"):match("(local heals=.-)local phase"))
+ local source=file:read("*a")
+ local block=assert(source:match("(local heals=.-)local phase"))
+ local roster=assert(source:match("(local function enemyRows%(visible%).-)local pausedShadow"))
+ for _,step in ipairs{0xc4,0x138} do
+  local data={[100]="25",[100+5*step]="197"}
+  local sample=assert(load("local member,map,stride=... "..roster.." return enemyRows"))(
+   function(a)return data[a] or "-" end,{0,0,100},step)
+  local first,tail=sample(true)
+  assert(first=="25" and tail=="cube-roster -|-|-|-|197"..string.char(10))
+  assert(select(2,sample(false))=="")
+  data[100+5*step]=nil
+  assert(select(2,sample(true))=="")
+ end
  file:close()
  for _,code in ipairs{"GC6J","GC6E","GC6P","GXXJ","GXXE","GXXP"} do
   local xd=code:sub(1,3)=="GXX"

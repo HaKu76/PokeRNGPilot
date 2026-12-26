@@ -98,6 +98,12 @@ local function member(pidAddress)
  return table.concat(row," ")
 end
 -- Sample before UI throttling. Retain the raw PID even while CK3 is incomplete.
+local function enemyRows(visible)
+ local rows={}
+ for i=0,5 do rows[i+1]=visible and member(map[3]+stride*i) or "-" end
+ local tail=table.concat(rows,"|",2,6)
+ return rows[1],tail=="-|-|-|-|-" and "" or "cube-roster "..tail.."\n"
+end
 local pausedShadow,lastEnemyPid=false,{}
 local function monitorShadow(automating)
  local seed,frame=u32(map[1]),GetFrameCount()
@@ -846,7 +852,8 @@ function onScriptUpdate()
  local owner=hasTeam and party-(xd and 0x2c or 8) or nil
  local bag,stats=supplies(owner)
  stats=stats..cubeCare(owner)
- file:write((visible and member(map[3]) or "-").."\n-1 -1"..bag.."\n"..stats)
+ local enemy,roster=enemyRows(visible)
+ file:write(enemy.."\n-1 -1"..bag.."\n"..stats..roster)
  file:close()
 
 end
