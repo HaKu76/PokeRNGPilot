@@ -1,3 +1,4 @@
+param([ValidateSet('zh','en')][string]$Locale='zh')
 function Test-SaveLayout($form){
  foreach($a in $form.Controls){
   if(!$form.ClientRectangle.Contains($a.Bounds)){throw "Outside $a"}
@@ -11,6 +12,7 @@ Add-Type -AssemblyName System.Windows.Forms
 $assembly=[Reflection.Assembly]::LoadFile((Resolve-Path build/Nds/PokeRNGPilot.exe).Path)
 $lib=$assembly.GetType('Library')
 $flags=[Reflection.BindingFlags]'Static,NonPublic,Public'
+$assembly.GetType('UI').GetField('English',$flags).SetValue($null,($Locale -eq 'en'))
 $recycle=$lib.GetMethod('RecycleBattery',$flags)
 $resolve=$lib.GetMethod('ResolveBattery',$flags)
 $lockType=$lib.GetNestedType('SaveLease',[Reflection.BindingFlags]'NonPublic')
@@ -44,7 +46,7 @@ foreach($code in 'BPEJ','IRBJ'){
  }
  if([IO.File]::ReadAllText($instant) -ne 'do not touch' -or [IO.File]::ReadAllText($legacy) -ne 'legacy'){throw 'Sibling file changed'}
 }
-$id=[Func[string,string]]{param($f) $f}
+$id=[Func[string,string]]{param($f) if($f.Contains('GBA')){'Emerald  BPEJ'}else{'Black  IRBJ'}}
 $memo=$lib.GetMethod('SaveNotePath',$flags).Invoke($null,@([string]$root,[string]$dest,$false))
 $writeNote=$lib.GetMethod('WriteSaveNote',$flags)
 $writeNote.Invoke($null,@([string]$memo,'test-note'))
@@ -57,8 +59,33 @@ try{
  [Windows.Forms.Application]::DoEvents()
  Test-SaveLayout $form
  $rows=$form.Controls['AllSaves']
+ if(($rows.Columns[0].Text -eq 'System') -ne ($Locale -eq 'en')){throw 'Wrong display language'}
  if($rows.ContextMenuStrip.Items.Count -ne 4){throw 'Save menu'}
  if($rows.Items.Count -ne 2){throw 'Missing or duplicate saves'}
+ # Drive the native state icons in this off-screen list, including the
+ # case where several selected rows are checked and one is unchecked.
+ Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class SaveCheckTest {
+ [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr w,int id,IntPtr key,IntPtr position);
+ public static void Click(IntPtr list,int x,int y){
+  var pos=new IntPtr(x | y<<16);
+  SendMessage(list,0x201,new IntPtr(1),pos);
+  SendMessage(list,0x202,IntPtr.Zero,pos);
+ }
+}
+"@
+ foreach($index in 0,1,0,1){
+  $item=$rows.Items[$index]
+  $before=$item.Checked
+  $other=$rows.Items[1-$index].Checked
+  $x=$item.Bounds.Left+8
+  $y=$item.Bounds.Top+[int]($item.Bounds.Height/2)
+  if(!($rows.HitTest($x,$y).Location -band [Windows.Forms.ListViewHitTestLocations]::StateImage)){throw 'Missing checkbox hit target'}
+  [SaveCheckTest]::Click($rows.Handle,$x,$y)
+  if($item.Checked -eq $before -or $rows.Items[1-$index].Checked -ne $other){throw "Click changed wrong checks $index $before"}
+ }
  $events=[Reflection.BindingFlags]'Instance,NonPublic'
  $keys=[Windows.Forms.Control].GetMethod('OnKeyDown',$events)
  $keys.Invoke($rows,@([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]::Control -bor [Windows.Forms.Keys]::A)))
@@ -75,6 +102,29 @@ try{
  if($rows.CheckedItems.Count -ne 1 -or $rows.SelectedItems.Count -ne 1){throw 'Uncheck one save'}
  $opening.Invoke($menu,@([ComponentModel.CancelEventArgs]::new()))
  if(@($menu.Items|Where-Object Available).Count -ne 4){throw 'Single-save menu'}
+ $one=$lib.GetMethod('SingleSaveRow',$flags)
+ $rows.SelectedItems.Clear()
+ $rows.Items[1].Selected=$true
+ if($one.Invoke($null,@($rows)) -ne $rows.Items[0]){throw 'Restore metadata follows focus instead of check'}
+ $click.Invoke($rows,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,40,($rows.Items[1].Bounds.Bottom+15),0)))
+ $empty=[ComponentModel.CancelEventArgs]::new()
+ $opening.Invoke($menu,@($empty))
+ if(!$empty.Cancel -or $rows.CheckedItems.Count -ne 1){throw 'Blank context target'}
+ $click.Invoke($rows,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,($point.X+38),($point.Y+4),0)))
+ $opening.Invoke($menu,@([ComponentModel.CancelEventArgs]::new()))
+ if($rows.CheckedItems.Count -or $one.Invoke($null,@($rows)) -ne $rows.Items[1]){throw 'Stale check on right-click outside batch'}
+ $rows.Items[0].Checked=$true
+ $rows.Items[1].Checked=$true
+ $rows.SelectedItems.Clear()
+ $click.Invoke($rows,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,($point.X+38),($point.Y+4),0)))
+ if($rows.SelectedItems.Count -ne 2 -or $form.Controls['CardAction'].Enabled){throw 'Right-click inside batch or unsafe restore'}
+ $previewKey=[Windows.Forms.Control].GetMethod('OnPreviewKeyDown',$events)
+ $escape=[Windows.Forms.PreviewKeyDownEventArgs]::new([Windows.Forms.Keys]::Escape)
+ $previewKey.Invoke($rows,@($escape))
+ if(!$escape.IsInputKey){throw 'Escape would close the dialog'}
+ $keys.Invoke($rows,@([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]::Escape)))
+ if($rows.CheckedItems.Count -or $rows.SelectedItems.Count){throw 'Escape kept checked saves'}
+ $rows.Items[0].Checked=$true
  $rows.Items[0].Checked=$false
  if($rows.SelectedItems.Count){throw 'Stale selection after unchecking'}
  $click.Invoke($rows,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,($point.X+8),($point.Y+4),0)))
@@ -83,7 +133,7 @@ try{
  $rows.Items[1].Checked=$true
  if($env:PRP_PREVIEW_DIR){
   $preview=New-Object Drawing.Bitmap $form.Width,$form.Height
-  try{$form.DrawToBitmap($preview,$([Drawing.Rectangle]::new(0,0,$form.Width,$form.Height)));$preview.Save((Join-Path $env:PRP_PREVIEW_DIR "save-check.png"))}finally{$preview.Dispose()}
+  try{$form.DrawToBitmap($preview,$([Drawing.Rectangle]::new(0,0,$form.Width,$form.Height)));$preview.Save((Join-Path $env:PRP_PREVIEW_DIR "save-check-$Locale.png"))}finally{$preview.Dispose()}
  }
  $rows.Items[0].Selected=$false
  $opening.Invoke($menu,@([ComponentModel.CancelEventArgs]::new()))
@@ -140,7 +190,9 @@ public static class SavePromptTest {
  if($rows.Items.Count -ne 2){throw 'Search reset failed'}
  $form.Controls[0].SelectedIndex=1
  if($rows.Items.Count -ne 1 -or $rows.Items[0].Text -ne 'GBA'){throw 'Platform filter'}
- $form.Width+=150
+ $form.Width=$form.MinimumSize.Width
+ Test-SaveLayout $form
+ $form.Width+=300
  Test-SaveLayout $form
  $form.Scale([Drawing.SizeF]::new(1.5,1.5))
  Test-SaveLayout $form

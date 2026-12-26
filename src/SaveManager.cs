@@ -54,9 +54,13 @@ public sealed partial class Library {
  static ListViewItem[] SaveSelection(ListView rows){
   return rows.CheckedIndices.Count>0?rows.CheckedItems.Cast<ListViewItem>().ToArray():rows.SelectedItems.Cast<ListViewItem>().ToArray();
  }
+ static ListViewItem SingleSaveRow(ListView rows){
+  if(rows.CheckedIndices.Count>0)return rows.CheckedIndices.Count==1?rows.CheckedItems[0]:null;
+  return rows.SelectedItems.Count==1?rows.SelectedItems[0]:null;
+ }
  static string SingleSave(ListView rows){
-  if(rows.CheckedIndices.Count>0)return rows.CheckedIndices.Count==1?(string)rows.CheckedItems[0].Tag:null;
-  return rows.SelectedItems.Count==1?(string)rows.SelectedItems[0].Tag:null;
+  var row=SingleSaveRow(rows);
+  return row==null?null:(string)row.Tag;
  }
  static void RecycleBattery(string save,long ticks,long size,IntPtr owner){
   using(new SaveLease(save,true))RecycleFile(save,ticks,size,owner,true);
@@ -483,15 +487,16 @@ public sealed partial class Library {
    }catch(Exception ex){render();MessageBox.Show(dlg,ex.Message,dlg.Text);}
   };
   card.Click+=(s,e)=>{
-   string file=selected();
-   if(file==null)return;
+   var chosen=SingleSaveRow(rows);
+   if(chosen==null)return;
+   string file=(string)chosen.Tag;
    if(!isCard(file)){
     try{
      string focus=null;
      if(backups.ContainsKey(file)){
       string save=backups[file];
       string prompt=UI.T("恢复这份备份？如有当前存档，将先自动备份。","Restore this backup? The current save will be backed up first.");
-      if(MessageBox.Show(dlg,prompt+"\n\n"+label(save)+"\n"+rows.SelectedItems[0].SubItems[3].Text+"\n"+rows.SelectedItems[0].SubItems[4].Text,
+      if(MessageBox.Show(dlg,prompt+"\n\n"+label(save)+"\n"+chosen.SubItems[3].Text+"\n"+chosen.SubItems[4].Text,
        dlg.Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
       focus=RestoreBattery(save,file);
      }else{
@@ -552,18 +557,33 @@ public sealed partial class Library {
    try{foreach(ListViewItem row in rows.Items)row.Checked=row.Selected;}
    finally{syncing=false;updateCard();}
   };
+  bool blankContext=false;
   rows.MouseDown+=(s,e)=>{
+   blankContext=false;
    if(e.Button!=MouseButtons.Right)return;
    var row=rows.GetItemAt(e.X,e.Y);
-   if(row!=null&&row.Selected)return;
-   rows.SelectedItems.Clear();
-   if(row!=null){row.Selected=true;row.Focused=true;}
+   if(row==null){blankContext=true;return;}
+   // Right-clicking a checked row keeps the batch. Outside it, switch
+   // visibly to the clicked row before building any single-file actions.
+   bool marked=rows.CheckedIndices.Count>0;
+   if(!marked&&row.Selected)return;
+   bool keepBatch=marked&&row.Checked;
+   syncing=true;
+   try{
+    foreach(ListViewItem item in rows.Items){
+     if(!keepBatch&&item.Checked)item.Checked=false;
+     bool select=keepBatch?item.Checked:item==row;
+     if(item.Selected!=select)item.Selected=select;
+    }
+    row.Focused=true;
+   }finally{syncing=false;updateCard();}
   };
   string target=null;
   ListViewItem[] targets=null;
   menu.Opening+=(s,e)=>{
-   targets=SaveSelection(rows);
-   target=selected();
+   targets=blankContext?new ListViewItem[0]:SaveSelection(rows);
+   blankContext=false;
+   target=targets.Length==1?(string)targets[0].Tag:null;
    e.Cancel=targets.Length==0;
    snapshot.Visible=note.Visible=reveal.Visible=target!=null;
    if(export!=null)export.Visible=isCard(target);
@@ -632,6 +652,10 @@ public sealed partial class Library {
    rows.SelectedItems.Clear();
   };
   delete.Click+=(s,e)=>recycleSelection(targets);
+  rows.PreviewKeyDown+=(s,e)=>{
+   blankContext=false;
+   if(e.KeyData==Keys.Escape&&rows.CheckedIndices.Count>0)e.IsInputKey=true;
+  };
   rows.KeyDown+=(s,e)=>{
    if(e.KeyData==(Keys.Control|Keys.A)){
     e.SuppressKeyPress=true;
