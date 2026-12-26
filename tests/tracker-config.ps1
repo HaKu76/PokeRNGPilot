@@ -2905,10 +2905,50 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   if($code -match '^(GC6|GXX|EK|EC|BN|A2)'){
    $t.GetMethod('ReadRoutes',$f).Invoke($p,@())
    $ctrRoutes=$t.GetField('routes',$f).GetValue($p)
-   $total=@{GC6=29;GXX=40;EKJ=79;EK2=79;ECR=121;ECL=121;BND=99;BNE=98;A2A=123;A2B=123}
+   $total=@{GC6=29;GXX=40;EKJ=79;EK2=79;ECR=121;ECL=121;BND=100;BNE=99;A2A=123;A2B=123}
    if($ctrRoutes.Count -ne $total[$code.Substring(0,3)]){throw "XD/3DS routes $code $($ctrRoutes.Count)"}
    $clusters=$t.GetField('wildSections',$f).GetValue($p)
-   $expectedSections=@{GC6=27;GXX=34;EKJ=39;EK2=39;ECR=75;ECL=75;BND=48;BNE=47;A2A=69;A2B=69}
+   $expectedSections=@{GC6=27;GXX=34;EKJ=39;EK2=39;ECR=75;ECL=75;BND=49;BNE=48;A2A=69;A2B=69}
+   if($code -match '^(BN|A2)'){
+    $alola=$clusters['711']
+    $open.Invoke($p,@('R',$alola[0]))
+    $periodHost=$t.GetField('dexPanel',$f).GetValue($p)
+    try{
+     $commitChoice=[Windows.Forms.ComboBox].GetMethod('OnSelectionChangeCommitted',$f)
+     $methodPick=$periodHost.Controls.Find('RouteMethod',$true)[0]
+     $night=$t.GetMethod('EncounterName',$f).Invoke($p,@("Walking $([char]183) Night"))
+     $methodPick.SelectedIndex=$methodPick.Items.IndexOf($night)
+     if($methodPick.SelectedIndex -lt 1){throw "Missing Route 1 night $code"}
+     $commitChoice.Invoke($methodPick,(,[EventArgs]::Empty))
+     $sectionsPick=$periodHost.Controls.Find('RouteSection',$true)[0]
+     $nextArea=-1
+     for($j=1;$j -lt $alola.Count;$j++){
+      $segment=$ctrRoutes[$alola[$j]-1]
+      if($segment.GetType().GetField('entries',$f).GetValue($segment).Where({$_[2] -eq "Walking $([char]183) Night"}).Count){$nextArea=$j;break}
+     }
+     if($nextArea -lt 1){throw "Missing adjacent night $code"}
+     $sectionsPick.SelectedIndex=$nextArea
+     $commitChoice.Invoke($sectionsPick,(,[EventArgs]::Empty))
+     if($periodHost.Controls.Find('RouteMethod',$true)[0].SelectedItem -ne $night){throw "Lost night $code"}
+     $t.GetField('dexBack',$f).GetValue($p).Invoke()
+     if($periodHost.Controls.Find('RouteMethod',$true)[0].SelectedItem -ne $night){throw "Lost night on return $code"}
+     if($alola.Count -ne 5){throw "Route 1 sections $code"}
+     $areasPick=$periodHost.Controls.Find('RouteSection',$true)[0]
+     $areasPick.SelectedIndex=3
+     $commitChoice.Invoke($areasPick,(,[EventArgs]::Empty))
+     $schoolRoute=$ctrRoutes[$alola[3]-1]
+     $schoolMons=$schoolRoute.GetType().GetField('entries',$f).GetValue($schoolRoute)
+     $schoolFilter=$periodHost.Controls.Find('RouteMethod',$true)
+     if($schoolFilter.Count -and $schoolFilter[0].SelectedIndex -ne 0){throw "School inherited night $code"}
+     if($code -match '^BN' -and ($schoolMons.Count -ne 3 -or $schoolMons.Where({$_[4] -ne 6 -or $_[5] -ne 8}).Count)){throw "SM school levels $code"}
+     if($env:PRP_PREVIEW_DIR){
+      $previewSchool=New-Object Drawing.Bitmap $periodHost.Width,$periodHost.Height
+      try{$periodHost.DrawToBitmap($previewSchool,$periodHost.ClientRectangle);$previewSchool.Save("$env:PRP_PREVIEW_DIR/school-$code.png")}finally{$previewSchool.Dispose()}
+     }
+     $t.GetField('dexBack',$f).GetValue($p).Invoke()
+     if($periodHost.Controls.Find('RouteMethod',$true)[0].SelectedItem -ne $night){throw "Night after school $code"}
+    }finally{$periodHost.Dispose()}
+   }
    $sectionCount=0
    $largest=$null
    foreach($groupName in $clusters.Keys){
@@ -2968,10 +3008,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      }
      foreach($sumRate in $sums.Values){if($sumRate -ne 100){throw "Incomplete encounter weights $code $ri"}}
     }
-    $expectedPeriods=if($code -match "^BN"){35}elseif($code -match "^A2"){20}else{0}
+    $expectedPeriods=if($code -match "^BN"){41}elseif($code -match "^A2"){23}else{0}
     if($timedAreas -ne $expectedPeriods){throw "Encounter periods $code $timedAreas"}
     $expectedLocks=@{EKJ=6;EK2=6;ECR=2;ECL=2;BND=14;BNE=14;A2A=8;A2B=8}
-    $expectedRates=@{EKJ=1088;EK2=1087;ECR=407;ECL=407;BND=581;BNE=593;A2A=551;A2B=551}
+    $expectedRates=@{EKJ=1088;EK2=1087;ECR=407;ECL=407;BND=673;BNE=684;A2A=592;A2B=592}
     if($code -match '^EK' -and ($hordeRates -ne 72 -or $ambushRates -ne 38 -or $unratedHordes -ne 34)){throw "XY rates $code"}
     if($code -match '^EC' -and ($hordeRates -ne 108 -or $unratedHordes -ne 16)){throw "ORAS rates $code"}
     if($marked -ne $expectedLocks[$code.Substring(0,3)] -or $ratesFound -ne $expectedRates[$code.Substring(0,3)]){throw "Encounter details $code $marked $ratesFound"}

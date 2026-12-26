@@ -44,6 +44,11 @@ for eid, v, area, slot, mon, low, high in read("encounters"):
         key+=" · "+" / ".join(sorted(by_id[eid]))
     assert 0<int(low)<=int(high)<=100 and 0<species[mon]<=(721 if v<=26 else 802 if v<=28 else 807), (v,mon,low,high)
     entry=(key,species[mon],int(low),int(high),eid in never)
+    # SM LocationTable7 splits the two grass areas merged in PokéAPI.
+    # Reuse the USUM school area id, but never its encounters or levels.
+    if v in (27,28) and area=="1036" and key=="Walking" and (low,high)==("6","8"):
+        assert entry[1] in (52,81,88)
+        area="1038"
     tables[v][area].add(entry)
     groups[v,area,methods[slots[slot]]].append((entry,slot))
 
@@ -51,6 +56,10 @@ for eid, v, area, slot, mon, low, high in read("encounters"):
 # of triggering the encounter. Do not combine conditional or shared rolls.
 rates = defaultdict(int)
 for (v,area,method), rows in groups.items():
+    # Alola quest-only Ultra Beasts can occupy an entire "all areas"
+    # table. A lone 100-weight slot is not a guaranteed grass encounter.
+    if v>=27 and method=="Walking" and any(e[2]==e[3] and rarity[s]==100 for e,s in rows):
+        continue
     if method not in ("Walking","Surfing","Old Rod","Good Rod","Super Rod","RockSmash",
                       "Yellow Flowers","Red Flowers","Purple Flowers","Rough Terrain","Seaweed","Bubbling Spots",
                       "Horde","Ceiling Ambush","Ground Ambush","Sky Ambush","Rustling Bush Ambush"):
@@ -103,22 +112,53 @@ for name,first in (("SM",27),("USUM",29)):
             parts[version,low+diff,high+diff,day|dusk].add((day,dusk))
 
 for (v,area,method), rows in groups.items():
-    if v<27 or method!="Walking" or any(e[0]!=method or e[4] for e,s in rows): continue
-    if len({e[1] for e,s in rows})!=len(rows) or len({e[2:4] for e,s in rows})!=1: continue
-    lo,hi=rows[0][0][2:4]
-    variants=parts.get((v,lo,hi,frozenset((e[1],rarity[s]) for e,s in rows)),set())
+    if v<27 or method!="Walking": continue
+    # Fixed-level special encounters may share an area and method with a
+    # complete grass table. Never include them in ordinary slot weights.
+    pool=[(e,s) for e,s in rows if rarity[s]!=100 or e[2]!=e[3]]
+    if not pool or any(e[0]!=method or e[4] for e,s in pool): continue
+    if len({e[2:4] for e,s in pool})!=1: continue
+    lo,hi=pool[0][0][2:4]
+    combined=frozenset((e[1],rarity[s]) for e,s in pool)
+    if len(combined)!=len(pool): continue
+    variants=parts.get((v,lo,hi,combined),set())
     if len(variants)!=1: continue
-    day,dusk=map(dict,next(iter(variants)))
-    if day==dusk: continue
-    if any(sum(rarity[s] for e,s in rows if e[1] in period)!=100 for period in (day,dusk)): continue
-    for e,s in rows:
-        tables[v][area].remove(e)
-        for label,period in (("Day",day),("Night",dusk)):
-            if e[1] in period:
-                timed=(method+" · "+label,*e[1:])
-                tables[v][area].add(timed)
-                rates[v,area,timed]=rarity[s]
+    day,dusk=next(iter(variants))
+    if day==dusk:
+        # The special fixed-level row is independent, not another slot.
+        for entry,_ in pool:
+            rates[v,area,entry]=dict(day)[entry[1]]
+        continue
+    if any(sum(rate for _,rate in period)!=100 for period in (day,dusk)): continue
+    for entry in {e for e,s in pool}:
+        tables[v][area].remove(entry)
+    for label,period in (("Day",day),("Night",dusk)):
+        for dex,weight in period:
+            timed=(method+" · "+label,dex,lo,hi,False)
+            tables[v][area].add(timed)
+            rates[v,area,timed]=weight
 
+# Reference cases where a species remains present with a different weight.
+for v,area,dex,day_rate,night_rate in ((27,"1046",731,15,25),(28,"1046",731,15,25),
+                                       (29,"1116",427,20,30),(30,"1116",427,20,30)):
+    actual={e[0]:rates[v,area,e] for e in tables[v][area] if e[1]==dex}
+    assert actual=={"Walking · Day":day_rate,"Walking · Night":night_rate}, (v,area,actual)
+for v,area,dex in ((27,"1101",798),(28,"1101",797),(29,"1116",806),
+                   (27,"1163",796),(28,"1163",796),(27,"1164",798)):
+    special=[e for e in tables[v][area] if e[1]==dex and e[0].startswith("Walking")]
+    assert len(special)==1 and special[0][0]=="Walking" and not rates.get((v,area,special[0]))
+
+for v in (27,28):
+    school=tables[v]["1038"]
+    assert {(e[1],e[2],e[3],rates[v,"1038",e]) for e in school}=={(81,6,8,50),(52,6,8,30),(88,6,8,20)}
+    assert all(e[2:4]==(5,7) for e in tables[v]["1036"] if e[0].startswith("Walking"))
+    assert any(e[0]=="Surfing" for e in tables[v]["1036"])
+
+def location_names(language):
+    path=ref.parent.parent/"Resources"/"text"/f"text_Location_sm_{language}.txt"
+    return path.read_text(encoding="utf-8-sig").splitlines()
+
+names_en,names_zh=location_names("en"),location_names("zh")
 for version, code in versions.items():
     lines=[]
     for area in sorted(tables[version],key=int):
@@ -132,7 +172,12 @@ for version, code in versions.items():
             if section.startswith("(") and section.endswith(")"):
                 section=section[1:-1]
         suffix=(" · "+section) if section else ""
-        lines.append(["A",en+suffix,chinese.get(loc,en)+suffix,"",loc])
+        zh_suffix=suffix
+        if area in ("1036","1038"):
+            index=231 if area=="1038" else 7
+            suffix=" · "+names_en[index]
+            zh_suffix=" · "+names_zh[index]
+        lines.append(["A",en+suffix,chinese.get(loc,en)+zh_suffix,"",loc])
         for entry in sorted(tables[version][area]):
             method,dex,lo,hi,locked=entry
             lines.append(["W","never" if locked else "",method,str(dex),str(lo),str(hi),str(rates.get((version,area,entry),""))])

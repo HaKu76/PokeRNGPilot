@@ -1902,7 +1902,16 @@ public partial class Pilot {
       places.SetBounds(6,y,width,24);body.Controls.Add(places);
       places.SelectionChangeCommitted+=(sender,args)=>{
        int n=places.SelectedIndex;
-       if(n>=0&&sections[n]!=id)go("R",sections[n]);
+       if(n<0||sections[n]==id)return;
+       int destination=sections[n];
+       string method;
+       if(routeFilters.TryGetValue(id,out method)){
+        // Keep the same time or encounter method across adjacent areas.
+        // An unavailable method must not silently select another period.
+        routeFilters[destination]=routes[destination-1].entries.Exists(
+         entry=>entry[0]=="W"&&entry[2]==method)?method:"";
+       }
+       go("R",destination);
       };
       y+=32;
      }
