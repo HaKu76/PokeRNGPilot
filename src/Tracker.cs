@@ -2288,6 +2288,9 @@ public partial class Pilot {
     default:return null;
    }
   }
+  string DisplayMovePP(long[] mon,int index,string basePP,bool enemy){
+   return enemy&&!actualPP?basePP:mon[13+index*2].ToString();
+  }
   string MovePower(int move,long[] mon,int index,string original){
    if(!variablePower)return PowerMarker(move)??(original=="0"?"-":original);
    if(pick>=6&&!enemyVitalsPower&&(move==175||move==179||move==284||move==323||move==216||move==218))
@@ -2356,8 +2359,11 @@ public partial class Pilot {
      return friendshipPower.ToString();
     case 237:return hideValues&&pick>=6?"—":HiddenStrength(mon[3]).ToString();
     case 376:
-     if(pick>=6&&!actualPP)return PowerMarker(move)??"—";
-     long pp=mon[13+index*2];
+     // NDS MainScreen passes the same public PP to the list and variable damage.
+     long pp;
+     if(pick>=6&&!actualPP){
+      if(!NdsRows||move>info.Length||!long.TryParse(DisplayMovePP(mon,index,info[move-1].Split()[2],true),out pp))return PowerMarker(move)??"—";
+     }else pp=mon[13+index*2];
      return pp<=0?"0":pp==1?"200":pp==2?"80":pp==3?"60":pp==4?"50":"40";
    }
    return PowerMarker(move)??(original=="0"?"-":original);
@@ -4027,6 +4033,20 @@ public partial class Pilot {
     }
     slots[i]=a;
     if(generation==5&&i>=6&&Array.IndexOf(battlers,"active5 "+i+" "+a[1])>=0)continue;
+    if(generation==5&&observation.Length>=30){
+     string prefix="original5 "+i+" "+observation[1]+" "+observation[0]+" "+observation[29]+" ";
+     string saved=Array.Find(data,line=>line.StartsWith(prefix,StringComparison.Ordinal));
+     long[] original;
+     if(saved!=null&&Numbers(saved.Substring(prefix.Length).Split(),out original)&&original.Length==8){
+      bool valid=true;
+      for(int j=0;j<8;j+=2)
+       if(original[j]<0||original[j]>559||original[j+1]<0||original[j+1]>64)valid=false;
+      if(valid){
+       observation=(long[])observation.Clone();
+       Array.Copy(original,0,observation,12,8);
+      }
+     }
+    }
     Observe(observation,i>=6);
     if(wildEncounter&&i>=6&&liveBattlers.ContainsKey(a))TrackWild(observation);
    }
@@ -4413,7 +4433,7 @@ public partial class Pilot {
       for(int i=0;i<4;i++){
        int m=(int)mon[12+2*i];if(m<=0||m>=moves.Length||m>info.Length)continue;
        int type=MoveType(m,mon);
-       label(moves[m]+" "+(side==1&&!actualPP?info[m-1].Split()[2]:mon[13+2*i].ToString()),col,115+i*25,type>=0&&type<colors.Length?colors[type]:dim);
+       label(moves[m]+" "+(DisplayMovePP(mon,i,info[m-1].Split()[2],side==1)),col,115+i*25,type>=0&&type<colors.Length?colors[type]:dim);
       }
      }
      return;
@@ -4807,7 +4827,7 @@ public partial class Pilot {
       string title=simulated?UI.T("试算·","~ ")+moves[m]:moves[m];
       if(targetDetail){
        var targets=detailRows;
-       string remaining=pick>=6&&!actualPP?move[2]:a[13+2*i].ToString();
+       string remaining=DisplayMovePP(a,i,move[2],pick>=6);
        bool single=FoeColumns==1;
        int titleSpace=single?w-191:w-243;
        if(simulated&&fitText(title,titleSpace)!=title)title=UI.T("试算","Preview");
@@ -4834,7 +4854,7 @@ public partial class Pilot {
        break;
       }
       label(title+"  ›",9,157,simulated?gold:color);label(typeNames[type]+(stab?UI.T(" · 本系"," · STAB"):""),w-110,157,stab?green:color);
-      label("PP "+(pick>=6&&!actualPP?move[2]:a[13+2*i].ToString())+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,"lowerText");
+      label("PP "+DisplayMovePP(a,i,move[2],pick>=6)+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,"lowerText");
       label(TripleRange(m),w-100,176,gold);
       label(UI.T("威力 ","Power ")+powerText+"    "+UI.T("命中 ","Accuracy ")+accuracy,9,195,dim);
       label(UI.T("返回","Back"),w-49,195,green);break;
@@ -4871,7 +4891,7 @@ public partial class Pilot {
       moveName=moveName.Substring(0,moveName.Length-(moveName.EndsWith("…")?2:1))+"…";
      label(moveName,nameX,y,color);
      bool basePP=pick>=6&&!actualPP;
-     label(basePP?move[2]:a[13+2*i].ToString(),ppX,y,!basePP&&a[13+2*i]==0?"FF9393":"lowerText");
+     label(DisplayMovePP(a,i,move[2],pick>=6),ppX,y,!basePP&&a[13+2*i]==0?"FF9393":"lowerText");
      if(showEffect){
       int targets=TargetCount;
       for(int j=0;j<targets;j++){

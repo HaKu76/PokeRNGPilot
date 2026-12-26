@@ -903,6 +903,13 @@ internal sealed class PartyReader {
       int at=live+0x104+14*j,id=U16(ram,at),pp=ram[at+2];
       complete=id<=559&&pp<=64&&(id!=0||pp==0&&fields[12+2*j]=="0");
      }
+     if(complete){
+      // Keep the verified party moveset for history even when battle moves are replaced.
+      for(int j=0;j<4;j++)if(U16(ram,live+0x104+14*j)!=int.Parse(fields[12+2*j])){
+       battlers.Add("original5 "+(opponent?6+position/2:slot-2)+" "+fields[1]+" "+fields[0]+" "+fields[29]+" "+String.Join(" ",fields,12,8));
+       break;
+      }
+     }
      if(complete)for(int j=0;j<4;j++){
       int at=live+0x104+14*j;
       fields[12+j*2]=U16(ram,at).ToString();fields[13+j*2]=ram[at+2].ToString();

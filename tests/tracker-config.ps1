@@ -2512,9 +2512,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $previousPP=$remainingPP.GetValue($p)
    try{
     $remainingPP.SetValue($p,$false)
-    foreach($remaining in 1,2,5){
+    foreach($remaining in 0,1,2,3,4,5,8){
      $hpSample[13]=$remaining
-     if($power.Invoke($p,@(376,$hpSample.PSObject.BaseObject,0,'0')) -cne '<PP'){throw "Hidden Trump Card PP $code"}
+     $remainingPP.SetValue($p,$false)
+     if($power.Invoke($p,@(376,$hpSample.PSObject.BaseObject,0,'0')) -cne '40'){throw "Base Trump Card PP $code"}
+     $remainingPP.SetValue($p,$true)
+     if($power.Invoke($p,@(376,$hpSample.PSObject.BaseObject,0,'0')) -ne @(0,200,80,60,50,40,40,40,40)[$remaining]){throw "Actual foe Trump Card PP $code"}
     }
    }finally{$remainingPP.SetValue($p,$previousPP)}
   }
@@ -6383,6 +6386,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $report=$panelRead.Invoke($reader,@($moveRam.PSObject.BaseObject,$null))
      $moveFields=$report[8].Split()
      if($badSlot[1] -eq 0){
+      $p.UpdateTeam($report,$null)
+      $recordKey=$t.GetMethod('Identity',$f).Invoke($p,(,$team5[6]))
+      $stored=$t.GetField('records',$f).GetValue($p)[$recordKey]
+      if(!$stored -or $stored[12] -eq 33 -or $stored[18] -ne 0 -or $team5[6][12] -ne 33 -or $team5[6][13] -ne 9 -or $team5[6][18] -ne 85){throw "Temporary battle moves persisted $code"}
       if($moveFields[12] -ne '33' -or $moveFields[18] -ne '85' -or $moveFields[19] -ne '0'){throw "Exhausted move $code"}
      }elseif($moveFields[12] -eq '33' -or $moveFields[18] -ne '0'){throw "Partial move snapshot $code"}
     }
