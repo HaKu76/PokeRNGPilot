@@ -2617,6 +2617,39 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $menuKey=$t.GetField('shortcuts',$f).GetValue($defPanel)[7]
     $keyArgs=[object[]]@([Windows.Forms.Message]::new(),$menuKey)
     if(!$t.GetMethod('ProcessCmdKey',$f).Invoke($defPanel,$keyArgs) -or $defTip.GetToolTip($defPanel)){throw "Defense keyboard $code"}
+    $t.GetMethod('BackPanel',$f).Invoke($defPanel,@())
+    $defRows[9]='-1 -1 7 38 999 0 17 2 20 18 1 0 158 2 -2 23 3 -8 27 1 0 41 2 0'
+    $defPanel.UpdateTeam($defRows,$null)
+    $bagMouse=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,15,118,-120)
+    $moveDefense.Invoke($defPanel,@($bagMouse))
+    $bagPopup=$t.GetField('bagGrid',$f).GetValue($defPanel)
+    $previewRows=$t.GetField('previewBagRows',$f).GetValue($defPanel)
+    if(!$bagPopup.OwnerDraw -or ($previewRows -join ',') -ne '15,12,6,18,9,3,21'){throw "Bag order $code $previewRows"}
+    $bagShape=$t.GetMethod('BagGridSize',$f)
+    $shape=$bagShape.Invoke($defPanel,@())
+    $bagShot=[Drawing.Bitmap]::new($shape.Width,$shape.Height)
+    $bg=[Drawing.Graphics]::FromImage($bagShot)
+    try{
+     $t.GetMethod('DrawBagGrid',$f).Invoke($defPanel,@($bg))
+     if($env:PRP_PREVIEW_DIR){$bagShot.Save("$env:PRP_PREVIEW_DIR/bag-grid-$code.png")}
+    }finally{$bg.Dispose();$bagShot.Dispose()}
+    $bagWheel=$t.GetMethod('OnMouseWheel',$f)
+    $bagWheel.Invoke($defPanel,@($bagMouse))
+    if(!$bagPopup.GetToolTip($defPanel).StartsWith('2 / 2') -or $bagShape.Invoke($defPanel,@()).Height -ne 53){throw "Bag page $code"}
+    $fullBag=$defRows[9]
+    $defRows[9]='-1 -1 1 17 1 20'
+    $defPanel.UpdateTeam($defRows,$null)
+    if(!$bagPopup.GetToolTip($defPanel).StartsWith('1 / 1')){throw "Bag shrink $code"}
+    $defRows[9]=$fullBag
+    $defPanel.UpdateTeam($defRows,$null)
+    $bagWheel.Invoke($defPanel,@($bagMouse))
+    $t.GetMethod('OnMouseDown',$f).Invoke($defPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,15,118,0)))
+    if($bagPopup.GetToolTip($defPanel) -or !$t.GetField('bagOpen',$f).GetValue($defPanel) -or $t.GetField('bagPage',$f).GetValue($defPanel) -ne 1){throw "Bag jump $code"}
+    $t.GetMethod('BackPanel',$f).Invoke($defPanel,@())
+    $moveDefense.Invoke($defPanel,@($bagMouse))
+    $defRows[9]='-1 -1'
+    $defPanel.UpdateTeam($defRows,$null)
+    if($bagPopup.GetToolTip($defPanel)){throw "Bag empty $code"}
    }finally{$defPanel.Dispose()}
   }
   foreach($kind in 'A','M'){

@@ -2404,19 +2404,20 @@ public partial class Pilot {
    if(generation==5)return (InactiveEffects(mon)&64)!=0;
    return (GbaTracker?live.Length>=6:generation==4&&live.Length==17)&&(confusedAllies&(1<<column))!=0;
   }
-  bool HelpfulBagItem(int at,long[] mon){
+  bool HelpfulBagItem(int at,long[] mon){return HelpfulInCategory(at,mon,bagFilter);}
+  bool HelpfulInCategory(int at,long[] mon,int category){
    if((!GbaTracker&&!NdsRows)||mon==null||mon[10]<=0||mon[4]<mon[10]||bag[at+1]<=0)return false;
    long id=bag[at],value=bag[at+2];
-   if(bagFilter==1){
+   if(category==1){
     long amount=value<0?mon[4]*(-value)/8:value;
     return amount>0&&3*(mon[4]-mon[10])>=2*amount;
    }
-   if(bagFilter==3){
+   if(category==3){
     for(int i=12;i<=18;i+=2)
      if(mon[i]>0&&mon[i]!=166&&mon[i+1]>=0&&mon[i+1]<=1)return true;
    }
-   if(bagFilter==4)return id==40&&ConfusedAlly(mon)||id==39&&Status(mon)==2;
-   if(bagFilter!=2)return false;
+   if(category==4)return id==40&&ConfusedAlly(mon)||id==39&&Status(mon)==2;
+   if(category!=2)return false;
    bool fullCure=NdsRows?id==23||id==27||id==36||id==42||id==54||id==157||generation==5&&id==591:
     id==19||id==23||id==32||id==38||id==141;
    if((fullCure||id==(NdsRows?156:140))&&ConfusedAlly(mon))return true;
@@ -2444,17 +2445,36 @@ public partial class Pilot {
    if(id==(ds?154:138))return 1;
    return id>=first&&id<first+4?(int)id-first+1:0;
   }
-  void FilterBag(int filter){
-   bagFilter=filter;
-   bagRows.Clear();
+  // ndstracker/constants/ItemData.lua. Full Restore appears in both tabs, once in All.
+  static readonly int[] healingOrder={23,24,158,162,208,159,163,161,160,35,25,33,32,31,26,34,30,43,17,504,134,155};
+  static readonly int[] statusOrder={23,591,27,36,42,157,54,19,152,156,153,20,219,149,22,18,151,21,150};
+  int BagKind(int at){
+   return BattleItem(bag[at])?4:bag[at+2]!=0?1:PPKind(bag[at])!=0?3:2;
+  }
+  int NdsBagOrder(int at,int filter){
+   int kind=filter==0?BagKind(at):filter;
+   int id=(int)bag[at];
+   int index=kind==1?Array.IndexOf(healingOrder,id):kind==2?Array.IndexOf(statusOrder,id):PPKind(id);
+   return kind*10000+(index<0?999:index);
+  }
+  void FillBagRows(int filter,List<int> rows){
+   rows.Clear();
    if(bag!=null)for(int at=3;at<bag.Length;at+=3){
-    int kind=BattleItem(bag[at])?4:bag[at+2]!=0?1:PPKind(bag[at])!=0?3:2;
-    if(filter==0||filter==kind||(filter==2&&bag[at]==(ds?23:19)))bagRows.Add(at);
+    int kind=BagKind(at);
+    if(filter==0||filter==kind||(filter==2&&bag[at]==(ds?23:19)))rows.Add(at);
    }
-   if(GbaTracker)bagRows.Sort((left,right)=>{
+   if(NdsRows)rows.Sort((a,b)=>{
+    int diff=NdsBagOrder(a,filter)-NdsBagOrder(b,filter);
+    return diff!=0?diff:a-b;
+   });
+   if(GbaTracker)rows.Sort((left,right)=>{
     int order=BagRank(right).CompareTo(BagRank(left));
     return order!=0?order:bag[left].CompareTo(bag[right]);
    });
+  }
+  void FilterBag(int filter){
+   bagFilter=filter;
+   FillBagRows(filter,bagRows);
    bagPage=Math.Min(bagPage,Math.Max(0,(bagRows.Count-1)/6));
   }
   string BagEffect(int at){
@@ -2471,8 +2491,82 @@ public partial class Pilot {
    int drug=(int)id-(ds?18:14),berry=(int)id-(ds?149:133);
    if(drug>=0&&drug<5)return UI.T("解毒|治灼伤|解冻|唤醒|解麻痹","Poison|Burn|Freeze|Sleep|Paralysis").Split('|')[drug];
    if(berry>=0&&berry<5)return UI.T("解麻痹|唤醒|解毒|治灼伤|解冻","Paralysis|Sleep|Poison|Burn|Freeze").Split('|')[berry];
+   if(NdsRows&&id==219)return UI.T("着迷","Infatuated");
    if(berry==7)return UI.T("解混乱","Confusion");
-   return UI.T("解状态","Status");
+   return NdsRows?UI.T("解状态","All"):UI.T("解状态","Status");
+  }
+  ToolTip bagGrid;
+  bool bagGridActive;
+  int previewBagPage;
+  readonly List<int> previewBagRows=new List<int>();
+  void HideBagGrid(){
+   bagGridActive=false;
+   previewBagPage=0;
+   previewBagRows.Clear();
+   if(bagGrid==null||bagGrid.GetToolTip(this).Length==0)return;
+   if(IsHandleCreated)bagGrid.Hide(this);
+   bagGrid.SetToolTip(this,"");
+  }
+  int BagGridPages{get{return Math.Max(1,(previewBagRows.Count+5)/6);}}
+  Size BagGridSize(){
+   return new Size(282,32+21*Math.Min(6,previewBagRows.Count-previewBagPage*6));
+  }
+  void SetBagGrid(int step){
+   FillBagRows(0,previewBagRows);
+   if(previewBagRows.Count==0||ViewedMember==null){HideBagGrid();return;}
+   previewBagPage=(Math.Min(previewBagPage,BagGridPages-1)+step+BagGridPages)%BagGridPages;
+   bagGridActive=true;
+   if(tip.GetToolTip(this).Length!=0)tip.SetToolTip(this,"");
+   if(bagGrid==null){
+    bagGrid=new ToolTip{OwnerDraw=true,UseAnimation=false,UseFading=false,AutoPopDelay=30000};
+    bagGrid.Popup+=(o,e)=>{if(!bagGridActive)e.Cancel=true;else e.ToolTipSize=BagGridSize();};
+    bagGrid.Draw+=(o,e)=>DrawBagGrid(e.Graphics);
+   }
+   var lines=new List<string>{(previewBagPage+1)+" / "+BagGridPages};
+   for(int i=previewBagPage*6;i<Math.Min(previewBagPage*6+6,previewBagRows.Count);i++){
+    int at=previewBagRows[i];
+    lines.Add(Item(bag[at])+" × "+bag[at+1]+"    "+BagEffect(at)+(HelpfulInCategory(at,ViewedMember,BagKind(at))?" *":""));
+   }
+   string hint=String.Join(Environment.NewLine,lines);
+   if(bagGrid.GetToolTip(this)==hint)return;
+   bagGrid.SetToolTip(this,hint);
+   if(IsHandleCreated&&Visible){
+    Point cursor=PointToClient(MousePosition);
+    if(!ClientRectangle.Contains(cursor)||Hit(cursor.X,cursor.Y)!=7)return;
+    var size=BagGridSize();
+    var bounds=Screen.FromControl(this).WorkingArea;
+    Point origin=PointToScreen(new Point((Width-size.Width)/2,137));
+    int x=Math.Max(bounds.Left,Math.Min(origin.X,bounds.Right-size.Width));
+    int y=origin.Y+size.Height<=bounds.Bottom?origin.Y:Math.Max(bounds.Top,origin.Y-30-size.Height);
+    bagGrid.Show(hint,this,PointToClient(new Point(x,y)),30000);
+   }
+  }
+  void DrawBagGrid(Graphics g){
+   if(!bagGridActive||ViewedMember==null||bag==null)return;
+   var size=BagGridSize();
+   bool previous=drawingPartyTheme;
+   drawingPartyTheme=PreparePartyTheme();
+   try{
+    using(var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel))
+    using(var pen=new Pen(PanelColor("97979C"))){
+     g.Clear(PanelColor("212123"));
+     g.DrawRectangle(pen,0,0,size.Width-1,size.Height-1);
+     var flags=TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
+     Action<string,int,int,int,string,bool> text=(s,x,y,w,c,right)=>TextRenderer.DrawText(g,s,font,new Rectangle(x,y,w,20),PanelColor(c),flags|(right?TextFormatFlags.Right:0));
+     text(UI.T("回复道具","Healing items"),9,2,110,"FFE464",false);
+     if(BagGridPages>1)text(UI.T("滚轮切换","Scroll to switch"),122,2,108,"97979C",true);
+     text((previewBagPage+1)+" / "+BagGridPages,230,2,41,"FFFFFF",true);
+     g.DrawLine(pen,7,23,274,23);
+     for(int i=0;i<6&&previewBagPage*6+i<previewBagRows.Count;i++){
+      int at=previewBagRows[previewBagPage*6+i],kind=BagKind(at),y=26+21*i;
+      string ink=HelpfulInCategory(at,ViewedMember,kind)?"7CF65A":"FFFFFF";
+      text(BagTab(kind),9,y,40,"97979C",false);
+      text(Item(bag[at]),52,y,94,ink,false);
+      text(BagEffect(at),148,y,80,"97979C",false);
+      text("× "+bag[at+1],230,y,41,ink,true);
+     }
+    }
+   }finally{drawingPartyTheme=previous;}
   }
   string BagHint(){
    var lines=new List<string>();
@@ -2999,6 +3093,7 @@ public partial class Pilot {
     if(e.Delta==0||optionsPanel!=null||dexPanel!=null)return;
     int step=e.Delta<0?1:-1;
     if(CubeStats&&Hit(e.X,e.Y)==6){CycleCubeEnemy(step);return;}
+    if(NdsRows&&Hit(e.X,e.Y)==7){SetBagGrid(step);return;}
     if(Hit(e.X,e.Y)==56){
      string hint=RouteHint(step);
      SetRouteHint(hint);
@@ -3015,8 +3110,10 @@ public partial class Pilot {
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
     if(hit!=56)HideRouteGrid();
-    if(DefenseHover(hit,e.Location)){HideLevelGrid();SetDefenseGrid(hit,e.Location);return;}
+    if(DefenseHover(hit,e.Location)){HideBagGrid();HideLevelGrid();SetDefenseGrid(hit,e.Location);return;}
     HideDefenseGrid();
+    if(NdsRows&&hit==7){HideLevelGrid();if(!bagGridActive)SetBagGrid(0);return;}
+    HideBagGrid();
     if(IsLevelHover(hit)){RefreshLevelHover();return;}
     HideLevelGrid();
     if(hit==56){SetRouteHint(RouteHint(0));return;}
@@ -3097,6 +3194,7 @@ public partial class Pilot {
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
+    int bagStart=bagGridActive?previewBagPage:0;
     HideHoverGrids();
     Focus();
     int hit=Hit(e.X,e.Y);
@@ -3233,7 +3331,7 @@ public partial class Pilot {
     }
     if(hit>=30){hit-=30;page=ViewPage.Home;statsOpen=false;}
     if(hit==7){
-     bagPage=0;FilterBag(0);bagOpen=true;
+     bagPage=bagStart;FilterBag(0);bagOpen=true;
     }
     else if(hit==9){if(statsOpen){BackPanel();return;}returnToMenu=false;statsOpen=true;detail=-1;}
     else if(hit==14){BackPanel();return;}
@@ -3353,7 +3451,7 @@ public partial class Pilot {
    string text=TabCaption(hit);
    if(tip.GetToolTip(this)!=text)tip.SetToolTip(this,text);
   }
-  void HideHoverGrids(){HideDefenseGrid();HideRouteGrid();HideLevelGrid();}
+  void HideHoverGrids(){HideBagGrid();HideDefenseGrid();HideRouteGrid();HideLevelGrid();}
   void SelectBattler(int slot,bool home=true){
    HideHoverGrids();pick=slot;
    if(home){page=ViewPage.Home;bagOpen=statsOpen=false;}
@@ -3520,7 +3618,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();if(routeGrid!=null)routeGrid.Dispose();if(defenseGrid!=null)defenseGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
+   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();if(routeGrid!=null)routeGrid.Dispose();if(bagGrid!=null)bagGrid.Dispose();if(defenseGrid!=null)defenseGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   int partyEggs;
@@ -3821,6 +3919,7 @@ public partial class Pilot {
    if(refreshChart!=null)refreshChart();
    if(ViewedMember==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
    SyncCoverage(false);
+   if(bagGridActive){if(hover==7&&NdsRows&&HitBody(12,119)==7)SetBagGrid(0);else HideBagGrid();}
    RefreshDefenseGrid();
    RefreshStatHover();
    if(ds)RefreshMoveHover();
