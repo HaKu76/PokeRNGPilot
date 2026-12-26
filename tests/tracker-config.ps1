@@ -1590,6 +1590,49 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $noTeamPanel.UpdateTeam([string[]]@('','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','-','0 -1'),$null)
     if($emptyHit.Invoke($noTeamPanel,@(45,58)) -eq 241 -or !$t.GetField('slots',$f).GetValue($noTeamPanel)[0]){throw "Startup to team $code"}
    }
+   if($code -match '^(AX|BP)'){
+    $t.GetField('recordRoot',$f).SetValue($noTeamPanel,"$tmp/shortcuts-$code")
+    $noTeamPanel.UpdateTeam([string[]]@('','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10 0 17 0 0 0 0 0 0 0 0 0','-','-','-','-','-','-','0 -1 1 13 2 20','bag 13 2'),$null)
+    $portrait=$t.GetProperty('ViewedMember',$f).GetValue($noTeamPanel)
+    if(!$portrait){throw "Shortcut sample $code"}
+    foreach($width in 300,360){
+     $noTeamPanel.Width=$width
+     $split=$width-122
+     if($emptyHit.Invoke($noTeamPanel,@(($split-10),42)) -ne 18 -or $emptyHit.Invoke($noTeamPanel,@(($split-21),42)) -ne 46){throw "Gear hit $code"}
+     foreach($virus in 0,17){
+      $portrait[21]=$virus
+      $lens=$split-11
+      if($virus){$lens-=58}
+      if($emptyHit.Invoke($noTeamPanel,@($lens,122)) -ne 17 -or $emptyHit.Invoke($noTeamPanel,@(16,122)) -ne 7){throw "Route and bag hit $code $width $virus"}
+     }
+    }
+    if($env:PRP_PREVIEW_DIR){
+     $shot=[Drawing.Bitmap]::new(360,234)
+     try{$noTeamPanel.DrawToBitmap($shot,$noTeamPanel.ClientRectangle);$shot.Save("$env:PRP_PREVIEW_DIR/shortcuts-$code.png")}finally{$shot.Dispose()}
+    }
+    & $emptyPress ($split-10) 42
+    if($navView.GetValue($noTeamPanel).ToString() -ne 'Menu'){throw "Gear menu $code"}
+    & $emptyPress ($width-40) 15
+    & $emptyPress $lens 122
+    if(!$t.GetField('dexPanel',$f).GetValue($noTeamPanel)){throw "Road shortcut $code"}
+    $t.GetField('dexBack',$f).GetValue($noTeamPanel).Invoke()
+    $t.GetField('mask',$f).SetValue($noTeamPanel,7)
+    $t.GetField('badgeStyle',$f).SetValue($noTeamPanel,0)
+    $t.GetField('currentRoute',$f).SetValue($noTeamPanel,1)
+    foreach($placement in 0..3){
+     $t.GetField('badgeLayout',$f).SetValue($noTeamPanel,$placement)
+     $body=$t.GetMethod('BadgeBody',$f).Invoke($noTeamPanel,(,$null))
+     $gx=$body.Left+[int](($split-10)*$body.Width/$width)
+     $gy=$body.Top+[int](9*$body.Height/181)
+     $rx=$body.Left+[int]($lens*$body.Width/$width)
+     $ry=$body.Top+[int](89*$body.Height/181)
+     if($emptyHit.Invoke($noTeamPanel,@($gx,$gy)) -ne 18 -or $emptyHit.Invoke($noTeamPanel,@($rx,$ry)) -ne 17){throw "Badge shortcuts $code $placement"}
+    }
+    & $emptyPress $rx $ry
+    $routePopup=$t.GetField('dexPanel',$f).GetValue($noTeamPanel)
+    if(!$routePopup -or !$routePopup.Controls.Find('DexTitle',$true).Count){throw "Current route shortcut $code"}
+    $routePopup.Dispose()
+   }
   }finally{$noTeamPanel.Dispose()}
   & $pressPanel ($p.Width-32) 212
   if($navView.GetValue($p).ToString() -ne 'Extras'){throw "Settings menu entry $code"}
@@ -4231,6 +4274,33 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.UpdateTeam($battle,$null)
    $hit=$t.GetMethod('Hit',$f)
    if($hit.Invoke($p,@(238,52)) -ne 60 -or $hit.Invoke($p,@(238,107)) -ne 64 -or $hit.Invoke($p,@(240,221)) -ne 29){throw "battle stages $code"}
+   $statPick=$t.GetField('pick',$f)
+   $statHide=$t.GetField('hideValues',$f)
+   $statExpanded=$t.GetField('statsOpen',$f)
+   $beforeStatPick=$statPick.GetValue($p);$beforeHide=$statHide.GetValue($p)
+   try{
+    $statPick.SetValue($p,6)
+    foreach($hiddenIV in $true,$false){
+     $statHide.SetValue($p,$hiddenIV)
+     $ivHit=if($hiddenIV){-1}else{9}
+     if($hit.Invoke($p,@(($p.Width-55),42)) -ne 19 -or $hit.Invoke($p,@(($p.Width-54),42)) -ne $ivHit){throw "Stat and IV boundary $code $hiddenIV"}
+     foreach($xy in @(@(($p.Width-65),42),@(($p.Width-109),54))){
+      & $pressPanel $xy[0] $xy[1]
+      $statDex=$t.GetField('dexPanel',$f).GetValue($p)
+      if(!$statDex -or $statDex.Controls.Find('DexTitle',$true)[0].Text -notmatch '#001'){throw "Opponent stat link $code $hiddenIV"}
+      $t.GetField('dexBack',$f).GetValue($p).Invoke()
+      if($statPick.GetValue($p) -ne 6){throw "Opponent stat return $code"}
+     }
+    }
+    & $pressPanel ($p.Width-36) 42
+    if(!$statExpanded.GetValue($p)){throw "Opponent IV column $code"}
+    & $pressPanel ($p.Width-65) 42
+    if($statExpanded.GetValue($p)){throw "Opponent IV close $code"}
+    $statPick.SetValue($p,0)
+    if($hit.Invoke($p,@(($p.Width-65),42)) -ne 9){throw "Ally stats $code"}
+   }finally{
+    $statPick.SetValue($p,$beforeStatPick);$statHide.SetValue($p,$beforeHide)
+   }
    $rotate=$t.GetMethod('AdvanceBattleStat',$f)
    $stat=$t.GetProperty('ActiveBattleStat',$f)
    foreach($index in @(0,1,2,3,4,-1)){
@@ -4367,6 +4437,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $p.UpdateTeam($wild,$null)
    if($hit.Invoke($p,@(200,219)) -ne 70 -or !$t.GetField('alreadyCaught',$f).GetValue($p)){throw "catch link $code"}
    $clickCatch=$t.GetMethod('OnMouseDown',$f)
+   $routeWild=[string[]]($wild+@($(if($fr){'layout 89'}else{'layout 17'})))
+   $p.UpdateTeam($routeWild,$null)
+   $priorWildSlot=$statPick.GetValue($p)
+   try{
+    $statPick.SetValue($p,6)
+    if($hit.Invoke($p,@(14,122)) -ne 17){throw "Wild route pin $code"}
+    & $pressPanel 14 122
+    $wildRouteHost=$t.GetField('dexPanel',$f).GetValue($p)
+    if(!$wildRouteHost.Controls.Find('RouteMethod',$true).Count){throw "Wild route destination $code"}
+    $wildRouteHost.Dispose()
+    $p.UpdateTeam($wild,$null)
+    if($hit.Invoke($p,@(14,122)) -eq 17){throw "Stale route pin $code"}
+   }finally{$statPick.SetValue($p,$priorWildSlot)}
    $benchWild=$wild.Clone()
    $benchWild[3]=$left.Replace('1 123 ','1 456 ')
    $p.UpdateTeam($benchWild,$null)

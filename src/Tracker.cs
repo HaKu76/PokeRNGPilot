@@ -2601,6 +2601,23 @@ public partial class Pilot {
    WriteMarks();Invalidate();
   }
   // ndstracker IconDrawer.lua
+  // TrackerScreen.LogViewerQuickAccess and Constants.PixelImages.MAGNIFYING_GLASS.
+  static readonly byte[] routePin={60,126,231,195,195,231,126,126,60,60,24,24};
+  bool WildRouteLink{
+   get{return GbaTracker&&pick==6&&catchState!=null&&opposingTrainer==0&&pinnedFoe==null&&
+    currentRoute>0&&currentRoute<=routes.Count&&routes[currentRoute-1].entries.Exists(e=>e[0]=="W");}
+  }
+  static readonly int[] routeLens={224,272,520,520,520,272,232,6,7,3};
+  Rectangle RouteShortcut(long[] member){
+   if(!GbaTracker||pick>=6||member==null||routes.Count==0)return Rectangle.Empty;
+   int right=Width-122-(PokerusText(member)==""?0:58);
+   return right<116?Rectangle.Empty:new Rectangle(right-22,111,22,23);
+  }
+  void DrawRouteShortcut(Graphics g,Rectangle area,string color){
+   using(var ink=new SolidBrush(PanelColor(color)))
+    for(int y=0;y<10;y++)for(int x=0;x<10;x++)
+     if((routeLens[y]&(512>>x))!=0)g.FillRectangle(ink,area.Left+6+x,area.Top+6+y,1,1);
+  }
   static readonly byte[] gearIcon={24,126,126,231,231,126,126,24};
   static readonly byte[] bookmarkIcon={126,129,129,129,129,129,153,165,195};
   static readonly byte[] markedIcon={126,255,255,255,255,255,255,231,195};
@@ -2936,6 +2953,12 @@ public partial class Pilot {
     if(hit==79)msg=RecordShiny(ViewedMember)+UI.T(" · 点击重播异色特效"," · Click to replay sparkles");
     if(hit==7)msg=BagHint();
     if(hit==58||hit==59||hit==87)msg=StatCopyHint(hit);
+    if(OpponentDexHit(hit)){
+     string action=UI.T("打开图鉴","Open Pokédex");
+     msg=hit==19?action:msg+Environment.NewLine+action;
+    }
+    if(hit==18)msg=UI.T("面板菜单","Menu");
+    if(hit==17)msg=WildRouteLink?RouteHint(0):UI.T("道路","Routes");
     if(hit==89)msg=BagTab(4);
     if(hit>=80&&hit<=86)msg=hit<=83?BagTab(hit-80):hit==84?UI.T("上一页","Previous"):hit==85?UI.T("下一页","Next"):UI.T("返回","Back");
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
@@ -2988,6 +3011,7 @@ public partial class Pilot {
     }
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
+    if(OpponentDexHit(hit)){OpenMemberDex(ViewedMember);return;}
     if(hit>=60&&hit<65){if(hideValues&&pick>=6)return;hit=9;}
     if(bagOpen&&(hit>=80&&hit<=86||hit==89)){
      if(hit<=83||hit==89){bagPage=0;FilterBag(hit==89?4:hit-80);}
@@ -3000,7 +3024,8 @@ public partial class Pilot {
      OpenDexAt("T",opposingTrainer,null,memberIndex);
      return;
     }
-    if(hit==56){OpenDex("R",currentRoute);return;}
+    if(hit==18){NavigatePanel(15);return;}
+    if(hit==17||hit==56){OpenDex("R",currentRoute);return;}
     if(hit==CatchOneHp){hpAdjust=MinimumHpPreview;Invalidate();return;}
     if(hit>=70&&hit<=74){
      if(hit==70){returnToMenu=false;page=ViewPage.Catch;hpAdjust=0;}
@@ -3196,6 +3221,12 @@ public partial class Pilot {
    if(foes>1&&span<33*(6+foes))return index*span/(6+foes);
    return index<=6?index*33:198+(index-6)*(span-198)/foes;
   }
+  // TrackerScreen.InvisibleStatsArea covers the stat labels and values.
+  // Keep the adjacent IV/EV columns independent, including in badge layouts.
+  bool OpponentDexHit(int hit){
+   return GbaTracker&&pick>=6&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&
+    ViewedMember!=null&&(hit==19||hit>=60&&hit<65);
+  }
   int HitBody(int x,int y){
    if(y<33){
     if(x>=Width-26)return 8;
@@ -3284,7 +3315,10 @@ public partial class Pilot {
     return 14;
    }
    if((pick<6||ViewedMember!=null&&ViewedMember[0]==265&&PersonalBranch(265,ViewedMember)!=0)&&x>=61&&x<Width-(ds?142:122)&&y>=(ds?51:65)&&y<(ds?65:81)&&ViewedMember.Length>=32)return 50;
-   if(ds&&x>=Width-142&&x<Width-122&&y>=35&&y<71)return y<53?52:53;
+   if(x>=Width-142&&x<Width-122&&y>=35){
+    if(GbaTracker&&y<52)return 18;
+    if(ds&&y<71)return y<53?52:53;
+   }
    if(GbaTracker&&x>=6&&x<22&&y>=35&&y<51&&IsShiny(ViewedMember))return 79;
    if(x<61&&y<110)return y>=81?22:20;
    if(x>=61&&x<Width-122&&y>=35&&y<52)return 46;
@@ -3313,7 +3347,12 @@ public partial class Pilot {
    if(y>=Footer&&RouteView)return 56;
    if(y>=Footer&&StepView)return x>=Width-58?55:54;
    if(y>=Footer)return 24;
-   if(x>=Width-122&&y<134)return hideValues&&pick>=6?-1:9;
+   if(x>=Width-122&&y<134){
+    if(x<Width-54&&OpponentDexHit(19))return 19;
+    return hideValues&&pick>=6?-1:9;
+   }
+   if(y>=111&&y<134&&(RouteShortcut(ViewedMember).Contains(x,y)||
+      WildRouteLink&&x>=6&&x<Width-122))return 17;
    if(TrainerStrip&&y>=111&&y<134&&x>=6&&x<Math.Min(Width-122,56+16*trainerTeams[opposingTrainer].Count))return 78;
    if(y>=111&&y<134&&showBag&&bag!=null&&bag[2]>0&&pick<6)return 7;
    if(y>=MovesY&&y<Footer){
@@ -3577,6 +3616,10 @@ public partial class Pilot {
     if(IsShiny(slots[6])&&!SameEncounter(previousFoe,slots[6]))StartSparkle(slots[6]);
     ReadCatch(fight,inventory,previousFoe);
     if(knownTrainer&&catchState!=null&&trainerParty==null)TrackWild(slots[6]);
+    if(hover==17&&pick>=6){
+     tip.SetToolTip(this,WildRouteLink?RouteHint(0):"");
+     if(!WildRouteLink){hover=-1;Cursor=Cursors.Default;}
+    }
     if(page==ViewPage.Catch&&catchState==null)page=ViewPage.Home;
    }
    if(active!=lead||!StageView)battleStat=-1;
@@ -4022,6 +4065,7 @@ public partial class Pilot {
     g.DrawLine(rule,5,110,split,110);
     Sprite(g,(int)a[0],9,34,48,IsShiny(a),a);
     DrawStatus(g,a,25,36);
+    if(GbaTracker)PixelIcon(g,gearIcon,split-14,39,hover==18?gold:white);
     if(ds){
      bool favorite=bookmarks.Contains((int)a[0]);
      PixelIcon(g,gearIcon,split-14,39,hover==52?gold:drawingPartyTheme?white:"gear");
@@ -4029,7 +4073,7 @@ public partial class Pilot {
     }
     string displayed=(pick>=0&&pick<6&&(partyEggs&(1<<pick))!=0?UI.T("蛋·","Egg "):"")+BattleName(a,meta[0]);
     int gender=displayGender?MonGender(a):255;
-    int nameSpace=split-(ds?82:67)-(gender==255?0:12);
+    int nameSpace=split-(GbaTracker?86:ds?82:67)-(gender==255?0:12);
     while(displayed.Length>1&&g.MeasureString(displayed,font,1000,StringFormat.GenericTypographic).Width>nameSpace)
      displayed=displayed.Substring(0,displayed.Length-(displayed.EndsWith("…")?2:1))+"…";
     label(displayed,63,38,IsShiny(a)?gold:white);
@@ -4093,7 +4137,9 @@ public partial class Pilot {
      label(name,34-name.Length*(UI.English?3:6),y,"121212");
     }
     string infection=PokerusText(a);
-    int bagWidth=split-(infection!=""?68:14);
+    var shortcut=RouteShortcut(a);
+    int bagWidth=shortcut.IsEmpty?split-(infection!=""?68:14):shortcut.Left-12;
+    if(!shortcut.IsEmpty)DrawRouteShortcut(g,shortcut,hover==17?gold:dim);
     if(showBag&&bag!=null&&bag[2]>0&&pick<6){
      double heal=0;long count=0;
      for(int i=3;i<bag.Length;i+=3){
@@ -4102,6 +4148,24 @@ public partial class Pilot {
      }
      if(count==0)label(fitText(GbaTracker?UI.T("背包","Bag"):UI.T("状态药与 PP 回复","Status & PP items"),bagWidth),10,116,green);
      else label(fitText(UI.T("背包回复 ","Heals ")+(showHealHP?Math.Round(heal*a[4]/100)+" HP":(int)heal+"%")+" ("+count+")",bagWidth),10,116,green);
+    }else if(WildRouteLink){
+     PixelIcon(g,routePin,10,116,hover==17?gold:white);
+     int end=split-(infection!=""?58:4);
+     bool pidFits=showPid&&end>=114;
+     int space=end-27-(pidFits?57:0);
+     string title=routes[currentRoute-1].title;
+     string caption=fitText(title,space);
+     if(caption!=title){
+      // The number distinguishes roads when the PID and Pokérus share this row.
+      int first=0;
+      while(first<title.Length&&!char.IsDigit(title[first]))first++;
+      int lastDigit=first;
+      while(lastDigit<title.Length&&char.IsDigit(title[lastDigit]))lastDigit++;
+      if(lastDigit>first&&(first==0||title.StartsWith("Route ",StringComparison.Ordinal)))
+       caption=fitText(title.Substring(first,lastDigit-first),space);
+     }
+     label(caption,24,116,hover==17?gold:white);
+     if(pidFits)label(a[1].ToString("X8"),end-52,116,dim);
     }else if(TrainerStrip){
      int count=trainerTeams[opposingTrainer].Count;
      for(int i=0;i<count;i++)g.DrawImage(trainerBalls[Fallen(opposingTrainer,i)?1:0],9+16*i,115,14,14);
@@ -4110,6 +4174,7 @@ public partial class Pilot {
       label(a[1].ToString("X8"),split-54,116,dim);
     }else if(showPid)label("PID "+a[1].ToString("X8"),10,116,dim);
     if(infection!="")label(infection,split-54,116,(a[21]&15)>0?red:dim);
+    if(OpponentDexHit(hover))box(split+1,35,67,98,"34343A");
     var names=UI.English?"HP ATK DEF SPA SPD SPE BST".Split():"HP 攻击 防御 特攻 特防 速度 总和".Split();
     int up=nature/5,down=nature%5;
     int[] order={-1,0,1,3,4,2,-1};
