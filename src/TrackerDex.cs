@@ -846,6 +846,19 @@ public partial class Pilot {
   static string WildMethod(string key){
    if(key.EndsWith(FeebasSuffix,StringComparison.Ordinal))
     return WildMethod(key.Substring(0,key.Length-FeebasSuffix.Length))+UI.T(" · 丑丑鱼钓点",FeebasSuffix);
+   if(key.StartsWith("SOS · ",StringComparison.Ordinal)||key.StartsWith("Sos From Bubbling Spot · ",StringComparison.Ordinal)){
+    var parts=key.Split(new[]{" · "},StringSplitOptions.None);
+    for(int i=1;i<parts.Length;i++){
+     switch(parts[i]){
+      case "Day":parts[i]=UI.T("白天","Day");break;
+      case "Night":parts[i]=UI.T("夜晚","Night");break;
+      case "Rain":parts[i]=UI.T("下雨","Rain");break;
+      case "Hail":parts[i]=UI.T("冰雹","Hail");break;
+      case "Sandstorm":parts[i]=UI.T("沙暴","Sandstorm");break;
+     }
+    }
+    return String.Join(" · ",parts);
+   }
    if(key=="Walking · Day"||key=="Walking · Night")
     return WildMethod("Walking")+" · "+(key=="Walking · Day"?UI.T("白天","Day"):UI.T("夜晚","Night"));
    int suffix=key.IndexOf(" · ",StringComparison.Ordinal);

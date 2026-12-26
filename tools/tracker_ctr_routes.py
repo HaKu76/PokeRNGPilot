@@ -232,6 +232,37 @@ for key,title,mon_ids,levels in re.findall(r"Location = (\d+), // ([^\n]+)\n\s+S
         assert sum(rates[v,area,e] for e in tables[v][area] if e[0]=="RockSmash")==100
 assert seen==set(rock_areas.values())
 
+# SOSAllies.getAllies and getWeatherAllies (3DSRNGTool). Only annotate
+# existing PokéAPI encounters, retaining method, section, levels and locks.
+# Castform is a fallback for multiple weather rolls, not a rain-only ally.
+sos_rules={
+    "Route 4":{196:"Day",197:"Night"},
+    "Route 6":{196:"Day",197:"Night"},
+    "Malie Garden":{61:"Rain",62:"Rain · Day",186:"Rain · Night"},
+    "Route 17":{704:"Rain"},
+    "Lush Jungle":{704:"Rain"},
+    "Exeggutor Island":{705:"Rain"},
+    "Tapu Village":{582:"Hail"},
+    "Mount Lanakila":{582:"Hail",583:"Hail",584:"Hail"},
+    "Haina Desert":{444:"Sandstorm"},
+}
+for place in ("Route 15","Hau'oli City","Melemele Sea"):
+    sos_rules[place]={367:"Night",368:"Day"}
+for version in range(27,31):
+    for area,entries in tables[version].items():
+        conditions_here=sos_rules.get(english[areas[area][0]],{})
+        original=entries.copy()
+        for entry in original:
+            method,dex,lo,hi,locked=entry
+            if method not in ("SOS","Sos From Bubbling Spot") or dex not in conditions_here:
+                continue
+            if dex in (196,197,367,368,62,186):
+                partner={196:197,197:196,367:368,368:367,62:186,186:62}[dex]
+                assert (method,partner,lo,hi,locked) in original
+            assert (version,area,entry) not in rates
+            entries.remove(entry)
+            entries.add((method+" · "+conditions_here[dex],dex,lo,hi,locked))
+
 def location_names(language):
     path=ref.parent.parent/"Resources"/"text"/f"text_Location_sm_{language}.txt"
     return path.read_text(encoding="utf-8-sig").splitlines()

@@ -3786,12 +3786,20 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       if($matchCount -ne 1){throw "Rock section $code $locationKey $matchCount"}
      }
     }
+    $sosCount=0
+    $sosExpected=@{196='Day';197='Night';367='Night';368='Day';61='Rain';62='Rain / Day';186='Rain / Night';704='Rain';705='Rain';444='Sandstorm';582='Hail';583='Hail';584='Hail'}
     $restriction=$t.GetMethod('EncounterRestriction',$flags)
     for($ri=0;$ri -lt $ctrRoutes.Count;$ri++){
      $area=$ctrRoutes[$ri]
      $sums=@{}
      $hordeMembers=@{}
      foreach($entry in $area.GetType().GetField('entries',$f).GetValue($area)){
+      if($entry[2] -like 'SOS*' -and $sosExpected.ContainsKey([int]$entry[3])){
+       $suffix=$sosExpected[[int]$entry[3]].Replace('/',[string][char]183)
+       if(!$entry[2].EndsWith(" $([char]183) $suffix")){throw "SOS condition $code $entry"}
+       if(!$sosCount){$routeChecks+=($ri+1)}
+       $sosCount++
+      }
       $captionLock=$restriction.Invoke($null,(,$entry))
       if($captionLock){
        $marked++
@@ -3824,6 +3832,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      }
      foreach($sumRate in $sums.Values){if($sumRate -ne 100){throw "Incomplete encounter weights $code $ri"}}
     }
+    $expectedSos=if($code -match "^BN"){19}elseif($code -match "^A2"){33}else{0}
+    if($sosCount -ne $expectedSos){throw "SOS rows $code $sosCount"}
     $expectedPeriods=if($code -match "^BN"){41}elseif($code -match "^A2"){23}else{0}
     if($timedAreas -ne $expectedPeriods){throw "Encounter periods $code $timedAreas"}
     $expectedLocks=@{EKJ=6;EK2=6;ECR=2;ECL=2;BND=14;BNE=14;A2A=8;A2B=8}
