@@ -59,6 +59,63 @@ try{
  $rows=$form.Controls['AllSaves']
  if($rows.ContextMenuStrip.Items.Count -ne 4){throw 'Save menu'}
  if($rows.Items.Count -ne 2){throw 'Missing or duplicate saves'}
+ $events=[Reflection.BindingFlags]'Instance,NonPublic'
+ $keys=[Windows.Forms.Control].GetMethod('OnKeyDown',$events)
+ $keys.Invoke($rows,@([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]::Control -bor [Windows.Forms.Keys]::A)))
+ if($rows.SelectedItems.Count -ne 2){throw 'Select all saves'}
+ $click=[Windows.Forms.Control].GetMethod('OnMouseDown',$events)
+ $point=$rows.Items[1].Bounds.Location
+ $click.Invoke($rows,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,($point.X+8),($point.Y+4),0)))
+ if($rows.SelectedItems.Count -ne 2){throw 'Right click lost selection'}
+ $menu=$rows.ContextMenuStrip
+ $opening=[Windows.Forms.ToolStripDropDown].GetMethod('OnOpening',$events)
+ $opening.Invoke($menu,@([ComponentModel.CancelEventArgs]::new()))
+ if(@($menu.Items|Where-Object Available).Count -ne 1 -or $menu.Items[3].Text -notmatch '2'){throw 'Multi-save menu'}
+ $rows.Items[1].Selected=$false
+ $opening.Invoke($menu,@([ComponentModel.CancelEventArgs]::new()))
+ if(@($menu.Items|Where-Object Available).Count -ne 4){throw 'Single-save menu'}
+ $click.Invoke($rows,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,($point.X+8),($point.Y+4),0)))
+ if($rows.SelectedItems.Count -ne 1 -or !$rows.Items[1].Selected){throw 'Right click on unselected save'}
+ 'Save multi-select and context menu OK'
+ if($env:PRP_RECYCLE_TEST -eq '1'){
+  Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class SavePromptTest {
+ [DllImport("user32.dll")] static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string cls,string text);
+ [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window,int command);
+ [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr window,int id);
+ [DllImport("user32.dll")] static extern bool PostMessage(IntPtr w,int msg,int id,IntPtr param);
+ public static bool Answer(IntPtr owner,int id){
+  IntPtr popup=IntPtr.Zero;
+  do {popup=FindWindowEx(IntPtr.Zero,popup,"#32770",null);} while(popup!=IntPtr.Zero && GetWindow(popup,4)!=owner);
+  return popup!=owner && GetWindow(popup,4)==owner && GetDlgItem(popup,id)!=IntPtr.Zero && PostMessage(popup,273,id,IntPtr.Zero);
+ }
+}
+"@
+  $temporary=@($rows.Items|ForEach-Object {$_.Tag})
+  foreach($path in $temporary){if(!$path.StartsWith($root+'\')){throw 'Expected temporary saves'}}
+  $rows.Items[0].Selected=$true
+  $timer=[Windows.Forms.Timer]::new()
+  $timer.Interval=100
+  $timer.Add_Tick({if([SavePromptTest]::Answer($form.Handle,$answer)){$timer.Stop()}elseif([DateTime]::Now -gt $deadline){[Environment]::Exit(32)}})
+  try{
+   foreach($answer in 2,1){
+    $deadline=[DateTime]::Now.AddSeconds(5)
+    $timer.Start()
+    $keys.Invoke($rows,@([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]::Delete)))
+    if($timer.Enabled){throw 'Missing confirmation'}
+    foreach($path in $temporary){
+     if([IO.File]::Exists($path) -ne ($answer -eq 2)){throw 'Batch recycle or cancel failed'}
+     if($answer -eq 1){[IO.File]::WriteAllText($path,'my saved progress')}
+    }
+    if(![IO.File]::Exists($instant)){throw 'Instant save lost'}
+   }
+  }finally{$timer.Dispose()}
+  $writeNote.Invoke($null,@([string]$memo,'test-note'))
+  ($form.Controls|Where-Object {$_.Name -eq '' -and $_ -is [Windows.Forms.Button] -and $_.Top -lt 70}).PerformClick()
+  'Batch cancel and recycle OK'
+ }
  $query=$form.Controls['SearchSaves']
  $query.Text='test-note'
  if($rows.Items.Count -ne 1 -or $rows.Items[0].Text -ne 'NDS' -or $rows.Items[0].SubItems[4].Text -ne 'test-note'){throw 'Note search or platform isolation'}
