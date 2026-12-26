@@ -2604,17 +2604,24 @@ public partial class Pilot {
   // TrackerScreen.LogViewerQuickAccess and Constants.PixelImages.MAGNIFYING_GLASS.
   static readonly byte[] routePin={60,126,231,195,195,231,126,126,60,60,24,24};
   // Only narrow the route when all matching slots agree, including static encounters.
+  string fishingMethod,terrainMethod;
   string WildRouteMethod(int dex,int level){
    if(currentRoute<=0||currentRoute>routes.Count)return null;
    string method=null;
+   bool ambiguous=false,terrainMatch=false,rodMatch=false;
    foreach(var entry in routes[currentRoute-1].entries){
     int low,high;
     if(entry.Length<6||entry[0]!="W"||entry[3]!=dex.ToString()||
        !int.TryParse(entry[4],out low)||!int.TryParse(entry[5],out high)||level<low||level>high)continue;
-    if(method!=null&&method!=entry[2])return null;
+    if(fishingMethod==entry[2])return fishingMethod;
+    terrainMatch|=entry[2]==terrainMethod;
+    rodMatch|=entry[2].EndsWith(" Rod");
+    if(method!=null&&method!=entry[2])ambiguous=true;
     method=entry[2];
    }
-   return method;
+   if(fishingMethod!=null)return null;
+   if(terrainMatch&&!rodMatch)return terrainMethod;
+   return ambiguous?null:method;
   }
   bool WildRouteLink{
    get{return GbaTracker&&pick==6&&catchState!=null&&opposingTrainer==0&&pinnedFoe==null&&
@@ -3448,6 +3455,8 @@ public partial class Pilot {
    var loc=Array.Find(data,line=>line.StartsWith("map "));
    string location=Array.Find(data,r=>r.StartsWith("location "));
    string roamLine=Array.Find(data,r=>r.StartsWith("roam "));
+   var areaLine=Array.Find(data,line=>line.StartsWith("wild-area "));
+   var rodLine=Array.Find(data,line=>line.StartsWith("fishing-rod "));
    var fight=Array.Find(data,line=>line.StartsWith("battle "));
    var inventory=Array.Find(data,line=>line.StartsWith("balls "));
    var stones=Array.Find(data,line=>line.StartsWith("stones "));
@@ -3487,7 +3496,7 @@ public partial class Pilot {
    int tile=ReadPlayerTile(Array.Find(data,line=>line.StartsWith("player-tile ")));
    bool knownTrainer=trainer.HasValue||uint.TryParse(data[1],out id);
    bool wildEncounter=knownTrainer&&NdsRows&&Array.IndexOf(data,"wild-encounter")>=0;
-   string key=cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
+   string key=cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
    ordinaryTriple=tripleLayout;
    if(last==key){AdvanceGbaButtons(data[0]);return;}
    int previousRoute=currentRoute;
@@ -3635,6 +3644,9 @@ public partial class Pilot {
    if(hoenn||kanto){
     if(IsShiny(slots[6])&&!SameEncounter(previousFoe,slots[6]))StartSparkle(slots[6]);
     ReadCatch(fight,inventory,previousFoe);
+    terrainMethod=catchState==null||areaLine==null?null:areaLine.Substring(10);
+    fishingMethod=catchState==null?null:rodLine=="fishing-rod 262"?"Old Rod":
+     rodLine=="fishing-rod 263"?"Good Rod":rodLine=="fishing-rod 264"?"Super Rod":null;
     if(knownTrainer&&catchState!=null&&trainerParty==null)TrackWild(slots[6]);
     if(hover==17&&pick>=6){
      tip.SetToolTip(this,WildRouteLink?RouteHint(0):"");

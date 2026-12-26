@@ -40,6 +40,42 @@ for _,case in ipairs{{true,false,0x560,0x740,0x600},{false,true,0x310,0x54c,0x43
  local _,balls,stones,contents=inventory(0)
  assert(contents=="93 3 138 2" and stones==1 and balls=="balls 0 0 0 7 0 0 0 0 0 0 0 0")
 end
+local fishingBody=assert(source:match("(local fishing={}.-)local inputLog="))
+local flags,terrain,result=0,0,0
+local memory=setmetatable({flagsAddr=100,en=true,emu={read16=function(_,addr)
+ if addr==104 then return terrain end
+ assert(addr==0x20375f0)
+ return result
+end},read=function(addr)assert(addr==100)return flags end},{__index=_G})
+local fishing=assert(load(fishingBody.."return fishing","area","t",memory))()
+assert(not fishing:area(1,1,0,0,0,nil))
+assert(fishing:area(2,1,0,0,0,1)=="wild-area Walking")
+terrain=4
+assert(fishing:area(3,1,0,0,0,2)=="wild-area Surfing")
+terrain=3
+assert(fishing:area(4,1,0,0,0,3)=="wild-area Underwater")
+flags=1024
+assert(fishing:area(5,1,0,0,0,4)=="wild-area Static")
+flags,terrain,result=0,0,1
+assert(not fishing:area(6,1,0,1,0,nil))
+assert(fishing:area(7,1,0,1,0,5)=="wild-area RockSmash")
+result=0
+assert(fishing:area(8,1,0,1,0,5)=="wild-area RockSmash")
+assert(fishing:area(9,1,0,2,0,6)=="wild-area Walking")
+assert(fishing:area(10,1,1,2,264,7)=="fishing-rod 264")
+for _,rod in ipairs{262,263,264} do
+ assert(not fishing:sample(1,99,10,rod,123))
+ assert(not fishing:sample(5,99,11,rod,nil))
+ assert(fishing:sample(10,99,11,4,123)=="fishing-rod "..rod)
+ assert(fishing:sample(20,99,11,2,123)=="fishing-rod "..rod)
+ assert(not fishing:sample(30,99,11,rod,124))
+ assert(not fishing:sample(40,99,12,4,125))
+ assert(not fishing:sample(50,100,13,rod,126))
+ assert(not fishing:sample(5,100,14,rod,127))
+ assert(fishing:sample(10,100,15,rod,128))
+ assert(not fishing:sample(11,100,15,rod,nil))
+ assert(not fishing:sample(12,100,15,rod,128))
+end
 local historySource=assert(source:match("(local inputLog=.-)local function update%(%)"))
 local events=assert(load(historySource.." return inputLog"))()
 for n=10,15 do events:sample(n,n==12 and 1 or 0) end
@@ -164,6 +200,8 @@ for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,fals
  for i=0,38 do ram[save+case[3]+4*i]=i~mask end
  local env=setmetatable({rs=case[1],frlg=case[2],block2=0x03000010,read=function(a)return assert(ram[a])end},{__index=_G})
  local readStats=assert(load(body.."return gameStats","stats","t",env))()
+ local _,hooks,rocks=readStats(save)
+ assert(hooks==12 and rocks==19)
  assert(readStats(save)=="stats 0 5 7 8 9 11 12 15 16 19 27 38")
  ram[save+case[3]]=0xffffffff~mask
  assert(readStats(save)==nil)
@@ -253,7 +291,7 @@ for _,cfg in ipairs{{true,false,0x338},{false,true,0x338},{false,false,0x348}} d
  assert(summarize(2)=="field-status 32 4 1 0")
  assert(summarize(4)=="field-status 32 4 1 0 0 2147483648")
 end
-local sample=assert(source:match("(local attack={}.-)local function update"))
+local sample=assert(source:match("(local attack={}.-)local fishing={}"))
 for _,rs in ipairs{false,true} do
  local counter=rs and 700 or 800
  local mem={[-24]=2,[0]=1,[999]=0,[counter]=1,[0x174]=0,[0x187]=1,[counter+17]=33}

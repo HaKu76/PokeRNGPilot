@@ -4444,6 +4444,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($resolveWild.Invoke($p,@($walkingDex,3)) -ne 'Walking' -or
       $null -ne $resolveWild.Invoke($p,@($walkingDex,80)) -or
       $null -ne $resolveWild.Invoke($p,@(1,5))){throw "Wild method filter $code"}
+   $lake=[string[]]($wild+@($(if($fr){'layout 78'}else{'layout 1'})))
+   foreach($rod in 262,263,264,0){
+    $report=if($rod){$lake+@("fishing-rod $rod")}else{$lake}
+    $p.UpdateTeam([string[]]$report,$null)
+    $expectedRod=if($rod -eq 262){'Old Rod'}elseif($rod -eq 263){'Good Rod'}else{$null}
+    if($resolveWild.Invoke($p,@(129,10)) -ne $expectedRod){throw "Fishing route $code $rod"}
+   }
+   $p.UpdateTeam($routeWild,$null)
+   $rockMap=if($fr){151}else{27}
+   $rockLevel=if($fr){40}else{10}
+   $p.UpdateTeam([string[]]($wild+@("layout $rockMap",'wild-area RockSmash')),$null)
+   if($resolveWild.Invoke($p,@(74,$rockLevel)) -ne 'RockSmash'){throw "Rock Smash route $code"}
+   $p.UpdateTeam($routeWild,$null)
    $priorWildSlot=$statPick.GetValue($p)
    try{
     $statPick.SetValue($p,6)

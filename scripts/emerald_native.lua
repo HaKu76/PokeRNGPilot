@@ -45,7 +45,7 @@ local function gameStats(save)
   if value>0xffffff then return end
   values[i+1]=value
  end
- return table.concat(values," ")
+ return table.concat(values," "),values[8],values[11]
 end
 -- SaveBlock1: RS keeps both BoxPokemon together, then mail and EXP.
 local function daycare3(save)
@@ -1451,6 +1451,60 @@ local function sampleAttack()
  end
 end
 -- Retain changes across skipped reports. A discontinuity starts a new timeline.
+-- GAME_STAT_FISHING_CAPTURES increments on hooking an encounter. The
+-- special item variable is reused by bag actions, so latch only on that edge.
+local fishing={}
+function fishing:sample(frame,owner,count,item,pid)
+ if not count or not self.frame or frame<self.frame or frame-self.frame>60 or
+    owner~=self.owner or not self.count or count<self.count or count>self.count+1 then
+  self.rod=nil
+ elseif count==self.count+1 then
+  self.rod=item>=262 and item<=264 and item or nil
+  self.start,self.pid=frame,nil
+ elseif self.rod and ((self.pid and self.pid~=pid) or (not self.pid and frame-self.start>300)) then
+  self.rod=nil
+ end
+ self.frame,self.owner,self.count=frame,owner,count
+ if self.rod and pid then
+  self.pid=pid
+  return "fishing-rod "..self.rod
+ end
+end
+-- Ironmon GameAddresses. Do not extrapolate the Japanese RS/Emerald
+-- result variable or the RS IWRAM terrain address to unverified builds.
+local rockResult=frlg and (jp and 0x2037030 or 0x20370d0) or
+ (en and (rs and 0x202e8dc or 0x20375f0))
+local terrainAddr=not rs and flagsAddr+4 or (en and 0x300428c)
+function fishing:area(frame,owner,hooks,rocks,item,pid)
+ local edge=rocks and self.rocks and rocks==self.rocks+1 and self.owner==owner and
+  frame>=self.frame and frame-self.frame<=60
+ if not rocks or not self.rocks or self.rocks~=rocks or owner~=self.owner or
+    frame<self.frame or frame-self.frame>60 or (self.rockPid and self.rockPid~=pid) then
+  self.rockStart,self.rockPid=nil,nil
+ end
+ self.rocks=rocks
+ if edge and rockResult then self.rockStart=frame end
+ local rod=self:sample(frame,owner,hooks,item,pid)
+ if rod then self.rockStart=nil;return rod end
+ if not pid then return end
+ if self.rockStart and (self.rockPid or frame-self.rockStart<=300) then
+  if self.rockPid or emu:read16(rockResult)==1 then
+   self.rockPid=pid
+   return "wild-area RockSmash"
+  end
+  self.rockStart=nil
+ end
+ local flags=read(flagsAddr)
+ if flags>4 and flags&128==0 then
+  if flags>>10~=0 or (not frlg and flags&16~=0) then return "wild-area Static" end
+ elseif terrainAddr then
+  local terrain=emu:read16(terrainAddr)
+  if terrain==3 then return "wild-area Underwater" end
+  if terrain==4 or terrain==5 then return "wild-area Surfing" end
+  if terrain>19 then return end
+ else return end
+ return "wild-area Walking"
+end
 local inputLog={changes={}}
 function inputLog:sample(frame,keys)
  if self.frame and frame~=self.frame+1 then
@@ -1804,11 +1858,11 @@ local function update()
     local opponent=foe>=0 and foe<6 and emu:read16(mons+88)>0 and member(enemy+100*foe,mons+88) or "-"
     local save=(rs and block1 or read(block1))
     local contents
-    local badges,bag,stats,balls,stones=-1,"",nil,nil,nil
+    local badges,bag,stats,balls,stones,hooks,rocks=-1,"",nil,nil,nil
     if save>=0x02000000 and save<0x0203ca00 then
      badges=frlg and emu:read8(save+0xfe4) or (emu:read16(save+(rs and 0x1320 or 0x137c))>>7)&255
      bag,balls,stones,contents=inventory(save)
-     stats=gameStats(save)
+     stats,hooks,rocks=gameStats(save)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
     if frlg and save>=0x02000000 and save<=0x0203c5ac then f:write("rival-name "..rivalName(save).."\n") end
@@ -1835,6 +1889,10 @@ local function update()
     local remaining=badges>=0 and repelSteps(save)
     if remaining then f:write("repel "..remaining.."\n") end
     if stats then local care=daycare3(save);if care then f:write(care.."\n") end end
+    local item=emu:read16(selection)
+    if frlg and jp and (item<262 or item>264) then item=emu:read16(0x203ac90) end
+    local area=fishing:area(emu:currentFrame(),pair,hooks,rocks,item,opponent~="-" and battleValid() and read(enemy) or nil)
+    if area then f:write(area.."\n") end
     if stats then f:write(stats.."\n") end
     if opponent~="-" or second~="-" then f:write(trainerParty()) end
     if badges>=0 then f:write(trainerFlags(save).."\n") end
