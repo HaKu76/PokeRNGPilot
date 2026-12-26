@@ -403,6 +403,26 @@ public partial class Pilot {
     pp=mon[pos+1]+"/"+pp;
    return moves[move]+"  PP "+pp;
   }
+  string observedBranch;
+  int branchTrainer,branchRevision;
+  void RememberBranch(int trainer,bool replay){
+   if(!NdsRows||trainer<=0||trainer==branchTrainer)return;
+   ReadRoutes();
+   string key=trainer.ToString();
+   foreach(var route in routes){
+    var row=route.entries.Find(e=>e.Length>=12&&e[0]=="D"&&e[2]==key&&e[11]!="0");
+    if(row==null)continue;
+    if(row[11]==observedBranch)return;
+    observedBranch=row[11];branchTrainer=trainer;branchRevision++;
+    if(!replay&&recordFile!=null&&!recordReadFailed){
+     try{
+      Directory.CreateDirectory(recordRoot);
+      File.AppendAllText(recordFile,"RIVAL\t"+key+Environment.NewLine);
+     }catch(IOException ex){logError=ex.Message;}catch(UnauthorizedAccessException ex){logError=ex.Message;}
+    }
+    return;
+   }
+  }
   string trainerValuesLine;
   long[] trainerValues;
   bool ReadFallenSlots(string line,string values){
@@ -925,6 +945,8 @@ public partial class Pilot {
    if(methodFilter!=null)routeFilters[selected]=methodFilter;
    var trainerPicks=new Dictionary<int,int>();
    var trainerBranches=new Dictionary<RoutePage,string>();
+   int branchSeen=branchRevision;
+   bool allBranches=false;
    if(kind=="T"&&memberIndex>=0&&memberIndex<trainerTeams[selected].Count)trainerPicks[selected]=memberIndex;
    var body=new Panel{AutoScroll=true,Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom};
    body.SetBounds(0,32,host.Width,host.Height-32);host.Controls.Add(body);
@@ -998,6 +1020,9 @@ public partial class Pilot {
    layoutTabs();
    render=(k,id)=>{
     refreshRouteIndex=null;
+    if(branchSeen!=branchRevision){
+     trainerBranches.Clear();allBranches=false;branchSeen=branchRevision;
+    }
     kind=k;selected=id;
     reset();
     exit.Text=backStack.Count>0?UI.T("返回","Back"):"×";
@@ -1267,7 +1292,7 @@ public partial class Pilot {
        if(entry==null)continue;
        // Retain the chosen starter branch across shared battles and wraparound.
        string branch;
-       if(!trainerBranches.TryGetValue(group,out branch))branch="1";
+       if(!trainerBranches.TryGetValue(group,out branch))branch=observedBranch??"1";
        if(entry.Length>=12&&entry[11]!="0")trainerBranches[group]=branch=entry[11];
        var battles=group.entries.FindAll(a=>a[0]=="D"&&trainerTeams.ContainsKey(int.Parse(a[2]))&&
         (a.Length<12||a[11]=="0"||a[11]==branch));
@@ -1573,6 +1598,16 @@ public partial class Pilot {
      int cards=0;
      int columns=Math.Max(1,width/94);
      int cardWidth=width/columns-3;
+     bool branchChoice=observedBranch!=null&&route.entries.Exists(e=>e[0]=="D"&&e.Length>=12&&e[11]!="0");
+     if(branchChoice){
+      int half=width/2;
+      var detected=button(body,UI.T("自动","Auto")+"  #"+branchTrainer,6,y,half-1,()=>{allBranches=false;render("R",id);});
+      var all=button(body,UI.T("全部","All"),6+half,y,half,()=>{allBranches=true;render("R",id);});
+      detected.Name="DetectedBranch";all.Name="AllBranches";
+      (allBranches?all:detected).BackColor=active;
+      (allBranches?all:detected).ForeColor=gold;
+      y+=31;
+     }
      Image rivalBall=null;
      if(route.entries.Count>0&&route.entries[0][0]=="D"&&route.entries[0][3]==""){
       string bannerFile=Asset(@"trainerPortraits\"+badgeFamily+"_"+route.entries[0][1]+"_rival.png");
@@ -1587,6 +1622,7 @@ public partial class Pilot {
      bool trainers=false;
      foreach(var a in route.entries){
       if(a[0]=="D"){
+       if(branchChoice&&!allBranches&&a.Length>=12&&a[11]!="0"&&a[11]!=observedBranch)continue;
        string trainer=UI.English||a.Length<10||a[9]==""?a[3]:a[9];
        int teamId=int.Parse(a[2]);
        if(trainer!=""&&trainerTeams.ContainsKey(teamId)){
@@ -1847,7 +1883,7 @@ public partial class Pilot {
     if(scrollTo>=0)body.AutoScrollPosition=new Point(0,scrollTo);
    };
    if(hoenn||kanto||NdsRows)refreshTrainerView=()=>{
-    if((!NdsRows&&kind=="R"&&selected>0)||kind=="T"){
+    if(((!NdsRows||branchSeen!=branchRevision)&&kind=="R"&&selected>0)||kind=="T"){
      int pos=-body.AutoScrollPosition.Y;
      render(kind,selected);
      body.AutoScrollPosition=new Point(0,pos);

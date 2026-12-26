@@ -2484,6 +2484,7 @@ public partial class Pilot {
   void SwitchLog(string key){
    string file=key==null?null:Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
+   if(NdsRows){branchTrainer=0;observedBranch=null;branchRevision++;}
    ClearPadStat();previousPad=-1;
    focusedFoe=-1;pinnedFoe=null;pinnedStats=null;pinnedBattle=null;
    firstFightStarted=firstFightComplete=false;
@@ -2507,6 +2508,11 @@ public partial class Pilot {
    try{
     foreach(var line in lines){
      var fields=line.Split('\t');
+     if(fields[0]=="RIVAL"){
+      int trainer;
+      if(!merge&&fields.Length==2&&int.TryParse(fields[1],out trainer))RememberBranch(trainer,true);
+      continue;
+     }
      if(fields[0]=="W"){ReadWild(fields);continue;}
      if(fields.Length==2&&fields[0]=="B"){
       int id;
@@ -3183,6 +3189,7 @@ public partial class Pilot {
    if(generation>=4||hoenn||kanto)ReadCare(Array.Find(data,line=>line.StartsWith("care ")));
    if(generation==5)ReadCounts5(Array.Find(data,line=>line.StartsWith("counts5 ")));
    if(HasPwt)ReadPwt(Array.Find(data,line=>line.StartsWith("pwt ")));
+   int previousBranchRevision=branchRevision;
    uint id;
    if(trainer.HasValue)SwitchLog(trainer.Value.ToString("X8"));
    else if(uint.TryParse(data[1],out id))SwitchLog(id.ToString("X8"));
@@ -3250,6 +3257,8 @@ public partial class Pilot {
    else if(ds&&HasRouteLocation){
     NdsLocation(location);
     redrawTeam=ReadFallenSlots(trainerParty,trainerStats);
+    if(knownTrainer&&opposingTrainer>0)RememberBranch(opposingTrainer,false);
+    redrawTeam|=previousBranchRevision!=branchRevision;
    }
    if(previousRoute!=currentRoute){
     previewRoute=0;

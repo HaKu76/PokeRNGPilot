@@ -964,6 +964,42 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      if(!($trainerSample -match '^trainer-party 1 ')){throw "NDS trainer snapshot $code $trainerSample"}
      $t.GetMethod('ReadRoutes',$f).Invoke($testPanel,@())
      $teamsHere=$t.GetField('trainerTeams',$f).GetValue($testPanel)
+     $branchPanel=[Activator]::CreateInstance($t,@($code))
+     try{
+      $t.GetField('recordRoot',$f).SetValue($branchPanel,"$tmp/branches-$code")
+      $branchPanel.Size=[Drawing.Size]::new(300,234)
+      $branchPanel.CreateControl()
+      $branchRoutes=$t.GetField('routes',$f).GetValue($testPanel)
+      $branchRoute=0
+      foreach($testRoute in $branchRoutes){
+       $branchRoute++
+       $branchEntries=$testRoute.GetType().GetField('entries',$f).GetValue($testRoute)
+       if($branchEntries.Count -and $branchEntries[0][0] -eq 'D' -and !$branchEntries[0][3] -and $branchEntries[0][11] -eq '1'){break}
+      }
+      $branchId=[int]$branchEntries[1][2]
+      $branchHint="trainer-party $branchId 0"
+      foreach($unit in $teamsHere[$branchId]){$branchHint+=" $($unit[1]) $($unit[2])"}
+      $withoutParty=@($trainerSample|Where-Object {$_ -notmatch '^trainer-(party|stats|active|gear) '})
+      $trackedBranch=$t.GetField('observedBranch',$f)
+      $branchPanel.UpdateTeam([string[]]($withoutParty+@($branchHint+' 1 1')),[uint32]123)
+      if($trackedBranch.GetValue($branchPanel)){throw "Invalid roster selected a branch $code"}
+      $branchPanel.UpdateTeam([string[]]($withoutParty+@($branchHint)),[uint32]123)
+      if($trackedBranch.GetValue($branchPanel) -ne '2'){throw "Branch recognition $code $branchHint"}
+      $t.GetMethod('OpenDex',$f).Invoke($branchPanel,@('R',[int]$branchRoute))
+      $branchHost=$t.GetField('dexPanel',$f).GetValue($branchPanel)
+      $shownCards=$branchHost.Controls.Find('RivalTeam',$true)
+      if($shownCards.Length*3 -ne $branchEntries.Count -or $shownCards[0].Tag -ne $branchId){throw "Detected roster $code"}
+      $clickBranch=[Windows.Forms.Control].GetMethod('OnClick',$f)
+      $clickBranch.Invoke($branchHost.Controls.Find('AllBranches',$true)[0],@([EventArgs]::Empty))
+      if($branchHost.Controls.Find('RivalTeam',$true).Length -ne $branchEntries.Count){throw "All branches $code"}
+      $clickBranch.Invoke($branchHost.Controls.Find('DetectedBranch',$true)[0],@([EventArgs]::Empty))
+      $branchPanel.UpdateTeam([string[]]$withoutParty,[uint32]123)
+      $t.GetMethod('WriteMarks',$f).Invoke($branchPanel,@())
+      $branchPanel.UpdateTeam([string[]]$withoutParty,[uint32]456)
+      if($trackedBranch.GetValue($branchPanel) -or $branchHost.Controls.Find('DetectedBranch',$true).Length){throw "Branch leaked $code"}
+      $branchPanel.UpdateTeam([string[]]$withoutParty,[uint32]123)
+      if($trackedBranch.GetValue($branchPanel) -ne '2' -or !$branchHost.Controls.Find('DetectedBranch',$true).Length){throw "Branch reload $code"}
+     }finally{$branchPanel.Dispose()}
      $teamId=@($teamsHere.Keys|Where-Object {$teamsHere[$_].Count -ge 2})[0]
      $partyHint="trainer-party $teamId 0"
      foreach($unit in $teamsHere[$teamId]){$partyHint+=" $($unit[1]) $($unit[2])"}

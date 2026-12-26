@@ -857,6 +857,7 @@ public partial class Pilot {
    bagOpen=statsOpen=false;detail=-1;Invalidate();return true;
   }
   IEnumerable<string> EntriesWithMarks(){
+   if(branchTrainer>0)yield return "RIVAL\t"+branchTrainer;
    foreach(string line in orderedLog)yield return line;
    foreach(string line in wildLog)yield return line;
    foreach(int slot in bookmarks)yield return "B\t"+slot;
