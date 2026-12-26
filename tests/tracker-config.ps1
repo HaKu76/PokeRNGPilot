@@ -5043,6 +5043,20 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     foreach($hiddenIV in $true,$false){
      $statHide.SetValue($p,$hiddenIV)
      $ivHit=if($hiddenIV){-1}else{9}
+     foreach($rowMark in 0..5){
+      $markY=42+14*$rowMark
+      $markX=$p.Width-32
+      $expectedMark=if($hiddenIV){610+$rowMark}else{9}
+      if($hit.Invoke($p,@($markX,$markY)) -ne $expectedMark){throw "GBA marking area $code $hiddenIV $rowMark"}
+      if($hiddenIV){& $pressPanel $markX $markY}
+     }
+     if($hiddenIV){
+      if($env:PRP_PREVIEW_DIR){
+       $markBitmap=[Drawing.Bitmap]::new($p.Width,$p.Height)
+       try{$p.DrawToBitmap($markBitmap,$p.ClientRectangle);$markBitmap.Save("$env:PRP_PREVIEW_DIR/mark-$code.png")}finally{$markBitmap.Dispose()}
+      }
+      foreach($rowMark in 0..5){foreach($repeatMark in 1..3){& $pressPanel ($p.Width-32) (42+14*$rowMark)}}
+     }
      if($hit.Invoke($p,@(($p.Width-55),42)) -ne 19 -or $hit.Invoke($p,@(($p.Width-54),42)) -ne $ivHit){throw "Stat and IV boundary $code $hiddenIV"}
      foreach($xy in @(@(($p.Width-65),42),@(($p.Width-109),54))){
       & $pressPanel $xy[0] $xy[1]

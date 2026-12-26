@@ -3941,6 +3941,10 @@ public partial class Pilot {
   }
   string CatchCaption(){return showCatchRate?BallPercent(catchState,catchState[11]>0?5:4).ToString("0.00")+"% ›":UI.T("捕获率 ›","Catch ›");}
   const int PredictionHit=610;
+  bool GbaPredictionBoxes{get{return GbaTracker&&hideValues&&pick>=6;}}
+  Rectangle PredictionBox(int stat){
+   return new Rectangle(Width-40,36+14*stat,16,14);
+  }
   static bool IsPrediction(int hit){return hit>=PredictionHit&&hit<PredictionHit+6;}
   int Hit(int x,int y){
    var pos=BodyPoint(x,y);return HitBody(pos.X,pos.Y);
@@ -4183,6 +4187,9 @@ public partial class Pilot {
    if(y>=Footer&&battleStat==6&&FieldSummary!=null&&x<(catchState==null?Width-82:Width-152))return 77;
    if(y>=Footer&&DamageView&&enemyMove>0&&x<(catchState==null?Width-82:Width-152))return 75;
    if(StageView&&y>=Footer)return 29;
+   // GBA TrackerScreen gives each hidden stat its own marking button.
+   if(GbaPredictionBoxes&&ViewedMember!=null&&y>=36&&y<120&&PredictionBox((y-36)/14).Contains(x,y))
+    return PredictionHit+(y-36)/14;
    // NDS MainScreen: the six prediction labels are independent of IV/EV.
    if(NdsRows&&pick>=6&&ViewedMember!=null&&!statsOpen&&detail<0&&
       y>=36&&y<120&&x>=Width-96&&x<Width-82)return PredictionHit+(y-36)/14;
@@ -5176,11 +5183,19 @@ public partial class Pilot {
      label(names[i],split+5,y,c);
      int stage=StageView&&i>=1&&i<=5?(int)a[31+i]-6:0;
      bool editing=i<6&&hover==PredictionHit+i;
-     if(editing)box(split+26,y,14,14,"41414A");
-     if(editing&&mark=="")label("·",split+30,y,dim);
-     else if(stage!=0&&!((editing||selectedStat)&&mark!="")){
-      DrawStage(g,stage,split+31,y);
-     }else if(mark!="")label(mark,split+30,y,mark=="+"?green:mark=="−"?red:gold);
+     if(GbaPredictionBoxes&&i<6){
+      var cell=PredictionBox(i);
+      if(editing||selectedStat&&PadHighlightVisible)box(cell.X,cell.Y,cell.Width,cell.Height,"41414A");
+      g.DrawRectangle(rule,cell.X+1,cell.Y+1,cell.Width-3,cell.Height-3);
+      if(mark!="")label(mark,cell.X+5,y,mark=="+"?green:mark=="−"?red:white);
+      if(stage!=0)DrawStage(g,stage,split+31,y);
+     }else{
+      if(editing)box(split+26,y,14,14,"41414A");
+      if(editing&&mark=="")label("·",split+30,y,dim);
+      else if(stage!=0&&!((editing||selectedStat)&&mark!="")){
+       DrawStage(g,stage,split+31,y);
+      }else if(mark!="")label(mark,split+30,y,mark=="+"?green:mark=="−"?red:gold);
+     }
      string value=i==6?meta[1].ToString():a[4+i].ToString();
      // Keep a four-digit battle stat clear of both the chevrons and the IV column.
      label(value,split+(alignRight?64-6*value.Length:40),y,natureNumbers?c:white);
