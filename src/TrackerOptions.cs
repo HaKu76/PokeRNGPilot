@@ -104,6 +104,7 @@ public partial class Pilot {
   bool TwoRegions{get{return gameGroup=="IPK"||gameGroup=="IPG";}}
   bool showRepel=true;
   bool lockEnemy,showEffect,fastIcons,showHealHP;
+  bool hoverExperience=true,showAccEva=true;
   bool showExperience,displayGender,showCategory=true,natureNumbers=true;
   bool actualPP=true,showIV=true,showEV=true,showItem=true,showBag=true,showPid=true,alignRight=true;
   static readonly string[] themeKeys={"111113","212123","97979C","FFFFFF","B9B9C0","FFE464","7CF65A","FF6161","lowerText","lowerBorder","lowerBox","heading"};
@@ -758,6 +759,8 @@ public partial class Pilot {
    string[] names="follow hide lock effect fast hp pp iv ev item bag pid align exp repel".Split();
    bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience,showRepel};
    for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
+   if(NdsRows)rows.Add("accEva="+(showAccEva?1:0));
+   if(NdsRows)rows.Add("hoverExp="+(hoverExperience?1:0));
    foreach(var pair in savedThemes)rows.Add("preset="+pair.Key+"|"+pair.Value);
    if(generation==4||generation==5)rows.Add("autoPartyTheme="+(autoPartyTheme?1:0));
    rows.Add("typeInk="+(typeInk?1:0));rows.Add("themeShadow="+(themeShadow?1:0));
@@ -818,6 +821,8 @@ public partial class Pilot {
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
    showRepel=get("repel",1,1)>0;
    showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;
+   showAccEva=get("accEva",1,1)>0;
+   hoverExperience=!NdsRows||get("hoverExp",1,1)>0;
    moveIcons=NdsTheme&&get("moveIcons",0,1)>0;tintIcons=NdsTheme&&get("tintIcons",0,1)>0;blackBoxes=NdsTheme&&get("blackBoxes",0,1)>0;
    autoPartyTheme=get("autoPartyTheme",0,1)>0;
    typeInk=get("typeInk",1,1)>0;themeShadow=get("themeShadow",1,1)>0;
@@ -1219,7 +1224,10 @@ public partial class Pilot {
      toggle(UI.T("能力数值右对齐","Right-align stats"),alignRight,b=>alignRight=b);
      toggle(UI.T("个体值","IVs"),showIV,b=>showIV=b);
      toggle(UI.T("努力值","EVs"),showEV,b=>showEV=b);
-     toggle(UI.T("常显经验条","Always show EXP bar"),showExperience,b=>showExperience=b);
+     if(NdsRows)toggle(UI.T("显示命中和闪避","Show Accuracy and Evasion"),showAccEva,b=>showAccEva=b);
+     if(NdsRows)combo(UI.T("经验条","EXP bar"),UI.T("关闭|悬停等级时显示|常显","Off|Hover over level|Always").Split('|'),
+      showExperience?2:hoverExperience?1:0,n=>{showExperience=n==2;hoverExperience=n!=0;});
+     else toggle(UI.T("常显经验条","Always show EXP bar"),showExperience,b=>showExperience=b);
      if(hoenn||kanto||generation==4||generation==5)toggle(UI.T("显示队员昵称","Show nicknames"),showNickname,b=>showNickname=b);
      toggle(UI.T("携带道具","Held item"),showItem,b=>showItem=b);
      if(hoenn||kanto||generation==4||generation==5)toggle(UI.T("喷雾剂剩余步数","Repel steps"),showRepel,b=>showRepel=b);

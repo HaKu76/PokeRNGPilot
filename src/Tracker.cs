@@ -2038,6 +2038,9 @@ public partial class Pilot {
   }
   readonly Image[] emptyTypes=new Image[17];
   static readonly int[][] growth=Array.ConvertAll(File.ReadAllLines(Asset("growth.txt")),s=>Array.ConvertAll(s.Split(),int.Parse));
+  bool ShowLevelBar(int slot,int hit){
+   return slot>=0&&slot<6&&(showExperience||hoverExperience&&hit==50);
+  }
   int Experience(long[] mon,out long remaining){
    remaining=0;
    if(mon==null||mon.Length<32||mon[2]<1||mon[2]>100)return -1;
@@ -2755,6 +2758,8 @@ public partial class Pilot {
    return true;
   }
   bool StageView{get{return (hoenn||kanto||generation>=4)&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&HasStages(ViewedMember);}}
+  const int AccEvaWidth=51;
+  bool AccEvaVisible{get{return NdsRows&&showAccEva&&pick>=0&&pick<6&&StageView;}}
   static string StageText(long raw){return (raw-6).ToString("+0;-0;0");}
   static string StageHint(long[] mon,int index){
    return UI.T("攻击 防御 特攻 特防 速度 命中 闪避","Attack Defense Sp.Atk Sp.Def Speed Accuracy Evasion").Split()[index]+" "+StageText(mon[32+index]);
@@ -3234,7 +3239,7 @@ public partial class Pilot {
     if(IsLevelHover(hit)){RefreshLevelHover();return;}
     HideLevelGrid();
     if(hit==56){SetRouteHint(RouteHint(0));return;}
-    string msg=hit>=60&&hit<65?StageHint(ViewedMember,hit-60):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)ViewedMember[0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==50?LevelTooltip():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(FoeColumns==3?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回","Back"):hit==14?UI.T("返回","Back"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    string msg=hit>=60&&hit<67?StageHint(ViewedMember,hit-60):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)ViewedMember[0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==50?LevelTooltip():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(FoeColumns==3?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回","Back"):hit==14?UI.T("返回","Back"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(page==ViewPage.Home&&ViewedMember!=null){
      if(hit==20||hit==22)msg=DefenseHint(ViewedMember)+Environment.NewLine+msg;
      if(hit==47||hit==88){
@@ -3363,7 +3368,7 @@ public partial class Pilot {
     if(hit==8){ClosePanel();return;}
     if(hit<0)return;
     if(OpponentDexHit(hit)){OpenMemberDex(ViewedMember);return;}
-    if(hit>=60&&hit<65){if(hideValues&&pick>=6)return;hit=9;}
+    if(hit>=60&&hit<67){if(hideValues&&pick>=6)return;hit=9;}
     if(bagOpen&&(hit>=80&&hit<=86||hit==89)){
      if(hit<=83||hit==89){bagPage=0;FilterBag(hit==89?4:hit-80);}
      else if(hit==84||hit==85)StepPanelPage(hit==84?-1:1);
@@ -3691,6 +3696,7 @@ public partial class Pilot {
    if(GbaTracker&&x>=6&&x<22&&y>=35&&y<51&&IsShiny(ViewedMember))return 79;
    if(x<61&&y<110)return y>=81?22:20;
    if(x>=61&&x<Width-122&&y>=35&&y<52)return 46;
+   if(x>=Width-122-AccEvaWidth&&x<Width-122&&y>=80&&y<110&&AccEvaVisible)return y<94?65:66;
    if(x>=61&&x<Width-122&&y>=80&&y<94){
     if(AlternateAbility(ViewedMember)>0)return 88;
     if(StatCopyText(87).Length>0)return 87;
@@ -4556,7 +4562,7 @@ public partial class Pilot {
       if(space>=8)label(badge,left,ds?52:66,ready?green:gold);
      }
     }
-    if(pick<6&&(showExperience||hover==50)){
+    if(ShowLevelBar(pick,hover)){
      long remaining;
      int progress=Experience(a,out remaining);
      if(progress>=0){
@@ -4565,11 +4571,20 @@ public partial class Pilot {
       if(progress>0)box(64,ds?64:79,Math.Max(1,length*progress/100),2,"69C7FF");
      }
     }
+    int infoWidth=split-68;
+    if(AccEvaVisible){
+     infoWidth-=AccEvaWidth;
+     for(int j=0;j<2;j++){
+      long stage=a[37+j];
+      string key=j==0?UI.T("命中","ACC"):UI.T("闪避","EVA");
+      label(key+" "+StageText(stage),split-AccEvaWidth,80+14*j,stage==6?dim:stage>6?green:red);
+     }
+    }
     int alternate=AlternateAbility(a);
-    if(alternate>0)label(fitText("? "+abilities[alternate-1],split-68),63,80,dim);
-    else if(showItem&&a.Length>20)label(fitText(EffectLabel(a,2,Item(a[20])),split-68),63,80,(InactiveEffects(a)&2)!=0?dim:gold);
+    if(alternate>0)label(fitText("? "+abilities[alternate-1],infoWidth),63,80,dim);
+    else if(showItem&&a.Length>20)label(fitText(EffectLabel(a,2,Item(a[20])),infoWidth),63,80,(InactiveEffects(a)&2)!=0?dim:gold);
     int ability=ds?(int)a[11]:meta[4+a[11]];
-    if(ability>0&&ability<=abilities.Length)label(fitText(EffectLabel(a,1,abilities[ability-1]),split-68),63,94,(InactiveEffects(a)&1)!=0?dim:gold);
+    if(ability>0&&ability<=abilities.Length)label(fitText(EffectLabel(a,1,abilities[ability-1]),infoWidth),63,94,(InactiveEffects(a)&1)!=0?dim:gold);
     for(int i=0;i<(meta[2]==meta[3]?1:2);i++){
      int type=meta[2+i],y=81+14*i;
      if(DrawTypeIcon(g,type,19,y))continue;

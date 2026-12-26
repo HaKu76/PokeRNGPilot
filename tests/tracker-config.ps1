@@ -2427,6 +2427,32 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $t.GetMethod('LoadOptions',$f).Invoke($p,(,[string[]]@()))
   if($enemyPower.GetValue($p) -ne ($code -match '^(GC|GX|EK|EC|BN|A2)')){throw "Default foe power $code"}
   $t.GetMethod('LoadOptions',$f).Invoke($p,(,$beforePower))
+  if($gen -in 4,5){
+   $bar=$t.GetMethod('ShowLevelBar',$f)
+   $aaSlots=$t.GetField('slots',$f).GetValue($p)
+   $oldMember=$aaSlots[0]
+   $aaVisible=$t.GetProperty('AccEvaVisible',$f)
+   $aaHit=$t.GetMethod('Hit',$f)
+   try{
+    $aaSlots[0]=[long[]]::new(39)
+    $aaSlots[0][0]=1
+    $aaSlots[0][38]=12
+    if($aaVisible.GetValue($p)){throw "Enemy ACC $code"}
+    $powerPick.SetValue($p,0)
+    if(!$aaVisible.GetValue($p) -or $aaHit.Invoke($p,@(($p.Width-140),84)) -ne 65 -or $aaHit.Invoke($p,@(($p.Width-140),98)) -ne 66){throw "Stage hit $code"}
+    $t.GetMethod('LoadOptions',$f).Invoke($p,(,[string[]]@('accEva=0')))
+    if($aaVisible.GetValue($p) -or $t.GetMethod('ExportOptions',$f).Invoke($p,@()) -notcontains 'accEva=0'){throw "ACC off $code"}
+   }finally{$aaSlots[0]=$oldMember;$powerPick.SetValue($p,6)}
+   foreach($mode in 0,1,2){
+    $settings=[string[]]@("exp=$([int]($mode -eq 2))")
+    if(!$mode){$settings+='hoverExp=0'}
+    $t.GetMethod('LoadOptions',$f).Invoke($p,(,[string[]]$settings))
+    $exportBar=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
+    $t.GetMethod('LoadOptions',$f).Invoke($p,(,$exportBar))
+    if($bar.Invoke($p,@(0,50)) -ne ($mode -gt 0) -or $bar.Invoke($p,@(0,0)) -ne ($mode -eq 2) -or $bar.Invoke($p,@(6,50))){throw "EXP bar $code $mode"}
+   }
+   $t.GetMethod('LoadOptions',$f).Invoke($p,(,$beforePower))
+  }
   $enemyPower.SetValue($p,$false)
   if($gen -in 4,5){
    $remainingPP=$t.GetField('actualPP',$f)
