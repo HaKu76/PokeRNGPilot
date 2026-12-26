@@ -310,13 +310,16 @@ public partial class Pilot {
    }
   }
   readonly Dictionary<int,string[]> trainerIdentities=new Dictionary<int,string[]>();
+  readonly Dictionary<int,string> trainerGroups=new Dictionary<int,string>();
   readonly Dictionary<int,string> trainerPortraits=new Dictionary<int,string>();
   void ReadTrainerTeams(){
    string portraits=Asset(@"trainerPortraits\"+gameGroup+".txt");
    if(!ds&&File.Exists(portraits))foreach(string line in File.ReadLines(portraits)){
     var pair=line.Split(' ');int number;
-    if(pair.Length==2&&int.TryParse(pair[0],out number)&&Path.GetFileName(pair[1])==pair[1])
+    if(pair.Length>=2&&int.TryParse(pair[0],out number)&&Path.GetFileName(pair[1])==pair[1]){
      trainerPortraits[number]=Asset(@"trainerPortraits\"+pair[1]);
+     trainerGroups[number]=pair.Length>2?pair[2]:"Other";
+    }
    }
    string identities=Asset("identities"+gameGroup+".gz");
    if(!ds&&File.Exists(identities)){
@@ -478,6 +481,73 @@ public partial class Pilot {
   }
   bool hideUnbeaten;
   Action refreshTrainerView,refreshRouteIndex;
+  sealed class TrainerBrowser{
+   internal int group,filter,sort,page;
+   internal string query="";
+   internal Action<int> turn;
+   internal Action refresh;
+  }
+  sealed class TrainerResult{
+   internal int id,slot,maxLevel;
+   internal string name,description,group;
+  }
+  List<TrainerResult> FindTrainers(TrainerBrowser state){
+   string needle=state.query.Trim().TrimStart('#');
+   Func<string,bool> contains=value=>value.IndexOf(needle,StringComparison.OrdinalIgnoreCase)>=0;
+   var groupKeys=new[]{"","Rival","Gym","Elite4","Boss","Other"};
+   var found=new List<TrainerResult>();
+   var seenIds=new HashSet<int>();
+   foreach(var route in routes)foreach(var entry in route.entries){
+    if(entry[0]!="T"||!CountTrainer(entry))continue;
+    int id=int.Parse(entry[2]);
+    if(!seenIds.Add(id)||!trainerTeams.ContainsKey(id))continue;
+    string group;
+    if(!trainerGroups.TryGetValue(id,out group))group="Other";
+    if(state.group>0&&groupKeys[state.group]!=group)continue;
+    string[] identity;
+    string original=trainerIdentities.TryGetValue(id,out identity)?identity[4]+" "+identity[5]:"";
+    string title=UI.English?entry[3].Replace('-',' '):entry[6];
+    int picked=0;
+    var team=trainerTeams[id];
+    if(needle!=""){
+     if(state.filter==0){
+      if(!contains(entry[3].Replace('-',' '))&&!contains(entry[6])&&!contains(original)&&id.ToString()!=needle)continue;
+     }else{
+      picked=-1;
+      for(int i=0;i<team.Count;i++){
+       if(hideUnbeaten&&!Defeated(entry)&&!Fallen(id,i))continue;
+       int dex=team[i][1];
+       bool hit=false;
+       if(state.filter==1)hit=contains(species[dex-1]);
+       else if(state.filter==2){
+        for(int m=5;m<team[i].Length;m++)if(contains(moves[team[i][m]])){hit=true;break;}
+       }else{
+        foreach(string token in book.pokemon[dex][6].Split(',')){
+         int ability;
+         if(int.TryParse(token,out ability)&&ability>0&&ability<=abilities.Length&&contains(abilities[ability-1])){hit=true;break;}
+        }
+       }
+       if(hit){picked=i;break;}
+      }
+      if(picked<0)continue;
+     }
+    }
+    int level=0;
+    foreach(var member in team)level=Math.Max(level,member[2]);
+    string desc=title+"  #"+id+"    Lv."+level+"\n"+route.title+"\n"+original;
+    found.Add(new TrainerResult{id=id,group=group,name=title,slot=picked,maxLevel=level,description=desc});
+   }
+   found.Sort((a,b)=>{
+    int order;
+    if(state.sort==0){
+     order=String.CompareOrdinal(a.group,b.group);
+     if(order==0&&a.group!="Other")order=a.maxLevel.CompareTo(b.maxLevel);
+    }else if(state.sort==1)order=String.Compare(a.name,b.name,StringComparison.CurrentCultureIgnoreCase);
+    else order=state.sort==2?a.maxLevel.CompareTo(b.maxLevel):b.maxLevel.CompareTo(a.maxLevel);
+    return order==0?a.id.CompareTo(b.id):order;
+   });
+   return found;
+  }
   bool RouteMatches(RoutePage route,string needle){
    if(route.search.IndexOf(needle,StringComparison.OrdinalIgnoreCase)>=0)return true;
    foreach(var entry in route.entries){
@@ -966,6 +1036,7 @@ public partial class Pilot {
    var backStack=new Stack<Action>();
    var routeFilters=new Dictionary<int,string>();
    if(methodFilter!=null)routeFilters[selected]=methodFilter;
+   var browser=new TrainerBrowser();
    var trainerPicks=new Dictionary<int,int>();
    var trainerBranches=new Dictionary<RoutePage,string>();
    int branchSeen=branchRevision;
@@ -976,6 +1047,7 @@ public partial class Pilot {
    Action back=()=>{if(backStack.Count==0)host.Dispose();else backStack.Pop()();};
    dexBack=back;
    dexPage=step=>{
+    if(browser.turn!=null){browser.turn(step);return;}
     var list=body.Controls["DexIndex"] as ListBox;
     if(list!=null){
      if(list.Items.Count==0)return;
@@ -1042,14 +1114,14 @@ public partial class Pilot {
    host.Resize+=(o,e)=>layoutTabs();
    layoutTabs();
    render=(k,id)=>{
-    refreshRouteIndex=null;
+    refreshRouteIndex=null;browser.turn=null;browser.refresh=null;
     if(branchSeen!=branchRevision){
      trainerBranches.Clear();allBranches=false;branchSeen=branchRevision;
     }
     kind=k;selected=id;
     reset();
     exit.Text=backStack.Count>0?UI.T("返回","Back"):"×";
-    string tabKey=k=="T"||k=="W"?"R":k=="G"?"M":k=="L"||k=="H"||k=="F"?"P":k;
+    string tabKey=k=="J"||k=="T"||k=="W"?"R":k=="G"?"M":k=="L"||k=="H"||k=="F"?"P":k;
     foreach(var tab in tabs){tab.Value.BackColor=tab.Key==tabKey?active:normal;tab.Value.ForeColor=tab.Key==tabKey?gold:Color.White;}
     int width=body.Width-26;
     if(id==0){
@@ -1069,6 +1141,10 @@ public partial class Pilot {
        if(CubeStats||generation>=6)go("W",0);
        else FindWild(FindForm(),gameGroup);
       }).Name="RouteLookup";
+      if((hoenn||kanto)&&trainerTeams.Count>0){
+       button(body,UI.T("训练家","Trainers"),98,0,76,()=>go("J",1)).Name="TrainerLookup";
+       field.SetBounds(180,3,body.Width-187,24);
+      }
      }
      if(k=="M"&&trainerTeams.Count>0&&GymMachines()!=null){
       hint.Hide();
@@ -1264,6 +1340,82 @@ public partial class Pilot {
       }
      }
      body.ResumeLayout();return;
+    }
+    if(k=="J"){
+     int room=body.Width-12;
+     Func<string,string[],int,int,int,int,ComboBox> picker=(key,options,choice,x,top,w)=>{
+      var box=new RouteSelector{Name=key,DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,
+       BackColor=normal,ForeColor=Color.White};
+      box.Items.AddRange(options);box.SelectedIndex=choice;
+      box.SetBounds(x,top,w,24);body.Controls.Add(box);return box;
+     };
+     var groupBox=picker("TrainerGroup",UI.English?new[]{"All","Rival","Gym","Elite 4","Boss","Other"}:
+      new[]{"全部","劲敌","道馆","四天王","首领","其他"},browser.group,6,1,room/2-1);
+     var sortBox=picker("TrainerSort",UI.English?new[]{"Default","Name","Level ↑","Level ↓"}:
+      new[]{"默认","名称","等级 ↑","等级 ↓"},browser.sort,7+room/2,1,room/2-1);
+     var filterBox=picker("TrainerFilter",UI.English?new[]{"Trainer","Pokémon","Move","Ability"}:
+      new[]{"训练家","宝可梦","招式","特性"},browser.filter,6,28,94);
+     var searchBox=new TextBox{Name="TrainerQuery",Text=browser.query,BorderStyle=BorderStyle.FixedSingle,ForeColor=Color.White,BackColor=normal};
+     var searchFrame=new Panel{BackColor=normal};
+     searchFrame.Paint+=(sender,args)=>args.Graphics.DrawRectangle(Pens.Gray,0,0,searchFrame.Width-1,searchFrame.Height-1);
+     searchFrame.SetBounds(104,28,room-98,22);body.Controls.Add(searchFrame);
+     searchBox.BorderStyle=BorderStyle.None;searchBox.SetBounds(4,3,searchFrame.Width-8,16);
+     searchFrame.Controls.Add(searchBox);
+     var cards=new Panel{Name="TrainerGrid"};cards.SetBounds(6,55,room,120);body.Controls.Add(cards);
+     var status=new Label{Name="TrainerPage",TextAlign=ContentAlignment.MiddleCenter,ForeColor=gold};
+     status.SetBounds(49,176,room-86,23);body.Controls.Add(status);
+     var previous=button(body,"‹",6,176,42,()=>browser.turn(-1));
+     var following=button(body,"›",room-36,176,42,()=>browser.turn(1));
+     previous.Height=following.Height=23;previous.Name="TrainerPrevious";following.Name="TrainerNext";
+     var ball=Image.FromFile(Asset(@"trainerPortraits\pokeball.png"));
+     cards.Disposed+=(sender,args)=>ball.Dispose();
+     var results=new List<TrainerResult>();
+     int columns=Math.Max(3,room/94),capacity=2*columns;
+     browser.turn=step=>{
+      int pages=(results.Count+capacity-1)/capacity;
+      browser.page=Math.Min(Math.Max(0,browser.page+step),Math.Max(0,pages-1));
+      previous.Enabled=browser.page>0;following.Enabled=browser.page+1<pages;
+      status.Text=pages==0?UI.T("无结果","No results"):(browser.page+1)+" / "+pages+"    ("+results.Count+")";
+      cards.SuspendLayout();
+      while(cards.Controls.Count>0)cards.Controls[0].Dispose();
+      int start=browser.page*capacity;
+      for(int offset=0;offset<capacity&&start+offset<results.Count;offset++){
+       var hit=results[start+offset];
+       int col=offset%columns,x=room*col/columns;
+       var card=button(cards,"",x,offset/columns*60,room*(col+1)/columns-x-2,()=>{
+        trainerPicks[hit.id]=hit.slot;go("T",hit.id);
+       });
+       card.Name="TrainerCard"+hit.id;card.Tag=hit.id;card.Height=58;
+       card.AccessibleName=hit.description;tip.SetToolTip(card,hit.description);
+       string path;
+       Image portrait=trainerPortraits.TryGetValue(hit.id,out path)&&File.Exists(path)?Image.FromFile(path):null;
+       card.Disposed+=(sender,args)=>{tip.SetToolTip(card,null);if(portrait!=null)portrait.Dispose();};
+       card.Paint+=(sender,args)=>{
+        var g=args.Graphics;
+        int count=trainerTeams[hit.id].Count;
+        var style=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.HorizontalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
+        TextRenderer.DrawText(g,hit.name,card.Font,new Rectangle(0,0,card.Width,16),Color.White,style);
+        if(portrait!=null)g.DrawImage(portrait,5,16,32,32);
+        TextRenderer.DrawText(g,"#"+hit.id,card.Font,new Rectangle(38,16,card.Width-39,16),link,style);
+        TextRenderer.DrawText(g,"Lv."+hit.maxLevel,card.Font,new Rectangle(38,32,card.Width-39,16),gold,style);
+        for(int j=0;j<count;j++)g.DrawImage(ball,(card.Width-count*9)/2+j*9,49,8,8);
+       };
+      }
+      cards.ResumeLayout();
+     };
+     browser.refresh=()=>{results=FindTrainers(browser);browser.turn(0);};
+     EventHandler change=(sender,args)=>{
+      browser.group=groupBox.SelectedIndex;browser.sort=sortBox.SelectedIndex;
+      browser.filter=filterBox.SelectedIndex;browser.query=searchBox.Text;browser.page=0;
+      browser.refresh();
+     };
+     groupBox.SelectedIndexChanged+=change;sortBox.SelectedIndexChanged+=change;
+     filterBox.SelectedIndexChanged+=change;searchBox.TextChanged+=change;
+     searchBox.KeyDown+=(sender,args)=>{
+      if(args.KeyCode!=Keys.Enter||cards.Controls.Count==0)return;
+      args.SuppressKeyPress=true;((Button)cards.Controls[0]).PerformClick();
+     };
+     browser.refresh();body.ResumeLayout();searchBox.Focus();return;
     }
     if(k=="G"){
      var machines=GymMachines();
@@ -2020,6 +2172,7 @@ public partial class Pilot {
     if(scrollTo>=0)body.AutoScrollPosition=new Point(0,scrollTo);
    };
    if(hoenn||kanto||NdsRows)refreshTrainerView=()=>{
+    if(browser.refresh!=null){browser.refresh();return;}
     if((kind=="R"&&!NdsRows&&selected>0)||kind=="T"||
        (branchSeen!=branchRevision&&selected>0&&(kind=="R"||kind=="G"||kind=="M"||kind=="A"))){
      int pos=-body.AutoScrollPosition.Y;

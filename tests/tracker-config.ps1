@@ -3025,6 +3025,60 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($code -match '^(ADA|APA|CPU|IPK|IPG|IR.)' -and $t.GetField('mapRoutes',$f).GetValue($p).Count -lt 70){throw "NDS missing wild locations $code"}
    if(!$routes.Count){throw "$code missing routes"}
    $teams=$t.GetField('trainerTeams',$f).GetValue($p)
+   if($code -match '^(AXV|AXP|BPE|BPR|BPG)'){
+    $open.Invoke($p,@('R',0))
+    $gridHost=$t.GetField('dexPanel',$f).GetValue($p)
+    $pressGrid=[Windows.Forms.Control].GetMethod('OnClick',$f)
+    $pressGrid.Invoke($gridHost.Controls.Find('TrainerLookup',$true)[0],@([EventArgs]::Empty))
+    $grid=$gridHost.Controls.Find('TrainerGrid',$true)[0]
+    $groupBox=$gridHost.Controls.Find('TrainerGroup',$true)[0]
+    $filterBox=$gridHost.Controls.Find('TrainerFilter',$true)[0]
+    $queryBox=$gridHost.Controls.Find('TrainerQuery',$true)[0]
+    $groups=$t.GetField('trainerGroups',$f).GetValue($p)
+    if($groups.Count -ne $teams.Count -or $grid.Controls.Count -lt 6){throw "Trainer grid $code"}
+    $groupBox.SelectedIndex=2
+    foreach($card in $grid.Controls){
+     if($groups[$card.Tag] -ne 'Gym' -or $card.Right -gt $grid.Width -or $card.Bottom -gt $grid.Height){throw "Gym grid $code"}
+    }
+    $first=$grid.Controls[0].Tag
+    $queryBox.Text="#$first"
+    if($grid.Controls.Count -ne 1 -or $grid.Controls[0].Tag -ne $first){throw "Trainer number $code"}
+    $gridBook=$t.GetField('book',$f).GetValue($p)
+    $gridData=$gridBook.GetType().GetField('pokemon',$f).GetValue($gridBook)
+    $unit=$teams[$first][0]
+    $abilityId=[int]$gridData[$unit[1]][6].Split(',')[0]
+    $lookups=@($t.GetField('species',$f).GetValue($p)[$unit[1]-1],$t.GetField('moves',$f).GetValue($p)[$unit[5]],$t.GetField('abilities',$f).GetValue($p)[$abilityId-1])
+    foreach($filter in 1,2,3){
+     $filterBox.SelectedIndex=$filter
+     $queryBox.Text=$lookups[$filter-1]
+     if(!$grid.Controls["TrainerCard$first"]){throw "Trainer filter $code $filter $first"}
+     $conceal=$t.GetField('hideUnbeaten',$f)
+     $conceal.SetValue($p,$true)
+     try{
+      $queryBox.Clear()
+      $queryBox.Text=$lookups[$filter-1]
+      if($grid.Controls.Count){throw "Concealed roster disclosed $code $filter"}
+     }finally{$conceal.SetValue($p,$false)}
+    }
+    $queryBox.Clear()
+    $groupBox.SelectedIndex=0
+    $sortGrid=$gridHost.Controls.Find('TrainerSort',$true)[0]
+    $sortGrid.SelectedIndex=3
+    $lastMax=101
+    foreach($card in $grid.Controls){
+     $highest=($teams[$card.Tag] | ForEach-Object {$_[2]} | Measure-Object -Maximum).Maximum
+     if($highest -gt $lastMax){throw "Trainer level order $code"}
+     $lastMax=$highest
+    }
+    $pressGrid.Invoke($gridHost.Controls.Find('TrainerNext',$true)[0],@([EventArgs]::Empty))
+    $nextId=$grid.Controls[0].Tag
+    if(($teams[$nextId] | ForEach-Object {$_[2]} | Measure-Object -Maximum).Maximum -gt $lastMax){throw "Trainer level page $code"}
+    $pressGrid.Invoke($grid.Controls[0],@([EventArgs]::Empty))
+    if(!$gridHost.Controls.Find('TeamSpecies',$true).Length){throw "Trainer grid jump $code"}
+    $t.GetField('dexBack',$f).GetValue($p).Invoke()
+    if($gridHost.Controls.Find('TrainerGrid',$true)[0].Controls[0].Tag -ne $nextId){throw "Trainer grid return $code"}
+    $gridHost.Dispose()
+   }
    $open.Invoke($p,@('M',0))
    $gymHost=$t.GetField('dexPanel',$f).GetValue($p)
    $gymBody=$gymHost.Controls | Where-Object {$_.AutoScroll} | Select-Object -First 1

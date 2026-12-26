@@ -1,463 +1,463 @@
-89 frlg-youngster.png
-90 frlg-youngster.png
-91 frlg-youngster.png
-92 frlg-youngster.png
-93 frlg-youngster.png
-94 frlg-youngster.png
-95 frlg-youngster.png
-96 frlg-youngster.png
-97 frlg-youngster.png
-98 frlg-youngster.png
-99 frlg-youngster.png
-100 frlg-youngster.png
-102 frlg-bug-catcher.png
-103 frlg-bug-catcher.png
-104 frlg-bug-catcher.png
-105 frlg-bug-catcher.png
-106 frlg-bug-catcher.png
-107 frlg-bug-catcher.png
-108 frlg-bug-catcher.png
-109 frlg-bug-catcher.png
-110 frlg-bug-catcher.png
-111 frlg-bug-catcher.png
-112 frlg-bug-catcher.png
-114 frlg-bug-catcher.png
-115 frlg-bug-catcher.png
-116 frlg-lass.png
-117 frlg-lass.png
-118 frlg-lass.png
-119 frlg-lass.png
-120 frlg-lass.png
-121 frlg-lass.png
-122 frlg-lass.png
-123 frlg-lass.png
-125 frlg-lass.png
-126 frlg-lass.png
-127 frlg-lass.png
-128 frlg-lass.png
-129 frlg-lass.png
-130 frlg-lass.png
-131 frlg-lass.png
-132 frlg-lass.png
-133 frlg-lass.png
-134 frlg-sailor.png
-135 frlg-sailor.png
-136 frlg-sailor.png
-137 frlg-sailor.png
-138 frlg-sailor.png
-139 frlg-sailor.png
-140 frlg-sailor.png
-141 frlg-sailor.png
-142 frlg-camper.png
-143 frlg-camper.png
-144 frlg-camper.png
-145 frlg-camper.png
-146 frlg-camper.png
-148 frlg-camper.png
-149 frlg-camper.png
-150 frlg-picnicker.png
-151 frlg-picnicker.png
-152 frlg-picnicker.png
-153 frlg-picnicker.png
-154 frlg-picnicker.png
-155 frlg-picnicker.png
-156 frlg-picnicker.png
-157 frlg-picnicker.png
-158 frlg-picnicker.png
-159 frlg-picnicker.png
-160 frlg-picnicker.png
-162 frlg-pokemaniac.png
-163 frlg-pokemaniac.png
-164 frlg-pokemaniac.png
-165 frlg-pokemaniac.png
-166 frlg-pokemaniac.png
-167 frlg-pokemaniac.png
-168 frlg-pokemaniac.png
-169 frlg-super-nerd.png
-170 frlg-super-nerd.png
-171 frlg-super-nerd.png
-172 frlg-super-nerd.png
-173 frlg-super-nerd.png
-177 frlg-super-nerd.png
-178 frlg-super-nerd.png
-179 frlg-super-nerd.png
-180 frlg-super-nerd.png
-181 frlg-hiker.png
-182 frlg-hiker.png
-183 frlg-hiker.png
-184 frlg-hiker.png
-185 frlg-hiker.png
-186 frlg-hiker.png
-187 frlg-hiker.png
-188 frlg-hiker.png
-189 frlg-hiker.png
-190 frlg-hiker.png
-191 frlg-hiker.png
-192 frlg-hiker.png
-193 frlg-hiker.png
-194 frlg-hiker.png
-195 frlg-biker.png
-196 frlg-biker.png
-197 frlg-biker.png
-198 frlg-biker.png
-199 frlg-biker.png
-201 frlg-biker.png
-202 frlg-biker.png
-203 frlg-biker.png
-204 frlg-biker.png
-205 frlg-biker.png
-206 frlg-biker.png
-207 frlg-biker.png
-208 frlg-biker.png
-209 frlg-biker.png
-213 frlg-burglar.png
-214 frlg-burglar.png
-215 frlg-burglar.png
-216 frlg-burglar.png
-218 frlg-burglar.png
-219 frlg-burglar.png
-220 frlg-engineer.png
-221 frlg-engineer.png
-222 frlg-engineer.png
-223 frlg-fisherman.png
-224 frlg-fisherman.png
-225 frlg-fisherman.png
-226 frlg-fisherman.png
-227 frlg-fisherman.png
-228 frlg-fisherman.png
-229 frlg-fisherman.png
-230 frlg-fisherman.png
-231 frlg-fisherman.png
-232 frlg-fisherman.png
-233 frlg-fisherman.png
-234 frlg-swimmer-m.png
-235 frlg-swimmer-m.png
-236 frlg-swimmer-m.png
-237 frlg-swimmer-m.png
-238 frlg-swimmer-m.png
-239 frlg-swimmer-m.png
-240 frlg-swimmer-m.png
-241 frlg-swimmer-m.png
-242 frlg-swimmer-m.png
-243 frlg-swimmer-m.png
-244 frlg-swimmer-m.png
-245 frlg-swimmer-m.png
-246 frlg-swimmer-m.png
-247 frlg-swimmer-m.png
-248 frlg-swimmer-m.png
-249 frlg-cue-ball.png
-250 frlg-cue-ball.png
-251 frlg-cue-ball.png
-252 frlg-cue-ball.png
-253 frlg-cue-ball.png
-254 frlg-cue-ball.png
-255 frlg-cue-ball.png
-256 frlg-cue-ball.png
-258 frlg-gamer.png
-259 frlg-gamer.png
-260 frlg-gamer.png
-261 frlg-gamer.png
-262 frlg-gamer.png
-264 frlg-gamer.png
-265 frlg-beauty.png
-266 frlg-beauty.png
-267 frlg-beauty.png
-268 frlg-beauty.png
-269 frlg-beauty.png
-270 frlg-swimmer-f.png
-271 frlg-swimmer-f.png
-272 frlg-swimmer-f.png
-273 frlg-beauty.png
-274 frlg-beauty.png
-276 frlg-swimmer-f.png
-277 frlg-swimmer-f.png
-278 frlg-swimmer-f.png
-279 frlg-swimmer-f.png
-280 frlg-psychic.png
-281 frlg-psychic.png
-282 frlg-psychic.png
-283 frlg-psychic.png
-285 frlg-rocker.png
-286 frlg-juggler.png
-287 frlg-juggler.png
-288 frlg-juggler.png
-289 frlg-juggler.png
-290 frlg-juggler.png
-291 frlg-juggler.png
-292 frlg-juggler.png
-293 frlg-juggler.png
-294 frlg-tamer.png
-295 frlg-tamer.png
-296 frlg-tamer.png
-297 frlg-tamer.png
-298 frlg-tamer.png
-300 frlg-bird-keeper.png
-301 frlg-bird-keeper.png
-302 frlg-bird-keeper.png
-303 frlg-bird-keeper.png
-304 frlg-bird-keeper.png
-305 frlg-bird-keeper.png
-306 frlg-bird-keeper.png
-307 frlg-bird-keeper.png
-308 frlg-bird-keeper.png
-309 frlg-bird-keeper.png
-310 frlg-bird-keeper.png
-313 frlg-bird-keeper.png
-314 frlg-bird-keeper.png
-315 frlg-bird-keeper.png
-316 frlg-bird-keeper.png
-317 frlg-blackbelt.png
-318 frlg-blackbelt.png
-319 frlg-blackbelt.png
-320 frlg-blackbelt.png
-321 frlg-blackbelt.png
-322 frlg-blackbelt.png
-323 frlg-blackbelt.png
-324 frlg-blackbelt.png
-325 frlg-blackbelt.png
-326 frlg-rival-a.png
-327 frlg-rival-a.png
-328 frlg-rival-a.png
-329 frlg-rival-b.png
-330 frlg-rival-b.png
-331 frlg-rival-b.png
-332 frlg-rival-c.png
-333 frlg-rival-c.png
-334 frlg-rival-c.png
-335 frlg-scientist.png
-336 frlg-scientist.png
-337 frlg-scientist.png
-338 frlg-scientist.png
-339 frlg-scientist.png
-340 frlg-scientist.png
-341 frlg-scientist.png
-342 frlg-scientist.png
-343 frlg-scientist.png
-344 frlg-scientist.png
-345 frlg-scientist.png
-346 frlg-scientist.png
-347 frlg-scientist.png
-348 frlg-gymleader-8.png
-349 frlg-gymleader-8.png
-350 frlg-gymleader-8.png
-351 frlg-team-rocket-grunt.png
-352 frlg-team-rocket-grunt.png
-353 frlg-team-rocket-grunt.png
-354 frlg-team-rocket-grunt.png
-355 frlg-team-rocket-grunt.png
-356 frlg-team-rocket-grunt.png
-357 frlg-team-rocket-grunt.png
-358 frlg-team-rocket-grunt.png
-359 frlg-team-rocket-grunt.png
-360 frlg-team-rocket-grunt.png
-361 frlg-team-rocket-grunt.png
-362 frlg-team-rocket-grunt.png
-363 frlg-team-rocket-grunt.png
-364 frlg-team-rocket-grunt.png
-365 frlg-team-rocket-grunt.png
-366 frlg-team-rocket-grunt.png
-367 frlg-team-rocket-grunt.png
-368 frlg-team-rocket-grunt.png
-369 frlg-team-rocket-grunt.png
-370 frlg-team-rocket-grunt.png
-371 frlg-team-rocket-grunt.png
-373 frlg-team-rocket-grunt.png
-374 frlg-team-rocket-grunt.png
-375 frlg-team-rocket-grunt.png
-376 frlg-team-rocket-grunt.png
-377 frlg-team-rocket-grunt.png
-378 frlg-team-rocket-grunt.png
-379 frlg-team-rocket-grunt.png
-380 frlg-team-rocket-grunt.png
-381 frlg-team-rocket-grunt.png
-382 frlg-team-rocket-grunt.png
-383 frlg-team-rocket-grunt.png
-384 frlg-team-rocket-grunt.png
-385 frlg-team-rocket-grunt.png
-386 frlg-team-rocket-grunt.png
-387 frlg-team-rocket-grunt.png
-388 frlg-team-rocket-grunt.png
-389 frlg-team-rocket-grunt.png
-390 frlg-team-rocket-grunt.png
-391 frlg-team-rocket-grunt.png
-392 frlg-cooltrainer.png
-393 frlg-cooltrainer.png
-394 frlg-cooltrainer.png
-396 frlg-cooltrainer.png
-400 frlg-cooltrainer.png
-401 frlg-cooltrainer.png
-402 frlg-cooltrainer.png
-403 frlg-cooltrainer.png
-404 frlg-cooltrainer.png
-406 frlg-cooltrainer.png
-410 frlg-elitefour-1.png
-411 frlg-elitefour-2.png
-412 frlg-elitefour-3.png
-413 frlg-elitefour-4.png
-414 frlg-gymleader-1.png
-415 frlg-gymleader-2.png
-416 frlg-gymleader-3.png
-417 frlg-gymleader-4.png
-418 frlg-gymleader-5.png
-419 frlg-gymleader-7.png
-420 frlg-gymleader-6.png
-421 frlg-gentleman.png
-422 frlg-gentleman.png
-423 frlg-gentleman.png
-426 frlg-rival-a.png
-427 frlg-rival-a.png
-428 frlg-rival-a.png
-429 frlg-rival-b.png
-430 frlg-rival-b.png
-431 frlg-rival-b.png
-432 frlg-rival-c.png
-433 frlg-rival-c.png
-434 frlg-rival-c.png
-435 frlg-rival-a.png
-436 frlg-rival-a.png
-437 frlg-rival-a.png
-438 frlg-elitefour-champ.png
-439 frlg-elitefour-champ.png
-440 frlg-elitefour-champ.png
-441 frlg-channeler.png
-442 frlg-channeler.png
-443 frlg-channeler.png
-444 frlg-channeler.png
-445 frlg-channeler.png
-446 frlg-channeler.png
-447 frlg-channeler.png
-448 frlg-channeler.png
-449 frlg-channeler.png
-450 frlg-channeler.png
-451 frlg-channeler.png
-452 frlg-channeler.png
-453 frlg-channeler.png
-462 frlg-channeler.png
-463 frlg-channeler.png
-464 frlg-channeler.png
-465 frlg-hiker.png
-466 frlg-picnicker.png
-467 frlg-picnicker.png
-468 frlg-picnicker.png
-469 frlg-picnicker.png
-470 frlg-biker.png
-471 frlg-camper.png
-472 frlg-picnicker.png
-473 frlg-picnicker.png
-474 frlg-picnicker.png
-475 frlg-picnicker.png
-476 frlg-picnicker.png
-477 frlg-camper.png
-478 frlg-picnicker.png
-479 frlg-picnicker.png
-480 frlg-picnicker.png
-481 frlg-picnicker.png
-482 frlg-gentleman.png
-483 frlg-gentleman.png
-484 frlg-twins.png
-485 frlg-cool-couple.png
-486 frlg-young-couple.png
-487 frlg-twins.png
-488 frlg-crush-kin.png
-489 frlg-young-couple.png
-490 frlg-sis-and-bro.png
-491 frlg-sis-and-bro.png
-516 frlg-team-rocket-grunt.png
-517 frlg-psychic.png
-518 frlg-crush-girl.png
-519 frlg-tuber.png
-520 frlg-pkmn-breeder.png
-521 frlg-pkmn-ranger.png
-522 frlg-pkmn-ranger.png
-523 frlg-aroma-lady.png
-524 frlg-ruin-maniac.png
-525 frlg-lady.png
-526 frlg-painter.png
-527 frlg-biker.png
-528 frlg-biker.png
-529 frlg-biker.png
-531 frlg-bug-catcher.png
-532 frlg-bug-catcher.png
-534 frlg-youngster.png
-535 frlg-biker.png
-536 frlg-biker.png
-537 frlg-team-rocket-grunt.png
-538 frlg-team-rocket-grunt.png
-539 frlg-team-rocket-grunt.png
-540 frlg-team-rocket-grunt.png
-541 frlg-team-rocket-grunt.png
-542 frlg-team-rocket-grunt.png
-543 frlg-team-rocket-grunt.png
-544 frlg-team-rocket-grunt.png
-545 frlg-scientist.png
-546 frlg-swimmer-f.png
-547 frlg-swimmer-f.png
-548 frlg-swimmer-f.png
-549 frlg-swimmer-m.png
-550 frlg-swimmer-m.png
-551 frlg-fisherman.png
-552 frlg-crush-girl.png
-553 frlg-blackbelt.png
-554 frlg-blackbelt.png
-555 frlg-camper.png
-556 frlg-picnicker.png
-557 frlg-crush-kin.png
-558 frlg-aroma-lady.png
-559 frlg-tuber.png
-560 frlg-twins.png
-561 frlg-swimmer-f.png
-562 frlg-painter.png
-563 frlg-painter.png
-564 frlg-lady.png
-565 frlg-youngster.png
-566 frlg-swimmer-m.png
-567 frlg-team-rocket-grunt.png
-568 frlg-team-rocket-grunt.png
-569 frlg-team-rocket-grunt.png
-570 frlg-bird-keeper.png
-571 frlg-bird-keeper.png
-572 frlg-bird-keeper.png
-573 frlg-fisherman.png
-574 frlg-swimmer-m.png
-575 frlg-swimmer-f.png
-576 frlg-sis-and-bro.png
-577 frlg-aroma-lady.png
-578 frlg-swimmer-m.png
-579 frlg-swimmer-f.png
-580 frlg-twins.png
-581 frlg-hiker.png
-582 frlg-ruin-maniac.png
-583 frlg-ruin-maniac.png
-584 frlg-hiker.png
-585 frlg-pokemaniac.png
-586 frlg-psychic.png
-587 frlg-psychic.png
-588 frlg-aroma-lady.png
-589 frlg-young-couple.png
-590 frlg-juggler.png
-591 frlg-crush-girl.png
-592 frlg-crush-girl.png
-593 frlg-tamer.png
-595 frlg-pkmn-ranger.png
-596 frlg-pkmn-ranger.png
-597 frlg-pkmn-ranger.png
-598 frlg-pkmn-ranger.png
-599 frlg-cooltrainer.png
-600 frlg-cooltrainer.png
-601 frlg-cool-couple.png
-606 frlg-lady.png
-607 frlg-ruin-maniac.png
-608 frlg-psychic.png
-609 frlg-pkmn-breeder.png
-610 frlg-pkmn-breeder.png
-611 frlg-bug-catcher.png
-612 frlg-bug-catcher.png
-613 frlg-bug-catcher.png
-614 frlg-youngster.png
-615 frlg-youngster.png
-616 frlg-lass.png
-617 frlg-lass.png
-618 frlg-camper.png
-619 frlg-picnicker.png
-620 frlg-ruin-maniac.png
-742 frlg-cue-ball.png
+89 frlg-youngster.png Other
+90 frlg-youngster.png Other
+91 frlg-youngster.png Other
+92 frlg-youngster.png Other
+93 frlg-youngster.png Other
+94 frlg-youngster.png Other
+95 frlg-youngster.png Other
+96 frlg-youngster.png Other
+97 frlg-youngster.png Other
+98 frlg-youngster.png Other
+99 frlg-youngster.png Other
+100 frlg-youngster.png Other
+102 frlg-bug-catcher.png Other
+103 frlg-bug-catcher.png Other
+104 frlg-bug-catcher.png Other
+105 frlg-bug-catcher.png Other
+106 frlg-bug-catcher.png Other
+107 frlg-bug-catcher.png Other
+108 frlg-bug-catcher.png Other
+109 frlg-bug-catcher.png Other
+110 frlg-bug-catcher.png Other
+111 frlg-bug-catcher.png Other
+112 frlg-bug-catcher.png Other
+114 frlg-bug-catcher.png Other
+115 frlg-bug-catcher.png Other
+116 frlg-lass.png Other
+117 frlg-lass.png Other
+118 frlg-lass.png Other
+119 frlg-lass.png Other
+120 frlg-lass.png Other
+121 frlg-lass.png Other
+122 frlg-lass.png Other
+123 frlg-lass.png Other
+125 frlg-lass.png Other
+126 frlg-lass.png Other
+127 frlg-lass.png Other
+128 frlg-lass.png Other
+129 frlg-lass.png Other
+130 frlg-lass.png Other
+131 frlg-lass.png Other
+132 frlg-lass.png Other
+133 frlg-lass.png Other
+134 frlg-sailor.png Other
+135 frlg-sailor.png Other
+136 frlg-sailor.png Other
+137 frlg-sailor.png Other
+138 frlg-sailor.png Other
+139 frlg-sailor.png Other
+140 frlg-sailor.png Other
+141 frlg-sailor.png Other
+142 frlg-camper.png Other
+143 frlg-camper.png Other
+144 frlg-camper.png Other
+145 frlg-camper.png Other
+146 frlg-camper.png Other
+148 frlg-camper.png Other
+149 frlg-camper.png Other
+150 frlg-picnicker.png Other
+151 frlg-picnicker.png Other
+152 frlg-picnicker.png Other
+153 frlg-picnicker.png Other
+154 frlg-picnicker.png Other
+155 frlg-picnicker.png Other
+156 frlg-picnicker.png Other
+157 frlg-picnicker.png Other
+158 frlg-picnicker.png Other
+159 frlg-picnicker.png Other
+160 frlg-picnicker.png Other
+162 frlg-pokemaniac.png Other
+163 frlg-pokemaniac.png Other
+164 frlg-pokemaniac.png Other
+165 frlg-pokemaniac.png Other
+166 frlg-pokemaniac.png Other
+167 frlg-pokemaniac.png Other
+168 frlg-pokemaniac.png Other
+169 frlg-super-nerd.png Other
+170 frlg-super-nerd.png Other
+171 frlg-super-nerd.png Other
+172 frlg-super-nerd.png Other
+173 frlg-super-nerd.png Other
+177 frlg-super-nerd.png Other
+178 frlg-super-nerd.png Other
+179 frlg-super-nerd.png Other
+180 frlg-super-nerd.png Other
+181 frlg-hiker.png Other
+182 frlg-hiker.png Other
+183 frlg-hiker.png Other
+184 frlg-hiker.png Other
+185 frlg-hiker.png Other
+186 frlg-hiker.png Other
+187 frlg-hiker.png Other
+188 frlg-hiker.png Other
+189 frlg-hiker.png Other
+190 frlg-hiker.png Other
+191 frlg-hiker.png Other
+192 frlg-hiker.png Other
+193 frlg-hiker.png Other
+194 frlg-hiker.png Other
+195 frlg-biker.png Other
+196 frlg-biker.png Other
+197 frlg-biker.png Other
+198 frlg-biker.png Other
+199 frlg-biker.png Other
+201 frlg-biker.png Other
+202 frlg-biker.png Other
+203 frlg-biker.png Other
+204 frlg-biker.png Other
+205 frlg-biker.png Other
+206 frlg-biker.png Other
+207 frlg-biker.png Other
+208 frlg-biker.png Other
+209 frlg-biker.png Other
+213 frlg-burglar.png Other
+214 frlg-burglar.png Other
+215 frlg-burglar.png Other
+216 frlg-burglar.png Other
+218 frlg-burglar.png Other
+219 frlg-burglar.png Other
+220 frlg-engineer.png Other
+221 frlg-engineer.png Other
+222 frlg-engineer.png Other
+223 frlg-fisherman.png Other
+224 frlg-fisherman.png Other
+225 frlg-fisherman.png Other
+226 frlg-fisherman.png Other
+227 frlg-fisherman.png Other
+228 frlg-fisherman.png Other
+229 frlg-fisherman.png Other
+230 frlg-fisherman.png Other
+231 frlg-fisherman.png Other
+232 frlg-fisherman.png Other
+233 frlg-fisherman.png Other
+234 frlg-swimmer-m.png Other
+235 frlg-swimmer-m.png Other
+236 frlg-swimmer-m.png Other
+237 frlg-swimmer-m.png Other
+238 frlg-swimmer-m.png Other
+239 frlg-swimmer-m.png Other
+240 frlg-swimmer-m.png Other
+241 frlg-swimmer-m.png Other
+242 frlg-swimmer-m.png Other
+243 frlg-swimmer-m.png Other
+244 frlg-swimmer-m.png Other
+245 frlg-swimmer-m.png Other
+246 frlg-swimmer-m.png Other
+247 frlg-swimmer-m.png Other
+248 frlg-swimmer-m.png Other
+249 frlg-cue-ball.png Other
+250 frlg-cue-ball.png Other
+251 frlg-cue-ball.png Other
+252 frlg-cue-ball.png Other
+253 frlg-cue-ball.png Other
+254 frlg-cue-ball.png Other
+255 frlg-cue-ball.png Other
+256 frlg-cue-ball.png Other
+258 frlg-gamer.png Other
+259 frlg-gamer.png Other
+260 frlg-gamer.png Other
+261 frlg-gamer.png Other
+262 frlg-gamer.png Other
+264 frlg-gamer.png Other
+265 frlg-beauty.png Other
+266 frlg-beauty.png Other
+267 frlg-beauty.png Other
+268 frlg-beauty.png Other
+269 frlg-beauty.png Other
+270 frlg-swimmer-f.png Other
+271 frlg-swimmer-f.png Other
+272 frlg-swimmer-f.png Other
+273 frlg-beauty.png Other
+274 frlg-beauty.png Other
+276 frlg-swimmer-f.png Other
+277 frlg-swimmer-f.png Other
+278 frlg-swimmer-f.png Other
+279 frlg-swimmer-f.png Other
+280 frlg-psychic.png Other
+281 frlg-psychic.png Other
+282 frlg-psychic.png Other
+283 frlg-psychic.png Other
+285 frlg-rocker.png Other
+286 frlg-juggler.png Other
+287 frlg-juggler.png Other
+288 frlg-juggler.png Other
+289 frlg-juggler.png Other
+290 frlg-juggler.png Other
+291 frlg-juggler.png Other
+292 frlg-juggler.png Other
+293 frlg-juggler.png Other
+294 frlg-tamer.png Other
+295 frlg-tamer.png Other
+296 frlg-tamer.png Other
+297 frlg-tamer.png Other
+298 frlg-tamer.png Other
+300 frlg-bird-keeper.png Other
+301 frlg-bird-keeper.png Other
+302 frlg-bird-keeper.png Other
+303 frlg-bird-keeper.png Other
+304 frlg-bird-keeper.png Other
+305 frlg-bird-keeper.png Other
+306 frlg-bird-keeper.png Other
+307 frlg-bird-keeper.png Other
+308 frlg-bird-keeper.png Other
+309 frlg-bird-keeper.png Other
+310 frlg-bird-keeper.png Other
+313 frlg-bird-keeper.png Other
+314 frlg-bird-keeper.png Other
+315 frlg-bird-keeper.png Other
+316 frlg-bird-keeper.png Other
+317 frlg-blackbelt.png Boss
+318 frlg-blackbelt.png Other
+319 frlg-blackbelt.png Other
+320 frlg-blackbelt.png Other
+321 frlg-blackbelt.png Other
+322 frlg-blackbelt.png Other
+323 frlg-blackbelt.png Other
+324 frlg-blackbelt.png Other
+325 frlg-blackbelt.png Other
+326 frlg-rival-a.png Rival
+327 frlg-rival-a.png Rival
+328 frlg-rival-a.png Rival
+329 frlg-rival-b.png Rival
+330 frlg-rival-b.png Rival
+331 frlg-rival-b.png Rival
+332 frlg-rival-c.png Rival
+333 frlg-rival-c.png Rival
+334 frlg-rival-c.png Rival
+335 frlg-scientist.png Other
+336 frlg-scientist.png Other
+337 frlg-scientist.png Other
+338 frlg-scientist.png Other
+339 frlg-scientist.png Other
+340 frlg-scientist.png Other
+341 frlg-scientist.png Other
+342 frlg-scientist.png Other
+343 frlg-scientist.png Other
+344 frlg-scientist.png Other
+345 frlg-scientist.png Other
+346 frlg-scientist.png Other
+347 frlg-scientist.png Other
+348 frlg-gymleader-8.png Gym
+349 frlg-gymleader-8.png Gym
+350 frlg-gymleader-8.png Gym
+351 frlg-team-rocket-grunt.png Other
+352 frlg-team-rocket-grunt.png Other
+353 frlg-team-rocket-grunt.png Other
+354 frlg-team-rocket-grunt.png Other
+355 frlg-team-rocket-grunt.png Other
+356 frlg-team-rocket-grunt.png Other
+357 frlg-team-rocket-grunt.png Other
+358 frlg-team-rocket-grunt.png Other
+359 frlg-team-rocket-grunt.png Other
+360 frlg-team-rocket-grunt.png Other
+361 frlg-team-rocket-grunt.png Other
+362 frlg-team-rocket-grunt.png Other
+363 frlg-team-rocket-grunt.png Other
+364 frlg-team-rocket-grunt.png Other
+365 frlg-team-rocket-grunt.png Other
+366 frlg-team-rocket-grunt.png Other
+367 frlg-team-rocket-grunt.png Other
+368 frlg-team-rocket-grunt.png Other
+369 frlg-team-rocket-grunt.png Other
+370 frlg-team-rocket-grunt.png Other
+371 frlg-team-rocket-grunt.png Other
+373 frlg-team-rocket-grunt.png Other
+374 frlg-team-rocket-grunt.png Other
+375 frlg-team-rocket-grunt.png Other
+376 frlg-team-rocket-grunt.png Other
+377 frlg-team-rocket-grunt.png Other
+378 frlg-team-rocket-grunt.png Other
+379 frlg-team-rocket-grunt.png Other
+380 frlg-team-rocket-grunt.png Other
+381 frlg-team-rocket-grunt.png Other
+382 frlg-team-rocket-grunt.png Other
+383 frlg-team-rocket-grunt.png Other
+384 frlg-team-rocket-grunt.png Other
+385 frlg-team-rocket-grunt.png Other
+386 frlg-team-rocket-grunt.png Other
+387 frlg-team-rocket-grunt.png Other
+388 frlg-team-rocket-grunt.png Other
+389 frlg-team-rocket-grunt.png Other
+390 frlg-team-rocket-grunt.png Other
+391 frlg-team-rocket-grunt.png Other
+392 frlg-cooltrainer.png Other
+393 frlg-cooltrainer.png Other
+394 frlg-cooltrainer.png Other
+396 frlg-cooltrainer.png Other
+400 frlg-cooltrainer.png Other
+401 frlg-cooltrainer.png Other
+402 frlg-cooltrainer.png Other
+403 frlg-cooltrainer.png Other
+404 frlg-cooltrainer.png Other
+406 frlg-cooltrainer.png Other
+410 frlg-elitefour-1.png Elite4
+411 frlg-elitefour-2.png Elite4
+412 frlg-elitefour-3.png Elite4
+413 frlg-elitefour-4.png Elite4
+414 frlg-gymleader-1.png Gym
+415 frlg-gymleader-2.png Gym
+416 frlg-gymleader-3.png Gym
+417 frlg-gymleader-4.png Gym
+418 frlg-gymleader-5.png Gym
+419 frlg-gymleader-7.png Gym
+420 frlg-gymleader-6.png Gym
+421 frlg-gentleman.png Other
+422 frlg-gentleman.png Other
+423 frlg-gentleman.png Other
+426 frlg-rival-a.png Rival
+427 frlg-rival-a.png Rival
+428 frlg-rival-a.png Rival
+429 frlg-rival-b.png Rival
+430 frlg-rival-b.png Rival
+431 frlg-rival-b.png Rival
+432 frlg-rival-c.png Rival
+433 frlg-rival-c.png Rival
+434 frlg-rival-c.png Rival
+435 frlg-rival-a.png Rival
+436 frlg-rival-a.png Rival
+437 frlg-rival-a.png Rival
+438 frlg-elitefour-champ.png Elite4
+439 frlg-elitefour-champ.png Elite4
+440 frlg-elitefour-champ.png Elite4
+441 frlg-channeler.png Other
+442 frlg-channeler.png Other
+443 frlg-channeler.png Other
+444 frlg-channeler.png Other
+445 frlg-channeler.png Other
+446 frlg-channeler.png Other
+447 frlg-channeler.png Other
+448 frlg-channeler.png Other
+449 frlg-channeler.png Other
+450 frlg-channeler.png Other
+451 frlg-channeler.png Other
+452 frlg-channeler.png Other
+453 frlg-channeler.png Other
+462 frlg-channeler.png Other
+463 frlg-channeler.png Other
+464 frlg-channeler.png Other
+465 frlg-hiker.png Other
+466 frlg-picnicker.png Other
+467 frlg-picnicker.png Other
+468 frlg-picnicker.png Other
+469 frlg-picnicker.png Other
+470 frlg-biker.png Other
+471 frlg-camper.png Other
+472 frlg-picnicker.png Other
+473 frlg-picnicker.png Other
+474 frlg-picnicker.png Other
+475 frlg-picnicker.png Other
+476 frlg-picnicker.png Other
+477 frlg-camper.png Other
+478 frlg-picnicker.png Other
+479 frlg-picnicker.png Other
+480 frlg-picnicker.png Other
+481 frlg-picnicker.png Other
+482 frlg-gentleman.png Other
+483 frlg-gentleman.png Other
+484 frlg-twins.png Other
+485 frlg-cool-couple.png Other
+486 frlg-young-couple.png Other
+487 frlg-twins.png Other
+488 frlg-crush-kin.png Other
+489 frlg-young-couple.png Other
+490 frlg-sis-and-bro.png Other
+491 frlg-sis-and-bro.png Other
+516 frlg-team-rocket-grunt.png Other
+517 frlg-psychic.png Other
+518 frlg-crush-girl.png Other
+519 frlg-tuber.png Other
+520 frlg-pkmn-breeder.png Other
+521 frlg-pkmn-ranger.png Other
+522 frlg-pkmn-ranger.png Other
+523 frlg-aroma-lady.png Other
+524 frlg-ruin-maniac.png Other
+525 frlg-lady.png Other
+526 frlg-painter.png Other
+527 frlg-biker.png Other
+528 frlg-biker.png Other
+529 frlg-biker.png Other
+531 frlg-bug-catcher.png Other
+532 frlg-bug-catcher.png Other
+534 frlg-youngster.png Other
+535 frlg-biker.png Other
+536 frlg-biker.png Other
+537 frlg-team-rocket-grunt.png Other
+538 frlg-team-rocket-grunt.png Other
+539 frlg-team-rocket-grunt.png Other
+540 frlg-team-rocket-grunt.png Other
+541 frlg-team-rocket-grunt.png Other
+542 frlg-team-rocket-grunt.png Other
+543 frlg-team-rocket-grunt.png Other
+544 frlg-team-rocket-grunt.png Other
+545 frlg-scientist.png Other
+546 frlg-swimmer-f.png Other
+547 frlg-swimmer-f.png Other
+548 frlg-swimmer-f.png Other
+549 frlg-swimmer-m.png Other
+550 frlg-swimmer-m.png Other
+551 frlg-fisherman.png Other
+552 frlg-crush-girl.png Other
+553 frlg-blackbelt.png Other
+554 frlg-blackbelt.png Other
+555 frlg-camper.png Other
+556 frlg-picnicker.png Other
+557 frlg-crush-kin.png Other
+558 frlg-aroma-lady.png Other
+559 frlg-tuber.png Other
+560 frlg-twins.png Other
+561 frlg-swimmer-f.png Other
+562 frlg-painter.png Other
+563 frlg-painter.png Other
+564 frlg-lady.png Other
+565 frlg-youngster.png Other
+566 frlg-swimmer-m.png Other
+567 frlg-team-rocket-grunt.png Other
+568 frlg-team-rocket-grunt.png Other
+569 frlg-team-rocket-grunt.png Other
+570 frlg-bird-keeper.png Other
+571 frlg-bird-keeper.png Other
+572 frlg-bird-keeper.png Other
+573 frlg-fisherman.png Other
+574 frlg-swimmer-m.png Other
+575 frlg-swimmer-f.png Other
+576 frlg-sis-and-bro.png Other
+577 frlg-aroma-lady.png Other
+578 frlg-swimmer-m.png Other
+579 frlg-swimmer-f.png Other
+580 frlg-twins.png Other
+581 frlg-hiker.png Other
+582 frlg-ruin-maniac.png Other
+583 frlg-ruin-maniac.png Other
+584 frlg-hiker.png Other
+585 frlg-pokemaniac.png Other
+586 frlg-psychic.png Other
+587 frlg-psychic.png Other
+588 frlg-aroma-lady.png Other
+589 frlg-young-couple.png Other
+590 frlg-juggler.png Other
+591 frlg-crush-girl.png Other
+592 frlg-crush-girl.png Other
+593 frlg-tamer.png Other
+595 frlg-pkmn-ranger.png Other
+596 frlg-pkmn-ranger.png Other
+597 frlg-pkmn-ranger.png Other
+598 frlg-pkmn-ranger.png Other
+599 frlg-cooltrainer.png Other
+600 frlg-cooltrainer.png Other
+601 frlg-cool-couple.png Other
+606 frlg-lady.png Other
+607 frlg-ruin-maniac.png Other
+608 frlg-psychic.png Other
+609 frlg-pkmn-breeder.png Other
+610 frlg-pkmn-breeder.png Other
+611 frlg-bug-catcher.png Other
+612 frlg-bug-catcher.png Other
+613 frlg-bug-catcher.png Other
+614 frlg-youngster.png Other
+615 frlg-youngster.png Other
+616 frlg-lass.png Other
+617 frlg-lass.png Other
+618 frlg-camper.png Other
+619 frlg-picnicker.png Other
+620 frlg-ruin-maniac.png Other
+742 frlg-cue-ball.png Other

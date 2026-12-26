@@ -1,545 +1,545 @@
-1 rse-hiker.png
-2 rse-team-aqua-grunt.png
-3 rse-team-aqua-grunt.png
-4 rse-team-aqua-grunt.png
-5 rse-team-aqua-grunt.png
-6 rse-team-aqua-grunt.png
-7 rse-team-aqua-grunt.png
-8 rse-team-aqua-grunt.png
-9 rse-pkmn-breeder.png
-10 rse-team-aqua-grunt.png
-11 rse-cooltrainer.png
-12 rse-bird-keeper.png
-13 rse-collector.png
-14 rse-team-aqua-grunt.png
-15 rse-swimmer-m.png
-16 rse-team-aqua-grunt.png
-17 rse-team-aqua-grunt.png
-18 rse-team-aqua-grunt.png
-19 rse-team-aqua-grunt.png
-20 rse-team-aqua-grunt.png
-21 rse-team-aqua-grunt.png
-22 rse-team-magma-grunt.png
-23 rse-team-aqua-grunt.png
-24 rse-team-aqua-grunt.png
-25 rse-team-aqua-grunt.png
-26 rse-team-aqua-grunt.png
-27 rse-team-aqua-grunt.png
-28 rse-team-aqua-grunt.png
-29 rse-expert.png
-30 rse-matt.png
-31 rse-blackbelt.png
-32 rse-shelly.png
-33 rse-shelly.png
-34 rse-archie.png
-35 rse-hex-maniac.png
-36 rse-aroma-lady.png
-37 rse-aroma-lady.png
-38 rse-cooltrainer.png
-39 rse-aroma-lady.png
-44 rse-ruin-maniac.png
-45 rse-ruin-maniac.png
-46 rse-ruin-maniac.png
-51 rse-interviewer.png
-52 rse-interviewer.png
-53 rse-interviewer.png
-57 rse-tuber.png
-58 rse-tuber.png
-59 rse-tuber.png
-64 rse-tuber.png
-65 rse-tuber.png
-66 rse-tuber.png
-71 rse-cooltrainer.png
-72 rse-cooltrainer.png
-73 rse-cooltrainer.png
-74 rse-cooltrainer.png
-75 rse-cooltrainer.png
-76 rse-cooltrainer.png
-77 rse-cooltrainer.png
-78 rse-cooltrainer.png
-79 rse-cooltrainer.png
-80 rse-cooltrainer.png
-81 rse-cooltrainer.png
-82 rse-cooltrainer.png
-83 rse-cooltrainer.png
-88 rse-cooltrainer.png
-89 rse-cooltrainer.png
-90 rse-cooltrainer.png
-91 rse-cooltrainer.png
-92 rse-cooltrainer.png
-93 rse-cooltrainer.png
-94 rse-cooltrainer.png
-95 rse-cooltrainer.png
-96 rse-cooltrainer.png
-97 rse-cooltrainer.png
-98 rse-cooltrainer.png
-99 rse-cooltrainer.png
-100 rse-cooltrainer.png
-105 rse-hex-maniac.png
-106 rse-hex-maniac.png
-107 rse-hex-maniac.png
-108 rse-hex-maniac.png
-109 rse-hex-maniac.png
-114 rse-lady.png
-115 rse-lady.png
-116 rse-team-magma-grunt.png
-118 rse-lady.png
-119 rse-lady.png
-124 rse-beauty.png
-125 rse-beauty.png
-126 rse-beauty.png
-127 rse-beauty.png
-128 rse-beauty.png
-129 rse-beauty.png
-130 rse-beauty.png
-131 rse-beauty.png
-136 rse-rich-boy.png
-137 rse-expert.png
-138 rse-rich-boy.png
-143 rse-pokemaniac.png
-144 rse-beauty.png
-145 rse-pokemaniac.png
-146 rse-team-magma-grunt.png
-151 rse-swimmer-m.png
-152 rse-swimmer-m.png
-153 rse-swimmer-m.png
-154 rse-swimmer-m.png
-155 rse-swimmer-m.png
-156 rse-swimmer-m.png
-157 rse-swimmer-m.png
-158 rse-swimmer-m.png
-159 rse-swimmer-m.png
-160 rse-swimmer-m.png
-161 rse-swimmer-m.png
-162 rse-swimmer-m.png
-163 rse-swimmer-m.png
-164 rse-swimmer-m.png
-165 rse-swimmer-m.png
-166 rse-swimmer-m.png
-167 rse-swimmer-m.png
-168 rse-swimmer-m.png
-169 rse-swimmer-m.png
-170 rse-swimmer-m.png
-171 rse-swimmer-m.png
-172 rse-swimmer-m.png
-174 rse-swimmer-m.png
-179 rse-blackbelt.png
-180 rse-blackbelt.png
-181 rse-blackbelt.png
-182 rse-blackbelt.png
-183 rse-blackbelt.png
-188 rse-blackbelt.png
-189 rse-blackbelt.png
-190 rse-blackbelt.png
-191 rse-guitarist.png
-192 rse-team-aqua-grunt.png
-193 rse-team-aqua-grunt.png
-194 rse-guitarist.png
-195 rse-guitarist.png
-196 rse-guitarist.png
-201 rse-kindler.png
-202 rse-kindler.png
-203 rse-kindler.png
-204 rse-kindler.png
-205 rse-kindler.png
-206 rse-kindler.png
-211 rse-camper.png
-212 rse-camper.png
-213 rse-camper.png
-214 rse-camper.png
-215 rse-camper.png
-216 rse-camper.png
-217 rse-picnicker.png
-218 rse-camper.png
-223 rse-bug-maniac.png
-224 rse-bug-maniac.png
-225 rse-bug-maniac.png
-226 rse-bug-maniac.png
-227 rse-bug-maniac.png
-232 rse-psychic.png
-233 rse-psychic.png
-234 rse-psychic.png
-235 rse-psychic.png
-236 rse-psychic.png
-237 rse-psychic.png
-238 rse-psychic.png
-243 rse-psychic.png
-244 rse-psychic.png
-245 rse-psychic.png
-246 rse-psychic.png
-247 rse-psychic.png
-248 rse-psychic.png
-249 rse-psychic.png
-254 rse-gentleman.png
-255 rse-gentleman.png
-256 rse-gentleman.png
-261 rse-elitefour-1.png
-262 rse-elitefour-2.png
-263 rse-elitefour-3.png
-264 rse-elitefour-4.png
-265 rse-gymleader-1.png
-266 rse-gymleader-2.png
-267 rse-gymleader-3.png
-268 rse-gymleader-4.png
-269 rse-gymleader-5.png
-270 rse-gymleader-6.png
-271 rse-gymleader-7.png
-272 rse-gymleader-8-e.png
-273 rse-school-kid.png
-274 rse-school-kid.png
-275 rse-school-kid.png
-280 rse-school-kid.png
-281 rse-school-kid.png
-286 rse-sr-and-jr.png
-287 rse-sr-and-jr.png
-292 rse-pokefan.png
-293 rse-pokefan.png
-294 rse-pokefan.png
-299 rse-pokefan.png
-300 rse-pokefan.png
-301 rse-pokefan.png
-302 rse-pokefan.png
-307 rse-expert.png
-312 rse-expert.png
-313 rse-expert.png
-318 rse-youngster.png
-319 rse-youngster.png
-320 rse-youngster.png
-321 rse-youngster.png
-322 rse-youngster.png
-323 rse-youngster.png
-324 rse-cooltrainer.png
-325 rse-cooltrainer.png
-326 rse-youngster.png
-327 rse-youngster.png
-332 rse-youngster.png
-333 rse-youngster.png
-334 rse-youngster.png
-335 rse-elitefour-champ-e.png
-336 rse-fisherman.png
-337 rse-fisherman.png
-338 rse-fisherman.png
-339 rse-fisherman.png
-340 rse-fisherman.png
-342 rse-fisherman.png
-343 rse-fisherman.png
-344 rse-fisherman.png
-345 rse-fisherman.png
-350 rse-fisherman.png
-351 rse-triathlete.png
-352 rse-triathlete.png
-353 rse-triathlete.png
-358 rse-triathlete.png
-359 rse-triathlete.png
-364 rse-triathlete.png
-369 rse-triathlete.png
-374 rse-triathlete.png
-375 rse-youngster.png
-376 rse-triathlete.png
-377 rse-triathlete.png
-378 rse-triathlete.png
-383 rse-triathlete.png
-384 rse-triathlete.png
-385 rse-triathlete.png
-386 rse-triathlete.png
-387 rse-triathlete.png
-392 rse-dragon-tamer.png
-397 rse-dragon-tamer.png
-398 rse-bird-keeper.png
-399 rse-bird-keeper.png
-400 rse-bird-keeper.png
-401 rse-bird-keeper.png
-402 rse-bird-keeper.png
-403 rse-bird-keeper.png
-404 rse-bird-keeper.png
-405 rse-bird-keeper.png
-406 rse-bird-keeper.png
-407 rse-bird-keeper.png
-408 rse-bird-keeper.png
-413 rse-bird-keeper.png
-414 rse-bird-keeper.png
-415 rse-ninja-boy.png
-416 rse-ninja-boy.png
-417 rse-cooltrainer.png
-418 rse-tuber.png
-419 rse-ninja-boy.png
-420 rse-ninja-boy.png
-425 rse-battle-girl.png
-426 rse-battle-girl.png
-427 rse-battle-girl.png
-428 rse-battle-girl.png
-429 rse-battle-girl.png
-434 rse-parasol-lady.png
-435 rse-parasol-lady.png
-436 rse-parasol-lady.png
-441 rse-swimmer-f.png
-442 rse-swimmer-f.png
-443 rse-swimmer-f.png
-444 rse-swimmer-f.png
-445 rse-swimmer-f.png
-446 rse-swimmer-f.png
-447 rse-swimmer-f.png
-448 rse-swimmer-f.png
-449 rse-swimmer-f.png
-450 rse-swimmer-f.png
-451 rse-swimmer-f.png
-452 rse-swimmer-f.png
-453 rse-swimmer-f.png
-454 rse-swimmer-f.png
-455 rse-swimmer-f.png
-456 rse-swimmer-f.png
-457 rse-swimmer-f.png
-458 rse-swimmer-f.png
-459 rse-swimmer-f.png
-460 rse-swimmer-f.png
-461 rse-swimmer-f.png
-463 rse-swimmer-f.png
-464 rse-swimmer-f.png
-469 rse-picnicker.png
-470 rse-picnicker.png
-471 rse-picnicker.png
-472 rse-picnicker.png
-473 rse-picnicker.png
-474 rse-picnicker.png
-475 rse-psychic.png
-476 rse-picnicker.png
-481 rse-twins.png
-483 rse-twins.png
-484 rse-twins.png
-490 rse-sailor.png
-491 rse-sailor.png
-492 rse-sailor.png
-493 rse-sailor.png
-494 rse-sailor.png
-495 rse-sailor.png
-496 rse-sailor.png
-501 rse-hiker.png
-502 rse-pokefan.png
-503 rse-cooltrainer.png
-504 rse-ninja-boy.png
-505 rse-parasol-lady.png
-506 rse-expert.png
-507 rse-sailor.png
-508 rse-cooltrainer.png
-509 rse-battle-girl.png
-510 rse-sailor.png
-511 rse-expert.png
-512 rse-collector.png
-513 rse-collector.png
-514 rse-tabitha.png
-519 rse-wally.png
-520 rse-rival-brendan-e.png
-521 rse-rival-brendan-e.png
-522 rse-rival-brendan-e.png
-523 rse-rival-brendan-e.png
-524 rse-rival-brendan-e.png
-525 rse-rival-brendan-e.png
-526 rse-rival-brendan-e.png
-527 rse-rival-brendan-e.png
-528 rse-rival-brendan-e.png
-529 rse-rival-may-e.png
-530 rse-rival-may-e.png
-531 rse-rival-may-e.png
-532 rse-rival-may-e.png
-533 rse-rival-may-e.png
-534 rse-rival-may-e.png
-535 rse-rival-may-e.png
-536 rse-rival-may-e.png
-537 rse-rival-may-e.png
-538 rse-pkmn-breeder.png
-539 rse-bug-catcher.png
-540 rse-cooltrainer.png
-545 rse-pkmn-breeder.png
-546 rse-cooltrainer.png
-547 rse-ruin-maniac.png
-552 rse-pkmn-ranger.png
-553 rse-pkmn-ranger.png
-554 rse-pkmn-ranger.png
-559 rse-pkmn-ranger.png
-560 rse-pkmn-ranger.png
-561 rse-pkmn-ranger.png
-566 rse-triathlete.png
-567 rse-team-aqua-grunt.png
-569 rse-team-aqua-grunt.png
-570 rse-team-magma-grunt.png
-571 rse-hiker.png
-572 rse-sailor.png
-573 rse-battle-girl.png
-574 rse-blackbelt.png
-575 rse-hex-maniac.png
-576 rse-swimmer-m.png
-577 rse-cooltrainer.png
-578 rse-swimmer-m.png
-579 rse-team-magma-grunt.png
-580 rse-swimmer-m.png
-582 rse-gentleman.png
-583 rse-hex-maniac.png
-584 rse-gentleman.png
-585 rse-psychic.png
-586 rse-team-magma-grunt.png
-587 rse-team-magma-grunt.png
-588 rse-team-magma-grunt.png
-589 rse-team-magma-grunt.png
-590 rse-team-magma-grunt.png
-591 rse-psychic.png
-592 rse-rival-brendan-e.png
-593 rse-rival-brendan-e.png
-594 rse-expert.png
-595 rse-triathlete.png
-596 rse-team-aqua-grunt.png
-597 rse-tabitha.png
-598 rse-cooltrainer.png
-599 rse-rival-brendan-e.png
-600 rse-rival-may-e.png
-601 rse-maxie.png
-602 rse-maxie.png
-603 rse-lass.png
-604 rse-lass.png
-605 rse-lass.png
-606 rse-lass.png
-611 rse-lass.png
-612 rse-lass.png
-613 rse-lass.png
-614 rse-lass.png
-615 rse-bug-catcher.png
-616 rse-bug-catcher.png
-617 rse-bug-catcher.png
-618 rse-bug-catcher.png
-619 rse-bug-catcher.png
-620 rse-bug-catcher.png
-621 rse-bug-catcher.png
-626 rse-hiker.png
-627 rse-hiker.png
-628 rse-hiker.png
-629 rse-hiker.png
-630 rse-hiker.png
-631 rse-hiker.png
-632 rse-hiker.png
-635 rse-hiker.png
-640 rse-young-couple.png
-641 rse-young-couple.png
-642 rse-young-couple.png
-647 rse-beauty.png
-648 rse-cooltrainer.png
-649 rse-battle-girl.png
-650 rse-battle-girl.png
-651 rse-ninja-boy.png
-652 rse-ninja-boy.png
-653 rse-ninja-boy.png
-654 rse-camper.png
-655 rse-picnicker.png
-656 rse-wally.png
-661 rse-rival-brendan-e.png
-662 rse-rival-brendan-e.png
-663 rse-rival-brendan-e.png
-664 rse-rival-may-e.png
-665 rse-rival-may-e.png
-666 rse-rival-may-e.png
-667 rse-fisherman.png
-668 rse-fisherman.png
-669 rse-fisherman.png
-670 rse-cooltrainer.png
-671 rse-cooltrainer.png
-672 rse-blackbelt.png
-673 rse-fisherman.png
-674 rse-bird-keeper.png
-675 rse-swimmer-m.png
-676 rse-swimmer-f.png
-677 rse-twins.png
-678 rse-sr-and-jr.png
-679 rse-sr-and-jr.png
-680 rse-young-couple.png
-681 rse-old-couple.png
-686 rse-sis-and-bro.png
-687 rse-sis-and-bro.png
-692 rse-sis-and-bro.png
-693 rse-fisherman.png
-694 rse-rich-boy.png
-695 rse-lady.png
-696 rse-fisherman.png
-697 rse-tuber.png
-698 rse-tuber.png
-699 rse-pokefan.png
-700 rse-guitarist.png
-701 rse-triathlete.png
-702 rse-guitarist.png
-703 rse-blackbelt.png
-704 rse-camper.png
-705 rse-aroma-lady.png
-706 rse-picnicker.png
-707 rse-kindler.png
-708 rse-picnicker.png
-709 rse-bird-keeper.png
-710 rse-camper.png
-711 rse-pokemaniac.png
-712 rse-picnicker.png
-713 rse-fisherman.png
-714 rse-picnicker.png
-715 rse-youngster.png
-716 rse-team-magma-grunt.png
-717 rse-team-magma-grunt.png
-718 rse-team-magma-grunt.png
-719 rse-team-magma-grunt.png
-720 rse-team-magma-grunt.png
-721 rse-team-magma-grunt.png
-722 rse-team-magma-grunt.png
-723 rse-team-magma-grunt.png
-724 rse-team-magma-grunt.png
-725 rse-team-magma-grunt.png
-726 rse-team-magma-grunt.png
-727 rse-team-magma-grunt.png
-728 rse-team-magma-grunt.png
-729 rse-team-magma-grunt.png
-730 rse-team-magma-grunt.png
-731 rse-team-magma-grunt.png
-732 rse-tabitha.png
-733 rse-cooltrainer.png
-734 rse-maxie.png
-735 rse-swimmer-m.png
-736 rse-swimmer-f.png
-737 rse-ruin-maniac.png
-738 rse-bird-keeper.png
-739 rse-triathlete.png
-740 rse-sailor.png
-741 rse-cooltrainer.png
-742 rse-bird-keeper.png
-743 rse-picnicker.png
-744 rse-ruin-maniac.png
-745 rse-camper.png
-746 rse-kindler.png
-747 rse-aroma-lady.png
-748 rse-triathlete.png
-749 rse-ninja-boy.png
-750 rse-psychic.png
-751 rse-battle-girl.png
-752 rse-psychic.png
-753 rse-hiker.png
-754 rse-youngster.png
-755 rse-triathlete.png
-756 rse-psychic.png
-757 rse-battle-girl.png
-758 rse-expert.png
-759 rse-guitarist.png
-760 rse-kindler.png
-761 rse-parasol-lady.png
-762 rse-cooltrainer.png
-763 rse-battle-girl.png
-764 rse-bug-maniac.png
-765 rse-pkmn-breeder.png
-766 rse-pkmn-breeder.png
-767 rse-cooltrainer.png
-768 rse-rival-may-e.png
-769 rse-rival-may-e.png
-802 rse-bug-maniac.png
-803 rse-bird-keeper.png
-804 rse-steven.png
-805 rse-unknown.png
-806 rse-unknown.png
-807 rse-unknown.png
-808 rse-unknown.png
-809 rse-unknown.png
-810 rse-unknown.png
-811 rse-unknown.png
-848 rse-psychic.png
-849 rse-psychic.png
-850 rse-gentleman.png
+1 rse-hiker.png Other
+2 rse-team-aqua-grunt.png Other
+3 rse-team-aqua-grunt.png Other
+4 rse-team-aqua-grunt.png Other
+5 rse-team-aqua-grunt.png Other
+6 rse-team-aqua-grunt.png Other
+7 rse-team-aqua-grunt.png Other
+8 rse-team-aqua-grunt.png Other
+9 rse-pkmn-breeder.png Other
+10 rse-team-aqua-grunt.png Other
+11 rse-cooltrainer.png Other
+12 rse-bird-keeper.png Other
+13 rse-collector.png Other
+14 rse-team-aqua-grunt.png Other
+15 rse-swimmer-m.png Other
+16 rse-team-aqua-grunt.png Other
+17 rse-team-aqua-grunt.png Other
+18 rse-team-aqua-grunt.png Other
+19 rse-team-aqua-grunt.png Other
+20 rse-team-aqua-grunt.png Other
+21 rse-team-aqua-grunt.png Other
+22 rse-team-magma-grunt.png Other
+23 rse-team-aqua-grunt.png Other
+24 rse-team-aqua-grunt.png Other
+25 rse-team-aqua-grunt.png Other
+26 rse-team-aqua-grunt.png Other
+27 rse-team-aqua-grunt.png Other
+28 rse-team-aqua-grunt.png Other
+29 rse-expert.png Other
+30 rse-matt.png Boss
+31 rse-blackbelt.png Other
+32 rse-shelly.png Boss
+33 rse-shelly.png Boss
+34 rse-archie.png Boss
+35 rse-hex-maniac.png Other
+36 rse-aroma-lady.png Other
+37 rse-aroma-lady.png Other
+38 rse-cooltrainer.png Other
+39 rse-aroma-lady.png Other
+44 rse-ruin-maniac.png Other
+45 rse-ruin-maniac.png Other
+46 rse-ruin-maniac.png Other
+51 rse-interviewer.png Other
+52 rse-interviewer.png Other
+53 rse-interviewer.png Other
+57 rse-tuber.png Other
+58 rse-tuber.png Other
+59 rse-tuber.png Other
+64 rse-tuber.png Other
+65 rse-tuber.png Other
+66 rse-tuber.png Other
+71 rse-cooltrainer.png Other
+72 rse-cooltrainer.png Other
+73 rse-cooltrainer.png Other
+74 rse-cooltrainer.png Other
+75 rse-cooltrainer.png Other
+76 rse-cooltrainer.png Other
+77 rse-cooltrainer.png Other
+78 rse-cooltrainer.png Other
+79 rse-cooltrainer.png Other
+80 rse-cooltrainer.png Other
+81 rse-cooltrainer.png Other
+82 rse-cooltrainer.png Other
+83 rse-cooltrainer.png Other
+88 rse-cooltrainer.png Other
+89 rse-cooltrainer.png Other
+90 rse-cooltrainer.png Other
+91 rse-cooltrainer.png Other
+92 rse-cooltrainer.png Other
+93 rse-cooltrainer.png Other
+94 rse-cooltrainer.png Other
+95 rse-cooltrainer.png Other
+96 rse-cooltrainer.png Other
+97 rse-cooltrainer.png Other
+98 rse-cooltrainer.png Other
+99 rse-cooltrainer.png Other
+100 rse-cooltrainer.png Other
+105 rse-hex-maniac.png Other
+106 rse-hex-maniac.png Other
+107 rse-hex-maniac.png Other
+108 rse-hex-maniac.png Other
+109 rse-hex-maniac.png Other
+114 rse-lady.png Other
+115 rse-lady.png Other
+116 rse-team-magma-grunt.png Other
+118 rse-lady.png Other
+119 rse-lady.png Other
+124 rse-beauty.png Other
+125 rse-beauty.png Other
+126 rse-beauty.png Other
+127 rse-beauty.png Other
+128 rse-beauty.png Other
+129 rse-beauty.png Other
+130 rse-beauty.png Other
+131 rse-beauty.png Other
+136 rse-rich-boy.png Other
+137 rse-expert.png Other
+138 rse-rich-boy.png Other
+143 rse-pokemaniac.png Other
+144 rse-beauty.png Other
+145 rse-pokemaniac.png Other
+146 rse-team-magma-grunt.png Other
+151 rse-swimmer-m.png Other
+152 rse-swimmer-m.png Other
+153 rse-swimmer-m.png Other
+154 rse-swimmer-m.png Other
+155 rse-swimmer-m.png Other
+156 rse-swimmer-m.png Other
+157 rse-swimmer-m.png Other
+158 rse-swimmer-m.png Other
+159 rse-swimmer-m.png Other
+160 rse-swimmer-m.png Other
+161 rse-swimmer-m.png Other
+162 rse-swimmer-m.png Other
+163 rse-swimmer-m.png Other
+164 rse-swimmer-m.png Other
+165 rse-swimmer-m.png Other
+166 rse-swimmer-m.png Other
+167 rse-swimmer-m.png Other
+168 rse-swimmer-m.png Other
+169 rse-swimmer-m.png Other
+170 rse-swimmer-m.png Other
+171 rse-swimmer-m.png Other
+172 rse-swimmer-m.png Other
+174 rse-swimmer-m.png Other
+179 rse-blackbelt.png Other
+180 rse-blackbelt.png Other
+181 rse-blackbelt.png Other
+182 rse-blackbelt.png Other
+183 rse-blackbelt.png Other
+188 rse-blackbelt.png Other
+189 rse-blackbelt.png Other
+190 rse-blackbelt.png Other
+191 rse-guitarist.png Other
+192 rse-team-aqua-grunt.png Other
+193 rse-team-aqua-grunt.png Other
+194 rse-guitarist.png Other
+195 rse-guitarist.png Other
+196 rse-guitarist.png Other
+201 rse-kindler.png Other
+202 rse-kindler.png Other
+203 rse-kindler.png Other
+204 rse-kindler.png Other
+205 rse-kindler.png Other
+206 rse-kindler.png Other
+211 rse-camper.png Other
+212 rse-camper.png Other
+213 rse-camper.png Other
+214 rse-camper.png Other
+215 rse-camper.png Other
+216 rse-camper.png Other
+217 rse-picnicker.png Other
+218 rse-camper.png Other
+223 rse-bug-maniac.png Other
+224 rse-bug-maniac.png Other
+225 rse-bug-maniac.png Other
+226 rse-bug-maniac.png Other
+227 rse-bug-maniac.png Other
+232 rse-psychic.png Other
+233 rse-psychic.png Other
+234 rse-psychic.png Other
+235 rse-psychic.png Other
+236 rse-psychic.png Other
+237 rse-psychic.png Other
+238 rse-psychic.png Other
+243 rse-psychic.png Other
+244 rse-psychic.png Other
+245 rse-psychic.png Other
+246 rse-psychic.png Other
+247 rse-psychic.png Other
+248 rse-psychic.png Other
+249 rse-psychic.png Other
+254 rse-gentleman.png Other
+255 rse-gentleman.png Other
+256 rse-gentleman.png Other
+261 rse-elitefour-1.png Elite4
+262 rse-elitefour-2.png Elite4
+263 rse-elitefour-3.png Elite4
+264 rse-elitefour-4.png Elite4
+265 rse-gymleader-1.png Gym
+266 rse-gymleader-2.png Gym
+267 rse-gymleader-3.png Gym
+268 rse-gymleader-4.png Gym
+269 rse-gymleader-5.png Gym
+270 rse-gymleader-6.png Gym
+271 rse-gymleader-7.png Gym
+272 rse-gymleader-8-e.png Gym
+273 rse-school-kid.png Other
+274 rse-school-kid.png Other
+275 rse-school-kid.png Other
+280 rse-school-kid.png Other
+281 rse-school-kid.png Other
+286 rse-sr-and-jr.png Other
+287 rse-sr-and-jr.png Other
+292 rse-pokefan.png Other
+293 rse-pokefan.png Other
+294 rse-pokefan.png Other
+299 rse-pokefan.png Other
+300 rse-pokefan.png Other
+301 rse-pokefan.png Other
+302 rse-pokefan.png Other
+307 rse-expert.png Other
+312 rse-expert.png Other
+313 rse-expert.png Other
+318 rse-youngster.png Other
+319 rse-youngster.png Other
+320 rse-youngster.png Other
+321 rse-youngster.png Other
+322 rse-youngster.png Other
+323 rse-youngster.png Other
+324 rse-cooltrainer.png Other
+325 rse-cooltrainer.png Other
+326 rse-youngster.png Other
+327 rse-youngster.png Other
+332 rse-youngster.png Other
+333 rse-youngster.png Other
+334 rse-youngster.png Other
+335 rse-elitefour-champ-e.png Elite4
+336 rse-fisherman.png Other
+337 rse-fisherman.png Other
+338 rse-fisherman.png Other
+339 rse-fisherman.png Other
+340 rse-fisherman.png Other
+342 rse-fisherman.png Other
+343 rse-fisherman.png Other
+344 rse-fisherman.png Other
+345 rse-fisherman.png Other
+350 rse-fisherman.png Other
+351 rse-triathlete.png Other
+352 rse-triathlete.png Other
+353 rse-triathlete.png Other
+358 rse-triathlete.png Other
+359 rse-triathlete.png Other
+364 rse-triathlete.png Other
+369 rse-triathlete.png Other
+374 rse-triathlete.png Other
+375 rse-youngster.png Other
+376 rse-triathlete.png Other
+377 rse-triathlete.png Other
+378 rse-triathlete.png Other
+383 rse-triathlete.png Other
+384 rse-triathlete.png Other
+385 rse-triathlete.png Other
+386 rse-triathlete.png Other
+387 rse-triathlete.png Other
+392 rse-dragon-tamer.png Other
+397 rse-dragon-tamer.png Other
+398 rse-bird-keeper.png Other
+399 rse-bird-keeper.png Other
+400 rse-bird-keeper.png Other
+401 rse-bird-keeper.png Other
+402 rse-bird-keeper.png Other
+403 rse-bird-keeper.png Other
+404 rse-bird-keeper.png Other
+405 rse-bird-keeper.png Other
+406 rse-bird-keeper.png Other
+407 rse-bird-keeper.png Other
+408 rse-bird-keeper.png Other
+413 rse-bird-keeper.png Other
+414 rse-bird-keeper.png Other
+415 rse-ninja-boy.png Other
+416 rse-ninja-boy.png Other
+417 rse-cooltrainer.png Other
+418 rse-tuber.png Other
+419 rse-ninja-boy.png Other
+420 rse-ninja-boy.png Other
+425 rse-battle-girl.png Other
+426 rse-battle-girl.png Other
+427 rse-battle-girl.png Other
+428 rse-battle-girl.png Other
+429 rse-battle-girl.png Other
+434 rse-parasol-lady.png Other
+435 rse-parasol-lady.png Other
+436 rse-parasol-lady.png Other
+441 rse-swimmer-f.png Other
+442 rse-swimmer-f.png Other
+443 rse-swimmer-f.png Other
+444 rse-swimmer-f.png Other
+445 rse-swimmer-f.png Other
+446 rse-swimmer-f.png Other
+447 rse-swimmer-f.png Other
+448 rse-swimmer-f.png Other
+449 rse-swimmer-f.png Other
+450 rse-swimmer-f.png Other
+451 rse-swimmer-f.png Other
+452 rse-swimmer-f.png Other
+453 rse-swimmer-f.png Other
+454 rse-swimmer-f.png Other
+455 rse-swimmer-f.png Other
+456 rse-swimmer-f.png Other
+457 rse-swimmer-f.png Other
+458 rse-swimmer-f.png Other
+459 rse-swimmer-f.png Other
+460 rse-swimmer-f.png Other
+461 rse-swimmer-f.png Other
+463 rse-swimmer-f.png Other
+464 rse-swimmer-f.png Other
+469 rse-picnicker.png Other
+470 rse-picnicker.png Other
+471 rse-picnicker.png Other
+472 rse-picnicker.png Other
+473 rse-picnicker.png Other
+474 rse-picnicker.png Other
+475 rse-psychic.png Other
+476 rse-picnicker.png Other
+481 rse-twins.png Other
+483 rse-twins.png Other
+484 rse-twins.png Other
+490 rse-sailor.png Other
+491 rse-sailor.png Other
+492 rse-sailor.png Other
+493 rse-sailor.png Other
+494 rse-sailor.png Other
+495 rse-sailor.png Other
+496 rse-sailor.png Other
+501 rse-hiker.png Other
+502 rse-pokefan.png Other
+503 rse-cooltrainer.png Other
+504 rse-ninja-boy.png Other
+505 rse-parasol-lady.png Other
+506 rse-expert.png Other
+507 rse-sailor.png Other
+508 rse-cooltrainer.png Other
+509 rse-battle-girl.png Other
+510 rse-sailor.png Other
+511 rse-expert.png Other
+512 rse-collector.png Other
+513 rse-collector.png Other
+514 rse-tabitha.png Boss
+519 rse-wally.png Boss
+520 rse-rival-brendan-e.png Rival
+521 rse-rival-brendan-e.png Rival
+522 rse-rival-brendan-e.png Rival
+523 rse-rival-brendan-e.png Rival
+524 rse-rival-brendan-e.png Rival
+525 rse-rival-brendan-e.png Rival
+526 rse-rival-brendan-e.png Rival
+527 rse-rival-brendan-e.png Rival
+528 rse-rival-brendan-e.png Rival
+529 rse-rival-may-e.png Rival
+530 rse-rival-may-e.png Rival
+531 rse-rival-may-e.png Rival
+532 rse-rival-may-e.png Rival
+533 rse-rival-may-e.png Rival
+534 rse-rival-may-e.png Rival
+535 rse-rival-may-e.png Rival
+536 rse-rival-may-e.png Rival
+537 rse-rival-may-e.png Rival
+538 rse-pkmn-breeder.png Other
+539 rse-bug-catcher.png Other
+540 rse-cooltrainer.png Other
+545 rse-pkmn-breeder.png Other
+546 rse-cooltrainer.png Other
+547 rse-ruin-maniac.png Other
+552 rse-pkmn-ranger.png Other
+553 rse-pkmn-ranger.png Other
+554 rse-pkmn-ranger.png Other
+559 rse-pkmn-ranger.png Other
+560 rse-pkmn-ranger.png Other
+561 rse-pkmn-ranger.png Other
+566 rse-triathlete.png Other
+567 rse-team-aqua-grunt.png Other
+569 rse-team-aqua-grunt.png Other
+570 rse-team-magma-grunt.png Other
+571 rse-hiker.png Other
+572 rse-sailor.png Other
+573 rse-battle-girl.png Other
+574 rse-blackbelt.png Other
+575 rse-hex-maniac.png Other
+576 rse-swimmer-m.png Other
+577 rse-cooltrainer.png Other
+578 rse-swimmer-m.png Other
+579 rse-team-magma-grunt.png Other
+580 rse-swimmer-m.png Other
+582 rse-gentleman.png Other
+583 rse-hex-maniac.png Other
+584 rse-gentleman.png Other
+585 rse-psychic.png Other
+586 rse-team-magma-grunt.png Other
+587 rse-team-magma-grunt.png Other
+588 rse-team-magma-grunt.png Other
+589 rse-team-magma-grunt.png Other
+590 rse-team-magma-grunt.png Other
+591 rse-psychic.png Other
+592 rse-rival-brendan-e.png Rival
+593 rse-rival-brendan-e.png Rival
+594 rse-expert.png Other
+595 rse-triathlete.png Other
+596 rse-team-aqua-grunt.png Other
+597 rse-tabitha.png Boss
+598 rse-cooltrainer.png Other
+599 rse-rival-brendan-e.png Rival
+600 rse-rival-may-e.png Rival
+601 rse-maxie.png Boss
+602 rse-maxie.png Boss
+603 rse-lass.png Other
+604 rse-lass.png Other
+605 rse-lass.png Other
+606 rse-lass.png Other
+611 rse-lass.png Other
+612 rse-lass.png Other
+613 rse-lass.png Other
+614 rse-lass.png Other
+615 rse-bug-catcher.png Other
+616 rse-bug-catcher.png Other
+617 rse-bug-catcher.png Other
+618 rse-bug-catcher.png Other
+619 rse-bug-catcher.png Other
+620 rse-bug-catcher.png Other
+621 rse-bug-catcher.png Other
+626 rse-hiker.png Other
+627 rse-hiker.png Other
+628 rse-hiker.png Other
+629 rse-hiker.png Other
+630 rse-hiker.png Other
+631 rse-hiker.png Other
+632 rse-hiker.png Other
+635 rse-hiker.png Other
+640 rse-young-couple.png Other
+641 rse-young-couple.png Other
+642 rse-young-couple.png Other
+647 rse-beauty.png Other
+648 rse-cooltrainer.png Other
+649 rse-battle-girl.png Other
+650 rse-battle-girl.png Other
+651 rse-ninja-boy.png Other
+652 rse-ninja-boy.png Other
+653 rse-ninja-boy.png Other
+654 rse-camper.png Other
+655 rse-picnicker.png Other
+656 rse-wally.png Boss
+661 rse-rival-brendan-e.png Rival
+662 rse-rival-brendan-e.png Rival
+663 rse-rival-brendan-e.png Rival
+664 rse-rival-may-e.png Rival
+665 rse-rival-may-e.png Rival
+666 rse-rival-may-e.png Rival
+667 rse-fisherman.png Other
+668 rse-fisherman.png Other
+669 rse-fisherman.png Other
+670 rse-cooltrainer.png Other
+671 rse-cooltrainer.png Other
+672 rse-blackbelt.png Other
+673 rse-fisherman.png Other
+674 rse-bird-keeper.png Other
+675 rse-swimmer-m.png Other
+676 rse-swimmer-f.png Other
+677 rse-twins.png Other
+678 rse-sr-and-jr.png Other
+679 rse-sr-and-jr.png Other
+680 rse-young-couple.png Other
+681 rse-old-couple.png Other
+686 rse-sis-and-bro.png Other
+687 rse-sis-and-bro.png Other
+692 rse-sis-and-bro.png Other
+693 rse-fisherman.png Other
+694 rse-rich-boy.png Other
+695 rse-lady.png Other
+696 rse-fisherman.png Other
+697 rse-tuber.png Other
+698 rse-tuber.png Other
+699 rse-pokefan.png Other
+700 rse-guitarist.png Other
+701 rse-triathlete.png Other
+702 rse-guitarist.png Other
+703 rse-blackbelt.png Other
+704 rse-camper.png Other
+705 rse-aroma-lady.png Other
+706 rse-picnicker.png Other
+707 rse-kindler.png Other
+708 rse-picnicker.png Other
+709 rse-bird-keeper.png Other
+710 rse-camper.png Other
+711 rse-pokemaniac.png Other
+712 rse-picnicker.png Other
+713 rse-fisherman.png Other
+714 rse-picnicker.png Other
+715 rse-youngster.png Other
+716 rse-team-magma-grunt.png Other
+717 rse-team-magma-grunt.png Other
+718 rse-team-magma-grunt.png Other
+719 rse-team-magma-grunt.png Other
+720 rse-team-magma-grunt.png Other
+721 rse-team-magma-grunt.png Other
+722 rse-team-magma-grunt.png Other
+723 rse-team-magma-grunt.png Other
+724 rse-team-magma-grunt.png Other
+725 rse-team-magma-grunt.png Other
+726 rse-team-magma-grunt.png Other
+727 rse-team-magma-grunt.png Other
+728 rse-team-magma-grunt.png Other
+729 rse-team-magma-grunt.png Other
+730 rse-team-magma-grunt.png Other
+731 rse-team-magma-grunt.png Other
+732 rse-tabitha.png Boss
+733 rse-cooltrainer.png Other
+734 rse-maxie.png Boss
+735 rse-swimmer-m.png Other
+736 rse-swimmer-f.png Other
+737 rse-ruin-maniac.png Other
+738 rse-bird-keeper.png Other
+739 rse-triathlete.png Other
+740 rse-sailor.png Other
+741 rse-cooltrainer.png Other
+742 rse-bird-keeper.png Other
+743 rse-picnicker.png Other
+744 rse-ruin-maniac.png Other
+745 rse-camper.png Other
+746 rse-kindler.png Other
+747 rse-aroma-lady.png Other
+748 rse-triathlete.png Other
+749 rse-ninja-boy.png Other
+750 rse-psychic.png Other
+751 rse-battle-girl.png Other
+752 rse-psychic.png Other
+753 rse-hiker.png Other
+754 rse-youngster.png Other
+755 rse-triathlete.png Other
+756 rse-psychic.png Other
+757 rse-battle-girl.png Other
+758 rse-expert.png Other
+759 rse-guitarist.png Other
+760 rse-kindler.png Other
+761 rse-parasol-lady.png Other
+762 rse-cooltrainer.png Other
+763 rse-battle-girl.png Other
+764 rse-bug-maniac.png Other
+765 rse-pkmn-breeder.png Other
+766 rse-pkmn-breeder.png Other
+767 rse-cooltrainer.png Other
+768 rse-rival-may-e.png Rival
+769 rse-rival-may-e.png Rival
+802 rse-bug-maniac.png Other
+803 rse-bird-keeper.png Other
+804 rse-steven.png Boss
+805 rse-unknown.png Other
+806 rse-unknown.png Other
+807 rse-unknown.png Other
+808 rse-unknown.png Other
+809 rse-unknown.png Other
+810 rse-unknown.png Other
+811 rse-unknown.png Other
+848 rse-psychic.png Other
+849 rse-psychic.png Other
+850 rse-gentleman.png Other

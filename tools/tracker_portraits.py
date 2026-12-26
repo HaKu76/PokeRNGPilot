@@ -29,7 +29,9 @@ for code in ("AXV", "AXP", "BPE", "BPR", "BPG"):
                 suffix = {"AXV": "-rs", "AXP": "-rs", "BPE": "-e"}.get(code, "")
             icon = prefix + filename[1:] + suffix + ".png"
             assert (source / icon).is_file(), icon
-            index[number] = icon
+            group = fields[fields.index("sgroup")+1][1:] if "sgroup" in fields else "Other"
+            assert group in ("Gym","Elite 4","Rival","Boss","Other")
+            index[number] = icon + " " + group.replace(" ", "")
             icons.add(icon)
     assert set(index) == ids, (code, ids - set(index))
     (dest / f"{code}.txt").write_bytes(
