@@ -1105,6 +1105,42 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
  $p=[Activator]::CreateInstance($t,@($code))
  try{
   $t.GetField('recordRoot',$f).SetValue($p,"$tmp/$code")
+  if($code -match '^(AX|BP)'){
+   $probe3=[Activator]::CreateInstance($t,@($code))
+   try{
+    $t.GetField('recordRoot',$f).SetValue($probe3,"$tmp/$code/probe3")
+    $t.GetField('trackedFoeMoves',$f).SetValue($probe3,$true)
+    $moves3=$t.GetMethod('ScreenMove',$f)
+    $seen3=$t.GetField('foeMoves',$f).GetValue($probe3)
+    $battle3=[string[]]@('','42','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','4 456 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','0 0')
+    $probe3.UpdateTeam($battle3,$null)
+    $t.GetField('pick',$f).SetValue($probe3,6)
+    if($moves3.Invoke($probe3,@(0)) -ne 0){throw "GBA initial PP $code"}
+    foreach($wrong in 'used3 7 456 1','used3 6 457 1','used3 6 456 165','used3 6 456 999','used3 6 456 55'){
+     $probe3.UpdateTeam([string[]]($battle3+@($wrong)),$null)
+     if($moves3.Invoke($probe3,@(0)) -ne 0){throw "GBA wrong action $code $wrong"}
+    }
+    $probe3.UpdateTeam([string[]]($battle3+@('used3 6 456 1')),$null)
+    if($moves3.Invoke($probe3,@(0)) -ne 1){throw "GBA reported move $code"}
+    foreach($move3 in 1,45,52,242){
+     $battle3[8]=$battle3[8].Replace(" $move3 10"," $move3 9")
+     $probe3.UpdateTeam($battle3,$null)
+     if($move3 -ne 242 -and $moves3.Invoke($probe3,@(0)) -ne $move3){throw "GBA move order $code $move3"}
+    }
+    if($moves3.Invoke($probe3,@(0)) -ne 1 -or ($seen3[[long]4].id -join ',') -ne '242,52,45,1'){throw "GBA all four moves $code"}
+    $battle3[8]='-'
+    $probe3.UpdateTeam($battle3,$null)
+    if($t.GetField('usedThisFight',$f).GetValue($probe3).Count){throw "GBA previous fight $code"}
+    $add3=$t.GetMethod('TrackSpeciesMoves',$f)
+    $species3=[long[]]::new(20)
+    $species3[0]=4;$species3[2]=9
+    foreach($m3 in 33,165,1){
+     $species3[12]=$m3
+     $add3.Invoke($probe3,@($species3.PSObject.BaseObject,1))
+    }
+    if(($seen3[[long]4].id -join ',') -ne '1,33,242,52,45' -or $seen3[[long]4][0].lastLevel -ne 9){throw "GBA species promotion $code"}
+   }finally{$probe3.Dispose()}
+  }
   $checkTeamGear={
    param($panel,$hostPanel,[string[]]$dataRows,$roster,[string]$positionLine)
    $rows=[string[]](@($dataRows|Where-Object {$_ -notmatch '^(trainer-active|trainer-gear|foe-slots) '})+@($positionLine))

@@ -2293,7 +2293,7 @@ public partial class Pilot {
      if(detail<0)msg=BuildDexHint("M",ScreenMove(hit-10),msg,NdsRows);
      else msg=UI.T("返回招式","Back to moves");
      int hoveredMove=ScreenMove(hit-10);
-     if(TrackingFoe&&hoveredMove>0&&MoveMayBeReplaced(foeMoves[ViewedMember[0]],hit-10,ViewedMember))
+     if(TrackingFoe&&hoveredMove>0&&!AllMovesObserved(ViewedMember)&&MoveMayBeReplaced(foeMoves[ViewedMember[0]],hit-10,ViewedMember))
       msg=UI.T("* 可能已替换","* Possibly replaced")+Environment.NewLine+msg;
      if(detail<0&&SameTypeBonus(hoveredMove,ViewedMember))msg=UI.T("本系加成 · 威力栏显示基础或当前威力，未计入加成","STAB applies · Listed power excludes this bonus")+Environment.NewLine+msg;
      string targets=detail<0?TargetHint(hoveredMove,hit-10):"";
@@ -2437,11 +2437,11 @@ public partial class Pilot {
    }
   }
   bool trackedFoeMoves;
-  bool TrackingFoe{get{return trackedFoeMoves&&NdsRows&&pick>=6;}}
+  bool TrackingFoe{get{return trackedFoeMoves&&(GbaTracker||NdsRows)&&pick>=6;}}
   int ScreenMove(int index){
    var mon=ViewedMember;
    if(mon==null||index<0||index>=4)return 0;
-   if(!TrackingFoe)return (int)mon[12+index*2];
+   if(!TrackingFoe||AllMovesObserved(mon))return (int)mon[12+index*2];
    List<HistoryEntry> rows;
    return foeMoves.TryGetValue(mon[0],out rows)&&index<rows.Count?rows[index].id:0;
   }
@@ -3050,8 +3050,39 @@ public partial class Pilot {
   // NDS BattleHandlerBase.checkEnemyPP records only moves with spent PP.
   // The old TSV format left field 5 at zero. Never infer usage from missing PP.
   readonly int[] baseMovePP;
+  // GBA member() supplies live PP. Keep per-battler evidence across switches
+  // but never use a previous fight or a log replay as the baseline.
+  readonly Dictionary<string,long[]> previousMoves=new Dictionary<string,long[]>();
+  readonly Dictionary<string,HashSet<long>> usedThisFight=new Dictionary<string,HashSet<long>>();
+  void ClearBattleMoves(){previousMoves.Clear();usedThisFight.Clear();}
+  bool AllMovesObserved(long[] mon){
+   HashSet<long> known;
+   if(!GbaTracker||!usedThisFight.TryGetValue(Identity(mon),out known)||known.Count<4)return false;
+   for(int i=12;i<20;i+=2)if(!known.Contains(mon[i]))return false;
+   return true;
+  }
+  int reportedGbaMove;
+  int ObserveGbaMoves(long[] mon){
+   string key=Identity(mon);
+   long[] before;
+   previousMoves.TryGetValue(key,out before);
+   previousMoves[key]=mon;
+   int used=0;
+   for(int i=12;i<20;i+=2){
+    long move=mon[i],pp=mon[i+1];
+    if(move<=0||move==165||move>=baseMovePP.Length)continue;
+    if(move!=reportedGbaMove&&(before==null||before[i]!=move||pp<0||
+       before[i+1]<=pp||before[i+1]>baseMovePP[move]*8/5))continue;
+    HashSet<long> known;
+    if(!usedThisFight.TryGetValue(key,out known))usedThisFight[key]=known=new HashSet<long>();
+    known.Add(move);
+    used|=1<<((i-12)/2);
+   }
+   return used;
+  }
   int ObservedMoveMask(long[] mon){
    if(loadingLog)return mon[5]>=0&&mon[5]<16?(int)mon[5]:0;
+   if(GbaTracker)return ObserveGbaMoves(mon);
    int mask=0;
    for(int slot=0;slot<4;slot++){
     long move=mon[12+2*slot],pp=mon[13+2*slot];
@@ -3066,12 +3097,15 @@ public partial class Pilot {
    for(int i=12;i<20;i+=2){
     if((used&(1<<((i-12)/2)))==0||mon[i]<=0||mon[i]>=moves.Length)continue;
     int id=(int)mon[i];
+    if(GbaTracker&&id==165)continue;
     var row=rows.Find(r=>r.id==id);
     if(row==null){
      row=new HistoryEntry(id,moves[id]);
-     if(rows.Count==4){rows.RemoveAt(3);rows.Insert(0,row);}
+     if(GbaTracker)rows.Insert(0,row);
+     else if(rows.Count==4){rows.RemoveAt(3);rows.Insert(0,row);}
      else rows.Add(row);
     }
+    else if(GbaTracker&&rows.IndexOf(row)>=4){rows.Remove(row);rows.Insert(0,row);}
     row.SeenAt((int)mon[2]);
    }
   }
@@ -3088,10 +3122,15 @@ public partial class Pilot {
   List<HistoryEntry> HistoryRows(){
    if(page==ViewPage.Seen)return seen;
    List<HistoryEntry> rows;
-   if(CanGroupMoves&&speciesHistory)return foeMoves.TryGetValue(ViewedMember[0],out rows)?rows:new List<HistoryEntry>();
+   if(CanGroupMoves&&speciesHistory||GbaSpeciesHistory){
+    if(!foeMoves.TryGetValue(ViewedMember[0],out rows))return new List<HistoryEntry>();
+    if(GbaSpeciesHistory){rows=new List<HistoryEntry>(rows);rows.Reverse();}
+    return rows;
+   }
    if(ViewedMember!=null&&history.TryGetValue(Identity(ViewedMember),out rows))return rows;
    return new List<HistoryEntry>();
   }
+  bool GbaSpeciesHistory{get{return IronHistory&&TrackingFoe&&ViewedMember!=null;}}
   bool IronHistory{get{return GbaTracker&&page==ViewPage.History;}}
   int HistorySize{get{return IronHistory?7:6;}}
   int HistoryPitch{get{return IronHistory?17:22;}}
@@ -3239,7 +3278,7 @@ public partial class Pilot {
    firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    wildLog.Clear();wildIdentities.Clear();wildByMap.Clear();wildByMethod.Clear();previewRoute=0;routePreviews.Clear();routeCards.Clear();HideRouteGrid();
-   records.Clear();history.Clear();foeMoves.Clear();speciesHistory=false;seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
+   records.Clear();history.Clear();foeMoves.Clear();ClearBattleMoves();speciesHistory=false;seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
    trainerEndFrame=null;trainerBattleRoute=0;
    ReadRepel(null);stepsBase=0;footerPage=1;recordFile=file;last=null;scroll=0;
    recordReadFailed=false;
@@ -3291,7 +3330,7 @@ public partial class Pilot {
   }
   string logError="";
   void LogMember(long[] mon,bool foe){
-   int used=NdsRows&&foe?ObservedMoveMask(mon):0;
+   int used=(GbaTracker||NdsRows)&&foe?ObservedMoveMask(mon):0;
    if(recordFile==null){if(used!=0)TrackSpeciesMoves(mon,used);return;}
    var entry=new long[mon.Length>=30?30:20];
    if(entry.Length==30)entry[29]=mon[29];
@@ -3437,7 +3476,7 @@ public partial class Pilot {
    stats=File.ReadAllLines(Asset("species"+suffix+".txt"));
    info=File.ReadAllLines(Asset("moves"+suffix+".txt"));
    baseMovePP=new int[info.Length+1];
-   if(NdsRows)for(int i=0;i<info.Length;i++){
+   if(NdsRows||GbaTracker)for(int i=0;i<info.Length;i++){
     var fields=info[i].Split();
     if(fields.Length>2)int.TryParse(fields[2],out baseMovePP[i+1]);
    }
@@ -4131,6 +4170,10 @@ public partial class Pilot {
    var wins=Array.Find(data,line=>line.StartsWith("trainers "));
    var namesLine=Array.Find(data,line=>line.StartsWith("names "));
    var attack=Array.Find(data,line=>line.StartsWith("attack "));
+   string usedLine=GbaTracker?Array.Find(data,line=>line.StartsWith("used3 ")):null;
+   long[] usedEvent=null;
+   if(usedLine!=null&&(!Numbers(usedLine.Substring(6).Split(' '),out usedEvent)||usedEvent.Length!=3||
+      usedEvent[2]<1||usedEvent[2]>354||usedEvent[2]==165))usedEvent=null;
    ReadAttack(attack);
    if(hoenn||kanto){
     string keys=Array.Find(data,line=>line.StartsWith("pal-keys "));
@@ -4162,7 +4205,7 @@ public partial class Pilot {
    int tile=ReadPlayerTile(Array.Find(data,line=>line.StartsWith("player-tile ")));
    bool knownTrainer=trainer.HasValue||uint.TryParse(data[1],out id);
    bool wildEncounter=knownTrainer&&NdsRows&&Array.IndexOf(data,"wild-encounter")>=0;
-   string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+terrainLine+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
+   string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+terrainLine+fieldStatus+attack+usedLine+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
    ordinaryTriple=tripleLayout;
    ExpireTrainerSummary(data[0]);
    if(last==key){AdvanceGbaButtons(data[0]);return;}
@@ -4286,9 +4329,12 @@ public partial class Pilot {
       }
      }
     }
+    reportedGbaMove=i>=6&&usedEvent!=null&&usedEvent[0]==i&&usedEvent[1]==a[1]?(int)usedEvent[2]:0;
     Observe(observation,i>=6);
+    reportedGbaMove=0;
     if(wildEncounter&&i>=6&&liveBattlers.ContainsKey(a))TrackWild(observation);
    }
+   if(GbaTracker&&FirstFoe<0)ClearBattleMoves();
    if(hoenn||kanto||NdsRows){
     redrawTeam|=ReadTrainerActive(NdsRows?trainerOrder:foeOrder,trainerGear);
     if(redrawTeam&&refreshTrainerView!=null)refreshTrainerView();
@@ -4582,12 +4628,12 @@ public partial class Pilot {
       if(hover==150+i)box(6,HistoryTop+i*HistoryPitch,w-12,HistoryPitch-1,"34343A");
       var savedHistory=g.Save();
       g.SetClip(new Rectangle(8,y-1,w-(movesPage?96:30),21),System.Drawing.Drawing2D.CombineMode.Intersect);
-      bool star=CanGroupMoves&&speciesHistory&&MoveMayBeReplaced(entries,entries.Count-1-scroll-i,a);
+      bool star=(GbaSpeciesHistory||CanGroupMoves&&speciesHistory)&&MoveMayBeReplaced(entries,entries.Count-1-scroll-i,a);
       label(entry.text,10,y,white);
       g.Restore(savedHistory);
       if(movesPage){
        bool current=KnowsMove(a,entry.id);
-       label(current?UI.T("当前","Current"):CanGroupMoves&&speciesHistory?(star?"*":"—"):UI.T("已替换","Replaced"),w-85,y,current?green:star?gold:dim);
+       label(current?UI.T("当前","Current"):(GbaSpeciesHistory||CanGroupMoves&&speciesHistory)?(star?"*":"—"):UI.T("已替换","Replaced"),w-85,y,current?green:star?gold:dim);
       }
       label("›",w-20,y,gold);
      }
@@ -5131,7 +5177,7 @@ public partial class Pilot {
       }
      }
      int limit=ppX-(showEffect?23+13*Math.Max(0,TargetCount-1):4);
-     bool markedMove=TrackingFoe&&MoveMayBeReplaced(foeMoves[a[0]],i,a);
+     bool markedMove=TrackingFoe&&!AllMovesObserved(a)&&MoveMayBeReplaced(foeMoves[a[0]],i,a);
      if(markedMove)limit-=10;
      string moveName=hiddenArrows&&PreviewingHidden(a)?UI.T("试算·","~ ")+typeNames[type]:moves[m];
      if(hiddenArrows&&PreviewingHidden(a)&&g.MeasureString(moveName,font,1000,StringFormat.GenericTypographic).Width>limit-nameX)

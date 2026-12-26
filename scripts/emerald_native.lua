@@ -1470,6 +1470,21 @@ local function sampleAttack()
  end
  local counter=rs and turns or rngAddress-0x5d
  local turn,total=emu:read8(counter),emu:read16(mons+0x174)
+ -- Ironmon Battle.lua: gBattleResults + 0x24 is shared by both foes.
+ -- Seed the comparison on entry: this word can survive the last battle.
+ local lastMove=emu:read16(counter+0x11)
+ if attack.turn and attack.count==n and turn>=attack.turn and turn<=attack.turn+1 and lastMove~=attack.lastMove then
+  local who=emu:read8(mons+0x187)
+  if who<n and who%2==1 and lastMove>0 and lastMove<=354 and lastMove~=165 then
+   local base=mons+88*who
+   for i=0,3 do
+    if emu:read16(base+12+i*2)==lastMove then
+     attack.used=string.format("used3 %d %d %d",6+(who>>1),read(base+0x48),lastMove)
+     break
+    end
+   end
+  end
+ end
  if not attack.turn or turn<attack.turn or turn>attack.turn+1 or attack.count~=n then
   attack={turn=turn,total=total,count=n}
  elseif turn~=attack.turn then
@@ -1490,6 +1505,7 @@ local function sampleAttack()
    end
   end
  end
+ attack.lastMove=lastMove
 end
 -- Retain changes across skipped reports. A discontinuity starts a new timeline.
 -- GAME_STAT_FISHING_CAPTURES increments on hooking an encounter. The
@@ -1920,6 +1936,7 @@ local function update()
      if partner>=0 then f:write(battleTypes(mons+176,partner,party+100*partner)) end
      if second~="-" then f:write(battleTypes(mons+264,7,enemy+100*right)) end
      f:write(fieldSummary(battlers,terrainAddr).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n"..delayedSummary(battlers).."\n") end
+    if own>=0 and attack.used then f:write(attack.used.."\n") end
     if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write("pal-keys "..(emu:getKeys()&1023).."\n")
     f:write(inputLog:report(emu:currentFrame(),emu:getKeys()&1023))

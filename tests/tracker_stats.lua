@@ -91,7 +91,7 @@ do
   local output={}
   local function blank()return "" end
   local ctx={f={write=function(_,v)output[#output+1]=v end},party=0,enemy=1000,mons=2000,
-   battlers=4,own=0,count=2,foe=left=="-" and 65535 or 0,partner=1,right=right,opponent=left,
+   attack={},battlers=4,own=0,count=2,foe=left=="-" and 65535 or 0,partner=1,right=right,opponent=left,
    member=function()return "right" end,trainerParty=function()return "trainer" end,
    battleTypes=function(_,slot)return "slot"..slot end,fieldSummary=blank,sideSummary=blank,
    volatileSummary=blank,delayedSummary=blank}
@@ -325,7 +325,7 @@ for _,rs in ipairs{false,true} do
  local mem={[-24]=2,[0]=1,[999]=0,[counter]=1,[0x174]=0,[0x187]=1,[counter+17]=33}
  local function read(_,addr)return assert(mem[addr])end
  local ctx={emu={read8=read,read16=read},rs=rs,mons=0,outcome=999,turns=700,rngAddress=800+0x5d,string=string}
- local tick=assert(load(sample.."return function() sampleAttack() return attack.line end","damage","t",ctx))()
+ local tick=assert(load(sample.."return function() sampleAttack() return attack.line,attack.used end","damage","t",ctx))()
  assert(not tick())
  mem[0x174]=5 assert(not tick())
  mem[0x174]=12 assert(not tick())
@@ -334,6 +334,16 @@ for _,rs in ipairs{false,true} do
  mem[-24]=4 assert(not tick())
  mem[0x187]=3 mem[0x174]=26 assert(not tick())
  mem[counter]=3 assert(tick()=="attack 0 6")
+ local base=88*3
+ ctx.read=function(addr)assert(addr==base+0x48)return 444 end
+ mem[base+12]=45
+ assert(select(2,tick())==nil)
+ mem[counter+17]=45
+ assert(select(2,tick())=="used3 7 444 45")
+ mem[0x187]=0 mem[counter+17]=33
+ assert(select(2,tick())=="used3 7 444 45")
+ mem[0x187]=1
+ assert(select(2,tick())=="used3 7 444 45")
  mem[999]=1 assert(not tick())
 end
 print("GBA counters, stages, nicknames and damage OK")

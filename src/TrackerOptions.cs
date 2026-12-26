@@ -760,7 +760,7 @@ public partial class Pilot {
    string[] names="follow hide lock effect fast hp pp iv ev item bag pid align exp repel".Split();
    bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience,showRepel};
    for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
-   if(NdsRows)rows.Add("trackedFoeMoves="+(trackedFoeMoves?1:0));
+   if(GbaTracker||NdsRows)rows.Add("trackedFoeMoves="+(trackedFoeMoves?1:0));
    rows.Add("finalOnly="+(finalOnly?1:0));
    if(NdsRows)rows.Add("accEva="+(showAccEva?1:0));
    if(NdsRows)rows.Add("hoverExp="+(hoverExperience?1:0));
@@ -824,7 +824,7 @@ public partial class Pilot {
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
    showRepel=get("repel",1,1)>0;
    showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;
-   trackedFoeMoves=NdsRows&&get("trackedFoeMoves",0,1)>0;
+   trackedFoeMoves=(GbaTracker||NdsRows)&&get("trackedFoeMoves",0,1)>0;
    finalOnly=get("finalOnly",0,1)>0;
    showAccEva=get("accEva",1,1)>0;
    hoverExperience=!NdsRows||get("hoverExp",1,1)>0;
@@ -1247,7 +1247,7 @@ public partial class Pilot {
      toggle(UI.T("换队员时继续查看对手","Keep opponent selected"),lockEnemy,b=>lockEnemy=b);
      toggle(UI.T("隐藏对手个体值和努力值","Hide opponent IVs and EVs"),hideValues,b=>{hideValues=b;SyncCoverage(false);});
      if(hoenn||kanto)toggle(UI.T("隐藏未击败训练家的队员","Hide unbeaten trainers’ teams"),hideUnbeaten,b=>hideUnbeaten=b);
-     if(NdsRows)toggle(UI.T("主屏显示同种对手的招式记录","Show tracked enemy moves on the main screen"),trackedFoeMoves,b=>{trackedFoeMoves=b;detail=hover=-1;HideMoveGrid();Invalidate();});
+     if(GbaTracker||NdsRows)toggle(UI.T("主屏显示同种对手的招式记录","Show tracked enemy moves on the main screen"),trackedFoeMoves,b=>{trackedFoeMoves=b;detail=hover=-1;HideMoveGrid();Invalidate();});
      toggle(UI.T("显示对手剩余 PP","Show remaining enemy PP"),actualPP,b=>actualPP=b);
      if(hoenn||kanto)toggle(UI.T("底栏显示精灵球捕获率","Poké Ball catch rate"),showCatchRate,b=>showCatchRate=b);
      toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);
