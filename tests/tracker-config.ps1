@@ -1670,6 +1670,33 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    try{
     $view.DrawToBitmap($bmp,$view.ClientRectangle)
     if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "care-$code.png"))}
+    $tr3=$t.GetMethod("ReadTrainer4",$f)
+    $tr3.Invoke($p,@("trainer3 45296 123456 8 386 2 31"))
+    $tr3data=$t.GetField("trainer4",$f)
+    if($tr3data.GetValue($p)[5] -ne 31){throw "GBA trainer $code"}
+    $tr3tab=$view.Controls.Find("counter3",$true)[0]
+    $tr3tab.GetType().GetMethod("OnClick",$f).Invoke($tr3tab,@([EventArgs]::Empty))
+    $view.DrawToBitmap($bmp,$view.ClientRectangle)
+    if($env:PRP_PREVIEW_DIR){$bmp.Save("$env:PRP_PREVIEW_DIR/trainer3-$code.png")}
+    $raw3=if($code -match '^AX'){0..49}else{0..51}
+    $raw3[1]=0x12C2238
+    $countsReader=$t.GetMethod("ReadCounts3",$f)
+    $countsReader.Invoke($p,@("counts3 "+($raw3 -join " ")))
+    $more3=$view.Controls.Find("counter2",$true)[0]
+    $more3.GetType().GetMethod("OnClick",$f).Invoke($more3,@([EventArgs]::Empty))
+    $list3=$view.Controls.Find("recordDetails3",$true)[0]
+    $total3=if($code -match '^AX'){35}elseif($code -match '^BPE'){38}else{21}
+    $numbers=$t.GetField('details5',$f).GetValue($p)
+    if($list3.Items.Count -ne $total3 -or $numbers[0] -ne 1082096 -or $numbers[1] -ne 10){throw "GBA record fields $code $numbers"}
+    $view.DrawToBitmap($bmp,$view.ClientRectangle)
+    if($env:PRP_PREVIEW_DIR){$bmp.Save("$env:PRP_PREVIEW_DIR/details3-$code.png")}
+    $raw3[1]=0x13c00
+    $countsReader.Invoke($p,@("counts3 "+($raw3 -join " ")))
+    if($t.GetField('details5',$f).GetValue($p)[0] -ne -1){throw "GBA invalid clock $code"}
+    $countsReader.Invoke($p,@("counts3 1"))
+    if($list3.Items.Count -ne 1){throw "GBA stale records $code"}
+    $tr3.Invoke($p,@("trainer3 45296 123456 8 387 2 31"))
+    if($tr3data.GetValue($p)){throw "Stale GBA trainer $code"}
    }finally{$bmp.Dispose()}
    $read.Invoke($p,@('stats 2 3'))
    if($null -ne $counts.GetValue($p)){throw 'stale counters'}

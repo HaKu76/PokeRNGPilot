@@ -778,7 +778,7 @@ public partial class Pilot {
    long[] v;
    if(line!=null&&Numbers(line.Substring(9).Split(' '),out v)&&v.Length==6&&
       Array.TrueForAll(v,x=>x>=0)&&v[0]<65536L*3600&&v[1]<=999999&&v[2]<=(bikeRecords?16:8)&&
-      v[3]<=493&&v[4]<=493&&v[5]<=65535)trainer4=v;
+      v[3]<=(GbaTracker?386:493)&&v[4]<=(GbaTracker?386:493)&&v[5]<=(GbaTracker?2*0xffffff:65535))trainer4=v;
    if(counterPanel!=null)counterPanel.Invalidate();
   }
   long[] daycareData;
@@ -815,7 +815,49 @@ public partial class Pilot {
    if(counterPanel!=null)counterPanel.Invalidate();
   }
   long[] counts5,details5;
-  PartyReader.RecordField5[] StatFields{get{return records4?(bikeRecords?PartyReader.ExtraHG:PartyReader.ExtraPt):PartyReader.ExtraFields5;}}
+  // pret pokeruby, pokeemerald and pokefirered constants/game_stat.h.
+  // Include only counters with a game-side writer. Skip unknown and unused IDs.
+  PartyReader.RecordField5[] fields3;
+  PartyReader.RecordField5[] GbaStatFields(){
+   if(fields3!=null)return fields3;
+   var fields=new List<PartyReader.RecordField5>();
+   Action<int,string> add=(id,label)=>fields.Add(new PartyReader.RecordField5(id,label));
+   add(1,"First HoF Play Time");add(10,"Entered HoF");add(13,"Hatched Eggs");add(14,"Evolved Pokémon");
+   add(21,"Pokémon Trades");add(23,"Link Battle Wins");add(24,"Link Battle Losses");add(25,"Link Battle Draws");
+   add(17,"Entered Safari Zone");add(18,"Used Cut");add(39,"Used Itemfinder");add(40,"Got Rained On");
+   add(41,"Checked Pokédex");add(42,"Received Ribbons");add(43,"Jumped Down Ledges");add(47,"Used Day Care");
+   add(28,"Slot Jackpots");
+   bool emerald=gameGroup=="BPE";
+   add(32,emerald?"Battle Tower Singles Streak":"Battle Tower Best Streak");
+   if(emerald||kanto){
+    add(26,"Used Splash");add(50,"Union Room Battles");
+    add(51,emerald?"Played Berry Crush":"Berry Crush Points");
+   }
+   if(hoenn){
+    add(2,"Started Trends");add(3,"Planted Berries");add(4,"Traded Bikes");add(6,"Got Interviewed");
+    add(20,"Moved Secret Base");add(29,"Consecutive Roulette Wins");add(30,"Entered Battle Tower");
+    add(33,"Pokéblocks");add(34,"Pokéblocks With Friends");add(35,"Won Link Contest");add(36,"Entered Contest");
+    add(37,"Won Contest");add(44,"Watched TV");add(45,"Checked Clock");add(46,"Won Pokémon Lottery");
+    add(48,"Rode Cable Car");add(49,"Entered Hot Springs");
+   }
+   return fields3=fields.ToArray();
+  }
+  string report3;
+  void ReadCounts3(string line){
+   if(report3==line)return;
+   report3=line;details5=null;
+   long[] raw;
+   if(line!=null&&Numbers(line.Substring(8).Split(' '),out raw)&&raw.Length==(gameGroup=="BPE"||kanto?52:50)){
+    details5=Array.ConvertAll(GbaStatFields(),f=>{
+     long v=raw[f.id];
+     if(f.id!=1)return v>=0&&v<=0xffffff?v:-1L;
+     long m=v>>8&255,s=v&255;
+     return v>0&&v<=uint.MaxValue&&m<60&&s<60?(v>>16)*3600+m*60+s:-1L;
+    });
+   }
+   RefreshRecordList5();
+  }
+  PartyReader.RecordField5[] StatFields{get{return GbaTracker?GbaStatFields():records4?(bikeRecords?PartyReader.ExtraHG:PartyReader.ExtraPt):PartyReader.ExtraFields5;}}
   ListBox recordList5;
   void RefreshRecordList5(){
    if(recordList5==null)return;
@@ -826,7 +868,7 @@ public partial class Pilot {
     if(details5==null){recordList5.Items.Add(-1);return;}
     for(int i=0;i<details5.Length;i++){
      var field=StatFields[i];
-     if(records4||HasPwt||!field.SequelOnly)recordList5.Items.Add(i);
+     if(GbaTracker||records4||HasPwt||!field.SequelOnly)recordList5.Items.Add(i);
     }
     if(selected>=0&&selected<recordList5.Items.Count)recordList5.SelectedIndex=selected;
     if(top>=0&&top<recordList5.Items.Count)recordList5.TopIndex=top;
@@ -848,7 +890,8 @@ public partial class Pilot {
     bool selected=(e.State&DrawItemState.Selected)!=0;
     e.DrawBackground();if(!selected&&e.Index%2==0)e.Graphics.FillRectangle(Brushes.Black,r);
     var flags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix;
-    string value=details5[key].ToString("N0");
+    long number=details5[key];
+    string value=number<0?"—":GbaTracker&&field.id==1?String.Format("{0}:{1:00}:{2:00}",number/3600,number/60%60,number%60):number.ToString("N0");
     for(int px=13;px>=10;px--){
      using(var font=new Font(fonts.Families[0],px,FontStyle.Regular,GraphicsUnit.Pixel)){
       int n=TextRenderer.MeasureText(e.Graphics,value,font,Size.Empty,flags).Width;
@@ -1037,6 +1080,12 @@ public partial class Pilot {
     if(records4){
      var trainerTitle=UI.T("训练家","Trainer");
      titles=new[]{titles[0],careName,UI.T("更多统计","More"),trainerTitle};
+    }else if(GbaTracker){
+     titles=new[]{titles[0],careName,UI.T("更多统计","More"),UI.T("训练家","Trainer")};
+     var list=MakeRecordList5();
+     view.Controls.Add(list);
+     Action place=()=>list.SetBounds(0,header.Height,view.ClientSize.Width,Math.Max(0,view.ClientSize.Height-header.Height));
+     view.Resize+=(o,e)=>place();place();
     }
     var strip=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=titles.Length,RowCount=1,Margin=Padding.Empty};
     for(int i=0;i<titles.Length;i++){
@@ -1044,7 +1093,11 @@ public partial class Pilot {
      strip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/titles.Length));
      var tab=new Button{Name="counter"+i,Text=titles[i],Dock=DockStyle.Fill,FlatStyle=FlatStyle.Flat,Margin=Padding.Empty,ForeColor=i==0?Color.Gold:Color.White,BackColor=Color.FromArgb(53,53,57)};
      tab.FlatAppearance.BorderSize=0;
-     tab.Click+=(o,e)=>{pageStart=records4&&index>=2?(index==titles.Length-1?24:12):index;
+     tab.Click+=(o,e)=>{pageStart=(records4||GbaTracker)&&index>=2?(index==titles.Length-1?24:12):index;
+      if(GbaTracker){
+       recordList5.Visible=pageStart==12;
+       if(pageStart==12)recordList5.Focus();
+      }
       if(records4&&!dpRecords){
        recordList5.Visible=false;
        var next=view.Controls["moreStats4"];
@@ -1089,9 +1142,9 @@ public partial class Pilot {
     header.Controls.Add(tabs);tabs.BringToFront();FitCounterHeader(tabs,close);
    }
    view.Paint+=(o,e)=>{
-    if(generation==5&&pageStart==7)return;
+    if(generation==5&&pageStart==7||GbaTracker&&pageStart==12)return;
     int rowCount=CubeStats?5:6;
-    bool trainerPage=records4&&pageStart==24;
+    bool trainerPage=(records4||GbaTracker)&&pageStart==24;
     bool extra5=generation==5&&(pageStart==5||pageStart==6);
     bool carePage=(records4||hoenn||kanto||CubeStats)?pageStart==1:generation>=6&&pageStart>0&&pageStart<12;
     bool longRecords=generation>=6&&pageStart>=24;
@@ -1194,6 +1247,7 @@ public partial class Pilot {
      int offset=extra5||trainerPage?0:pageStart;
      var counters=trainerPage?trainer4:extra5?counts5:gameCounters;
      var labels=trainerPage?UI.T("游戏时间|持有金钱|徽章数|见过的种类|捕获的种类|BP","Play time|Money|Badges|Species seen|Species caught|BP").Split('|'):extra5?UI.T("存档次数|步数|对战总数|野生对战|训练家对战|捕获数|垂钓次数|孵化数|进化次数|宝可梦中心|本地交换|本地对战","Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Times fished|Eggs hatched|Evolutions|Pokémon Center|Link trades|Link battles").Split('|'):names;
+     if(trainerPage&&GbaTracker)labels[5]=UI.T("宝可梦中心 + 在家休息","Pokémon Center + Rest at home");
      int recordStart=extra5&&pageStart==6?12:0;
      if(recordStart!=0)labels=UI.T("本地对战胜|本地对战负|网络交换|网络对战|网络对战胜|网络对战负|购物次数|累计花费|寄放培育屋|GTS|获得 BP|消耗 BP",
       "Local wins|Local losses|Wi-Fi trades|Wi-Fi battles|Wi-Fi wins|Wi-Fi losses|Purchases|Money spent|Day Care|GTS|BP earned|BP spent").Split('|');
@@ -3896,7 +3950,8 @@ public partial class Pilot {
     Numbers(flags,out dataFlags);
    }
    if(generation>=4||hoenn||kanto||CubeStats)ReadCare(Array.Find(data,line=>line.StartsWith("care ")));
-   if(records4)ReadTrainer4(Array.Find(data,line=>line.StartsWith("trainer4 ")));
+   if(GbaTracker)ReadCounts3(Array.Find(data,line=>line.StartsWith("counts3 ")));
+   if(records4||GbaTracker)ReadTrainer4(Array.Find(data,line=>line.StartsWith(GbaTracker?"trainer3 ":"trainer4 ")));
    if(generation==5)ReadCounts5(Array.Find(data,line=>line.StartsWith("counts5 ")));
    if(HasPwt)ReadPwt(Array.Find(data,line=>line.StartsWith("pwt ")));
    int previousBranchRevision=branchRevision;

@@ -196,12 +196,26 @@ for _,case in ipairs{{true,false,0x1540,0},{false,true,0x1200,0xf20},{false,fals
  assert(items==" 2 14 2 0 34 1 0" and balls=="balls 0 0 0 23 0 0 0 0 0 0 0 0")
  local mask=case[1] and 0 or 0x97812345
  local ram={[0x03000010]=sb,[sb+case[4]]=mask}
- for i=0,38 do ram[save+case[3]+4*i]=i~mask end
+ local raw={}
+ for i=0,case[1] and 49 or 51 do ram[save+case[3]+4*i]=i~mask;raw[i+1]=i end
  local env=setmetatable({rs=case[1],frlg=case[2],block2=0x03000010,read=function(a)return assert(ram[a])end},{__index=_G})
  local readStats=assert(load(body.."return gameStats","stats","t",env))()
  local _,hooks,rocks=readStats(save)
  assert(hooks==12 and rocks==19)
- assert(readStats(save)=="stats 0 5 7 8 9 11 12 15 16 19 27 38")
+ local basic="stats 0 5 7 8 9 11 12 15 16 19 27 38"
+ assert(readStats(save)==basic)
+ if case[1] then env.block2=sb end
+ env.emu={read8=function(_,a)return a==sb+16 and 34 or 56 end,read16=function(_,a)assert(a==sb+14);return 12 end}
+ for i=0,48,4 do ram[sb+0x28+i]=0;ram[sb+0x5c+i]=0 end
+ ram[sb+0x28]=1;ram[sb+0x58]=0xfffffffe
+ ram[sb+0x5c]=5;ram[sb+0x8c]=0xffffffff
+ local wallet=save+(case[2] and 0x290 or 0x490)
+ ram[wallet]=123456~mask
+ basic="counts3 "..table.concat(raw," ").."\n"..basic
+ local report,fish,smash=readStats(save,0x81)
+ assert(report=="trainer3 45296 123456 2 4 2 31\n"..basic and fish==12 and smash==19,report)
+ ram[wallet]=1000000~mask
+ assert(readStats(save,0)==basic)
  ram[save+case[3]]=0xffffffff~mask
  assert(readStats(save)==nil)
 end

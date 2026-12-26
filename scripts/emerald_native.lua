@@ -31,21 +31,45 @@ local function repelSteps(save)
  local n=emu:read8(save+(rs and 0x1382 or frlg and 0x1040 or 0x13de))
  return n and n>0 and n<=250 and n or nil
 end
-local function gameStats(save)
- local mask=0
+local function gameStats(save,badges)
+ local mask,sb=0,block2
  if not rs then
-  local sb=read(block2)
+  sb=read(block2)
   if sb<0x02000000 or sb>0x0203f000 then return end
   mask=read(sb+(frlg and 0xf20 or 0xac))
  end
  local addr=save+(rs and 0x1540 or frlg and 0x1200 or 0x159c)
- local values={"stats"}
+ local values,raw={"stats"},{}
+ for index=0,rs and 49 or 51 do
+  raw[index+1]=(read(addr+4*index)~mask)&0xffffffff
+ end
  for i,index in ipairs(counters) do
-  local value=(read(addr+4*index)~mask)&0xffffffff
+  local value=raw[index+1]
   if value>0xffffff then return end
   values[i+1]=value
  end
- return table.concat(values," "),values[8],values[11]
+ local report=table.concat(values," ")
+ if badges then
+  report="counts3 "..table.concat(raw," ").."\n"..report
+  local minutes,seconds=emu:read8(sb+16),emu:read8(sb+17)
+  local money=(read(save+(frlg and 0x290 or 0x490))~mask)&0xffffffff
+  if minutes<60 and seconds<60 and money<=999999 then
+   local function bits(n)
+    local count=0
+    while n~=0 do n=n&(n-1);count=count+1 end
+    return count
+   end
+   -- SAV3 Small: Pokedex + 0x10 / 0x44, 386 national species.
+   local function dex(offset)
+    local count=bits(read(sb+offset+48)&3)
+    for i=0,44,4 do count=count+bits(read(sb+offset+i)) end
+    return count
+   end
+   local time=emu:read16(sb+14)*3600+minutes*60+seconds
+   report=table.concat({"trainer3",time,money,bits(badges),dex(0x5c),dex(0x28),values[9]+values[10]}," ").."\n"..report
+  end
+ end
+ return report,values[8],values[11]
 end
 -- SaveBlock1: RS keeps both BoxPokemon together, then mail and EXP.
 local function daycare3(save)
@@ -1879,7 +1903,7 @@ local function update()
     if save>=0x02000000 and save<0x0203ca00 then
      badges=frlg and emu:read8(save+0xfe4) or (emu:read16(save+(rs and 0x1320 or 0x137c))>>7)&255
      bag,balls,stones,contents=inventory(save)
-     stats,hooks,rocks=gameStats(save)
+     stats,hooks,rocks=gameStats(save,badges)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
     if frlg and save>=0x02000000 and save<=0x0203c5ac then f:write("rival-name "..rivalName(save).."\n") end
