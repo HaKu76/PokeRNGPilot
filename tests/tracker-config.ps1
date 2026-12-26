@@ -176,8 +176,9 @@ foreach($generation in 6,7){
      $stale[20]='234';$stale[32]='0';$stale[13]='7'
      $allies[2]=$stale -join ' '
      $beforeBattle=$allies[2]
-     $call=[object[]]@($ver,$rpc,$allies.PSObject.BaseObject,0,[uint32]0)
+     $call=[object[]]@($ver,$rpc,$allies.PSObject.BaseObject,0,[uint32]0,$false)
      $foe=$getFoe.Invoke($null,$call)
+     if($call[5] -ne ($mode -eq "wild")){throw "CTR wild validation $ver $mode"}
      if($foe -ne '-' -and $call[4] -ne [BitConverter]::ToUInt32($ctrFixture,16)){throw "Opponent EC $ver $mode"}
      if($mode -in 'brokenRoster','duplicateRoster'){
       if($foe -eq '-' -or $allies[2] -ne $beforeBattle -or $allies[3] -ne ($row -replace '^1 ','2 ')){throw "CTR partial roster $ver $mode"}
@@ -1498,6 +1499,69 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   }
   if($code -match '^(EK|EC|BN|A2)'){
    $set=@('EK','EC','BN','A2').IndexOf($code.Substring(0,2))
+   $mapReader=$partyType.GetMethod('CtrMap6',$flags)
+   $mapCalls=[int[]]@(0,0,0)
+   $mapValue=@(264,44,-1,-1)[$set]
+   $mapRpc=[Func[int,int,byte[]]]{
+    param($address,$size)
+    $mapCalls[0]++;$mapCalls[1]=$address;$mapCalls[2]=$size
+    $packet=New-Object byte[] 20
+    [BitConverter]::GetBytes([int]$mapValue).CopyTo($packet,16)
+    return ,$packet
+   }
+   $mapArgs=@($code.Substring(0,3),$mapRpc)
+   if($mapReader.Invoke($null,$mapArgs) -ne $mapValue){throw "CTR location packet $code"}
+   if($gen -eq 7){
+    if($mapCalls[0]){throw "Unexpected Gen 7 location read $code"}
+   }else{
+    if($mapCalls[0] -ne 1 -or $mapCalls[1] -ne @(0x081828ec,0x08187bd4)[$set] -or $mapCalls[2] -ne 4){throw "CTR location address $code"}
+    $short=[Func[int,int,byte[]]]{param($addr,$size) return ,(New-Object byte[] 19)}
+    if($mapReader.Invoke($null,@($code.Substring(0,3),$short)) -ne -1){throw "CTR short map read $code"}
+    foreach($mapValue in 0,65536,-1){
+     if($mapReader.Invoke($null,$mapArgs) -ne -1){throw "CTR invalid map $code"}
+    }
+    $ctrMapPanel=[Activator]::CreateInstance($t,@($code))
+    try{
+     $t.GetField('recordRoot',$f).SetValue($ctrMapPanel,"$tmp/ctr-map-$code")
+     $ctrMapPanel.Size=[Drawing.Size]::new(300,235)
+     $ctrMapPanel.CreateControl()
+     $baseRows=[string[]]@('','125','1 124 5 0 20 10 10 10 10 10 20 65 1 15 0 0 0 0 0 0','-','-','-','-','-','-','-1 -1')
+     $rIndex=$t.GetField('currentRoute',$f)
+     $areas=$t.GetField('routes',$f).GetValue($ctrMapPanel)
+     $observations=$t.GetField('wildLog',$f).GetValue($ctrMapPanel)
+     $knownMaps=if($set -eq 0){@{264='609'}}else{@{44='465';210='695'}}
+     foreach($mapNumber in $knownMaps.Keys){
+      $mapTag="location $mapNumber"
+      $ctrMapPanel.UpdateTeam([string[]]($baseRows+@($mapTag)),[uint32]125)
+      $indexHere=$rIndex.GetValue($ctrMapPanel)
+      if($indexHere -le 0 -or !$t.GetProperty('RouteView',$f).GetValue($ctrMapPanel)){throw "CTR route footer $code $mapNumber $indexHere"}
+      $here=$areas[$indexHere-1]
+      if($here.GetType().GetField('wildLocation',$f).GetValue($here) -ne $knownMaps[$mapNumber]){throw "CTR wrong route $code $mapNumber"}
+      $hintHere=$t.GetMethod('RouteHint',$f).Invoke($ctrMapPanel,@(0))
+      $t.GetMethod('SetRouteHint',$f).Invoke($ctrMapPanel,@($hintHere))
+      $gridHere=$t.GetField('routeGrid',$f).GetValue($ctrMapPanel)
+      if(!$hintHere -or !$gridHere -or $gridHere.GetToolTip($ctrMapPanel) -ne $hintHere){throw "CTR route hint $code $mapNumber"}
+      $sizeHere=$t.GetMethod('RouteGridSize',$f).Invoke($ctrMapPanel,@())
+      $imgHere=[Drawing.Bitmap]::new($sizeHere.Width,$sizeHere.Height)
+      $canvasHere=[Drawing.Graphics]::FromImage($imgHere)
+      try{
+       $t.GetMethod('DrawRouteGrid',$f).Invoke($ctrMapPanel,@($canvasHere))
+       if($env:PRP_PREVIEW_DIR){$imgHere.Save("$env:PRP_PREVIEW_DIR/ctr-location-$code-$mapNumber.png")}
+      }finally{$canvasHere.Dispose();$imgHere.Dispose()}
+     }
+     $battleRows=[string[]]$baseRows.Clone()
+     $battleRows[8]='1 567 5 0 20 10 10 10 10 10 20 65 1 15 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 125 80 0 6 6 6 6 6 6 6 0 0 11 3 65'
+     $ctrMapPanel.UpdateTeam([string[]]($battleRows+@($mapTag)),[uint32]125)
+     if($observations.Count){throw "Trainer logged as wild $code"}
+     $ctrMapPanel.UpdateTeam([string[]]($battleRows+@($mapTag,'wild-encounter')),[uint32]125)
+     if($observations.Count -ne 1){throw "CTR missing sighting $code"}
+     foreach($unknown in 'location 65536','location 0',('location '+@(265,391)[$set]),''){
+      $ctrMapPanel.UpdateTeam([string[]]($baseRows+@($mapTag)),[uint32]125)
+      $ctrMapPanel.UpdateTeam([string[]]($baseRows+@($unknown)),[uint32]125)
+      if($rIndex.GetValue($ctrMapPanel) -or $t.GetProperty('RouteView',$f).GetValue($ctrMapPanel)){throw "Stale location $code $unknown"}
+     }
+    }finally{$ctrMapPanel.Dispose()}
+   }
    $addrList=@(0x8ce2814,0x8cfbd88,0x34197648,0x33f8127c)[$set],@(0x8c6a6ac,0x8c71dc0,0x330d8fc0,0x33015210)[$set],@(0x8c79c3c,0x8c81340,0x330d67d0,0x33012818)[$set],@(0x8c82ba0,0x8c8b36c,0x33124d58,0x33061168)[$set],@(0x8c67ecc,0x8c6f5e0,0x330d647c,0x330124a8)[$set]
    $bagBase=@(0x8c67564,0x8c6ec70,0x330d5934,0x33011934)[$set]
    $bagBytes=@(0x640,0x640,0x6b8,0x6ac)[$set]
@@ -3583,9 +3647,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       foreach($record in $area.GetType().GetField('entries',$f).GetValue($area)){
        if($record[0] -ne 'W'){continue}
        $rowCount++
-       $expectedLine=$methodLabel.Invoke($p,@($record[2]))+'|'+$speciesNames[[int]$record[3]-1]+'    Lv.'+$record[4]
+       $expectedLine=$methodLabel.Invoke($p,@($record[2]))+'|'+$speciesNames[[int]$record[3]-1]+'    '
+       if($record[1] -eq 'never'){$expectedLine+=$t.GetMethod('EncounterRestriction',$flags).Invoke($null,(,$record))+'   '}
+       $expectedLine+='Lv.'+$record[4]
        if($record[4] -ne $record[5]){$expectedLine+=[char]0x2013+$record[5]}
-       if($record[6]){$expectedLine+='   '+($record[6] -replace '\.0$','')+'%'}
+       if($record.Length -eq 9 -and $record[2] -eq 'Horde'){$expectedLine+='   '+$record[7]+'%   '+[char]215+$record[8]}
+       elseif($record[6]){$expectedLine+='   '+($record[6] -replace '\.0$','')+'%'}
        if(!$foundLines.Contains($expectedLine)){throw "Missing encounter $code $locationId $expectedLine"}
       }
      }

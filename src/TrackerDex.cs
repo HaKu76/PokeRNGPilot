@@ -66,7 +66,7 @@ public partial class Pilot {
   // The route list is sorted for display. Persist a map number, never its list position.
   readonly HashSet<string> wildLog=new HashSet<string>();
   readonly Dictionary<int,SortedDictionary<int,WildSightings>> wildByMap=new Dictionary<int,SortedDictionary<int,WildSightings>>();
-  int EncounterMap(RoutePage route){return NdsRows?route.encounterMap:route.layout;}
+  int EncounterMap(RoutePage route){return GbaTracker?route.layout:route.encounterMap;}
   readonly HashSet<string> wildIdentities=new HashSet<string>();
   readonly Dictionary<int,Dictionary<string,SortedDictionary<int,WildSightings>>> wildByMethod=new Dictionary<int,Dictionary<string,SortedDictionary<int,WildSightings>>>();
   SortedDictionary<int,WildSightings> MethodSightings(int map,string method,bool create=false){
@@ -220,7 +220,7 @@ public partial class Pilot {
    routeGrid.SetToolTip(this,"");
   }
   void SetRouteHint(string hint){
-   if(!NdsRows||hint.Length==0||previewIndex>=routeCards.Count){
+   if(!(NdsRows||generation==6)||hint.Length==0||previewIndex>=routeCards.Count){
     HideRouteGrid();
     if(tip.GetToolTip(this)!=hint)tip.SetToolTip(this,hint);
     return;
@@ -321,7 +321,7 @@ public partial class Pilot {
     }
     if(observed!=null){
      var lines=WildOrder(observed).ConvertAll(id=>new RoutePreviewRow{dex=id,detail=WildCaption(observed[id])});
-     if(NdsRows)foreach(int id in pool)if(!observed.ContainsKey(id))lines.Add(new RoutePreviewRow());
+     if(NdsRows||generation==6)foreach(int id in pool)if(!observed.ContainsKey(id))lines.Add(new RoutePreviewRow());
      AddRoutePages(WildHeading(here,observed),lines);
     }
     previewLastObserved=0;
@@ -335,9 +335,9 @@ public partial class Pilot {
    return heading+Environment.NewLine+routePreviews[previewIndex]+(count==1?"":
     Environment.NewLine+UI.T("滚轮切换","Scroll to switch")+"    "+(previewIndex+1)+" / "+count);
   }
-  void NdsLocation(string line){
+  void ReadMappedLocation(string line){
    int map,index;
-   if(line==null||!int.TryParse(line.Substring(9),out map)){currentRoute=0;return;}
+   if(line==null||!int.TryParse(line.Substring(9),out map)||map<0||map>65535){currentRoute=0;return;}
    ReadRoutes();
    if(!mapRoutes.TryGetValue(map,out index)){currentRoute=0;return;}
    if(currentRoute==index)return;

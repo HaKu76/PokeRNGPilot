@@ -1325,7 +1325,7 @@ public partial class Pilot {
    view.Resize+=(o,e)=>view.Invalidate();
    Controls.Add(view);view.BringToFront();
   }
-  bool HasRouteLocation{get{return hoenn||kanto||generation==4||generation==5;}}
+  bool HasRouteLocation{get{return GbaTracker||NdsRows||generation==6;}}
   bool HasRoamers{get{return hoenn||kanto||generation==4||gameGroup=="IRB"||gameGroup=="IRA";}}
   long[] roaming;
   readonly List<long[]> roamers=new List<long[]>();
@@ -4385,7 +4385,7 @@ public partial class Pilot {
     generation==5&&Array.IndexOf(data,"formation5 double")>=0;
    int tile=ReadPlayerTile(Array.Find(data,line=>line.StartsWith("player-tile ")));
    bool knownTrainer=trainer.HasValue||uint.TryParse(data[1],out id);
-   bool wildEncounter=knownTrainer&&NdsRows&&Array.IndexOf(data,"wild-encounter")>=0;
+   bool wildEncounter=knownTrainer&&(NdsRows||generation==6)&&Array.IndexOf(data,"wild-encounter")>=0;
    string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+escapeLine+terrainLine+fieldStatus+attack+usedLine+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
    ordinaryTriple=tripleLayout;
    ExpireTrainerSummary(data[0]);
@@ -4403,7 +4403,9 @@ public partial class Pilot {
     redrawTeam=flagsChanged;
    }
    else if(ds&&HasRouteLocation){
-    NdsLocation(location);
+    ReadMappedLocation(location);
+   }
+   if(NdsRows){
     redrawTeam=ReadFallenSlots(trainerParty,trainerStats);
     if(knownTrainer&&opposingTrainer>0)RememberBranch(opposingTrainer,false);
     redrawTeam|=previousBranchRevision!=branchRevision;

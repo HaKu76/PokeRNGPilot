@@ -1811,8 +1811,21 @@ internal sealed class PartyReader {
    return U16(vitals,16)==int.Parse(data[4])&&U16(vitals,18)==int.Parse(data[10])&&vitals[26]==int.Parse(data[2]);
   }
  }
- static string CtrOpponent(string prefix,Func<int,int,byte[]> read,string[] team,out int gender,out uint ec){
-  ec=0;uint matchedEc=0;
+ // PKMN-NTR Bot_Breeding6 uses a four-byte map ID. These are field
+ // map numbers, not the met-location IDs used in a Pokemon's summary.
+ static int CtrMap6(string prefix,Func<int,int,byte[]> read){
+  int address=prefix=="EKJ"||prefix=="EK2"?0x081828ec:prefix=="ECR"||prefix=="ECL"?0x08187bd4:0;
+  if(address==0)return -1;
+  try{
+   var packet=read(address,4);
+   if(packet==null||packet.Length<20)return -1;
+   uint map=U32(packet,16);
+   return map>0&&map<=65535?(int)map:-1;
+  }catch(SocketException){return -1;}catch(InvalidDataException){return -1;}
+ }
+ static string CtrOpponent(string prefix,Func<int,int,byte[]> read,string[] team,out int gender,out uint ec,out bool wild){
+  wild=false;
+  ec=0;
   int partyCount=0;
   for(int j=2;j<8;j++)if(team[j]!="-")partyCount++;
   gender=255;
@@ -1868,6 +1881,9 @@ internal sealed class PartyReader {
   foreach(var c in candidates)if(!c.Verify(gen,repeated,read))return "-";
   if(U16(read(addresses[2],2),16)!=species)return "-";
   Array.Copy(allies,2,team,2,6);
+  // A failed or partial ally match can be leftover data from a previous
+  // battle. Never add such an opponent to a route's encounter history.
+  wild=mode==0&&allies!=team&&match.Split().Length==44;
   gender=selected.sex;ec=selected.ec;
   return match;
  }
@@ -1905,7 +1921,8 @@ internal sealed class PartyReader {
   int party=prefix.StartsWith("EK")?0x8ce1ce8:prefix.StartsWith("EC")?0x8cf727c:prefix.StartsWith("BN")?0x34195e10:0x33f7fa44;
   var constants=new uint[7];
   var genders=new int[7];genders[6]=255;
-  string summary=null,care=null;
+  string summary=null,care=null,location=null;
+  bool wildEncounter=false;
   using(var client=new UdpClient()){
    client.Connect(IPAddress.Loopback,45987);
    client.Client.ReceiveTimeout=250;
@@ -1920,10 +1937,16 @@ internal sealed class PartyReader {
     try{
      summary=CtrSummary(prefix,result,read);
     }catch(SocketException){}catch(InvalidDataException){}
+    int map=CtrMap6(prefix,read);
+    bool wild=false;
     try{
-     result[8]=CtrOpponent(prefix,read,result,out genders[6],out constants[6]);
+     result[8]=CtrOpponent(prefix,read,result,out genders[6],out constants[6],out wild);
     }
     catch(SocketException){}catch(InvalidDataException){}
+    if(map>0&&(result[8]=="-"||map==CtrMap6(prefix,read))){
+     location="location "+map;
+     wildEncounter=wild;
+    }
    }
    if(result[2]!="-"){
     try{care=CtrCare(prefix,read);}catch(SocketException){}catch(InvalidDataException){}
@@ -1937,8 +1960,10 @@ internal sealed class PartyReader {
     catch(SocketException){}catch(InvalidDataException){}
    }
    int last=11+(summary==null?0:1)+(care==null?0:1);
-   Array.Resize(ref result,last+1);
+   Array.Resize(ref result,last+1+(location==null?0:wildEncounter?2:1));
    result[last]="stones "+stones;
+   if(location!=null)result[last+1]=location;
+   if(wildEncounter)result[last+2]="wild-encounter";
   }
   if(care!=null)result[summary==null?11:12]=care;
   if(summary!=null)result[11]=summary;

@@ -267,6 +267,104 @@ def location_names(language):
     path=ref.parent.parent/"Resources"/"text"/f"text_Location_sm_{language}.txt"
     return path.read_text(encoding="utf-8-sig").splitlines()
 
+# TinyFinder_CHN bf5d1645 Location.Map is the live Gen VI field ID, not a
+# PokéAPI area/location ID. PKMN-NTR's Bot_Breeding6 checks three of these
+# on exiting Day Care (XY 0x108, ORAS 0x2C and 0xD2).
+tiny=Path("work/ref-TinyFinder_CHN/TinyFinder/Database")
+
+def field_maps(family):
+    data=(tiny/f"Locations{family}.cs").read_text(encoding="utf-8-sig")
+    rows=re.findall(r'Name = "([^"]+)",\s*Map = (\d+)',data)
+    names_by_map={int(k):name for name,k in rows}
+    assert len(names_by_map)==len(rows)==(41 if family=="XY" else 121)
+    slots=(tiny/f"Table{family}.cs").read_text(encoding="utf-8-sig")
+    by_map={}
+    for k,body in re.findall(r'case (\d+):(.+?)break;',slots,re.S):
+        tables=re.findall(r'ushort\[\]\s*\{([^}]+)\}',body)
+        by_map[int(k)]={int(n) for row in tables for n in re.findall(r'\d+',row)}
+    assert names_by_map.keys()<=by_map.keys()
+    return names_by_map,by_map
+
+xy_maps,xy_species=field_maps("XY")
+oras_maps,oras_species=field_maps("ORAS")
+assert xy_maps[0x108]=="Route 7" and oras_maps[0x2c]=="Route 117" and oras_maps[0xd2]=="Battle Resort"
+
+def map_title(name):
+    if name.startswith("M. "):
+        base,where=name.split(" - ")
+        where=re.sub(r"of (\d+)$",r"of Route \1",where)
+        where=where.replace("Southeast","South East").replace("Northeast","North East")
+        return ("Mirage "+base[3:]+" · "+where).casefold()
+    return name.replace(" - "," · ").casefold()
+
+# Non-identical spellings and aggregate pages. Never infer an arbitrary
+# floor, or redirect an outdoor map to a city's indoor gift encounter.
+assert areas["385"]==("445","high-tide") and areas["1204"]==("445","low-tide")
+aliases={
+    "Pokémon Village":"Pokémon Village · Pokemon Village",
+    "Mt. Pyre - Outside":"Mt. Pyre · Mount Pyre (outside)",
+    "Mt. Pyre - Summit":"Mt. Pyre · Mount Pyre (summit)",
+    "Route 104 - North":"Route 104 · north oras",
+    "Route 104 - South":"Route 104 · south oras",
+    "Route 107 - Underwater":"Route 107 · Road 107 (underwater)",
+    "Route 111 - Desert":"Route 111",
+    "Route 112 - North":"Route 112", "Route 112 - South":"Route 112",
+    "Route 120 - East":"Route 120", "Route 120 - West":"Route 120",
+    "Seafloor Cavern - Entrance":"Seafloor Cavern",
+    "Seafloor Cavern - 1, 2, 4":"Seafloor Cavern",
+    "Seafloor Cavern - 5, 6":"Seafloor Cavern",
+    "Seafloor Cavern - 3, 7, 8, 9":"Seafloor Cavern",
+    "Shoal Cave - High tide":"Shoal Cave",
+    "M. Island - North of 124":"Mirage Island · Route 124",
+    "M. Island - South of 132":"Mirage Island · Route 132",
+    "M. Island - West of Dewford":"Mirage Island · West Of Dewford Town",
+}
+
+def route_maps(version,lines):
+    if version>26:
+        return
+    xy=version<=24
+    locations,slots=(xy_maps,xy_species) if xy else (oras_maps,oras_species)
+    titles={}
+    found=defaultdict(set)
+    for row in lines:
+        if row[0]=="A":
+            title=row[1].casefold()
+            assert title not in titles
+            titles[title]=row
+        else:
+            found[title].add(int(row[3]))
+    links={}
+    for field,name in locations.items():
+        title=map_title(aliases.get(name,name))
+        if title in titles:
+            # Version-exclusive tables may have additional species. Reject
+            # conflicting directions, even if the species are identical.
+            if name.startswith("M. "):
+                assert found[title] and found[title]<=slots[field],(version,name,title)
+            links[field]=title
+    if xy:
+        # These cave sections have numbered PokéAPI prose labels but no
+        # floor labels. Verify the name, a matching field number in the same
+        # cave and a shared encounter before accepting additional sections.
+        anchored={n.split(" - ")[0].casefold() for k,n in locations.items()
+                  if n.split(" - ")[0].casefold()+" · unknown area "+str(k) in titles}
+        for title in titles:
+            numbered=re.fullmatch(r"(.+) · unknown area (\d+)",title)
+            if numbered:
+                cave,number=numbered.groups()
+                field=int(number)
+                assert field not in links
+                base={k for k,n in locations.items() if n.split(" - ")[0].casefold()==cave}
+                assert cave in anchored and (field not in locations or field in base)
+                assert found[title] & set.union(*(slots[k] for k in base)),title
+                links[field]=title
+    grouped=defaultdict(list)
+    for field,title in sorted(links.items()):
+        grouped[title].append(str(field))
+    for title,ids in grouped.items():
+        titles[title][3]=",".join(ids)
+
 names_en,names_zh=location_names("en"),location_names("zh")
 for version, code in versions.items():
     lines=[]
@@ -296,7 +394,10 @@ for version, code in versions.items():
                 continue
             method,dex,lo,hi,locked=entry
             lines.append(["W","never" if locked else "",method,str(dex),str(lo),str(hi),str(rates.get((version,area,entry),""))])
+    route_maps(version,lines)
     assert lines and all(not any(c in field for c in "\t\n\r") for row in lines for field in row)
     data="".join("\t".join(row)+"\n" for row in lines).encode()
-    (out/("wild"+code+".gz")).write_bytes(gzip.compress(data,mtime=0))
+    target=out/("wild"+code+".gz")
+    if not target.exists() or gzip.decompress(target.read_bytes())!=data:
+        target.write_bytes(gzip.compress(data,mtime=0))
     print(code,len(tables[version]),len(lines)-len(tables[version]))
