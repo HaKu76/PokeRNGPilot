@@ -74,7 +74,8 @@ public partial class Pilot {
   void RefreshLeadViewer(){
    if(!showLeadViewer||IsDisposed||Disposing){CloseLeadViewer();return;}
    var parent=FindForm();
-   var mon=slots[FirstAlly];
+   int slot=FirstAlly;
+   var mon=IsPartyEgg(slot)?null:slots[slot];
    int id=mon==null?0:(int)mon[0];
    if(!Visible||parent==null||!parent.Visible||id==0){
     if(leadViewer!=null)leadViewer.Hide();
@@ -123,8 +124,9 @@ public partial class Pilot {
   readonly Dictionary<string,Color> partyColors=new Dictionary<string,Color>();
   bool drawingPartyTheme;
   bool PreparePartyTheme(){
-   if(!autoPartyTheme||generation<4||generation>5||slots[0]==null)return false;
-   var mon=slots[0];
+   if(!autoPartyTheme||generation<4||generation>5)return false;
+   var mon=LeadMember;
+   if(mon==null)return false;
    int id=(int)mon[0]*32;
    long form=mon.Length==34||mon.Length==41?mon[mon.Length-1]:0;
    if(form>0&&form<32&&partyThemes.Value.ContainsKey(id+(int)form))id+=(int)form;
@@ -267,8 +269,8 @@ public partial class Pilot {
    if(page!=ViewPage.Home||bagOpen||statsOpen||detail>=0||padStat>=0)return;
     if(FirstFoe>=0&&opposingTrainer>0)OpenDex("T",opposingTrainer);
     else if(FirstFoe>=0)OpenMemberDex(pick>=6?ViewedMember:ViewedTarget(focusedFoe>=6?focusedFoe:FirstFoe));
-    else if(currentRoute>0)QuickRoute(slots[0]==null?0:(int)slots[0][2]);
-    else if(slots[0]!=null)OpenMemberDex(slots[0]);
+    else if(currentRoute>0)QuickRoute(LeadMember==null?0:(int)LeadMember[2]);
+    else if(LeadMember!=null)OpenMemberDex(LeadMember);
   }
   void AdvanceGbaPad(int keys,int elapsed){
    if(padStat>=0){
@@ -339,9 +341,16 @@ public partial class Pilot {
    }
    if(!gba&&(pressed&PadMask(3))!=0&&allowPin){TogglePin(pick<6&&focusedFoe>=6?focusedFoe:pick>=6?pick:FirstFoe);return;}
    if(HandleTargetPad(keys,pressed))return;
-   if((pressed&PadMask(0))==0)return;
+   if((pressed&PadMask(0))!=0)CycleView();
+  }
+  // CHANGE_VIEW visits both sides. Wheel navigation stays on the current side.
+  void CycleView(){
    ClearPadStat();
-   if(slots[6]==null&&slots[7]==null&&slots[8]==null&&pinnedFoe==null){CycleBattler(1);return;}
+   if(ghostLevel>0&&pinnedFoe==null){
+    if(LeadMember!=null)SelectBattler(ViewingGhost?FirstAlly:6,false);
+    return;
+   }
+   if(FirstFoe<0&&pinnedFoe==null){CycleBattler(1);return;}
    int[] order=pinnedFoe!=null?new[]{FirstAlly,6}:new[]{lead,partner,thirdPartner,6,7,8};
    int start=Array.IndexOf(order,pick);
    for(int i=1;i<=order.Length;i++){
@@ -709,6 +718,7 @@ public partial class Pilot {
    RefreshOptions();
   }
   void RefreshOptions(){
+   ApplyEggVisibility();
    SyncCoverage(false);
    RefreshLeadViewer();
    BackColor=PanelColor("111113");
@@ -733,6 +743,7 @@ public partial class Pilot {
   }
   string[] ExportOptions(){
    var rows=new List<string>();
+   if(GbaTracker)rows.Add("showEggData="+(showEggData?1:0));
    if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
    if(gameGroup=="CPU")rows.Add("showFirstFight="+(showFirstFight?1:0));
    if(hoenn||kanto||generation==4||generation==5)
@@ -793,6 +804,7 @@ public partial class Pilot {
     int n;string s;
     return values.TryGetValue(name,out s)&&int.TryParse(s,out n)&&n>=0&&n<=max?n:fallback;
    };
+   showEggData=GbaTracker&&get("showEggData",0,1)>0;
    hideUnbeaten=(hoenn||kanto)&&get("hideUnbeaten",0,1)>0;
    showFirstFight=get("showFirstFight",1,1)>0;
    for(int i=0;i<padBindings.Length;i++)padBindings[i]=get("padButton"+i,defaultPad[i],generation==3?9:11);
@@ -862,7 +874,7 @@ public partial class Pilot {
    }
    if(which==10){
     if(generation<4||generation>5||page!=ViewPage.Home||bagOpen||statsOpen||detail>=0)return base.ProcessCmdKey(ref msg,keyData);
-    CycleBattler(1);return true;
+    CycleView();return true;
    }
    if(which<7){
     if(which==6&&pinnedFoe==null){
@@ -871,7 +883,7 @@ public partial class Pilot {
       if(slots[next]!=null){which=next;break;}
      }
     }
-    if(ViewedTarget(which)==null)return true;
+    if(ViewedTarget(which)==null&&!(which==6&&ghostLevel>0))return true;
     returnToMenu=false;SelectBattler(which);return true;
    }else if(which==8){OpenDex("P",0);return true;}
    else page=which==7?ViewPage.Menu:ViewPage.Battle;
@@ -1345,6 +1357,7 @@ public partial class Pilot {
       e.Graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
       e.Graphics.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
       for(int i=0;i<6;i++){
+       if(IsPartyEgg(i)){SpecialIcon(e.Graphics,412,(preview.Width*i)/6,0,40);continue;}
        var mon=slots[i];
        Sprite(e.Graphics,mon!=null?(int)mon[0]:1+i,(preview.Width*i)/6,0,40,IsShiny(mon));
       }
@@ -1373,6 +1386,7 @@ public partial class Pilot {
       if(TwoRegions)layouts+=UI.T("|分列两侧|分列上下","|Left and right|Above and below");
       combo(UI.T("徽章位置","Position"),layouts.Split('|'),badgeLayout,n=>badgeLayout=n);
      }
+     if(GbaTracker)toggle(UI.T("允许查看蛋的资料","Allow viewing Egg details"),showEggData,b=>showEggData=b);
      if(hoenn||kanto)toggle(UI.T("显示亲密度进化进度","Show friendship readiness"),friendshipReadiness,b=>friendshipReadiness=b);
      if(hoenn||kanto)toggle(UI.T("同行伙伴跟随方向键","Walk with directional input"),allowWalking,b=>allowWalking=b);
      toggle(UI.T("队首动图窗口","Animated Pokémon popout"),showLeadViewer,b=>showLeadViewer=b);

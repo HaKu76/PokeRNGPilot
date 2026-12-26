@@ -624,10 +624,10 @@ public partial class Pilot {
   }
   void UpdateTrainerSummary(string header,int previousRoute){
    if(!GbaTracker)return;
-   if(previousRoute!=currentRoute||currentRoute==0||slots[0]==null){
+   if(previousRoute!=currentRoute||currentRoute==0||LeadMember==null){
     trainerBattleRoute=0;trainerEndFrame=null;
    }
-   if(currentRoute==0||slots[0]==null)return;
+   if(currentRoute==0||LeadMember==null)return;
    if(FirstFoe>=0){
     trainerEndFrame=null;
     if(opposingTrainer>0)trainerBattleRoute=currentRoute;
@@ -1845,7 +1845,7 @@ public partial class Pilot {
    if(child!=226&&child!=675)return "";
    for(int i=0;i<6;i++){
     var ally=slots[i];
-    if(ally==null||ally==mon)continue;
+    if(ally==null||ally==mon||IsPartyEgg(i))continue;
     // Use the party form, never temporary type changes from battle.
     int key=FormKey(ally);
     int[] data=key==0?Array.ConvertAll(stats[ally[0]-1].Split(),int.Parse):formStats[key];
@@ -2313,7 +2313,18 @@ public partial class Pilot {
   bool ordinaryTriple,ordinaryDouble;
   int multiFoeColumns;
   int FirstFoe{get{return slots[6]!=null?6:slots[7]!=null?7:slots[8]!=null?8:-1;}}
-  int FirstAlly{get{return lead>=0?lead:partner>=0?partner:thirdPartner>=0?thirdPartner:Math.Max(0,Array.FindIndex(slots,0,6,v=>v!=null));}}
+  bool PartyMember(int i){return i>=0&&i<6&&slots[i]!=null&&!IsPartyEgg(i);}
+  int PartyLead{get{
+   int fallback=-1;
+   for(int i=0;i<6;i++){
+    if(!PartyMember(i))continue;
+    if(!NdsRows||slots[i][10]>0)return i;
+    if(fallback<0)fallback=i;
+   }
+   return Math.Max(0,fallback);
+  }}
+  long[] LeadMember{get{int i=PartyLead;return PartyMember(i)?slots[i]:null;}}
+  int FirstAlly{get{return PartyMember(lead)?lead:PartyMember(partner)?partner:PartyMember(thirdPartner)?thirdPartner:PartyLead;}}
   int BattleColumn(int slot){
    if(slot<0||slot>=slots.Length||slots[slot]==null)return -1;
    return slot>=6?slot-6:slot==lead?0:slot==partner?1:slot==thirdPartner?2:-1;
@@ -2692,6 +2703,14 @@ public partial class Pilot {
    int column=index%3;
    return new Rectangle(5+column*(Width-6)/3,55+index/3*89,(column+1)*(Width-6)/3-column*(Width-6)/3-4,86);
   }
+  static void DrawPartyHealth(Action<int,int,int,int,string> box,long[] mon,int x,int y,int width,int height){
+   box(x,y,width,height,"111113");
+   long maximum=mon[4],current=Math.Min(mon[10],maximum);
+   if(current<=0)return;
+   // TeamViewArea uses the HP ratio before rounding the bar to pixels.
+   string ink=current*2>=maximum?"7CF65A":current*5>=maximum?"FFE464":"FF6161";
+   box(x,y,(int)Math.Max(1,current*width/maximum),height,ink);
+  }
   int PartyAbility(long[] mon){
    return ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
   }
@@ -2700,7 +2719,7 @@ public partial class Pilot {
     var card=PartyCard(i);
     if(!card.Contains(x,y))continue;
     var mon=slots[i];
-    if(mon==null)return -1;
+    if(mon==null||IsPartyEgg(i))return -1;
     int dx=x-card.Left,dy=y-card.Top;
     if(dy>=16&&dy<48){
      if(dx<34)return 220+i;
@@ -2718,7 +2737,7 @@ public partial class Pilot {
   string PartyCaption(int hit){
    int index=hit<36?hit-30:(hit-220)%6;
    var mon=slots[index];
-   if(mon==null)return "";
+   if(mon==null||IsPartyEgg(index))return "";
    if(hit>=232){
     int id=PartyAbility(mon);
     return id>0&&id<=abilities.Length?EffectLabel(mon,1,abilities[id-1]):"";
@@ -4083,6 +4102,8 @@ public partial class Pilot {
   string TabCaption(int hit){
    int slot=hit==49?7:hit==57?8:hit;
    if(slot<0||slot>8||slot<6&&HideFirstFight)return "";
+   if(IsPartyEgg(slot))return UI.T("蛋","Egg");
+   if(slot==6&&ghostLevel>0&&pinnedFoe==null)return GhostCaption;
    var member=ViewedTarget(slot);
    if(member==null)return "";
    string text=DisplayName(slot,MemberData(member)[0])+"   Lv."+member[2];
@@ -4145,7 +4166,7 @@ public partial class Pilot {
     int end=pinnedFoe==null?6+FoeColumns:7;
     for(int n=0;n<end;n++){
      if(n+1<end&&x>=TabEdge(n+1))continue;
-     if(n==6&&pinnedFoe!=null)return 6;
+     if(n==6&&(pinnedFoe!=null||ghostLevel>0))return 6;
      return slots[n]==null?-1:n==8?57:n==7?49:n;
     }
     return -1;
@@ -4154,12 +4175,20 @@ public partial class Pilot {
     for(int i=0;i<extraTitles.Length;i++)if(ExtraEnabled(i)&&ExtraBounds(i).Contains(x,y))return ExtrasStart+i;
     return ExtraBounds(extraTitles.Length).Contains(x,y)?16:-1;
    }
+   if(ViewingGhost)return -1;
    if(HidePartyBody||ViewedMember==null){
     for(int i=0;i<3;i++)if(FavoriteBounds(i).Contains(x,y)&&StartupFavorite(i)>0)return FavoriteStart+i;
     return x>=8&&x<Width-8&&y>=135&&y<167?45:-1;
    }
    if(page==ViewPage.Coverage)return CoverageHit(x,y);
-   if(page==ViewPage.Defense&&y>=207)return DefenseToggle;
+   if(page==ViewPage.Defense||page==ViewPage.Party){
+    if(y<55)return x>=Width-56&&x<Width?16:-1;
+    if(page==ViewPage.Defense)return x>=6&&x<Width-6&&y>=207&&y<232?DefenseToggle:-1;
+    if(GbaTracker)return PartyCardHit(x,y);
+    if(x<5||x>=Width-5||y<61||y>=229||(y-61)%28==27)return -1;
+    int slot=(y-61)/28;
+    return slots[slot]==null?-1:x<36?220+slot:30+slot;
+   }
    if(page==ViewPage.Menu){
     int column=x<Width/2?0:1;
     if(y>=198)return HasRoamers&&column==0?43:44;
@@ -4180,11 +4209,6 @@ public partial class Pilot {
     }
     int row=(y-HistoryTop)/HistoryPitch;
     return y>=HistoryTop&&HistoryLink(row)>0?150+row:-1;
-   }
-   if(page==ViewPage.Party&&GbaTracker)return y<55?16:PartyCardHit(x,y);
-   if(page==ViewPage.Party&&y>=61&&y<229){
-    int slot=(y-61)/28;
-    if(slots[slot]!=null)return x>=5&&x<36?220+slot:30+slot;
    }
    if(page==ViewPage.Catch){
     int dx=x-Width+160;
@@ -4301,7 +4325,23 @@ public partial class Pilot {
    if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();hiddenLabelTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();if(routeGrid!=null)routeGrid.Dispose();if(moveGrid!=null)moveGrid.Dispose();if(bagGrid!=null)bagGrid.Dispose();if(defenseGrid!=null)defenseGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
-  int partyEggs;
+  // Special GBA sprites are not species IDs. Preserve real slots without
+  // passing unrevealed data to the observation log or battle analysis.
+  int partyEggs,ghostLevel;
+  readonly long[][] eggMembers=new long[6][];
+  bool showEggData;
+  bool IsPartyEgg(int i){return i>=0&&i<6&&(partyEggs&(1<<i))!=0;}
+  bool ViewingGhost{get{return ghostLevel>0&&pick==6&&pinnedFoe==null;}}
+  void ApplyEggVisibility(){
+   if(!GbaTracker)return;
+   for(int i=0;i<6;i++)if(IsPartyEgg(i))slots[i]=showEggData?eggMembers[i]:null;
+   if(!showEggData&&IsPartyEgg(pick))SelectBattler(FirstAlly);
+  }
+  static int ReadMarker(string[] data,string prefix,int max){
+   string line=Array.Find(data,v=>v.StartsWith(prefix,StringComparison.Ordinal));
+   int n;
+   return line!=null&&int.TryParse(line.Substring(prefix.Length),out n)&&n>0&&n<=max?n:0;
+  }
   string[] cubeSource;
   uint? cubeOwner;
   int cubeSlot,cubeCount,cubeOrdinal;
@@ -4350,8 +4390,6 @@ public partial class Pilot {
    // must invalidate the same live data as a disconnected emulator.
    if(data==null||data.Length<10||Array.IndexOf(data,null)>=0)data=PartyReader.Empty();
    if(CubeStats)data=SelectCubeEnemy(data,trainer,0);
-   string eggSlots=Array.Find(data,line=>line.StartsWith("egg-slots "));
-   int.TryParse(eggSlots==null?"0":eggSlots.Substring(10),out partyEggs);
    var flags=data[9].Split(' ');
    long[] dataFlags;
    if(!Numbers(flags,out dataFlags)||flags.Length<2||dataFlags[0]<-1||dataFlags[0]>5){
@@ -4424,6 +4462,10 @@ public partial class Pilot {
    bool knownTrainer=trainer.HasValue||uint.TryParse(data[1],out id);
    bool wildEncounter=knownTrainer&&(NdsRows||generation==6)&&Array.IndexOf(data,"wild-encounter")>=0;
    string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+escapeLine+terrainLine+fieldStatus+attack+usedLine+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
+   bool wasGhost=ghostLevel>0,selectedWasEgg=IsPartyEgg(pick);
+   partyEggs=GbaTracker?ReadMarker(data,"egg-slots ",63):0;
+   ghostLevel=kanto?ReadMarker(data,"ghost-foe ",100):0;
+   key+="|"+partyEggs+"|"+ghostLevel;
    ordinaryTriple=tripleLayout;
    ExpireTrainerSummary(data[0]);
    if(last==key){AdvanceGbaButtons(data[0]);return;}
@@ -4466,6 +4508,7 @@ public partial class Pilot {
    enemyLeft=orderFields.Length==3&&int.TryParse(orderFields[1],out leftNo)&&leftNo>=0&&leftNo<6?leftNo+1:1;
    enemyRight=orderFields.Length==3&&int.TryParse(orderFields[2],out rightNo)&&rightNo>=0&&rightNo<6?rightNo+1:2;
    int active=(int)dataFlags[0];
+   if(IsPartyEgg(active))active=-1;
    mask=(int)dataFlags[1];
    bag=flags.Length>=3&&dataFlags[2]>=0&&dataFlags[2]<=100&&flags.Length==3+3*dataFlags[2]?dataFlags:null;
    AddBattleItems(contents);
@@ -4481,16 +4524,23 @@ public partial class Pilot {
    var previousPick=slots[pick];
    int priorDetailMove=TrackingFoe?ScreenMove(detail):0;
    var extra=pair==null?new string[0]:pair.Split(new[]{' '},3);
-   if(extra.Length!=3||!int.TryParse(extra[1],out partner)||partner<0||partner>=6||partner==active)partner=-1;
+   if(extra.Length!=3||!int.TryParse(extra[1],out partner)||partner<0||partner>=6||partner==active||IsPartyEgg(partner))partner=-1;
    var lastPair=triple==null?new string[0]:triple.Split(new[]{' '},3);
    bool multiTriple=extra.Length==3&&extra[1]=="-1"&&lastPair.Length==3&&lastPair[1]=="-1";
-   if((partner<0&&!tripleLayout)||lastPair.Length!=3||!int.TryParse(lastPair[1],out thirdPartner)||thirdPartner<0||thirdPartner>=6||thirdPartner==partner||thirdPartner==active)thirdPartner=-1;
+   if((partner<0&&!tripleLayout)||lastPair.Length!=3||!int.TryParse(lastPair[1],out thirdPartner)||thirdPartner<0||thirdPartner>=6||thirdPartner==partner||thirdPartner==active||IsPartyEgg(thirdPartner))thirdPartner=-1;
    for(int i=0;i<slots.Length;i++){
     var parts=(i<7?data[2+i]:i==8?(thirdPartner>=0||multiTriple||tripleLayout&&lastPair.Length==3?lastPair[2]:"-"):extra.Length==3?extra[2]:"-").Split(' ');slots[i]=null;
+    if(i<6)eggMembers[i]=null;
+    else if(ghostLevel>0)continue;
     long[] a;
     if(parts.Length<20||!Numbers(parts,out a))continue;
     if(a[0]<=0||a[0]>stats.Length||stats[a[0]-1]=="0"||a[4]<=0||a[10]>a[4]||a[1]<0||
        a[2]<1||a[2]>100||a[11]<0||a[11]>(ds?abilities.Length:1))continue;
+    if(IsPartyEgg(i)){
+     eggMembers[i]=a;
+     if(showEggData)slots[i]=a;
+     continue;
+    }
     long[] observation=a;
     if(generation>=6&&a.Length==44){
      long first=a[41],second=a[42],skill=a[43];
@@ -4562,7 +4612,7 @@ public partial class Pilot {
    }
    if(hiddenOwner!=null&&!SameEncounter(hiddenOwner,slots[pick])){hiddenPreview=0;hiddenOwner=null;hiddenLabelTimer.Stop();}
    if(!CanFocusFoe||focusedFoe>=6&&slots[focusedFoe]==null)focusedFoe=-1;
-   if(gameGroup=="CPU"&&!firstFightComplete&&slots[0]!=null){
+   if(gameGroup=="CPU"&&!firstFightComplete&&LeadMember!=null){
     if((active>=0||partner>=0||thirdPartner>=0)&&FirstFoe>=0)firstFightStarted=true;
     else if(firstFightStarted&&active<0&&FirstFoe<0)firstFightComplete=true;
    }
@@ -4584,8 +4634,18 @@ public partial class Pilot {
     if(pinnedFoe==null&&followEnemy)for(int slot=6;slot<=8;slot++){
      if(slots[slot]!=null&&!SameEncounter(before[slot-6],slots[slot])){next=slot;break;}
     }
-    if(next<0&&pick>=6&&!SameEncounter(before[pick-6],slots[pick]))
-     next=slots[pick]!=null?pick:FirstFoe>=0?FirstFoe:FirstAlly;
+    // An opponent may disappear before the old active slot is cleared.
+    // Resolve the next party view against this snapshot, not the old lead.
+    if(ghostLevel>0&&pinnedFoe==null){
+     if(followEnemy&&!wasGhost)next=6;
+    }else if(next<0&&pick>=6&&!SameEncounter(before[pick-6],slots[pick]))
+     next=slots[pick]!=null?pick:FirstFoe>=0?FirstFoe:NdsRows&&primary<0?PartyLead:FirstAlly;
+    if(next<0&&pick<6&&primary<0){
+     // A fresh selection skips Eggs and fainted NDS members. When the
+     // player explicitly selects a fainted member, keep it on updates.
+     if(NdsRows&&slots[pick]!=null&&slots[pick][10]==0&&(previousPick==null||previousPick[10]>0))next=PartyLead;
+     if(IsPartyEgg(pick)&&!selectedWasEgg&&LeadMember!=null)next=PartyLead;
+    }
     if(next>=0){
      pick=next;detail=hover=-1;detailPointer=null;tip.SetToolTip(this,"");
      statsOpen=bagOpen=false;
@@ -4624,7 +4684,7 @@ public partial class Pilot {
     ReadField(fieldStatus,sideStatus,effects,delayed,terrainLine,wrappedLine,escapeLine);
     AddBattlerEffects(previousFieldPage,generation==4&&delayed!=null&&delayed.Split(' ').Length==25);
    }
-   if(hover==56&&NdsRows){
+   if(hover==56&&(NdsRows||generation==6)){
     if(!RouteView||dexPanel!=null)HideRouteGrid();
     else if(previewRoute!=currentRoute)SetRouteHint(RouteHint(0));
    }
@@ -4632,7 +4692,9 @@ public partial class Pilot {
    AdvanceGbaButtons(data[0]);
    RecordHp();
    if(refreshChart!=null)refreshChart();
-   if(ViewedMember==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
+   if(!ViewingGhost&&ViewedMember==null){
+    pick=LeadMember!=null?PartyLead:Math.Max(0,FirstFoe);detail=-1;
+   }
    SyncCoverage(false);
    if(bagGridActive){if(PreviewFilter(hover)>=0&&NdsRows&&HitBody(previewBagX,119)==hover)SetBagGrid(0,hover);else HideBagGrid();}
    RefreshDefenseGrid();
@@ -4674,6 +4736,22 @@ public partial class Pilot {
    if(iconSet==7&&DrawPal(g,id,x,y,size,member))return;
    if(iconSet!=0&&iconSet!=7&&DrawPortrait(g,id,x,y,size,shiny))return;
    StaticIcon(g,id,x,y,size);
+  }
+  string GhostCaption{get{return UI.T("幽灵","Ghost")+"   Lv."+ghostLevel;}}
+  void SpecialIcon(Graphics g,int id,int x,int y,int size){
+   // These two IDs belong to the GBA artwork only. Do not look them up
+   // as national Pokédex numbers or use the standard species data table.
+   int key=-900000-iconSet*1000-id;
+   Image icon;
+   if(!sprites.TryGetValue(key,out icon)){
+    string file=Asset("special/"+iconSet+"-"+id+".png");
+    if(iconSet<2||iconSet==5||!File.Exists(file)){StaticIcon(g,id,x,y,size);return;}
+    sprites[key]=icon=Image.FromFile(file);
+   }
+   if(iconSet!=7){g.DrawImage(icon,x,y,size,size);return;}
+   int tick=(int)((uint)Environment.TickCount/33%(id==412?72:108));
+   int frame=tick<48?0:tick<56?1:tick<(id==412?64:100)?2:3;
+   g.DrawImage(icon,new Rectangle(x,y,size,size),new Rectangle(32*frame,0,32,32),GraphicsUnit.Pixel);
   }
   void StaticIcon(Graphics g,int id,int x,int y,int size){
    Image icon;
@@ -4729,9 +4807,10 @@ public partial class Pilot {
     for(int i=0;i<tabCount;i++){
      int left=TabEdge(i),cell=TabEdge(i+1)-left-1;
      box(left,0,cell,32,pick==i?(i<6?"41414A":"613B44"):"232326");
+     int size=Math.Min(32,cell);
+     if(IsPartyEgg(i)){SpecialIcon(g,412,left+(cell-size)/2,(32-size)/2,size);continue;}
      var member=slots[i];
      if(member==null)continue;
-     int size=Math.Min(32,cell);
      Sprite(g,(int)member[0],left+(cell-size)/2,(32-size)/2,size,IsShiny(member),member);
      if(i>=6&&IsShiny(member))label("★",left,0,gold);
      if(i>=6&&pick<6&&focusedFoe==i)box(left,30,cell,2,gold);
@@ -4741,7 +4820,8 @@ public partial class Pilot {
      label(UI.T("已锁定","Locked"),foeLeft+(foeWidth-40)/2,10,gold);
     }else if(tabCount==6){
     box(foeLeft,0,foeWidth,32,pick>=6?"613B44":"232326");
-    if(slots[6]==null&&showRepel&&repelSteps>0){
+    if(ghostLevel>0)SpecialIcon(g,413,foeLeft+(foeWidth-32)/2,0,32);
+    else if(slots[6]==null&&showRepel&&repelSteps>0){
      int span=foeWidth;
      int tier=!ds?0:repelDuration==250?3:repelDuration==200?2:1;
      bool icon=span>=58;
@@ -4779,6 +4859,13 @@ public partial class Pilot {
       box(bounds.X,bounds.Y,bounds.Width,bounds.Height,over?"41414A":"26262B");
       label(back?UI.T("返回","Back"):extraTitles[i],bounds.X+8,bounds.Y+7,back||over?gold:white);
      }
+     return;
+    }
+    if(ViewingGhost){
+     int middle=(Footer+33)/2;
+     SpecialIcon(g,413,(w-64)/2,middle-44,64);
+     int width=(int)Math.Ceiling(g.MeasureString(GhostCaption,font,1000,StringFormat.GenericTypographic).Width);
+     label(GhostCaption,(w-width)/2,middle+24,white);
      return;
     }
     if(a==null||HidePartyBody){
@@ -4963,6 +5050,13 @@ public partial class Pilot {
        var member=slots[i];
        bool over=hover==30+i||hover==220+i||hover==226+i||hover==232+i;
        box(left,top,cw,card.Height,over?"34343A":"212123");
+       if(IsPartyEgg(i)){
+        label(UI.T("蛋","Egg"),left+4,top+1,white);
+        SpecialIcon(g,412,left+2,top+16,32);
+        label("???",left+37,top+17,dim);
+        label("Lv.??",card.Right-36,top+17,dim);
+        continue;
+       }
        if(member==null)continue;
        var data=MemberData(member);
        bool shiny=IsShiny(member);
@@ -4980,9 +5074,7 @@ public partial class Pilot {
        label(cardLevel,card.Right-levelWidth-2,top+16,dim);
        DrawStatus(g,member,card.Right-22,top+33);
        int bar=cw-8;
-       int hp=member[4]>0&&member[10]>0?(int)Math.Max(1,Math.Min(bar,member[10]*bar/member[4])):0;
-       box(left+4,top+48,bar,4,"111113");
-       if(hp>0)box(left+4,top+48,hp,4,hp*5<=bar?red:hp*2<=bar?gold:green);
+       DrawPartyHealth(box,member,left+4,top+48,bar,4);
        long remaining;
        int progress=showExperience?Experience(member,out remaining):-1;
        if(progress>=0)box(left+4,top+53,bar*progress/100,2,"69C7FF");
@@ -5000,14 +5092,12 @@ public partial class Pilot {
        label(fitText((IsShiny(mon)?"★ ":"")+DisplayName(i,int.Parse(data[0])),w-202),38,top+7,IsShiny(mon)?gold:white);
        label("Lv."+mon[2],w-157,top+7,dim);
        label(mon[10]+"/"+mon[4],w-107,top+7,white);
-       int width=(int)(48*mon[10]/mon[4]);
        int barTop=top+11;
        if(Status(mon)!=0){
         DrawStatus(g,mon,w-47,top+2);
         barTop=top+18;
        }
-       box(w-61,barTop,48,5,"111113");
-       if(width>0)box(w-61,barTop,width,5,width<10?red:width<24?gold:green);
+       DrawPartyHealth(box,mon,w-61,barTop,48,5);
       }
      }else if(page==ViewPage.Profile){
       Sprite(g,(int)a[0],10,60,52,IsShiny(a),a);
@@ -5115,7 +5205,7 @@ public partial class Pilot {
       PixelIcon(g,pinnedFoe==null?unlockedIcon:lockedIcon,split-13,68,pinnedFoe!=null||hover==PinHit?gold:white);
      }
     }
-    string displayed=(pick>=0&&pick<6&&(partyEggs&(1<<pick))!=0?UI.T("蛋·","Egg "):"")+BattleName(a,meta[0]);
+    string displayed=(IsPartyEgg(pick)?UI.T("蛋·","Egg "):"")+BattleName(a,meta[0]);
     int gender=displayGender?MonGender(a):255;
     int nameSpace=split-(GbaTracker?86:ds?82:67)-(gender==255?0:12);
     while(displayed.Length>1&&g.MeasureString(displayed,font,1000,StringFormat.GenericTypographic).Width>nameSpace)

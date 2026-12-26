@@ -2114,7 +2114,7 @@ public partial class Pilot {
        nextX+=size.Width+3;lineHeight=Math.Max(lineHeight,size.Height);
       };
       part("TrainerFormat",profile[1]==1?UI.T("双打","Double"):UI.T("单打","Single"),"FFFFFF");
-      var lead=slots[0];
+      var lead=LeadMember;
       part("TrainerLevels","Lv."+low+(low==high?"":"–"+high),lead!=null&&lead[2]>0&&lead[2]<low?"FF6161":"FFE464");
       part("TrainerAverage",UI.T("平均个体值 ","Avg IV ")+profile[3],profile[3]>0?"FFE464":"FFFFFF");
       part("TrainerAI","AI "+ai,(flags&7)==1?"FFFFFF":"FFE464");

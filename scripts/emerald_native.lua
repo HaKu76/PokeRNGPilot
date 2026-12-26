@@ -1203,10 +1203,11 @@ local function pokemon(addr)
  local species=(read(addr+32+growth*12) ~ mask)&65535
  local level=emu:read8(addr+84)
  if species<1 or species>411 or level<1 or level>100 then return "-" end
- local iv=(read(addr+36+misc*12) ~ mask)&0x3fffffff
+ local flags=read(addr+36+misc*12) ~ mask
  local function stat(offset) return emu:read16(addr+offset) end
- return string.format("%d %d %d %d %d %d %d %d %d %d",species,pid,level,iv,
-  stat(88),stat(90),stat(92),stat(96),stat(98),stat(94))
+ local maxhp=stat(88)
+ return string.format("%d %d %d %d %d %d %d %d %d %d",species,pid,level,flags&0x3fffffff,
+  maxhp,stat(90),stat(92),stat(96),stat(98),stat(94)),flags,species,maxhp
 end
 -- Opponent A. Japanese builds differ from the international RAM layout.
 -- The tracker cross-checks all party slots against the vanilla roster.
@@ -1309,13 +1310,14 @@ local function partyNames(count)
  return table.concat(names," ")
 end
 local function member(addr,battle)
- local row=pokemon(addr)
+ local row,flags,species,maxhp=pokemon(addr)
  if row=="-" then return row end
  local pid=read(addr)
  local mask=pid ~ read(addr+4)
  local order=pid%24
  local misc=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
- local flags=read(addr+36+misc*12) ~ mask
+ local header=emu:read8(addr+19)
+ local egg=header&3==2 and (header&4~=0 or flags&0x40000000~=0)
  if flags&0x40000000~=0 then battle=nil end
  local growth=order<6 and 0 or ({1,1,2,3,2,3})[order%6+1]
  local a,b,pp,item=partyGear(addr,order,mask,growth)
@@ -1324,6 +1326,7 @@ local function member(addr,battle)
  local ev=addr+32+(6-growth-attacks[order+1]-misc)*12
  local physical,special=read(ev)~mask,read(ev+4)~mask
  local hp=emu:read16(addr+86)
+ egg=egg and (species<=251 or species>=277) and maxhp>0 and hp<=maxhp
  local stages=""
  local condition=emu:read8(addr+0x50)
  local transformed=battle and read(battle+0x50)&0x200000~=0
@@ -1340,7 +1343,7 @@ local function member(addr,battle)
   (flags>>31)&1,a&65535,pp&255,(a>>16)&65535,(pp>>8)&255,
   b&65535,(pp>>16)&255,(b>>16)&65535,(pp>>24)&255).." "..item.." "..virus..
   string.format(" %d %d %d %d %d %d %d",pid%25,physical&255,(physical>>8)&255,
-   (physical>>16)&255,special&255,(special>>8)&255,(physical>>24)&255)..' '..read(addr+4)..' '..(((read(addr+40+growth*12)~mask)>>8)&255).." "..(read(addr+36+growth*12)~mask)..stages.." "..condition
+   (physical>>16)&255,special&255,(special>>8)&255,(physical>>24)&255)..' '..read(addr+4)..' '..(((read(addr+40+growth*12)~mask)>>8)&255).." "..(read(addr+36+growth*12)~mask)..stages.." "..condition,egg
 end
 -- Ironmon Tracker, MiscData.HealingItems. Negative values are eighths of max HP.
 local heals={[14]=0,[15]=0,[16]=0,[17]=0,[18]=0,[23]=0,[32]=0,[34]=0,[35]=0,[36]=0,[37]=0,[38]=0,
@@ -1908,6 +1911,7 @@ local function update()
     showBattle=flag~=nil
     if flag then flag:close() end
    end
+   local eggs=0
    if tracking then
     local battlers=mons>0 and emu:read8(mons-24) or 0
     local battleResult=emu:read8(outcome)
@@ -1921,7 +1925,12 @@ local function update()
      if partner==own or partner>=count or emu:read16(mons+176)==0 then partner=-1 end
      if right==foe or right>=6 or emu:read16(mons+264)==0 then right=-1 end
     end
-    for i=0,5 do f:write((count<=6 and i<count and member(party+i*100,i==own and mons or i==partner and mons+176) or "-").."\n") end
+    for i=0,5 do
+     local row,egg="-"
+     if count<=6 and i<count then row,egg=member(party+i*100,i==own and mons or i==partner and mons+176) end
+     if egg then eggs=eggs|(1<<i) end
+     f:write(row.."\n")
+    end
     local opponent=foe>=0 and foe<6 and emu:read16(mons+88)>0 and member(enemy+100*foe,mons+88) or "-"
     local save=(rs and block1 or read(block1))
     local contents
@@ -1932,6 +1941,12 @@ local function update()
      stats,hooks,rocks=gameStats(save,badges)
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
+    -- Ironmon Battle.updateTrackedInfo: until the Silph Scope reveals a
+    -- Pokémon Tower ghost, only the tracker masks it. RNG tools need the raw row.
+    if frlg and opponent~="-" and read(flagsAddr)&0xa000==0x8000 then
+     local level=emu:read8(enemy+100*foe+84)
+     if level>=1 and level<=100 then f:write("ghost-foe "..level.."\n") end
+    end
     if frlg and save>=0x02000000 and save<=0x0203c5ac then f:write("rival-name "..rivalName(save).."\n") end
     f:write("battle-result "..battleResult.."\n")
     f:write("foe-slots "..foe.." "..right.."\n")
@@ -1993,13 +2008,7 @@ local function update()
    if wildTrial and not start and wildTrial.observed then f:write(wildTrial.observed) end
    if wildTrial and stage==-10 and wildTrial.sample then f:write(wildTrial.sample.."\n") end
    if wildTrial and not start then f:write("wild-end "..(wildTrial.value or 0).."\n") end
-   if tracking then
-    local eggs=0
-    for i=0,math.min(count,6)-1 do
-     if emu:read8(party+i*100+19)&7==6 then eggs=eggs|(1<<i) end
-    end
-    f:write("egg-slots "..eggs.."\n")
-   end
+   if tracking then f:write("egg-slots "..eggs.."\n") end
    local ready,steps,pid=daycare()
    if ready~=nil then
     local _,parents=daycare3(rs and block1 or read(block1))

@@ -835,10 +835,10 @@ internal sealed class PartyReader {
   uint duration=(condition>>3)&63;
   return ((condition&7)==2||(condition&7)==4)&&duration==5&&elapsed<duration?(int)(duration-elapsed):0;
  }
- static bool SameLead5(byte[] ram,int address,string[] rows){
+ static bool SamePartyMember(byte[] ram,int address,int gen,string member){
   // PP and items can change the checksum mid-battle. Compare only stable
   // identity fields after validating the party member's own checksum.
-  string[] live=Member(ram,address,5).Split(),saved=rows[2].Split();
+  string[] live=Member(ram,address,gen).Split(),saved=member.Split();
   return live.Length>=30&&saved.Length>=30&&live[0]==saved[0]&&live[1]==saved[1]&&
    live[3]==saved[3]&&live[29]==saved[29];
  }
@@ -846,7 +846,14 @@ internal sealed class PartyReader {
   var previous=lastBattle4;
   lastBattle4=null;
   team=-1;
-  if(rows[2]=="-")return rows;
+  // An egg leaves a gap in the normal RNG snapshot. Keep the actual party
+  // indices for the battle copy, nicknames and all six panel tabs.
+  int anchor=Array.FindIndex(rows,2,6,row=>row!="-")-2;
+  if(anchor<0){
+   // A leftover opponent alone is not a battle. Leave the RNG input intact.
+   if(rows[8]!="-"){rows=(string[])rows.Clone();rows[8]="-";}
+   return rows;
+  }
   int[] profile;
   bool rev=(code=="ADAJ"||code=="APAJ")&&(ram[0x3ffe6c]&15)==12;
   if(!profiles.TryGetValue(code+(rev?"*":""),out profile))return rows;
@@ -854,23 +861,28 @@ internal sealed class PartyReader {
   int baseAt=four?Pointer(ram,profile[0]):0;
   if(baseAt<0)return rows;
   int enemy=four?baseAt+profile[2]:profile[2]-0x2000000;
-  team=four?baseAt+profile[1]:profile[1]-0x2000000;
+  int party=four?baseAt+profile[1]:profile[1]-0x2000000;
+  int gen=four?4:5,width=four?236:220,offsetInParty=anchor*width;
+  if(party<4||party>ram.Length-width-offsetInParty)return rows;
+  if(anchor>0&&(ram[party-4]<=anchor||ram[party-4]>6||Member(ram,party+offsetInParty,gen)!=rows[2+anchor]))return rows;
+  team=party;
   rows=(string[])rows.Clone();
   for(int i=0;i<=6;i++){
-   int addr=i==6?enemy:team+i*(four?236:220);
+   int addr=i==6?enemy:team+i*width;
    if(rows[2+i]!="-"&&addr>=0&&addr<=ram.Length-156)rows[2+i]+=" "+Condition(ram,addr);
   }
   if(rows[8]=="-")return rows;
   bool hg=code.StartsWith("IP"),bw=code.StartsWith("IRB")||code.StartsWith("IRA");
   // Real96 uses a different opponent party from NDS Tracker in BW and
   // Japanese B2W2. Keep the RNG snapshot intact. Only select the player-
-  // relative layout when the copied lead and a live position agree.
+  // relative layout when the copied member and a live position agree.
   int battleBase=enemy;
   if(!four){
    int candidate=team+(bw?0x26b254-0x2349b4:0x53b70-0x19728);
    int leadAt=candidate-(bw?0xac0:0x560),table=candidate-(bw?0x1a1c:0x14c8);
-   if(candidate!=enemy&&leadAt>=0&&leadAt<=ram.Length-220&&team>=0&&team<=ram.Length-220&&
-      U32(ram,leadAt)==U32(ram,team)&&SameLead5(ram,leadAt,rows)){
+   if(candidate!=enemy&&leadAt>=0&&leadAt<=ram.Length-width-offsetInParty&&
+      U32(ram,leadAt+offsetInParty)==U32(ram,team+offsetInParty)&&
+      SamePartyMember(ram,leadAt+offsetInParty,gen,rows[2+anchor])){
     for(int column=0;column<3;column++){
      int liveAt=Pointer(ram,0x2000000+table+4*column);
      if(liveAt<0||liveAt>ram.Length-0x142)continue;
@@ -882,11 +894,12 @@ internal sealed class PartyReader {
    }
   }
   int own=battleBase-(four?(hg?0x5d0:0x5b0):(bw?0xac0:0x560));
-  if(own<0||enemy>ram.Length-236||team<0||team>ram.Length-156||U32(ram,own)!=U32(ram,team))return rows;
-  if(U32(ram,own)==0){
-   int gen=four?4:5;
-   string lead=Member(ram,own,gen);
-   if(lead=="-"||lead!=Member(ram,team,gen))return rows;
+  if(own<0||enemy>ram.Length-236||own>ram.Length-width-offsetInParty||
+     U32(ram,own+offsetInParty)!=U32(ram,team+offsetInParty))return rows;
+  if(anchor>0&&!SamePartyMember(ram,own+offsetInParty,gen,rows[2+anchor]))return rows;
+  if(U32(ram,own+offsetInParty)==0){
+   string lead=Member(ram,own+offsetInParty,gen);
+   if(lead=="-"||lead!=Member(ram,team+offsetInParty,gen))return rows;
   }
   int root=battleBase-(four?(hg?0x523c:code.StartsWith("CPU")?0x488c:0x47f0):(bw?0x1a1c:0x14c8));
   if(root<0)return rows;

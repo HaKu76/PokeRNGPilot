@@ -2175,6 +2175,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   & $pressPanel 21 89
   if($navView.GetValue($p).ToString() -ne 'Defense'){throw "Defense from home $code"}
   & $pressPanel 110 75
+  & $pressPanel 15 43
+  & $pressPanel 2 217
+  if($navView.GetValue($p).ToString() -ne 'Defense' -or $toggleField.GetValue($p) -ne $oldDefense){throw "Defense body click $code"}
+  & $pressPanel ($p.Width-30) 43
   if($navView.GetValue($p).ToString() -ne 'Home'){throw "Defense back to home $code"}
   & $pressPanel ($p.Width-40) 15
   & $pressPanel 24 83
@@ -2187,13 +2191,49 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   & $pressPanel 85 145
   if($navView.GetValue($p).ToString() -ne 'Home' -or $t.GetField('statsOpen',$f).GetValue($p)){throw "Stale menu after party selection $code"}
   & $pressPanel ($p.Width-40) 15
+  & $pressPanel 30 110
+  if($navView.GetValue($p).ToString() -ne 'Party'){throw "Party entry $code"}
+  $partyGba=$t.GetProperty('GbaTracker',$f).GetValue($p,$null)
+  $previousSlot=$coverageSlots[1]
+  $coverageSlots[1]=$null
+  $barX=if($partyGba){10}else{$p.Width-60}
+  $barY=if($partyGba){104}else{73}
+  $barPic=[Drawing.Bitmap]::new($p.Width,$p.Height)
+  try{
+   foreach($sample in @(@(19,'FF6161'),@(20,'FFE464'),@(49,'FFE464'),@(50,'7CF65A'))){
+    $coverageSlots[0][4]=100
+    $coverageSlots[0][10]=$sample[0]
+    $p.DrawToBitmap($barPic,$p.ClientRectangle)
+    $expectedInk=$t.GetMethod('PanelColor',$f).Invoke($p,@($sample[1]))
+    if($barPic.GetPixel($barX,$barY).ToArgb() -ne $expectedInk.ToArgb()){throw "Party HP $code $sample"}
+   }
+   $coverageSlots[0][4]=0
+   $p.DrawToBitmap($barPic,$p.ClientRectangle)
+  }finally{
+   $barPic.Dispose()
+   $coverageSlots[0][4]=$coverageSlots[0][10]=20
+  }
+  $savedWidth=$p.Width
+  foreach($partyWidth in 300,328,355){
+   $p.Width=$partyWidth
+   $gaps=@(@(10,43),@(4,74),@(($partyWidth-5),74))
+   if($partyGba){
+    $gapCard=$t.GetMethod('PartyCard',$f).Invoke($p,@(1))
+    $gaps+=@(@(($gapCard.Left-1),74),@(($gapCard.Left+5),74),@(15,$gapCard.Bottom))
+   }else{
+    $gaps+=@(@(10,60),@(15,88),@(15,100),@(15,229))
+   }
+   foreach($gap in $gaps){
+    if($t.GetMethod('Hit',$f).Invoke($p,$gap) -ne -1){throw "Party gap $code $partyWidth $gap"}
+    & $pressPanel $gap[0] $gap[1]
+    if($navView.GetValue($p).ToString() -ne 'Party'){throw "Party blank click $code $partyWidth $gap"}
+   }
+  }
+  $p.Width=$savedWidth
+  $coverageSlots[1]=$previousSlot
   if($code -match '^(AX|BP)'){
-   $previousSlot=$coverageSlots[1]
    $coverageSlots[1]=$coverageSlots[0].Clone()
    $coverageSlots[1][0]=25
-   $savedWidth=$p.Width
-   & $pressPanel 30 110
-   if($navView.GetValue($p).ToString() -ne 'Party'){throw "Party entry $code"}
    foreach($cardWidth in 300,355,328){
     $p.Width=$cardWidth
     $secondCard=$t.GetMethod('PartyCard',$f).Invoke($p,@(1))
@@ -2220,9 +2260,6 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($navView.GetValue($p).ToString() -ne 'Menu'){throw "Party return to menu $code"}
   }
   else{
-   & $pressPanel 30 110
-   if($navView.GetValue($p).ToString() -ne 'Party'){throw "Party list $code"}
-   $savedWidth=$p.Width
    $oldFirst=$coverageSlots[0]
    $coverageSlots[0]=$oldFirst.Clone()
    $coverageSlots[0][10]=0
@@ -2315,6 +2352,37 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $sel.SetValue($p,7)
    $cycle.Invoke($p,@(1))
    if($sel.GetValue($p) -ne 6){throw "Foe cycle $code"}
+   # The view shortcut and CHANGE_VIEW visit both sides, unlike the wheel.
+   $savedViewState=@{}
+   foreach($field in 'page','lead','partner','thirdPartner','ndsPad','previousPad'){
+    $savedViewState[$field]=$t.GetField($field,$f).GetValue($p)
+   }
+   $navView.SetValue($p,[Enum]::Parse($navView.FieldType,'Home'))
+   $t.GetField('lead',$f).SetValue($p,0)
+   $t.GetField('partner',$f).SetValue($p,-1)
+   $t.GetField('thirdPartner',$f).SetValue($p,-1)
+   $t.GetField('ndsPad',$f).SetValue($p,$true)
+   $viewButton=$t.GetMethod('PadMask',$f).Invoke($p,@(0))
+   $viewKey=$t.GetField('shortcuts',$f).GetValue($p)[10]
+   $viewPad=$t.GetMethod('HandlePad',$f)
+   $viewKeyboard=$t.GetMethod('ProcessCmdKey',$f)
+   foreach($keyboard in $true,$false){
+    $sel.SetValue($p,0)
+    $coverageSlots[6]=$coverageSlots[0]
+    $coverageSlots[7]=$null
+    foreach($target in 6,0,7,0){
+     if($target -eq 7){$coverageSlots[6]=$null;$coverageSlots[7]=$coverageSlots[0]}
+     if($keyboard){
+      $keyArgs=@((New-Object Windows.Forms.Message).PSObject.BaseObject,$viewKey)
+      if(!$viewKeyboard.Invoke($p,$keyArgs)){throw "Unbound view key $code"}
+     }else{
+      $viewPad.Invoke($p,@(0))
+      $viewPad.Invoke($p,@($viewButton))
+     }
+     if($sel.GetValue($p) -ne $target){throw "Switch sides $code keyboard=$keyboard target=$target"}
+    }
+   }
+   foreach($field in $savedViewState.Keys){$t.GetField($field,$f).SetValue($p,$savedViewState[$field])}
    $savedSlots.CopyTo($coverageSlots,0)
    $sel.SetValue($p,$savedPick)
    $mode.SetValue($p,$savedMode)
@@ -5766,6 +5834,40 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[$caughtAt+336+81]=255
    }
    $plain=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
+   # Egg in slot one, active nicknamed member in the original second/sixth
+   # slot. The panel must not mutate the normal or egg-only RNG snapshots.
+   $eggReader=[Activator]::CreateInstance($readerType,$f,$null,@($code),$null)
+   $readSlots=$readerType.GetMethod('Nds',$f)
+   $firstEgg=[byte[]]$ram[$partyAt..($partyAt+$step-1)]
+   $words.Invoke($null,@($firstEgg.PSObject.BaseObject,8,128,[uint32]1))
+   $firstEgg[59]=64
+   [BitConverter]::GetBytes([uint16]0x4001).CopyTo($firstEgg,6)
+   $words.Invoke($null,@($firstEgg.PSObject.BaseObject,8,128,[uint32]0x4001))
+   foreach($realSlot in 1,5){
+    $eggRam=$ram.Clone()
+    $eggRam[$partyAt-4]=1+$realSlot
+    foreach($groupAt in $partyAt,$ownAt){
+     [Array]::Copy($ram,($groupAt+$step),$eggRam,($groupAt+$realSlot*$step),$step)
+     [Array]::Clear($eggRam,$groupAt,($realSlot*$step))
+     $firstEgg.CopyTo($eggRam,$groupAt)
+    }
+    if(!$four){[BitConverter]::GetBytes((0x2000000+$ownAt+$realSlot*$step)).CopyTo($eggRam,0x300000)}
+    $normalRows=$readSlots.Invoke($eggReader,@($eggRam.PSObject.BaseObject,$false))
+    $eggOnly=$readSlots.Invoke($eggReader,@($eggRam.PSObject.BaseObject,$true))
+    $eggPanel=$panelRead.Invoke($eggReader,@($eggRam.PSObject.BaseObject,$normalRows.PSObject.BaseObject))
+    if($normalRows[2] -ne '-' -or $normalRows[2+$realSlot] -ne $plain[3] -or $normalRows[9] -notmatch '^-1 ' -or
+       $eggOnly[2] -ne $plain[2] -or $eggOnly[2+$realSlot] -ne '-'){throw "NDS egg RNG isolation $code $realSlot"}
+    if($eggPanel[9] -notmatch "^$realSlot " -or $eggPanel[2] -ne '-' -or $eggPanel[2+$realSlot].Split().Count -ne 41 -or
+       ($eggPanel -match '^names ')[0].Split()[1+$realSlot] -notmatch '^[DU][0-9A-F]{4}$'){throw "NDS egg party slot $code $realSlot"}
+   }
+   # A stale copied member and a party containing only an egg are not battles.
+   $eggRam[$ownAt+5*$step+8]=$eggRam[$ownAt+5*$step+8] -bxor 1
+   $staleEgg=$panelRead.Invoke($eggReader,@($eggRam.PSObject.BaseObject,$null))
+   if($staleEgg[9] -notmatch '^-1 ' -or $staleEgg -match '^active[45] '){throw "NDS egg stale copy $code"}
+   $eggRam[$partyAt-4]=1
+   $justEgg=$readSlots.Invoke($eggReader,@($eggRam.PSObject.BaseObject,$false))
+   $eggPanel=$panelRead.Invoke($eggReader,@($eggRam.PSObject.BaseObject,$justEgg.PSObject.BaseObject))
+   if($eggPanel[8] -ne '-' -or $justEgg[8] -ne $plain[8] -or $eggPanel -match '^names '){throw "NDS egg-only party $code"}
    $repelAt=$partyAt+$(if($hg){0x6871}elseif($code -eq 'CPUJ'){0x7fd3}elseif($four){0x73a0}elseif($code -in 'IRBJ','IRAJ'){0x8d29}else{0x8b25})
    $beforeRepel=$ram[$repelAt]
    foreach($remaining in 250,199,87,1,0,200,55,255){
@@ -6734,6 +6836,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
          [bool]($snapshot5 -match '^triple 2 1 26 ') -ne ($style -ge 2)){
        throw "Regional battle layout $region $style"
       }
+     }
+     if($region -eq $code){
+      # The alternate BW/B2W2 battle table must use the same physical slot
+      # for its checksum-validated identity comparison.
+      $regionalEgg=$regional.Clone()
+      $regionalEgg[$format]=0
+      $firstEgg.CopyTo($regionalEgg,$player)
+      $firstEgg.CopyTo($regionalEgg,$baseOwn)
+      $alternate=$panelRead.Invoke($localeReader,@($regionalEgg.PSObject.BaseObject,$null))
+      if($alternate[2] -ne '-' -or $alternate[9] -notmatch '^1 ' -or
+         $alternate -notcontains 'trainer-active 0 -1 -1'){throw "NDS egg regional layout $region"}
      }
      $regional[$format]=1
      $regional[0x300610]=0

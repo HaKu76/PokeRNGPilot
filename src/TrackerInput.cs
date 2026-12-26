@@ -148,7 +148,7 @@ public partial class Pilot {
    if(!battle)return;
    for(int i=0;i<slots.Length;i++){
     var m=slots[i];
-    if(m==null){knownHp[i]=false;continue;}
+    if(m==null||IsPartyEgg(i)){knownHp[i]=false;continue;}
     long hp=m[10];
     if(knownHp[i]&&previousPid[i]==m[1]&&hp!=previousHp[i]){
      hpHistory.Insert(0,(i+1)+"   Lv."+m[2]+"   "+previousHp[i]+" → "+hp+"   ("+(hp-previousHp[i]).ToString("+0;-0;0")+" HP)");
