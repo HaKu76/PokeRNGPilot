@@ -373,7 +373,12 @@ internal sealed class PartyReader {
   // sub_0206C9C0 and sub_0206D820 (evolution, including Shedinja).
   var values=Array.ConvertAll(new[]{0,5,3,7,8,10,12},i=>U32(ram,start+i*4));
   if(values[0]>99999999||Array.Exists(values,v=>v>999999999))return null;
-  return trainer==null?null:"stats "+String.Join(" ",values)+" "+String.Join(" ",Array.ConvertAll(trainer,x=>x.ToString()),0,5);
+  if(trainer==null)return null;
+  string main="stats "+String.Join(" ",values)+" "+String.Join(" ",Array.ConvertAll(trainer,x=>x.ToString()),0,5);
+  // pokediamond ov11_0222D5C0_1 and _3: sub_02033590 selects local vs Wi-Fi.
+  // Cases 1 and 2 are wins and losses. Do not derive totals from these alone.
+  var battles=Array.ConvertAll(new[]{20,21,22,25,26,27},i=>U32(ram,start+i*4));
+  return Array.Exists(battles,v=>v>999999999)?main:main+" "+String.Join(" ",battles);
  }
  static int[] Trainer4(byte[] ram,int team,bool pt,bool hg){
   // PKHeX SAV4DP, SAV4Pt, SAV4HGSS: General, Trainer1, Zukan4.
@@ -396,6 +401,68 @@ internal sealed class PartyReader {
   }
   return new[]{played,(int)money,badges,seen,owned,U16(ram,bp)};
  }
+ // pret/pokeplatinum generated/game_records.txt and pokeheartgold include/constants/game_stats.h.
+ internal static readonly RecordField5[] ExtraPt={
+  new RecordField5(41,"Fainted In Battle"),
+  new RecordField5(47,"Spheres Buried"),
+  new RecordField5(48,"Watched TV"),
+  new RecordField5(49,"Pokemon Nicknamed"),
+  new RecordField5(52,"Times Cooked Poffins Alone"),
+  new RecordField5(53,"Times Cooked Poffins In A Group"),
+  new RecordField5(54,"Times Dressed Up Pokemon"),
+  new RecordField5(56,"Times Stuck In Deep Mud"),
+  new RecordField5(57,"Times Battled At Battleground"),
+  new RecordField5(61,"Battle Castle Victories"),
+  new RecordField5(62,"Battle Hall Victories"),
+  new RecordField5(63,"Battle Arcade Victories"),
+  new RecordField5(64,"Battle Factory Trades"),
+  new RecordField5(65,"Castle Points Received"),
+  new RecordField5(70,"Star Pieces Traded"),
+  new RecordField5(73,"Times Entered Hall Of Fame"),
+  new RecordField5(76,"Used Splash"),
+  new RecordField5(78,"Used Selfdestruct"),
+  new RecordField5(79,"Used Explosion"),
+  new RecordField5(90,"Super Contest Participations"),
+  new RecordField5(91,"Link Contest Participations"),
+  new RecordField5(92,"Official Contest Wins"),
+  new RecordField5(93,"Link Contest Wins"),
+  new RecordField5(94,"Ribbons Won"),
+  new RecordField5(95,"Used Ineffective Move"),
+  new RecordField5(96,"Fainted Enemy Mon"),
+  new RecordField5(97,"Attacked Ally"),
+  new RecordField5(98,"Failed Escape"),
+  new RecordField5(99,"Wild Mon Fled"),
+  new RecordField5(100,"Fish Got Away"),
+  new RecordField5(114,"Times Signed Trainer Card"),
+  new RecordField5(115,"Pokemon Received From Fossil Revival"),
+  new RecordField5(116,"Checked Footprints"),
+  new RecordField5(117,"Honey Tree Pokemon Encountered"),
+ };
+ internal static readonly RecordField5[] ExtraHG={
+  new RecordField5(24,"Local Link Battle Draws / Forfeits"),
+  new RecordField5(29,"Wi-Fi Battle Draws / Forfeits"),
+  new RecordField5(42,"Opponent Mon Fainted"),
+  new RecordField5(50,"Nicknames Given"),
+  new RecordField5(51,"Premier Balls Earned"),
+  new RecordField5(74,"League Wins"),
+  new RecordField5(77,"Splashes"),
+  new RecordField5(79,"Selfdestructs"),
+  new RecordField5(80,"Explosions"),
+  new RecordField5(91,"Local Contest Entries"),
+  new RecordField5(92,"Comm Contest Entries"),
+  new RecordField5(93,"Local Contest Wins"),
+  new RecordField5(94,"Comm Contest Wins"),
+  new RecordField5(95,"Ribbons Earned"),
+  new RecordField5(96,"Ineffective Moves"),
+  new RecordField5(97,"Player Mon Fainted"),
+  new RecordField5(98,"Allies Damaged"),
+  new RecordField5(99,"Run Failures"),
+  new RecordField5(100,"Wild Mon Fled"),
+  new RecordField5(101,"Fish Got Away"),
+  new RecordField5(115,"Trainer Cards Signed"),
+  new RecordField5(116,"Fossils Revived"),
+  new RecordField5(120,"Eggs Spun"),
+ };
  static string Records4(byte[] ram,int team,bool hg){
   int start=team+(hg?0x4b3c-0x98:0x61b0-0xa0),length=hg?448:444;
   if(start<0||start>ram.Length-length)return null;
@@ -409,7 +476,10 @@ internal sealed class PartyReader {
   var indices=hg?new[]{2,0,1,8,9,10,11,12,20,22,23,30,25,27,28,36,41,46,59,69,70,5,21,26}:new[]{1,0,4,7,8,9,10,11,19,21,22,29,24,26,27,35,40,45,58,68,69,12,15,60};
   var values=Array.ConvertAll(indices,i=>U32(data,i*4));
   if(Array.Exists(values,v=>v>999999999))return null;
-  return "stats "+String.Join(" ",values);
+  int words=hg?72:71;
+  var extra=Array.ConvertAll(hg?ExtraHG:ExtraPt,f=>f.id<words?U32(data,f.id*4):(uint)U16(data,words*4+(f.id-words)*2));
+  string report="stats "+String.Join(" ",values);
+  return Array.Exists(extra,v=>v>999999999)?report:report+" "+String.Join(" ",extra);
  }
  // Gen IV Real96 scripts use 20-byte slots. Platinum skips the unused Darkrai slot.
  string Roamers4(byte[] ram,int team,bool hg,bool pt,out int player){

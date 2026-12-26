@@ -422,6 +422,15 @@ function Test-StatsPages($p,$t,$f,$code){
    }
   }
   if(!$different){throw "Stats page content $code"}
+  $more4=$statsView.Controls.Find("moreStats4",$true)
+  if($more4.Count){
+   $click.Invoke($more4[0],@([EventArgs]::Empty))
+   $list4=$statsView.Controls.Find("recordDetails4",$true)[0]
+   $expectedCount=if($code -eq 'CPUJ'){34}else{23}
+   if($list4.Items.Count -ne $expectedCount -or $list4.Bottom -gt $more4[0].Top){throw "Record details $code"}
+   $statsView.DrawToBitmap($statsBitmap,$statsView.ClientRectangle)
+   if($env:PRP_PREVIEW_DIR){$statsBitmap.Save("$env:PRP_PREVIEW_DIR/details4-$code.png")}
+  }
   $click.Invoke($statsView.Controls.Find("counter0",$true)[0],@([EventArgs]::Empty))
   if($page.ForeColor -ne $caption){throw "Stats overview $code"}
  }finally{if($overview){$overview.Dispose()};$statsBitmap.Dispose();$statsView.Dispose()}
@@ -5097,7 +5106,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $panelRead=$readerType.GetMethod('NdsPanel',$f)
    if($code -in 'ADAJ','APAJ'){
     $dpBase=$partyAt+0x5e70
-    foreach($index in 0,3,5,7,8,10,12){[BitConverter]::GetBytes([int](500000+$index)).CopyTo($ram,($dpBase+4*$index))}
+    foreach($index in 0,3,5,7,8,10,12,20,21,22,25,26,27){[BitConverter]::GetBytes([int](500000+$index)).CopyTo($ram,($dpBase+4*$index))}
     ([byte[]](1,2,0,0)).CopyTo($ram,($partyAt-32))
     $ram[$partyAt-26]=129
     ([byte[]](44,1,22,33)).CopyTo($ram,($partyAt-18))
@@ -5107,19 +5116,23 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[$dpDex+64]=3
     $ram[$dpDex+125]=240
     $ram[$dpDex+128]=255
-    $dpExpected='stats 500000 500005 500003 500007 500008 500010 500012 1081353 513 2 3 2'
+    $dpExpected='stats 500000 500005 500003 500007 500008 500010 500012 1081353 513 2 3 2 500020 500021 500022 500025 500026 500027'
    }
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     $recordAt=if($hg){$partyAt+0x4aa4}else{$partyAt+0x6110}
     $length=if($hg){448}else{444}
     $first=if($hg){8}else{4}
     $buffer=New-Object byte[] $length
-    for($ri=0;$ri -le 70;$ri++){$buffer[4*$ri]=$ri+1}
+    $words4=if($hg){72}else{71}
+    for($ri=0;$ri -lt $words4;$ri++){$buffer[4*$ri]=$ri+1}
+    for($ri=$words4;$ri -lt $words4+77;$ri++){$buffer[4*$words4+2*($ri-$words4)]=$ri+1}
     $sum=($buffer[$first..($length-5)]|Measure-Object -Sum).Sum
     [BitConverter]::GetBytes([uint32]($sum+65536)).CopyTo($buffer,($length-4))
     $readerType.GetMethod('Words',$flags).Invoke($null,@($buffer.PSObject.BaseObject,$first,($length-4-$first),[uint32]($sum+65536)))
     $buffer.CopyTo($ram,$recordAt)
     $expected=if($hg){'stats 3 1 2 9 10 11 12 13 21 23 24 31 26 28 29 37 42 47 60 70 71 6 22 27'}else{'stats 2 1 5 8 9 10 11 12 20 22 23 30 25 27 28 36 41 46 59 69 70 13 16 61'}
+    $extraIds=if($hg){24,29,42,50,51,74,77,79,80,91,92,93,94,95,96,97,98,99,100,101,115,116,120}else{41,47,48,49,52,53,54,56,57,61,62,63,64,65,70,73,76,78,79,90,91,92,93,94,95,96,97,98,99,100,114,115,116,117}
+    $expected+=' '+(($extraIds|ForEach-Object {$_+1}) -join ' ')
     $records=$readerType.GetMethod('Records4',$flags)
     $ram[$recordAt+40]=$ram[$recordAt+40] -bxor 1
     if($records.Invoke($null,@($ram.PSObject.BaseObject,$partyAt,$hg))){throw "Bad checksum accepted $code"}
@@ -5729,7 +5742,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $trData=$t.GetField('trainer4',$f)
      $badgeCount=if($hg){16}else{8}
      if(($trData.GetValue($p) -join ',') -ne "446399,999999,$badgeCount,5,1,987"){throw "Trainer4 $code $($trRows -like 'trainer4 *')"}
-     $trTab=if($hg -or $plat){'counter3'}else{'counter2'}
+     $trTab='counter3'
      $tab=$sv.Controls.Find($trTab,$true)[0]
      $tab.GetType().GetMethod("OnClick",$f).Invoke($tab,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
@@ -5851,6 +5864,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     try{
      $dpView.DrawToBitmap($bitmap,$dpView.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "stats-$code.png"))}
+     $moreDP=$dpView.Controls.Find('counter2',$true)[0]
+     $click.Invoke($moreDP,@([EventArgs]::Empty))
+     $dpView.DrawToBitmap($bitmap,$dpView.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "link-$code.png"))}
+     $badBattle=$ram.Clone()
+     $badBattle[$dpBase+4*26+3]=255
+     $p.UpdateTeam($panelRead.Invoke($reader,@($badBattle.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
+     if($t.GetField('gameCounters',$f).GetValue($p).Length -ne 12){throw "Stale DP link stats $code"}
+     $dpView.DrawToBitmap($bitmap,$dpView.ClientRectangle)
     }finally{$bitmap.Dispose();$dpView.Dispose()}
     $invalid=$ram.Clone()
     $invalid[$dpBase+3]=255
