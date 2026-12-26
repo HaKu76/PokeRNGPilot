@@ -840,6 +840,7 @@ public partial class Pilot {
    if(keyData==Keys.Escape){BackPanel();return true;}
    int which=Array.IndexOf(shortcuts,keyData);
    if(which<0)return base.ProcessCmdKey(ref msg,keyData);
+   HideHoverGrids();
    if(which==11){
     if(!allowPin&&pinnedFoe==null)return base.ProcessCmdKey(ref msg,keyData);
     TogglePin(pick<6&&focusedFoe>=6?focusedFoe:pick>=6?pick:FirstFoe);return true;

@@ -966,6 +966,79 @@ public partial class Pilot {
    lines.Add(fallback);
    return String.Join(Environment.NewLine,lines);
   }
+  // NDS HoverFrameFactory: omit neutral types and list weaknesses first.
+  ToolTip defenseGrid;
+  Point? defensePointer;
+  void HideDefenseGrid(){
+   defensePointer=null;
+   if(defenseGrid==null||defenseGrid.GetToolTip(this).Length==0)return;
+   if(IsHandleCreated)defenseGrid.Hide(this);
+   defenseGrid.SetToolTip(this,"");
+  }
+  bool DefenseHover(int hit,Point pos){
+   if(!NdsRows||page!=ViewPage.Home||ViewedMember==null||dexPanel!=null||hit!=20&&hit!=22)return false;
+   Point point=BodyPoint(pos.X,pos.Y);
+   return hit!=20||point.X<22||point.X>=48||point.Y>=48||Status(ViewedMember)==0;
+  }
+  void SetDefenseGrid(int hit,Point pos){
+   string hint=DefenseHint(ViewedMember)+Environment.NewLine+pages[hit-20];
+   if(tip.GetToolTip(this).Length!=0)tip.SetToolTip(this,"");
+   if(defenseGrid==null){
+    defenseGrid=new ToolTip{OwnerDraw=true,UseAnimation=false,UseFading=false,AutoPopDelay=30000};
+    defenseGrid.Popup+=(o,e)=>{
+     if(!defensePointer.HasValue||ViewedMember==null)e.Cancel=true;
+     else e.ToolTipSize=DefenseGridLayout(null,ViewedMember);
+    };
+    defenseGrid.Draw+=(o,e)=>{if(ViewedMember!=null)DefenseGridLayout(e.Graphics,ViewedMember);};
+   }
+   defensePointer=pos;
+   if(defenseGrid.GetToolTip(this)!=hint)defenseGrid.SetToolTip(this,hint);
+  }
+  void RefreshDefenseGrid(){
+   if(!defensePointer.HasValue)return;
+   var p=defensePointer.Value;
+   int hit=Hit(p.X,p.Y);
+   if(DefenseHover(hit,p))SetDefenseGrid(hit,p);
+   else HideDefenseGrid();
+  }
+  Size DefenseGridLayout(Graphics g,long[] mon){
+   var groups=DefenseGroups(mon,MemberData(mon));
+   groups.Remove(1);
+   int rows=0;
+   foreach(var list in groups.Values)rows+=(list.Count+2)/3;
+   var size=new Size(204,30+Math.Max(1,rows)*19+groups.Count*3);
+   if(g==null)return size;
+   bool previous=drawingPartyTheme;
+   drawingPartyTheme=PreparePartyTheme();
+   try{
+    using(var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel))
+    using(var pen=new Pen(PanelColor("97979C"))){
+     g.Clear(PanelColor("212123"));
+     g.DrawRectangle(pen,0,0,size.Width-1,size.Height-1);
+     var flags=TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
+     Action<string,Rectangle,string> text=(s,r,c)=>TextRenderer.DrawText(g,s,font,r,PanelColor(c),flags|TextFormatFlags.HorizontalCenter);
+     text(DefenseHint(mon).Split(new[]{Environment.NewLine},StringSplitOptions.None)[0],new Rectangle(4,1,196,21),"FFE464");
+     g.DrawLine(pen,5,22,198,22);
+     int y=26;
+     if(groups.Count==0)text(UI.T("所有属性均为等倍","All types deal neutral damage"),new Rectangle(2,y,200,18),"FFFFFF");
+     var keys=new List<double>(groups.Keys);
+     keys.Reverse();
+     foreach(double factor in keys){
+      var list=groups[factor];
+      text(factor.ToString("0.###")+"×",new Rectangle(3,y,49,16),factor>1?"FF6161":"7CF65A");
+      for(int i=0;i<list.Count;i++){
+       int type=list[i],x=54+i%3*49,top=y+i/3*19;
+       if(DrawTypeIcon(g,type,x+7,top+2))continue;
+       var rect=new Rectangle(x,top,45,16);
+       using(var brush=new SolidBrush(PanelColor(colors[type])))g.FillRectangle(brush,rect);
+       text(typeNames[type],rect,"121212");
+      }
+      y+=((list.Count+2)/3)*19+3;
+     }
+    }
+   }finally{drawingPartyTheme=previous;}
+   return size;
+  }
   string DefenseHint(long[] mon){
    var meta=MemberData(mon);
    int skill=EffectiveAbility(mon);

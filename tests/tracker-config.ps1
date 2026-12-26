@@ -2584,6 +2584,41 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   }
   $hint=$t.GetMethod('DefenseHint',$f).Invoke($p,(,$hintMon.PSObject.BaseObject))
   if($hint -notmatch '2' -or $hint -notmatch '0[.,]25'){throw "Bulbasaur defense $code $hint"}
+  if($gen -in 4,5){
+   $layoutDefense=$t.GetMethod('DefenseGridLayout',$f)
+   $sizeDefense=$layoutDefense.Invoke($p,@($null,$hintMon.PSObject.BaseObject))
+   if($sizeDefense.Width -gt 300 -or $sizeDefense.Height -lt 87){throw "Defense layout $code"}
+   $defImage=[Drawing.Bitmap]::new($sizeDefense.Width,$sizeDefense.Height)
+   $defGraphics=[Drawing.Graphics]::FromImage($defImage)
+   try{
+    $drawSize=$layoutDefense.Invoke($p,@($defGraphics,$hintMon.PSObject.BaseObject))
+    if($drawSize -ne $sizeDefense){throw "Defense measure $code"}
+    if($env:PRP_PREVIEW_DIR){$defImage.Save("$env:PRP_PREVIEW_DIR/defense-$code.png")}
+   }finally{$defGraphics.Dispose();$defImage.Dispose()}
+   $defPanel=[Activator]::CreateInstance($t,@($code))
+   try{
+    $t.GetField('recordRoot',$f).SetValue($defPanel,"$pwd/work/defense-$code")
+    $defPanel.Size=[Drawing.Size]::new(300,234)
+    $defRows=[string[]]@("10 0 0 0 0 0 0 0","","1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10","-","-","-","-","-","-","-1 -1")
+    $defPanel.UpdateTeam($defRows,$null)
+    $moveDefense=$t.GetMethod('OnMouseMove',$f)
+    foreach($dy in 60,90){
+     $moveDefense.Invoke($defPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,15,$dy,0)))
+     $defTip=$t.GetField('defenseGrid',$f).GetValue($defPanel)
+     if(!$defTip.OwnerDraw -or !$defTip.GetToolTip($defPanel) -or $t.GetField('tip',$f).GetValue($defPanel).GetToolTip($defPanel)){throw "Defense tooltip $code $dy"}
+    }
+    $beforeDefense=$defTip.GetToolTip($defPanel)
+    $defRows[2]=$defRows[2] -replace '^1 ','4 '
+    $defPanel.UpdateTeam($defRows,$null)
+    if(!$defTip.GetToolTip($defPanel) -or $beforeDefense -eq $defTip.GetToolTip($defPanel)){throw "Defense refresh $code"}
+    $moveDefense.Invoke($defPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,15,160,0)))
+    if($defTip.GetToolTip($defPanel)){throw "Defense leave $code"}
+    $moveDefense.Invoke($defPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,15,60,0)))
+    $menuKey=$t.GetField('shortcuts',$f).GetValue($defPanel)[7]
+    $keyArgs=[object[]]@([Windows.Forms.Message]::new(),$menuKey)
+    if(!$t.GetMethod('ProcessCmdKey',$f).Invoke($defPanel,$keyArgs) -or $defTip.GetToolTip($defPanel)){throw "Defense keyboard $code"}
+   }finally{$defPanel.Dispose()}
+  }
   foreach($kind in 'A','M'){
    $msg=$t.GetMethod('DexHint',$f).Invoke($p,@($kind,1,'fallback'))
    if($msg -eq 'fallback' -or !$msg.EndsWith('fallback')){throw "dex hover $kind $code"}

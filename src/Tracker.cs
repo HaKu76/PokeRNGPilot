@@ -2994,7 +2994,7 @@ public partial class Pilot {
     footerPage=(shown+1)%3;if(CurrentFooter!=shown)Invalidate();
    };
    SetupOptions();
-   MouseLeave+=(o,e)=>{HideRouteGrid();HideLevelGrid();tabPointer=-1;detailPointer=null;hover=-1;Invalidate();};
+   MouseLeave+=(o,e)=>{HideHoverGrids();tabPointer=-1;detailPointer=null;hover=-1;Invalidate();};
    MouseWheel+=(o,e)=>{
     if(e.Delta==0||optionsPanel!=null||dexPanel!=null)return;
     int step=e.Delta<0?1:-1;
@@ -3015,6 +3015,8 @@ public partial class Pilot {
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
     if(hit!=56)HideRouteGrid();
+    if(DefenseHover(hit,e.Location)){HideLevelGrid();SetDefenseGrid(hit,e.Location);return;}
+    HideDefenseGrid();
     if(IsLevelHover(hit)){RefreshLevelHover();return;}
     HideLevelGrid();
     if(hit==56){SetRouteHint(RouteHint(0));return;}
@@ -3095,7 +3097,7 @@ public partial class Pilot {
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
-    HideLevelGrid();
+    HideHoverGrids();
     Focus();
     int hit=Hit(e.X,e.Y);
     if(hit==HiddenPrev||hit==HiddenNext){
@@ -3243,6 +3245,7 @@ public partial class Pilot {
   static readonly ViewPage[] menuPages={ViewPage.Profile,ViewPage.Home,ViewPage.Defense,ViewPage.Coverage,ViewPage.Party,ViewPage.Home,ViewPage.History,ViewPage.Seen,ViewPage.Home,ViewPage.Battle};
   bool returnToMenu;
   void BackPanel(){
+   HideHoverGrids();
    if(page==ViewPage.Defense&&partyReturnSlot>=0){
     if(ViewedTarget(partyReturnSlot)!=null)pick=partyReturnSlot;
     partyReturnSlot=-1;
@@ -3267,6 +3270,7 @@ public partial class Pilot {
    if(hit==16&&!preserve){BackPanel();return;}
    var next=hit==15&&page==ViewPage.Menu?ViewPage.Home:hit==15||hit==16?ViewPage.Menu:menuPages[hit-20];
    if(preserve&&next==page&&!bagOpen&&!statsOpen)return;
+   HideHoverGrids();
    partyReturnSlot=-1;
    returnToMenu=page==ViewPage.Menu&&hit>=20;
    scroll=0;
@@ -3349,8 +3353,9 @@ public partial class Pilot {
    string text=TabCaption(hit);
    if(tip.GetToolTip(this)!=text)tip.SetToolTip(this,text);
   }
+  void HideHoverGrids(){HideDefenseGrid();HideRouteGrid();HideLevelGrid();}
   void SelectBattler(int slot,bool home=true){
-   HideLevelGrid();pick=slot;
+   HideHoverGrids();pick=slot;
    if(home){page=ViewPage.Home;bagOpen=statsOpen=false;}
    detail=hover=-1;detailPointer=null;
    tip.SetToolTip(this,"");RefreshTabHover();Invalidate();
@@ -3515,7 +3520,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();if(routeGrid!=null)routeGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
+   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();if(routeGrid!=null)routeGrid.Dispose();if(defenseGrid!=null)defenseGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   int partyEggs;
@@ -3816,6 +3821,7 @@ public partial class Pilot {
    if(refreshChart!=null)refreshChart();
    if(ViewedMember==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
    SyncCoverage(false);
+   RefreshDefenseGrid();
    RefreshStatHover();
    if(ds)RefreshMoveHover();
    RefreshTabHover();
