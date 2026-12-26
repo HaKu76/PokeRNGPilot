@@ -4948,25 +4948,29 @@ public partial class Pilot {
       label(UI.T("进化路线 ›","Evolution ›"),w-96,88,gold);
       int skill=ds?(int)a[11]:meta[4+a[11]];
       string[] captions=UI.T("特性 携带道具 觉醒力量 种族值总和 努力值合计","Ability Item HiddenPower BST EVs").Split();
-      string[] values={skill>0&&skill<=abilities.Length?abilities[skill-1]:"-",a.Length>20?Item(a[20]):"-",
+      string[] values={skill>0&&skill<=abilities.Length?abilities[skill-1]:"-",showItem&&a.Length>20?Item(a[20]):"-",
        typeNames[ActualHiddenType(a[3])]+"  "+HiddenStrength(a[3]),meta[1].ToString(),a.Length>=29?Effort(a)+" / 510":"-"};
-      values[0]=EffectLabel(a,1,values[0]);values[1]=EffectLabel(a,2,values[1]);
+      values[0]=EffectLabel(a,1,values[0]);if(showItem)values[1]=EffectLabel(a,2,values[1]);
       if(pick>=6&&hideValues){values[2]="—";values[4]="—";}
       bool friendship=HasFriendship(a);
       int step=friendship?20:22,topY=friendship?108:118;
-      for(int i=0;i<5;i++){label(captions[i],12,topY+i*step,dim);label(values[i],110,topY+i*step,white);}
+      for(int i=0;i<5;i++){
+       if((i==1&&!showItem)||(i==4&&!showEV))continue;
+       label(captions[i],12,topY,dim);label(values[i],110,topY,white);
+       topY+=step;
+      }
       if(friendship){
        bool evolves=UsesFriendship(meta[0],a);
        int cap=evolves?220:255;
-       label(UI.T("亲密度","Friendship"),12,208,dim);
-       label(a[30]+" / 255",110,208,white);
+       label(UI.T("亲密度","Friendship"),12,topY,dim);
+       label(a[30]+" / 255",110,topY,white);
        string hint=FriendshipTime(meta[0]);
-       if(evolves)label((a[30]>=cap?UI.T("达标","Ready"):"≥220")+" "+hint,181,208,a[30]>=cap?green:dim);
+       if(evolves)label((a[30]>=cap?UI.T("达标","Ready"):"≥220")+" "+hint,181,topY,a[30]>=cap?green:dim);
        int span=w-269;
        if(span>0){
-        box(258,213,span,5,"111113");
+        box(258,topY+5,span,5,"111113");
         int fill=(int)(span*Math.Min(cap,a[30])/cap);
-        if(fill>0)box(258,213,fill,5,a[30]>=cap?green:gold);
+        if(fill>0)box(258,topY+5,fill,5,a[30]>=cap?green:gold);
        }
       }
      }else if(page==ViewPage.Defense&&GbaTracker){

@@ -252,7 +252,7 @@ $desc=$history.Compare("foe",2,2,1,$fixture,$moveLabel,$itemLabel)
 foreach($token in "Item17","Move33","Move44","HP+5","1$([char]0x2192)2"){if(!$desc.Contains($token)){throw "history $desc"}}
 if($history.Compare("new",2,2,-1,$fixture,$moveLabel,$itemLabel) -ne ""){throw "new battle"}
 $forward=$pilot.GetMethod('ForwardSeeds',$flags)
-$sample=$forward.Invoke($null,@([uint32]0,[uint32]37902,1))
+$sample=$forward.Invoke($null,@([uint32]0,[uint32]37902,[Convert]::ChangeType(1,$forward.GetParameters()[2].ParameterType)))
 if(($sample|Select-Object -First 1).ToString('X8') -ne '8FA59FB6'){throw 'Emerald initial seed and advances'}
 $tmp=Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 New-Item -Type Directory "$tmp/user/config" | Out-Null
@@ -2550,6 +2550,22 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $p.DrawToBitmap($preview,$p.ClientRectangle)
     if($env:PRP_PREVIEW_DIR){$preview.Save((Join-Path $env:PRP_PREVIEW_DIR "friendship.png"))}
     if($preview.GetPixel(310,214).G -lt 130){throw 'Friendship bar'}
+    $profileItem=$t.GetField('showItem',$f)
+    $profileEV=$t.GetField('showEV',$f)
+    $oldItem=$profileItem.GetValue($p)
+    $oldEV=$profileEV.GetValue($p)
+    try{
+     foreach($layout in @(@($false,$true,194),@($true,$false,194),@($false,$false,174))){
+      $profileItem.SetValue($p,$layout[0])
+      $profileEV.SetValue($p,$layout[1])
+      $p.DrawToBitmap($preview,$p.ClientRectangle)
+      if($preview.GetPixel(310,$layout[2]).G -lt 130 -or $preview.GetPixel(310,214).G -ge 130){throw "Profile row spacing $code $layout"}
+     }
+     if($env:PRP_PREVIEW_DIR){$preview.Save((Join-Path $env:PRP_PREVIEW_DIR 'friendship-compact.png'))}
+    }finally{
+     $profileItem.SetValue($p,$oldItem)
+     $profileEV.SetValue($p,$oldEV)
+    }
    }finally{$preview.Dispose()}
    $view.SetValue($p,[Enum]::Parse($view.FieldType,'Home'))
    $preview=New-Object Drawing.Bitmap 328,234
