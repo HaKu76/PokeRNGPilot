@@ -1139,6 +1139,14 @@ internal sealed class PartyReader {
      extra.Add(value);
     }
     summary+=" "+String.Join(" ",extra);
+    // Optional second page in the same RecordList_6 sample.
+    extra.Clear();
+    foreach(int record in new[]{8,11,25,27,12,13,14,15,16,17,18,19}){
+     uint value=U32(block,16+4*record);
+     if(value>999999999)return summary;
+     extra.Add(value);
+    }
+    summary+=" "+String.Join(" ",extra);
    }catch(SocketException){}catch(InvalidDataException){}
   }
   return summary;

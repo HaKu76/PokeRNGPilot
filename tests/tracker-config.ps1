@@ -1191,7 +1191,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      return ,$block
     }
     if($set -lt 2 -and $address -eq ($addrList[3]-252) -and $size -eq 256){
-     foreach($i in 0..10){$block[16+4*$i]=100+$i}
+     foreach($i in 0..27){$block[16+4*$i]=100+$i}
+     if($badRecord -eq 3){$block[119]=255}
      $block[268]=44
      if($badRecord -eq 1){$block[268]=45}
      if($badRecord -eq 2){$block[19]=255}
@@ -1232,7 +1233,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $badRecord=0
    $ctrRows=$partyType.GetMethod('Empty',$flags).Invoke($null,@())
    $line=$partyType.GetMethod('CtrSummary',$flags).Invoke($null,@($code.Substring(0,3),$ctrRows.PSObject.BaseObject,$readCtr))
-   $want=if($set -lt 2){'stats 3900 77 14 44 101 100 104 105 106 107 109 110'}else{'stats 3900 77 14 44 98'}
+   $want=if($set -lt 2){'stats 3900 77 14 44 101 100 104 105 106 107 109 110 108 111 125 127 112 113 114 115 116 117 118 119'}else{'stats 3900 77 14 44 98'}
    $badgeMask=if($set -lt 2){133}else{-1}
    $amount=if($set -lt 2){200}else{120}
    if($line -ne $want -or $ctrRows[1] -ne '123' -or $ctrRows[9] -ne "-1 $badgeMask 1 25 2 $amount"){throw "CTR stats $code $line"}
@@ -1251,6 +1252,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($t.GetField("mask",$f).GetValue($p) -ne $badgeMask){throw "CTR badges $code"}
    if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $want){throw "CTR stats view $code"}
    if($set -lt 2){
+    $badRecord=3
+    $partialStats=$partyType.GetMethod('CtrSummary',$flags).Invoke($null,@($code.Substring(0,3),$ctrRows.PSObject.BaseObject,$readCtr))
+    if($partialStats -ne 'stats 3900 77 14 44 101 100 104 105 106 107 109 110'){throw "CTR extended fallback $code"}
     foreach($badRecord in 1,2){
      $fallback=$partyType.GetMethod('CtrSummary',$flags).Invoke($null,@($code.Substring(0,3),$ctrRows.PSObject.BaseObject,$readCtr))
      if($fallback -ne 'stats 3900 77 14 44'){throw "CTR fallback $code $badRecord"}
@@ -1258,11 +1262,25 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $badRecord=0
    }
    if($set -lt 2){Test-ExtraSteps $code $ctrRows @($line)}
-   if($set -lt 2 -and $env:PRP_PREVIEW_DIR){
+   if($set -lt 2){
     $t.GetMethod('ShowCounters',$f).Invoke($p,@())
     $sv=$t.GetField('counterPanel',$f).GetValue($p)
     $bmp=New-Object Drawing.Bitmap $sv.Width,$sv.Height
-    try{$sv.DrawToBitmap($bmp,$sv.ClientRectangle);$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "records-$code.png"))}finally{$bmp.Dispose();$sv.Dispose()}
+    try{
+     $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "records-$code.png"))}
+     $more6=$sv.Controls['moreStats6']
+     $click6=[Windows.Forms.Control].GetMethod('OnClick',$f)
+     $moreLabel=$more6.Text
+     $click6.Invoke($more6,@([EventArgs]::Empty))
+     if($moreLabel -eq $more6.Text){throw "CTR counters toggle $code"}
+     $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "more-$code.png"))}
+     $click6.Invoke($sv.Controls.Find('counter1',$true)[0],@([EventArgs]::Empty))
+     if($more6.Visible){throw "CTR daycare overlap $code"}
+     $click6.Invoke($sv.Controls.Find('counter0',$true)[0],@([EventArgs]::Empty))
+     if($more6.Text -ne $moreLabel){throw "CTR counters reset $code"}
+    }finally{$bmp.Dispose();$sv.Dispose()}
    }
    $readCare=[Func[int,int,byte[]]]{
     param($address,$size)
