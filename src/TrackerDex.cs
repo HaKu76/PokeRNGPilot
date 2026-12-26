@@ -310,7 +310,14 @@ public partial class Pilot {
    }
   }
   readonly Dictionary<int,string[]> trainerIdentities=new Dictionary<int,string[]>();
+  readonly Dictionary<int,string> trainerPortraits=new Dictionary<int,string>();
   void ReadTrainerTeams(){
+   string portraits=Asset(@"trainerPortraits\"+gameGroup+".txt");
+   if(!ds&&File.Exists(portraits))foreach(string line in File.ReadLines(portraits)){
+    var pair=line.Split(' ');int number;
+    if(pair.Length==2&&int.TryParse(pair[0],out number)&&Path.GetFileName(pair[1])==pair[1])
+     trainerPortraits[number]=Asset(@"trainerPortraits\"+pair[1]);
+   }
    string identities=Asset("identities"+gameGroup+".gz");
    if(!ds&&File.Exists(identities)){
     using(var zip=new GZipStream(File.OpenRead(identities),CompressionMode.Decompress))
@@ -1301,7 +1308,7 @@ public partial class Pilot {
       }
      }
      int[] profile;
-     int badgeWidth=TextRenderer.MeasureText("#9999",body.Font).Width+8;
+     int badgeWidth=Math.Max(36,TextRenderer.MeasureText("#9999",body.Font).Width+6);
      var shuffle=button(body,"#"+id,6+width-badgeWidth,y,badgeWidth,()=>{
       var choices=new List<int>();
       foreach(var pair in trainerTeams)if(pair.Key!=id&&pair.Value.Count>0)choices.Add(pair.Key);
@@ -1309,6 +1316,14 @@ public partial class Pilot {
      });
      shuffle.Height=Math.Max(16,body.Font.Height+2);shuffle.Name="RandomTrainer";shuffle.AccessibleName=UI.T("随机训练家","Random trainer");
      shuffle.UseCompatibleTextRendering=false;
+     string iconPath;
+     if(trainerPortraits.TryGetValue(id,out iconPath)&&File.Exists(iconPath)){
+      var icon=Image.FromFile(iconPath);
+      shuffle.Height+=32;
+      shuffle.Image=icon;shuffle.ImageAlign=ContentAlignment.TopCenter;
+      shuffle.TextAlign=ContentAlignment.BottomCenter;
+      shuffle.Disposed+=(sender,args)=>icon.Dispose();
+     }
      tip.SetToolTip(shuffle,shuffle.AccessibleName);
      bool concealed=hideUnbeaten;
      int trainerArea=0,areaStart=0;
@@ -1324,13 +1339,13 @@ public partial class Pilot {
       if(trainerBits!=null)heading+=Defeated(entry)?UI.T("  已击败","  Won"):UI.T("  未击败","  Unbeaten");
       break;
      }
-     if(trainerArea==0){row(heading,gold);y=Math.Max(y-4,shuffle.Bottom+1);}
+     if(trainerArea==0){row(heading,gold);y-=4;}
      else{
       var location=new LinkLabel{Name="TrainerRoute",Text=heading,ForeColor=gold,LinkColor=link,ActiveLinkColor=gold,
        AutoSize=true,UseMnemonic=false,MaximumSize=new Size(width-badgeWidth-4,0),Location=new Point(6,y)};
       location.LinkArea=new LinkArea(areaStart,routes[trainerArea-1].title.Length);
       location.LinkClicked+=(o,e)=>go("R",trainerArea);
-      body.Controls.Add(location);y=Math.Max(shuffle.Bottom+1,y+Math.Max(16,location.PreferredHeight)+1);
+      body.Controls.Add(location);y+=Math.Max(16,location.PreferredHeight)+1;
      }
      if(trainerProfiles.TryGetValue(id,out profile)){
       int flags=profile[2];
@@ -1342,7 +1357,7 @@ public partial class Pilot {
       Action<string,string,string> part=(key,value,ink)=>{
        var label=new Label{Name=key,Text=value,Font=body.Font,AutoSize=true,UseMnemonic=false,ForeColor=PanelColor(ink)};
        var size=label.GetPreferredSize(Size.Empty);
-       if(nextX>6&&nextX+size.Width>width+6){y+=lineHeight+1;nextX=6;lineHeight=16;}
+       if(nextX>6&&nextX+size.Width>(y<shuffle.Bottom?shuffle.Left-4:width+6)){y+=lineHeight+1;nextX=6;lineHeight=16;}
        label.Location=new Point(nextX,y);body.Controls.Add(label);
        nextX+=size.Width+3;lineHeight=Math.Max(lineHeight,size.Height);
       };
@@ -1358,8 +1373,12 @@ public partial class Pilot {
       }
       var supplies=new List<string>();
       foreach(var pair in counts)supplies.Add(Item(pair.Key)+(pair.Value>1?" ×"+pair.Value:""));
-      row(UI.T("训练家道具  ","Trainer items  ")+(supplies.Count==0?"—":string.Join("  ",supplies)),Color.White);y-=4;
+      var items=new Label{Text=UI.T("训练家道具  ","Trainer items  ")+(supplies.Count==0?"—":string.Join("  ",supplies)),
+       AutoSize=true,UseMnemonic=false,ForeColor=PanelColor("FFFFFF"),Location=new Point(6,y),
+       MaximumSize=new Size(y<shuffle.Bottom?width-badgeWidth-4:width,0)};
+      body.Controls.Add(items);y+=Math.Max(16,items.PreferredHeight)+1;
      }
+     y=Math.Max(y,shuffle.Bottom+1);
      int selectedSlot;
      trainerPicks.TryGetValue(id,out selectedSlot);
      if(concealed&&!Fallen(id,selectedSlot)){

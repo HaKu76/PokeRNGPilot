@@ -3095,7 +3095,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($code -eq 'BPEJ' -and $teams[265].Count -ne 3){throw 'Roxanne'}
    if($code -eq 'BPRJ' -and $teams[414][1][1] -ne 95){throw 'Brock'}
    $swarmMaps=0;$tileRows=0;$contestBefore=0;$contestAfter=0;$trees=0
-   $routeNumber=0;$specialPreview=0
+   $routeNumber=0;$specialPreview=0;$longestName=0;$longestTrainer=0
    foreach($route in $routes){
     $routeNumber++;$hasSwarm=$false
     $entries=$route.GetType().GetField('entries',$f).GetValue($route)
@@ -3177,7 +3177,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
          $pressDex.Invoke($bodyDex.Controls['TrainerName'],@([EventArgs]::Empty))
         }else{
          $shuffle=$bodyDex.Controls['RandomTrainer']
-         if(!$shuffle){throw "Missing random trainer $code"}
+         if(!$shuffle -or $shuffle.Image.Width -ne 32 -or $shuffle.Image.Height -ne 32){throw "Missing random trainer portrait $code"}
+         $portraits=$t.GetField('trainerPortraits',$f).GetValue($p)
+         foreach($trainerId in $teams.Keys){
+          if(!$portraits.ContainsKey($trainerId) -or ![IO.File]::Exists($portraits[$trainerId])){throw "Missing portrait $code $trainerId"}
+         }
          $locationLink=$bodyDex.Controls['TrainerRoute']
          if($locationLink -and $shuffle.Bounds.IntersectsWith($locationLink.Bounds)){throw "Trainer header overlap $code"}
          if(!$locationLink -or !$locationLink.Links.Count){throw "Missing trainer location $code"}
@@ -3196,7 +3200,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
          if($before.Text -ne "#$tid"){throw "Trainer number $code"}
          $pressDex.Invoke($before,@([EventArgs]::Empty))
          $after=$bodyDex.Controls['RandomTrainer']
-         if(!$after -or $after.Text -eq "#$tid" -or !$teams.ContainsKey([int]$after.Text.Substring(1))){throw "Random trainer destination $code"}
+         if(!$before.IsDisposed -or !$after.Image -or $after.Text -eq "#$tid" -or !$teams.ContainsKey([int]$after.Text.Substring(1))){throw "Random trainer destination $code"}
         }
         $pressDex.Invoke($returnLink,@([EventArgs]::Empty))
         if($hostDex.IsDisposed -or $oldY -ne $bodyDex.AutoScrollPosition.Y){throw "Team return $code"}
@@ -3206,6 +3210,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      }
      if($r[0] -eq 'D' -and (($r[3] -and !$r[9]) -or ($r[4] -and !$r[8]))){throw "Missing NDS translation $code $r"}
      if($r[0] -eq 'T' -and $r[3] -and !$r[6]){throw "Missing GBA translation $code $r"}
+     if($r[0] -eq 'T' -and $r[7] -eq '1' -and $r[3].Length -gt $longestName -and $teams.ContainsKey([int]$r[2])){
+      $longestName=$r[3].Length;$longestTrainer=[int]$r[2]
+     }
     }
     if($hasSwarm){$swarmMaps++}
    }
@@ -3216,6 +3223,25 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if(!$teamSeen){throw "Missing team links $code"}
    if($code -match '^(AXV|AXP|BPE|BPR|BPG)'){
     $maxTeam=$teams.Keys | Sort-Object {1000*$teams[$_].Count+$teams[$_][0][2]} -Descending | Select-Object -First 1
+    $language=$a.GetType('UI').GetField('English',$flags)
+    $originalLanguage=$language.GetValue($null);$originalWidth=$p.Width
+    try{
+     foreach($english in $true,$false){
+      $language.SetValue($null,$english)
+      foreach($pwidth in 300,355){
+       $p.Width=$pwidth
+       $open.Invoke($p,@('T',$longestTrainer))
+       $panelHost=$t.GetField('dexPanel',$f).GetValue($p)
+       try{
+        $icon=$panelHost.Controls.Find('RandomTrainer',$true)[0]
+        if(!$icon.Image -or $icon.Right -gt $icon.Parent.ClientSize.Width){throw "Portrait clipped $code $pwidth"}
+        foreach($other in $icon.Parent.Controls){
+         if($other -ne $icon -and $icon.Bounds.IntersectsWith($other.Bounds)){throw "Portrait covers $other $code $pwidth"}
+        }
+       }finally{$panelHost.Dispose()}
+      }
+     }
+    }finally{$language.SetValue($null,$originalLanguage);$p.Width=$originalWidth}
     foreach($sampleId in @($maxTeam,$(if($code -match '^BP[RG]'){414}else{265}))){
      $open.Invoke($p,@('T',[int]$sampleId))
      $sampleHost=$t.GetField('dexPanel',$f).GetValue($p)
@@ -3225,6 +3251,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       $p.DrawToBitmap($samplePic,$p.ClientRectangle)
       if($env:PRP_PREVIEW_DIR){$samplePic.Save((Join-Path $env:PRP_PREVIEW_DIR "gba-$code-$sampleId.png"))}
       if($sampleBody.VerticalScroll.Visible){throw "GBA team overflow $code $sampleId"}
+      $portraitButton=$sampleBody.Controls['RandomTrainer']
+      foreach($ctrl in $sampleBody.Controls){
+       if($ctrl -ne $portraitButton -and $ctrl.Bounds.IntersectsWith($portraitButton.Bounds)){throw "Trainer portrait overlap $code $sampleId $ctrl"}
+      }
       $leadSlots=$t.GetField('slots',$f).GetValue($p)
       $savedLead=$leadSlots[0]
       $minLevel=($teams[$sampleId] | ForEach-Object {$_[2]} | Measure-Object -Minimum).Minimum
