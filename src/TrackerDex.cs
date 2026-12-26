@@ -870,6 +870,72 @@ public partial class Pilot {
    }
   }
   DexBook book;
+  // HoverFrameFactory.buildTopInfoFrame uses the move table, not live PP or target power.
+  ToolTip moveGrid;
+  int gridMove;
+  string gridDescription;
+  void HideMoveGrid(){
+   if(gridMove==0)return;
+   gridMove=0;gridDescription=null;
+   if(IsHandleCreated)moveGrid.Hide(this);
+   moveGrid.SetToolTip(this,"");
+  }
+  void SetMoveGrid(int id,string message){
+   if(id<1||id>info.Length){HideMoveGrid();return;}
+   if(tip.GetToolTip(this).Length!=0)tip.SetToolTip(this,"");
+   if(moveGrid==null){
+    moveGrid=new ToolTip{OwnerDraw=true,UseAnimation=false,UseFading=false,AutoPopDelay=30000};
+    moveGrid.Popup+=(o,e)=>{
+     if(gridMove==0)e.Cancel=true;
+     else e.ToolTipSize=MoveGridLayout(null);
+    };
+    moveGrid.Draw+=(o,e)=>MoveGridLayout(e.Graphics);
+   }
+   if(gridMove==id&&gridDescription==message)return;
+   HideMoveGrid();
+   gridMove=id;gridDescription=message;
+   moveGrid.SetToolTip(this,message);
+  }
+  string ListedBasePower(int id,string value){
+   return (NdsRows?PowerMarker(id):null)??(value=="0"?"—":value);
+  }
+  Size MoveGridLayout(Graphics g){
+   if(gridMove==0)return Size.Empty;
+   int width=Math.Min(352,Math.Max(280,Width-8));
+   var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl;
+   using(var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel)){
+    int height=TextRenderer.MeasureText(gridDescription,font,new Size(width-18,32767),flags).Height;
+    var size=new Size(width,height+39);
+    if(g==null)return size;
+    bool previous=drawingPartyTheme;
+    drawingPartyTheme=PreparePartyTheme();
+    try{
+     var fields=info[gridMove-1].Split();
+     int type=Array.IndexOf(types,fields[0]),category=DamageClass(gridMove,type);
+     Color ink=PanelColor("FFFFFF");
+     g.Clear(PanelColor("212123"));
+     using(var pen=new Pen(PanelColor("97979C"))){
+      g.DrawRectangle(pen,0,0,width-1,size.Height-1);
+      g.DrawLine(pen,7,25,width-8,25);
+     }
+     Action<string,int,int,Color> header=(s,x,w,c)=>TextRenderer.DrawText(g,s,font,new Rectangle(x,3,w,20),c,
+      TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter);
+     if(category!=0)PixelIcon(g,category==1?physicalIcon:specialIcon,8,10,category==1?"physical":"special");
+     else PixelIcon(g,statusMoveIcon,8,10,"FFFFFF");
+     if(type>=0&&!DrawTypeIcon(g,type,29,7)){
+      using(var brush=new SolidBrush(PanelColor(colors[type])))g.FillRectangle(brush,22,5,45,16);
+      header(typeNames[type],22,45,PanelColor("121212"));
+     }
+     int col=(width-72)/3;
+     header("PP "+fields[2],70,col,ink);
+     header(UI.T("威力 ","Pow ")+ListedBasePower(gridMove,fields[1]),70+col,col,ink);
+     header(UI.T("命中 ","Acc ")+(fields[3]=="0"?"—":fields[3]),70+2*col,col,ink);
+     TextRenderer.DrawText(g,gridDescription,font,new Rectangle(9,30,width-18,height),ink,flags);
+    }finally{drawingPartyTheme=previous;}
+    return size;
+   }
+  }
+  static readonly byte[] statusMoveIcon={56,68,130,254,130,68,56};
   string MoveDetails(int id){
    if(id<1||id>moveFlags.Length)return "";
    int flags=moveFlags[id-1],priority=(flags>>1)-8;
@@ -947,7 +1013,8 @@ public partial class Pilot {
    }
    lines.Add(text);
   }
-  string DexHint(string kind,int id,string fallback){
+  string DexHint(string kind,int id,string fallback){return BuildDexHint(kind,id,fallback,false);}
+  string BuildDexHint(string kind,int id,string fallback,bool wrapInGrid){
    if(id<=0)return fallback;
    if(book==null)book=new DexBook(dexVersion,stats);
    string text;
@@ -957,10 +1024,10 @@ public partial class Pilot {
    string source=!original&&generation<7?"  ·  第七世代说明":"";
    var lines=new List<string>{name+source};
    if(kind=="M"){string details=MoveDetails(id);if(details!="")lines.Add(details);}
-   int limit=original?52:26;
+   int limit=wrapInGrid?int.MaxValue:original?52:26;
    AppendHintLines(lines,text,limit,original);
    string summary=TrackerNote(kind,id);
-   if(summary!=""&&summary!=book.english[kind+id])AppendHintLines(lines,NoteSource+" · "+summary,52,true);
+   if(summary!=""&&summary!=book.english[kind+id])AppendHintLines(lines,NoteSource+" · "+summary,wrapInGrid?int.MaxValue:52,true);
    string extra=kind=="A"?EmeraldNote(id):"";
    if(extra!="")lines.Add(UI.T("绿宝石","In Emerald")+Environment.NewLine+extra);
    lines.Add(fallback);
@@ -2378,7 +2445,7 @@ public partial class Pilot {
     }else{
      if(k=="M"){
       string[] move=info[id-1].Split();int type=Array.IndexOf(types,move[0]);
-      row((type>=0?typeNames[type]:move[0])+"   PP "+move[2]+"   "+UI.T("威力 ","Pow ")+(move[1]=="0"?"—":move[1])+"   "+UI.T("命中 ","Acc ")+(move[3]=="0"?"—":move[3]),link);
+      row((type>=0?typeNames[type]:move[0])+"   PP "+move[2]+"   "+UI.T("威力 ","Pow ")+ListedBasePower(id,move[1])+"   "+UI.T("命中 ","Acc ")+(move[3]=="0"?"—":move[3]),link);
      }
      if(k=="M"){
       // Hidden Power has no fixed category in Gen III without a user.

@@ -237,6 +237,7 @@ public partial class Pilot {
   void StepPanelPage(int step){
    if(bagOpen)bagPage=Math.Max(0,Math.Min((bagRows.Count-1)/6,bagPage+step));
    else if(page==ViewPage.History||page==ViewPage.Seen){
+    HideMoveGrid();
     int size=HistorySize,count=Math.Max(0,HistoryRows().Count-1)/size+1;
     int next=scroll/size+step;
     scroll=size*(IronHistory?((next%count)+count)%count:Math.Max(0,Math.Min(count-1,next)));

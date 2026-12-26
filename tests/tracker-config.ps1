@@ -620,6 +620,14 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     if($hh.Invoke($histPanel,@(30,190)) -ne $(if($loopHistory){156}else{155})){throw "Last visible row $kind $sampleCode"}
     & $wheel $histPanel -120
     if($offset.GetValue($histPanel) -ne $pageSize){throw "Second $kind page $sampleCode"}
+    if($kind -eq 'History' -and $t.GetProperty('NdsRows',$f).GetValue($histPanel)){
+     $t.GetMethod('OnMouseMove',$f).Invoke($histPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,30,68,0)))
+     $historyGrid=$t.GetField('moveGrid',$f).GetValue($histPanel)
+     if(!$historyGrid.GetToolTip($histPanel)){throw "History move grid $sampleCode"}
+     & $wheel $histPanel 120
+     if($historyGrid.GetToolTip($histPanel)){throw "Stale history grid $sampleCode"}
+     & $wheel $histPanel -120
+    }
     & $wheel $histPanel -120
     if($loopHistory){
      if($offset.GetValue($histPanel) -ne 0 -or $hh.Invoke($histPanel,@(20,210)) -ne 41){throw "History wrap $sampleCode"}
@@ -2613,7 +2621,22 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if(!$defTip.GetToolTip($defPanel) -or $beforeDefense -eq $defTip.GetToolTip($defPanel)){throw "Defense refresh $code"}
     $moveDefense.Invoke($defPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,15,160,0)))
     if($defTip.GetToolTip($defPanel)){throw "Defense leave $code"}
+    $movePopup=$t.GetField('moveGrid',$f).GetValue($defPanel)
+    $moveLayout=$t.GetMethod('MoveGridLayout',$f)
+    if(!$movePopup.OwnerDraw -or !$movePopup.GetToolTip($defPanel)){throw "Move popup $code"}
+    $moveShape=$moveLayout.Invoke($defPanel,(,$null))
+    if($moveShape.Width -gt 300 -or $moveShape.Height -lt 55){throw "Move popup size $code"}
+    $moveShot=[Drawing.Bitmap]::new($moveShape.Width,$moveShape.Height)
+    $mg=[Drawing.Graphics]::FromImage($moveShot)
+    try{
+     if($moveLayout.Invoke($defPanel,(,$mg)) -ne $moveShape){throw "Move popup measurement $code"}
+     if($env:PRP_PREVIEW_DIR){$moveShot.Save("$env:PRP_PREVIEW_DIR/move-grid-$code.png")}
+    }finally{$mg.Dispose();$moveShot.Dispose()}
+    $defRows[2]=$defRows[2].Replace('1 10 45 10','175 10 45 10')
+    $defPanel.UpdateTeam($defRows,$null)
+    if($t.GetField('gridMove',$f).GetValue($defPanel) -ne 175){throw "Move popup refresh $code"}
     $moveDefense.Invoke($defPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,15,60,0)))
+    if($movePopup.GetToolTip($defPanel)){throw "Move popup leave $code"}
     $menuKey=$t.GetField('shortcuts',$f).GetValue($defPanel)[7]
     $keyArgs=[object[]]@([Windows.Forms.Message]::new(),$menuKey)
     if(!$t.GetMethod('ProcessCmdKey',$f).Invoke($defPanel,$keyArgs) -or $defTip.GetToolTip($defPanel)){throw "Defense keyboard $code"}
@@ -6271,13 +6294,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($hintRows.Count -ne 3 -or $hintRows[1] -notmatch '80' -or $hintRows[2] -notmatch '120'){throw "Target breakdown $code $hintRows"}
     if(!$reach.Invoke($p,@(33,6)) -or $reach.Invoke($p,@(16,6)) -or $reach.Invoke($p,@(33,8))){throw "Triple reach $code"}
     $hoverField=$t.GetField('hover',$f)
-    $moveTip=$t.GetField('tip',$f).GetValue($p)
+    $normalMoveTip=$t.GetField('tip',$f).GetValue($p)
     $hoverField.SetValue($p,10)
     $team5[1][12]=386
     $t.GetMethod('FocusFoe',$f).Invoke($p,@(6))
     if($targetHelp.Invoke($p,@(386,0)).Split([char]10).Count -ne 1){throw "Focused target hint $code"}
     if($range.Invoke($p,@(33)) -eq $near){throw "Triple focus warning $code"}
     $t.GetMethod('FocusFoe',$f).Invoke($p,@(-1))
+    $moveTip=$t.GetField('moveGrid',$f).GetValue($p)
+    if(!$moveTip.OwnerDraw -or $normalMoveTip.GetToolTip($p)){throw "Duplicate move hint $code"}
     if($hoverField.GetValue($p) -ne 10 -or !$moveTip.GetToolTip($p).Contains($hintRows[2])){throw "Stationary move hover $code"}
     $team5[1][12]=0
     $t.GetMethod('RefreshMoveHover',$f).Invoke($p,@())

@@ -2029,7 +2029,7 @@ public partial class Pilot {
   }
   string MoveHoverText(int hit){
      string msg=UI.T("查看招式","Move details");
-     if(detail<0)msg=DexHint("M",(int)ViewedMember[12+2*(hit-10)],msg);
+     if(detail<0)msg=BuildDexHint("M",(int)ViewedMember[12+2*(hit-10)],msg,NdsRows);
      else msg=UI.T("返回招式","Back to moves");
      int hoveredMove=(int)ViewedMember[12+2*(hit-10)];
      if(detail<0&&SameTypeBonus(hoveredMove,ViewedMember))msg=UI.T("本系加成 · 威力栏显示基础或当前威力，未计入加成","STAB applies · Listed power excludes this bonus")+Environment.NewLine+msg;
@@ -2075,9 +2075,10 @@ public partial class Pilot {
    }
    if(hover<10||hover>13)return;
    if(page!=ViewPage.Home||ViewedMember==null||detail>=0||bagOpen||statsOpen||ViewedMember[12+2*(hover-10)]<=0){
-    hover=-1;tip.SetToolTip(this,"");return;
+    HideMoveGrid();hover=-1;tip.SetToolTip(this,"");return;
    }
    string message=MoveHoverText(hover);
+   if(NdsRows){SetMoveGrid((int)ViewedMember[12+2*(hover-10)],message);return;}
    if(tip.GetToolTip(this)!=message)tip.SetToolTip(this,message);
   }
   int focusedFoe=-1;
@@ -3110,6 +3111,9 @@ public partial class Pilot {
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
     if(hit!=56)HideRouteGrid();
+    bool moveRow=NdsRows&&hit>=10&&hit<=13&&page==ViewPage.Home&&ViewedMember!=null&&detail<0;
+    bool historyMove=NdsRows&&hit>=150&&hit<150+HistorySize&&page==ViewPage.History;
+    if(!moveRow&&!historyMove)HideMoveGrid();
     if(DefenseHover(hit,e.Location)){HideBagGrid();HideLevelGrid();SetDefenseGrid(hit,e.Location);return;}
     HideDefenseGrid();
     if(NdsRows&&hit==7){HideLevelGrid();if(!bagGridActive)SetBagGrid(0);return;}
@@ -3161,9 +3165,9 @@ public partial class Pilot {
     }
     if(page==ViewPage.Coverage&&hit>=100)msg=CoverageTip(hit);
     if(hit>=90&&hit<95)msg=UI.T("查看游走详情","View roamer details");
-    if(hit>=150&&hit<150+HistorySize){
+    if(hit>=150&&hit<150+HistorySize&&(page==ViewPage.History||page==ViewPage.Seen)){
      int id=HistoryLink(hit-150);
-     msg=page==ViewPage.Seen?UI.T("查看宝可梦图鉴","View Pokédex"):DexHint("M",id,UI.T("查看招式","Move details"));
+     msg=page==ViewPage.Seen?UI.T("查看宝可梦图鉴","View Pokédex"):BuildDexHint("M",id,UI.T("查看招式","Move details"),NdsRows);
     }
     if(hit==43&&page==ViewPage.Map)msg=UI.T("返回游走列表","Back to roamers");
     if(e.Y<33&&e.X>=0&&e.X<Width-57){
@@ -3189,6 +3193,8 @@ public partial class Pilot {
     if(hit==17)msg=WildRouteLink?RouteHint(0):UI.T("道路","Routes");
     if(hit==89)msg=BagTab(4);
     if(hit>=80&&hit<=86)msg=hit<=83?BagTab(hit-80):hit==84?UI.T("上一页","Previous"):hit==85?UI.T("下一页","Next"):UI.T("返回","Back");
+    if(moveRow){SetMoveGrid((int)ViewedMember[12+2*(hit-10)],msg);return;}
+    if(historyMove&&HistoryLink(hit-150)>0){SetMoveGrid(HistoryLink(hit-150),msg);return;}
     if(hit>=600&&hit<600+cubeCount)msg=species[CubeDex(hit-600)-1];
     if(hit==606)msg=UI.T("遇敌查询","Encounter Lookup")+" · "+species[CubeDex(cubeOrdinal-1)-1];
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
@@ -3451,7 +3457,7 @@ public partial class Pilot {
    string text=TabCaption(hit);
    if(tip.GetToolTip(this)!=text)tip.SetToolTip(this,text);
   }
-  void HideHoverGrids(){HideBagGrid();HideDefenseGrid();HideRouteGrid();HideLevelGrid();}
+  void HideHoverGrids(){HideMoveGrid();HideBagGrid();HideDefenseGrid();HideRouteGrid();HideLevelGrid();}
   void SelectBattler(int slot,bool home=true){
    HideHoverGrids();pick=slot;
    if(home){page=ViewPage.Home;bagOpen=statsOpen=false;}
@@ -3618,7 +3624,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();if(routeGrid!=null)routeGrid.Dispose();if(bagGrid!=null)bagGrid.Dispose();if(defenseGrid!=null)defenseGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
+   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();if(routeGrid!=null)routeGrid.Dispose();if(moveGrid!=null)moveGrid.Dispose();if(bagGrid!=null)bagGrid.Dispose();if(defenseGrid!=null)defenseGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   int partyEggs;
@@ -3923,6 +3929,13 @@ public partial class Pilot {
    RefreshDefenseGrid();
    RefreshStatHover();
    if(ds)RefreshMoveHover();
+   if(gridMove!=0&&page==ViewPage.History){
+    int link=HistoryLink(hover-150);
+    if(link!=gridMove){
+     if(link>0)SetMoveGrid(link,BuildDexHint("M",link,UI.T("查看招式","Move details"),true));
+     else HideMoveGrid();
+    }
+   }
    RefreshTabHover();
    if(IsLevelHover(hover))RefreshLevelHover();
    else HideLevelGrid();
