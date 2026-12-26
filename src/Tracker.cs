@@ -895,7 +895,7 @@ public partial class Pilot {
    counterReport=line;gameCounters=null;Invalidate();
    long[] values;
    if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
-      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24):generation==7?(values.Length==5||values.Length==24||values.Length==42):CubeStats?(values.Length==CubeWalletFields||values.Length==CubeWalletFields+1):values.Length==(records4&&!dpRecords?24:12))&&
+      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24||values.Length==42):generation==7?(values.Length==5||values.Length==24||values.Length==42):CubeStats?(values.Length==CubeWalletFields||values.Length==CubeWalletFields+1):values.Length==(records4&&!dpRecords?24:12))&&
       Array.TrueForAll(values,v=>v>=0&&v<=(records4||generation>=5||CubeStats?999999999:0xffffff))&&
       (generation<6||(values[0]<65536L*3600&&values[1]<=9999999&&values[2]<=9999))&&
       (!CubeStats||(values[0]<=9999999&&values[1]<=9999999&&(CubeWalletFields==2||values[2]<=99999999)&&(values.Length==CubeWalletFields||values[CubeWalletFields]<65536L*3600)))&&
@@ -952,7 +952,13 @@ public partial class Pilot {
     extra.Split('|').CopyTo(names,12);
    }
    if(generation==6){
-    Array.Resize(ref names,24);
+    Array.Resize(ref names,42);
+    new[]{
+     "IR Trades","IR Battles","IR Battle Wins","IR Battle Losses","Mart Stack Purchases","Times watched TV",
+     "Pokémon Defeated","Exp. Points Collected (Highest)","Exp. Points Collected (Today)","Deposited in the GTS",
+     UI.T("获得 BP","BP earned"),UI.T("消耗 BP","BP spent"),
+     "Nicknames Given","Bonus Premier Balls Received","Nice! Received","Birthday Wishes","Total People Met Online","Total People Passed By"
+    }.CopyTo(names,24);
     UI.T("垂钓捕获|宝可梦中心|累计花费|寄放培育屋|本地交换|本地对战|本地对战胜|本地对战负|网络交换|网络对战|网络对战胜|网络对战负",
      "Fish caught|Pokémon Center|Money spent|Day Care|Link trades|Link battles|Link wins|Link losses|Wi-Fi trades|Wi-Fi battles|Wi-Fi wins|Wi-Fi losses").Split('|').CopyTo(names,12);
    }
@@ -981,7 +987,7 @@ public partial class Pilot {
       moreStats.Text=pageStart==0?UI.T("更多统计","More"):(pageStart==5&&hasMore||pageStart==6&&details5!=null)?UI.T("下一页","Next")+"   "+(pageStart-3)+(details5==null?"/2":"/3")+"  ›":"‹  "+UI.T("常用统计","Overview");
       view.Invalidate();return;
      }
-     if(generation==7){
+     if(generation>=6){
       bool extended=gameCounters!=null&&gameCounters.Length==42;
       pageStart=pageStart==0?12:!extended||pageStart==36?0:pageStart==12?24:pageStart+6;
       currentTab.Text=pageStart==0?UI.T("常用统计","Overview"):UI.T("更多统计","More");
@@ -1056,7 +1062,7 @@ public partial class Pilot {
     bool trainerPage=records4&&pageStart==24;
     bool extra5=generation==5&&(pageStart==5||pageStart==6);
     bool carePage=(records4||hoenn||kanto||CubeStats)?pageStart==1:generation>=6&&pageStart>0&&pageStart<12;
-    bool longRecords=generation==7&&pageStart>=24;
+    bool longRecords=generation>=6&&pageStart>=24;
     bool twoColumns=!longRecords&&!trainerPage&&(extra5||!carePage&&generation>=6&&gameCounters!=null&&gameCounters.Length>=12||!carePage&&generation<5&&!CubeStats);
     int available=view.ClientSize.Height-header.Height-(moreStats!=null&&moreStats.Visible?moreStats.Height:0);
     int w=view.ClientSize.Width/(twoColumns?2:1),h=available/rowCount;
