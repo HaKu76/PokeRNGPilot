@@ -3017,6 +3017,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }
     $moveDefense.Invoke($defPanel,@($bagMouse))
     $bagShape=$t.GetMethod('BagGridSize',$f)
+    $placement=$t.GetMethod('BagPlacement',$f)
+    foreach($layout in @(@(-1920,0,-1912,900,7,7,$true),@(0,0,1918,45,20,20,$false),@(0,-1080,870,-650,40,24,$false),@(0,0,513,640,40,24,$true))){
+     $bounds=[Drawing.Rectangle]::new($layout[0],$layout[1],1920,1080)
+     $cursor=[Drawing.Point]::new($layout[2],$layout[3])
+     $popup=$placement.Invoke($defPanel,@($bounds,$cursor,$layout[4]))
+     if(!$bounds.Contains($popup) -or $popup.Contains($cursor) -or ($popup.Bottom -lt $cursor.Y) -ne $layout[6] -or $popup.Height -ne (32+21*$layout[5])){throw "Inventory placement $code $layout $popup"}
+    }
+    $capacity=$t.GetField('previewCapacity',$f)
+    $capacity.SetValue($defPanel,7)
+    if($bagShape.Invoke($defPanel,@()).Height -ne 179){throw "Full inventory $code"}
+
     $shape=$bagShape.Invoke($defPanel,@())
     $bagShot=[Drawing.Bitmap]::new($shape.Width,$shape.Height)
     $bg=[Drawing.Graphics]::FromImage($bagShot)
@@ -3024,6 +3035,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $t.GetMethod('DrawBagGrid',$f).Invoke($defPanel,@($bg))
      if($env:PRP_PREVIEW_DIR){$bagShot.Save("$env:PRP_PREVIEW_DIR/bag-grid-$code.png")}
     }finally{$bg.Dispose();$bagShot.Dispose()}
+    $capacity.SetValue($defPanel,6)
     $bagWheel=$t.GetMethod('OnMouseWheel',$f)
     $bagWheel.Invoke($defPanel,@($bagMouse))
     if(!$bagPopup.GetToolTip($defPanel).StartsWith('2 / 2') -or $bagShape.Invoke($defPanel,@()).Height -ne 53){throw "Bag page $code"}
@@ -3036,6 +3048,16 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $bagWheel.Invoke($defPanel,@($bagMouse))
     $t.GetMethod('OnMouseDown',$f).Invoke($defPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,15,118,0)))
     if($bagPopup.GetToolTip($defPanel) -or !$t.GetField('bagOpen',$f).GetValue($defPanel) -or $t.GetField('bagPage',$f).GetValue($defPanel) -ne 1){throw "Bag jump $code"}
+    $rowMouse=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,40,75,120)
+    $moveDefense.Invoke($defPanel,@($rowMouse))
+    $bagRowTip=$t.GetField('tip',$f).GetValue($defPanel)
+    $copyBag=$t.GetMethod('StatCopyText',$f)
+    $itemLabel=$t.GetMethod('Item',$f)
+    if($copyBag.Invoke($defPanel,@(700)) -ne $itemLabel.Invoke($defPanel,@([long]41)) -or !$bagRowTip.GetToolTip($defPanel).Contains('PP')){throw "Inventory item hint $code"}
+    if($copyBag.Invoke($defPanel,@(701))){throw "Empty inventory row $code"}
+    $bagWheel.Invoke($defPanel,@($rowMouse))
+    if($copyBag.Invoke($defPanel,@(700)) -ne $itemLabel.Invoke($defPanel,@([long]23)) -or !$bagRowTip.GetToolTip($defPanel).Contains(([string][char]215+' 3'))){throw "Inventory changed row $code"}
+
     $t.GetMethod('BackPanel',$f).Invoke($defPanel,@())
     $moveDefense.Invoke($defPanel,@($bagMouse))
     $defRows[9]='-1 -1 0'

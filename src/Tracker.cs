@@ -2615,6 +2615,12 @@ public partial class Pilot {
    for(int i=23;i<29;i++)total+=(int)a[i];
    return total;
   }
+  const int BagItemHit=700;
+  static bool BagItemRow(int hit){return hit>=BagItemHit&&hit<BagItemHit+6;}
+  int BagItemAt(int hit){
+   int row=bagPage*6+hit-BagItemHit;
+   return bagOpen&&bag!=null&&BagItemRow(hit)&&row<bagRows.Count?bagRows[row]:-1;
+  }
   int bagPage,bagFilter;
   readonly List<int> bagRows=new List<int>();
   int partyReturnSlot=-1;
@@ -2829,9 +2835,26 @@ public partial class Pilot {
    if(IsHandleCreated)bagGrid.Hide(this);
    bagGrid.SetToolTip(this,"");
   }
-  int BagGridPages{get{return Math.Max(1,(previewBagRows.Count+5)/6);}}
+  int previewCapacity=6;
+  int BagGridPages{get{return Math.Max(1,(previewBagRows.Count+previewCapacity-1)/previewCapacity);}}
+  int BagGridStart{get{return previewBagPage*previewCapacity;}}
   Size BagGridSize(){
-   return new Size(282,32+21*Math.Max(1,Math.Min(6,previewBagRows.Count-previewBagPage*6)));
+   return new Size(282,32+21*Math.Max(1,Math.Min(previewCapacity,previewBagRows.Count-BagGridStart)));
+  }
+  // Keep the entire category visible if it fits. When paging, align with the six-row bag.
+  int BagCapacity(int available,int count){
+   int rows=Math.Max(1,(available-32)/21);
+   return rows>=count?Math.Max(1,count):rows<6?rows:rows/6*6;
+  }
+  Rectangle BagPlacement(Rectangle bounds,Point cursor,int count){
+   int above=cursor.Y-12-bounds.Top,below=bounds.Bottom-cursor.Y-20;
+   int height=32+21*Math.Max(1,count);
+   bool top=above>=height||above>=below;
+   int capacity=BagCapacity(top?above:below,count);
+   height=32+21*capacity;
+   int x=Math.Max(bounds.Left,Math.Min(cursor.X-141,bounds.Right-282));
+   int y=top?cursor.Y-12-height:cursor.Y+20;
+   return new Rectangle(x,Math.Max(bounds.Top,Math.Min(y,bounds.Bottom-height)),282,height);
   }
   void SetBagGrid(int step,int hit){
    int filter=PreviewFilter(hit);
@@ -2839,7 +2862,16 @@ public partial class Pilot {
    if(filter!=previewFilter){previewBagPage=0;previewFilter=filter;}
    FillBagRows(filter,previewBagRows);
    if(ViewedMember==null){HideBagGrid();return;}
-   previewBagPage=(Math.Min(previewBagPage,BagGridPages-1)+step+BagGridPages)%BagGridPages;
+   bool visible=IsHandleCreated&&Visible;
+   Rectangle placement=Rectangle.Empty;
+   if(visible){
+    Point cursor=MousePosition,local=PointToClient(cursor);
+    visible=ClientRectangle.Contains(local)&&Hit(local.X,local.Y)==hit;
+    if(visible)placement=BagPlacement(Screen.FromPoint(cursor).WorkingArea,cursor,previewBagRows.Count);
+   }
+   int start=BagGridStart;
+   previewCapacity=visible?(placement.Height-32)/21:6;
+   previewBagPage=(Math.Min(start/previewCapacity,BagGridPages-1)+step+BagGridPages)%BagGridPages;
    bagGridActive=true;
    if(tip.GetToolTip(this).Length!=0)tip.SetToolTip(this,"");
    if(bagGrid==null){
@@ -2849,22 +2881,16 @@ public partial class Pilot {
    }
    var lines=new List<string>{(previewBagPage+1)+" / "+BagGridPages,BagTab(filter)};
    if(previewBagRows.Count==0)lines.Add(UI.T("暂无此类道具","No items in this category"));
-   for(int i=previewBagPage*6;i<Math.Min(previewBagPage*6+6,previewBagRows.Count);i++){
+   for(int i=BagGridStart;i<Math.Min(BagGridStart+previewCapacity,previewBagRows.Count);i++){
     int at=previewBagRows[i];
     lines.Add(Item(bag[at])+" × "+bag[at+1]+"    "+BagEffect(at)+(HelpfulInCategory(at,ViewedMember,filter==0?BagKind(at):filter)?" *":""));
    }
    string hint=String.Join(Environment.NewLine,lines);
    if(bagGrid.GetToolTip(this)==hint)return;
    bagGrid.SetToolTip(this,hint);
-   if(IsHandleCreated&&Visible){
-    Point cursor=PointToClient(MousePosition);
-    if(!ClientRectangle.Contains(cursor)||Hit(cursor.X,cursor.Y)!=hit)return;
-    var size=BagGridSize();
-    var bounds=Screen.FromControl(this).WorkingArea;
-    Point origin=PointToScreen(new Point((Width-size.Width)/2,137));
-    int x=Math.Max(bounds.Left,Math.Min(origin.X,bounds.Right-size.Width));
-    int y=origin.Y+size.Height<=bounds.Bottom?origin.Y:Math.Max(bounds.Top,origin.Y-30-size.Height);
-    bagGrid.Show(hint,this,PointToClient(new Point(x,y)),30000);
+   if(visible){
+    if(placement.Bottom<MousePosition.Y)placement.Y+=placement.Height-BagGridSize().Height;
+    bagGrid.Show(hint,this,PointToClient(placement.Location),30000);
    }
   }
   void DrawBagGrid(Graphics g){
@@ -2884,8 +2910,8 @@ public partial class Pilot {
      if(BagGridPages>1)text(UI.T("滚轮切换","Scroll to switch"),122,2,108,"97979C",true);
      text((previewBagPage+1)+" / "+BagGridPages,230,2,41,"FFFFFF",true);
      g.DrawLine(pen,7,23,274,23);
-     for(int i=0;i<6&&previewBagPage*6+i<previewBagRows.Count;i++){
-      int at=previewBagRows[previewBagPage*6+i],kind=previewFilter==0?BagKind(at):previewFilter,y=26+21*i;
+     for(int i=0;i<previewCapacity&&BagGridStart+i<previewBagRows.Count;i++){
+      int at=previewBagRows[BagGridStart+i],kind=previewFilter==0?BagKind(at):previewFilter,y=26+21*i;
       string ink=HelpfulInCategory(at,ViewedMember,kind)?"7CF65A":"FFFFFF";
       text(BagTab(kind),9,y,40,"97979C",false);
       text(Item(bag[at]),52,y,94,ink,false);
@@ -3676,7 +3702,7 @@ public partial class Pilot {
     if(hit==79)msg=RecordShiny(ViewedMember)+UI.T(" · 点击重播异色特效"," · Click to replay sparkles");
     if(hit==PinHit)msg=PinHint();
     if(hit==7)msg=BagHint();
-    if(hit==58||hit==59||hit==87)msg=StatCopyHint(hit);
+    if(hit==58||hit==59||hit==87||BagItemRow(hit))msg=StatCopyHint(hit);
     if(OpponentDexHit(hit)){
      string action=UI.T("打开图鉴","Open Pokédex");
      msg=hit==19?action:msg+Environment.NewLine+action;
@@ -3694,7 +3720,7 @@ public partial class Pilot {
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
-    int bagStart=bagGridActive?previewBagPage:0;
+    int bagStart=bagGridActive?BagGridStart/6:0;
     HideHoverGrids();
     Focus();
     int hit=Hit(e.X,e.Y);
@@ -3739,7 +3765,7 @@ public partial class Pilot {
      if(id>0)OpenDex(page==ViewPage.Seen?"P":"M",id);
      return;
     }
-    if(hit==58||hit==59||hit==87){
+    if(hit==58||hit==59||hit==87||BagItemRow(hit)){
      string value=StatCopyText(hit);
      if(value.Length>0)try{
       Clipboard.SetText(value);
@@ -3867,7 +3893,7 @@ public partial class Pilot {
     partyReturnSlot=-1;
     page=ViewPage.Party;
    }
-   else if(bagOpen)bagOpen=false;
+   else if(bagOpen){bagOpen=false;RefreshStatHover();}
    else if(page==ViewPage.Map&&selectedRoamer!=0)selectedRoamer=0;
    else if(page==ViewPage.Home&&!statsOpen)detail=-1;
    else{
@@ -3923,23 +3949,28 @@ public partial class Pilot {
   string StatCopyHint(int hit){
     string value=StatCopyText(hit);
     if(value.Length==0)return "";
-    if(hit==87){
+    if(hit==87||BagItemRow(hit)){
+     int at=BagItemAt(hit);
      var mon=ViewedMember;
-     var lines=new List<string>{EffectLabel(mon,2,value)};
-     string note=TrackerNote("I",(int)mon[20]);
+     var lines=new List<string>{at<0?EffectLabel(mon,2,value):value+" × "+bag[at+1]+"    "+BagEffect(at)};
+     string note=TrackerNote("I",(int)(at<0?mon[20]:bag[at]));
      if(note.Length>0)AppendHintLines(lines,note,52,true);
-     return String.Join(Environment.NewLine,lines)+BerryHint(mon)+Environment.NewLine+UI.T("点击复制","Click to copy");
+     return String.Join(Environment.NewLine,lines)+(at<0?BerryHint(mon):"")+Environment.NewLine+UI.T("点击复制","Click to copy");
     }
     if(hit==58)return UI.T("点击复制 PID","Click to copy PID");
     return UI.T("点击复制个体值","Click to copy IVs")+"  "+value+Environment.NewLine+"V = 31    U = 30";
   }
   void RefreshStatHover(){
-   if(hover!=58&&hover!=59&&hover!=87)return;
+   if(hover!=58&&hover!=59&&hover!=87&&!BagItemRow(hover))return;
    string message=StatCopyHint(hover);
    if(tip.GetToolTip(this)!=message)tip.SetToolTip(this,message);
    if(message.Length==0){hover=-1;Cursor=Cursors.Default;}
   }
   string StatCopyText(int hit){
+   if(BagItemRow(hit)){
+    int at=BagItemAt(hit);
+    return at<0?"":Item(bag[at]);
+   }
    var mon=ViewedMember;
    if(page!=ViewPage.Home||bagOpen||HidePartyBody||mon==null)return "";
    if(hit==87)return showItem&&mon.Length>20&&mon[20]>0?Item(mon[20]):"";
@@ -4085,6 +4116,10 @@ public partial class Pilot {
    if(page!=ViewPage.Home)return 16;
    if(bagOpen){
     if(y>=37&&y<60&&x>=6&&x<Width-6)return BagHit(((x-6+1)*BagTabs-1)/(Width-12));
+    if(y>=66&&y<192&&x>=6&&x<Width-6){
+     int row=BagItemHit+(y-66)/21;
+     return BagItemAt(row)>=0?row:-1;
+    }
     if(y>=197&&y<225){
      if(x<72&&bagPage>0)return 84;
      if(x>=122&&x<194&&(bagPage+1)*6<bagRows.Count)return 85;
@@ -4925,6 +4960,7 @@ public partial class Pilot {
      if(bagRows.Count==0)label(UI.T("暂无此类道具","No items in this category"),12,82,dim);
      for(int i=0;i<6&&bagPage*6+i<bagRows.Count;i++){
       int at=bagRows[bagPage*6+i],y=69+i*21;
+      if(hover==BagItemHit+i)box(6,y-3,w-12,21,"303036");
       var ink=HelpfulBagItem(at,ViewedMember)?green:white;
       int nameX=GbaTracker&&DrawIndexedPortrait(g,300000+(int)bag[at],0,10,y,16)?32:12;
       var savedClip=g.Save();
