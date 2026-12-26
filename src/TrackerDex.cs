@@ -163,7 +163,7 @@ public partial class Pilot {
    });
    return keys;
   }
-  string WildHeading(RoutePage route,SortedDictionary<int,WildSightings> observed){
+  string WildProgress(RoutePage route,SortedDictionary<int,WildSightings> observed){
    var pool=new HashSet<int>();
    int seen=0;
    foreach(var entry in route.entries){
@@ -171,7 +171,23 @@ public partial class Pilot {
     if(entry[0]=="W"&&int.TryParse(entry[3],out dex)&&dex>0&&dex<=species.Length&&
        pool.Add(dex)&&observed.ContainsKey(dex))seen++;
    }
-   return UI.T("野生对战","Wild battles")+(pool.Count==0?"":"    "+seen+"/"+pool.Count);
+   return pool.Count==0?"":seen+"/"+pool.Count;
+  }
+  string WildHeading(RoutePage route,SortedDictionary<int,WildSightings> observed){
+   string progress=WildProgress(route,observed);
+   return UI.T("野生对战","Wild battles")+(progress==""?"":"    "+progress);
+  }
+  // Only a live, undisguised opponent can expose the current map's sightings.
+  const int NdsRouteHit=609;
+  int wildRouteSlots;
+  readonly Rectangle ndsRouteBounds=new Rectangle(6,111,61,23);
+  string NdsRouteProgress(){
+   if(!NdsRows||!showRoute||pick<6||pinnedFoe!=null||opposingTrainer!=0||
+      (wildRouteSlots&(1<<pick))==0||currentRoute<=0||currentRoute>routes.Count||
+      page!=ViewPage.Home||bagOpen||ViewedMember==null)return "";
+   var here=routes[currentRoute-1];
+   SortedDictionary<int,WildSightings> observed;
+   return wildByMap.TryGetValue(EncounterMap(here),out observed)?WildProgress(here,observed):"";
   }
   string WildMark(SortedDictionary<int,WildSightings> observed,int dex){
    return observed!=null&&observed.ContainsKey(dex)?"✓ ":"";
@@ -234,19 +250,23 @@ public partial class Pilot {
    if(routeGrid.GetToolTip(this)==hint)return;
    HideRouteGrid();
    routeGrid.SetToolTip(this,hint);
-   // Keep the footer accessible and refresh without requiring pointer movement.
+   // Keep the trigger accessible when switching pages without moving the pointer.
    if(IsHandleCreated&&Visible&&ContainsPointerOverRoute()){
     Size size=RouteGridSize();
     Rectangle bounds=Screen.FromControl(this).WorkingArea;
-    Point origin=PointToScreen(new Point((Width-size.Width)/2,Footer-4));
+    Point origin=PointToScreen(new Point((Width-size.Width)/2,(hover==NdsRouteHit?ndsRouteBounds.Top:Footer)-4));
     int left=Math.Max(bounds.Left,Math.Min(origin.X,bounds.Right-size.Width));
     int top=Math.Max(bounds.Top,Math.Min(origin.Y-size.Height,bounds.Bottom-size.Height));
+    if(hover==NdsRouteHit&&origin.Y-size.Height<bounds.Top)
+     top=Math.Min(bounds.Bottom-size.Height,PointToScreen(new Point(0,ndsRouteBounds.Bottom+4)).Y);
     routeGrid.Show(hint,this,PointToClient(new Point(left,top)),30000);
    }
   }
   bool ContainsPointerOverRoute(){
    Point cursor=PointToClient(MousePosition);
-   return ClientRectangle.Contains(cursor)&&Hit(cursor.X,cursor.Y)==56;
+   if(!ClientRectangle.Contains(cursor))return false;
+   int hit=Hit(cursor.X,cursor.Y);
+   return hit==56||hit==NdsRouteHit;
   }
   Size RouteGridSize(){
    int rows=previewIndex<routeCards.Count?routeCards[previewIndex].rows.Count:0;
@@ -287,7 +307,7 @@ public partial class Pilot {
      }
      if(routeCards.Count>1)text(UI.T("滚轮切换","Scroll to switch"),9,h-25,118,ink,false);
      bool toggle=previewObservedPages>0&&previewObservedPages<routeCards.Count;
-     text(toggle?UI.T("右键切换记录与遇敌表","Right-click to switch"):UI.T("查看道路资料","Route details"),125,h-25,w-134,gold,true);
+     text(toggle?(hover==NdsRouteHit?UI.T("左键切换记录与遇敌表","Left-click to switch"):UI.T("右键切换记录与遇敌表","Right-click to switch")):UI.T("查看道路资料","Route details"),125,h-25,w-134,gold,true);
     }
    }finally{drawingPartyTheme=previous;}
   }
@@ -331,7 +351,9 @@ public partial class Pilot {
    int count=routePreviews.Count;
    if(count==0)return heading;
    previewIndex=(previewIndex+step+count)%count;
-   if(previewObservedPages>0&&previewObservedPages<count)heading+=UI.T(" · 右键切换记录与遇敌表"," · Right-click for records or encounters");
+   if(previewObservedPages>0&&previewObservedPages<count)heading+=hover==NdsRouteHit?
+    UI.T(" · 左键切换记录与遇敌表"," · Left-click for records or encounters"):
+    UI.T(" · 右键切换记录与遇敌表"," · Right-click for records or encounters");
    return heading+Environment.NewLine+routePreviews[previewIndex]+(count==1?"":
     Environment.NewLine+UI.T("滚轮切换","Scroll to switch")+"    "+(previewIndex+1)+" / "+count);
   }

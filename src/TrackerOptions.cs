@@ -369,6 +369,7 @@ public partial class Pilot {
     if(!allowPin||generation<4||generation>5||slot<6||slot>8||slots[slot]==null)return;
     focusedFoe=-1;
     pinnedSlot=slot;
+    pinnedVisit=VisitText(slot);
     pinnedOriginal=(long[])HistoryMember(slots[slot]).Clone();
     pinnedBattle=LiveData(slots[slot]);
     pinnedStats=(int[])MemberData(slots[slot]).Clone();
@@ -376,6 +377,7 @@ public partial class Pilot {
     pick=6;
    }else{
     var snapshot=pinnedFoe;
+    pinnedVisit=null;
     pinnedFoe=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
     if(pick>=6)pick=SameEncounter(slots[pinnedSlot],snapshot)?pinnedSlot:FirstFoe>=0?FirstFoe:FirstAlly;
    }
@@ -791,7 +793,10 @@ public partial class Pilot {
    string[] names="follow hide lock effect fast hp pp iv ev item bag pid align exp repel".Split();
    bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience,showRepel};
    for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
-   if(GbaTracker||NdsRows)rows.Add("trackedFoeMoves="+(trackedFoeMoves?1:0));
+   if(GbaTracker||NdsRows){
+    rows.Add("trackedFoeMoves="+(trackedFoeMoves?1:0));
+    rows.Add("showVisits="+(showVisits?1:0));
+   }
    rows.Add("finalOnly="+(finalOnly?1:0));
    if(NdsRows)rows.Add("accEva="+(showAccEva?1:0));
    if(NdsRows)rows.Add("hoverExp="+(hoverExperience?1:0));
@@ -857,6 +862,7 @@ public partial class Pilot {
    showRepel=get("repel",1,1)>0;
    showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;
    trackedFoeMoves=(GbaTracker||NdsRows)&&get("trackedFoeMoves",0,1)>0;
+   showVisits=(GbaTracker||NdsRows)&&get("showVisits",0,1)>0;
    finalOnly=get("finalOnly",0,1)>0;
    showAccEva=get("accEva",1,1)>0;
    hoverExperience=!NdsRows||get("hoverExp",1,1)>0;
@@ -928,14 +934,8 @@ public partial class Pilot {
    var savedLog=recordFile;
    var pool=new HashSet<int>(marks.Keys);
    foreach(var key in foeMoves.Keys)pool.Add((int)key);
-   var levels=new Dictionary<int,int>();
-   foreach(var id in encountered){
-    long[] mon;
-    if(!records.TryGetValue(id,out mon))continue;
-    int slot=(int)mon[0],level=(int)mon[2],highest;
-    pool.Add(slot);
-    if(!levels.TryGetValue(slot,out highest)||level>highest)levels[slot]=level;
-   }
+   foreach(int slot in levelBySpecies.Keys)pool.Add(slot);
+   foreach(int slot in visits.Keys)pool.Add(slot);
    Func<int,string> name=slot=>species[int.Parse(stats[slot-1].Split()[0])-1];
    var ordered=new List<int>(pool);
    var comparer=StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo(UI.English?"en-US":"zh-CN"),true);
@@ -982,7 +982,10 @@ public partial class Pilot {
    var portrait=new Panel{Location=new Point(232,14),Size=new Size(60,60)};
    var title=new Label{Name="SpeciesTitle",Anchor=top,ForeColor=gold,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft};
    var kind=new Label{Anchor=top,ForeColor=muted,TextAlign=ContentAlignment.MiddleLeft};
-   title.SetBounds(304,14,300,29);kind.SetBounds(304,43,300,29);view.Controls.AddRange(new Control[]{portrait,title,kind});
+   var totals=new Label{Name="SpeciesVisits",Anchor=AnchorStyles.Top|AnchorStyles.Right,ForeColor=fg,
+    AutoEllipsis=true,TextAlign=ContentAlignment.MiddleRight};
+   title.SetBounds(304,14,300,29);kind.SetBounds(304,49,144,26);totals.SetBounds(448,49,246,26);
+   view.Controls.AddRange(new Control[]{portrait,title,kind,totals});
    int current=0;
    portrait.Paint+=(o,e)=>{if(current>0)StaticIcon(e.Graphics,current,0,0,60);};
    var statsBar=new TableLayoutPanel{Location=new Point(232,82),Size=new Size(462,42),Anchor=top,ColumnCount=6,RowCount=1};
@@ -1027,7 +1030,15 @@ public partial class Pilot {
     counter.Text=(index+1)+" / "+matches.Count;
     previous.Enabled=next.Enabled=matches.Count>1;
     int level;
-    title.Text=current==0?UI.T("暂无记录","No records yet"):name(current)+(levels.TryGetValue(current,out level)?"    Lv. "+level:"");
+    levelBySpecies.TryGetValue(current,out level);
+    SpeciesVisits summary;
+    totals.Text="";
+    if(visits.TryGetValue(current,out summary)){
+     if(summary.last>0)level=summary.last;
+     foreach(var entry in onField)if(entry!=null&&entry.species==current)level=entry.level;
+     totals.Text=UI.T("遇见记录  ","Total seen  ")+summary.total;
+    }
+    title.Text=current==0?UI.T("暂无记录","No records yet"):name(current)+(level>0?"    Lv. "+level:"");
     kind.Text="";
     if(current>0){
      var data=stats[current-1].Split();
@@ -1432,6 +1443,7 @@ public partial class Pilot {
      toggle(UI.T("换队员时继续查看对手","Keep opponent selected"),lockEnemy,b=>lockEnemy=b);
      toggle(UI.T("隐藏对手个体值和努力值","Hide opponent IVs and EVs"),hideValues,b=>hideValues=b);
      if(hoenn||kanto)toggle(UI.T("隐藏未击败训练家的队员","Hide unbeaten trainers’ teams"),hideUnbeaten,b=>hideUnbeaten=b);
+     if(GbaTracker||NdsRows)toggle(UI.T("主屏显示对手的遇见记录","Show encounters on the main screen"),showVisits,b=>showVisits=b);
      if(GbaTracker||NdsRows)toggle(UI.T("主屏显示同种对手的招式记录","Show tracked enemy moves on the main screen"),trackedFoeMoves,b=>{
       trackedFoeMoves=b;detail=hover=-1;HideMoveGrid();
       if(GbaTracker)tip.SetToolTip(this,"");

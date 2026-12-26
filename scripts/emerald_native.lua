@@ -1956,6 +1956,9 @@ local function update()
      f:write("double "..partner.." "..second.."\n")
     end
     if own>=0 and (opponent~="-" or second~="-") then
+     -- Ironmon Battle.beginCurrentBattle uses the trainer flag, including
+     -- battles where no catch data or named trainer roster is available.
+     f:write(read(flagsAddr)&8==0 and "encounter3 W\n" or "encounter3 T\n")
      if own<count then f:write(battleTypes(mons,own,party+100*own)) end
      if opponent~="-" then f:write(battleTypes(mons+88,6,enemy+100*foe)) end
      if partner>=0 then f:write(battleTypes(mons+176,partner,party+100*partner)) end

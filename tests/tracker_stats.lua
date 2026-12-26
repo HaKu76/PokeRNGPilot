@@ -2,6 +2,14 @@ local file=assert(io.open("scripts/emerald_native.lua"))
 local source=file:read("*a")
 file:close()
 assert(load(source))
+local report=assert(source:match('f:write%(read%(flagsAddr%)&8.-%)'))
+for _,flags in ipairs{0,1,8,9,0x48,0x2008,0x10001} do
+ local seen
+ local env={flagsAddr=16,f={write=function(_,s) seen=s end},
+  read=function(addr) assert(addr==16) return flags end}
+ assert(load(report,"encounter classification","t",env))()
+ assert(seen==((flags&8)==0 and "encounter3 W\n" or "encounter3 T\n"))
+end
 local repelBody=assert(source:match("(local function repelSteps.-)local function gameStats"))
 for _,test in ipairs{{true,false,0x1382},{false,false,0x13de},{false,true,0x1040}} do
  local value
@@ -91,7 +99,7 @@ do
   local output={}
   local function blank()return "" end
   local ctx={f={write=function(_,v)output[#output+1]=v end},party=0,enemy=1000,mons=2000,
-   attack={},battlers=4,own=0,count=2,foe=left=="-" and 65535 or 0,partner=1,right=right,opponent=left,
+   read=function()return 8 end,attack={},battlers=4,own=0,count=2,foe=left=="-" and 65535 or 0,partner=1,right=right,opponent=left,
    member=function()return "right" end,trainerParty=function()return "trainer" end,
    battleTypes=function(_,slot)return "slot"..slot end,fieldSummary=blank,sideSummary=blank,
    volatileSummary=blank,delayedSummary=blank}
