@@ -1735,6 +1735,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $restoredList=$navDex.Controls.Find('DexIndex',$true)[0]
   if($navDex.Controls.Find('DexQuery',$true)[0].Text -ne '0' -or $restoredList.SelectedItem -ne $oldItem -or
      $restoredList.TopIndex -ne $oldTop){throw "Dex move tab $code"}
+  $navPress=[Windows.Forms.Control].GetMethod('OnClick',$f)
+  $navDex.Controls.Find('DexQuery',$true)[0].Text='2'
+  $moveIds=@($restoredList.Tag)
+  $restoredList.SelectedIndex=0
+  [Windows.Forms.Control].GetMethod('OnKeyDown',$f).Invoke($restoredList,@([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]::Enter)))
+  foreach($navStep in @(@('DexPrevious',-1),@('DexNext',0),@('DexNext',1))){
+   $expectedId=$moveIds[$navStep[1]]
+   $navPress.Invoke($navDex.Controls.Find($navStep[0],$true)[0],@([EventArgs]::Empty))
+   if(!$navDex.Controls.Find('DexTitle',$true)[0].Text.StartsWith(('#{0:D3}' -f $expectedId))){throw "Filtered move navigation $code $navStep"}
+  }
+  $goBack.Invoke()
+  if($navDex.Controls.Find('DexQuery',$true)[0].Text -ne '2'){throw "Filtered move return $code"}
   $goBack.Invoke()
   if($navDex.IsDisposed -or $navDex.Controls.Find('DexIndex',$true).Count){throw "Dex original detail $code"}
   $goBack.Invoke()
@@ -2482,6 +2494,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    try{
     if($dsCards.Controls.Count -ne 4){throw "DS overview $code"}
     $firstDex=$dsCards.Controls[0].Tag
+    $secondDex=$dsCards.Controls[1].Tag
+    $dsClick.Invoke($dsCards.Controls[0],@([EventArgs]::Empty))
+    & $tapKey DexNext
+    if(!$dsHost.Controls.Find('DexTitle',$true)[0].Text.StartsWith(('#{0:D3}' -f $secondDex))){throw "DS sorted next $code"}
+    & $tapKey DexPrevious
+    if(!$dsHost.Controls.Find('DexTitle',$true)[0].Text.StartsWith(('#{0:D3}' -f $firstDex))){throw "DS sorted previous $code"}
+    $t.GetField('dexBack',$f).GetValue($p).Invoke()
+    $dsCards=$dsHost.Controls.Find('PokemonGrid',$true)[0]
+    $dsQuery=$dsHost.Controls.Find('DexQuery',$true)[0]
     & $tapKey PokemonPrevious
     if($dsCards.Controls[0].Tag -eq $firstDex){throw "DS previous $code"}
     & $tapKey PokemonNext
@@ -2496,6 +2517,16 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     & $tapKey DexBookmarks
     if($dsCards.Controls.Count -ne 1 -or $dsCards.Controls[0].Tag -ne 25){throw "DS bookmarks $code"}
     $dsClick.Invoke($dsCards.Controls[0],@([EventArgs]::Empty))
+    if($dsHost.Controls.Find('DexNext',$true)[0].Enabled -or $dsHost.Controls.Find('DexPrevious',$true)[0].Enabled){throw "DS singleton navigation $code"}
+    $fileField=$t.GetField('recordFile',$f)
+    $originalRecord=$fileField.GetValue($p)
+    try{
+     $fileField.SetValue($p,$null)
+     & $tapKey DexFavorite
+     if($dsMarks.Contains(25)){throw "DS unmark $code"}
+     & $tapKey DexFavorite
+     if(!$dsMarks.Contains(25)){throw "DS mark $code"}
+    }finally{$fileField.SetValue($p,$originalRecord)}
     $t.GetField('dexBack',$f).GetValue($p).Invoke()
     $dsCards=$dsHost.Controls.Find('PokemonGrid',$true)[0]
     if($dsCards.Controls.Count -ne 1 -or $dsCards.Controls[0].Tag -ne 25){throw "DS bookmark return $code"}
@@ -2749,6 +2780,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       $wildList.SelectedIndex=1
       [Windows.Forms.Control].GetMethod('OnKeyDown',$f).Invoke($wildList,@([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]::Enter)))
       if(!$ctrPanel.Controls.Find('EncounterDestination',$true).Count){throw "Encounter index $code"}
+      $encTitle=$ctrPanel.Controls.Find('DexTitle',$true)[0].Text
+      $lookupClick.Invoke($ctrPanel.Controls.Find('DexPrevious',$true)[0],@([EventArgs]::Empty))
+      if($ctrPanel.Controls.Find('DexTitle',$true)[0].Text -eq $encTitle){throw "Lookup previous $code"}
+      $lookupClick.Invoke($ctrPanel.Controls.Find('DexNext',$true)[0],@([EventArgs]::Empty))
+      if($ctrPanel.Controls.Find('DexTitle',$true)[0].Text -ne $encTitle){throw "Lookup next $code"}
       $backDex=$t.GetField('dexBack',$f).GetValue($p)
       $backDex.Invoke()
       if($ctrPanel.Controls.Find('DexIndex',$true)[0].SelectedIndex -ne 1){throw "Lookup selection $code"}

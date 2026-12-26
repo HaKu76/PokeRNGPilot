@@ -1125,7 +1125,11 @@ public partial class Pilot {
    var tabs=new Dictionary<string,Button>();
    var query=new Dictionary<string,string>{{"P",""},{"M",""},{"A",""},{"R",""},{"W",""}};
    Action<string,int> render=null;
+   // Preserve the order of the overview that opened this detail, even across nested links.
+   List<int> detailOrder=null,overviewOrder=null;
    Action<string,int> go=(k,id)=>{
+    var oldOrder=detailOrder;
+    detailOrder=kind==k&&selected==0&&id>0?overviewOrder:null;
     var previousTrainers=trainerGrid.Snapshot();
     var previousPokemon=pokemonGrid.Snapshot();
     string prev=kind;int old=selected;int pos=-body.AutoScrollPosition.Y;
@@ -1137,6 +1141,7 @@ public partial class Pilot {
       positions[list.Name]=new DexListPosition(list);
     }
     backStack.Push(()=>{
+     detailOrder=oldOrder;
      if(prev=="J")trainerGrid=previousTrainers;
      if(prev=="P"&&old==0)pokemonGrid=previousPokemon;
      if(old==0&&search!=null)query[prev]=search;
@@ -1209,7 +1214,7 @@ public partial class Pilot {
       button(body,UI.T("道馆奖励","Gym TMs"),6,0,86,()=>go("G",1)).Name="GymRewards";
      }
      var ids=new List<int>();
-     if(routeList)list.Tag=ids;
+     list.Tag=ids;
      Action filter=()=>{
       query[k]=field.Text;string needle=field.Text.Trim().TrimStart('#');
       list.BeginUpdate();list.Items.Clear();ids.Clear();
@@ -1243,7 +1248,11 @@ public partial class Pilot {
       }finally{list.EndUpdate();}
      };
      field.TextChanged+=(o,e)=>filter();
-     Action choose=()=>{if(list.SelectedIndex>=0)go(k,ids[list.SelectedIndex]);};
+     Action choose=()=>{
+      if(list.SelectedIndex<0)return;
+      overviewOrder=new List<int>(ids);
+      go(k,ids[list.SelectedIndex]);
+     };
      list.MouseClick+=(o,e)=>{if(list.IndexFromPoint(e.Location)>=0)choose();};
      KeyEventHandler navigate=(o,e)=>{
       if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;choose();}
@@ -1295,8 +1304,30 @@ public partial class Pilot {
       jump("M",int.Parse(v[1]),v[0]=="0"?UI.T("进化   ","Evo   "):"Lv."+v[0].PadLeft(2)+"   ");
      }
     };
+    Action<int> navigation=limit=>{
+     int cursorIndex=detailOrder!=null?detailOrder.IndexOf(id):-1;
+     if(cursorIndex<0&&limit==0)return;
+     Action<int> adjacent=step=>{
+      int next=cursorIndex<0?(id-1+limit+step)%limit+1:
+       detailOrder[(cursorIndex+detailOrder.Count+step)%detailOrder.Count];
+      render(k,next);
+     };
+     var prevDetail=button(body,"‹",6,0,29,()=>adjacent(-1));
+     var nextDetail=button(body,"›",width-24,0,29,()=>adjacent(1));
+     prevDetail.Name="DexPrevious";nextDetail.Name="DexNext";
+     prevDetail.Enabled=nextDetail.Enabled=cursorIndex<0||detailOrder.Count>1;
+    };
     if(k=="W"){
-     row(name("P",id)+"   ·   "+UI.T("遇敌查询","Encounter Lookup"),gold);
+     string captionText=name("P",id)+"   ·   "+UI.T("遇敌查询","Encounter Lookup");
+     if(detailOrder==null)row(captionText,gold);
+     else{
+      navigation(0);
+      var titleLabel=new Label{Name="DexTitle",Text=captionText,TextAlign=ContentAlignment.MiddleCenter,
+       ForeColor=gold,UseMnemonic=false};
+      int titleRoom=width-61;
+      int height=Math.Max(28,titleLabel.GetPreferredSize(new Size(titleRoom,0)).Height+4);
+      titleLabel.SetBounds(36,0,titleRoom,height);body.Controls.Add(titleLabel);y=height+3;
+     }
      int lastArea=0;
      foreach(var match in EncountersFor(id)){
       int destination=match.Key;
@@ -1512,7 +1543,11 @@ public partial class Pilot {
       }
       cards.ResumeLayout();
      };
-     refreshGrid=()=>{results=speciesGrid?FindSpecies(browser):FindTrainers(browser);turnGrid(0);};
+     refreshGrid=()=>{
+      results=speciesGrid?FindSpecies(browser):FindTrainers(browser);
+      if(speciesGrid)overviewOrder=results.ConvertAll(hit=>hit.id);
+      turnGrid(0);
+     };
      EventHandler change=(sender,args)=>{
       if(groupBox!=null)browser.group=groupBox.SelectedIndex;
       browser.sort=sortBox.SelectedIndex;
@@ -1803,8 +1838,7 @@ public partial class Pilot {
     int last=k=="R"?routes.Count:k=="P"?book.pokemon.Count:k=="M"?info.Length:abilities.Length;
     while(last>0&&k!="P"&&k!="R"&&!book.text.ContainsKey(k+last))last--;
     int end=last;
-    button(body,"‹",6,0,29,()=>render(k,id==1?end:id-1));
-    button(body,"›",width-24,0,29,()=>render(k,id==end?1:id+1));
+    navigation(end);
     var header=new Label{Text=(k=="R"?"":"#"+id.ToString("000")+"   ")+name(k,id),TextAlign=ContentAlignment.MiddleCenter,ForeColor=gold};
     header.Name="DexTitle";header.UseMnemonic=false;
     List<int> sections=null;
@@ -2012,6 +2046,19 @@ public partial class Pilot {
      var sprite=new Panel{Name="DexPortrait"};sprite.SetBounds(5,y,44,44);
      sprite.Paint+=(o,e)=>Sprite(e.Graphics,local,0,0,44);body.Controls.Add(sprite);
      int textLeft=sprite.Right+7;
+     if(ndsDex){
+      Button favorite=null;
+      Action repaintMark=()=>{
+       bool saved=bookmarks.Contains(local);
+       favorite.ForeColor=saved?gold:muted;
+       favorite.Text=saved?"♥":"♡";
+      };
+      favorite=button(body,"",width-24,y,29,()=>{ToggleBookmark(local);repaintMark();});
+      favorite.Name="DexFavorite";favorite.Height=21;
+      favorite.AccessibleName=UI.T("收藏","Bookmarks");
+      tip.SetToolTip(favorite,favorite.AccessibleName);
+      repaintMark();
+     }
      for(int i=0;i<(m[2]==m[3]?1:2);i++){
       int type=m[2+i];
       var tag=new Label{Name="DexType"+i,Text=typeNames[type],TextAlign=ContentAlignment.MiddleCenter,
