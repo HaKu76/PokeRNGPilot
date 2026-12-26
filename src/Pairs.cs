@@ -212,7 +212,7 @@ public partial class Pilot {
    string prompt=Resource(@"assets\guides\"+code+@"\name-confirmation.png");
    promptPreview=Library.ColoRtc(code)&&pic.Image==null&&File.Exists(prompt);
    if(promptPreview){
-    using(var screen=new Bitmap(prompt))pic.Image=code=="GC6E"?new Bitmap(screen):screen.Clone(new Rectangle(3,143,816,610),screen.PixelFormat);
+    using(var screen=new Bitmap(prompt))pic.Image=new Bitmap(screen);
     pic.AccessibleName=code=="GC6E"?UI.T("取名确认 · 停在 Yes","Name confirmation · Wait on Yes"):UI.T("取名确认 · 停在「はい」","Name confirmation · Wait on Yes");
     pic.Disposed+=(o,e)=>pic.Image.Dispose();
    }

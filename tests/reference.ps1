@@ -21,6 +21,8 @@ $timer.add_Tick({
     if(!$row.Tag -or ![IO.File]::Exists($row.Tag)){continue}
     $row.Selected=$true
     $found[$row.Tag]=$true
+    if($row.Tag -match 'AX[VP]J.+tid.png' -and $row.Text -cne 'TID'){throw 'Raw TID filename'}
+    if($row.Tag -match 'GC6.+name-confirmation' -and $row.ToolTipText -notmatch '\u6821\u51c6|recalibrated'){throw 'Missing calibration hint'}
     if($row.Tag -match 'GC6.+name-confirmation' -and $row.SubItems[1].Text -match '\d'){throw 'Fixed Colosseum offset'}
    }
   }

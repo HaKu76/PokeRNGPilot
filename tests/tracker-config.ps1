@@ -3149,12 +3149,16 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
         if($isDsTeam){
          if(@($bodyDex.Controls | Where-Object {$_.Name -like 'Member*'}).Count -ne $team.Count){throw "Team slots $code"}
          $activate=[Windows.Forms.Control].GetMethod('OnClick',$f)
+         if($r[3] -and !$bodyDex.Controls['TrainerPortrait']){throw "Trainer portrait $code $tid"}
+         if($bodyDex.Controls['NextTrainer']){
          $activate.Invoke($bodyDex.Controls['NextTrainer'],@([EventArgs]::Empty))
          $activate.Invoke($bodyDex.Controls['PrevTrainer'],@([EventArgs]::Empty))
-         if($bodyDex.Controls['TrainerName'].Text -notlike "*#$tid *"){throw "Trainer cycle $code"}
-         $activate.Invoke($bodyDex.Controls['PrevMember'],@([EventArgs]::Empty))
+         if($bodyDex.Controls['TrainerName'].Text -notlike "*#$tid"){throw "Trainer cycle $code"}
+         }
+         if(($team.Count -gt 1) -ne [bool]$bodyDex.Controls['PrevMember']){throw "Member navigation $code"}
+         if($team.Count -gt 1){$activate.Invoke($bodyDex.Controls['PrevMember'],@([EventArgs]::Empty))}
          $picked=$bodyDex.Controls['TeamSpecies'].Text
-         if(!$bodyDex.Controls['TrainerName'].Text.EndsWith(" "+$team[$team.Count-1][4])){throw "Member IV caption $code"}
+         if(!$bodyDex.Controls['TeamStatsSource'].Text.EndsWith(" "+$team[$team.Count-1][4])){throw "Member IV caption $code"}
          if(!$picked -or !$bodyDex.Controls['Estimate5']){throw "Team stats $code"}
         }else{
          if(@($bodyDex.Controls | Where-Object {$_.Name -match '^Member[0-5]$' -and $_.Text -like 'Lv.*'}).Count -ne $team.Count){throw "Roster view $code"}

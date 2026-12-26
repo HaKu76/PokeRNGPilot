@@ -412,7 +412,7 @@ public sealed partial class Library:Form {
       if(id=="BPRJ")path=Path.Combine(root,id,"starters.png");
      }
      string key=f[0].StartsWith("1-")?"Starters":f[2];string value="—";
-     if(f[0]=="tid"&&(id.StartsWith("AXV")||id.StartsWith("AXP")))continue;
+     if(f[0]=="tid"&&id.StartsWith("GC6"))continue;
      if(f[0]=="birch"){
       string setting=Path.Combine(local,id+"-pair.txt");
       int n;if(File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out n))value=n.ToString();
@@ -436,11 +436,12 @@ public sealed partial class Library:Form {
      }
      if(value=="—"&&notes.ContainsKey(key))value=notes[key].Split('|')[1];
      if(!File.Exists(path)&&value=="—")continue;
-     if(id.StartsWith("GC6")&&f[0]=="name-confirmation")value=UI.T("动态校准","Dynamic");
+     bool dynamicId=id.StartsWith("GC6")&&f[0]=="name-confirmation";
+     if(dynamicId)value=UI.T("动态校准","Dynamic");
      string detail=value;
      if(hasLocal&&value.IndexOf(", ")<0&&value.Contains(" → "))value=value.Substring(value.IndexOf(" → ")+3);
      used.Add(key);
-     rows.Items.Add(new ListViewItem(new[]{f[UI.English?2:1],value}){Tag=path,ToolTipText=hasLocal?UI.T("本地记录  ","Local record  ")+detail:hasMeasured?UI.T("实测值  Rev 0","Measured  Rev 0"):value=="—"?"":UI.T("备忘录","Notes")});
+     rows.Items.Add(new ListViewItem(new[]{f[UI.English?2:1],value}){Tag=path,ToolTipText=dynamicId?UI.T("每次自动确认时重新校准偏移值","Recalibrated on each automatic confirmation"):hasLocal?UI.T("本地记录  ","Local record  ")+detail:hasMeasured?UI.T("实测值  Rev 0","Measured  Rev 0"):value=="—"?"":UI.T("备忘录","Notes")});
     }
     var shown=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach(ListViewItem row in rows.Items)if(row.Tag is string)shown.Add((string)row.Tag);

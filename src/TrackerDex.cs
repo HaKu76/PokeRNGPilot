@@ -1243,6 +1243,7 @@ public partial class Pilot {
       var baseValues=book.pokemon[teamUnit[1]][4].Split();
       string hintText=live?UI.T("能力值","Stats"):UI.T("能力值估算","Estimated stats");
       if(anchor==null){
+       if(ds)hintText+="    "+UI.T("个体值 ","IV ")+teamUnit[4];
        var source=new Label{Name="TeamStatsSource",Text=hintText,ForeColor=gold,TextAlign=ContentAlignment.MiddleCenter};
        source.SetBounds(6,top,width,17);body.Controls.Add(source);
       }
@@ -1266,24 +1267,45 @@ public partial class Pilot {
        var battles=group.entries.FindAll(a=>a[0]=="D"&&trainerTeams.ContainsKey(int.Parse(a[2])));
        int index=battles.IndexOf(entry);
        Action<int> cycleTrainer=delta=>render("T",int.Parse(battles[(index+delta+battles.Count)%battles.Count][2]));
-       button(body,"‹",6,0,28,()=>cycleTrainer(-1)).Name="PrevTrainer";
-       button(body,"›",width-22,0,28,()=>cycleTrainer(1)).Name="NextTrainer";
+       int destination=routes.IndexOf(group)+1;
+       int left=6,space=width;
+       string portraitFile=Asset(@"trainerPortraits\"+badgeFamily+"_"+entry[3]+".png");
+       if(entry[3]!=""&&File.Exists(portraitFile)){
+        var portrait=button(body,"",6,0,66,()=>go("R",destination));
+        portrait.Name="TrainerPortrait";portrait.Height=88;
+        portrait.AccessibleName=group.title;
+        var face=Image.FromFile(portraitFile);
+        portrait.Disposed+=(sender,args)=>face.Dispose();
+        portrait.Paint+=(sender,args)=>{
+         int h=Math.Min(86,64*face.Height/face.Width),w=h*face.Width/face.Height;
+         args.Graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+         args.Graphics.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
+         args.Graphics.DrawImage(face,(66-w)/2,88-h,w,h);
+        };
+        left+=68;space-=68;
+       }
+       int edge=battles.Count>1?23:0;
+       if(edge>0){
+        button(body,"‹",left,0,22,()=>cycleTrainer(-1)).Name="PrevTrainer";
+        button(body,"›",left+space-22,0,22,()=>cycleTrainer(1)).Name="NextTrainer";
+       }
        string title=entry[3]==""?group.title:UI.English?entry[3]:entry[9];
        int pickIndex;
        trainerPicks.TryGetValue(id,out pickIndex);
-       int iv=team[pickIndex][4];
-       int destination=routes.IndexOf(group)+1;
-       var caption=button(body,"↗ "+title+"  #"+id+"    "+UI.T("个体值 ","IV ")+iv,35,0,width-58,()=>go("R",destination));
+       var caption=button(body,"↗ "+title+"  #"+id,left+edge,0,space-2*edge,()=>go("R",destination));
        caption.Name="TrainerName";caption.ForeColor=link;caption.AutoEllipsis=true;
        caption.AccessibleDescription=group.title;
        tip.SetToolTip(caption,group.title);
        Action<int> selectMember=next=>{trainerPicks[id]=(next+team.Count)%team.Count;render("T",id);};
-       button(body,"‹",6,30,28,()=>selectMember(pickIndex-1)).Name="PrevMember";
-       button(body,"›",width-22,30,28,()=>selectMember(pickIndex+1)).Name="NextMember";
-       int step=(width-58)/team.Count;
+       if(team.Count>1){
+        button(body,"‹",left,30,22,()=>selectMember(pickIndex-1)).Name="PrevMember";
+        button(body,"›",left+space-22,30,22,()=>selectMember(pickIndex+1)).Name="NextMember";
+       }
+       int step=Math.Min(38,(space-46)/team.Count);
+       int startBalls=left+(space-step*team.Count)/2;
        for(int i=0;i<team.Count;i++){
         int target=i;
-        var ball=button(body,"",35+i*step,30,step-1,()=>selectMember(target));
+        var ball=button(body,"",startBalls+i*step,30,step-1,()=>selectMember(target));
         ball.Name="Member"+i;ball.AccessibleName=species[team[i][1]-1];
         if(i==pickIndex)ball.BackColor=active;
         bool lit=id==opposingTrainer?!Fallen(id,i):i==pickIndex;
@@ -1292,12 +1314,12 @@ public partial class Pilot {
        }
        var selectedMon=team[pickIndex];
        int speciesId=selectedMon[1],level=selectedMon[2];
-       var speciesButton=button(body,"Lv."+level+"  "+species[speciesId-1]+"  ›",6,60,width/2,()=>go("P",speciesId));
-       speciesButton.ForeColor=link;speciesButton.Name="TeamSpecies";
+       var speciesButton=button(body,"Lv."+level+"  "+species[speciesId-1]+"  ›",left,60,space*3/5,()=>go("P",speciesId));
+       speciesButton.AutoEllipsis=true;speciesButton.ForeColor=link;speciesButton.Name="TeamSpecies";
        long heldId=TeamItem(id,pickIndex,selectedMon[3]);
        var held=new Label{Name="TeamItem",Text=heldId<0?"":heldId>0?Item(heldId):UI.T("无携带物","No item"),ForeColor=muted,
         AutoEllipsis=true,TextAlign=ContentAlignment.MiddleCenter};
-       held.SetBounds(7+width/2,60,width/2-1,28);body.Controls.Add(held);
+       held.SetBounds(left+space*3/5+1,60,space*2/5-1,28);body.Controls.Add(held);
        showTeamStats(pickIndex,89,null);
        for(int j=5;j<selectedMon.Length;j++){
         int move=selectedMon[j],column=(j-5)%2;

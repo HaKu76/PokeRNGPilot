@@ -1,4 +1,4 @@
-"""Resolve Ironmon TrainerData.getPortraitIcon for our shipped GBA teams."""
+"""Resolve Ironmon TrainerData.getPortraitIcon for GBA teams and copy NDS team portraits."""
 import gzip
 from pathlib import Path
 import shutil
@@ -39,3 +39,10 @@ for code in ("AXV", "AXP", "BPE", "BPR", "BPG"):
 for icon in sorted(icons):
     shutil.copyfile(source / icon, dest / icon)
 print(len(icons), "portraits")
+
+nds = Path("work/ndstracker/ironmon_tracker/images/trainers")
+for family in ("DPPT", "HGSS", "BW", "BW2"):
+    for card in sorted(assets.glob(f"vs_{family}_*.png")):
+        name = card.stem[len(f"vs_{family}_"):]
+        portrait = nds / family / (name + "_team.png")
+        shutil.copyfile(portrait, dest / card.name[3:])
