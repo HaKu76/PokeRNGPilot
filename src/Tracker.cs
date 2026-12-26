@@ -2461,6 +2461,11 @@ public partial class Pilot {
     for(int i=0;i<powers.Length;i++){
      int slot=TargetSlot(i);
      var target=ViewedTarget(slot);
+     // MainScreen retains MoveData's marker outside battle. Empty battle columns stay blank.
+     if(NdsRows&&target==null&&powers.Length==1&&pick<6&&FirstFoe<0){
+      powers[i]=PowerMarker(move)??"—";
+      continue;
+     }
      if((target==null&&powers.Length>1)||FaintedTarget(target)||OutOfReach(move,slot)){powers[i]="—";continue;}
      if(targetHP){
       // NDS MoveUtils.calculateWringCrushDamage uses the defender's HP.
@@ -3007,11 +3012,13 @@ public partial class Pilot {
   sealed class HistoryEntry{
    public readonly int id;
    readonly string caption;
+   public int lastLevel;
    int low,high;
    public string text{get{return low==0?caption:"Lv."+low+(high>low?"–"+high:"")+"    "+caption;}}
    public HistoryEntry(int key,string caption){id=key;this.caption=caption;}
    public void SeenAt(int level){
     if(level<1||level>100)return;
+    lastLevel=level;
     if(low==0||level<low)low=level;
     if(level>high)high=level;
    }
@@ -3019,9 +3026,38 @@ public partial class Pilot {
   }
   readonly Dictionary<string,List<HistoryEntry>> history=new Dictionary<string,List<HistoryEntry>>();
   readonly List<HistoryEntry> seen=new List<HistoryEntry>();
+  bool speciesHistory;
+  bool CanGroupMoves{get{return NdsRows&&page==ViewPage.History&&pick>=6&&ViewedMember!=null;}}
+  readonly Dictionary<long,List<HistoryEntry>> foeMoves=new Dictionary<long,List<HistoryEntry>>();
+  void TrackSpeciesMoves(long[] mon){
+   List<HistoryEntry> rows;
+   if(!foeMoves.TryGetValue(mon[0],out rows))foeMoves[mon[0]]=rows=new List<HistoryEntry>(4);
+   for(int i=12;i<20;i+=2){
+    if(mon[i]<=0||mon[i]>=moves.Length)continue;
+    int id=(int)mon[i];
+    var row=rows.Find(r=>r.id==id);
+    if(row==null){
+     row=new HistoryEntry(id,moves[id]);
+     if(rows.Count==4){rows.RemoveAt(3);rows.Insert(0,row);}
+     else rows.Add(row);
+    }
+    row.SeenAt((int)mon[2]);
+   }
+  }
+  // NDS MoveUtils.getStars: equal observation levels have the same rank.
+  bool MoveMayBeReplaced(List<HistoryEntry> rows,int index,long[] mon){
+   var row=rows[index];
+   if(row.lastLevel<=1||KnowsMove(mon,row.id))return false;
+   LearnHeader(LearnKey(mon),(int)mon[2]);
+   int rank=1;
+   foreach(var other in rows)if(other.lastLevel<row.lastLevel)rank++;
+   foreach(int level in moveLevels)if(level>row.lastLevel&&level<=mon[2]&&--rank==0)return true;
+   return false;
+  }
   List<HistoryEntry> HistoryRows(){
    if(page==ViewPage.Seen)return seen;
    List<HistoryEntry> rows;
+   if(CanGroupMoves&&speciesHistory&&foeMoves.TryGetValue(ViewedMember[0],out rows))return rows;
    if(ViewedMember!=null&&history.TryGetValue(Identity(ViewedMember),out rows))return rows;
    return new List<HistoryEntry>();
   }
@@ -3172,7 +3208,7 @@ public partial class Pilot {
    firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    wildLog.Clear();wildIdentities.Clear();wildByMap.Clear();wildByMethod.Clear();previewRoute=0;routePreviews.Clear();routeCards.Clear();HideRouteGrid();
-   records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
+   records.Clear();history.Clear();foeMoves.Clear();speciesHistory=false;seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
    trainerEndFrame=null;trainerBattleRoute=0;
    ReadRepel(null);stepsBase=0;footerPage=1;recordFile=file;last=null;scroll=0;
    recordReadFailed=false;
@@ -3224,7 +3260,7 @@ public partial class Pilot {
   }
   string logError="";
   void LogMember(long[] mon,bool foe){
-   if(recordFile==null)return;
+   if(recordFile==null){if(NdsRows&&foe)TrackSpeciesMoves(mon);return;}
    var entry=new long[mon.Length>=30?30:20];
    if(entry.Length==30)entry[29]=mon[29];
    Array.Copy(mon,entry,3);
@@ -3235,6 +3271,7 @@ public partial class Pilot {
    var line=(foe?"1":"0")+"\t"+String.Join(" ",entry);
    if(!logged.Add(line))return;
    orderedLog.Add(line);
+   if(NdsRows&&foe)TrackSpeciesMoves(entry);
    TrackCounts(entry,foe,Identity(mon));
    if(loadingLog||recordReadFailed)return;
    try{
@@ -3623,6 +3660,7 @@ public partial class Pilot {
      tip.SetToolTip(this,PinVisible?PinHint():"");
      return;
     }
+    if(hit==158&&CanGroupMoves){HideMoveGrid();speciesHistory=!speciesHistory;scroll=0;Invalidate();return;}
     if(hit==52){ShowOptions(0);return;}
     if(hit==53){ToggleBookmark((int)ViewedMember[0]);return;}
     if(hit==51){
@@ -3849,6 +3887,7 @@ public partial class Pilot {
      if(y<53)return x>=Width-56?16:x>=Width-126?45:-1;
      if(y<HistoryTop)return 51;
     }else if(y<61&&x>=Width-56)return 16;
+    else if(CanGroupMoves&&y<61&&x>=Width-155)return 158;
     if(y>=HistoryTop+HistoryPitch*HistorySize){
      int total=HistoryRows().Count;
      if(total<=HistorySize||x>=Width/2-30&&x<Width/2+30)return -1;
@@ -4484,14 +4523,16 @@ public partial class Pilot {
      scroll=Math.Min(scroll,lastPage*size);
      int titleY=IronHistory?36:42;
      var historyTitle=g.Save();
-     g.SetClip(new Rectangle(8,titleY-2,w-(IronHistory?136:65),19),System.Drawing.Drawing2D.CombineMode.Intersect);
+     g.SetClip(new Rectangle(8,titleY-2,w-(IronHistory?136:CanGroupMoves?165:65),19),System.Drawing.Drawing2D.CombineMode.Intersect);
      string heading=movesPage?species[meta[0]-1]+"   "+pages[6]:pages[7];
-     if(!IronHistory)heading+="    "+entries.Count;
+     if(CanGroupMoves)heading=speciesHistory?species[meta[0]-1]+"   "+entries.Count:"PID "+a[1].ToString("X8");
+     else if(!IronHistory)heading+="    "+entries.Count;
      else if(g.MeasureString(heading,font,Width,StringFormat.GenericTypographic).Width>w-138)
       heading=species[meta[0]-1];
      label(heading,10,titleY,gold);
      g.Restore(historyTitle);
      label(UI.T("返回","Back"),w-49,titleY,hover==16?white:gold);
+     if(CanGroupMoves)label(speciesHistory?"PID ›":fitText(species[meta[0]-1],75)+" ›",w-151,titleY,hover==158?white:gold);
      if(IronHistory){
       label(UI.T("查询图鉴","Look up"),w-123,titleY,hover==45?white:gold);
       DrawMoveLevels(g,font,label,box,a);
@@ -4502,15 +4543,20 @@ public partial class Pilot {
       if(hover==150+i)box(6,HistoryTop+i*HistoryPitch,w-12,HistoryPitch-1,"34343A");
       var savedHistory=g.Save();
       g.SetClip(new Rectangle(8,y-1,w-(movesPage?96:30),21),System.Drawing.Drawing2D.CombineMode.Intersect);
+      bool star=CanGroupMoves&&speciesHistory&&MoveMayBeReplaced(entries,entries.Count-1-scroll-i,a);
       label(entry.text,10,y,white);
       g.Restore(savedHistory);
       if(movesPage){
        bool current=KnowsMove(a,entry.id);
-       label(current?UI.T("当前","Current"):UI.T("已替换","Replaced"),w-85,y,current?green:dim);
+       label(current?UI.T("当前","Current"):CanGroupMoves&&speciesHistory?(star?"*":"—"):UI.T("已替换","Replaced"),w-85,y,current?green:star?gold:dim);
       }
       label("›",w-20,y,gold);
      }
      if(entries.Count==0)label(UI.T("暂无记录","No records yet"),10,HistoryTop+2,dim);
+     if(CanGroupMoves&&speciesHistory){
+      label(UI.T("* 可能已替换","* Possibly replaced"),10,210,gold);
+      return;
+     }
      bool wrap=IronHistory&&lastPage>0;
      label(UI.T("< 上一页","< Previous"),10,210,scroll==0&&!wrap?dim:white);
      string paging=(scroll/size+1)+" / "+(lastPage+1)+(IronHistory?"  ("+entries.Count+")":"");

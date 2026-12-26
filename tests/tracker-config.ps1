@@ -536,6 +536,38 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
    $hv=$t.GetField('page',$f)
    $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'History'))
    $t.GetField('pick',$f).SetValue($histPanel,0)
+   if($sampleCode -in 'CPUJ','IREJ'){
+    $pickHist=$t.GetField('pick',$f)
+    $pickHist.SetValue($histPanel,6)
+    $switchHist=$t.GetMethod('OnMouseDown',$f)
+    $buttonHist=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,205,44,0)
+    $switchHist.Invoke($histPanel,@($buttonHist))
+    if(!$t.GetField('speciesHistory',$f).GetValue($histPanel)){throw "History group $sampleCode"}
+    $speciesRows=$t.GetMethod('HistoryRows',$f).Invoke($histPanel,@())
+    $foeSample=$t.GetProperty('ViewedMember',$f).GetValue($histPanel).Clone()
+    $foeSample[2]=100
+    if($speciesRows.Count -ne 4){throw "History moves $sampleCode"}
+    $candidate=$speciesRows[0]
+    $candidate.SeenAt(2)
+    $checkStar=$t.GetMethod('MoveMayBeReplaced',$f)
+    if($checkStar.Invoke($histPanel,@($speciesRows,0,$foeSample.PSObject.BaseObject))){throw "Current move starred $sampleCode"}
+    $foeSample[12]=0
+    if(!$checkStar.Invoke($histPanel,@($speciesRows,0,$foeSample.PSObject.BaseObject))){throw "Missing history star $sampleCode"}
+    $liveHistory=$t.GetProperty('ViewedMember',$f).GetValue($histPanel)
+    $priorLevel=$liveHistory[2]
+    $priorMove=$liveHistory[12]
+    $historyShot=[Drawing.Bitmap]::new($histPanel.Width,$histPanel.Height)
+    try{
+     $liveHistory[2]=100
+     $liveHistory[12]=0
+     $histPanel.DrawToBitmap($historyShot,$histPanel.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$historyShot.Save("$env:PRP_PREVIEW_DIR/species-history-$sampleCode.png")}
+    }finally{$historyShot.Dispose();$liveHistory[2]=$priorLevel;$liveHistory[12]=$priorMove}
+    $candidate.SeenAt(1)
+    if($checkStar.Invoke($histPanel,@($speciesRows,0,$foeSample.PSObject.BaseObject))){throw "Level one star $sampleCode"}
+    $switchHist.Invoke($histPanel,@($buttonHist))
+    $pickHist.SetValue($histPanel,0)
+   }
    $link=$t.GetMethod('HistoryLink',$f)
    $hh=$t.GetMethod('HitBody',$f)
    $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'Home'))
@@ -2619,6 +2651,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $originalFoe=$powerSlots[6]
    try{
     $powerPick.SetValue($p,0)
+    if($gen -in 4,5){
+     $powerSlots[6]=$null
+     $targetMarkers=@{67='WT';447='WT';386='STA';378='>HP';462='>HP'}
+     if($gen -eq 5){$targetMarkers[484]='>WT';$targetMarkers[535]='>WT'}
+     foreach($id in $targetMarkers.Keys){
+      $shown=$power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,'0'))
+      if($shown -cne $targetMarkers[$id]){throw "Outside battle marker $code $id $shown"}
+     }
+    }
     $powerSlots[6]=$sample.Clone()
     foreach($pair in @(@(1,3,130),@(2,3,65),@(24,48,130),@(25,48,65),@(0,48,0),@(49,48,0),@(0,0,0))){
      $powerSlots[6][10]=$pair[0]
@@ -2643,7 +2684,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }
     $powerSlots[6]=$null
     foreach($id in 362,378,462){
-     if($power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,'0')) -ne [string][char]0x2014){throw "Departed target $code $id"}
+     $afterExit=if($gen -in 4,5 -and $id -in 378,462){'>HP'}else{[string][char]0x2014}
+     if($power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,'0')) -cne $afterExit){throw "Departed target $code $id"}
     }
    }finally{$powerSlots[6]=$originalFoe;$powerPick.SetValue($p,$oldPick)}
   }
