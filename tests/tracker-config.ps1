@@ -2937,6 +2937,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $lockedRoute=-1
    if($code -notin 'GC6J','GXXJ'){
     $marked=0
+    $timedAreas=0
     $ratesFound=0
     $hordeRates=0
     $ambushRates=0
@@ -2959,10 +2960,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
        if(!$t.GetMethod('EncounterSummary',$f).Invoke($p,(,$entry)).EndsWith($entry[6]+'%')){throw "Encounter display $code $entry"}
       }elseif($entry[2] -eq 'Horde'){$unratedHordes++}
      }
+     $dayKey="Walking $([char]183) Day"
+     $nightKey="Walking $([char]183) Night"
+     if($sums.ContainsKey($dayKey) -or $sums.ContainsKey($nightKey)){
+      if(!$sums.ContainsKey($nightKey) -or !$sums.ContainsKey($dayKey) -or $sums.ContainsKey('Walking')){throw "Mixed encounter periods $code $ri"}
+      $timedAreas++
+     }
      foreach($sumRate in $sums.Values){if($sumRate -ne 100){throw "Incomplete encounter weights $code $ri"}}
     }
+    $expectedPeriods=if($code -match "^BN"){35}elseif($code -match "^A2"){20}else{0}
+    if($timedAreas -ne $expectedPeriods){throw "Encounter periods $code $timedAreas"}
     $expectedLocks=@{EKJ=6;EK2=6;ECR=2;ECL=2;BND=14;BNE=14;A2A=8;A2B=8}
-    $expectedRates=@{EKJ=1088;EK2=1087;ECR=407;ECL=407;BND=223;BNE=235;A2A=359;A2B=359}
+    $expectedRates=@{EKJ=1088;EK2=1087;ECR=407;ECL=407;BND=581;BNE=593;A2A=551;A2B=551}
     if($code -match '^EK' -and ($hordeRates -ne 72 -or $ambushRates -ne 38 -or $unratedHordes -ne 34)){throw "XY rates $code"}
     if($code -match '^EC' -and ($hordeRates -ne 108 -or $unratedHordes -ne 16)){throw "ORAS rates $code"}
     if($marked -ne $expectedLocks[$code.Substring(0,3)] -or $ratesFound -ne $expectedRates[$code.Substring(0,3)]){throw "Encounter details $code $marked $ratesFound"}

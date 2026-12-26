@@ -694,6 +694,8 @@ public partial class Pilot {
     return method+"  "+String.Join("/",Array.ConvertAll(parts[1].ToCharArray(),c=>periods[c-'0']));
   }
   static string WildMethod(string key){
+   if(key=="Walking · Day"||key=="Walking · Night")
+    return WildMethod("Walking")+" · "+(key=="Walking · Day"?UI.T("白天","Day"):UI.T("夜晚","Night"));
    int suffix=key.IndexOf(" · ",StringComparison.Ordinal);
    if(suffix>=0)return WildMethod(key.Substring(0,suffix))+key.Substring(suffix);
    switch(key){

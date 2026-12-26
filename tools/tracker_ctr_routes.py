@@ -1,6 +1,7 @@
 """Export Gen VI/VII encounter references from PokéAPI b5b860c2 CSV data."""
 from pathlib import Path
 import csv
+import re
 import gzip
 import sys
 from collections import defaultdict
@@ -60,6 +61,63 @@ for (v,area,method), rows in groups.items():
         continue
     for entry,slot in rows:
         rates[v,area,entry]+=rarity[slot]
+
+# Cross-check merged PokéAPI walking rows against the version-specific
+# species and level sets in 3DSRNGTool. Only unambiguous partitions qualify.
+ref=Path("work/ref-3DSRNGTool_CHN/3DSRNGTool/Gen7/Gen7Encounter")
+definitions=(ref/"EncounterArea7.cs").read_text(encoding="utf-8-sig")
+locations=(ref/"LocationTable7.cs").read_text(encoding="utf-8-sig")
+parts=defaultdict(set)
+patterns=[list(map(int,row.split(","))) for row in re.findall(r"new byte\[\]\s*\{([\d,]+)\}",definitions)]
+assert len(patterns)==50
+for name,first in (("SM",27),("USUM",29)):
+    section=definitions.split("class EncounterArea_"+name+" ")[1].split("public class")[0]
+    def mapping(field):
+        body=section.split(field+" =>")[1].split("};")[0]
+        return {int(i):int(j) for i,j in re.findall(r"\{\s*(\d+),\s*(\d+)\s*\}",body)}
+    night,moon=mapping("Day2Night"),mapping("Sun2Moon")
+    section=locations.split("[] "+name+"Table =")[1].split("};")[0]
+    section=re.sub(r"//.*","",section)
+    for block in section.split("new EncounterArea_"+name)[1:]:
+        def number(key,fallback):
+            found=re.search(r"\b"+key+r"\s*=\s*(-?\d+)",block)
+            return int(found[1]) if found else fallback
+        low=number("LevelMin",0)
+        high=number("LevelMax",low+3)
+        reverse=bool(re.search(r"Reverse\s*=\s*true",block))
+        ids=re.search(r"Species\s*=\s*new\[\]\s*\{([^}]+)",block)
+        if not ids or not low: continue
+        pattern,*values=map(int,re.findall(r"\d+",ids[1]))
+        weights=(10,10,20,20,10,10,10,5,4,1) if number("Location",0)+256*number("idx",0)==1190 else (20,20,10,10,10,10,10,5,4,1)
+        if pattern>=len(patterns) or max(patterns[pattern])>len(values): continue
+        for version in (first,first+1):
+            diff=number("lvldiff",0) if version!=first else 0
+            def expand(dark):
+                ids=[night.get(n,n) if dark!=reverse else n for n in values]
+                counts=defaultdict(int)
+                for index,weight in zip(patterns[pattern],weights):
+                    n=ids[index-1]
+                    counts[(moon.get(n,n) if (version!=first)!=reverse else n)&2047]+=weight
+                return frozenset(counts.items())
+            day,dusk=expand(False),expand(True)
+            parts[version,low+diff,high+diff,day|dusk].add((day,dusk))
+
+for (v,area,method), rows in groups.items():
+    if v<27 or method!="Walking" or any(e[0]!=method or e[4] for e,s in rows): continue
+    if len({e[1] for e,s in rows})!=len(rows) or len({e[2:4] for e,s in rows})!=1: continue
+    lo,hi=rows[0][0][2:4]
+    variants=parts.get((v,lo,hi,frozenset((e[1],rarity[s]) for e,s in rows)),set())
+    if len(variants)!=1: continue
+    day,dusk=map(dict,next(iter(variants)))
+    if day==dusk: continue
+    if any(sum(rarity[s] for e,s in rows if e[1] in period)!=100 for period in (day,dusk)): continue
+    for e,s in rows:
+        tables[v][area].remove(e)
+        for label,period in (("Day",day),("Night",dusk)):
+            if e[1] in period:
+                timed=(method+" · "+label,*e[1:])
+                tables[v][area].add(timed)
+                rates[v,area,timed]=rarity[s]
 
 for version, code in versions.items():
     lines=[]
