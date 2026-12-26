@@ -3718,6 +3718,11 @@ public partial class Pilot {
      string action=UI.T("打开图鉴","Open Pokédex");
      msg=hit==19?action:msg+Environment.NewLine+action;
     }
+    if(IsPrediction(hit)){
+     int stat=hit-PredictionHit;
+     msg=(StageView&&stat>0?StageHint(ViewedMember,stat-1)+Environment.NewLine:"")+
+      UI.T("点击修改标记","Click to edit mark")+"  + / − / =";
+    }
     if(hit==18)msg=UI.T("面板菜单","Menu");
     if(hit==608)msg=routes[currentRoute-1].title+" · "+EncounterName(BattleRouteMethod());
     if(hit==17)msg=WildRouteLink?RouteHint(0):UI.T("道路","Routes");
@@ -3769,6 +3774,7 @@ public partial class Pilot {
      BackPanel();return;
     }
     if(e.Button!=MouseButtons.Left)return;
+    if(IsPrediction(hit)){ChangeMark((int)ViewedMember[0],hit-PredictionHit);return;}
     if(hit==DefenseToggle&&page==ViewPage.Defense){includeAbility=!includeAbility;tip.SetToolTip(this,DefenseToggleText());Invalidate();return;}
     if(page==ViewPage.Coverage&&hit>=100){CoverageClick(hit);return;}
     if(hit>=150&&hit<150+HistorySize&&(page==ViewPage.History||page==ViewPage.Seen)){
@@ -3934,6 +3940,8 @@ public partial class Pilot {
    Invalidate();
   }
   string CatchCaption(){return showCatchRate?BallPercent(catchState,catchState[11]>0?5:4).ToString("0.00")+"% ›":UI.T("捕获率 ›","Catch ›");}
+  const int PredictionHit=610;
+  static bool IsPrediction(int hit){return hit>=PredictionHit&&hit<PredictionHit+6;}
   int Hit(int x,int y){
    var pos=BodyPoint(x,y);return HitBody(pos.X,pos.Y);
   }
@@ -4175,6 +4183,9 @@ public partial class Pilot {
    if(y>=Footer&&battleStat==6&&FieldSummary!=null&&x<(catchState==null?Width-82:Width-152))return 77;
    if(y>=Footer&&DamageView&&enemyMove>0&&x<(catchState==null?Width-82:Width-152))return 75;
    if(StageView&&y>=Footer)return 29;
+   // NDS MainScreen: the six prediction labels are independent of IV/EV.
+   if(NdsRows&&pick>=6&&ViewedMember!=null&&!statsOpen&&detail<0&&
+      y>=36&&y<120&&x>=Width-96&&x<Width-82)return PredictionHit+(y-36)/14;
    if(StageView&&x>=Width-122&&x<Width-82&&y>=50&&y<120)return 60+(y-50)/14;
    if(y>=Footer&&TrainerSummaryView)return 607;
    if(y>=Footer&&RouteView)return 56;
@@ -5164,7 +5175,10 @@ public partial class Pilot {
      }
      label(names[i],split+5,y,c);
      int stage=StageView&&i>=1&&i<=5?(int)a[31+i]-6:0;
-     if(stage!=0&&!(selectedStat&&mark!="")){
+     bool editing=i<6&&hover==PredictionHit+i;
+     if(editing)box(split+26,y,14,14,"41414A");
+     if(editing&&mark=="")label("·",split+30,y,dim);
+     else if(stage!=0&&!((editing||selectedStat)&&mark!="")){
       DrawStage(g,stage,split+31,y);
      }else if(mark!="")label(mark,split+30,y,mark=="+"?green:mark=="−"?red:gold);
      string value=i==6?meta[1].ToString():a[4+i].ToString();

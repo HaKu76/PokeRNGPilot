@@ -890,7 +890,18 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     $t.GetField('ndsPad',$f).SetValue($histPanel,$true)
     $padMark=$t.GetMethod('HandlePad',$f)
     foreach($button in 0,512,0,512,0,256,256,0){$padMark.Invoke($histPanel,@($button))}
-    if($t.GetField('marks',$f).GetValue($histPanel)[7][1] -ne '+'){throw "NDS locked stat mark $sampleCode"}
+    $pinMarks=$t.GetField('marks',$f).GetValue($histPanel)
+    if($pinMarks[7][1] -ne '+'){throw "NDS locked stat mark $sampleCode"}
+    foreach($stat in 0..5){
+     $markX=$histPanel.Width-90
+     $markY=42+$stat*14
+     $cycle=if($stat -eq 1){@(8722,61,0,43)}else{@(43,8722,61,0)}
+     foreach($symbol in $cycle){
+      $pinDown.Invoke($histPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,$markX,$markY,0)))
+      $observed=if($pinMarks[7]){[int]$pinMarks[7][$stat]}else{0}
+      if($observed -ne $symbol){throw "NDS prediction $sampleCode $stat $symbol $observed"}
+     }
+    }
     $histPanel.UpdateTeam($sampleRows,$null)
     if($viewed.GetValue($histPanel,$null)[1] -ne 333 -or $live[6]){throw "Pin after battle $sampleCode"}
     $bitmap=New-Object Drawing.Bitmap 328,234
