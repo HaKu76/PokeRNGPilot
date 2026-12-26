@@ -3065,6 +3065,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }
    if($table.HM01 -ne 15 -or ($code -match '^IP' -and $table.HM05 -ne 250) -or ($code -match '^IR' -and $table.TM95 -ne 555)){throw "Machine order $code"}
    if($expectedMachines -ge 100){
+    foreach($queryType in 'M','A'){
+     $queryId=if($queryType -eq 'M'){45}else{65}
+     $open.Invoke($p,@($queryType,$queryId))
+     $reverseHost=$t.GetField('dexPanel',$f).GetValue($p)
+     $matchList=$reverseHost.Controls.Find('DexMatches',$true)[0]
+     $ivysaur=@($matchList.Items | Where-Object {$_ -like '002 *'})
+     if($queryType -eq 'M'){
+      if($ivysaur.Count -ne 2 -or $ivysaur[0] -notmatch 'Lv\. 1 . 8$' -or $ivysaur[1] -notmatch 'Lv\. 3 . 12$'){throw "Repeated learn levels $code $ivysaur"}
+     }elseif($ivysaur.Count -ne 1 -or (($ivysaur[0] -match ' 2$') -ne ($code -match '^IR'))){throw "Ability count $code $ivysaur"}
+     $matchList.Parent.ScrollControlIntoView($matchList)
+     $pic=[Drawing.Bitmap]::new(328,234)
+     try{$p.DrawToBitmap($pic,$p.ClientRectangle)}finally{$pic.Dispose();$reverseHost.Dispose()}
+    }
     $variants=$t.GetField('formLevels',$f).GetValue($p)
     if($variants.Count -ne $t.GetField('formStats',$f).GetValue($p).Count -or $variants[13217] -notmatch '26:350,' -or $variants[13218] -notmatch '26:429,'){throw "Variant table $code"}
     $sampleForm=New-Object long[] 34
@@ -3087,9 +3100,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }
     $tapGym.Invoke($variantLink,@([EventArgs]::Empty))
     $trash=$t.GetField('formNames',$f).GetValue($p)[13218]
-    if(!@($vb.Controls['DexMatches'].Items | Where-Object {$_ -like "413 *$trash"}).Count){throw "Reverse form move $code"}
+    if(!@($vb.Controls['DexMatches'].Items | Where-Object {$_ -like "413 *$trash   Lv. 26 *"}).Count){throw "Reverse form move $code"}
     $matchesList=$vb.Controls['DexMatches']
-    $matchesList.SelectedItem=($matchesList.Items | Where-Object {$_ -like "413 *$trash"} | Select-Object -First 1)
+    $matchesList.SelectedItem=($matchesList.Items | Where-Object {$_ -like "413 *$trash   Lv. 26 *"} | Select-Object -First 1)
     $matchesList.TopIndex=$matchesList.SelectedIndex
     $matchAt=$matchesList.SelectedIndex
     $matchTop=$matchesList.TopIndex
@@ -3107,7 +3120,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($code -match '^IR'){
      $open.Invoke($p,@('A',142))
      $vh=$t.GetField('dexPanel',$f).GetValue($p)
-     if(!@($vh.Controls.Find('DexMatches',$true)[0].Items | Where-Object {$_ -like "413 *$trash"}).Count){throw "Reverse hidden ability $code"}
+     if(!@($vh.Controls.Find('DexMatches',$true)[0].Items | Where-Object {$_ -like "413 *$trash   *"}).Count){throw "Reverse hidden ability $code"}
      $vh.Dispose()
     }
     $open.Invoke($p,@('P',413))

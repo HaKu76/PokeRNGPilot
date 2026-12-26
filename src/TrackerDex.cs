@@ -775,6 +775,29 @@ public partial class Pilot {
   readonly List<int> upcomingMoves=new List<int>();
   bool jumpToLevels,jumpToEvolution;
   int jumpToForm;
+  // ndstracker MoveUtils.calculateLevelRangeOfMove: a fifth move displaces
+  // the oldest one. A second occurrence has its own interval.
+  static IEnumerable<string> MoveWindows(string learned,int move){
+   var rows=learned.Split(new[]{','},StringSplitOptions.RemoveEmptyEntries);
+   string suffix=":"+move;
+   for(int i=0;i<rows.Length;i++){
+    if(!rows[i].EndsWith(suffix,StringComparison.Ordinal))continue;
+    int start=int.Parse(rows[i].Split(':')[0]);
+    int end=i+4<rows.Length?Math.Max(start,int.Parse(rows[i+4].Split(':')[0])-1):100;
+    yield return "Lv. "+start+" – "+end;
+   }
+  }
+  string AbilityCount(int key){
+   int[] data;
+   string[] values=formStats.TryGetValue(key,out data)?
+    new[]{data[4].ToString(),data[5].ToString(),formHidden[key].ToString()}:book.pokemon[key][6].Split(',');
+   var unique=new HashSet<int>();
+   foreach(string value in values){
+    int ability;
+    if(int.TryParse(value,out ability)&&ability>0)unique.Add(ability);
+   }
+   return unique.Count==1?UI.T("唯一特性","Only ability"):UI.T("特性 1 / ","1 of ")+unique.Count;
+  }
   static void BindDexResults(ListBox list,Action<int> open){
    list.MouseClick+=(o,e)=>{
     int index=list.IndexFromPoint(e.Location);
@@ -1946,11 +1969,50 @@ public partial class Pilot {
       list.SetBounds(6,y,width,Math.Min(100,matches.Count*list.ItemHeight+3));
       list.Name="DexMatches";
       matches.Sort((a,b)=>(formLevels.ContainsKey(a)?(a&32767):a*32).CompareTo(formLevels.ContainsKey(b)?(b&32767):b*32));
+      var targets=new List<int>();
+      var speciesTitles=new List<string>();
+      var hints=new List<string>();
       foreach(int index in matches){
-       int dex=formLevels.ContainsKey(index)?formStats[index][0]:index;
-       list.Items.Add(dex.ToString("000")+"   "+name("P",dex)+(dex==index?"":" · "+formNames[index]));
+       bool variant=formLevels.ContainsKey(index);
+       int dex=variant?formStats[index][0]:index;
+       string title=dex.ToString("000")+"   "+name("P",dex)+(variant?" · "+formNames[index]:"");
+       IEnumerable<string> details=NdsRows&&k=="M"?MoveWindows(variant?formLevels[index]:book.pokemon[index][5],id):
+        new[]{NdsRows?AbilityCount(index):""};
+       foreach(string hint in details){
+        targets.Add(index);speciesTitles.Add(title);hints.Add(hint);
+        list.Items.Add(hint==""?title:title+"   "+hint);
+       }
       }
-      BindDexResults(list,idx=>go(formLevels.ContainsKey(matches[idx])?"F":"P",matches[idx]));
+      if(NdsRows){
+       list.DrawMode=DrawMode.OwnerDrawFixed;list.ItemHeight=29;
+       list.Height=Math.Min(4,targets.Count)*list.ItemHeight;
+       list.DrawItem+=(sender,args)=>{
+        int at=args.Index;
+        if(at<0||at>=targets.Count)return;
+        args.DrawBackground();
+        int key=targets[at],form=formLevels.ContainsKey(key)?key:0;
+        int dex=form==0?key:formStats[key][0];
+        var bounds=args.Bounds;
+        Sprite(args.Graphics,book.slot[dex],bounds.Left,bounds.Top,28,false,null,form);
+        int hintWidth=TextRenderer.MeasureText(args.Graphics,hints[at],list.Font).Width+3;
+        var style=TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix;
+        TextRenderer.DrawText(args.Graphics,speciesTitles[at],list.Font,
+         new Rectangle(bounds.Left+29,bounds.Top,bounds.Width-29-hintWidth,bounds.Height),
+         args.ForeColor,style|TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(args.Graphics,hints[at],list.Font,
+         new Rectangle(bounds.Right-hintWidth,bounds.Top,hintWidth,bounds.Height),
+         (args.State&DrawItemState.Selected)!=0?args.ForeColor:gold,style|TextFormatFlags.Right);
+        args.DrawFocusRectangle();
+       };
+       int hovered=-1;
+       list.MouseMove+=(sender,args)=>{
+        int index=list.IndexFromPoint(args.Location);
+        if(index==hovered)return;
+        hovered=index;
+        tip.SetToolTip(list,index<0?"":list.Items[index].ToString());
+       };
+      }
+      BindDexResults(list,idx=>go(formLevels.ContainsKey(targets[idx])?"F":"P",targets[idx]));
       body.Controls.Add(list);
      }
     }
