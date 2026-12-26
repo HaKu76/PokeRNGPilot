@@ -33,3 +33,19 @@ for kind, source, key, limits in (
                 expected = expected[gen if kind == "move" else gen - 3]
             assert expected == note, (kind, gen, n, expected, note)
         print(kind, gen, limit, "OK")
+
+raw = (root / "ItemData.lua").read_text(encoding="utf8")
+for gen, limit in ((4, 536), (5, 625)):
+    literal = raw.split(f"ItemData.GEN_{gen}_ITEMS = ", 1)[1].split("\n}", 1)[0]
+    table = read_table(literal + "\n}")
+    path = Path(f"assets/ironmon/item_notes{gen}.gz")
+    assert path.read_bytes() == (Path("dist") / path).read_bytes()
+    notes = gzip.decompress(path.read_bytes()).decode().splitlines()
+    assert len(notes) == limit == max(table.keys())
+    expected = [""] * limit
+    for key, row in table.items():
+        if key:
+            slot = {"Blue Apricorn": 486, "Yellow Apricorn": 487}.get(row.name, key)
+            expected[slot-1] = row.description
+    assert notes == expected, gen
+    print("item", gen, sum(map(bool, notes)), "OK")

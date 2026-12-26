@@ -704,7 +704,22 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
    $itemSlots[$itemIndex]=[long[]]($member+@(1))
    $itemDisplay.SetValue($histPanel,$true)
    if($hh.Invoke($histPanel,@(70,90)) -ne 87 -or $hh.Invoke($histPanel,@(70,95)) -ne 47 -or !$copyStat.Invoke($histPanel,@(87))){throw "Held item target $sampleCode"}
+   $hoverField.SetValue($histPanel,87)
+   $itemSlots[$itemIndex][20]=159
+   $refreshStat.Invoke($histPanel,@())
+   $itemText=$statTip.GetToolTip($histPanel)
+   if($itemText.Contains('Confuses') -ne ($sampleCode -in 'CPUJ','IREJ')){throw "Held description $sampleCode $itemText"}
+   if($copyStat.Invoke($histPanel,@(87)) -ne $t.GetMethod('Item',$f).Invoke($histPanel,@([long]159))){throw "Held copy $sampleCode"}
+   if($sampleCode -in 'CPUJ','IREJ'){
+    if(($itemText -split '\r?\n' | Where-Object {$_.Length -gt 52})){throw "Held wrap $sampleCode"}
+    $itemSlots[$itemIndex][20]=116
+    $refreshStat.Invoke($histPanel,@())
+    $changed=$statTip.GetToolTip($histPanel)
+    if($changed.Contains('Confuses') -or $changed.Contains('Genesect') -ne ($sampleCode -eq 'IREJ')){throw "Stale held description $sampleCode $changed"}
+   }
    $itemDisplay.SetValue($histPanel,$false)
+   $refreshStat.Invoke($histPanel,@())
+   if($statTip.GetToolTip($histPanel)){throw "Hidden held description $sampleCode"}
    if($hh.Invoke($histPanel,@(70,90)) -eq 87 -or $copyStat.Invoke($histPanel,@(87))){throw "Hidden item $sampleCode"}
    $itemSlots[$itemIndex]=$member
    $itemDisplay.SetValue($histPanel,$wasShown)
@@ -3058,6 +3073,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   }
   $hasIronmon=$code -match '^(AXV|AXP|BPE|BPR|BPG)'
   $summaryFn=$t.GetMethod('TrackerNote',$f)
+  foreach($itemKey in 0,116,159,486,487,626){
+   $note=$summaryFn.Invoke($p,@('I',$itemKey))
+   $want=if($gen -notin 4,5){''}elseif($itemKey -eq 116 -and $gen -eq 5){'Genesect'}elseif($itemKey -eq 159){'Confuses'}elseif($itemKey -eq 486){'Lure Ball'}elseif($itemKey -eq 487){'Moon Ball'}else{''}
+   if(($want -and !$note.Contains($want)) -or (!$want -and $note)){throw "Held item note $code $itemKey $note"}
+  }
   $abilityLimit=if($hasIronmon){77}elseif($gen -eq 4){123}elseif($gen -eq 5){164}else{0}
   foreach($noteId in 0..165){
    $abilityText=$summaryFn.Invoke($p,@('A',$noteId))

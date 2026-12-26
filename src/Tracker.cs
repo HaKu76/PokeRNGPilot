@@ -3923,7 +3923,13 @@ public partial class Pilot {
   string StatCopyHint(int hit){
     string value=StatCopyText(hit);
     if(value.Length==0)return "";
-    if(hit==87)return EffectLabel(ViewedMember,2,value)+BerryHint(ViewedMember)+Environment.NewLine+UI.T("点击复制","Click to copy");
+    if(hit==87){
+     var mon=ViewedMember;
+     var lines=new List<string>{EffectLabel(mon,2,value)};
+     string note=TrackerNote("I",(int)mon[20]);
+     if(note.Length>0)AppendHintLines(lines,note,52,true);
+     return String.Join(Environment.NewLine,lines)+BerryHint(mon)+Environment.NewLine+UI.T("点击复制","Click to copy");
+    }
     if(hit==58)return UI.T("点击复制 PID","Click to copy PID");
     return UI.T("点击复制个体值","Click to copy IVs")+"  "+value+Environment.NewLine+"V = 31    U = 30";
   }

@@ -1017,6 +1017,7 @@ public partial class Pilot {
   static readonly Lazy<Dictionary<int,string>> ironmonAbilities=new Lazy<Dictionary<int,string>>(()=>IronmonText("A","sdescription"));
   static readonly Lazy<string[]> moveNotes4=NoteTable("move",4),moveNotes5=NoteTable("move",5);
   static readonly Lazy<string[]> abilityNotes4=NoteTable("ability",4),abilityNotes5=NoteTable("ability",5);
+  static readonly Lazy<string[]> itemNotes4=NoteTable("item",4),itemNotes5=NoteTable("item",5);
   static Lazy<string[]> NoteTable(string kind,int gen){
    return new Lazy<string[]>(()=>{
     using(var zip=new GZipStream(File.OpenRead(Asset(kind+"_notes"+gen+".gz")),CompressionMode.Decompress))
@@ -1025,6 +1026,10 @@ public partial class Pilot {
   }
   string NoteSource{get{return GbaTracker?"Ironmon":"ndstracker";}}
   string TrackerNote(string kind,int id){
+   if(kind=="I"&&NdsRows&&id>0){
+    var notes=(generation==4?itemNotes4:itemNotes5).Value;
+    return id<=notes.Length?notes[id-1]:"";
+   }
    if(id<1||(kind!="M"&&kind!="A"))return "";
    bool move=kind=="M";
    if(NdsRows){
