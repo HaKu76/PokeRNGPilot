@@ -42,8 +42,7 @@ for _,case in ipairs{{true,false,0x560,0x740,0x600},{false,true,0x310,0x54c,0x43
 end
 local fishingBody=assert(source:match("(local fishing={}.-)local inputLog="))
 local flags,terrain,result=0,0,0
-local memory=setmetatable({flagsAddr=100,en=true,emu={read16=function(_,addr)
- if addr==104 then return terrain end
+local memory=setmetatable({flagsAddr=100,en=true,emu={read8=function(_,addr)assert(addr==104)return terrain end,read16=function(_,addr)
  assert(addr==0x20375f0)
  return result
 end},read=function(addr)assert(addr==100)return flags end},{__index=_G})
@@ -289,6 +288,21 @@ for _,cfg in ipairs{{true,false,0x338},{false,true,0x338},{false,false,0x348}} d
  local env={mons=0,rs=cfg[1],frlg=cfg[2],read=r,emu={read8=function(_,a)return r(a)end},table=table}
  local summarize=assert(load(field.." return fieldSummary","field","t",env))()
  assert(summarize(2)=="field-status 32 4 1 0")
+ local ptr=cfg[2] and 0x404 or 0x418
+ data[ptr]=0x02001000
+ local base=cfg[1] and 0x02000000 or data[ptr]
+ for j=0,3 do data[base+20+j]=3-j end
+ data[80]=8192
+ assert(summarize(4):find("wrapped-by 3 2 1 0",1,true))
+ data[ptr]=0x40000000
+ if not cfg[1] then assert(summarize(2)=="field-status 32 4 8192 0") end
+ data[80]=1
+ for _,terrain in ipairs{0,1,7,8,19,20,255} do
+  data[888]=terrain
+  for _,n in ipairs{2,4} do
+   assert(summarize(n,888)==summarize(n)..(terrain<20 and "\nbattle-terrain "..terrain or ""))
+  end
+ end
  assert(summarize(4)=="field-status 32 4 1 0 0 2147483648")
 end
 local sample=assert(source:match("(local attack={}.-)local fishing={}"))

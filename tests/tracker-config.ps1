@@ -4390,6 +4390,28 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($t.GetField('fieldPage',$f).GetValue($p) -ne $i){throw "Battle page $code $i"}
    }
    $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,100,90,0)))
+   $sources=$t.GetField('fieldSources',$f).GetValue($p)
+   $bound=[string[]]($battle+@('field-status 0 0 139264 0','wrapped-by 1 0'))
+   $p.UpdateTeam($bound,$null)
+   if($sources.Count -ne 2 -or $sources[0] -ne 6 -or $sources[1] -ne 6){throw "Field sources $code"}
+   $t.GetField('page',$f).SetValue($p,[Enum]::Parse($t.GetField('page',$f).FieldType,'Battle'))
+   $t.GetField('fieldPage',$f).SetValue($p,1)
+   if($hit.Invoke($p,@(20,70)) -ne 2006){throw "Bound source link $code"}
+   $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,20,70,0)))
+   $sourceDex=$t.GetField('dexPanel',$f).GetValue($p)
+   if(!$sourceDex -or $sourceDex.IsDisposed){throw "Source dex jump $code"}
+   $sourceDex.Dispose()
+   $fromFoe='volatile 13 0 0 0 0 0 0 0 0 0 1 '+('0 '*10)+'0'
+   $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0',$fromFoe)),$null)
+   $t.GetField('page',$f).SetValue($p,[Enum]::Parse($t.GetField('page',$f).FieldType,'Battle'))
+   $t.GetField('fieldPage',$f).SetValue($p,1)
+   if($hit.Invoke($p,@(20,70)) -ne 1073 -or $hit.Invoke($p,@(20,93)) -ne 1199 -or
+      $hit.Invoke($p,@(($p.Width-30),70)) -ne 2006 -or $hit.Invoke($p,@(($p.Width-30),93)) -ne 2006){throw "Move and source links $code"}
+   $p.UpdateTeam([string[]]($battle+@('field-status 0 0 139264 0','wrapped-by 255 0')),$null)
+   if($sources.Count -ne 1 -or $sources.ContainsKey(0)){throw "Invalid bound source $code"}
+   $p.UpdateTeam([string[]]($battle+@('field-status 0 0 196608 0')),$null)
+   if($sources.Count){throw "Ambiguous source $code"}
+   $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,100,90,0)))
    $links=$t.GetField('fieldMoves',$f).GetValue($p)
    $delayed='delayed 0 0 0 1 4 0 2 0 248 0 0 0 0 0 0 0 0 0 3 2 353 0 0 1'
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0',$delayed)),$null)
@@ -4414,7 +4436,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($summary.GetValue($p) -ne $caption.GetValue($p)){throw "Weather summary $code"}
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0')),$null)
    if($summary.GetValue($p)){throw "Clear weather summary $code"}
+   $terrainNames='Grass','Long Grass','Sand','Underwater','Water','Pond','Mountain','Cave','Building'
+   foreach($areaId in 0,1,2,3,4,5,6,7,8,19,20,-1,255){
+    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0',"battle-terrain $areaId")),$null)
+    if($areaId -ge 0 -and $areaId -le 19){
+     if($effects.Count -ne 1 -or $effects[0] -ne ('Terrain: '+$terrainNames[[Math]::Min(8,$areaId)])){throw "Terrain $code $areaId"}
+    }elseif($effects.Count){throw "Invalid terrain $code"}
+    if($summary.GetValue($p)){throw "Terrain replaced status $code"}
+   }
    $extraStatus='volatile '+('0 '*33)+'36 33 0 0 0 2 0 3 301 2 0'
+   $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0',$extraStatus)),$null)
+   $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0',$extraStatus,'battle-terrain 1')),$null)
+   if($effects.Count -ne 6 -or $links.ContainsKey(0) -or $links[1] -ne 73){throw "Terrain move links $code"}
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0',$extraStatus)),$null)
    if($effects.Count -ne 5 -or $effects[1] -notlike '*3*' -or ($links.Values -join ',') -ne '73,195,50,301,269'){throw "Volatile effects $code"}
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0','volatile 1')),$null)

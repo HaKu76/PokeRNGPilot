@@ -1414,11 +1414,28 @@ local function sideSummary()
  end
  return "side-status "..table.concat(values," ")
 end
-local function fieldSummary(n)
+local function fieldSummary(n,terrainAddress)
  local weather=mons+(rs and 0x338 or frlg and 0x338 or 0x348)
  local values={emu:read8(weather),emu:read8(weather+0x2c)}
  for i=0,n-1 do values[#values+1]=read(mons+88*i+0x50)&0xffffffff end
- return "field-status "..table.concat(values," ")
+ local report="field-status "..table.concat(values," ")
+ -- Ironmon BattleDetailsScreen: wrappedBy is a battler index, not a party slot.
+ for i=0,n-1 do
+  if values[3+i]&0xe000~=0 then
+   local base=rs and 0x02000000 or read(mons+(frlg and 0x404 or 0x418))
+   if base>=0x02000000 and base<=0x0203ffe8 then
+    local sources={}
+    for j=0,n-1 do sources[j+1]=emu:read8(base+0x14+j) end
+    report=report.."\nwrapped-by "..table.concat(sources," ")
+   end
+   break
+  end
+ end
+ if terrainAddress then
+  local terrain=emu:read8(terrainAddress)
+  if terrain<=19 then report=report.."\nbattle-terrain "..terrain end
+ end
+ return report
 end
 local attack={}
 local function sampleAttack()
@@ -1498,7 +1515,7 @@ function fishing:area(frame,owner,hooks,rocks,item,pid)
  if flags>4 and flags&128==0 then
   if flags>>10~=0 or (not frlg and flags&16~=0) then return "wild-area Static" end
  elseif terrainAddr then
-  local terrain=emu:read16(terrainAddr)
+  local terrain=emu:read8(terrainAddr)
   if terrain==3 then return "wild-area Underwater" end
   if terrain==4 or terrain==5 then return "wild-area Surfing" end
   if terrain>19 then return end
@@ -1878,7 +1895,7 @@ local function update()
      if opponent~="-" then f:write(battleTypes(mons+88,6,enemy+100*foe)) end
      if partner>=0 then f:write(battleTypes(mons+176,partner,party+100*partner)) end
      if second~="-" then f:write(battleTypes(mons+264,7,enemy+100*right)) end
-     f:write(fieldSummary(battlers).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n"..delayedSummary(battlers).."\n") end
+     f:write(fieldSummary(battlers,terrainAddr).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n"..delayedSummary(battlers).."\n") end
     if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write("pal-keys "..(emu:getKeys()&1023).."\n")
     f:write(inputLog:report(emu:currentFrame(),emu:getKeys()&1023))
