@@ -1796,6 +1796,21 @@ internal sealed class PartyReader {
   }
   return result;
  }
+ sealed class CtrCandidate {
+  internal int address,pp,sex;
+  internal uint ec;
+  internal string row;
+  internal bool Alive{get{return row.Split()[10]!="0";}}
+  internal bool Verify(int gen,bool checkHP,Func<int,int,byte[]> read){
+   var block=read(address,366);
+   int gender;
+   if(U32(block,16)!=ec||CtrSlot(block,gen,out gender)!=row||gender!=sex)return false;
+   if(!checkHP)return true;
+   var vitals=read(pp-(gen==6?266:496),11);
+   var data=row.Split();
+   return U16(vitals,16)==int.Parse(data[4])&&U16(vitals,18)==int.Parse(data[10])&&vitals[26]==int.Parse(data[2]);
+  }
+ }
  static string CtrOpponent(string prefix,Func<int,int,byte[]> read,string[] team,out int gender,out uint ec){
   ec=0;uint matchedEc=0;
   int partyCount=0;
@@ -1805,8 +1820,9 @@ internal sealed class PartyReader {
   var addresses=ctrBattles[group];
   int species=U16(read(addresses[2],2),16);
   if(species<1||species>(group<2?721:group==2?802:807))return "-";
-  string match=null,tag=species+" ";
-  int sex=255,ppAddress=0,mode=0,matchedAddress=0;
+  string tag=species+" ";
+  int gen=group<2?6:7,mode=-1;
+  var candidates=new List<CtrCandidate>();
   for(int kind=0;kind<2;kind++){
    if(read(addresses[3+kind],1)[16]>64)continue;
    for(int i=0;i<6;i++){
@@ -1815,19 +1831,33 @@ internal sealed class PartyReader {
     var row=CtrSlot(block,group<2?6:7,out candidate);
     if(row=="-")break;
     if(!row.StartsWith(tag,StringComparison.Ordinal))continue;
-    // No slot identity is available for two opponents of the same species.
-    if(match!=null)return "-";
-    match=row;sex=candidate;mode=kind;matchedEc=U32(block,16);
-    matchedAddress=addresses[kind]+484*i;
-    ppAddress=addresses[3+kind]+(group<2?580*(partyCount+i):816*(12+i));
+    // Never combine the wild and trainer rosters across a transition.
+    if(mode>=0&&mode!=kind)return "-";
+    mode=kind;
+    candidates.Add(new CtrCandidate{row=row,sex=candidate,ec=U32(block,16),
+     address=addresses[kind]+484*i,pp=addresses[3+kind]+(group<2?580*(partyCount+i):816*(12+i))});
    }
   }
-  if(match==null)return "-";
-  string initialRow=match;
+  if(candidates.Count==0)return "-";
+  var selected=candidates[0];
+  bool repeated=candidates.Count>1;
+  if(repeated){
+   // The active species alone cannot identify a slot. Only a sole survivor
+   // with matching party and live vitals can disambiguate a repeated species.
+   if(partyCount==0||candidates.FindAll(c=>c.Alive).Count!=1)return "-";
+   selected=candidates.Find(c=>c.Alive);
+   foreach(var c in candidates)if(!c.Verify(gen,true,read))return "-";
+  }
+  string match=selected.row;
   var allies=team;
   if(partyCount>=1&&partyCount<=6){
    try{
-    match=CtrLiveMember(match,ppAddress,group<2?6:7,read);
+    match=CtrLiveMember(match,selected.pp,gen,read);
+    if(repeated){
+     var live=match.Split();
+     var saved=selected.row.Split();
+     if(live[2]!=saved[2]||live[4]!=saved[4]||live[10]!=saved[10])return "-";
+    }
     allies=CtrAllies(team,group,mode,partyCount,read);
    }
    catch(InvalidDataException){}
@@ -1835,12 +1865,10 @@ internal sealed class PartyReader {
   // Azahar RPC reads span multiple frames. A switch can keep the same
   // species, so validate the matched party copy again before publishing
   // either side. Compare the stored row, not the live HP/PP overlay.
-  var check=read(matchedAddress,366);
-  int checkSex;
-  if(U32(check,16)!=matchedEc||CtrSlot(check,group<2?6:7,out checkSex)!=initialRow||checkSex!=sex)return "-";
+  foreach(var c in candidates)if(!c.Verify(gen,repeated,read))return "-";
   if(U16(read(addresses[2],2),16)!=species)return "-";
   Array.Copy(allies,2,team,2,6);
-  gender=sex;ec=matchedEc;
+  gender=selected.sex;ec=selected.ec;
   return match;
  }
  // Azahar HID SharedMem (hid.h, hid.cpp). Both rings are sampled at 234 Hz.

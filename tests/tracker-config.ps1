@@ -100,10 +100,11 @@ foreach($generation in 6,7){
     $statusBytes[36]=0;$statusBytes[16]=13
     if($stageRead.Invoke($null,@($known,$statusBytes.PSObject.BaseObject)) -ne $known){throw "CTR invalid stage $ver"}
     $getFoe=$partyType.GetMethod('CtrOpponent',$flags)
-    foreach($mode in 'wild','trainer','later','overlap','switch','sameSpecies','badRecheck','invalid','idle','pp','brokenRoster','duplicateRoster'){
-     $reads=[int[]]@(0,0)
+    foreach($mode in 'survivor','bothAlive','bothDown','revived','hpMismatch','levelChanged','maxChanged','wild','trainer','later','overlap','switch','sameSpecies','badRecheck','invalid','idle','pp','brokenRoster','duplicateRoster'){
+     $repeated=$mode -in 'survivor','bothAlive','bothDown','revived','hpMismatch','levelChanged','maxChanged'
+     $reads=[int[]]@(0,0,0)
      $ownBase=@((142625392),(142622504),(0x8cf727c-6000000+812440),(0x8cf727c-6000000+809556),(0x34195e10-30000000+5705168),(0x33f7fa44-30000000+7995384),(0x33f7fa44-30000000+7008668),(0x33f7fa44-30000000+7110648))
-     $kind=if($mode -in 'trainer','later'){1}else{0}
+     $kind=if($repeated -or $mode -in 'trainer','later'){1}else{0}
      $ownAddress=$ownBase[2*$group+$kind]
      $stride=if($generation -eq 6){580}else{816}
      $rpc=[Func[int,int,byte[]]]{
@@ -117,6 +118,17 @@ foreach($generation in 6,7){
        $delta=if($generation -eq 6){266}else{496}
        if(($address+$delta-$layout[3+$kind])%$stride){throw "CTR vitals address $ver"}
        $block[16]=40;$block[18]=31;$block[24]=26;$block[26]=12
+       $firstPP=$layout[4]+$stride*@(2,12)[$generation-6]
+       if($repeated -and ($address+$delta) -ge $firstPP){
+        $block[16]=20;$block[26]=5
+        $block[18]=if(($address+$delta) -eq $firstPP){0}else{8}
+        if($mode -eq 'hpMismatch'){$block[18]=9}
+        if(($address+$delta) -gt $firstPP){
+         $reads[2]++
+         if($reads[2] -eq 2 -and $mode -eq 'levelChanged'){$block[26]=6}
+         if($reads[2] -eq 2 -and $mode -eq 'maxChanged'){$block[16]=21}
+        }
+       }
       }elseif($size -eq 366 -and $address -eq $ownAddress){
        $block=$bench
       }elseif($size -eq 366 -and $address -eq ($ownAddress+484)){
@@ -131,13 +143,22 @@ foreach($generation in 6,7){
        if($address -in @(($layout[3+$kind]-$before),($layout[3+$kind]+$stride-$before))){
         $block[$index]=if($address -eq ($layout[3+$kind]-$before)){8}else{9}
        }else{
-        $slot=if($mode -eq 'later'){1}else{0}
+        $slot=if($repeated -or $mode -eq 'later'){1}else{0}
         $gap=if($generation -eq 6){580*(2+$slot)}else{816*(12+$slot)}
         if($address -ne $layout[3+$kind]+$gap-$before){throw "CTR stage address $ver $mode"}
         ([byte[]](7,8,9,5,4,6,6)).CopyTo($block,$index)
        }
       }elseif($size -eq 1){
        if($mode -eq 'pp'){$block[16]=65}
+      }elseif($repeated -and $address -eq $layout[1]){
+       $reads[1]++
+       $block=$replacement.Clone()
+       if($mode -eq 'bothAlive' -or ($mode -eq 'revived' -and $reads[1] -ge 3)){$block[368]=$block[368] -bxor 8}
+      }elseif($repeated -and $address -eq ($layout[1]+484)){
+       $block=$ctrFixture.Clone()
+       if($mode -ne 'bothDown'){$block[368]=$block[368] -bxor 8}
+      }elseif($repeated){
+       return ,$block
       }elseif($mode -eq 'later' -and $address -eq $layout[1]){
        $block=$bench
       }elseif($mode -eq 'later' -and $address -eq ($layout[1]+484)){
@@ -162,7 +183,9 @@ foreach($generation in 6,7){
       if($foe -eq '-' -or $allies[2] -ne $beforeBattle -or $allies[3] -ne ($row -replace '^1 ','2 ')){throw "CTR partial roster $ver $mode"}
       continue
      }
-     if($mode -in 'wild','trainer','later'){
+     if($mode -eq 'survivor'){
+      if($foe -notmatch '^1 0 5 ' -or $foe.Split()[10] -ne 8 -or $call[3] -ne 254 -or $reads[1] -ne 3){throw "CTR sole survivor $ver $foe"}
+     }elseif($mode -in 'wild','trainer','later'){
       $updated=$allies[2].Split()
       if($updated[20] -ne $row.Split()[20] -or $updated[39] -ne '4' -or $updated[13] -ne '0'){throw "CTR battle item, status and PP $ver $mode"}
       if($allies[2].Split()[32] -ne '9' -or $allies[3].Split()[32] -ne '8' -or $allies[2].Split()[10] -ne '31'){throw "CTR reversed party $ver $mode"}
