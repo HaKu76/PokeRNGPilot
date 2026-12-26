@@ -154,6 +154,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/releases
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: PokeRNGPilot-Windows-x64
@@ -170,4 +174,9 @@ jobs:
           7z a -tzip "../$zip" .\*
           if ($LASTEXITCODE) { throw "ZIP creation failed" }
           Pop-Location
-          gh release create $tag $zip --repo $env:GITHUB_REPOSITORY --verify-tag --title "PokeRNGPilot $tag" --generate-notes
+          $notes = "docs/releases/$tag.md"
+          if (!(Test-Path -LiteralPath $notes -PathType Leaf) -or [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $notes -Raw -Encoding UTF8))) {
+            $notes = Join-Path $env:RUNNER_TEMP "release.md"
+            Set-Content -LiteralPath $notes -Value "[README](https://github.com/$env:GITHUB_REPOSITORY/blob/$tag/README.md)" -Encoding utf8
+          }
+          gh release create $tag $zip --repo $env:GITHUB_REPOSITORY --verify-tag --title "PokeRNGPilot $tag" --notes-file $notes
