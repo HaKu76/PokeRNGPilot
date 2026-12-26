@@ -2221,6 +2221,24 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($t.GetField('coverageStart',$f).GetValue($p) -ne 6){throw "Coverage lost selected row $code"}
    & $pressPanel 160 220
    & $pressPanel 290 220
+   $settingsPath=$t.GetProperty('SettingsFile',$f).GetValue($p)
+   if(!([IO.File]::ReadAllLines($settingsPath) -contains 'finalOnly=1')){throw "Coverage option save $code"}
+   $coverageX=$p.Width-10
+   $listStart=$t.GetField('coverageStart',$f)
+   $moveDrag=$t.GetMethod('OnMouseMove',$f)
+   $releaseDrag=$t.GetMethod('OnMouseUp',$f)
+   & $pressPanel $coverageX 205
+   $lastRow=$groups[3].Count-10
+   if($listStart.GetValue($p) -ne $lastRow){throw "Coverage seek $code $lastRow"}
+   $dragArgs=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,$coverageX,59,0)
+   $moveDrag.Invoke($p,@($dragArgs))
+   $releaseDrag.Invoke($p,@($dragArgs))
+   if($listStart.GetValue($p) -ne 0 -or $t.GetField('coverageDrag',$f).GetValue($p) -ne -1){throw "Coverage drag $code"}
+   foreach($amount in @(-120,120,120)){
+    $t.GetMethod('OnMouseWheel',$f).Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,100,110,$amount)))
+    if($listStart.GetValue($p) -ne [int]($amount -lt 0)){throw "Coverage wheel $code"}
+   }
+   & $pressPanel 290 220
    if($t.GetField('coverageStart',$f).GetValue($p) -ne 10 -or $t.GetMethod('CoverageHit',$f).Invoke($p,@(15,60)) -ne 140){throw "Expanded list $code"}
    if($env:PRP_PREVIEW_DIR){
     $full=New-Object Drawing.Bitmap 328,234

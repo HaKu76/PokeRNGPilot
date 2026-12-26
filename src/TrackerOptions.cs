@@ -759,6 +759,7 @@ public partial class Pilot {
    string[] names="follow hide lock effect fast hp pp iv ev item bag pid align exp repel".Split();
    bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience,showRepel};
    for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
+   rows.Add("finalOnly="+(finalOnly?1:0));
    if(NdsRows)rows.Add("accEva="+(showAccEva?1:0));
    if(NdsRows)rows.Add("hoverExp="+(hoverExperience?1:0));
    foreach(var pair in savedThemes)rows.Add("preset="+pair.Key+"|"+pair.Value);
@@ -821,6 +822,7 @@ public partial class Pilot {
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
    showRepel=get("repel",1,1)>0;
    showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;
+   finalOnly=get("finalOnly",0,1)>0;
    showAccEva=get("accEva",1,1)>0;
    hoverExperience=!NdsRows||get("hoverExp",1,1)>0;
    moveIcons=NdsTheme&&get("moveIcons",0,1)>0;tintIcons=NdsTheme&&get("tintIcons",0,1)>0;blackBoxes=NdsTheme&&get("blackBoxes",0,1)>0;
