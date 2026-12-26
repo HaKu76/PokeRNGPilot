@@ -1364,9 +1364,50 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $gcRows=[string[]]@('10 0 0 0 0 0 0 0','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','-','-1 -1 2 13 4 20 139 11 10',$gcReport)
    $p.UpdateTeam($gcRows,$null)
    if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $gcReport -or $t.GetField('bag',$f).GetValue($p)[2] -ne 2){throw "Cube stats and bag $code"}
+   $gcRows[10]=$gcReport+' 3723'
+   $p.UpdateTeam($gcRows,$null)
+   if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $gcRows[10]){throw "Cube time $code"}
+   $t.GetMethod('ShowCounters',$f).Invoke($p,@())
+   $clockView=$t.GetField('counterPanel',$f).GetValue($p)
+   $clockBitmap=New-Object Drawing.Bitmap $clockView.Width,$clockView.Height
+   try{
+    $clockView.DrawToBitmap($clockBitmap,$clockView.ClientRectangle)
+    if($env:PRP_PREVIEW_DIR){$clockBitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "clock-$code.png"))}
+   }finally{$clockBitmap.Dispose();$clockView.Dispose()}
+   $gcRows[10]=$gcReport
+   $p.UpdateTeam($gcRows,$null)
+   if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $gcReport){throw "Stale Cube time $code"}
    $gcMask=$t.GetField('stoneMask',$f)
    $frameCheck=$t.Assembly.GetTypes() | Where-Object {$_.Name -eq 'PartyReader'} | Select-Object -First 1
    $frameCheck=$frameCheck.GetMethod('CubeFrame',[Reflection.BindingFlags]'Static,NonPublic')
+   foreach($sections in @(@('care 25 10 12 810'),@($gcReport,'care 25 10 12 810'))){
+    $standalone=[string[]]($gcRows[0..9]+$sections)
+    if(!$frameCheck.Invoke($null,(,$standalone))){throw "Independent Cube daycare $code"}
+    $p.UpdateTeam($standalone,$null)
+    if(($t.GetField('daycareData',$f).GetValue($p) -join ' ') -ne '25 10 12 810'){throw "Standalone daycare $code"}
+    $duplicate=[string[]]($standalone+@('care 0 0 0 0'))
+    if($frameCheck.Invoke($null,(,$duplicate))){throw "Duplicate Cube daycare $code"}
+   }
+   $cubeCare=$t.GetField('daycareData',$f)
+   foreach($payload in '25 10 12 810','0 0 0 0','25 13 12 810','25 1 12 -1','0 1 1 1'){
+    $snapshot=[string[]]($gcRows+@('stones 0',"care $payload"))
+    if(!$frameCheck.Invoke($null,(,$snapshot))){throw "Cube care frame $code"}
+    $p.UpdateTeam($snapshot,$null)
+    $careResult=$cubeCare.GetValue($p)
+    if($payload -in '25 10 12 810','0 0 0 0'){
+     if(($careResult -join ' ') -ne $payload){throw "Cube daycare $code $payload"}
+     $t.GetMethod('ShowCounters',$f).Invoke($p,@())
+     $careView=$t.GetField('counterPanel',$f).GetValue($p)
+     $careBitmap=New-Object Drawing.Bitmap $careView.Width,$careView.Height
+     try{
+      [Windows.Forms.Control].GetMethod('OnClick',$f).Invoke($careView.Controls.Find('counter1',$true)[0],@([EventArgs]::Empty))
+      $careView.DrawToBitmap($careBitmap,$careView.ClientRectangle)
+      if($env:PRP_PREVIEW_DIR){$careBitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "care-$code-$($careResult[0]).png"))}
+     }finally{$careBitmap.Dispose();$careView.Dispose()}
+    }elseif($careResult){throw "Bad Cube care $code $payload"}
+   }
+   $p.UpdateTeam($gcRows,$null)
+   if($cubeCare.GetValue($p)){throw "Stale Cube care $code"}
    foreach($bits in 32,64,128,192,0,256,64){
     $snapshot=[string[]]($gcRows+@("stones $bits"))
     if(!$frameCheck.Invoke($null,(,$snapshot))){throw "Cube frame $code"}

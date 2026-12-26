@@ -151,6 +151,64 @@ end
 local heals={[14]=0,[15]=0,[16]=0,[17]=0,[18]=0,[23]=0,[32]=0,[34]=0,[35]=0,[36]=0,[37]=0,[38]=0,
  [133]=0,[134]=0,[135]=0,[136]=0,[137]=0,[138]=0,[140]=0,[141]=0,[13]=20,[19]=-8,[20]=-8,[21]=200,[22]=50,[26]=50,[27]=60,[28]=80,
  [29]=100,[30]=50,[31]=200,[44]=20,[139]=10,[142]=30,[143]=-1,[144]=-1,[145]=-1,[146]=-1,[147]=-1}
+-- PKHeX SAV3Colosseum/SAV3XD: time in seconds from the configuration
+-- block. XD's longer overseas configuration also shifts Trainer1 by 16.
+local function playClock(id)
+ if not code or not string.unpack or not string.pack then return "" end
+ local wide=xd and code~="GXXJ"
+ local config=id-(xd and (wide and 0xbc or 0xac) or 0x9c)
+ local function valid(at)
+  local header=u32(at)
+  local region,origin,language=(header>>16)&255,(header>>8)&255,header&255
+  return region>=1 and region<=3 and origin>=1 and origin<=3 and language>=1 and language<=7
+ end
+ -- XD save data begins at 0xA8, or 0xB0 when aligned to 16 bytes.
+ if xd and valid(config-8) then
+  if valid(config) then return "" end
+  config=config-8
+ elseif not valid(config) then return "" end
+ local seconds
+ if wide then
+  seconds=string.unpack(">d",string.pack(">I4I4",u32(config+0x30),u32(config+0x34)))
+ else
+  seconds=string.unpack(">f",string.pack(">I4",u32(config+0x20)))
+ end
+ if not (seconds>=1 and seconds<65536*3600) then return "" end
+ return " "..math.floor(seconds)
+end
+-- PKHeX SAV3Colosseum/SAV3XD: one daycare slot, followed by CK3/XK3.
+local function cubeCare(id)
+ if not id then return "" end
+ local at=id+0x8170-0xa4
+ if xd then
+  -- Trainer1 is sub-block 1, daycare is sub-block 4. The saved directory
+  -- stores each offset as two big-endian halfwords, low half first.
+  local base=id-0x15c-map[4]
+  local function offset(i)
+   local ptr=base+0x40+4*i
+   return ReadValue16(ptr)+ReadValue16(ptr+2)*65536
+  end
+  local trainer,care=offset(1),offset(4)
+  if trainer==0 and care==0 then
+   at=id-0x2c+0xc6b0-0x90
+  elseif trainer<=0x100 and care>=0xc000 and care<=0xc800 and ReadValue16(base+0x28)==0xcc then
+   at=id-0x2c+care-trainer
+  else return "" end
+ end
+ if at<0x1000 or at>0x17ffe00 then return "" end
+ local occupied=ReadValue8(at)
+ if occupied==0 then return "care 0 0 0 0\n" end
+ if occupied~=1 then return "" end
+ local deposited=ReadValue8(at+1)
+ local initial=u32(at+4)
+ local mon=at+8
+ local species=ReadValue16(mon)
+ local level=ReadValue8(mon+(xd and 0x11 or 0x60))
+ local exp=u32(mon+(xd and 0x20 or 0x5c))
+ if deposited<1 or deposited>level or level>100 or exp<initial or exp>1640000 or
+    species<1 or species>411 or (species>251 and species<277) then return "" end
+ return string.format("care %d %d %d %d\n",species,deposited,level,exp-initial)
+end
 local function supplies(id)
  if not id then return "","" end
  local pouch=id+(xd and 0x49c or 0x754)
@@ -158,7 +216,7 @@ local function supplies(id)
  local money,coupons=u32(wallet),u32(wallet+4)
  local total=not xd and u32(wallet+8) or 0
  if money>9999999 or coupons>9999999 or total>99999999 then return "","" end
- local stats="stats "..money.." "..coupons..(xd and "" or " "..total).."\n"
+ local stats="stats "..money.." "..coupons..(xd and "" or " "..total)..playClock(id).."\n"
  local items,seen={},{}
  local stones=0
  local function scan(start,count,limit)
@@ -785,7 +843,9 @@ function onScriptUpdate()
   if row~="-" then hasTeam=true end
   file:write(row.."\n")
  end
- local bag,stats=supplies(hasTeam and party-(xd and 0x2c or 8) or nil)
+ local owner=hasTeam and party-(xd and 0x2c or 8) or nil
+ local bag,stats=supplies(owner)
+ stats=stats..cubeCare(owner)
  file:write((visible and member(map[3]) or "-").."\n-1 -1"..bag.."\n"..stats)
  file:close()
 

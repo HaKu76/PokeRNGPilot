@@ -88,9 +88,14 @@ internal sealed class PartyReader {
   return ctr?result+" "+b[tail]+" "+(b[a+21]>>3):result;
  }
  internal static bool CubeFrame(string[] data){
-  // Older Dolphin scripts stop after the party or wallet.
-  return data.Length==10||((data.Length==11||data.Length==12)&&data[10].StartsWith("stats ")&&
-   (data.Length==11||data[11].StartsWith("stones ")));
+  // Optional sections stay in wire order. A missing wallet or bag must
+  // not prevent an independent daycare sample from reaching the panel.
+  if(data.Length<10||data.Length>13)return false;
+  int pos=10;
+  if(pos<data.Length&&data[pos].StartsWith("stats "))pos++;
+  if(pos<data.Length&&data[pos].StartsWith("stones "))pos++;
+  if(pos<data.Length&&data[pos].StartsWith("care "))pos++;
+  return pos==data.Length;
  }
  internal static string[] Empty(){
   return new[]{"","","-","-","-","-","-","-","-","-1 -1"};

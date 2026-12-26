@@ -2,6 +2,61 @@ do
  local file=assert(io.open("scripts/dolphin.lua"))
  local block=assert(file:read("*a"):match("(local heals=.-)local phase"))
  file:close()
+ for _,code in ipairs{"GC6J","GC6E","GC6P","GXXJ","GXXE","GXXP"} do
+  local xd=code:sub(1,3)=="GXX"
+  local wide=xd and code~="GXXJ"
+  local base=0x2000
+  local id=base+(xd and (wide and 0x16c or 0x15c) or 0xa4)
+  local config=base+(xd and 0xa8 or 8)
+  local wallet=id+(xd and 0x8b8 or 0xa58)
+  local data={[config]=0x01010101,[wallet]=321,[wallet+4]=99,[wallet+8]=500}
+  local function read(a)return data[a] or 0 end
+  local care=assert(load("local xd,u32,ReadValue16,ReadValue8,map=... "..block.." return cubeCare"))(xd,read,read,read,{0,0,0,wide and 16 or 0})
+  local at=xd and id-0x2c+0xc620 or base+0x8170
+  assert(care(id)=="care 0 0 0 0\n")
+  local function fill(start)
+   data[start],data[start+1],data[start+4]=1,10,1200
+   data[start+8],data[start+8+(xd and 0x11 or 0x60)],data[start+8+(xd and 0x20 or 0x5c)]=25,12,2010
+  end
+  fill(at)
+  assert(care(id)=="care 25 10 12 810\n",code)
+  data[at+1]=13
+  assert(care(id)=="")
+  data[at+1],data[at+4]=10,2020
+  assert(care(id)=="")
+  if xd then
+   data[base+0x44],data[base+0x50],data[base+0x28]=0x80,0xc6b0,0xcc
+   fill(at+16)
+   assert(care(id)=="care 25 10 12 810\n")
+   data[base+0x28]=0
+   assert(care(id)=="")
+  end
+  local readStats=assert(load("local xd,u32,ReadValue16,code=... "..block.." return supplies"))(xd,read,read,code)
+  local prefix=xd and "stats 321 99" or "stats 321 99 500"
+  local function check(seconds,suffix)
+   if wide then
+    data[config+0x30],data[config+0x34]=string.unpack(">I4I4",string.pack(">d",seconds))
+   else
+    data[config+0x20]=string.unpack(">I4",string.pack(">f",seconds))
+   end
+   local _,summary=readStats(id)
+   assert(summary==prefix..suffix.."\nstones 0\n",code..summary)
+  end
+  check(3723.75," 3723")
+  check(-1,"")
+  check(0/0,"")
+  check(math.huge,"")
+  check(65536*3600,"")
+  if xd then
+   data[config+8]=data[config]
+   check(3723,"")
+   data[config]=0
+   config=config+8
+   check(3723," 3723")
+  end
+  data[config]=0
+  check(3600,"")
+ end
  for _,xd in ipairs{false,true} do
   local id=0x2000
   local wallet=id+(xd and 0x8b8 or 0xa58)
@@ -51,6 +106,14 @@ for _,xd in ipairs{false,true} do
  env.onScriptStart()
  env.onScriptUpdate()
  assert(out:find("-1 -1 1 13 4 20\nstats 123 456"..(xd and "" or " 789").."\n",1,true),out)
+ local care=xd and id-0x2c+0xc620 or id+0x80cc
+ data[care],data[care+1],data[care+4]=1,10,1200
+ data[care+8],data[care+8+(xd and 0x11 or 0x60)],data[care+8+(xd and 0x20 or 0x5c)]=25,12,2010
+ data[wallet]=10000000
+ out=""
+ for i=1,6 do env.onScriptUpdate() end
+ assert(out:find("care 25 10 12 810\n",1,true) and not out:find("stats ",1,true),out)
+ data[wallet]=123
  -- Rewind from gameplay to a temporary team and back without restarting.
  local field=false
  for _,scene in ipairs{0xffffffff,922,900,924,929,912,928,1,32,0xffffffff,912} do
