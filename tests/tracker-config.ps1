@@ -5148,11 +5148,26 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $brokenCare[$careAt+20]=$brokenCare[$careAt+20] -bxor 1
      $badRows=$panelRead.Invoke($reader,@($brokenCare.PSObject.BaseObject,$plain.PSObject.BaseObject))
      if(!($badRows -contains 'care 1 123456 0 0 1 0 0')){throw "Daycare checksum fallback $code"}
-     if(($t.GetField('counts5',$f).GetValue($p) -join ',') -ne '101,100,104,105,106,107,108,109,110,111,112,113'){throw "BW records $code"}
+     if(($t.GetField('counts5',$f).GetValue($p) -join ',') -ne '101,100,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,123,127,132,133'){throw "BW records $code"}
      $extraStats=$sv.Controls.Find('moreStats5',$true)[0]
      $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "records-$code.png"))}
+     if($extraStats.Text -notmatch '2/2'){throw "Missing second page $code"}
+     $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
+     $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "links-$code.png"))}
+     $readExtra=$t.GetMethod('ReadCounts5',$f)
+     $readExtra.Invoke($p,(,'counts5 1 2 3'))
+     if($t.GetField('counts5',$f).GetValue($p)){throw "Truncated extra stats $code"}
+     $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+     $readExtra.Invoke($p,(,('counts5 '+(1..12 -join ' '))))
+     $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+     foreach($legacyPageClick in 1..2){
+      $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
+      if($extraStats.Text -match '2/2'){throw "Legacy second page $code"}
+     }
+     $p.UpdateTeam($liveRows,$null)
      $subButton=$sv.Controls.Find('counter1',$true)[0]
      [Windows.Forms.Button].GetMethod('OnClick',$f).Invoke($subButton,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)

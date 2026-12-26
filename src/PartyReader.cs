@@ -248,7 +248,7 @@ internal sealed class PartyReader {
   Buffer.BlockCopy(ram,start+4,data,0,data.Length);
   Words(data,0,data.Length,U32(ram,start+0x1dc));
   for(int i=0;i<68;i++)if(U32(data,i*4)>999999999)return null;
-  var values=Array.ConvertAll(new[]{1,0,4,5,6,7,8,9,10,11,12,13},i=>U32(data,i*4));
+  var values=Array.ConvertAll(new[]{1,0,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,23,27,32,33},i=>U32(data,i*4));
   return "counts5 "+String.Join(" ",values);
  }
  static string Stats5(byte[] ram,int team,bool sequel){
