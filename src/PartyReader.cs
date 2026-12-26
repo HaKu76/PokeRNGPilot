@@ -1606,15 +1606,22 @@ internal sealed class PartyReader {
   new RecordField5(197,"Highest Wormhole Travel Distance"),
   new RecordField5(198,"Highest Mantine Surf BP Earned"),
  };
- static string AdditionalCtrStats(byte[] block,int start,RecordField5[] fields){
+ internal static bool HasCtrRecord(string game,int id){
+  if(game.StartsWith("EK"))return !(id>=79&&id<=90||id>=168);
+  if(game.StartsWith("EC"))return !(id>=37&&id<=58||id>=72&&id<=73||id>=75&&id<=77||id>=123&&id<=145||id>=156&&id<=166);
+  if(game.StartsWith("BN"))return !(id>=70&&id<100||id>=188);
+  return true;
+ }
+ static string AdditionalCtrStats(byte[] block,int start,RecordField5[] fields,string game){
   if(block.Length-start<600)return "";
-  var values=Array.ConvertAll(fields,f=>f.id<100?U32(block,start+4*f.id):(uint)U16(block,start+400+2*(f.id-100)));
+  // Preserve fixed column indices, but never interpret another game's fields.
+  var values=Array.ConvertAll(fields,f=>!HasCtrRecord(game,f.id)?0u:f.id<100?U32(block,start+4*f.id):(uint)U16(block,start+400+2*(f.id-100)));
   return Array.Exists(values,v=>v>999999999)?"":" "+String.Join(" ",values);
  }
  // SaveBlockAccessor7SM/USUM: blocks 21..27 occupy at least 0x18D74
  // bytes, and 28..32 at least 0x1594. Allow for alignment in RAM.
  // JoinFesta7: total FC = current FC + RecordList_7[38].
- static string CtrRecords7(int rewards,uint current,uint total,Func<int,int,byte[]> read){
+ static string CtrRecords7(string game,int rewards,uint current,uint total,Func<int,int,byte[]> read){
   if(current>=total||total>=9999999)return "";
   const int span=0xA8+39*4;
   var block=read(rewards-0x508+0x18D74,0xA8+600);
@@ -1644,7 +1651,7 @@ internal sealed class PartyReader {
    extra.Add(value);
   }
   values.AddRange(extra);
-  return " "+String.Join(" ",values)+AdditionalCtrStats(block,start,ExtraFields7);
+  return " "+String.Join(" ",values)+AdditionalCtrStats(block,start,ExtraFields7,game);
  }
  static string CtrSummary(string prefix,string[] rows,Func<int,int,byte[]> read){
   int g=prefix.StartsWith("EK")?0:prefix.StartsWith("EC")?1:prefix.StartsWith("BN")?2:3;
@@ -1699,11 +1706,11 @@ internal sealed class PartyReader {
      if(value>999999999)return summary;
      extra.Add(value);
     }
-    summary+=" "+String.Join(" ",extra)+AdditionalCtrStats(block,16,ExtraFields6);
+    summary+=" "+String.Join(" ",extra)+AdditionalCtrStats(block,16,ExtraFields6,prefix);
    }catch(SocketException){}catch(InvalidDataException){}
   }
   if(g>=2){
-   try{summary+=CtrRecords7(rewards,current,total,read);}
+   try{summary+=CtrRecords7(prefix,rewards,current,total,read);}
    catch(SocketException){}catch(InvalidDataException){}
   }
   return summary;

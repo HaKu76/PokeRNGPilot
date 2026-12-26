@@ -885,11 +885,7 @@ public partial class Pilot {
     for(int i=0;i<details5.Length;i++){
      var field=StatFields[i];
      int id=field.id;
-     if(generation==6){
-      if(gameGroup.StartsWith("EK")&&(id>=79&&id<=90||id>=168))continue;
-      if(gameGroup.StartsWith("EC")&&(id>=37&&id<=58||id>=72&&id<=73||id>=75&&id<=77||id>=123&&id<=145||id>=156&&id<=166))continue;
-     }
-     if(generation==7&&gameGroup.StartsWith("BN")&&(id>=70&&id<100||id>=188))continue;
+     if((generation==6||generation==7)&&!PartyReader.HasCtrRecord(gameGroup,id))continue;
      if(generation!=5||HasPwt||!field.SequelOnly)recordList5.Items.Add(i);
     }
     if(selected>=0&&selected<recordList5.Items.Count)recordList5.SelectedIndex=selected;

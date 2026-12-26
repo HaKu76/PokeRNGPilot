@@ -1515,6 +1515,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      if($badRecord -eq 8){$block[$start7+4*29+3]=255}
      $block[$start7+152]=54
      $block[$start7+41*4]=87
+     if($badRecord -eq 9){$block[$start7+70*4+3]=255}
      [BitConverter]::GetBytes([uint16]4567).CopyTo($block,($start7+596))
      if($badRecord -eq 1){$block[$start7+152]=55}
      if($badRecord -eq 2){$block[$start7+12]=1}
@@ -1529,6 +1530,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      foreach($i in 0..62){$block[16+4*$i]=100+$i}
      if($badRecord -eq 4){$block[267]=255}
      if($badRecord -eq 3){$block[119]=255}
+     if($badRecord -eq 9){$block[16+4*@(79,37)[$set]+3]=255}
      $block[268]=44
      if($badRecord -eq 1){$block[268]=45}
      if($badRecord -eq 2){$block[19]=255}
@@ -1573,9 +1575,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $baseStats=$want
    $extraCount=if($set -lt 2){133}else{132}
    $extraData=$line.Split(' ')[43..(42+$extraCount)]
-   if($extraData[-1] -ne 4567 -or $extraData.Count -ne $extraCount){throw "CTR 16-bit records $code"}
+   if($extraData[-1] -ne @(0,4567,0,4567)[$set] -or $extraData.Count -ne $extraCount){throw "CTR 16-bit records $code"}
    if($set -ge 2 -and $extraData[4] -ne 87){throw "CTR Z-Moves $code"}
    $want+=' '+($extraData -join ' ')
+   $badRecord=9
+   $filtered=$partyType.GetMethod('CtrSummary',$flags).Invoke($null,@($code.Substring(0,3),$ctrRows.PSObject.BaseObject,$readCtr))
+   $badRecord=0
+   $expectedFiltered=if($set -eq 3){$baseStats}else{$want}
+   if($filtered -ne $expectedFiltered){throw "CTR version-specific record validation $code"}
    $badgeMask=if($set -lt 2){133}else{-1}
    $amount=if($set -lt 2){200}else{120}
    if($line -ne $want -or $ctrRows[1] -ne '123' -or $ctrRows[9] -ne "-1 $badgeMask 1 25 2 $amount"){throw "CTR stats $code $line"}
