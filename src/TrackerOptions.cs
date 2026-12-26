@@ -583,8 +583,9 @@ public partial class Pilot {
   }
   const int TargetRowHit=160, TargetRowsY=168;
   static int TargetRowHeight(int count){return count==3?15:18;}
-  bool DsPoisonStatus(int move){
-   return (generation==4||generation==5)&&(move==77||move==92||move==139);
+  bool DsStatusMatchup(int move){
+   // Glare can affect Ghost types on DS.
+   return NdsRows&&move!=137&&StatusImmunities(move)!=0;
   }
   static bool FixedDamage(int move){
    switch(move){
@@ -595,7 +596,7 @@ public partial class Pilot {
   }
   double MoveFactor(int move,int type,int attacker,long[] target,int[] data){
    if(OneHitKO(move)&&SturdyBlocks(attacker,target))return 0;
-   if(DsPoisonStatus(move))return data[2]==8||data[3]==8||data[2]==3||data[3]==3?0:1;
+   if(DsStatusMatchup(move))return BlockedByType(move,data[2],data[3])?0:1;
    if(generation<5&&(move==248||move==353||generation==3&&move==251))return 1;
    double factor=LiveAttack(move,type,attacker,target,data);
    // Ironmon Utils.netEffectiveness: fixed damage retains immunity only.
@@ -605,7 +606,7 @@ public partial class Pilot {
    if((generation!=4&&generation!=5)||ViewedMember==null||move<1||move>info.Length||
       pinnedFoe!=null||TargetCount==1&&ViewedTarget(TargetSlot(0))==null)return false;
    int type=MoveType(move,ViewedMember);
-   return DsPoisonStatus(move)||type>=0&&DamageClass(move,type)!=0;
+   return DsStatusMatchup(move)||type>=0&&DamageClass(move,type)!=0;
   }
   List<TargetLine> MoveTargets(int move,int index){
    var lines=new List<TargetLine>();
@@ -635,15 +636,19 @@ public partial class Pilot {
    return lines;
   }
   // Ironmon MoveData.StatusMovesWillFail uses the two current battle types.
-  static bool BlockedStatus3(int move,int first,int second){
+  static int StatusImmunities(int move){
    switch(move){
-    case 73:return first==11||second==11;
-    case 77:case 92:case 139:return first==3||second==3||first==8||second==8;
-    case 86:return first==4||second==4;
-    case 137:return first==7||second==7;
-    case 261:return first==9||second==9;
-    default:return false;
+    case 73:return 1<<11;
+    case 77:case 92:case 139:return (1<<3)|(1<<8);
+    case 86:return 1<<4;
+    case 137:return 1<<7;
+    case 261:return 1<<9;
+    default:return 0;
    }
+  }
+  static bool BlockedByType(int move,int first,int second){
+   int mask=StatusImmunities(move);
+   return (uint)first<18&&(mask&(1<<first))!=0||(uint)second<18&&(mask&(1<<second))!=0;
   }
   // A five-pixel chevron fits each target column even in triple battles.
   static readonly byte[] effectUp={32,80,136},effectDown={136,80,32},effectMiss={136,80,32,80,136};
@@ -671,10 +676,10 @@ public partial class Pilot {
    long[] other=ViewedTarget(target);
    if(other==null||FaintedTarget(other))return;
    bool gba=hoenn||kanto;
-   if(attack<0&&!gba&&!DsPoisonStatus(move))return;
+   if(attack<0&&!gba&&!DsStatusMatchup(move))return;
    var data=MemberData(other);
    if(attack<0&&gba){
-    if(BlockedStatus3(move,data[2],data[3]))DrawMultiplier(g,0,x,y);
+    if(BlockedByType(move,data[2],data[3]))DrawMultiplier(g,0,x,y);
     return;
    }
    var user=ViewedMember;

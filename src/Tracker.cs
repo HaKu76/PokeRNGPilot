@@ -2835,15 +2835,9 @@ public partial class Pilot {
     if(page==ViewPage.Home&&detail>=0&&(hit==48||hit>=TargetRowHit&&hit<TargetRowHit+9))detailPointer=e.Location;
     if(hit!=hover){hover=hit;Invalidate();}
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
-    if(hit==51){
-     LearnHeader(LearnKey(ViewedMember),(int)ViewedMember[2]);
-     if(NdsRows&&moveLevels.Count>0){
-      if(tip.GetToolTip(this)!="")tip.SetToolTip(this,"");
-      ShowLevelGrid();return;
-     }
-    }
+    if(IsLevelHover(hit)){RefreshLevelHover();return;}
     HideLevelGrid();
-    string msg=hit>=60&&hit<65?StageHint(ViewedMember,hit-60):hit==56?RouteHint(0):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)ViewedMember[0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==51?levelHint:hit==50?LevelTooltip():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(FoeColumns==3?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回","Back"):hit==14?UI.T("返回","Back"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    string msg=hit>=60&&hit<65?StageHint(ViewedMember,hit-60):hit==56?RouteHint(0):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)ViewedMember[0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==50?LevelTooltip():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(FoeColumns==3?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回","Back"):hit==14?UI.T("返回","Back"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(page==ViewPage.Home&&ViewedMember!=null){
      if(hit==20||hit==22)msg=DefenseHint(ViewedMember)+Environment.NewLine+msg;
      if(hit==47||hit==88){
@@ -3129,6 +3123,21 @@ public partial class Pilot {
    if(CanFocusFoe)text+=Environment.NewLine+(focusedFoe==slot?UI.T("中键恢复全部目标","Middle-click for all targets"):UI.T("中键仅计算此目标","Middle-click to focus target"));
    if(allowPin)text+=Environment.NewLine+(pinnedFoe==null?UI.T("右键锁定对手快照","Right-click to lock opponent"):UI.T("右键解除锁定，返回实时数据","Right-click to resume live data"));
    return text;
+  }
+  bool IsLevelHover(int hit){return hit==51||NdsRows&&hit==26&&page==ViewPage.Home;}
+  void RefreshLevelHover(){
+   var member=ViewedMember;
+   string message="";
+   if(page==ViewPage.Home&&detail<0&&!statsOpen&&!bagOpen&&member!=null){
+    LearnHeader(LearnKey(member),(int)member[2]);
+    if(NdsRows&&moveLevels.Count>0){
+     if(tip.GetToolTip(this)!="")tip.SetToolTip(this,"");
+     ShowLevelGrid();return;
+    }
+    message=LevelHoverText();
+   }
+   HideLevelGrid();
+   if(tip.GetToolTip(this)!=message)tip.SetToolTip(this,message);
   }
   void RefreshTabHover(){
    if(tabPointer<0)return;
@@ -3557,14 +3566,8 @@ public partial class Pilot {
    RefreshStatHover();
    if(ds)RefreshMoveHover();
    RefreshTabHover();
-   if(levelGrid!=null&&levelGrid.GetToolTip(this).Length>0){
-    if(hover==51&&ViewedMember!=null){
-     int dex=LearnKey(ViewedMember);
-     if(headerDex!=dex||headerLevel!=ViewedMember[2]){
-      HideLevelGrid();LearnHeader(dex,(int)ViewedMember[2]);ShowLevelGrid();
-     }
-    }else HideLevelGrid();
-   }
+   if(IsLevelHover(hover))RefreshLevelHover();
+   else HideLevelGrid();
    Invalidate();
   }
   static bool Numbers(string[] fields,out long[] values){

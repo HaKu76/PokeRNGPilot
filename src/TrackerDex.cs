@@ -964,21 +964,26 @@ public partial class Pilot {
       TextRenderer.DrawText(g,"Lv."+upcoming+"   "+moves[move],font,new Rectangle(5,nextY,size.Width-10,LevelRow),PanelColor("FFE464"),flags|TextFormatFlags.EndEllipsis);
       nextY+=LevelRow;
      }
-     TextRenderer.DrawText(g,UI.T("点击查看升级招式","Click for level-up moves"),font,new Rectangle(0,size.Height-23,size.Width,22),ink,flags);
+     TextRenderer.DrawText(g,hover==26?pages[6]:UI.T("点击查看升级招式","Click for level-up moves"),font,new Rectangle(0,size.Height-23,size.Width,22),ink,flags);
     }
    }finally{drawingPartyTheme=oldTheme;}
   }
   void HideLevelGrid(){
    if(levelGrid!=null&&levelGrid.GetToolTip(this).Length>0)levelGrid.SetToolTip(this,"");
   }
+  string LevelHoverText(){
+   if(hover!=26)return levelHint;
+   return levelHint.Substring(0,levelHint.LastIndexOf('\n')+1)+pages[6];
+  }
   bool ShowLevelGrid(){
-   if(!NdsRows||hover!=51||ViewedMember==null||moveLevels.Count==0)return false;
+   if(!NdsRows||!IsLevelHover(hover)||ViewedMember==null||moveLevels.Count==0)return false;
    if(levelGrid==null){
     levelGrid=new ToolTip{OwnerDraw=true,UseAnimation=false,UseFading=false};
     levelGrid.Popup+=(o,e)=>e.ToolTipSize=LevelGridSize();
     levelGrid.Draw+=(o,e)=>DrawLevelGrid(e.Graphics);
    }
-   if(levelGrid.GetToolTip(this)!=levelHint)levelGrid.SetToolTip(this,levelHint);
+   string text=LevelHoverText();
+   if(levelGrid.GetToolTip(this)!=text)levelGrid.SetToolTip(this,text);
    return true;
   }
   void LearnHeader(int dex,int level){

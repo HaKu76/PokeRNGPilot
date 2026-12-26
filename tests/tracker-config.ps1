@@ -1445,7 +1445,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($t.GetField('gameCounters',$f).GetValue($p) -or $t.GetField('bag',$f).GetValue($p)){throw "Cube stale $code"}
   }
   if($code -match '^(AX|BP)'){
-   $blocked=$t.GetMethod('BlockedStatus3',[Reflection.BindingFlags]'NonPublic,Static')
+   $blocked=$t.GetMethod('BlockedByType',[Reflection.BindingFlags]'NonPublic,Static')
    $immunities=@{73=@(11);77=@(3,8);92=@(3,8);139=@(3,8);86=@(4);137=@(7);261=@(9);45=@();28=@();109=@()}
    foreach($id in $immunities.Keys){
     foreach($typeId in 0..16){
@@ -2073,6 +2073,20 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $gridMove.Invoke($p,(,[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,90,140,0)))
    $gridTip=$t.GetField('levelGrid',$f).GetValue($p)
    if(!$gridTip -or !$gridTip.GetToolTip($p)){throw "Level hover $code"}
+   $gridMove.Invoke($p,(,[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,15,140,0)))
+   if(!$gridTip.GetToolTip($p).EndsWith($t.GetField('pages',$f).GetValue($p)[6])){throw "History hover action $code"}
+   $refreshLevels=$t.GetMethod('RefreshLevelHover',$f)
+   $normalTip=$t.GetField('tip',$f).GetValue($p)
+   $coverageSlots[0][2]=100
+   $refreshLevels.Invoke($p,@())
+   if($gridTip.GetToolTip($p).Contains("Lv.")){throw "Stale level hover $code"}
+   $gridMon=$coverageSlots[0]
+   $coverageSlots[0]=$null
+   $refreshLevels.Invoke($p,@())
+   if($gridTip.GetToolTip($p) -or $normalTip.GetToolTip($p)){throw "Empty slot level hover $code"}
+   $coverageSlots[0]=$gridMon
+   $refreshLevels.Invoke($p,@())
+   if(!$gridTip.GetToolTip($p)){throw "Restored level hover $code"}
    $gridMove.Invoke($p,(,[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,10,10,0)))
    if($gridTip.GetToolTip($p)){throw "Level grid did not close $code"}
    $coverageSlots[0]=$null
@@ -2139,6 +2153,13 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   }
   if($code -match '^(ADA|APA|CPU|IPK|IPG|IR[ABDE])'){
    $moveFactor=$t.GetMethod('MoveFactor',$f)
+   foreach($statusPair in @(@(73,11),@(86,4),@(261,9))){
+    foreach($order in @(@(0,$statusPair[1]),@($statusPair[1],0),@(0,0))){
+     $meta=[int[]]@(1,0,$order[0],$order[1])
+     $expected=[int]($order[0]+$order[1] -eq 0)
+     if($moveFactor.Invoke($p,@($statusPair[0],-1,0,$sample.PSObject.BaseObject,$meta.PSObject.BaseObject)) -ne $expected){throw "Status type order $code $statusPair $order"}
+    }
+   }
    foreach($case in @(@(69,1,0,1),@(69,1,7,0),@(101,7,13,1),@(101,7,0,0),@(162,0,5,1),@(329,14,15,1),@(33,0,5,0.5),@(92,-1,8,0),@(139,-1,3,0),@(77,-1,11,1))){
     $meta=[int[]]@(1,0,$case[2],$case[2])
     if($moveFactor.Invoke($p,@($case[0],$case[1],0,$sample.PSObject.BaseObject,$meta.PSObject.BaseObject)) -ne $case[3]){throw "Move matchup $code $case"}
@@ -5824,6 +5845,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      }
     }finally{
      $team5[7][10]=$originalHP[0];$team5[7][4]=$originalHP[1];$team5[8][10]=$originalHP[2];$team5[8][4]=$originalHP[3]
+    }
+    foreach($statusID in 73,86,261,137){
+     $statusRows=$t.GetMethod('MoveTargets',$f).Invoke($p,@($statusID,0))
+     if($statusID -eq 137){if($statusRows.Count){throw "Glare gen3 exception leaked $code"}}
+     elseif($statusRows.Count -ne 3 -or !$statusRows[0].notice -or !$statusRows[1].accuracy){throw "Status targets $code $statusID"}
     }
     $poisonRows=$t.GetMethod('MoveTargets',$f).Invoke($p,@(92,0))
     if($poisonRows.Count -ne 3 -or !$poisonRows[0].notice -or $poisonRows[1].accuracy -ne '90'){throw "Toxic targets $code"}
