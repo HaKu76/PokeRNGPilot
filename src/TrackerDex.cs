@@ -279,6 +279,7 @@ public partial class Pilot {
      }
    }
   }
+  readonly Random trainerRandom=new Random();
   readonly Dictionary<int,List<int[]>> trainerTeams=new Dictionary<int,List<int[]>>();
   readonly Dictionary<int,int[]> trainerProfiles=new Dictionary<int,int[]>();
   sealed class Machine {
@@ -1300,13 +1301,22 @@ public partial class Pilot {
       }
      }
      int[] profile;
+     int badgeWidth=TextRenderer.MeasureText("#9999",body.Font).Width+8;
+     var shuffle=button(body,"#"+id,6+width-badgeWidth,y,badgeWidth,()=>{
+      var choices=new List<int>();
+      foreach(var pair in trainerTeams)if(pair.Key!=id&&pair.Value.Count>0)choices.Add(pair.Key);
+      if(choices.Count>0)render("T",choices[trainerRandom.Next(choices.Count)]);
+     });
+     shuffle.Height=Math.Max(16,body.Font.Height+2);shuffle.Name="RandomTrainer";shuffle.AccessibleName=UI.T("随机训练家","Random trainer");
+     shuffle.UseCompatibleTextRendering=false;
+     tip.SetToolTip(shuffle,shuffle.AccessibleName);
      bool concealed=hideUnbeaten;
      int trainerArea=0,areaStart=0;
-     string heading=UI.T("训练家","Trainer")+"  #"+id;
+     string heading=UI.T("训练家","Trainer");
      foreach(var group in routes){
       var entry=group.entries.Find(a=>a[0]=="T"&&int.Parse(a[2])==id&&a[7]=="1");
       if(entry==null)continue;
-      heading=(UI.English?entry[3].Replace('-',' '):entry[6])+"  #"+id+"    ";
+      heading=(UI.English?entry[3].Replace('-',' '):entry[6])+"    ";
       trainerArea=routes.IndexOf(group)+1;
       areaStart=heading.Length;
       heading+=group.title;
@@ -1314,13 +1324,13 @@ public partial class Pilot {
       if(trainerBits!=null)heading+=Defeated(entry)?UI.T("  已击败","  Won"):UI.T("  未击败","  Unbeaten");
       break;
      }
-     if(trainerArea==0){row(heading,gold);y-=4;}
+     if(trainerArea==0){row(heading,gold);y=Math.Max(y-4,shuffle.Bottom+1);}
      else{
       var location=new LinkLabel{Name="TrainerRoute",Text=heading,ForeColor=gold,LinkColor=link,ActiveLinkColor=gold,
-       AutoSize=true,UseMnemonic=false,MaximumSize=new Size(width,0),Location=new Point(6,y)};
+       AutoSize=true,UseMnemonic=false,MaximumSize=new Size(width-badgeWidth-4,0),Location=new Point(6,y)};
       location.LinkArea=new LinkArea(areaStart,routes[trainerArea-1].title.Length);
       location.LinkClicked+=(o,e)=>go("R",trainerArea);
-      body.Controls.Add(location);y+=Math.Max(16,location.PreferredHeight)+1;
+      body.Controls.Add(location);y=Math.Max(shuffle.Bottom+1,y+Math.Max(16,location.PreferredHeight)+1);
      }
      if(trainerProfiles.TryGetValue(id,out profile)){
       int flags=profile[2];

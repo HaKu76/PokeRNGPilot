@@ -4600,7 +4600,10 @@ return {afterRedraw=function()
         if($isDsTeam){
          $pressDex.Invoke($bodyDex.Controls['TrainerName'],@([EventArgs]::Empty))
         }else{
+         $shuffle=$bodyDex.Controls['RandomTrainer']
+         if(!$shuffle){throw "Missing random trainer $code"}
          $locationLink=$bodyDex.Controls['TrainerRoute']
+         if($locationLink -and $shuffle.Bounds.IntersectsWith($locationLink.Bounds)){throw "Trainer header overlap $code"}
          if(!$locationLink -or !$locationLink.Links.Count){throw "Missing trainer location $code"}
          $linkArgs=[Windows.Forms.LinkLabelLinkClickedEventArgs]::new($locationLink.Links[0])
          [Windows.Forms.LinkLabel].GetMethod('OnLinkClicked',$f).Invoke($locationLink,@($linkArgs))
@@ -4612,6 +4615,13 @@ return {afterRedraw=function()
         $pressDex.Invoke($moveLink,@([EventArgs]::Empty))
         $pressDex.Invoke($returnLink,@([EventArgs]::Empty))
         if($picked -ne $bodyDex.Controls['TeamSpecies'].Text){throw "Member lost $code"}
+        if(!$isDsTeam){
+         $before=$bodyDex.Controls['RandomTrainer']
+         if($before.Text -ne "#$tid"){throw "Trainer number $code"}
+         $pressDex.Invoke($before,@([EventArgs]::Empty))
+         $after=$bodyDex.Controls['RandomTrainer']
+         if(!$after -or $after.Text -eq "#$tid" -or !$teams.ContainsKey([int]$after.Text.Substring(1))){throw "Random trainer destination $code"}
+        }
         $pressDex.Invoke($returnLink,@([EventArgs]::Empty))
         if($hostDex.IsDisposed -or $oldY -ne $bodyDex.AutoScrollPosition.Y){throw "Team return $code"}
        }
