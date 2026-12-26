@@ -799,7 +799,7 @@ public partial class Pilot {
    counterReport=line;gameCounters=null;Invalidate();
    long[] values;
    if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
-      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24):generation==7?(values.Length==5||values.Length==24):CubeStats?(values.Length==CubeWalletFields||values.Length==CubeWalletFields+1):values.Length==(records4&&!dpRecords?24:12))&&
+      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24):generation==7?(values.Length==5||values.Length==24||values.Length==42):CubeStats?(values.Length==CubeWalletFields||values.Length==CubeWalletFields+1):values.Length==(records4&&!dpRecords?24:12))&&
       Array.TrueForAll(values,v=>v>=0&&v<=(records4||generation>=5||CubeStats?999999999:0xffffff))&&
       (generation<6||(values[0]<65536L*3600&&values[1]<=9999999&&values[2]<=9999))&&
       (!CubeStats||(values[0]<=9999999&&values[1]<=9999999&&(CubeWalletFields==2||values[2]<=99999999)&&(values.Length==CubeWalletFields||values[CubeWalletFields]<65536L*3600)))&&
@@ -860,6 +860,16 @@ public partial class Pilot {
     UI.T("垂钓捕获|宝可梦中心|累计花费|寄放培育屋|本地交换|本地对战|本地对战胜|本地对战负|网络交换|网络对战|网络对战胜|网络对战负",
      "Fish caught|Pokémon Center|Money spent|Day Care|Link trades|Link battles|Link wins|Link losses|Wi-Fi trades|Wi-Fi battles|Wi-Fi wins|Wi-Fi losses").Split('|').CopyTo(names,12);
    }
+   if(generation==7){
+    Array.Resize(ref names,42);
+    var extra=new[]{
+     "Pokémon Defeated","Exp. Points Collected (Highest)","Exp. Points Collected (Today)","Super Effective Moves Used",
+     UI.T("获得 BP","BP earned"),UI.T("消耗 BP","BP spent"),
+     "Deposited in the GTS","Trades at the GTS","Wonder Trades","Quick Links","Nicknames Given","Bonus Premier Balls Received",
+     "Clothing Count","Salon Uses","Berry Harvests","Pokemon Rides","Beans Given","Festival Coins Spent"
+    };
+    extra.CopyTo(names,24);
+   }
    Button moreStats=null;
    if(generation>=5){
     moreStats=new Button{Name="moreStats"+generation,Text=UI.T("更多统计","More"),Dock=DockStyle.Bottom,Height=26,FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(53,53,57)};
@@ -871,6 +881,14 @@ public partial class Pilot {
       pageStart=pageStart==0?5:pageStart==5&&hasMore?6:0;
       currentTab.Text=pageStart==0?UI.T("常用统计","Overview"):UI.T("更多统计","More");
       moreStats.Text=pageStart==0?UI.T("更多统计","More"):pageStart==5&&hasMore?UI.T("下一页","Next")+"   2/2  ›":"‹  "+UI.T("常用统计","Overview");
+      view.Invalidate();return;
+     }
+     if(generation==7){
+      bool extended=gameCounters!=null&&gameCounters.Length==42;
+      pageStart=pageStart==0?12:!extended||pageStart==36?0:pageStart==12?24:pageStart+6;
+      currentTab.Text=pageStart==0?UI.T("常用统计","Overview"):UI.T("更多统计","More");
+      moreStats.Text=pageStart==0?UI.T("更多统计","More"):!extended||pageStart==36?"‹  "+UI.T("常用统计","Overview"):
+       UI.T("下一页","Next")+"   "+(pageStart==12?2:pageStart/6-1)+"/4  ›";
       view.Invalidate();return;
      }
      string nextTitle=moreStats.Text;
@@ -935,16 +953,34 @@ public partial class Pilot {
     bool trainerPage=records4&&pageStart==24;
     bool extra5=generation==5&&(pageStart==5||pageStart==6);
     bool carePage=(records4||hoenn||kanto||CubeStats)?pageStart==1:generation>=6&&pageStart>0&&pageStart<12;
-    bool twoColumns=!trainerPage&&(extra5||!carePage&&generation>=6&&gameCounters!=null&&gameCounters.Length>=12||!carePage&&generation<5&&!CubeStats);
+    bool longRecords=generation==7&&pageStart>=24;
+    bool twoColumns=!longRecords&&!trainerPage&&(extra5||!carePage&&generation>=6&&gameCounters!=null&&gameCounters.Length>=12||!carePage&&generation<5&&!CubeStats);
     int available=view.ClientSize.Height-header.Height-(moreStats!=null&&moreStats.Visible?moreStats.Height:0);
     int w=view.ClientSize.Width/(twoColumns?2:1),h=available/rowCount;
     if(h<=0||w<=0)return;
     bool tournamentPage=HasPwt&&(pageStart==3||pageStart==4);
-    if(trainerPage?trainer4==null:carePage?daycareData==null||daycareData.Length<(CubeStats?4:7*pageStart):extra5?counts5==null||pageStart==6&&counts5.Length<24:tournamentPage?pwtCounters==null:gameCounters==null||(generation>=6&&pageStart==12&&gameCounters.Length<24)||(generation==5&&pageStart!=0&&gameCounters.Length<(pageStart==2?28:23))){
+    if(trainerPage?trainer4==null:carePage?daycareData==null||daycareData.Length<(CubeStats?4:7*pageStart):extra5?counts5==null||pageStart==6&&counts5.Length<24:tournamentPage?pwtCounters==null:gameCounters==null||(longRecords&&gameCounters.Length!=42)||(generation>=6&&pageStart==12&&gameCounters.Length<24)||(generation==5&&pageStart!=0&&gameCounters.Length<(pageStart==2?28:23))){
      TextRenderer.DrawText(e.Graphics,UI.T("等待游戏统计数据","Waiting for game data"),Font,view.ClientRectangle,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
      return;
     }
-    using(var font=new Font(fonts.Families[0],Math.Min(14f,Math.Min(h*.56f,w/12f)),FontStyle.Regular,GraphicsUnit.Pixel)){
+    float sizePx=Math.Min(14f,Math.Min(h*.56f,w/12f));
+    if(longRecords){
+     // Measure the longest label and its own value together. Use one size
+     // across the page so nine-digit values never hide Highest vs Today.
+     var options=TextFormatFlags.SingleLine|TextFormatFlags.NoPadding;
+     for(;sizePx>10;sizePx-=1){
+      bool fits=true;
+      using(var probe=new Font(fonts.Families[0],sizePx,FontStyle.Regular,GraphicsUnit.Pixel)){
+       for(int row=pageStart;row<pageStart+6;row++){
+        int width=TextRenderer.MeasureText(e.Graphics,names[row],probe,Size.Empty,options).Width+
+         TextRenderer.MeasureText(e.Graphics,gameCounters[row].ToString("N0"),probe,Size.Empty,options).Width;
+        if(width>w-15){fits=false;break;}
+       }
+      }
+      if(fits)break;
+     }
+    }
+    using(var font=new Font(fonts.Families[0],sizePx,FontStyle.Regular,GraphicsUnit.Pixel)){
      var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding;
      if(tournamentPage){
       bool typeCup=pageStart==4;
@@ -1020,7 +1056,7 @@ public partial class Pilot {
      int recordStart=extra5&&pageStart==6?12:0;
      if(recordStart!=0)labels=UI.T("本地对战胜|本地对战负|网络交换|网络对战|网络对战胜|网络对战负|购物次数|累计花费|寄放培育屋|GTS|获得 BP|消耗 BP",
       "Local wins|Local losses|Wi-Fi trades|Wi-Fi battles|Wi-Fi wins|Wi-Fi losses|Purchases|Money spent|Day Care|GTS|BP earned|BP spent").Split('|');
-     for(int i=0;i<Math.Min(12,Math.Min(labels.Length,counters.Length-recordStart)-offset);i++){
+     for(int i=0;i<Math.Min(longRecords?6:12,Math.Min(labels.Length,counters.Length-recordStart)-offset);i++){
       int x=i/rowCount*w,y=header.Height+i%rowCount*h;
       if(i%2==0)e.Graphics.FillRectangle(Brushes.Black,x,y,w,h);
       long value=counters[recordStart+offset+i];

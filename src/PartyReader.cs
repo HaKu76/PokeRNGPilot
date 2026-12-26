@@ -1146,6 +1146,15 @@ internal sealed class PartyReader {
    if(value>999999999)return "";
    values.Add(value);
   }
+  // RecordList_7 entries through Festival Coins Spent are in the same
+  // verified snapshot. Keep the overview if the optional fields are invalid.
+  var extra=new List<uint>();
+  foreach(int id in new[]{21,22,23,29,27,28,24,33,34,35,25,26,30,31,32,36,37,38}){
+   uint value=get(id);
+   if(value>999999999)return " "+String.Join(" ",values);
+   extra.Add(value);
+  }
+  values.AddRange(extra);
   return " "+String.Join(" ",values);
  }
  static string CtrSummary(string prefix,string[] rows,Func<int,int,byte[]> read){
