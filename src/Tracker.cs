@@ -334,6 +334,15 @@ public partial class Pilot {
    if(weatherCaption==null)weatherCaption=UI.T("场上状态","Field effects");
    fieldPage=Math.Min(previousPage,(fieldEffects.Count+5)/6);
   }
+  // Disable and Encore refer to two different moves. Keep their ids separate
+  // from the translated summary so either half can open the corresponding page.
+  readonly Dictionary<int,int> affectedMoves=new Dictionary<int,int>();
+  readonly Dictionary<int,string> affectedTurns=new Dictionary<int,string>();
+  void TrackAffectedMove(int target,long turns){
+   if(target<=0||target>=moves.Length||String.IsNullOrEmpty(moves[target]))return;
+   affectedMoves[fieldEffects.Count]=target;
+   if(turns>0)affectedTurns[fieldEffects.Count]=turns+UI.T(" 回合",turns==1?" turn":" turns");
+  }
   void ReadVolatile5(string line){
    long[] values;
    int[] ids={269,50,227,393,477,373};
@@ -343,6 +352,7 @@ public partial class Pilot {
     int target=(int)values[i]%1000,turns=(int)values[i]/1000,pos=i/ids.Length;
     int id=ids[i%ids.Length];
     if(target>559||(id==50||id==227)!=(target!=0))continue;
+    if(target!=0)TrackAffectedMove(target,turns);
     string label=Position5(pos);
     fieldMoves.Add(fieldEffects.Count,id);
     AddEffect(pos<4?pos:pos+2,label+"    "+moves[id]+(target==0?"":" · "+moves[target])+
@@ -353,9 +363,12 @@ public partial class Pilot {
   readonly Dictionary<int,int> fieldSources=new Dictionary<int,int>();
   const int SourceHit=2000;
   string FieldSource(string effect,int source,int position,int count){
-   if(!GbaTracker||source<0||source>=count||source==position)return effect;
+   if((!GbaTracker&&generation!=4)||source<0||source>=count||source==position)return effect;
    int slot=source==0?lead:source==1?6:source==2?partner:7;
    if(slot<0||slot>=slots.Length||slots[slot]==null)return effect;
+   // The fourth-generation party may already contain a replacement
+   // while its battle record is still absent or belongs to the old PID.
+   if(generation==4&&(LiveData(slots[slot])==null||FaintedTarget(slots[slot])))return effect;
    int dex=MemberData(slots[slot])[0];
    if(dex<=0||dex>species.Length)return effect;
    fieldSources[fieldEffects.Count]=slot;
@@ -428,9 +441,13 @@ public partial class Pilot {
       long duration=data[p+11+j];
       if(duration<=0||duration>(j<2?7:5))continue;
       long move=j<2?data[p+1+j]:0;
+      if(move>0&&move<=467)TrackAffectedMove((int)move,duration);
       add(timed[j],turns(duration)+(move>0&&move<=467?" · "+moves[move]:""));
      }
-    }else for(int j=1;j<=2;j++)if(data[p+j]>0&&data[p+j]<=354)add(j==1?50:227," · "+moves[data[p+j]]);
+    }else for(int j=1;j<=2;j++)if(data[p+j]>0&&data[p+j]<=354){
+     TrackAffectedMove((int)data[p+j],0);
+     add(j==1?50:227," · "+moves[data[p+j]]);
+    }
     if(data[p+3]>0&&data[p+3]<=255)add(182," ×"+data[p+3]);
     if(data[p+4]>0&&data[p+4]<=3)add(254," ×"+data[p+4]);
     if(data[p+6]>0&&data[p+6]<=5)add(210," ×"+data[p+6]);
@@ -471,6 +488,7 @@ public partial class Pilot {
    confusedAllies=0;
    for(int i=0;i<firstEffect.Length;i++)firstEffect[i]=-1;
    fieldMoves.Clear();pledgePartners.Clear();fieldSources.Clear();
+   affectedMoves.Clear();affectedTurns.Clear();
    fieldEffects.Clear();weatherCaption=null;weatherElement=0;hasWeather=false;
    long[] values;
    if(generation==5&&line!=null&&line.StartsWith("field5 ")&&Numbers(line.Substring(7).Split(' '),out values)&&
@@ -3347,7 +3365,7 @@ public partial class Pilot {
     int move;
     int effectIndex=FieldEffectAt(y);
     if(effectIndex<0)return -1;
-    if(x>=Width/2&&pledgePartners.TryGetValue(effectIndex,out move))return 1000+move;
+    if(x>=Width/2&&(pledgePartners.TryGetValue(effectIndex,out move)||affectedMoves.TryGetValue(effectIndex,out move)))return 1000+move;
     int sourceSlot;
     if((x>=Width*3/5||!fieldMoves.ContainsKey(effectIndex))&&fieldSources.TryGetValue(effectIndex,out sourceSlot))
      return SourceHit+sourceSlot;
@@ -3946,6 +3964,19 @@ public partial class Pilot {
        int start=(fieldPage-1)*6;
        for(int j=start;j<Math.Min(start+6,fieldEffects.Count);j++){
         int y=69+(j-start)*23;
+        int affected;
+        if(affectedMoves.TryGetValue(j,out affected)){
+         string effect=fieldEffects[j],duration;
+         int mid=w/2;
+         int end=affectedTurns.TryGetValue(j,out duration)?w-60:w-4;
+         int nameLeft=Math.Min(70,mid/2);
+         fieldLabel(effect.Substring(0,effect.IndexOf("    ",StringComparison.Ordinal)),8,nameLeft-2,y,dim);
+         fieldLabel(moves[fieldMoves[j]],nameLeft,mid-14,y,gold);
+         label("›",mid-12,y,dim);
+         fieldLabel(moves[affected],mid+2,end-2,y,gold);
+         if(duration!=null)fieldLabel(duration,end,w-2,y,white);
+         continue;
+        }
         int otherPledge;
         if(pledgePartners.TryGetValue(j,out otherPledge)){
          string effect=fieldEffects[j];

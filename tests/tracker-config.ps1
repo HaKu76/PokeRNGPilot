@@ -982,6 +982,35 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }elseif(($heldLabel -eq $itemName) -ne ($n -gt 0) -or !$moveLabel.Contains("PP $n/")){throw "Trainer bench $code $n $heldLabel $moveLabel"}
    }
   }
+  $checkAffected={
+   param([int]$row,[int]$effect,[int]$target)
+   $pageInfo=$t.GetField('page',$f)
+   $fieldInfo=$t.GetField('fieldPage',$f)
+   $oldPage=$pageInfo.GetValue($p)
+   $oldField=$fieldInfo.GetValue($p)
+   $oldWidth=$p.Width
+   $testHit=$t.GetMethod('Hit',$f)
+   try{
+    $pageInfo.SetValue($p,[Enum]::Parse($pageInfo.FieldType,'Battle'))
+    $fieldInfo.SetValue($p,1)
+    foreach($testWidth in 300,355){
+     $p.Width=$testWidth
+     $mid=[int][Math]::Floor($p.Width/2)
+     $y=70+$row*23
+     if($testHit.Invoke($p,@(($mid-1),$y)) -ne (1000+$effect) -or
+        $testHit.Invoke($p,@($mid,$y)) -ne (1000+$target)){throw "Affected move links $code $row $testWidth"}
+     $image=[Drawing.Bitmap]::new($p.Width,$p.Height)
+     try{
+      $p.DrawToBitmap($image,$p.ClientRectangle)
+      if($env:PRP_PREVIEW_DIR -and $effect -eq 227){$image.Save("$env:PRP_PREVIEW_DIR/affected-$code-$testWidth.png")}
+     }finally{$image.Dispose()}
+    }
+   }finally{
+    $pageInfo.SetValue($p,$oldPage)
+    $fieldInfo.SetValue($p,$oldField)
+    $p.Width=$oldWidth
+   }
+  }
   $checkWildLog={
    param([string[]]$sample,[string[]]$trainerSample,[string]$areaTag)
    $testPanel=[Activator]::CreateInstance($t,@($code))
@@ -4401,6 +4430,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $sourceDex=$t.GetField('dexPanel',$f).GetValue($p)
    if(!$sourceDex -or $sourceDex.IsDisposed){throw "Source dex jump $code"}
    $sourceDex.Dispose()
+   $disabled='volatile 0 33 85 '+('0 '*18)+'0'
+   $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0',$disabled)),$null)
+   & $checkAffected 0 50 33
+   & $checkAffected 1 227 85
    $fromFoe='volatile 13 0 0 0 0 0 0 0 0 0 1 '+('0 '*10)+'0'
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0',$fromFoe)),$null)
    $t.GetField('page',$f).SetValue($p,[Enum]::Parse($t.GetField('page',$f).FieldType,'Battle'))
@@ -4986,6 +5019,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      [BitConverter]::GetBytes([uint16]467).CopyTo($battleRam,($actor+172))
      [BitConverter]::GetBytes([int](2*8192+3*65536+4*524288)).CopyTo($battleRam,($actor+192+140))
      $p.UpdateTeam([string[]](& $read4),$null)
+     & $checkAffected 4 50 85
+     & $checkAffected 5 227 467
      $timed4=@(380,357,379,392,50,227,269,393,377,373)
      $captions4=$effects4.GetValue($p)
      $names4=$t.GetField('moves',$f).GetValue($p)
@@ -4997,7 +5032,20 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      [Array]::Clear($battleRam,($actor+128),12)
      [Array]::Clear($battleRam,($actor+192+140),4)
      $p.UpdateTeam([string[]](& $read4),$null)
-     if($links4.Count){throw "Expired effects $code"}
+     if($links4.Count -or $t.GetField('affectedMoves',$f).GetValue($p).Count){throw "Expired effects $code"}
+     $sourceData4=$t.GetField('fieldSources',$f).GetValue($p)
+     $battleRam[$actor+128]=13
+     $battleRam[$actor+140]=1
+     $battleRam[$actor+114]=2
+     $p.UpdateTeam([string[]](& $read4),$null)
+     if($sourceData4.Count -ne 3 -or $sourceData4.ContainsValue(6) -eq $false){throw "Gen IV source links $code $($effects4.GetValue($p))"}
+     $sourceRows=[string[]](& $read4)
+     $withoutLive=[string[]]@($sourceRows|Where-Object {$_ -notmatch '^active4 6 '})
+     $p.UpdateTeam($withoutLive,$null)
+     if($sourceData4.Count){throw "Missing source battler $code"}
+     $battleRam[$actor+128]=0
+     $battleRam[$actor+140]=0
+     $battleRam[$actor+114]=0
      [Array]::Clear($battleRam,($actor+168),6)
      $battleRam[$actor+137]=2
      $battleRam[$actor+192+137]=3
@@ -5850,12 +5898,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }
     $p.UpdateTeam($panelRead.Invoke($reader,@($timedRam.PSObject.BaseObject,$null)),$null)
     if($links5.Count -ne 3 -or $links5[0] -ne 269 -or $links5[1] -ne 50 -or $links5[2] -ne 227){throw "Timed conditions $code"}
+    & $checkAffected 1 50 85
+    & $checkAffected 2 227 85
     $timedText=$t.GetField('fieldEffects',$f).GetValue($p)
     $affectedMove=$t.GetField('moves',$f).GetValue($p)[85]
     if(!$affectedMove -or $timedText[0].Contains($affectedMove) -or !$timedText[1].Contains($affectedMove) -or !$timedText[2].Contains($affectedMove) -or $timedText[2] -notmatch '1 '){throw "Timed text $code $timedText"}
     foreach($idx in @(11,13,23)){$timedRam[$liveAt+0xac+$idx]=3}
     $p.UpdateTeam($panelRead.Invoke($reader,@($timedRam.PSObject.BaseObject,$null)),$null)
-    if($links5.Count){throw "Expired conditions $code"}
+    if($links5.Count -or $t.GetField('affectedMoves',$f).GetValue($p).Count){throw "Expired conditions $code"}
     foreach($lift in @(@(30,393,5),@(32,477,3),@(19,373,5))){
      $airRam=$multiRam.Clone()
      $airRam[$liveAt+0x13c]=65
