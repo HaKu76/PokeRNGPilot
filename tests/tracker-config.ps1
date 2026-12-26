@@ -6923,7 +6923,38 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       $p.UpdateTeam($matchedRows,$null)
       if(!$battleName.Invoke($p,@($team5[6].PSObject.BaseObject,1)).StartsWith($transformName)){throw "Same species Transform $code"}
       $matchedRows=$matchedRows -replace '^(active5 6 23 .*) 1$', '$1 25'
+      $originalRow5=$matchedRows[8].Split()
+      $originalRow5[12]='33';$originalRow5[13]='34'
+      $matchedRows[8]=$originalRow5 -join ' '
       $p.UpdateTeam($matchedRows,$null)
+      $originalMember=$t.GetMethod('HistoryMember',$f)
+      $historyMon=$originalMember.Invoke($p,(,$team5[6]))
+      if($liveMeta.Invoke($p,(,$historyMon))[0] -ne 1 -or $historyMon[12] -ne 33 -or $historyMon[40] -eq 3){throw "Transform move history $code"}
+      $pageField5=$t.GetField('page',$f)
+      $previousPage5=$pageField5.GetValue($p)
+      $pageField5.SetValue($p,[Enum]::Parse($pageField5.FieldType,'History'))
+      $loggedMoves5=$t.GetMethod('HistoryRows',$f).Invoke($p,@())
+      if($loggedMoves5.id -notcontains 33 -or $loggedMoves5.id -contains 85){throw "Temporary move in history $code"}
+      $shot5=[Drawing.Bitmap]::new($p.Width,$p.Height)
+      try{
+       $p.DrawToBitmap($shot5,$p.ClientRectangle)
+       if($env:PRP_PREVIEW_DIR){$shot5.Save("$env:PRP_PREVIEW_DIR/transform-history-$code.png")}
+      }finally{$pageField5.SetValue($p,$previousPage5);$shot5.Dispose()}
+      $pinOption5=$t.GetField('allowPin',$f)
+      $savedPin5=$pinOption5.GetValue($p)
+      $pinOption5.SetValue($p,$true)
+      $togglePin5=$t.GetMethod('TogglePin',$f)
+      $togglePin5.Invoke($p,@(6))
+      try{
+       $frozen5=$t.GetField('pinnedFoe',$f).GetValue($p)
+       $p.UpdateTeam($panelRead.Invoke($reader,@($multiRam.PSObject.BaseObject,$null)),$null)
+       $frozenHistory5=$originalMember.Invoke($p,(,$frozen5))
+       if(!$frozen5 -or $frozen5[12] -ne 85 -or $frozenHistory5[12] -ne 33 -or $liveMeta.Invoke($p,(,$frozenHistory5))[0] -ne 1){throw "Pinned Transform history $code"}
+      }finally{
+       $togglePin5.Invoke($p,@(6))
+       $pinOption5.SetValue($p,$savedPin5)
+       $p.UpdateTeam($matchedRows,$null)
+      }
       if($liveMeta.Invoke($p,(,$team5[6]))[0] -ne 25 -or $team5[6][0] -ne 1 -or $real5[0] -ne 1){throw "Transform portrait $code"}
      }else{
       $p.UpdateTeam($matchedRows,$null)

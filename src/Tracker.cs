@@ -1596,7 +1596,16 @@ public partial class Pilot {
    int key=FormKey(mon);
    return formLevels.ContainsKey(key)?key:int.Parse(stats[mon[0]-1].Split()[0]);
   }
-  long[] pinnedBattle;
+  long[] pinnedBattle,pinnedOriginal;
+  // Keep the exact observation paired with each live row, including duplicate
+  // species. A pinned view must not look up a later encounter by identity.
+  readonly Dictionary<long[],long[]> originalMembers=new Dictionary<long[],long[]>();
+  long[] HistoryMember(long[] member){
+   if(member==null)return null;
+   if(member==pinnedFoe)return pinnedOriginal??member;
+   long[] original;
+   return originalMembers.TryGetValue(member,out original)?original:member;
+  }
   long[] LiveData(long[] mon){
    if(mon==null)return null;
    if(mon==pinnedFoe)return pinnedBattle;
@@ -3195,6 +3204,7 @@ public partial class Pilot {
   // NDS MoveUtils.getStars: equal observation levels have the same rank.
   bool MoveMayBeReplaced(List<HistoryEntry> rows,int index,long[] mon){
    var row=rows[index];
+   mon=HistoryMember(mon);
    if(row.lastLevel<=1||KnowsMove(mon,row.id))return false;
    LearnHeader(LearnKey(mon),(int)mon[2]);
    int rank=1;
@@ -3357,7 +3367,7 @@ public partial class Pilot {
    if(recordFile==file)return;
    if(NdsRows){branchTrainer=0;observedBranch=null;branchRevision++;}
    ClearPadStat();previousPad=-1;
-   focusedFoe=-1;pinnedFoe=null;pinnedStats=null;pinnedBattle=null;
+   focusedFoe=-1;pinnedFoe=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
    firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    wildLog.Clear();wildIdentities.Clear();wildByMap.Clear();wildByMethod.Clear();previewRoute=0;routePreviews.Clear();routeCards.Clear();HideRouteGrid();
@@ -4392,7 +4402,7 @@ public partial class Pilot {
    AddBattleItems(contents);
    if(bag==null||!NdsRows&&bag[2]==0)bagOpen=false;
    else if(bagOpen)FilterBag(bagFilter);
-   liveBattlers.Clear();
+   liveBattlers.Clear();originalMembers.Clear();
    partyEc=ecLine==null?null:ecLine.Split();
    partyGenders=genderLine==null?new string[0]:genderLine.Split();
    var previousFoe=slots[6];
@@ -4471,6 +4481,7 @@ public partial class Pilot {
      }
     }
     reportedGbaMove=i>=6&&usedEvent!=null&&usedEvent[0]==i&&usedEvent[1]==a[1]?(int)usedEvent[2]:0;
+    if(observation!=a)originalMembers[a]=observation;
     Observe(observation,i>=6);
     reportedGbaMove=0;
     if(wildEncounter&&i>=6&&liveBattlers.ContainsKey(a))TrackWild(observation);
@@ -4713,6 +4724,7 @@ public partial class Pilot {
      if(HidePartyBody)label(UI.T("首战结束后显示我方数据","Party stats after first battle"),w/2-(UI.English?96:66),100,dim);
      else label(UI.T("等待队伍数据","Waiting for party"),w/2-50,100,dim);
      box(8,135,w-16,32,hover==45?"41414A":"26262B");label(UI.T("查询图鉴","Look up"),w/2-26,145,gold);return;}
+    if(page==ViewPage.History)a=HistoryMember(a);
     var meta=MemberData(a);
     int nature=MemberNature(a);
     Func<string,int,string> fitText=(text,space)=>{
