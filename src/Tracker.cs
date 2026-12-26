@@ -2581,7 +2581,19 @@ public partial class Pilot {
   // local to the displayed moves; never rewrite IVs or persisted records.
   static readonly int[] hiddenOrder={6,16,15,12,1,9,2,7,11,4,14,3,13,5,8,10};
   const int HiddenPrev=95,HiddenNext=96;
+  readonly Timer hiddenLabelTimer=new Timer{Interval=1500};
   int hiddenPreview;
+  void EndHiddenLabel(){
+   hiddenLabelTimer.Stop();
+   if(hiddenPreview==0)hiddenOwner=null;
+   Invalidate();
+  }
+  string HiddenMoveLabel(long[] mon,int type){
+   bool preview=PreviewingHidden(mon);
+   if(hiddenLabelTimer.Enabled&&SameEncounter(hiddenOwner,mon))
+    return (preview?UI.T("试算·","~ "):"")+typeNames[type];
+   return (preview?"~":"")+moves[237];
+  }
   long[] hiddenOwner;
   static int ActualHiddenType(long iv){
    int bits=0;
@@ -2604,7 +2616,9 @@ public partial class Pilot {
    int pos=Array.IndexOf(hiddenOrder,PreviewingHidden(mon)?hiddenPreview:actual);
    int next=step==0?actual:hiddenOrder[(pos+step+hiddenOrder.Length)%hiddenOrder.Length];
    hiddenPreview=next==actual?0:next;
-   hiddenOwner=hiddenPreview==0?null:mon;
+   hiddenLabelTimer.Stop();
+   hiddenOwner=step==0?null:mon;
+   if(step!=0)hiddenLabelTimer.Start();
    tip.SetToolTip(this,HiddenHint());
    Invalidate();
   }
@@ -3609,6 +3623,7 @@ public partial class Pilot {
    Size=new Size(328,TrackerHeight);
    for(int i=0;i<16;i++)badges[i]=set=="XY"?KalosBadge(i):Image.FromFile(Asset(set+"_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
    if(TwoRegions)for(int i=0;i<16;i++)badges[16+i]=Image.FromFile(Asset("HGSS_K_badge"+(i%8+1)+(i<8?"_OFF":"")+".png"));
+   hiddenLabelTimer.Tick+=(o,e)=>EndHiddenLabel();
    sparkleTimer.Tick+=(o,e)=>AdvanceSparkle();
    footerTimer.Tick+=(o,e)=>{
     var cursor=PointToClient(MousePosition);
@@ -4231,7 +4246,7 @@ public partial class Pilot {
    return -1;
   }
   protected override void Dispose(bool disposing){
-   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();if(routeGrid!=null)routeGrid.Dispose();if(moveGrid!=null)moveGrid.Dispose();if(bagGrid!=null)bagGrid.Dispose();if(defenseGrid!=null)defenseGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
+   if(disposing){CloseLeadViewer();foreach(var image in repelIcons)if(image!=null)image.Dispose();sparkleTimer.Dispose();hiddenLabelTimer.Dispose();footerTimer.Dispose();portraitTimer.Dispose();if(levelGrid!=null)levelGrid.Dispose();if(routeGrid!=null)routeGrid.Dispose();if(moveGrid!=null)moveGrid.Dispose();if(bagGrid!=null)bagGrid.Dispose();if(defenseGrid!=null)defenseGrid.Dispose();tip.Dispose();foreach(var v in sprites.Values)v.Dispose();foreach(var b in badges)if(b!=null)b.Dispose();foreach(var ball in trainerBalls)if(ball!=null)ball.Dispose();foreach(var icon in conditions)if(icon!=null)icon.Dispose();foreach(var icon in emptyTypes)if(icon!=null)icon.Dispose();foreach(var icon in typeIcons)if(icon!=null)icon.Dispose();fonts.Dispose();}
    base.Dispose(disposing);
   }
   int partyEggs;
@@ -4491,7 +4506,7 @@ public partial class Pilot {
     redrawTeam|=ReadTrainerActive(NdsRows?trainerOrder:foeOrder,trainerGear);
     if(redrawTeam&&refreshTrainerView!=null)refreshTrainerView();
    }
-   if(hiddenOwner!=null&&!SameEncounter(hiddenOwner,slots[pick])){hiddenPreview=0;hiddenOwner=null;}
+   if(hiddenOwner!=null&&!SameEncounter(hiddenOwner,slots[pick])){hiddenPreview=0;hiddenOwner=null;hiddenLabelTimer.Stop();}
    if(!CanFocusFoe||focusedFoe>=6&&slots[focusedFoe]==null)focusedFoe=-1;
    if(gameGroup=="CPU"&&!firstFightComplete&&slots[0]!=null){
     if((active>=0||partner>=0||thirdPartner>=0)&&FirstFoe>=0)firstFightStarted=true;
@@ -5348,8 +5363,8 @@ public partial class Pilot {
      int limit=ppX-(showEffect?23+13*Math.Max(0,TargetCount-1):4);
      bool markedMove=TrackingFoe&&!AllMovesObserved(a)&&MoveMayBeReplaced(foeMoves[a[0]],i,a);
      if(markedMove)limit-=10;
-     string moveName=hiddenArrows&&PreviewingHidden(a)?UI.T("试算·","~ ")+typeNames[type]:moves[m];
-     if(hiddenArrows&&PreviewingHidden(a)&&g.MeasureString(moveName,font,1000,StringFormat.GenericTypographic).Width>limit-nameX)
+     string moveName=hiddenArrows?HiddenMoveLabel(a,type):moves[m];
+     if(hiddenArrows&&hiddenLabelTimer.Enabled&&PreviewingHidden(a)&&g.MeasureString(moveName,font,1000,StringFormat.GenericTypographic).Width>limit-nameX)
       moveName="~"+typeNames[type];
      while(moveName.Length>1&&g.MeasureString(moveName,font,1000,StringFormat.GenericTypographic).Width>limit-nameX)
       moveName=moveName.Substring(0,moveName.Length-(moveName.EndsWith("…")?2:1))+"…";

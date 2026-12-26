@@ -3346,16 +3346,22 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }
     & $hpClick 12 'Left'
     if($hpType.Invoke($hpPanel,@(237,$slotMon)) -ne 12){throw "Hidden Power reverse $code"}
+    $hpTimer=$t.GetField('hiddenLabelTimer',$f).GetValue($hpPanel)
+    $hpLabel=$t.GetMethod('HiddenMoveLabel',$f)
+    $hpName=$t.GetField('moves',$f).GetValue($hpPanel)[237]
+    if(!$hpTimer.Enabled -or $hpTimer.Interval -ne 1500 -or $hpLabel.Invoke($hpPanel,@($slotMon,12)).Contains($hpName)){throw "Hidden Power flash $code"}
+    $hpTimer.GetType().GetMethod('OnTick',$f).Invoke($hpTimer,@([EventArgs]::Empty))
+    if($hpTimer.Enabled -or $hpLabel.Invoke($hpPanel,@($slotMon,12)) -ne "~$hpName" -or $hpType.Invoke($hpPanel,@(237,$slotMon)) -ne 12){throw "Hidden Power timed label $code"}
     if($env:PRP_PREVIEW_DIR -and $code -in 'ADAJ','IRBJ'){
      $img=New-Object Drawing.Bitmap 300,235
      try{$hpPanel.DrawToBitmap($img,$hpPanel.ClientRectangle);$img.Save("$env:PRP_PREVIEW_DIR/hidden-$code.png")}finally{$img.Dispose()}
     }
     & $hpClick 12 'Right'
-    if($hpType.Invoke($hpPanel,@(237,$slotMon)) -ne 1){throw "Hidden Power reset $code"}
+    if($hpTimer.Enabled -or $hpLabel.Invoke($hpPanel,@($slotMon,1)) -ne $hpName -or $hpType.Invoke($hpPanel,@(237,$slotMon)) -ne 1){throw "Hidden Power reset $code"}
     & $hpClick 26 'Left'
     $hpRows[2]=$hpMon.Replace('124','125')
     $hpPanel.UpdateTeam($hpRows,$null)
-    if($t.GetField('hiddenPreview',$f).GetValue($hpPanel)){throw "Hidden Power stale $code"}
+    if($hpTimer.Enabled -or $t.GetField('hiddenPreview',$f).GetValue($hpPanel)){throw "Hidden Power stale $code"}
     $hpRows[8]='7 567 5 0 20 10 10 10 10 10 20 67 1 10 0 0 0 0 0 0'
     $hpPanel.UpdateTeam($hpRows,$null)
     $t.GetField('pick',$f).SetValue($hpPanel,0)
