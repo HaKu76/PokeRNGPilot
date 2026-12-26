@@ -385,7 +385,17 @@ internal sealed class PartyReader {
   // and 64/66 on the regular and link contest branches respectively.
   if(start>ram.Length-0xb0-2*(66-44+1))return linked;
   var more=Array.ConvertAll(ExtraDP,f=>U16(ram,start+0xb0+2*(f.id-44)));
-  return Array.Exists(more,v=>v>9999)?linked:linked+" "+String.Join(" ",more);
+  if(Array.Exists(more,v=>v>9999))return linked;
+  string contests=linked+" "+String.Join(" ",more);
+  // ov11_0222D5C0_3, _0222FCDE: DRAW (3) and PLAYER_FLED (5) share
+  // _0222FD32. sub_02033590 selects local record 23 or Wi-Fi record 28.
+  var draws=Array.ConvertAll(DrawsDP,f=>U32(ram,start+4*f.id));
+  if(Array.Exists(draws,v=>v>999999999))return contests;
+  string results=contests+" "+String.Join(" ",draws);
+  // sub_02082630 sets r5 for a newly awarded ribbon (sub_0208341C,
+  // MON_DATA 122..141). Record 67 uses the full u16 range, unlike 63..66.
+  int ribbon=start+0xb0+2*(67-44);
+  return ribbon>ram.Length-2?results:results+" "+U16(ram,ribbon);
  }
  static int[] Trainer4(byte[] ram,int team,bool pt,bool hg){
   // PKHeX SAV4DP, SAV4Pt, SAV4HGSS: General, Trainer1, Zukan4.
@@ -416,6 +426,17 @@ internal sealed class PartyReader {
   new RecordField5(65,"Official Contest Wins"),
   new RecordField5(66,"Link Contest Wins"),
  };
+ internal static readonly RecordField5[] DrawsDP={
+  new RecordField5(23,"Local Link Battle Draws / Forfeits"),
+  new RecordField5(28,"Wi-Fi Battle Draws / Forfeits"),
+ };
+ internal static readonly RecordField5[] AllDP=JoinDP();
+ static RecordField5[] JoinDP(){
+  var fields=new List<RecordField5>(ExtraDP);
+  fields.AddRange(DrawsDP);
+  fields.Add(new RecordField5(67,"Ribbons Won"));
+  return fields.ToArray();
+ }
  internal static readonly RecordField5[] ExtraPt={
   new RecordField5(41,"Fainted In Battle"),
   new RecordField5(47,"Spheres Buried"),

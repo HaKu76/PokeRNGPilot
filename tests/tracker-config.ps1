@@ -3162,6 +3162,21 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $spark.Width=320
     $sparkRows=[string[]]@('','123','1 124 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0','-','-','-','-','-','1 123 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 123','0 -1')
     $spark.UpdateTeam($sparkRows,$null)
+    $badge=[Drawing.Bitmap]::new(24,52)
+    $brushCanvas=[Drawing.Graphics]::FromImage($badge)
+    try{
+     $drawBadge=$t.GetMethod('DrawStatusIcon',$f)
+     $probeMon=$mon.Clone()
+     foreach($case in @(@(0,17,$false,54),@(0,16,$false,54),@(0,0,$false,0),@(0,256,$false,0),@(6,17,$false,0),@(0,17,$true,26))){
+      $t.GetField('pick',$f).SetValue($spark,$case[0])
+      $probeMon[21]=$case[1]
+      $brushCanvas.Clear([Drawing.Color]::Transparent)
+      $drawBadge.Invoke($spark,@($brushCanvas,$probeMon.PSObject.BaseObject,$case[2]))
+      $pixels=0
+      foreach($y in 37..48){foreach($x in 8..19){if($badge.GetPixel($x,$y).A){$pixels++}}}
+      if($pixels -ne $case[3]){throw "Status icon $code $case pixels=$pixels"}
+     }
+    }finally{$brushCanvas.Dispose();$badge.Dispose()}
     $ticks=$t.GetField('sparkleTicks',$f)
     $advance=$t.GetMethod('AdvanceSparkle',$f)
     $t.GetField('pick',$f).SetValue($spark,6)
@@ -3179,6 +3194,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }finally{$spark.Dispose()}
   }
   if($gen -in 4,5){
+   # ItemData.NATURE_SPECIFIC_BERRIES in item order, using explicit nature IDs.
+   $badTaste=@(@(15,10,20,5),@(3,13,23,8),@(2,17,22,7),@(4,19,14,9),@(1,16,21,11))
+   $taste=$t.GetMethod('BerryHint',$f)
+   $fruit=$mon.Clone()
+   foreach($itemId in 158..164){
+    $fruit[20]=$itemId
+    foreach($n in 0..24){
+     $fruit[22]=$n
+     $hint=$taste.Invoke($p,(,$fruit.PSObject.BaseObject))
+     if($itemId -in 158,164){if($hint){throw "Unrelated berry $code"};continue}
+     if(!$hint -or (($hint -match '\u5b9d\u53ef\u68a6\u8ba8\u538c|will dislike') -ne ($n -in $badTaste[($itemId-159)]))){throw "Berry hint $code $itemId $n $hint"}
+    }
+   }
    $hpPanel=[Activator]::CreateInstance($t,@($code))
    try{
     $t.GetField('recordRoot',$f).SetValue($hpPanel,"$tmp/$code/hidden")
@@ -5344,7 +5372,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $panelRead=$readerType.GetMethod('NdsPanel',$f)
    if($code -in 'ADAJ','APAJ'){
     $dpBase=$partyAt+0x5e70
-    foreach($index in 0,3,5,7,8,10,12,20,21,22,25,26,27){[BitConverter]::GetBytes([int](500000+$index)).CopyTo($ram,($dpBase+4*$index))}
+    foreach($index in 0,3,5,7,8,10,12,20,21,22,23,25,26,27,28){[BitConverter]::GetBytes([int](500000+$index)).CopyTo($ram,($dpBase+4*$index))}
     ([byte[]](1,2,0,0)).CopyTo($ram,($partyAt-32))
     $ram[$partyAt-26]=129
     ([byte[]](44,1,22,33)).CopyTo($ram,($partyAt-18))
@@ -5355,7 +5383,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[$dpDex+125]=240
     $ram[$dpDex+128]=255
     foreach($idDP in 46,63,64,65,66){[BitConverter]::GetBytes([uint16](9000+$idDP)).CopyTo($ram,($dpBase+176+2*($idDP-44)))}
-    $dpExpected='stats 500000 500005 500003 500007 500008 500010 500012 1081353 513 2 3 2 500020 500021 500022 500025 500026 500027 9046 9063 9064 9065 9066'
+    [BitConverter]::GetBytes([uint16]65535).CopyTo($ram,($dpBase+176+46))
+    $dpExpected='stats 500000 500005 500003 500007 500008 500010 500012 1081353 513 2 3 2 500020 500021 500022 500025 500026 500027 9046 9063 9064 9065 9066 500023 500028 65535'
    }
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     $recordAt=if($hg){$partyAt+0x4aa4}else{$partyAt+0x6110}
@@ -6110,9 +6139,23 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $nextDP=$dpView.Controls.Find('moreStats4',$true)[0]
      $click.Invoke($nextDP,@([EventArgs]::Empty))
      $dpList=$t.GetField('recordList5',$f).GetValue($p)
-     if($dpList.Items.Count -ne 5 -or ($t.GetField('details5',$f).GetValue($p) -join ',') -ne '9046,9063,9064,9065,9066'){throw "DP 16-bit stats $code"}
+     if($dpList.Items.Count -ne 8 -or ($t.GetField('details5',$f).GetValue($p) -join ',') -ne '9046,9063,9064,9065,9066,500023,500028,65535'){throw "DP 16-bit stats $code"}
      $dpView.DrawToBitmap($bitmap,$dpView.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "extra-$code.png"))}
+     $dpList.TopIndex=7
+     if($dpList.GetItemRectangle(7).Bottom -gt $dpList.ClientSize.Height){throw "DP ribbon clipped $code"}
+     if($env:PRP_PREVIEW_DIR){
+      $dpView.DrawToBitmap($bitmap,$dpView.ClientRectangle)
+      $bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "extra-bottom-$code.png"))
+     }
+     foreach($idDraw in 23,28){
+      $badDraw=$ram.Clone()
+      [BitConverter]::GetBytes([uint32]1000000000).CopyTo($badDraw,($dpBase+4*$idDraw))
+      $p.UpdateTeam($panelRead.Invoke($reader,@($badDraw.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
+      if($dpList.Items.Count -ne 5 -or $t.GetField('gameCounters',$f).GetValue($p).Length -ne 23){throw "DP legacy record fallback $code $idDraw"}
+      $p.UpdateTeam($liveRows,$null)
+      if($dpList.Items.Count -ne 8){throw "DP record recovery $code $idDraw"}
+     }
      $badExtra=$ram.Clone()
      [BitConverter]::GetBytes([uint16]10000).CopyTo($badExtra,($dpBase+176+44))
      $p.UpdateTeam($panelRead.Invoke($reader,@($badExtra.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
@@ -7087,6 +7130,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $t.GetField('footerPage',$f).SetValue($p,2)
     $t.GetField('showRoute',$f).SetValue($p,$true)
     $t.GetField('page',$f).SetValue($p,[Enum]::Parse($t.GetField('page',$f).FieldType,'Home'))
+    $hit=$t.GetMethod('Hit',$f)
     if($hit.Invoke($p,@(38,220)) -ne 56){throw "NDS route footer $code"}
     $routeMouse=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,38,220,0)
     $t.GetMethod('OnMouseMove',$f).Invoke($p,@($routeMouse))

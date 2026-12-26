@@ -234,11 +234,14 @@ public partial class Pilot {
    }
    Invalidate();
   }
-  void DrawSparkle(Graphics g,long[] mon){
+  static readonly int[] virusRows={0,1026,756,504,876,876,1020,924,504,756,1026,0};
+  void DrawStatusIcon(Graphics g,long[] mon,bool shiny){
+   if(!shiny&&(pick>=6||PokerusText(mon)==""))return;
+   var rows=shiny?sparkleRows:virusRows;
    bool bright=hover==79||SameEncounter(sparkleOwner,mon)&&(sparkleTicks&1)==0;
-   using(var ink=new SolidBrush(PanelColor(bright?"FFFFFF":"FFE464")))
+   using(var ink=new SolidBrush(PanelColor(shiny?(bright?"FFFFFF":"FFE464"):(mon[21]&15)>0?"FF6464":"B0B0B0")))
     for(int y=0;y<12;y++)for(int x=0;x<12;x++)
-     if((sparkleRows[y]&(2048>>x))!=0)g.FillRectangle(ink,8+x,37+y,1,1);
+     if((rows[y]&(2048>>x))!=0)g.FillRectangle(ink,8+x,37+y,1,1);
   }
   readonly Timer footerTimer=new Timer();
   bool pedometer,showRoute=true,rotateStages=true;
@@ -857,7 +860,7 @@ public partial class Pilot {
    }
    RefreshRecordList5();
   }
-  PartyReader.RecordField5[] StatFields{get{return generation==6?PartyReader.ExtraFields6:generation==7?PartyReader.ExtraFields7:GbaTracker?GbaStatFields():records4?(dpRecords?PartyReader.ExtraDP:bikeRecords?PartyReader.ExtraHG:PartyReader.ExtraPt):PartyReader.ExtraFields5;}}
+  PartyReader.RecordField5[] StatFields{get{return generation==6?PartyReader.ExtraFields6:generation==7?PartyReader.ExtraFields7:GbaTracker?GbaStatFields():records4?(dpRecords?PartyReader.AllDP:bikeRecords?PartyReader.ExtraHG:PartyReader.ExtraPt):PartyReader.ExtraFields5;}}
   ListBox recordList5;
   void RefreshRecordList5(){
    if(recordList5==null)return;
@@ -954,7 +957,7 @@ public partial class Pilot {
    counterReport=line;gameCounters=null;Invalidate();
    long[] values;
    if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
-      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):generation==7?(values.Length==5||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):CubeStats?(values.Length==CubeWalletFields||values.Length==CubeWalletFields+1):dpRecords?(values.Length==12||values.Length==18||values.Length==18+StatFields.Length):records4?(values.Length==24||values.Length==24+StatFields.Length):values.Length==12)&&
+      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):generation==7?(values.Length==5||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):CubeStats?(values.Length==CubeWalletFields||values.Length==CubeWalletFields+1):dpRecords?(values.Length==12||values.Length==18||values.Length==18+PartyReader.ExtraDP.Length||values.Length==25||values.Length==18+StatFields.Length):records4?(values.Length==24||values.Length==24+StatFields.Length):values.Length==12)&&
       Array.TrueForAll(values,v=>v>=0&&v<=(records4||generation>=5||CubeStats?999999999:0xffffff))&&
       (generation<6||(values[0]<65536L*3600&&values[1]<=9999999&&values[2]<=9999))&&
       (!CubeStats||(values[0]<=9999999&&values[1]<=9999999&&(CubeWalletFields==2||values[2]<=99999999)&&(values.Length==CubeWalletFields||values[CubeWalletFields]<65536L*3600)))&&
@@ -979,8 +982,12 @@ public partial class Pilot {
     details5=null;
     if(gameCounters!=null&&gameCounters.Length>baseCount){
      bool valid=true;
-     for(int i=baseCount;i<gameCounters.Length;i++)if(dpRecords?gameCounters[i]>9999:StatFields[i-baseCount].id>=(bikeRecords?72:71)&&gameCounters[i]>65535)valid=false;
-     if(valid){details5=new long[StatFields.Length];Array.Copy(gameCounters,baseCount,details5,0,details5.Length);}
+     for(int i=baseCount;i<gameCounters.Length;i++){
+      int id=StatFields[i-baseCount].id;
+      if(id<(dpRecords?44:bikeRecords?72:71))continue;
+      if(gameCounters[i]>(dpRecords&&id!=67?9999:65535))valid=false;
+     }
+     if(valid){details5=new long[gameCounters.Length-baseCount];Array.Copy(gameCounters,baseCount,details5,0,details5.Length);}
      else Array.Resize(ref gameCounters,baseCount);
     }
     RefreshRecordList5();
@@ -3903,10 +3910,20 @@ public partial class Pilot {
    }
    return v+"V  "+u+"U";
   }
+  static int MemberNature(long[] a){return a.Length>22&&a[22]>=0&&a[22]<25?(int)a[22]:(int)(a[1]%25);}
+  // NDS MainScreen.readNatureSpecificBerry. Item order differs from nature stat order.
+  static readonly int[] berryStats={0,3,2,4,1};
+  string BerryHint(long[] mon){
+   if(!NdsRows||mon==null||mon.Length<=20||mon[20]<159||mon[20]>163)return "";
+   int nature=MemberNature(mon);
+   if(nature<0)return "";
+   bool dislikes=nature/5!=nature%5&&nature%5==berryStats[mon[20]-159];
+   return Environment.NewLine+(dislikes?UI.T("这只宝可梦讨厌这种味道。","Your Pokémon will dislike this."):UI.T("这只宝可梦不讨厌这种味道。","Yum!"));
+  }
   string StatCopyHint(int hit){
     string value=StatCopyText(hit);
     if(value.Length==0)return "";
-    if(hit==87)return EffectLabel(ViewedMember,2,value)+Environment.NewLine+UI.T("点击复制","Click to copy");
+    if(hit==87)return EffectLabel(ViewedMember,2,value)+BerryHint(ViewedMember)+Environment.NewLine+UI.T("点击复制","Click to copy");
     if(hit==58)return UI.T("点击复制 PID","Click to copy PID");
     return UI.T("点击复制个体值","Click to copy IVs")+"  "+value+Environment.NewLine+"V = 31    U = 30";
   }
@@ -4626,7 +4643,7 @@ public partial class Pilot {
      else label(UI.T("等待队伍数据","Waiting for party"),w/2-50,100,dim);
      box(8,135,w-16,32,hover==45?"41414A":"26262B");label(UI.T("查询图鉴","Look up"),w/2-26,145,gold);return;}
     var meta=MemberData(a);
-    int nature=a.Length>22&&a[22]>=0&&a[22]<25?(int)a[22]:(int)(a[1]%25);
+    int nature=MemberNature(a);
     Func<string,int,string> fitText=(text,space)=>{
      if(!bodyFrame.IsEmpty)space=(int)(space*bodyFrame.Width/(double)Width);
      if(g.MeasureString(text,font,1000,StringFormat.GenericTypographic).Width<=space)return text;
@@ -4951,7 +4968,7 @@ public partial class Pilot {
      int end=67+(int)Math.Ceiling(g.MeasureString(displayed,font,1000,StringFormat.GenericTypographic).Width);
      PixelIcon(g,gender==0?maleIcon:femaleIcon,end,41,white);
     }
-    if(IsShiny(a)){if(GbaTracker)DrawSparkle(g,a);else label("★",8,38,gold);}
+    if(GbaTracker)DrawStatusIcon(g,a,IsShiny(a));else if(IsShiny(a))label("★",8,38,gold);
     label("HP "+a[10]+"/"+a[4],63,ds?66:52,a[10]*5<=a[4]?red:white);
     string levelText="Lv."+a[2]+"  "+natures[nature];
     label(levelText,63,ds?52:66,white);
