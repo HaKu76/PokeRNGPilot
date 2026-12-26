@@ -924,6 +924,7 @@ public partial class Pilot {
    var routeFilters=new Dictionary<int,string>();
    if(methodFilter!=null)routeFilters[selected]=methodFilter;
    var trainerPicks=new Dictionary<int,int>();
+   var trainerBranches=new Dictionary<RoutePage,string>();
    if(kind=="T"&&memberIndex>=0&&memberIndex<trainerTeams[selected].Count)trainerPicks[selected]=memberIndex;
    var body=new Panel{AutoScroll=true,Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom};
    body.SetBounds(0,32,host.Width,host.Height-32);host.Controls.Add(body);
@@ -1264,7 +1265,12 @@ public partial class Pilot {
       foreach(var group in routes){
        var entry=group.entries.Find(a=>a[0]=="D"&&int.Parse(a[2])==id);
        if(entry==null)continue;
-       var battles=group.entries.FindAll(a=>a[0]=="D"&&trainerTeams.ContainsKey(int.Parse(a[2])));
+       // Retain the chosen starter branch across shared battles and wraparound.
+       string branch;
+       if(!trainerBranches.TryGetValue(group,out branch))branch="1";
+       if(entry.Length>=12&&entry[11]!="0")trainerBranches[group]=branch=entry[11];
+       var battles=group.entries.FindAll(a=>a[0]=="D"&&trainerTeams.ContainsKey(int.Parse(a[2]))&&
+        (a.Length<12||a[11]=="0"||a[11]==branch));
        int index=battles.IndexOf(entry);
        Action<int> cycleTrainer=delta=>render("T",int.Parse(battles[(index+delta+battles.Count)%battles.Count][2]));
        int destination=routes.IndexOf(group)+1;
@@ -1289,13 +1295,13 @@ public partial class Pilot {
         button(body,"‹",left,0,22,()=>cycleTrainer(-1)).Name="PrevTrainer";
         button(body,"›",left+space-22,0,22,()=>cycleTrainer(1)).Name="NextTrainer";
        }
-       string title=entry[3]==""?group.title:UI.English?entry[3]:entry[9];
+       string title=entry[3]==""?group.title+(entry.Length>=12?" "+entry[10]:""):UI.English?entry[3]:entry[9];
        int pickIndex;
        trainerPicks.TryGetValue(id,out pickIndex);
        var caption=button(body,"↗ "+title+"  #"+id,left+edge,0,space-2*edge,()=>go("R",destination));
        caption.Name="TrainerName";caption.ForeColor=link;caption.AutoEllipsis=true;
-       caption.AccessibleDescription=group.title;
-       tip.SetToolTip(caption,group.title);
+       caption.AccessibleDescription=entry[4]==""?group.title:(UI.English||entry[8]==""?entry[4]:entry[8]);
+       tip.SetToolTip(caption,caption.AccessibleDescription);
        Action<int> selectMember=next=>{trainerPicks[id]=(next+team.Count)%team.Count;render("T",id);};
        if(team.Count>1){
         button(body,"‹",left,30,22,()=>selectMember(pickIndex-1)).Name="PrevMember";

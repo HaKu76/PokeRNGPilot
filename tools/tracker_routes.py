@@ -105,11 +105,14 @@ for key,data in lua.globals().TrainerData.TRAINERS.items():
     code=key.to_bytes(4,"little")[:3].decode()
     rows=[]
     for group in data.IMPORTANT_GROUPS.values():
-        battles=[]
-        for branch in group.battles.values():
-            if branch.ids:battles.append(branch)
-            else:battles.extend(branch.values())
-        for battle in battles:
-            for tid in battle.ids.values():
-                rows.append(("D",group.groupName,tid,battle.name or "",battle.location or "",battle.iv if battle.iv is not None else "",battle.badgeNumber or ""))
-    save(code,[(*row,translated.get(row[1],""),translated.get(row[4],"")) for row in rows])
+        for stage in range(1,len(group.battles)+1):
+            encounter=group.battles[stage]
+            variants=[encounter] if encounter.ids else [encounter[i] for i in range(1,len(encounter)+1)]
+            for choice,battle in enumerate(variants,1):
+                for index in range(1,len(battle.ids)+1):
+                    # The first BW gym branches on the leader, rivals on team ID.
+                    branch=choice if len(variants)==3 else index if len(battle.ids)==3 else 0
+                    rows.append(("D",group.groupName,battle.ids[index],battle.name or "",battle.location or "",
+                                 battle.iv if battle.iv is not None else "",battle.badgeNumber or "",
+                                 translated.get(group.groupName,""),translated.get(battle.location,""),"",stage,branch))
+    save(code,rows)

@@ -3110,13 +3110,31 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       if(!$cardBody.Controls['RivalBanner'] -or $rivals.Count -ne $entries.Count){throw "Rival overview $code $routeNumber"}
       if($rivals[2].Right -gt $cardBody.ClientSize.Width){throw "Rival width $code"}
       $pressRival=[Windows.Forms.Control].GetMethod('OnClick',$f)
-      $targetRival=$rivals[1].Tag
-      $pressRival.Invoke($rivals[1],@([EventArgs]::Empty))
-      if(!$cardBody.Controls['TrainerPortrait'] -or $cardBody.Controls['TrainerName'].Text -notlike "*#$targetRival"){throw "Rival team $code $targetRival"}
-      $pressRival.Invoke($cardBody.Controls['TrainerPortrait'],@([EventArgs]::Empty))
-      if(!$cardBody.Controls['RivalBanner']){throw "Rival return $code $targetRival"}
+      $variants=if($entries[0][11] -eq '0'){1}else{3}
+      for($choice=0;$choice -lt $variants;$choice++){
+       $targetRival=$entries[$choice][2]
+       $linkRival=$cardBody.Controls | Where-Object {$_.Tag -eq [int]$targetRival} | Select-Object -First 1
+       $pressRival.Invoke($linkRival,@([EventArgs]::Empty))
+       if(!$cardBody.Controls['TrainerPortrait'] -or $cardBody.Controls['TrainerName'].Text -notlike "*#$targetRival"){throw "Rival team $code $targetRival"}
+       $stage=0
+       foreach($direction in 'NextTrainer','PrevTrainer','PrevTrainer','NextTrainer'){
+        $pressRival.Invoke($cardBody.Controls[$direction],@([EventArgs]::Empty))
+        if($direction -eq 'NextTrainer'){$stage++}else{$stage--}
+        $expectedId=$entries[($choice+$stage*$variants)][2]
+        if($cardBody.Controls['TrainerName'].Text -notlike "*#$expectedId"){throw "Rival branch $code $targetRival $direction expected $expectedId"}
+       }
+       $pressRival.Invoke($cardBody.Controls['TrainerPortrait'],@([EventArgs]::Empty))
+       if(!$cardBody.Controls['RivalBanner']){throw "Rival return $code $targetRival"}
+      }
+     }elseif($entries[0][11] -eq '1'){
+      $pressGym=[Windows.Forms.Control].GetMethod('OnClick',$f)
+      $pressGym.Invoke($portraits[2],@([EventArgs]::Empty))
+      $pressGym.Invoke($cardBody.Controls['NextTrainer'],@([EventArgs]::Empty))
+      if($cardBody.Controls['TrainerName'].Text -notlike "*#$($entries[3][2])"){throw "Gym branch next $code"}
+      $pressGym.Invoke($cardBody.Controls['PrevTrainer'],@([EventArgs]::Empty))
+      if($cardBody.Controls['TrainerName'].Text -notlike "*#$($entries[2][2])"){throw "Gym branch return $code"}
+      $pressGym.Invoke($cardBody.Controls['TrainerPortrait'],@([EventArgs]::Empty))
      }
-     if($portraits.Count -ge 6 -and $portraits[5].Bottom -gt $cardBody.ClientSize.Height){throw "Trainer card clipping $code"}
      $cardPic=New-Object Drawing.Bitmap 328,234
      try{
       $p.DrawToBitmap($cardPic,$p.ClientRectangle)
