@@ -1906,6 +1906,9 @@ public partial class Pilot {
    else{hover=-1;tip.SetToolTip(this,"");}
    Invalidate();
   }
+  static bool FaintedTarget(long[] target){
+   return target!=null&&target[4]>0&&target[10]==0;
+  }
   int TargetSlot(int index){
    if(pick<6&&focusedFoe>=6&&CanFocusFoe)return index==0?focusedFoe:-1;
    if(pick>=6&&HideFirstFight)return -1;
@@ -1954,7 +1957,7 @@ public partial class Pilot {
    for(int i=0;i<values.Length;i++){
     int slot=TargetSlot(i);
     var target=ViewedTarget(slot);
-    if(target==null||OutOfReach(move,slot)){values[i]="—";continue;}
+    if(target==null||FaintedTarget(target)||OutOfReach(move,slot)){values[i]="—";continue;}
     long delta=user[2]-target[2];
     values[i]=delta<0||SturdyBlocks(EffectiveAbility(user),target)?"×":Math.Min(100,30+delta).ToString();
    }
@@ -1976,8 +1979,8 @@ public partial class Pilot {
     int status=Status(mon);
     return status==1||status==4||status==5?"140":original;
    }
-   bool targetHP=generation>=4&&generation<=7&&(move==378||move==462);
-   if(targetHP||WeightMove(move)||move==386||move==265||move==358||move==362||move==474||move==506){
+   bool targetHP=generation>=4&&generation<=7&&(move==362||move==378||move==462);
+   if(targetHP||WeightMove(move)||move==386||move==265||move==358||move==474||move==506){
     int power;
     if(!int.TryParse(original,out power))power=0;
     int user=WeightMove(move)?Weight(mon):0;
@@ -1985,10 +1988,11 @@ public partial class Pilot {
     for(int i=0;i<powers.Length;i++){
      int slot=TargetSlot(i);
      var target=ViewedTarget(slot);
-     if((target==null&&TargetCount>1)||OutOfReach(move,slot)){powers[i]="—";continue;}
+     if((target==null&&powers.Length>1)||FaintedTarget(target)||OutOfReach(move,slot)){powers[i]="—";continue;}
      if(targetHP){
       // NDS MoveUtils.calculateWringCrushDamage uses the defender's HP.
       if(target==null||target[4]<=0||target[10]<=0||target[10]>target[4])powers[i]="—";
+      else if(move==362)powers[i]=target[10]*2<=target[4]&&power>0?(power*2).ToString():original;
       else if(generation>=6){
        // Showdown Wring Out / Crush Grip: quantize HP before scaling power.
        long fraction=4096*target[10]/target[4];
@@ -2002,7 +2006,7 @@ public partial class Pilot {
      else if(WeightMove(move))powers[i]=WeightPower(move,user,target==null?0:Weight(target));
      else{
       int condition=Status(target);
-      bool boost=move==265?condition==1:move==358?condition==2:move==362?target!=null&&target[10]*2<=target[4]:
+      bool boost=move==265?condition==1:move==358?condition==2:
        move==474?condition==5:condition>=1&&condition<=5;
       if(boost&&(move==265||move==358)&&BehindSubstitute(target))boost=false;
       powers[i]=boost&&power>0?(power*2).ToString():original;

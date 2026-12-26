@@ -2128,6 +2128,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    try{
     $powerPick.SetValue($p,0)
     $powerSlots[6]=$sample.Clone()
+    foreach($pair in @(@(1,3,130),@(2,3,65),@(24,48,130),@(25,48,65),@(0,48,0),@(49,48,0),@(0,0,0))){
+     $powerSlots[6][10]=$pair[0]
+     $powerSlots[6][4]=$pair[1]
+     $expectedBrine=if($pair[2]){[string]$pair[2]}else{[string][char]0x2014}
+     if($power.Invoke($p,@(362,$sample.PSObject.BaseObject,0,'65')) -ne $expectedBrine){throw "Brine HP $code $pair"}
+    }
     foreach($id in 378,462){
      foreach($pair in @(@(1,400,1,1,1),@(1,16,9,8,7),@(1,3,41,40,39),@(1,2,61,60,60),@(1,1,121,120,120),@(2,1,0,0,0),@(0,0,0,0,0))){
       $powerSlots[6][10]=$pair[0]
@@ -2144,7 +2150,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      if($power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,'0')) -ne $expectedHalf){throw "Replacement target $code $id"}
     }
     $powerSlots[6]=$null
-    foreach($id in 378,462){
+    foreach($id in 362,378,462){
      if($power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,'0')) -ne [string][char]0x2014){throw "Departed target $code $id"}
     }
    }finally{$powerSlots[6]=$originalFoe;$powerPick.SetValue($p,$oldPick)}
@@ -5464,6 +5470,20 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $originalHP=@($team5[7][10],$team5[7][4],$team5[8][10],$team5[8][4])
     try{
      $team5[7][10]=50;$team5[7][4]=100;$team5[8][10]=100;$team5[8][4]=100
+     $getRows=$t.GetMethod('MoveTargets',$f)
+     $brineRows=$getRows.Invoke($p,@(362,0))
+     if(!$brineRows[0].notice -or $brineRows[1].power -ne '130' -or $brineRows[2].power -ne '65'){throw "Brine targets $code"}
+     $team5[7][10]=0
+     foreach($id in 362,386,447,506,92,329){
+      $downRows=$getRows.Invoke($p,@($id,0))
+      if(!$downRows[1].notice -or !$downRows[1].name -or $downRows[1].power -or $downRows[1].accuracy -or $downRows[1].effect -or $downRows[2].notice){throw "Fainted target details $code $id"}
+     }
+     $emptyValue=[string][char]0x2014
+     foreach($id in 362,386,447,506){
+      $split=$power.Invoke($p,@($id,$activeMon.PSObject.BaseObject,0,'65')).Split('/')
+      if($split.Count -ne 3 -or $split[1] -ne $emptyValue -or $split[2] -eq $emptyValue){throw "Fainted power $code $id"}
+     }
+     $team5[7][10]=50
      foreach($id in 378,462){
       $splitPower=$power.Invoke($p,@($id,$activeMon.PSObject.BaseObject,0,'0'))
       if($splitPower -ne ([string][char]0x2014+'/60/120')){throw "Target HP reach $code $id $splitPower"}

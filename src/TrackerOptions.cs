@@ -626,6 +626,7 @@ public partial class Pilot {
     if(other==null){line.notice=UI.T("空位","Empty");continue;}
     var data=MemberData(other);
     line.name=DisplayName(slot,data[0]);
+    if(FaintedTarget(other)){line.notice=UI.T("濒死","Fainted");continue;}
     if(OutOfReach(move,slot)){line.notice=UI.T("超出射程","Too far");continue;}
     line.power=powers.Length==count?powers[i]:powers[0];
     line.accuracy=accuracy.Length==count?accuracy[i]:accuracy[0];
@@ -668,7 +669,7 @@ public partial class Pilot {
   void DrawEffect(Graphics g,int move,int target,int x,int y){
    int attack=MoveType(move,ViewedMember);
    long[] other=ViewedTarget(target);
-   if(other==null)return;
+   if(other==null||FaintedTarget(other))return;
    bool gba=hoenn||kanto;
    if(attack<0&&!gba&&!DsPoisonStatus(move))return;
    var data=MemberData(other);
