@@ -2661,6 +2661,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($power.Invoke($p,@($id,$hpSample.PSObject.BaseObject,0,'0')) -ne "$expected"){throw "HP boundary $code $id $edge"}
    }
   }
+  $hpSample[10]=0
+  foreach($id in 175,179,284,323){
+   if($power.Invoke($p,@($id,$hpSample.PSObject.BaseObject,0,'150')) -ne [string][char]0x2014){throw "Fainted user power $code $id"}
+  }
+  foreach($unknown in -1,256){
+   $hpSample[30]=$unknown
+   foreach($id in 216,218){
+    if($power.Invoke($p,@($id,$hpSample.PSObject.BaseObject,0,'0')) -ne [string][char]0x2014){throw "Unknown friendship $code $id"}
+   }
+  }
+  $hpSample[30]=$sample[30]
+  $hpSample[10]=48
   $hpSample[4]=0
   foreach($id in 175,179,284,323){
    if($power.Invoke($p,@($id,$hpSample.PSObject.BaseObject,0,'0')) -ne [string][char]0x2014){throw "Missing HP $code $id"}
@@ -2797,6 +2809,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $powerPick.SetValue($p,0)
     if($gen -in 4,5){
      $powerSlots[6]=$null
+     $fixedBases=@{265='60';358='60';362='65'}
+     if($gen -eq 5){$fixedBases[474]='65';$fixedBases[506]='50'}
+     foreach($id in $fixedBases.Keys){
+      $shown=$power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,$fixedBases[$id]))
+      if($shown -cne $fixedBases[$id]){throw "Outside battle base $code $id $shown"}
+     }
      $targetMarkers=@{67='WT';447='WT';386='STA';378='>HP';462='>HP'}
      if($gen -eq 5){$targetMarkers[484]='>WT';$targetMarkers[535]='>WT'}
      foreach($id in $targetMarkers.Keys){

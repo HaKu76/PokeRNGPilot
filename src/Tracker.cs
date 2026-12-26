@@ -2481,7 +2481,7 @@ public partial class Pilot {
    if(!variablePower)return PowerMarker(move)??(original=="0"?"-":original);
    if(pick>=6&&!enemyVitalsPower&&(move==175||move==179||move==284||move==323||move==216||move==218))
     return PowerMarker(move)??"—";
-   if((move==175||move==179||move==284||move==323)&&(mon[4]<=0||mon[10]<0||mon[10]>mon[4]))return "—";
+   if((move==175||move==179||move==284||move==323)&&(mon[4]<=0||mon[10]<=0||mon[10]>mon[4]))return "—";
    if(move==311&&EffectiveWeatherType!=0)return "100";
    if(move==512&&generation>=5){
     // Suppressing an item's effects does not empty the held-item slot.
@@ -2503,7 +2503,8 @@ public partial class Pilot {
      var target=ViewedTarget(slot);
      // MainScreen retains MoveData's marker outside battle. Empty battle columns stay blank.
      if(NdsRows&&target==null&&powers.Length==1&&pick<6&&FirstFoe<0){
-      powers[i]=PowerMarker(move)??"—";
+      // Fixed-base moves (Brine, Hex, etc.) still have a public base power.
+      powers[i]=PowerMarker(move)??(power>0?original:"—");
       continue;
      }
      if((target==null&&powers.Length>1)||FaintedTarget(target)||OutOfReach(move,slot)){powers[i]="—";continue;}
