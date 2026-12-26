@@ -1141,6 +1141,36 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if(($seen3[[long]4].id -join ',') -ne '1,33,242,52,45' -or $seen3[[long]4][0].lastLevel -ne 9){throw "GBA species promotion $code"}
    }finally{$probe3.Dispose()}
   }
+  if($code -in 'BPEJ','CPUJ','IREJ'){
+   $repeatPanel=[Activator]::CreateInstance($t,@($code))
+   try{
+    $testRoot="$tmp/$code/repeated"
+    $t.GetField('recordRoot',$f).SetValue($repeatPanel,$testRoot)
+    $switchRepeat=$t.GetMethod('SwitchLog',$f)
+    $logRepeat=$t.GetMethod('LogMember',$f)
+    $seenRepeat=$t.GetField('foeMoves',$f).GetValue($repeatPanel)
+    $switchRepeat.Invoke($repeatPanel,@('one'))
+    $again=if($code -eq 'BPEJ'){1}else{4}
+    foreach($idRepeat in 1,2,3,4,5,$again,$again){
+     $snapRepeat=[long[]]@(1,123,7,0,20,10,10,10,10,10,20,0,$idRepeat,1,0,0,0,0,0,0)
+     $t.GetField('reportedGbaMove',$f).SetValue($repeatPanel,$idRepeat)
+     $logRepeat.Invoke($repeatPanel,@($snapRepeat.PSObject.BaseObject,$true))
+    }
+    $expectedOrder=if($code -eq 'BPEJ'){'1,5,4,3,2'}else{'4,5,1,2'}
+    $exportRepeat="$testRoot/one.tsv"
+    $repeatRows=[IO.File]::ReadAllLines($exportRepeat)
+    if(($seenRepeat[[long]1].id -join ',') -ne $expectedOrder -or @($repeatRows -match "^U\s").Count -ne 1){throw "Repeated move $code $($seenRepeat[[long]1].id) $repeatRows"}
+    $switchRepeat.Invoke($repeatPanel,@('two'))
+    if($seenRepeat.Count){throw "Cross profile moves $code"}
+    $readRepeat=$t.GetMethod('ReadRecords',$f)
+    foreach($round in 1,2){$readRepeat.Invoke($repeatPanel,@($exportRepeat,$true))}
+    if([IO.File]::ReadAllLines("$testRoot/two.tsv").Count -ne $repeatRows.Count){throw "Duplicate move import $code"}
+    foreach($profile in 'one','two'){
+     $switchRepeat.Invoke($repeatPanel,@($profile))
+     if(($seenRepeat[[long]1].id -join ',') -ne $expectedOrder){throw "Replay order $code $profile"}
+    }
+   }finally{$repeatPanel.Dispose()}
+  }
   $checkTeamGear={
    param($panel,$hostPanel,[string[]]$dataRows,$roster,[string]$positionLine)
    $rows=[string[]](@($dataRows|Where-Object {$_ -notmatch '^(trainer-active|trainer-gear|foe-slots) '})+@($positionLine))
@@ -5324,7 +5354,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[$dpDex+64]=3
     $ram[$dpDex+125]=240
     $ram[$dpDex+128]=255
-    $dpExpected='stats 500000 500005 500003 500007 500008 500010 500012 1081353 513 2 3 2 500020 500021 500022 500025 500026 500027'
+    foreach($idDP in 46,63,64,65,66){[BitConverter]::GetBytes([uint16](9000+$idDP)).CopyTo($ram,($dpBase+176+2*($idDP-44)))}
+    $dpExpected='stats 500000 500005 500003 500007 500008 500010 500012 1081353 513 2 3 2 500020 500021 500022 500025 500026 500027 9046 9063 9064 9065 9066'
    }
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     $recordAt=if($hg){$partyAt+0x4aa4}else{$partyAt+0x6110}
@@ -6076,6 +6107,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $click.Invoke($moreDP,@([EventArgs]::Empty))
      $dpView.DrawToBitmap($bitmap,$dpView.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "link-$code.png"))}
+     $nextDP=$dpView.Controls.Find('moreStats4',$true)[0]
+     $click.Invoke($nextDP,@([EventArgs]::Empty))
+     $dpList=$t.GetField('recordList5',$f).GetValue($p)
+     if($dpList.Items.Count -ne 5 -or ($t.GetField('details5',$f).GetValue($p) -join ',') -ne '9046,9063,9064,9065,9066'){throw "DP 16-bit stats $code"}
+     $dpView.DrawToBitmap($bitmap,$dpView.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "extra-$code.png"))}
+     $badExtra=$ram.Clone()
+     [BitConverter]::GetBytes([uint16]10000).CopyTo($badExtra,($dpBase+176+44))
+     $p.UpdateTeam($panelRead.Invoke($reader,@($badExtra.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
+     if($t.GetField('details5',$f).GetValue($p) -or $t.GetField('gameCounters',$f).GetValue($p).Length -ne 18){throw "Stale DP extras $code"}
+     $click.Invoke($nextDP,@([EventArgs]::Empty))
      $badBattle=$ram.Clone()
      $badBattle[$dpBase+4*26+3]=255
      $p.UpdateTeam($panelRead.Invoke($reader,@($badBattle.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)

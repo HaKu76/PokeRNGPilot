@@ -857,7 +857,7 @@ public partial class Pilot {
    }
    RefreshRecordList5();
   }
-  PartyReader.RecordField5[] StatFields{get{return generation==6?PartyReader.ExtraFields6:generation==7?PartyReader.ExtraFields7:GbaTracker?GbaStatFields():records4?(bikeRecords?PartyReader.ExtraHG:PartyReader.ExtraPt):PartyReader.ExtraFields5;}}
+  PartyReader.RecordField5[] StatFields{get{return generation==6?PartyReader.ExtraFields6:generation==7?PartyReader.ExtraFields7:GbaTracker?GbaStatFields():records4?(dpRecords?PartyReader.ExtraDP:bikeRecords?PartyReader.ExtraHG:PartyReader.ExtraPt):PartyReader.ExtraFields5;}}
   ListBox recordList5;
   void RefreshRecordList5(){
    if(recordList5==null)return;
@@ -954,7 +954,7 @@ public partial class Pilot {
    counterReport=line;gameCounters=null;Invalidate();
    long[] values;
    if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
-      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):generation==7?(values.Length==5||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):CubeStats?(values.Length==CubeWalletFields||values.Length==CubeWalletFields+1):dpRecords?(values.Length==12||values.Length==18):records4?(values.Length==24||values.Length==24+StatFields.Length):values.Length==12)&&
+      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):generation==7?(values.Length==5||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):CubeStats?(values.Length==CubeWalletFields||values.Length==CubeWalletFields+1):dpRecords?(values.Length==12||values.Length==18||values.Length==18+StatFields.Length):records4?(values.Length==24||values.Length==24+StatFields.Length):values.Length==12)&&
       Array.TrueForAll(values,v=>v>=0&&v<=(records4||generation>=5||CubeStats?999999999:0xffffff))&&
       (generation<6||(values[0]<65536L*3600&&values[1]<=9999999&&values[2]<=9999))&&
       (!CubeStats||(values[0]<=9999999&&values[1]<=9999999&&(CubeWalletFields==2||values[2]<=99999999)&&(values.Length==CubeWalletFields||values[CubeWalletFields]<65536L*3600)))&&
@@ -974,13 +974,14 @@ public partial class Pilot {
     }
     RefreshRecordList5();
    }
-   if(records4&&!dpRecords){
+   if(records4){
+    int baseCount=dpRecords?18:24;
     details5=null;
-    if(gameCounters!=null&&gameCounters.Length>24){
+    if(gameCounters!=null&&gameCounters.Length>baseCount){
      bool valid=true;
-     for(int i=24;i<gameCounters.Length;i++)if(StatFields[i-24].id>=(bikeRecords?72:71)&&gameCounters[i]>65535)valid=false;
-     if(valid){details5=new long[StatFields.Length];Array.Copy(gameCounters,24,details5,0,details5.Length);}
-     else Array.Resize(ref gameCounters,24);
+     for(int i=baseCount;i<gameCounters.Length;i++)if(dpRecords?gameCounters[i]>9999:StatFields[i-baseCount].id>=(bikeRecords?72:71)&&gameCounters[i]>65535)valid=false;
+     if(valid){details5=new long[StatFields.Length];Array.Copy(gameCounters,baseCount,details5,0,details5.Length);}
+     else Array.Resize(ref gameCounters,baseCount);
     }
     RefreshRecordList5();
    }
@@ -1082,7 +1083,7 @@ public partial class Pilot {
     };
     view.Controls.Add(moreStats);
    }
-   if(records4&&!dpRecords){
+   if(records4){
     var list=MakeRecordList5();
     var next=new Button{Name="moreStats4",Dock=DockStyle.Bottom,Visible=false,Height=26,FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(53,53,57)};
     next.FlatAppearance.BorderSize=0;
@@ -1126,7 +1127,7 @@ public partial class Pilot {
        recordList5.Visible=GbaTracker?pageStart==12:pageStart==48;
        if(pageStart==12||pageStart==48)recordList5.Focus();
       }
-      if(records4&&!dpRecords){
+      if(records4){
        recordList5.Visible=false;
        var next=view.Controls["moreStats4"];
        next.Visible=pageStart==12;next.Text=UI.T("下一页","Next")+"  2/2  ›";
@@ -1177,7 +1178,7 @@ public partial class Pilot {
     bool carePage=(records4||hoenn||kanto||CubeStats)?pageStart==1:generation>=6&&pageStart>0&&pageStart<12;
     bool longRecords=generation>=6&&pageStart>=24;
     bool twoColumns=!(dpRecords&&pageStart==12)&&!longRecords&&!trainerPage&&(extra5||!carePage&&generation>=6&&gameCounters!=null&&gameCounters.Length>=12||!carePage&&generation<5&&!CubeStats);
-    int available=view.ClientSize.Height-header.Height-(records4&&!dpRecords&&pageStart==12?26:moreStats!=null&&moreStats.Visible?moreStats.Height:0);
+    int available=view.ClientSize.Height-header.Height-(records4&&pageStart==12?26:moreStats!=null&&moreStats.Visible?moreStats.Height:0);
     int w=view.ClientSize.Width/(twoColumns?2:1),h=available/rowCount;
     if(h<=0||w<=0)return;
     bool tournamentPage=HasPwt&&(pageStart==3||pageStart==4);
@@ -3054,7 +3055,8 @@ public partial class Pilot {
   // but never use a previous fight or a log replay as the baseline.
   readonly Dictionary<string,long[]> previousMoves=new Dictionary<string,long[]>();
   readonly Dictionary<string,HashSet<long>> usedThisFight=new Dictionary<string,HashSet<long>>();
-  void ClearBattleMoves(){previousMoves.Clear();usedThisFight.Clear();}
+  readonly Dictionary<string,int> lastReportedMove=new Dictionary<string,int>();
+  void ClearBattleMoves(){previousMoves.Clear();usedThisFight.Clear();lastReportedMove.Clear();}
   bool AllMovesObserved(long[] mon){
    HashSet<long> known;
    if(!GbaTracker||!usedThisFight.TryGetValue(Identity(mon),out known)||known.Count<4)return false;
@@ -3067,11 +3069,14 @@ public partial class Pilot {
    long[] before;
    previousMoves.TryGetValue(key,out before);
    previousMoves[key]=mon;
+   int priorReport;
+   lastReportedMove.TryGetValue(key,out priorReport);
+   lastReportedMove[key]=reportedGbaMove;
    int used=0;
    for(int i=12;i<20;i+=2){
     long move=mon[i],pp=mon[i+1];
     if(move<=0||move==165||move>=baseMovePP.Length)continue;
-    if(move!=reportedGbaMove&&(before==null||before[i]!=move||pp<0||
+    if((move!=reportedGbaMove||move==priorReport)&&(before==null||before[i]!=move||pp<0||
        before[i+1]<=pp||before[i+1]>baseMovePP[move]*8/5))continue;
     HashSet<long> known;
     if(!usedThisFight.TryGetValue(key,out known))usedThisFight[key]=known=new HashSet<long>();
@@ -3089,6 +3094,40 @@ public partial class Pilot {
     if(move>0&&move<baseMovePP.Length&&pp>=0&&pp<baseMovePP[move])mask|=1<<slot;
    }
    return mask;
+  }
+  // A repeated snapshot may be a real move reappearing after another encounter.
+  // Keep snapshot deduplication, but replay changes to the four displayed moves.
+  int RepeatedMoves(long[] mon,int used,long[] before){
+   List<HistoryEntry> rows;
+   if(!foeMoves.TryGetValue(mon[0],out rows))return used;
+   int changed=0;
+   for(int slot=0;slot<4;slot++){
+    int i=12+2*slot;
+    if((used&(1<<slot))==0||mon[i]<=0||mon[i]>=moves.Length)continue;
+    if(NdsRows&&before!=null&&before[2]==mon[2]&&before[i]==mon[i]&&before[i+1]==mon[i+1])continue;
+    int at=rows.FindIndex(r=>r.id==mon[i]);
+    if(at<0||at>=4||rows[at].lastLevel!=mon[2])changed|=1<<slot;
+   }
+   return changed;
+  }
+  void ReplayMoveEvent(string[] fields){
+   Guid id;
+   long[] values;
+   if(!(GbaTracker||NdsRows)||fields.Length!=3||!Guid.TryParseExact(fields[1],"N",out id)||
+      !Numbers(fields[2].Split(' '),out values)||values.Length!=6||
+      values[0]<1||values[0]>stats.Length||stats[values[0]-1]=="0"||values[1]<1||values[1]>100)return;
+   var mon=new long[20];
+   mon[0]=values[0];mon[2]=values[1];
+   int mask=0;
+   for(int i=0;i<4;i++){
+    long move=values[i+2];
+    if(move<0||move>=moves.Length||GbaTracker&&move==165)return;
+    if(move!=0){mask|=1<<i;mon[12+i*2]=move;}
+   }
+   string line="U\t"+id.ToString("N")+"\t"+String.Join(" ",values);
+   if(mask==0||!logged.Add(line))return;
+   orderedLog.Add(line);
+   TrackSpeciesMoves(mon,mask);
   }
   void TrackSpeciesMoves(long[] mon,int used){
    if(used==0)return;
@@ -3302,6 +3341,7 @@ public partial class Pilot {
       if(!merge&&fields.Length==2&&int.TryParse(fields[1],out trainer))RememberBranch(trainer,true);
       continue;
      }
+     if(fields[0]=="U"){ReplayMoveEvent(fields);continue;}
      if(fields[0]=="W"){ReadWild(fields);continue;}
      if(fields.Length==2&&fields[0]=="B"){
       int id;
@@ -3331,7 +3371,13 @@ public partial class Pilot {
   string logError="";
   void LogMember(long[] mon,bool foe){
    int used=(GbaTracker||NdsRows)&&foe?ObservedMoveMask(mon):0;
-   if(recordFile==null){if(used!=0)TrackSpeciesMoves(mon,used);return;}
+   long[] before=null;
+   if(NdsRows&&foe&&!loadingLog){
+    string key=Identity(mon);
+    previousMoves.TryGetValue(key,out before);
+    previousMoves[key]=mon;
+   }
+   if(recordFile==null){if(used!=0)TrackSpeciesMoves(mon,RepeatedMoves(mon,used,before));return;}
    var entry=new long[mon.Length>=30?30:20];
    if(entry.Length==30)entry[29]=mon[29];
    Array.Copy(mon,entry,3);
@@ -3341,10 +3387,17 @@ public partial class Pilot {
    if(!loadingLog||mon[10]==1){entry[10]=1;entry[11]=mon[11];}
    for(int i=12;i<20;i+=2)entry[i]=mon[i];
    var line=(foe?"1":"0")+"\t"+String.Join(" ",entry);
-   if(!logged.Add(line))return;
+   if(!logged.Add(line)){
+    if(loadingLog||used==0)return;
+    used=RepeatedMoves(mon,used,before);
+    if(used==0)return;
+    var values=new long[]{mon[0],mon[2],0,0,0,0};
+    for(int i=0;i<4;i++)if((used&(1<<i))!=0)values[i+2]=mon[12+i*2];
+    line="U\t"+Guid.NewGuid().ToString("N")+"\t"+String.Join(" ",values);
+    logged.Add(line);
+   }else TrackCounts(entry,foe,Identity(mon));
    orderedLog.Add(line);
    if(used!=0)TrackSpeciesMoves(entry,used);
-   TrackCounts(entry,foe,Identity(mon));
    if(loadingLog||recordReadFailed)return;
    try{
     Directory.CreateDirectory(recordRoot);
@@ -4334,7 +4387,7 @@ public partial class Pilot {
     reportedGbaMove=0;
     if(wildEncounter&&i>=6&&liveBattlers.ContainsKey(a))TrackWild(observation);
    }
-   if(GbaTracker&&FirstFoe<0)ClearBattleMoves();
+   if((GbaTracker||NdsRows)&&FirstFoe<0)ClearBattleMoves();
    if(hoenn||kanto||NdsRows){
     redrawTeam|=ReadTrainerActive(NdsRows?trainerOrder:foeOrder,trainerGear);
     if(redrawTeam&&refreshTrainerView!=null)refreshTrainerView();

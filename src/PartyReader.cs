@@ -378,7 +378,14 @@ internal sealed class PartyReader {
   // pokediamond ov11_0222D5C0_1 and _3: sub_02033590 selects local vs Wi-Fi.
   // Cases 1 and 2 are wins and losses. Do not derive totals from these alone.
   var battles=Array.ConvertAll(new[]{20,21,22,25,26,27},i=>U32(ram,start+i*4));
-  return Array.Exists(battles,v=>v>999999999)?main:main+" "+String.Join(" ",battles);
+  if(Array.Exists(battles,v=>v>999999999))return main;
+  string linked=main+" "+String.Join(" ",battles);
+  // DP GameStats_GetValue: records 44 onward are halfwords at +0xB0.
+  // CallTask_GameClear increments 46. sub_02082630 increments 63/65
+  // and 64/66 on the regular and link contest branches respectively.
+  if(start>ram.Length-0xb0-2*(66-44+1))return linked;
+  var more=Array.ConvertAll(ExtraDP,f=>U16(ram,start+0xb0+2*(f.id-44)));
+  return Array.Exists(more,v=>v>9999)?linked:linked+" "+String.Join(" ",more);
  }
  static int[] Trainer4(byte[] ram,int team,bool pt,bool hg){
   // PKHeX SAV4DP, SAV4Pt, SAV4HGSS: General, Trainer1, Zukan4.
@@ -402,6 +409,13 @@ internal sealed class PartyReader {
   return new[]{played,(int)money,badges,seen,owned,U16(ram,bp)};
  }
  // pret/pokeplatinum generated/game_records.txt and pokeheartgold include/constants/game_stats.h.
+ internal static readonly RecordField5[] ExtraDP={
+  new RecordField5(46,"Times Entered Hall Of Fame"),
+  new RecordField5(63,"Super Contest Participations"),
+  new RecordField5(64,"Link Contest Participations"),
+  new RecordField5(65,"Official Contest Wins"),
+  new RecordField5(66,"Link Contest Wins"),
+ };
  internal static readonly RecordField5[] ExtraPt={
   new RecordField5(41,"Fainted In Battle"),
   new RecordField5(47,"Spheres Buried"),
