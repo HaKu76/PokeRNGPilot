@@ -6266,6 +6266,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "links-$code.png"))}
+     $hoverStats=[Windows.Forms.Control].GetMethod('OnMouseMove',$f)
+     $counterTip=$t.GetField('tip',$f).GetValue($p)
+     $largeRows=$t.GetField('counts5',$f).GetValue($p)
+     $beforeValue=$largeRows[18]
+     try{
+      $largeRows[18]=999999999
+      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+      $hoverStats.Invoke($sv,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,($sv.Width-20),39,0)))
+      if(!$counterTip.GetToolTip($sv).EndsWith((999999999).ToString('N0'))){throw "Missing full counter $code"}
+      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "links-wide-$code.png"))}
+     }finally{$largeRows[18]=$beforeValue}
      $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
      $detailList=$sv.Controls.Find('recordDetails5',$true)[0]
      $expectedSize=if($bw){53}else{62}
@@ -6298,6 +6309,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      [Windows.Forms.Button].GetMethod('OnClick',$f).Invoke($subButton,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "subway-$code.png"))}
+     $hoverStats.Invoke($sv,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,($sv.Width-20),39,0)))
+     if($counterTip.GetToolTip($sv)){throw "Stale stats after switching to Subway $code"}
      $pwtTab=$sv.Controls.Find('counter3',$true)
      if($code -in 'IREJ','IRDJ'){
       if($pwtTab.Count -ne 1 -or ($t.GetField('pwtCounters',$f).GetValue($p) -join ',') -ne (500..528 -join ',')){throw "PWT records $code"}

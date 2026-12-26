@@ -1021,7 +1021,15 @@ public partial class Pilot {
    var header=new Label{Text="  "+UI.T("游戏统计","Game statistics"),Dock=DockStyle.Top,Height=29,ForeColor=Color.Gold,TextAlign=ContentAlignment.MiddleLeft};
    header.Controls.Add(close);view.Controls.Add(header);
    close.Click+=(o,e)=>view.Dispose();
-   view.Disposed+=(o,e)=>counterPanel=null;
+   var cells=new Dictionary<Rectangle,string>();
+   Action<Point> hintAt=point=>{
+    string text="";
+    foreach(var cell in cells)if(cell.Key.Contains(point)){text=cell.Value;break;}
+    if(tip.GetToolTip(view)!=text)tip.SetToolTip(view,text);
+   };
+   view.MouseMove+=(o,e)=>hintAt(e.Location);
+   view.MouseLeave+=(o,e)=>hintAt(new Point(-1,-1));
+   view.Disposed+=(o,e)=>{tip.SetToolTip(view,null);counterPanel=null;};
    var names=UI.T("存档次数|步数|对战总数|野生对战|训练家对战|捕获数|垂钓遇敌|宝可梦中心|在家休息|碎岩|挣扎|购物次数",
     "Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Hooked|Pokémon Center|Rest at home|Rock Smash|Struggle|Purchases").Split('|');
    int pageStart=0;
@@ -1187,6 +1195,7 @@ public partial class Pilot {
     header.Controls.Add(tabs);tabs.BringToFront();FitCounterHeader(tabs,close);
    }
    view.Paint+=(o,e)=>{
+    cells.Clear();
     if(generation==5&&pageStart==7||GbaTracker&&pageStart==12||pageStart==48)return;
     int rowCount=CubeStats?5:6;
     bool trainerPage=(records4||GbaTracker)&&pageStart==24;
@@ -1203,22 +1212,6 @@ public partial class Pilot {
      return;
     }
     float sizePx=Math.Min(14f,Math.Min(h*.56f,w/12f));
-    if(longRecords){
-     // Measure the longest label and its own value together. Use one size
-     // across the page so nine-digit values never hide Highest vs Today.
-     var options=TextFormatFlags.SingleLine|TextFormatFlags.NoPadding;
-     for(;sizePx>10;sizePx-=1){
-      bool fits=true;
-      using(var probe=new Font(fonts.Families[0],sizePx,FontStyle.Regular,GraphicsUnit.Pixel)){
-       for(int row=pageStart;row<pageStart+6;row++){
-        int width=TextRenderer.MeasureText(e.Graphics,names[row],probe,Size.Empty,options).Width+
-         TextRenderer.MeasureText(e.Graphics,gameCounters[row].ToString("N0"),probe,Size.Empty,options).Width;
-        if(width>w-15){fits=false;break;}
-       }
-      }
-      if(fits)break;
-     }
-    }
     using(var font=new Font(fonts.Families[0],sizePx,FontStyle.Regular,GraphicsUnit.Pixel)){
      var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding;
      if(tournamentPage){
@@ -1296,14 +1289,36 @@ public partial class Pilot {
      int recordStart=extra5&&pageStart==6?12:0;
      if(recordStart!=0)labels=UI.T("本地对战胜|本地对战负|网络交换|网络对战|网络对战胜|网络对战负|购物次数|累计花费|寄放培育屋|GTS|获得 BP|消耗 BP",
       "Local wins|Local losses|Wi-Fi trades|Wi-Fi battles|Wi-Fi wins|Wi-Fi losses|Purchases|Money spent|Day Care|GTS|BP earned|BP spent").Split('|');
-     for(int i=0;i<Math.Min(longRecords?6:12,Math.Min(labels.Length,counters.Length-recordStart)-offset);i++){
-      int x=i/rowCount*w,y=header.Height+i%rowCount*h;
-      if(i%2==0)e.Graphics.FillRectangle(Brushes.Black,x,y,w,h);
+     int length=Math.Min(longRecords?6:12,Math.Min(labels.Length,counters.Length-recordStart)-offset);
+     if(length<=0)return;
+     var counts=new string[length];
+     for(int i=0;i<length;i++){
       long value=counters[recordStart+offset+i];
-      string count=(trainerPage&&i==0)||(!extra5&&generation>=5&&offset==0&&i==0)||(dpRecords&&i==7)||(CubeStats&&i==CubeWalletFields)?String.Format("{0}:{1:00}:{2:00}",value/3600,value/60%60,value%60):value.ToString("N0");
-      int size=TextRenderer.MeasureText(e.Graphics,count,font,new Size(w,h),flags).Width;
-      TextRenderer.DrawText(e.Graphics,labels[offset+i],font,new Rectangle(x+6,y,Math.Max(1,w-size-15),h),Color.Gainsboro,flags|TextFormatFlags.EndEllipsis);
-      TextRenderer.DrawText(e.Graphics,count,font,new Rectangle(x,y,w-6,h),Color.Gold,flags|TextFormatFlags.Right);
+      bool time=trainerPage?i==0:(!extra5&&generation>=5&&offset==0&&i==0)||(dpRecords&&offset+i==7)||(CubeStats&&i==CubeWalletFields);
+      counts[i]=time?String.Format("{0}:{1:00}:{2:00}",value/3600,value/60%60,value%60):value.ToString("N0");
+     }
+     // Keep both columns on the same scale, using the actual label/value pairs.
+     float minPx=Math.Min(10f,sizePx);
+     for(float px=sizePx;;px=Math.Max(minPx,px-1)){
+      using(var face=new Font(fonts.Families[0],px,FontStyle.Regular,GraphicsUnit.Pixel)){
+       var widths=new int[length];
+       bool fits=true;
+       for(int i=0;i<length;i++){
+        widths[i]=TextRenderer.MeasureText(e.Graphics,counts[i],face,Size.Empty,flags).Width;
+        if(TextRenderer.MeasureText(e.Graphics,labels[offset+i],face,Size.Empty,flags).Width+widths[i]>w-15)fits=false;
+       }
+       if(!fits&&px>minPx)continue;
+       for(int i=0;i<length;i++){
+        int x=i/rowCount*w,y=header.Height+i%rowCount*h;
+        var bounds=new Rectangle(x,y,w,h);
+        cells[bounds]=labels[offset+i]+"   "+counts[i];
+        if(i%2==0)e.Graphics.FillRectangle(Brushes.Black,bounds);
+        int size=widths[i];
+        TextRenderer.DrawText(e.Graphics,labels[offset+i],face,new Rectangle(x+6,y,Math.Max(1,w-size-15),h),Color.Gainsboro,flags|TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(e.Graphics,counts[i],face,new Rectangle(x,y,w-6,h),Color.Gold,flags|TextFormatFlags.Right);
+       }
+       break;
+      }
      }
     }
    };
