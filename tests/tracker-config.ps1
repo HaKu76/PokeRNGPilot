@@ -4368,6 +4368,51 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }
    & $checkTeamGear $p $openedTrainer $trainerRows $teams[$trainerId][1] 'foe-slots 1 -1'
    $openedTrainer.Dispose()
+   $p.UpdateTeam($trainerRows,$null)
+   $postBattle=[string[]]$walking.Clone()
+   $postBattle[0]='1000 0'
+   $p.UpdateTeam($postBattle,$null)
+   $t.GetField('pick',$f).SetValue($p,0)
+   $trainerFooter=$t.GetProperty('TrainerSummaryView',$f)
+   if(!$trainerFooter.GetValue($p) -or $t.GetMethod('Hit',$f).Invoke($p,@(115,220)) -ne 607){throw "Trainer summary $code"}
+   $progressText=$t.GetMethod('TrainerSummaryText',$f).Invoke($p,@())
+   if($progressText -notmatch ' 0/'){throw "Unconfirmed win $progressText $code"}
+   $oldPanelWidth=$p.Width
+   $p.Width=300
+   $postImage=[Drawing.Bitmap]::new($p.Width,$p.Height)
+   try{
+    $p.DrawToBitmap($postImage,$p.ClientRectangle)
+    if($env:PRP_PREVIEW_DIR){$postImage.Save("$env:PRP_PREVIEW_DIR/trainer-end-$code.png")}
+   }finally{$postImage.Dispose();$p.Width=$oldPanelWidth}
+   & $pressPanel 115 220
+   $postDex=$t.GetField('dexPanel',$f).GetValue($p)
+   if(!$postDex){throw "Trainer summary jump $code"}
+   $postMethod=$postDex.Controls.Find('RouteMethod',$true)
+   if($postMethod.Length -and $postMethod[0].SelectedIndex -ne ($postMethod[0].Items.Count-1)){throw "Trainer filter $code"}
+   $postDex.Dispose()
+   $postToggle=$t.GetField('showTrainerSummary',$f)
+   $postToggle.SetValue($p,$false)
+   $disabledSummary=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
+   $postToggle.SetValue($p,$true)
+   $t.GetMethod('LoadOptions',$f).Invoke($p,(,$disabledSummary))
+   if($trainerFooter.GetValue($p)){throw "Trainer summary disabled $code"}
+   $postToggle.SetValue($p,$true)
+   $postBattle[0]='1299 0'
+   $p.UpdateTeam($postBattle,$null)
+   if(!$trainerFooter.GetValue($p)){throw "Early summary timeout $code"}
+   $postBattle[0]='1300 0'
+   $p.UpdateTeam($postBattle,$null)
+   if($trainerFooter.GetValue($p)){throw "Late summary timeout $code"}
+   $p.UpdateTeam($trainerRows,$null)
+   $postBattle[0]='1400 0'
+   $p.UpdateTeam($postBattle,$null)
+   $postBattle[0]='1399 0'
+   $p.UpdateTeam($postBattle,$null)
+   if($trainerFooter.GetValue($p)){throw "Rewind summary $code"}
+   $p.UpdateTeam([string[]]$trainerRows[0..11],$null)
+   $postBattle[0]='1600 0'
+   $p.UpdateTeam($postBattle,$null)
+   if($trainerFooter.GetValue($p)){throw "Wild summary $code"}
    $p.UpdateTeam($walking,$null)
    if($t.GetField('opposingTrainer',$f).GetValue($p)){throw "Stale trainer $code"}
    $hide=$t.GetField('hideUnbeaten',$f)
@@ -4428,6 +4473,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $localCount=if($fr){'0/7'}elseif($code -eq 'BPEJ'){'0/5'}else{'1/8'}
    if($t.GetMethod('AreaProgress',$f).Invoke($p,@($here)) -ne $expected){throw "area count $code"}
    if($t.GetMethod('TrainerProgress',$f).Invoke($p,@($here)) -ne $localCount){throw "floor count $code"}
+   $t.GetMethod('OpenFilteredDex',$f).Invoke($p,@('R',$ix,'@trainers'))
+   $areaPanel=$t.GetField('dexPanel',$f).GetValue($p)
+   $areaMethods=$areaPanel.Controls.Find('RouteMethod',$true)
+   if($areaMethods.Length -and $areaMethods[0].SelectedIndex -ne ($areaMethods[0].Items.Count-1)){throw "Area trainer filter $code"}
+   $areaPanel.Dispose()
    $rosterTotal=0
    $rosterWon=0
    $localIds=@{}

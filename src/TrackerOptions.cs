@@ -748,6 +748,7 @@ public partial class Pilot {
    rows.Add("rotateField="+(rotateField?1:0));
    rows.Add("rotateDamage="+(rotateDamage?1:0));
    rows.Add("rotateStages="+(rotateStages?1:0));
+   rows.Add("showTrainerSummary="+(showTrainerSummary?1:0));
    rows.Add("showRoute="+(showRoute?1:0));
    rows.Add("pedometer="+(pedometer?1:0));rows.Add("rotation="+rotation);rows.Add("stepGoal="+stepGoal);
    rows.Add("badgeLayout="+badgeLayout);rows.Add("badgeRegion="+badgeRegion);
@@ -805,6 +806,7 @@ public partial class Pilot {
    rotateField=get("rotateField",1,1)>0;
    rotateDamage=get("rotateDamage",1,1)>0;
    rotateStages=get("rotateStages",1,1)>0;
+   showTrainerSummary=get("showTrainerSummary",1,1)>0;
    showRoute=get("showRoute",1,1)>0;
    pedometer=get("pedometer",0,1)>0;rotation=get("rotation",2,5);stepGoal=get("stepGoal",0,999999);
    badgeLayout=get("badgeLayout",0,TwoRegions?5:3);badgeRegion=get("badgeRegion",0,3);
@@ -1193,6 +1195,7 @@ public partial class Pilot {
      combo(UI.T("头像","Portrait"),portraits.Split('|'),iconSet,n=>{iconSet=n;preview.Invalidate();});
      combo(UI.T("头像朝向","Direction"),UI.T("正面|向左|向右|背面","Front|Left|Right|Back").Split('|'),direction,n=>{direction=n;preview.Invalidate();});
      combo(UI.T("徽章","Badges"),UI.T("全部|已获得|隐藏","All|Earned|Hide").Split('|'),badgeStyle,n=>badgeStyle=n);
+     if(GbaTracker)toggle(UI.T("战后显示训练家进度","Trainer progress after battle"),showTrainerSummary,b=>showTrainerSummary=b);
      if(HasRouteLocation)toggle(UI.T("当前位置","Current location"),showRoute,b=>showRoute=b);
      if(hoenn||kanto){
       toggle(UI.T("场上状态","Field effects"),rotateField,b=>rotateField=b);

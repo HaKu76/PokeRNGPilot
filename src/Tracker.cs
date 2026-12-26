@@ -590,6 +590,42 @@ public partial class Pilot {
   }
   int currentRoute,footerPage=1;
   string routeSummary="";
+  // Ironmon Battle.endBattle: TrainerBattleEnded runs for 300 emulated frames.
+  bool showTrainerSummary=true;
+  int trainerBattleRoute;
+  uint? trainerEndFrame;
+  static readonly ushort[] trainerSword={6,10,22,44,88,176,8544,12992,7552,3840,5632,11008,12672};
+  void ExpireTrainerSummary(string header){
+   if(!trainerEndFrame.HasValue)return;
+   uint frame;
+   if(uint.TryParse(header.Split(' ')[0],out frame)&&frame>=trainerEndFrame.Value&&frame-trainerEndFrame.Value<300)return;
+   trainerEndFrame=null;
+   if(hover==607){hover=-1;tip.SetToolTip(this,"");}
+   Invalidate();
+  }
+  void UpdateTrainerSummary(string header,int previousRoute){
+   if(!GbaTracker)return;
+   if(previousRoute!=currentRoute||currentRoute==0||slots[0]==null){
+    trainerBattleRoute=0;trainerEndFrame=null;
+   }
+   if(currentRoute==0||slots[0]==null)return;
+   if(FirstFoe>=0){
+    trainerEndFrame=null;
+    if(opposingTrainer>0)trainerBattleRoute=currentRoute;
+    else if(catchState!=null)trainerBattleRoute=0;
+    return;
+   }
+   if(trainerBattleRoute==0)return;
+   uint frame;
+   if(trainerBattleRoute==currentRoute&&uint.TryParse(header.Split(' ')[0],out frame))
+    trainerEndFrame=frame;
+   trainerBattleRoute=0;
+  }
+  bool TrainerSummaryView{get{return CurrentFooter==3;}}
+  string TrainerSummaryText(){
+   var route=routes[currentRoute-1];
+   return (route.region==""?UI.T("训练家  ","Trainers  "):UI.T("全区训练家  ","Area trainers  "))+AreaProgress(route);
+  }
   string lastLayout;
   int playerTile;
   int ReadPlayerTile(string line){
@@ -702,6 +738,8 @@ public partial class Pilot {
   int CurrentFooter{
    get{
     if(!(HasRoamers||SupportsSteps)||page!=ViewPage.Home||statsOpen||bagOpen||pick>=6||ViewedMember==null||FirstFoe>=0)return -1;
+    if(trainerEndFrame.HasValue&&showTrainerSummary&&currentRoute>0&&trainerBits!=null&&
+       routes[currentRoute-1].entries.Exists(e=>e[0]=="T"&&CountTrainer(e)))return 3;
     for(int i=0;i<3;i++){
      int n=((rotation==0?0:footerPage)+i)%3;
      if(n==0&&pedometer&&TotalSteps>=0&&(generation>=4||mapInfo!=null))return 0;
@@ -2649,7 +2687,7 @@ public partial class Pilot {
   }
   // A bench member has no battle stages. Keep the validated wild encounter accessible.
   bool CatchFooter{get{return catchState!=null&&page==ViewPage.Home&&!statsOpen&&!bagOpen&&ViewedMember!=null&&!StageView;}}
-  bool BadgeView{get{return !StageView&&!CatchFooter&&!((StepView||RouteView)&&badgeLayout==0)&&mask>=0&&badgeStyle!=2&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&ViewedMember!=null;}}
+  bool BadgeView{get{return !StageView&&!CatchFooter&&!((StepView||RouteView||TrainerSummaryView)&&badgeLayout==0)&&mask>=0&&badgeStyle!=2&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&ViewedMember!=null;}}
   Rectangle BadgeBody(Graphics g){
    const int top=33;
    int left=0,right=Width,upper=top,bottom=TrackerHeight;
@@ -2864,6 +2902,7 @@ public partial class Pilot {
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    wildLog.Clear();wildByMap.Clear();previewRoute=0;routePreviews.Clear();routeCards.Clear();HideRouteGrid();
    records.Clear();history.Clear();seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
+   trainerEndFrame=null;trainerBattleRoute=0;
    ReadRepel(null);stepsBase=0;footerPage=1;recordFile=file;last=null;scroll=0;
    recordReadFailed=false;
    if(file!=null&&File.Exists(file))ReadRecords(file,false);
@@ -3085,7 +3124,7 @@ public partial class Pilot {
     if(StageView&&(rotateStages||rotateDamage||rotateField)){
      AdvanceBattleStat();Invalidate();return;
     }
-    int shown=CurrentFooter;if(shown<0)return;
+    int shown=CurrentFooter;if(shown<0||shown==3)return;
     footerPage=(shown+1)%3;if(CurrentFooter!=shown)Invalidate();
    };
    SetupOptions();
@@ -3196,6 +3235,7 @@ public partial class Pilot {
     if(moveRow){SetMoveGrid((int)ViewedMember[12+2*(hit-10)],msg);return;}
     if(historyMove&&HistoryLink(hit-150)>0){SetMoveGrid(HistoryLink(hit-150),msg);return;}
     if(hit>=600&&hit<600+cubeCount)msg=species[CubeDex(hit-600)-1];
+    if(hit==607)msg=routes[currentRoute-1].title+" · "+TrainerSummaryText();
     if(hit==606)msg=UI.T("遇敌查询","Encounter Lookup")+" · "+species[CubeDex(cubeOrdinal-1)-1];
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
@@ -3263,6 +3303,7 @@ public partial class Pilot {
     }
     if(hit==18){NavigatePanel(15);return;}
     if(hit>=600&&hit<=605){CycleCubeEnemy(hit-600+1-cubeOrdinal);return;}
+    if(hit==607){OpenFilteredDex("R",currentRoute,"@trainers");return;}
     if(hit==606){OpenDex("W",CubeDex(cubeOrdinal-1));return;}
     if(hit==17||hit==56){
      HideRouteGrid();
@@ -3598,6 +3639,7 @@ public partial class Pilot {
    if(y>=Footer&&DamageView&&enemyMove>0&&x<(catchState==null?Width-82:Width-152))return 75;
    if(StageView&&y>=Footer)return 29;
    if(StageView&&x>=Width-122&&x<Width-82&&y>=50&&y<120)return 60+(y-50)/14;
+   if(y>=Footer&&TrainerSummaryView)return 607;
    if(y>=Footer&&RouteView)return 56;
    if(y>=Footer&&StepView)return x>=Width-58?55:54;
    if(y>=Footer)return 24;
@@ -3745,6 +3787,7 @@ public partial class Pilot {
    bool wildEncounter=knownTrainer&&NdsRows&&Array.IndexOf(data,"wild-encounter")>=0;
    string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+terrainLine+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
    ordinaryTriple=tripleLayout;
+   ExpireTrainerSummary(data[0]);
    if(last==key){AdvanceGbaButtons(data[0]);return;}
    int previousRoute=currentRoute;
    int previousFieldPage=fieldPage;
@@ -3910,6 +3953,11 @@ public partial class Pilot {
    }
    // Field rows can outlive the opponent during a transition. Resolve all
    // columns first so a vacant left slot does not erase a doubles battle.
+   UpdateTrainerSummary(data[0],previousRoute);
+   if(hover==607){
+    if(TrainerSummaryView)tip.SetToolTip(this,routes[currentRoute-1].title+" · "+TrainerSummaryText());
+    else{hover=-1;tip.SetToolTip(this,"");}
+   }
    if(FirstFoe<0)ReadField(null,null,null,null);
    else{
     ReadField(fieldStatus,sideStatus,effects,delayed,terrainLine,wrappedLine);
@@ -4709,6 +4757,13 @@ public partial class Pilot {
      if(showCatchRate)target+="   "+Item(catchState[11]>0?5:4);
      label(fitText(target,w-92),9,217,white);
      label(CatchCaption(),w-76,217,gold);
+    }else if(TrainerSummaryView){
+     for(int sy=0;sy<trainerSword.Length;sy++)for(int sx=0;sx<14;sx++)
+      if((trainerSword[sy]&(8192>>sx))!=0)box(9+sx,217+sy,1,1,green);
+     string progress=TrainerSummaryText()+" ›";
+     int room=(int)Math.Ceiling(g.MeasureString(progress,font,w,StringFormat.GenericTypographic).Width);
+     label(fitText(routes[currentRoute-1].title,w-room-48),29,217,white);
+     label(progress,w-room-10,217,hover==607?gold:green);
     }else if(RouteView){
      int routeX=w-(ds?120:166);
      var clip=g.Save();g.SetClip(new Rectangle(5,Footer,routeX-10,20));
@@ -4719,7 +4774,7 @@ public partial class Pilot {
      label(UI.T("目标 ","Goal ")+(stepGoal>0?stepGoal.ToString():"—"),Width/2-30,217,dim);
      label(Steps==0?UI.T("累计","Total"):UI.T("归零","Reset"),Width-53,217,gold);
     }
-    if(!StageView&&!CatchFooter&&!RouteView&&!StepView&&!BadgeView&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
+    if(!StageView&&!CatchFooter&&!RouteView&&!StepView&&!TrainerSummaryView&&!BadgeView&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
    }
   }
  }

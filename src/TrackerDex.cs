@@ -2171,6 +2171,7 @@ public partial class Pilot {
      var methods=new List<string>{""};
      foreach(var encounter in route.entries)
       if(encounter[0]=="W"&&!methods.Contains(encounter[2]))methods.Add(encounter[2]);
+     if(GbaTracker&&methods.Count>1&&route.entries.Exists(e=>e[0]=="T"))methods.Add("@trainers");
      string filterKey="";
      if(methods.Count>1 && !((generation>=6||CubeStats) && methods.Count==2)){
       string saved;
@@ -2185,7 +2186,7 @@ public partial class Pilot {
       var selector=new RouteSelector{Name="RouteMethod",AccessibleName=UI.T("遭遇类型","Encounter method"),
        DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=normal,ForeColor=Color.White};
       selector.Items.Add(UI.T("全部 · 地点资料","All location data"));
-      foreach(string method in methods)if(method!="")selector.Items.Add(EncounterName(method));
+      foreach(string method in methods)if(method!="")selector.Items.Add(method=="@trainers"?UI.T("训练家","Trainers"):EncounterName(method));
       selector.SelectedIndex=cursor;selector.DropDownWidth=Math.Max(width,280);
       selector.SetBounds(39,y+3,width-66,24);body.Controls.Add(selector);
       selector.SelectionChangeCommitted+=(sender,args)=>chooseMethod(selector.SelectedIndex);
@@ -2196,8 +2197,8 @@ public partial class Pilot {
      }
      SortedDictionary<int,WildSightings> observed=null;
      if(HasRouteLocation)wildByMap.TryGetValue(EncounterMap(route),out observed);
-     if(filterKey==""){
-     if(observed!=null){
+     if(filterKey==""||filterKey=="@trainers"){
+     if(filterKey==""&&observed!=null){
       row(WildHeading(route,observed),gold);
       foreach(int wildDex in WildOrder(observed))jump("P",wildDex,WildCaption(observed[wildDex])+"    ");
      }
