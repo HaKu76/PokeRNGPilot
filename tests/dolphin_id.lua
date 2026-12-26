@@ -1,5 +1,7 @@
 -- Replay the GC6J name prompt without opening Dolphin or touching saves.
 local seed,trainer=0x6fdbc534,57913|(56561<<16)
+local pauses=0
+function PauseEmulation() pauses=pauses+1 end
 local saves,loads,presses=0,0,0
 local request=true
 local header
@@ -230,7 +232,11 @@ do
  onStateSaved()
  for i=1,8 do onScriptUpdate() end
  assert(header:find("GC6J 6 "),header)
+ local previous=pauses
  pid=1234
  onScriptUpdate()
  assert(header:find("GC6J 4 "),header)
+ assert(pauses==previous+1)
+ for i=1,8 do onScriptUpdate() end
+ assert(pauses==previous+1)
 end

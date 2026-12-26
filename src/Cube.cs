@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -125,6 +125,7 @@ public partial class Pilot {
   readonly CheckBox nextBird=new CheckBox{Text=UI.T("顺延到下一异色","Next shiny"),Checked=true};
   int[] birdRows;
   bool birdRolling,birdSent;
+  uint birdLast;
   int birdBatch,birdMask;
   string BirdCommand(int selected){
    birdRolling=nextBird.Checked&&data[selected+8]!=0;
@@ -147,7 +148,7 @@ public partial class Pilot {
     int[] iv=Values(data[k+5]);uint packed=0;
     for(int j=0;j<6;j++)packed|=(uint)iv[powerOrder[j]]<<(j*5);
     cmd.AppendFormat(" {0} {1} {2}",data[k+4],data[k+1],packed);
-    if(chosen.Count==0)cmd.AppendFormat(" {0} 0 1 358",identity);
+    if(chosen.Count==0)cmd.AppendFormat(" {0} 0 1 {1}",identity,internalId[data[k+2]]);
     chosen.Add(i);
     if(chosen.Count==512)break;
    }
@@ -157,7 +158,7 @@ public partial class Pilot {
   // Rebase each batch at the last tested seed. The original rollback stays in Lua.
   void ContinueBird(uint last){
    string file=Path.Combine(cube.Directory,"request");
-   if(birdSent||File.Exists(file))return;
+   if((birdSent&&birdLast==last)||File.Exists(file))return;
    var q=(uint[])query.Clone();
    q[4]=last;q[5]=1;q[6]=100000;
    if(q[10]==0)q[10]=3;
@@ -169,8 +170,12 @@ public partial class Pilot {
    string command=null;
    if(rows.Count>0){
     table.RowCount=0;
-    query=q;data=buffer;order=rows.ToArray();
-    seed.Text=last.ToString("X8");first.Value=1;count.Value=100000;
+    // Keep the original Seed and cumulative advances across local search batches.
+    uint elapsed=CubeDistance(query[4],last);
+    foreach(int k in rows)buffer[k]=unchecked(buffer[k]+elapsed);
+    query[5]=unchecked(elapsed+1);query[6]=q[6];
+    first.Maximum=uint.MaxValue;first.Value=query[5];count.Value=100000;
+    data=buffer;order=rows.ToArray();
     table.RowCount=order.Length;table.CurrentCell=table[0,0];
     summary.Text=order.Length.ToString("N0")+UI.T(" 条"," results");
     command=PackBirdRows(order[0],"28");
@@ -179,16 +184,32 @@ public partial class Pilot {
     // No matches in this interval. Advance without pressing A.
     uint end=last;
     for(int i=0;i<100000;i++)end=unchecked(end*214013u+2531011u);
-    command=size<0?"9 0 0 0 0":"29 "+end+" 0 0 "+identity+" 0 1 358";
+    command=size<0?"9 0 0 0 0":"29 "+end+" 0 0 "+identity+" 0 1 "+internalId[q[12]];
     birdRows=null;
     target.Text=UI.T("正在查找下一批异色","Searching for more shinies");
    }
    File.WriteAllText(file+".tmp",command,System.Text.Encoding.ASCII);
    File.Move(file+".tmp",file);
-   birdSent=true;birdBatch++;
+   birdLast=last;birdSent=true;birdBatch++;
   }
+  // PF Colosseum templates 0..4 are starters and distributions. Only
+  // the battle templates have an opposing team to verify.
+  bool ShadowBattle{get{return Cube&&!Spot&&Library.ColoRtc(code)&&CubeCategory==0&&species.SelectedIndex>=0&&species.SelectedIndex<templates.Count&&templates[species.SelectedIndex]>=9;}}
+  bool Yanma{get{return ShadowBattle&&code=="GC6J"&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==193;}}
   bool Swablu{get{return Cube&&!Spot&&code=="GC6J"&&terrain.SelectedIndex==0&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==333;}}
-  Image prizeImage,birdImage;
+  Image prizeImage,birdImage,croconawImage,bayleefImage,quilavaImage,yanmaImage;
+  Image BattleGuideImage{
+   get{
+    if(!ShadowBattle||code!="GC6J"||species.SelectedIndex>=dex.Count)return null;
+    switch(dex[species.SelectedIndex]){
+     case 159:return croconawImage;
+     case 153:return bayleefImage;
+     case 156:return quilavaImage;
+     case 193:return yanmaImage;
+     default:return null;
+    }
+   }
+  }
   static Image LoadCubeGuide(string name){
    string file=Resource(@"assets\guides\GC6J\"+name+".png");
    if(!File.Exists(file))return null;
@@ -464,9 +485,15 @@ public partial class Pilot {
     PaintModeBar(forward,back,cubeFill,false);
     cubeIds.Visible=cubeFill.Visible=false;
    }
-   if(code=="GC6J"&&!Spot){
+   if(Library.ColoRtc(code)&&!Spot){
     Put(Steps,nextBird,16,327,273,28);nextBird.Visible=false;
     statusTip.SetToolTip(nextBird,UI.T("按当前条件持续查找异色，直到命中或停止。取消勾选只尝试选中目标。","Keep searching for matching shinies until a hit or stop. Uncheck for the selected target only."));
+    species.SelectedIndexChanged+=(o,e)=>{
+     count.Maximum=Makuhita?10000000:ShadowBattle?1000000:100000;
+     LayoutSteps();
+    };
+   }
+   if(code=="GC6J"&&!Spot){
     var menu=new ContextMenuStrip{Font=Font};
     menu.Items.Add(UI.T("选择初始 Seed","Initial Seed"),null,(o,e)=>RestartCube());
     table.CellMouseDown+=(o,e)=>{
@@ -475,12 +502,14 @@ public partial class Pilot {
     };
     menu.Opening+=(o,e)=>{
      var pos=table.PointToClient(Cursor.Position);
-     e.Cancel=IsChannel||Working||cubeScanning||restartingCube||Selected<0||table.HitTest(pos.X,pos.Y).RowIndex<0||
-      (CubeSearch&&CubeTrainer!=identity);
+     menu.Items[0].Enabled=!IsChannel&&!Working&&!cubeScanning&&!restartingCube&&Selected>=0&&table.HitTest(pos.X,pos.Y).RowIndex>=0&&
+      (!CubeSearch||CubeTrainer==identity);
     };
     table.ContextMenuStrip=menu;
     Disposed+=(o,e)=>menu.Dispose();
     prizeImage=LoadCubeGuide("makuhita");birdImage=LoadCubeGuide("swablu");
+    croconawImage=LoadCubeGuide("croconaw");bayleefImage=LoadCubeGuide("bayleef");quilavaImage=LoadCubeGuide("quilava");yanmaImage=LoadCubeGuide("yanma");
+    scent.Disposed+=(o,e)=>{foreach(var image in new[]{croconawImage,bayleefImage,quilavaImage,yanmaImage})if(image!=null)image.Dispose();};
     scent.Disposed+=(o,e)=>{if(prizeImage!=null)prizeImage.Dispose();if(birdImage!=null)birdImage.Dispose();};
     scent.Visible=false;Put(Steps,scent,16,120,132,99);
     guide.Click+=(o,e)=>{
@@ -499,10 +528,6 @@ public partial class Pilot {
       help.ShowDialog(Steps);
      }
     };
-    species.SelectedIndexChanged+=(o,e)=>{
-     count.Maximum=Makuhita?10000000:Swablu?1000000:100000;
-     LayoutSteps();
-    };
    }
    if(Spot)ButtonAt(this,lookup,UI.T("遇敌查询","Encounters"),555,28,127,Lookup);
    direction.Enabled=false;direction.SelectedIndex=0;
@@ -516,10 +541,10 @@ public partial class Pilot {
   void RefreshCube(){
    if(cubeScanning||restartingCube)return;
    lookup.Enabled=!Working;
-   nextBird.Visible=Swablu&&!CubeSearch;
-   nextBird.Enabled=Swablu&&!Working&&Selected>=0&&data[Selected+8]!=0;
-   offsetLabel.Visible=offset.Visible=!Swablu||CubeSearch;
-   offset.Enabled=!Working&&!Swablu;
+   nextBird.Visible =ShadowBattle&&!CubeSearch;
+   nextBird.Enabled =ShadowBattle&&!Working&&Selected>=0&&data[Selected+8]!=0;
+   offsetLabel.Visible=offset.Visible=!ShadowBattle||CubeSearch;
+   offset.Enabled=!Working&&!ShadowBattle;
 
    if(cubeParty==null)return;
    game.Text=cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party");
@@ -567,7 +592,7 @@ public partial class Pilot {
     return;
    }
    guide.Cursor=Swablu?Cursors.Hand:Cursors.Default;
-   guide.Text=Swablu?UI.T("停在图示对话\n不要再按 A\n点击查看步骤","Wait here.\nDo not press A.\nClick for steps."):Makuhita?UI.T("停在 520 奖金页\n点击自动确认\n自动过帧并核对","Wait at the 520\nprize message.\nAuto confirm."):Spot?UI.T("按投食帧手动投食\n停在遇敌前，点击自动确认","Set the food manually.\nConfirm at the encounter."):initial?UI.T("停在名字确认前\n然后点击自动确认","Wait before confirming the name.\nClick Auto confirm."):
+   guide.Text=Yanma?UI.T("停在桥头对话\n不要再按 A\n点击自动确认","Wait at the bridge.\nDo not press A.\nAuto confirm."):BattleGuideImage!=null?UI.T("停在图示对话\n不要再按 A\n点击自动确认","Wait here.\nDo not press A.\nAuto confirm."):Swablu?UI.T("停在图示对话\n不要再按 A\n点击查看步骤","Wait here.\nDo not press A.\nClick for steps."):ShadowBattle?UI.T("试用：停在战斗前最后一句对话。\n不要按 A，点击自动确认。","Trial: wait at the last pre-battle line.\nClick Auto confirm instead of A."):Makuhita?UI.T("停在 520 奖金页\n点击自动确认\n自动过帧并核对","Wait at the 520\nprize message.\nAuto confirm."):Spot?UI.T("按投食帧手动投食\n停在遇敌前，点击自动确认","Set the food manually.\nConfirm at the encounter."):initial?UI.T("停在名字确认前\n然后点击自动确认","Wait before confirming the name.\nClick Auto confirm."):
     CubeCategory==1?UI.T("停在触发战斗的对话前\n然后点击自动确认","Wait before triggering battle.\nClick Auto confirm."):
     UI.T("停在领取或遇敌前\n然后点击自动确认","Wait at the last prompt.\nClick Auto confirm.");
   }
@@ -595,7 +620,7 @@ public partial class Pilot {
     uint left=uint.Parse(header[5]);
     cube.Seed=seed;cube.Frame=frame;UpdateCubeTrainer(id,lines);cube.Ready=true;cubeTime=stamp;
     cubeParty.UpdateTeam(lines);
-    if(Working&&Swablu&&birdRolling&&header.Length>=13){
+    if(Working&&ShadowBattle&&birdRolling&&header.Length>=13){
      if(phase==13){
       status.Text=UI.T("正在查找下一批异色","Searching for more shinies");
       ContinueBird(uint.Parse(header[12]));return;
@@ -603,19 +628,20 @@ public partial class Pilot {
      if(phase==8||phase==10)birdSent=false;
     }
     int candidate=0;
-    if(Working&&Swablu&&birdRows!=null&&header.Length>=13){
+    if(Working&&ShadowBattle&&birdRows!=null&&header.Length>=13){
      candidate=int.Parse(header[11]);
      if(candidate>0&&candidate<=birdRows.Length){
       int row=birdRows[candidate-1],k=order[row];
       if(data[k+4]==uint.Parse(header[12])&&(Selected!=k||birdBatch>1)){
        if(Selected!=k)table.CurrentCell=table[0,row];
-       target.Text=names[332]+"    "+natures[data[k+1]%25]+"\nPID  "+data[k+1].ToString("X8")+"\n"+UI.T("目标帧 ","Frame ")+data[k];
+       target.Text=names[data[k+2]-1]+"    "+natures[data[k+1]%25]+"\nPID  "+data[k+1].ToString("X8")+"\n"+UI.T("目标帧 ","Frame ")+data[k];
       }
      }
     }
     Report(new long[]{frame,0,seed,0,id,phase,0,left},null);
-    if(Working&&Swablu&&candidate>0&&birdRows!=null&&phase==8)
+    if(Working&&ShadowBattle&&candidate>0&&birdRows!=null&&phase==8)
      status.Text=String.Format(UI.T("第 {3} 批  {0}/{1}    剩余帧数 {2:N0}","Batch {3}  {0}/{1}    Left {2:N0}"),candidate,birdRows.Length,left,birdBatch);
+    if(Working&&Yanma&&phase==10)status.Text=UI.T("正在自动对话，等待核对 PID","Advancing dialogue to check PID");
     if(Working&&Makuhita&&header.Length>=11){
      int retries=int.Parse(header[10]);
      if(retries>=0)status.Text+="  "+UI.T("临近存档","Checkpoint")+(retries>0?UI.T("  重试 ","  Retry ")+retries:"");

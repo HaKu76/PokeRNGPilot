@@ -75,7 +75,8 @@ public partial class Pilot {
    bridgeDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","sessions",Guid.NewGuid().ToString("N"));
    Directory.CreateDirectory(bridgeDir);
    eggCheckpoint=Path.Combine(states,romCode+"-"+romRevision+"-egg-before.state");
-   var script="local pilotEggPath=[["+eggCheckpoint.Replace('\\','/')+"]]\n"+(Program.DebugMode?"local pilotDebug=true\n":"")+"local pilotDir=[["+bridgeDir.Replace('\\','/')+"/]]\n"+File.ReadAllText(Resource(@"scripts\emerald_native.lua"));
+   SyncAutoSound();
+   var script="local pilotAlerts=true\nlocal pilotEggPath=[["+eggCheckpoint.Replace('\\','/')+"]]\n"+(Program.DebugMode?"local pilotDebug=true\n":"")+"local pilotDir=[["+bridgeDir.Replace('\\','/')+"/]]\n"+File.ReadAllText(Resource(@"scripts\emerald_native.lua"));
    File.WriteAllText(Path.Combine(bridgeDir,"Pilot.lua"),script,new UTF8Encoding(false));
    var launch=new ProcessStartInfo(exe,"\""+path+"\""){WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false};
    launch.Arguments="-C \"savegamePath="+Path.GetDirectoryName(batteryPath)+"\" -C \"screenshotPath="+Library.ShotFolder(romCode)+"\" -C \"savestatePath="+states+"\" "+launch.Arguments;
@@ -101,7 +102,7 @@ public partial class Pilot {
    automation.MinimumSize=new Size(348,692);
    layoutIds();
    searchFast.Visible=false;
-   luaButton.Text=UI.T("脚本目录","Scripts");modeLabel.Text=UI.T("正在连接…","Connecting…");
+   modeLabel.Text=UI.T("正在连接…","Connecting…");
    nameHint.Text=nativeJapanese?UI.T("输入名字，光标停在 おわる\n然后点击生成 TID","Highlight おわる.\nClick Generate TID."):UI.T("输入名字，将光标移到确定\n然后点击生成 TID","Highlight Done.\nClick Generate TID.");
    dialogHint.Text=UI.T("请停在博士的最后一句\n然后点击生成 SID","Stop at the last prompt.\nClick Generate SID.");
    if(sidGuide.Image!=null)dialogHint.Text=UI.T("请停在此画面\n然后点击生成 SID","Stop here.\nClick Generate SID.");
@@ -112,9 +113,6 @@ public partial class Pilot {
   }
   if(mode==21||mode==22)OpenBattle(mode==22);
   else if(mode==1)OpenPair();else if(mode==4)OpenStarter();
- }
- void LocateBridge(){
-  Process.Start("explorer.exe","/select,\""+Path.Combine(bridgeDir,"Pilot.lua")+"\"");
  }
  [System.Runtime.InteropServices.DllImport("user32.dll")]
  static extern bool GetWindowRect(IntPtr hwnd,out Rectangle rect);
@@ -426,6 +424,11 @@ public partial class Pilot {
   if(active!=pauseTarget||active.Text!=ResumeHint)beforePause=active.Text==ResumeHint?UI.T("运行中","Running"):active.Text;
   pauseTarget=active;active.Text=ResumeHint;
  }
+ internal void SyncAutoSound(){
+  if(bridgeDir==null||!Directory.Exists(bridgeDir))return;
+  var file=Path.Combine(bridgeDir,"audible");
+  if(Alerts().StartsWith("1"))File.Delete(file);else File.WriteAllText(file,"1");
+ }
  int nativeAudio,requestedId,sidRetries;
  bool showTidPause,tidWasPaused;
  void ReadSidCalibration(long report,bool verified){
@@ -503,6 +506,14 @@ public partial class Pilot {
   try{NativeEvents();AlignNative();}catch(IOException){}
   string file=Path.Combine(bridgeDir,"frame");
   try{
+   string hit=Path.Combine(bridgeDir,"hit");
+   if(File.Exists(hit)){
+    string reason=File.ReadAllText(hit);
+    if(reason.Length!=0){
+     File.Delete(hit);
+     Library.NotifyHit(this,Library.GameName(romCode.Substring(0,3)),reason=="18");
+    }
+   }
    if(seedSearch!=null)seedSearch.PauseHint();
    if(showTidPause||busy||starterActive||FieldBusy||PairBusy){
     var signal=Path.Combine(bridgeDir,"muted");
@@ -604,11 +615,11 @@ public partial class Pilot {
     ContinueStarterPlan();
    if(!busy&&!HasTid&&lastGameTid!=null){
     lastGameTid=null;
-    if(calculator!=null&&!calculator.IsDisposed&&calculator.Visible)calculator.ReadGame();
+    if(calculator!=null&&!calculator.IsDisposed&&calculator.Visible)calculator.SyncTrainer();
    }
    if(!busy&&HasTid&&lastGameTid!=actualTid){
     lastGameTid=actualTid;
-    if(calculator!=null&&!calculator.IsDisposed&&calculator.Visible)calculator.ReadGame();
+    if(calculator!=null&&!calculator.IsDisposed&&calculator.Visible)calculator.SyncTrainer();
    }
    UpdateIdNavigation();
    modeLabel.Text="mGBA    TID "+(HasTid?actualTid.ToString("D5"):"—")+"    SID "+(!HasTrainerIds?"—":(data[1]>>16).ToString("D5"));

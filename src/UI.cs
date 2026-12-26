@@ -71,3 +71,59 @@ internal sealed class ResultOrder:System.Collections.IComparer {
   return direction*String.Compare(a,b,StringComparison.CurrentCulture);
  }
 }
+
+internal static class ResultExport {
+ internal static void Attach(Control view,ContextMenuStrip menu=null){
+  if(menu==null)menu=view.ContextMenuStrip;
+  if(menu==null){
+   menu=new ContextMenuStrip();
+   view.ContextMenuStrip=menu;
+   view.Disposed+=(s,e)=>menu.Dispose();
+  }
+  var csv=menu.Items.Add(UI.T("导出结果至CSV","Output Results to CSV"),null,(s,e)=>Save(view,true));
+  var txt=menu.Items.Add(UI.T("导出结果至TXT","Output Results to TXT"),null,(s,e)=>Save(view,false));
+  menu.Opening+=(s,e)=>csv.Enabled=txt.Enabled=Count(view)>0;
+ }
+ static int Count(Control view){
+  var grid=view as DataGridView;
+  if(grid!=null)return grid.RowCount-(grid.NewRowIndex<0?0:1);
+  var list=(ListView)view;
+  return list.VirtualMode?list.VirtualListSize:list.Items.Count;
+ }
+ static void Save(Control view,bool csv){
+  using(var dialog=new SaveFileDialog{Filter=csv?"CSV|*.csv":"TXT|*.txt",DefaultExt=csv?"csv":"txt",RestoreDirectory=true}){
+   if(dialog.ShowDialog(view)!=DialogResult.OK||view.IsDisposed||Count(view)==0)return;
+   string path=dialog.FileName,temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+   try{
+    using(var writer=new StreamWriter(temp,false,new System.Text.UTF8Encoding(true)))Write(view,writer,csv);
+    if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+   }catch(Exception ex){
+    try{File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}
+    MessageBox.Show(view,ex.Message,"PokeRNGPilot",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+   }
+  }
+ }
+ internal static void Write(Control view,TextWriter output,bool csv){
+  var grid=view as DataGridView;var list=view as ListView;
+  var columns=new System.Collections.Generic.SortedDictionary<int,int>();
+  if(grid!=null){
+   foreach(DataGridViewColumn c in grid.Columns)if(c.Visible)columns.Add(c.DisplayIndex,c.Index);
+  }else foreach(ColumnHeader c in list.Columns)if(c.Width>0)columns.Add(c.DisplayIndex,c.Index);
+  int count=Count(view);
+  for(int r=-1;r<count;r++){
+   var item=list!=null&&r>=0?list.Items[r]:null;
+   var row=grid!=null&&r>=0?grid.Rows.SharedRow(r):null;
+   bool first=true;
+   foreach(int c in columns.Values){
+    if(!first)output.Write(csv?',':'\t');
+    first=false;
+    string value;
+    if(grid!=null)value=r<0?grid.Columns[c].HeaderText:Convert.ToString(row.Cells[c].GetEditedFormattedValue(r,DataGridViewDataErrorContexts.Formatting));
+    else value=r<0?list.Columns[c].Text:c<item.SubItems.Count?item.SubItems[c].Text:"";
+    if(csv)output.Write("\""+value.Replace("\"","\"\"")+"\"");
+    else output.Write(value.Replace("\r\n"," ").Replace('\r',' ').Replace('\n',' ').Replace('\t',' '));
+   }
+   output.WriteLine();
+  }
+ }
+}

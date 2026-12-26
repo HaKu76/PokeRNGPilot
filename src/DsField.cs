@@ -20,6 +20,10 @@ public partial class Pilot {
   if(dsField.Working){dsField.Reveal();return false;}
   dsField.Close();return true;
  }
+ internal void EditLinkedProfile(string path){
+  if(dsField!=null&&!dsField.IsDisposed&&!dsField.Working&&dsField.GamePath==path&&dsField.DsMode==0)
+   dsField.EditDsProfile();
+ }
  internal void OpenDsField(Process process,string code,string path,int mode){
   int kind=mode==4?0:mode==18?1:2;
   if(dsField!=null&&!dsField.IsDisposed&&dsField.GamePath==path&&dsField.DsMode==kind&&!dsField.DsExited){
@@ -237,6 +241,9 @@ public partial class Pilot {
   bool profileReady;
   string ProfileFile{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",code,"boot-profile.txt");}}
   [DllImport("pilot_pf3.dll")] internal static extern int dsBootKeys(uint keys,uint version,uint language,ulong mac,uint timer,uint hardware,uint day,uint start,uint count,[Out]ulong[] seeds);
+  // Hardware stays with the emulator. Keep trainer overrides separate for each save.
+  string LegacyTrainer{get{var lines=File.Exists(ProfileFile)?File.ReadAllLines(ProfileFile):new string[0];return lines.Length>3?lines[3]:"";}}
+  string TrainerFile{get{return Path.Combine(Path.GetDirectoryName(ProfileFile),"trainers",Path.GetFileName(Library.Battery(GamePath,code))+".txt");}}
   void LoadProfile(){
    try{
     if(Five&&DsStatic&&File.Exists(ProfileFile+".ivpath")){
@@ -248,7 +255,8 @@ public partial class Pilot {
     if(!File.Exists(ProfileFile))return;
     var p=File.ReadAllLines(ProfileFile);uint id;
     int counts;if(p.Length>=5&&int.TryParse(p[4],out counts)&&counts>0&&counts<512)buttonCounts=counts;
-    if(p.Length>=4&&uint.TryParse(p[3],out id))plannedTrainer=id;
+    string trainer=File.Exists(TrainerFile)?File.ReadAllText(TrainerFile):p.Length>=4?p[3]:"";
+    if(uint.TryParse(trainer,out id))plannedTrainer=id;
     profileReady=p.Length>=3&&ulong.TryParse(p[0],out bootMac)&&uint.TryParse(p[1],out bootTimer)&&uint.TryParse(p[2],out bootHardware)&&bootMac<(1UL<<48)&&bootTimer>0&&bootTimer<=65535&&bootHardware<=0xffffff&&ValidMac(bootMac.ToString("X12"));
     if(Five&&File.Exists(MacFile)&&CleanMac(File.ReadAllText(MacFile))!=bootMac.ToString("X12"))profileReady=false;
    }catch(IOException){}
@@ -282,7 +290,7 @@ public partial class Pilot {
    ulong n;
    return value.Length==12&&ulong.TryParse(value,NumberStyles.AllowHexSpecifier,null,out n)&&n!=0&&(n&(1UL<<40))==0;
   }
-  void EditDsProfile(){
+  internal void EditDsProfile(){
    using(var f=new Form{Text=UI.T("检索设置","Search settings"),Font=Font,Icon=Icon,BackColor=Color.White,ClientSize=new Size(420,Five?410:152),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
     var keyChecks=new CheckBox[9];
     if(Five){
@@ -311,7 +319,7 @@ public partial class Pilot {
       Directory.CreateDirectory(Path.GetDirectoryName(ProfileFile));
       if(custom.Checked)File.WriteAllText(MacFile,value);else File.Delete(MacFile);
       original=value;profileReady=false;
-      File.WriteAllLines(ProfileFile,new[]{"","","",plannedTrainer.ToString()});
+      File.WriteAllLines(ProfileFile,new[]{"","","",LegacyTrainer});
       return true;
      }catch(IOException ex){MessageBox.Show(f,ex.Message);return false;}
     };
@@ -409,7 +417,9 @@ public partial class Pilot {
        if(path!=null)File.WriteAllText(ProfileFile+".ivpath",path);
        else File.Delete(ProfileFile+".ivpath");
       }
-      File.WriteAllLines(ProfileFile,new[]{bootMac.ToString(),bootTimer.ToString(),bootHardware.ToString(),plannedTrainer.ToString(),buttonCounts.ToString()});
+      Directory.CreateDirectory(Path.GetDirectoryName(TrainerFile));
+      Pilot.Atomic(TrainerFile,System.Text.Encoding.UTF8.GetBytes(plannedTrainer.ToString()));
+      File.WriteAllLines(ProfileFile,new[]{bootMac.ToString(),bootTimer.ToString(),bootHardware.ToString(),LegacyTrainer,buttonCounts.ToString()});
      }catch(IOException ex){MessageBox.Show(f,ex.Message);return;}
      pfStarterSeeds=cache;pfCacheFile=path;
      if(pidFirst!=null&&use.Checked)pidFirst.Checked=false;
@@ -689,7 +699,7 @@ public partial class Pilot {
    if(!planPid&&!identity.HasValue&&shiny.SelectedIndex!=0){
     summary.Text=DsStatic?UI.T("请在检索设置中填写 TID/SID","Set trainer IDs in search settings"):UI.T("需要先读取训练家 ID","Read trainer IDs first.");return;
    }
-   q[7]=identity.GetValueOrDefault();q[8]=(uint)nature.Mask;q[9]=(uint)power.Mask;q[10]=(uint)shiny.SelectedIndex%4;
+   q[7]=identity.GetValueOrDefault();q[8]=(uint)nature.Mask;q[9]=PackedFilters();q[10]=(uint)shiny.SelectedIndex%4;
    if(planPid){q[45]|=q[10]<<16;if(!Five)q[45]|=0x40000;q[10]=0;}
    q[12]=dex[species.SelectedIndex];
    for(int i=0;i<12;i++){
@@ -1470,7 +1480,9 @@ public partial class Pilot {
    run.Enabled=left<=1000000;
    live.Text+="\n"+(left==0?UI.T("可以确认","Ready"):left>1000000?UI.T("请检查 Seed 和帧数","Check seed and frame"):UI.T("剩余帧数  ","Advance by  ")+left);
   }
+  readonly Library.AutoSound fieldSound=new Library.AutoSound();
   void LockDs(bool busy){
+   if(busy)fieldSound.Start(this,ds.Child);else fieldSound.Dispose();
    Working=busy;
    if(!busy){dsTimer.Interval=150;waiting=false;}
    foreach(Control c in Controls)c.Enabled=!busy;
@@ -1593,14 +1605,14 @@ public partial class Pilot {
      uint actualPid,trainer;
      if(fields.Length<30||!uint.TryParse(fields[1],out actualPid)||!uint.TryParse(fields[29],out trainer))continue;
      int shinyType=ShinyType(actualPid,trainer);
-     if(actualPid==pid&&trainer==ds.Id){LockDs(false);return;}
+     if(actualPid==pid&&trainer==ds.Id){LockDs(false);if(PartyIvs(data[j+5]).ToString()==fields[3])fieldSound.Hit(this,ds.Code,pilot.Home.DsChannel);return;}
      LockDs(false);
      status.Text=UI.T("未命中  PID ","Missed  PID ")+actualPid.ToString("X8")+
       (shinyType==0?"":shinyType==1?UI.T("  星星","  Star"):UI.T("  方块","  Square"));
      return;
     }
     if(record!=dexId+" "+pid+" "+packed)continue;
-    LockDs(false);status.Text=UI.T("PID 和个体值已核对","PID and IVs verified.");return;
+    LockDs(false);fieldSound.Hit(this,ds.Code,pilot.Home.DsChannel);status.Text=UI.T("PID 和个体值已核对","PID and IVs verified.");return;
    }
   }
  }

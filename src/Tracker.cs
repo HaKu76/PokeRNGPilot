@@ -1879,17 +1879,17 @@ public partial class Pilot {
   void RefreshMoveHover(){
    if(detailPointer.HasValue){
     var pointer=detailPointer.Value;
-    int hit=page==ViewPage.Home&&ViewedMember!=null&&customScreen==null&&detail>=0&&!bagOpen&&!statsOpen&&ViewedMember[12+2*detail]>0?Hit(pointer.X,pointer.Y):-1;
+    int hit=page==ViewPage.Home&&ViewedMember!=null&&detail>=0&&!bagOpen&&!statsOpen&&ViewedMember[12+2*detail]>0?Hit(pointer.X,pointer.Y):-1;
     if(hit!=48&&(hit<TargetRowHit||hit>=TargetRowHit+9))hit=-1;
     if(hit!=hover){hover=hit;Invalidate();}
     string text=hit<0?"":DetailHoverText(hit);
     if(tip.GetToolTip(this)!=text)tip.SetToolTip(this,text);
     Cursor=hit<0?Cursors.Default:Cursors.Hand;
-    if(detail<0||page!=ViewPage.Home||customScreen!=null)detailPointer=null;
+    if(detail<0||page!=ViewPage.Home)detailPointer=null;
     return;
    }
    if(hover<10||hover>13)return;
-   if(page!=ViewPage.Home||ViewedMember==null||customScreen!=null||detail>=0||bagOpen||statsOpen||ViewedMember[12+2*(hover-10)]<=0){
+   if(page!=ViewPage.Home||ViewedMember==null||detail>=0||bagOpen||statsOpen||ViewedMember[12+2*(hover-10)]<=0){
     hover=-1;tip.SetToolTip(this,"");return;
    }
    string message=MoveHoverText(hover);
@@ -2616,7 +2616,7 @@ public partial class Pilot {
    UI.T("种族值排行","Base stat rankings"),
    UI.T("快捷键","Shortcuts"),
    UI.T("能力标记计分板","Marking score sheet"),
-   UI.T("扩展管理","Extensions"),
+   UI.T("双方 HP 变化","Battle HP"),
    UI.T("游戏统计","Game statistics"),
    UI.T("操作说明","Controls")
   };
@@ -2645,7 +2645,7 @@ public partial class Pilot {
     case 5:ShowRankings();break;
     case 6:ShowOptions(3);break;
     case 7:ShowScores();break;
-    case 8:ShowExtensions();break;
+    case 8:ShowHp();break;
     case 9:ShowCounters();break;
     case 10:MessageBox.Show(this,UI.T("点击头像切换队员，点击招式查看详情。\n右键能力名称可标记加减，右键其他区域返回上一页。\n对战记录自动保存。","Click a portrait or move for details.\nRight-click a stat to mark it, or elsewhere to go back.\nLogs persist."));break;
    }
@@ -2709,11 +2709,8 @@ public partial class Pilot {
     footerPage=(shown+1)%3;if(CurrentFooter!=shown)Invalidate();
    };
    SetupOptions();
-   SetupExtensions();
-   MouseLeave+=(o,e)=>{HideLevelGrid();tabPointer=-1;detailPointer=null;hover=-1;extensionButtons=MouseButtons.None;ExtensionMouse(-1,-1,0);Invalidate();};
-   MouseUp+=(o,e)=>{extensionButtons&=~e.Button;ExtensionMouse(e.X,e.Y,0);};
+   MouseLeave+=(o,e)=>{HideLevelGrid();tabPointer=-1;detailPointer=null;hover=-1;Invalidate();};
    MouseWheel+=(o,e)=>{
-    if(ExtensionMouse(e.X,e.Y,e.Delta)||customScreen!=null)return;
     if(e.Delta==0||optionsPanel!=null||dexPanel!=null)return;
     int step=e.Delta<0?1:-1;
     if(Hit(e.X,e.Y)==56){
@@ -2727,11 +2724,6 @@ public partial class Pilot {
    };
    MouseMove+=(o,e)=>{
     tabPointer=-1;detailPointer=null;
-    extensionButtons=e.Button;
-    if(ExtensionMouse(e.X,e.Y,0)){
-     HideLevelGrid();hover=-1;Cursor=Cursors.Hand;tip.SetToolTip(this,"");return;
-    }
-    if(customScreen!=null){Cursor=Cursors.Default;return;}
     int hit=Hit(e.X,e.Y);
     if(page==ViewPage.Home&&detail>=0&&(hit==48||hit>=TargetRowHit&&hit<TargetRowHit+9))detailPointer=e.Location;
     if(hit!=hover){hover=hit;Invalidate();}
@@ -2813,14 +2805,6 @@ public partial class Pilot {
    MouseDown+=(o,e)=>{
     HideLevelGrid();
     Focus();
-    extensionButtons|=e.Button;
-    if(customScreen!=null){
-     ExtensionMouse(e.X,e.Y,0);
-     if(e.Button==MouseButtons.Right&&customScreen!=null)customScreen.Dispatch("@screenBack");
-     else if(e.Button==MouseButtons.Left&&customScreen!=null)ExtensionPointer(e.X,e.Y);
-     return;
-    }
-    if(ExtensionMouse(e.X,e.Y,0)&&e.Button!=MouseButtons.Left)return;
     int hit=Hit(e.X,e.Y);
     if(page==ViewPage.Home&&hit>=TargetRowHit&&hit<TargetRowHit+9&&e.Button!=MouseButtons.Right){
      int slot=hit-TargetRowHit;
@@ -2843,10 +2827,6 @@ public partial class Pilot {
      BackPanel();return;
     }
     if(e.Button!=MouseButtons.Left)return;
-    if(running.Count!=0&&ExtensionPointer(e.X,e.Y))return;
-    if(hit>=0&&running.Count!=0){
-     ExtensionInput(hit,e.X,e.Y);
-    }
     if(hit==DefenseToggle&&page==ViewPage.Defense){includeAbility=!includeAbility;tip.SetToolTip(this,DefenseToggleText());Invalidate();return;}
     if(page==ViewPage.Coverage&&hit>=100){CoverageClick(hit);return;}
     if(hit>=150&&hit<150+HistorySize&&(page==ViewPage.History||page==ViewPage.Seen)){
@@ -3035,7 +3015,7 @@ public partial class Pilot {
    return text;
   }
   void RefreshTabHover(){
-   if(tabPointer<0||customScreen!=null)return;
+   if(tabPointer<0)return;
    int hit=tabPointer<Width-57?HitBody(tabPointer,10):-1;
    hover=hit;
    Cursor=hit<0?Cursors.Default:Cursors.Hand;
@@ -3254,7 +3234,7 @@ public partial class Pilot {
    bool wildEncounter=knownTrainer&&NdsRows&&Array.IndexOf(data,"wild-encounter")>=0;
    string key=knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+fieldStatus+attack+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
    ordinaryTriple=tripleLayout;
-   if(last==key){AdvanceExtensions(data[0],Environment.TickCount);return;}
+   if(last==key){AdvanceGbaButtons(data[0]);return;}
    int previousRoute=currentRoute;
    int previousFieldPage=fieldPage;
    var words=namesLine==null?new string[0]:namesLine.Split(' ');
@@ -3264,10 +3244,6 @@ public partial class Pilot {
     bool flagsChanged=lastFlags!=wins||lastLayout!=layout||tile!=playerTile;
     playerTile=tile;
     SetRoute(layout,wins);
-    rivalName=rivalLine==null?"":DecodeName(rivalLine.Substring(11));
-    byte resultCode;
-    extensionOutcome=resultLine!=null&&byte.TryParse(resultLine.Substring(14),out resultCode)?resultCode:-1;
-    extensionBag=contents;extensionBalls=inventory;
     flagsChanged|=ReadFallenSlots(trainerParty,trainerStats);
     redrawTeam=flagsChanged;
    }
@@ -3418,8 +3394,8 @@ public partial class Pilot {
     AddBattlerEffects(previousFieldPage,generation==4&&delayed!=null&&delayed.Split(' ').Length==25);
    }
    if(showLeadViewer)RefreshLeadViewer();
-   AdvanceExtensions(data[0],Environment.TickCount);
-   UpdateExtensions();
+   AdvanceGbaButtons(data[0]);
+   RecordHp();
    if(refreshChart!=null)refreshChart();
    if(ViewedMember==null){pick=Math.Max(0,Array.FindIndex(slots,v=>v!=null));detail=-1;}
    SyncCoverage(false);
@@ -3476,16 +3452,12 @@ public partial class Pilot {
   }
   internal string Item(long id){return id<=0?"—":id<items.Length?items[id]:"#"+id;}
   protected override void OnPaint(PaintEventArgs e){
-   if(customScreen==null){
     drawingPartyTheme=PreparePartyTheme();
     try{
      if(drawingPartyTheme)e.Graphics.Clear(PanelColor("111113"));
      else if(blackBoxes)e.Graphics.Clear(Color.Black);
      DrawTracker(e);
     }finally{drawingPartyTheme=false;}
-   }
-   else e.Graphics.Clear(BackColor);
-   if(running.Count!=0)ExtensionRedraw(e.Graphics);
   }
   void DrawTracker(PaintEventArgs e){
    var g=e.Graphics;

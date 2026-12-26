@@ -134,6 +134,7 @@ public partial class Pilot {
   string runningText;
   public RsStep(Pilot p,Form parent,StepRail steps){
    pilot=p;host=parent;rail=steps;bot=p.Frlg;Name=bot?"SeedStep":"RtcStep";
+   ResultExport.Attach(seeds);
    if(bot){
     Controls.AddRange(new Control[]{multiple,cap,capTitle});
     cap.ValueChanged+=(o,e)=>{if(!pending&&!exact)FillOrigins();};
@@ -694,6 +695,9 @@ public partial class Pilot {
    syncInitial=fromGame.Checked;seedBox.ReadOnly=fromGame.Checked;invalidate(o,e);refreshSeed();
    if(!fromGame.Checked){seedBox.Focus();seedBox.SelectAll();}
   };
+  var genderFilter=new ComboBox{Name="Gender",DropDownStyle=ComboBoxStyle.DropDownList,DropDownWidth=150};
+  genderFilter.Items.AddRange(new[]{UI.T("任意","Any"),"♂","♀",UI.T("无性别","Genderless")});
+  genderFilter.SelectedIndex=0;genderFilter.SelectedIndexChanged+=invalidate;
   var ability=new ComboBox{Name="Ability",DropDownStyle=ComboBoxStyle.DropDownList};
   var power=new MultiFilter(UI.T("觉醒力量","Hidden Power"),powerTypes);
   var minPower=new NumericUpDown{Minimum=30,Maximum=70,Value=30,AccessibleName=UI.T("最低威力","Min power")};
@@ -702,7 +706,7 @@ public partial class Pilot {
   var dash=new Label{Text="–",TextAlign=ContentAlignment.MiddleCenter};
   ability.SetBounds(174,111,214,30);power.SetBounds(546,111,136,27);
   nature.SetBounds(16,111,148,27);shiny.SetBounds(398,111,138,30);
-  f.Controls.AddRange(new Control[]{ability,power,powerLabel,minPower,dash,maxPower});
+  f.Controls.AddRange(new Control[]{genderFilter,ability,power,powerLabel,minPower,dash,maxPower});
 
   ability.SelectedIndexChanged+=invalidate;power.Changed+=invalidate;
   minPower.ValueChanged+=invalidate;maxPower.ValueChanged+=invalidate;
@@ -734,7 +738,7 @@ public partial class Pilot {
   resetIV.Click+=(o,e)=>{perfect.SelectedIndex=0;for(int i=0;i<6;i++){bounds[0,i].Value=0;bounds[1,i].Value=31;}};
   Action<bool> enableInputs=enabled=>{
    initial.Enabled=maximum.Enabled=fromGame.Enabled=seedBox.Enabled=gen.Enabled=all.Enabled=enabled;
-   ability.Enabled=power.Enabled=minPower.Enabled=maxPower.Enabled=enabled;
+   genderFilter.Enabled=ability.Enabled=power.Enabled=minPower.Enabled=maxPower.Enabled=enabled;
    monitorButton.Enabled=enabled&&NativeRunning;
    offsetField.Enabled=perfect.Enabled=resetIV.Enabled=ivPanel.Enabled=category.Enabled=enabled;
    species.Enabled=method.Enabled=trigger.Enabled=nature.Enabled=shiny.Enabled=find.Enabled=grid.Enabled=enabled;
@@ -755,6 +759,7 @@ public partial class Pilot {
   var pidMenu=new ContextMenuStrip();
   var lookup=new ToolStripMenuItem(UI.T("用 PID 查 TID/SID","Find shiny IDs"));
   pidMenu.Items.Add(lookup);
+  ResultExport.Attach(grid,pidMenu);
   foreach(int type in new[]{3,1,2}){
    int selectedType=type;
    lookup.DropDownItems.Add(type==3?UI.T("星星/方块","Star/Square"):labels[type],null,(o,e)=>{
@@ -798,7 +803,7 @@ public partial class Pilot {
    }
    int required=IVRequirement(perfect);
    if(!EnoughPerfect(high,required)){note.Text=UI.T("个体值预设与上限冲突","Too many perfect IVs for these limits");return;}
-   int slot=ability.SelectedIndex-1,element=power.Mask;
+   int slot=ability.SelectedIndex-1,element=power.Mask,genderIndex=genderFilter.SelectedIndex;
    int minimum=(int)minPower.Value,powerLimit=(int)maxPower.Value;
    if(minimum>powerLimit){note.Text=UI.T("威力下限超过上限","Invalid power range");return;}
    bool method4=method.SelectedIndex==1;
@@ -837,6 +842,7 @@ public partial class Pilot {
      uint seed=page.Current,a=NextSeed(seed),b=NextSeed(a);
      uint pid=(a>>16)|(b&0xffff0000);
      if(slot>=0&&(pid&1)!=slot)continue;
+     if(genderIndex>0&&choice.Gender(pid)!=(genderIndex==1?"♂":genderIndex==2?"♀":"—"))continue;
      int kind=ShinyType(pid,trainer);
      if(!MatchesShiny(shinyFilter,kind))continue;
      if(filter!=0&&(filter&(1<<(int)(pid%25)))==0)continue;
@@ -1027,7 +1033,7 @@ public partial class Pilot {
   };
   caption(category,UI.T("分类","Category"));caption(species,UI.T("宝可梦","Pokémon"));
   caption(level,UI.T("等级","Level"));caption(trigger,UI.T("触发按键","Trigger"));
-  caption(nature,UI.T("性格","Nature"));caption(ability,UI.T("特性","Ability"));
+  caption(genderFilter,UI.T("性别","Gender"));caption(nature,UI.T("性格","Nature"));caption(ability,UI.T("特性","Ability"));
   caption(shiny,UI.T("异色","Shiny"));caption(power,UI.T("觉醒力量","Hidden Power"));
   caption(method,UI.T("生成方式","Method"));caption(initial,UI.T("初始帧","Initial frame"));
   caption(maximum,UI.T("最大帧数","Frame count"));
@@ -1090,7 +1096,7 @@ public partial class Pilot {
    }
    shift=gen.Checked?(stacked?-20:0):34;
    filters.SetBounds(16,180-shift,available,22);
-   place(nature,0,230,150);place(ability,160,230,171);place(shiny,341,230,151);place(power,502,230,164);
+   place(nature,0,230,127);place(genderFilter,137,230,97);place(ability,244,230,137);place(shiny,391,230,117);place(power,518,230,148);
    ivPanel.SetBounds(16,266-shift,available,98);
    foreach(var kv in matrix){
     var r=kv.Value;kv.Key.SetBounds(sx(r.X),r.Y,sx(r.Right)-sx(r.X),r.Height);

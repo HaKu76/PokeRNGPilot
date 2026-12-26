@@ -25,6 +25,9 @@ Test-Header '.rvz' @{0='RVZ';88='GXXE';116=[byte[]](0xc2,0x33,0x9f,0x3d)} 'GXXE'
 Test-Header '.cci' @{256='NCSD';288=[byte[]](32,0,0,0);16640='NCCH';16720='CTR-P-A2BA'} 'A2BA'
 Test-Header '.cxi' @{256='NCCH';336='CTR-P-EKJA'} 'EKJA'
 Test-Header '.cci' @{256='NCSD'} ''
+Test-Header '.app' @{256='NCCH';284=[byte[]](0,0,4,0);336='CTR-P-EK2A'} 'EK2A'
+Test-Header '.app' @{256='NCCH';284=[byte[]](14,0,4,0);336='CTR-P-EK2A'} ''
+Test-Header '.cia' @{256='NCCH';336='CTR-P-EK2A'} ''
 
 $dir=Split-Path (Resolve-Path $Exe).Path
 $catalog=$assembly.GetType("Library").GetMethod("DiscDatabase",[Reflection.BindingFlags]'NonPublic,Static').Invoke($null,@("$dir\assets\roms.tsv"))

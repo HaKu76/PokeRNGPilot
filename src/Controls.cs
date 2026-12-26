@@ -69,7 +69,22 @@ public partial class Pilot {
    k==Keys.Tab||k==Keys.Space||k==Keys.Enter||k==Keys.Back||k==Keys.ShiftKey||k==Keys.ControlKey||
    (k>=Keys.OemSemicolon&&k<=Keys.OemQuestion)||k==Keys.OemOpenBrackets||k==Keys.OemCloseBrackets;
  }
+ static string AlertFile{get{return Path.Combine(root,"automation-alerts.txt");}}
+ static readonly string HitWave=Path.Combine(root,"hit.wav");
+ static readonly System.Media.SoundPlayer hitPlayer=new System.Media.SoundPlayer(HitWave);
+ internal static void PlayHit(){
+  if(File.Exists(HitWave)){
+   try{hitPlayer.Load();hitPlayer.Play();return;}
+   catch(IOException){}catch(InvalidOperationException){}catch(TimeoutException){}catch(UnauthorizedAccessException){}
+  }
+  System.Media.SystemSounds.Asterisk.Play();
+ }
+ internal static string Alerts(){
+  try{if(File.Exists(AlertFile))return File.ReadAllText(AlertFile).Trim();}catch(IOException){}catch(UnauthorizedAccessException){}
+  return "110";
+ }
  class BindForm:Form {
+  public readonly CheckBox quiet=new CheckBox(),sound=new CheckBox(),popup=new CheckBox(),notice=new CheckBox();
   public Keys[] map;
   public readonly ComboBox shot=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
   Button[] buttons=new Button[14];int pending=-1;
@@ -111,7 +126,23 @@ public partial class Pilot {
     var other=new Button{Text=UI.T("预设2","Preset 2")};other.SetBounds(202,338,90,36);Controls.Add(other);
     other.Click+=(o,e)=>{pending=-1;map=(Keys[])preset2.Clone();Sync();};
    }
-   var ok=new Button(){Text=UI.T("保存","Save"),DialogResult=DialogResult.OK};ok.SetBounds(300,338,120,36);Controls.Add(ok);Sync();
+   var ok=new Button(){Text=UI.T("保存","Save"),DialogResult=DialogResult.OK};ok.SetBounds(300,338,120,36);Controls.Add(ok);
+   if(shared){
+    Text=UI.T("设置","Settings");ClientSize=new Size(440,540);
+    reset.Top=ok.Top=492;
+    foreach(Control c in Controls)if(c is Button&&c.Top==338)c.Top=492;
+    var flags=Alerts().PadRight(4,'1');
+    int i=0;
+    foreach(var check in new[]{quiet,sound,popup,notice}){
+     check.Text=new[]{UI.T("自动过帧时静音","Mute during automatic advances"),UI.T("击中目标后播放提示音","Play a sound on hit"),UI.T("击中目标后显示 Windows 通知","Show a Windows notification on hit"),UI.T("击中目标后显示应用提示窗","Show an in-app alert on hit")}[i];
+     check.Checked=flags[i]=='1';check.SetBounds(16,338+34*i++,check==sound?300:408,30);Controls.Add(check);
+    }
+    var preview=new Button{Text=UI.T("试听","Preview")};
+    preview.SetBounds(320,sound.Top,104,30);
+    preview.Click+=(s,e)=>PlayHit();
+    Controls.Add(preview);
+   }
+   Sync();
   }
  }
  static readonly string[] sharedNames={"A","B","Select","Start","Right","Left","Up","Down","R","L","X","Y"};
@@ -135,9 +166,11 @@ public partial class Pilot {
   try{
    using(var dialog=new BindForm(SharedMap(),true)){
     if(dialog.ShowDialog(Home)!=DialogResult.OK)return;
+    Atomic(AlertFile,System.Text.Encoding.ASCII.GetBytes((dialog.quiet.Checked?"1":"0")+(dialog.sound.Checked?"1":"0")+(dialog.popup.Checked?"1":"0")+(dialog.notice.Checked?"1":"0")));
     Atomic(ShotFile,System.Text.Encoding.ASCII.GetBytes(dialog.shot.Text));
     Atomic(SharedFile,System.Text.Encoding.UTF8.GetBytes(string.Join(",",dialog.map)));
     LoadSharedKeys(dialog.map);
+    SyncAutoSound();
    }
   }catch(Exception ex){MessageBox.Show(Home,ex.Message);}
  }

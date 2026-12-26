@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -80,18 +81,18 @@ public partial class Pilot {
   internal readonly Form Steps;
   readonly TextBox seed=new TextBox{Text="00000000",MaxLength=8,CharacterCasing=CharacterCasing.Upper};
   readonly NumericUpDown first=new NumericUpDown{Maximum=1000000000},count=new NumericUpDown{Minimum=1,Maximum=100000,Value=100000};
-  readonly NumericUpDown tid=new NumericUpDown{Maximum=65535},sid=new NumericUpDown{Maximum=65535};
+  readonly IdFilterPanel filter=new IdFilterPanel();
   readonly CheckBox predict=new CheckBox{Text=UI.T("仅显示预计可达结果","Reachable only")};
   int NamingSteps{get{return code=="GC6E"?73:79;}}
   bool Predicting{get{return Library.ColoRtc(code)&&predict.Checked;}}
   uint[] inputs;
   readonly NumericUpDown offset=new NumericUpDown{Maximum=10000};
-  readonly CheckBox ft=new CheckBox{Text="TID"},fs=new CheckBox{Text="SID"};
+
   readonly DataGridView grid=new DataGridView();
   readonly Label summary=new Label(),status=new Label(),target=new Label(),live=new Label();
   readonly Button game=new Button(),run=new Button(),read=new Button(),find=new Button(),dates=new Button();
   readonly Panel pidInputs=new Panel{Visible=false,BackColor=Color.White};
-  readonly NumericUpDown requestedTid=new NumericUpDown{Maximum=65535};
+  readonly IdListBox requestedTid=new IdListBox();
   readonly TextBox requestedPid=new TextBox{MaxLength=8,CharacterCasing=CharacterCasing.Upper};
   readonly ComboBox shinyFilter=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
   readonly NumericUpDown pidStart=new NumericUpDown{Maximum=999873,Value=5000};
@@ -122,27 +123,29 @@ public partial class Pilot {
    Text=Library.GameName(id.Substring(0,3))+UI.T(" TID/SID 乱数"," TID/SID");
    Icon=owner.Icon;Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
    ClientSize=new Size(475,582);MinimumSize=Size;
-   AddLabel(this,gc?"Seed":UI.T("初始 Seed","Initial seed"),16,14,141);AddLabel(this,UI.T("起始帧","Start"),166,14,140);
-   AddLabel(this,UI.T("搜索数量","Count"),316,14,140);
-   Controls.AddRange(new Control[]{seed,first,count,ft,fs,tid,sid,grid,summary});
-   seed.SetBounds(16,39,138,30);first.SetBounds(166,39,138,30);count.SetBounds(316,39,142,30);
-   ft.SetBounds(16,76,116,23);fs.SetBounds(166,76,116,23);
-   tid.SetBounds(16,101,138,28);sid.SetBounds(166,101,138,28);
-   Setup(this,find,UI.T("生成","Generate"),316,91,142,38,()=>Generate(false));owner.Primary(find);
-   Setup(this,read,gc?UI.T("读取当前 Seed","Read seed"):UI.T("读取初始 Seed","Read initial seed"),16,145,213,34,()=>{
+   AddLabel(this,UI.T("乱数信息","RNG Info"),16,5,200);
+   AddLabel(this,UI.T("筛选项","Filters"),245,5,200);
+   AddLabel(this,gc?"Seed":UI.T("初始 Seed","Initial seed"),16,36,96);
+   AddLabel(this,UI.T("初始帧","Initial Advances"),16,72,96);
+   AddLabel(this,UI.T("搜索数量","Count"),16,108,96);
+   Controls.AddRange(new Control[]{seed,first,count,filter,grid,summary});
+   filter.SetBounds(245,33,214,146);filter.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
+   seed.SetBounds(114,33,115,29);first.SetBounds(114,69,115,29);count.SetBounds(114,105,115,29);
+   Setup(this,find,UI.T("生成","Generate"),16,143,213,36,()=>Generate(false));owner.Primary(find);
+   Setup(this,read,gc?UI.T("读取当前 Seed","Read seed"):UI.T("读取初始 Seed","Read initial seed"),16,187,213,34,()=>{
     if(!valid)return;
     if(!gc)first.Maximum=uint.MaxValue;
     seed.Text=AdvanceSeed(current,unchecked(0u-currentAdvance)).ToString("X8");
     first.Value=currentAdvance;Generate(false);
    });
-   Setup(this,dates,gc?UI.T("TID/SID 反查 Seed","Find Seed by TID/SID"):UI.T("反查启动日期","Find boot time"),238,145,220,34,()=>{if(gc)FindIdSeeds();else Generate(true);});
-   summary.SetBounds(16,187,442,27);
+   Setup(this,dates,gc?UI.T("TID/SID 反查 Seed","Find Seed by TID/SID"):UI.T("反查启动日期","Find boot time"),238,187,220,34,()=>{if(gc)FindIdSeeds();else Generate(true);});
+   summary.SetBounds(16,229,442,27);
    if(Library.ColoRtc(code)){
-    predict.SetBounds(264,186,194,27);predict.Checked=true;
+    predict.SetBounds(264,228,194,27);predict.Checked=true;
     Controls.Add(predict);summary.Width=246;
     count.Maximum=1000000;
    }
-   grid.SetBounds(16,217,442,347);grid.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right;
+   grid.SetBounds(16,259,442,305);grid.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right;
    grid.AllowUserToAddRows=grid.AllowUserToDeleteRows=grid.AllowUserToResizeRows=false;
    grid.VirtualMode=true;grid.ReadOnly=true;grid.RowHeadersVisible=false;grid.MultiSelect=false;
    grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;
@@ -156,24 +159,24 @@ public partial class Pilot {
     int column=grid.Columns.Add("bootSeed","Seed");
     grid.Columns[column].Visible=false;
     grid.Columns[column].SortMode=DataGridViewColumnSortMode.Programmatic;
-    pidInputs.SetBounds(0,0,475,141);
+    pidInputs.SetBounds(0,0,475,170);
     Controls.Add(pidInputs);pidInputs.BringToFront();
     fixTid.SetBounds(16,10,95,28);pidInputs.Controls.Add(fixTid);
     AddLabel(pidInputs,"PID",120,14,112);
     AddLabel(pidInputs,UI.T("异色","Shiny"),241,14,111);
     AddLabel(pidInputs,UI.T("初始帧","Start"),361,14,97);
-    requestedTid.SetBounds(16,39,95,30);requestedPid.SetBounds(120,39,112,30);
+    requestedTid.SetBounds(16,39,95,76);requestedPid.SetBounds(120,39,112,30);
     shinyFilter.SetBounds(241,39,111,30);pidStart.SetBounds(361,39,97,30);pidInputs.Controls.Add(pidStart);
     shinyFilter.Items.AddRange(UI.T("星星/方块|星星|方块","Star/Square|Star|Square").Split('|'));
     pidInputs.Controls.AddRange(new Control[]{requestedTid,requestedPid,shinyFilter});
     var searchPid=new Button();
-    Setup(pidInputs,searchPid,UI.T("检索","Search"),310,87,148,38,SearchPid);owner.Primary(searchPid);
-    Setup(pidInputs,new Button(),UI.T("返回 TID/SID","Back to TID/SID"),16,87,190,38,()=>{
+    Setup(pidInputs,searchPid,UI.T("检索","Search"),310,122,148,38,SearchPid);owner.Primary(searchPid);
+    Setup(pidInputs,new Button(),UI.T("返回 TID/SID","Back to TID/SID"),16,122,190,38,()=>{
      ShowPidInputs(false);grid.Columns[0].HeaderText=UI.T("帧","Frame");
      grid.RowCount=0;grid.Columns[5].Visible=false;grid.Columns[4].FillWeight=145;grid.Columns[3].HeaderText="TSV";
      Generate(false);
     });
-    Setup(pidInputs,returnTarget,"",214,87,88,38,()=>{
+    Setup(pidInputs,returnTarget,"",214,122,88,38,()=>{
      if(Working)return;
      if(wildTarget)pilot.OpenField(false);else pilot.OpenStarter();
     });
@@ -181,7 +184,7 @@ public partial class Pilot {
     EventHandler reset=(o,e)=>{if(pidMode&&!Working){grid.RowCount=0;summary.Text="";Selected();}};
     pidStart.ValueChanged+=reset;
     fixTid.CheckedChanged+=(o,e)=>{requestedTid.Enabled=fixTid.Checked;pidStart.Enabled=!fixTid.Checked;reset(o,e);};
-    requestedTid.ValueChanged+=reset;requestedPid.TextChanged+=reset;shinyFilter.SelectedIndexChanged+=reset;
+    requestedTid.TextChanged+=reset;requestedPid.TextChanged+=reset;shinyFilter.SelectedIndexChanged+=reset;
    }
    grid.CellValueNeeded+=(o,e)=>{
     int j=Index(e.RowIndex);
@@ -236,7 +239,7 @@ public partial class Pilot {
     rail.ParametersAt(173);
    }
    int value;
-   if(File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out value)&&value>=0&&value<=10000)offset.Value=value;
+   if(!code.StartsWith("GC6")&&File.Exists(setting)&&int.TryParse(File.ReadAllText(setting),out value)&&value>=0&&value<=10000)offset.Value=value;
    else if(!gc){
     string defaults=Resource(@"assets\gen3\offsets.txt");
     if(File.Exists(defaults))foreach(string line in File.ReadLines(defaults)){
@@ -247,6 +250,7 @@ public partial class Pilot {
     }
    }
    offset.ValueChanged+=(o,e)=>{
+    if(code.StartsWith("GC6"))return;
     try{Directory.CreateDirectory(Path.GetDirectoryName(setting));File.WriteAllText(setting,offset.Value.ToString());}
     catch(IOException ex){status.Text=ex.Message;}
    };
@@ -256,8 +260,8 @@ public partial class Pilot {
    Setup(Steps,run,UI.T("自动确认","Auto confirm"),155,y+260,157,40,Submit);owner.Primary(run);rail.PinActions(run,game);
    grid.SelectionChanged+=(o,e)=>Selected();
    EventHandler changed=(o,e)=>{if(!Working){grid.RowCount=0;EndIdSearch();summary.Text="";Selected();}};
-   ft.CheckedChanged+=changed;fs.CheckedChanged+=changed;seed.TextChanged+=changed;
-   tid.ValueChanged+=changed;sid.ValueChanged+=changed;count.ValueChanged+=changed;first.ValueChanged+=changed;
+   filter.Editor.TextChanged+=changed;seed.TextChanged+=changed;
+   count.ValueChanged+=changed;first.ValueChanged+=changed;
    if(Library.ColoRtc(code)){
     var rtcMenu=new ContextMenuStrip{Font=Font};
     rtcMenu.Items.Add(UI.T("选择初始 Seed","Initial Seed"),null,(o,e)=>RestartIds());
@@ -267,9 +271,13 @@ public partial class Pilot {
     };
     rtcMenu.Opening+=(o,e)=>e.Cancel=Working||restartingIds||grid.CurrentCell==null;
     grid.ContextMenuStrip=rtcMenu;Disposed+=(o,e)=>rtcMenu.Dispose();
-    offset.Enabled=false;
-    predict.CheckedChanged+=(o,e)=>{offset.Enabled=!Predicting;Generate(false);};
+    var dynamicOffset=new Label{Text=UI.T("动态校准","Dynamic"),Bounds=offset.Bounds,TextAlign=ContentAlignment.MiddleLeft};
+    Steps.Controls.Add(dynamicOffset);
+    Action showOffset=()=>{offset.Visible=offset.Enabled=!Predicting;dynamicOffset.Visible=Predicting;};
+    showOffset();
+    predict.CheckedChanged+=(o,e)=>{showOffset();Generate(false);};
    }
+   ResultExport.Attach(grid);
    timer.Tick+=(o,e)=>Poll();
    Steps.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!Working)Steps.Hide();}};
    FormClosing+=(o,e)=>{if(Working&&e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
@@ -320,7 +328,7 @@ public partial class Pilot {
   }
   void ShowPidInputs(bool show){
    if(show==pidMode)return;
-   int dy=show?-46:46;
+   int dy=show?-53:53;
    foreach(Control c in Controls)if(c!=grid&&c!=summary&&c!=pidInputs)c.Visible=!show;
    pidMode=pidInputs.Visible=show;
    summary.Top+=dy;grid.SetBounds(grid.Left,grid.Top+dy,grid.Width,grid.Height-dy);
@@ -336,7 +344,7 @@ public partial class Pilot {
    returnTarget.Text=wild?UI.T("回野生","Wild"):UI.T("回定点","Static");
    fixTid.Checked=false;
    requestedPid.Text=pid.ToString("X8");
-   if(ft.Checked)requestedTid.Value=tid.Value;
+   if(filter.Mode==0&&filter.Editor.TextLength!=0)requestedTid.Text=filter.Editor.Text;
    shinyFilter.SelectedIndex=type==3?0:type;
    SearchPid();grid.Focus();
   }
@@ -348,8 +356,14 @@ public partial class Pilot {
    if(requestedPid.Text.Length!=8||!uint.TryParse(requestedPid.Text,System.Globalization.NumberStyles.HexNumber,null,out pid)){
     summary.Text=UI.T("请输入 8 位十六进制 PID","Enter an 8-digit hexadecimal PID");return;
    }
-   rows=new uint[128*6];
-   int n=fixTid.Checked?rsPidDates((uint)requestedTid.Value,pid,rows):FreeTidPlans(pid,shinyFilter.SelectedIndex,(uint)pidStart.Value,rows);
+   int n=0;
+   if(fixTid.Checked){
+    if(!requestedTid.Parse(summary,"TID"))return;
+    n=Dates(requestedTid,pid);
+   }else{
+    rows=new uint[128*6];
+    n=FreeTidPlans(pid,shinyFilter.SelectedIndex,(uint)pidStart.Value,rows);
+   }
    if(n<0){summary.Text=UI.T("无法计算","Calculation failed");return;}
    var matches=new System.Collections.Generic.List<int>();
    for(int i=0;i<n;i++){
@@ -382,7 +396,7 @@ public partial class Pilot {
     if(calls>=from&&used>0){
      uint goal=unchecked(v*0xdd867b21u+0xd252c5a8u);
      uint one=GameCubeNext(goal),pair=(one>>16)|(GameCubeNext(one)&0xffff0000u);
-     if((!ft.Checked||(pair&65535)==tid.Value)&&(!fs.Checked||(pair>>16)==sid.Value)){
+     if(filter.Match(pair)){
       int j=3*size;
       rows[j]=calls;rows[j+1]=pair;rows[j+2]=goal;inputs[size++]=input;
      }
@@ -399,22 +413,26 @@ public partial class Pilot {
   }
   void FindIdSeeds(){
    if(!gc||Working)return;
-   if(!ft.Checked&&!fs.Checked){
-    summary.Text=UI.T("请勾选 TID 或 SID","Check TID or SID");return;
+   if(!filter.Parse(summary))return;
+   if(filter.Tids.Count+filter.Sids.Count==0){
+    summary.Text=UI.T("请输入 TID、SID 或 TID/SID","Enter TID, SID or TID/SID");return;
    }
    grid.RowCount=0;byDate=false;inputs=null;idSearch=true;
    grid.Columns[0].Visible=false;predict.Visible=false;
    foreach(DataGridViewColumn col in grid.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
    var matches=new System.Collections.Generic.List<uint>();
-   bool useTid=ft.Checked,useSid=fs.Checked;
-   uint high=(uint)(useTid?tid.Value:sid.Value)<<16;
-   uint wantedSid=(uint)sid.Value;
+   bool useTid=filter.Tids.Count!=0;
+   var keys=useTid?filter.Tids:filter.Sids;
+   if(keys.Count>16){summary.Text=(useTid?"TID":"SID")+" ≤ 16 "+UI.T("个","values");return;}
+   foreach(uint id in keys){
+   uint high=id<<16;
    for(uint low=0;low<65536;low++){
     uint draw=high|low;
     uint one=useTid?draw:unchecked((draw-2531011u)*0xb9b33155u);
     uint two=GameCubeNext(one);
-    if(useSid&&(two>>16)!=wantedSid)continue;
+    if(!filter.Match((one>>16)|(two&0xffff0000u)))continue;
     matches.Add(unchecked((one-2531011u)*0xb9b33155u));
+   }
    }
    rows=new uint[matches.Count*3];order=new int[matches.Count];
    for(int i=0;i<matches.Count;i++){
@@ -426,6 +444,16 @@ public partial class Pilot {
    Selected();
    if(matches.Count==0)status.Text=UI.T("请更换 TID 或 SID，扩大帧数范围无效。","Change TID or SID. A wider range will not help.");
   }
+  int Dates(IdListBox source,uint? pid){
+   var result=new List<uint>();
+   uint[] buffer=new uint[128*6];
+   foreach(uint entry in pid.HasValue?source.Items:filter.Pairs){
+    int size=pid.HasValue?rsPidDates(entry,pid.Value,buffer):rsDates(entry&65535,entry>>16,buffer);
+    if(size<0)return -1;
+    for(int i=0;i<size*6;i++)result.Add(buffer[i]);
+   }
+   rows=result.ToArray();return rows.Length/6;
+  }
   void Generate(bool date){
    EndIdSearch();
    clockMiss=false;grid.RowCount=0;byDate=date;
@@ -435,10 +463,23 @@ public partial class Pilot {
    if(!date&&!uint.TryParse(seed.Text,System.Globalization.NumberStyles.HexNumber,null,out origin)){
     summary.Text=UI.T("请输入十六进制 Seed","Invalid seed");return;
    }
-   if(date)ft.Checked=fs.Checked=true;
-   rows=new uint[date?96:3*(int)count.Value];
+   if(!filter.Parse(summary))return;
+   rows=new uint[3*(int)count.Value];
    inputs=null;
-   int size=Predicting?NamingRows(origin):date?rsDates((uint)tid.Value,(uint)sid.Value,rows):pairRows(gc?1u:0,origin,(uint)first.Value,(uint)count.Value,ft.Checked?(int)tid.Value:-1,fs.Checked?(int)sid.Value:-1,rows);
+   int size;
+   if(Predicting)size=NamingRows(origin);
+   else if(date){
+    if(filter.Pairs.Count==0){summary.Text="TID/SID   00000/00000";return;}
+    size=Dates(null,null);
+   }else{
+    int total=pairRows(gc?1u:0,origin,(uint)first.Value,(uint)count.Value,-1,-1,rows);
+    size=total<0?-1:0;
+    for(int j=0;j<total*3;j+=3){
+     uint pair=rows[j+1];
+     if(!filter.Match(pair))continue;
+     Array.Copy(rows,j,rows,size++*3,3);
+    }
+   }
    if(size<0){summary.Text=UI.T("无法计算","Calculation failed");return;}
    order=new int[size];
    for(int i=0;i<size;i++){
@@ -463,7 +504,7 @@ public partial class Pilot {
     return n;
    }
   }
-  bool TidOnly{get{return code.StartsWith("GC6")&&ft.Checked&&!fs.Checked;}}
+  bool TidOnly{get{return code.StartsWith("GC6")&&filter.Mode==0&&filter.Tids.Count>0;}}
   int candidateNumber;
   void ShowTarget(int j){
    target.Text=String.Format(promptPreview?UI.T("目标 TID {0:D5}\n目标 SID {1:D5}\n","Target TID {0:D5}\nTarget SID {1:D5}\n"):
@@ -474,7 +515,7 @@ public partial class Pilot {
    int number=int.Parse(h[11]);
    if(number<=candidateNumber)return;
    uint next=uint.Parse(h[12]),pair=uint.Parse(h[13]);
-   if((pair&65535)!=(uint)tid.Value)return;
+   if((pair&65535)!=(rows[Index(grid.CurrentCell.RowIndex)+1]&65535))return;
    int index=Array.FindIndex(order,x=>rows[3*x+2]==next&&rows[3*x+1]==pair);
    if(index<0){
     int prior=Index(grid.CurrentCell.RowIndex);
@@ -501,7 +542,7 @@ public partial class Pilot {
    if(gc)generated=valid&&j>=0&&verifiedTrainer.HasValue&&verifiedTrainer==rows[j+1];
    if(j<0){rail.Index=0;target.Text=UI.T("选择一行结果","Select a result");run.Enabled=false;return;}
    ShowTarget(j);
-   status.Text=code.StartsWith("GC6")?UI.T("取好名字，停在确认名字的「はい」\n不要按 A，点击自动确认\n偏移值填 0 可自动试按校准","Wait on Yes at name confirmation.\nClick Auto confirm instead of A.\nOffset 0 calibrates automatically."):gc?UI.T("在取名确认前等待\n核对偏移值后点击自动确认","Wait at the name prompt.\nCheck the offset, then confirm."):
+   status.Text=code.StartsWith("GC6")?UI.T("取好名字，停在确认名字的「はい」\n不要按 A，点击自动确认\n自动试按并校准本次偏移值","Wait on Yes at name confirmation.\nClick Auto confirm instead of A.\nThe offset is calibrated for this run."):gc?UI.T("在取名确认前等待\n核对偏移值后点击自动确认","Wait at the name prompt.\nCheck the offset, then confirm."):
     UI.T("停在小田卷博士的最后一句\n偏移值填 0 可自动校准","Wait at Birch’s last prompt.\nSet offset to 0 to auto-calibrate.");
    if(TidOnly)status.Text=UI.T("停在确认名字的「はい」，不要按 A\n未命中将继续找同 TID，SID 可变\n勾选 SID 可锁定组合","Wait on Yes without pressing A.\nRetry same TID with any SID.\nCheck SID to lock the pair.");
    if(Predicting&&inputs!=null&&j/3<inputs.Length){
@@ -545,7 +586,7 @@ public partial class Pilot {
       File.Delete(file);
      }else return;
     }
-    string line=Working?"9 0 0 0 0":"16 "+(ids&65535)+" "+(ids>>16)+" "+goal+" "+offset.Value;
+    string line=Working?"9 0 0 0 0":"16 "+(ids&65535)+" "+(ids>>16)+" "+goal+" "+(Predicting?0:offset.Value);
     if(!Working){candidateNumber=1;if(Predicting)line+=(TidOnly?" 1 ":" 0 ")+NamingSteps;else if(TidOnly)line+=" 1";}
     File.WriteAllText(file+".tmp",line,System.Text.Encoding.ASCII);File.Move(file+".tmp",file);
     if(gc){
@@ -555,12 +596,12 @@ public partial class Pilot {
     sent=DateTime.UtcNow;
     rateStart=DateTime.MinValue;frameRate="";
     predict.Enabled=false;
-    Working=true;pidInputs.Enabled=grid.Enabled=seed.Enabled=first.Enabled=count.Enabled=tid.Enabled=sid.Enabled=ft.Enabled=fs.Enabled=offset.Enabled=find.Enabled=dates.Enabled=read.Enabled=false;
+    Working=true;pidInputs.Enabled=grid.Enabled=seed.Enabled=first.Enabled=count.Enabled=filter.Enabled=offset.Enabled=find.Enabled=dates.Enabled=read.Enabled=false;
     run.Text=UI.T("停止并回退","Stop and restore");status.Text=gc?pilot.DolphinWaitHint:pilot.WaitForGame;
    }catch(IOException e){status.Text=e.Message;}
   }
   void Complete(string message){
-   Working=false;pidInputs.Enabled=grid.Enabled=seed.Enabled=first.Enabled=count.Enabled=tid.Enabled=sid.Enabled=ft.Enabled=fs.Enabled=offset.Enabled=find.Enabled=dates.Enabled=true;
+   Working=false;pidInputs.Enabled=grid.Enabled=seed.Enabled=first.Enabled=count.Enabled=filter.Enabled=offset.Enabled=find.Enabled=dates.Enabled=true;
    predict.Enabled=true;offset.Enabled=!Predicting;
    run.Text=UI.T("自动确认","Auto confirm");status.Text=message;
   }
@@ -691,10 +732,10 @@ public partial class Pilot {
      uint measured=0;
      if(gc&&h.Length>=9&&uint.Parse(h[7])>0&&phase!=-4){
       measured=uint.Parse(h[6]);
-      if(measured>0&&measured<=offset.Maximum)offset.Value=measured;
+      if(!Predicting&&measured>0&&measured<=offset.Maximum)offset.Value=measured;
      }
      if(phase==4&&generated){
-      if((gc||offset.Value==0)&&left>0&&left<=10000)offset.Value=left;
+      if(!Predicting&&(gc||offset.Value==0)&&left>0&&left<=10000)offset.Value=left;
       Complete((pidMode?UI.T("ID 已命中。请在目标前存档，再返回检索结果。","IDs verified. Save before the target, then return."):UI.T("TID/SID 已核对","IDs verified"))+(gc&&left>0?"\n"+UI.T("实测偏移值 ","Measured offset ")+left:""));
      }
      else if(phase==-12&&gc)Complete(UI.T("当前取名路径上没有可达目标\n请重新读取 Seed 或改变进入取名的时机","No target on this naming path.\nRefresh seed or change entry timing."));

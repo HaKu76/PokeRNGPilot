@@ -108,19 +108,23 @@ local function seed() return read(rngAddress) end
 local function tid() return rs and 0 or emu:read16(0x02020000) end
 -- FR/LG also writes the title-screen seed to gTrainerId. Only publish
 -- a naming result after the timer stops and the RNG is reseeded with it.
-local namedTid,namingTimer
-local function watchNaming(searching)
- if rs then return end
- local running=(emu:read16(0x04000106)&0x80)~=0
- if running then namedTid=nil
- elseif namingTimer and not searching and seed()==tid() then namedTid=tid()
- elseif namedTid~=nil and namedTid~=tid() then namedTid=nil end
- namingTimer=running
-end
 local function ids()
  local a=rs and block2 or read(block2)
  if a>=0x02000000 and a<0x0203fff2 then return emu:read16(a+10)+65536*emu:read16(a+12) end
  return 0
+end
+-- A new game can retain the Continue pair until the professor finishes.
+local namedTid,namingTimer,namedPair
+local function confirmName()
+ namedTid,namedPair=tid(),ids()
+end
+local function watchNaming(searching)
+ if rs then return end
+ local running=(emu:read16(0x04000106)&0x80)~=0
+ if running then namedTid=nil
+ elseif namingTimer and not searching and seed()==tid() then confirmName()
+ elseif namedTid~=nil and namedTid~=tid() then namedTid=nil end
+ namingTimer=running
 end
 -- RS initializes trainer IDs before assigning the starting money and warping
 -- to InsideOfTruck (group 25, map 41). See pret/pokeruby, NewGameInitData.
@@ -152,6 +156,28 @@ local function distance(x,y)
 end
 local initial=0
 local firstRsFrame=true
+-- Loading an mGBA state restores RAM but not Lua's timer edge or initial Seed.
+-- Only infer an Emerald naming result at a discontinuity, never from the
+-- FRLG title seed. The timer word and RNG must agree at the naming frame.
+local lastNamingFrame
+local function restoreNaming(searching)
+ if rs or frlg then return end
+ local frame=emu:currentFrame()
+ local jumped=not lastNamingFrame or frame~=lastNamingFrame+1
+ lastNamingFrame=frame
+ if not jumped or searching or namingTimer then return end
+ local v=tid()
+ if read(0x02020000)~=v then return end
+ local gap=distance(v,seed())
+ local intro=jp and emu:read8(0x080000bc)==0 and read(0x03002364)==0x080313b9
+ if (intro and gap<=frame and gap<=10000000) or
+    (v~=0 and frame>2 and gap<=1) then
+  confirmName()
+  initial=v
+ elseif namedTid~=nil and gap>frame then
+  namedTid,namedPair=nil,nil
+ end
+end
 -- Emerald mGBA getRngInfo: latch only on a reseed, not every timer tick.
 local function trackEmeraldSeed()
  local current=seed()
@@ -206,11 +232,17 @@ local function finish(r)
  nearby,pickupTrial,heldTrial=nil,nil,nil
  emu:setKeys(0)
  if r<0 and start and not emu:loadStateBuffer(start,0) then r=-3 end
- if r==2 then namedTid=tid() end
+ if r==2 then confirmName() elseif r==4 then namedTid,namedPair=nil,nil end
  autoProbe=nil
  stage,start,trial,infection,sidRun,seedBot=r,nil,nil,nil,nil,nil
  -- Pause on this frame callback, before another emulation loop can run.
- if (r==2 or r==4 or r==11 or r==18 or r==24 or r==29) and emu.pilotPause then emu:pilotPause() end
+ if (r==2 or r==4 or r==11 or r==18 or r==24 or r==29) and emu.pilotPause then
+  emu:pilotPause()
+  if pilotAlerts then
+   local f=io.open(dir.."hit","w")
+   if f then f:write(tostring(r)) f:close() end
+  end
+ end
 end
 -- The monitor observes one manual trigger. It never injects keys or restores state.
 local origin,target,owner,press,rsOffset
@@ -558,11 +590,12 @@ local function pressSid()
 end
 local function beginSid(frame,delay)
  local remaining=frame-distance(t,seed())
- if t~=tid() or ids()~=0 then finish(-8) return end
+ local prior=ids()
+ if t~=tid() or (prior~=0 and (namedTid~=t or prior~=namedPair)) then finish(-8) return end
  if delay<0 or delay>10000 or remaining<delay or remaining-delay>1000000 then finish(-9) return end
  local goal=advanceSeed(seed(),remaining)
  if nextSeed(goal)>>16~=s then finish(-10) return end
- sidRun={goal=goal,frame=frame,delay=delay,retries=0,money=startingMoney()}
+ sidRun={goal=goal,frame=frame,delay=delay,retries=0,prior=prior,money=startingMoney()}
  -- Probe at the current prompt when unknown. Never wait for the target twice.
  press=delay==0 and seed() or beforeRoll(goal,delay)
  stage,n,left=3,0,distance(seed(),press)
@@ -570,7 +603,7 @@ end
 local function checkSid()
  local r=sidRun
  local pair=ids()
- local generated=pair~=0 or (t==0 and not r.money and startingMoney())
+ local generated=(pair~=0 and pair~=r.prior) or (not r.money and startingMoney() and pair&65535==t)
  if not generated and n<600 then return end
  local actual=pair>>16
  local elapsed=distance(press,seed())
@@ -1545,6 +1578,7 @@ local function update()
  if tracking then inputLog:sample(emu:currentFrame(),emu:getKeys()&1023) end
  trackSeed()
  watchNaming(start~=nil)
+ restoreNaming(start~=nil)
  if tracking then sampleAttack() elseif attack.turn then attack={} end
  clock=clock+1
  local now=os.clock()
@@ -1734,6 +1768,7 @@ local function update()
   if f then
    -- Keep the eight-field mGBA header. RS has no separate temporary TID.
    local pair=ids()
+   if namedTid~=nil and pair==namedPair then pair=0 end
    if stage==23 or (stage==24 and advances()<16) then pair=0 end
    -- Reserve 65536 for a confirmed TID 00000. Zero means not generated.
    if stage<0 and frlg then trackSeed() end
@@ -1809,7 +1844,7 @@ local function update()
     if info then f:write(info.."\nlayout "..layout.."\nplayer-tile "..px.." "..py.." "..flash.."\n") end
    end
    if not (rs or frlg) then
-    f:write(string.format("emerald-seed %d %d\n",initial,emu:read16(jp and 0x03002384 or 0x030022e4)))
+    f:write(string.format("emerald-seed %d %d\n",namedTid or initial,emu:read16(jp and 0x03002384 or 0x030022e4)))
    end
    if showBattle or tracking then f:write(battleText().."\n") end
    if showBattle then

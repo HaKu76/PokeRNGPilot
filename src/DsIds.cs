@@ -192,6 +192,7 @@ public partial class Pilot {
    var note=new Label{TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};put(note,16,287,770);
    var list=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,GridLines=true};
    f.Controls.Add(list);list.SetBounds(16,320,802,220);list.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
+   ResultExport.Attach(list);
     string[] cols={"Seed",UI.T("初始帧","Initial Advances"),UI.T("帧数","Advances"),"TID","SID","TSV",UI.T("日期/时间","Date/Time"),"Timer0","Buttons"};
     int[] widths={157,UI.English?130:66,UI.English?100:59,62,62,51,166,70,87};
     for(int i=0;i<cols.Length;i++)list.Columns.Add(cols[i],widths[i]);
@@ -375,7 +376,8 @@ public partial class Pilot {
   readonly TeamPanel tracker;
   readonly Label now=new Label(),actual=new Label(),hint=new Label();
   readonly Button search=new Button(),go=new Button();
-  readonly NumericUpDown tid=Number(65535),sid=Number(65535),offset=Number(999),count=Number(100000);
+  readonly IdListBox tid=new IdListBox(),sid=new IdListBox();
+  readonly NumericUpDown offset=Number(999),count=Number(100000);
   readonly CheckBox follow=new CheckBox{Text=UI.T("跟随窗口","Follow"),Checked=true};
   readonly CheckBox ft=new CheckBox{Text="TID"},fs=new CheckBox{Text="SID"},initial=new CheckBox();
   readonly TextBox seed=new TextBox{MaxLength=16,CharacterCasing=CharacterCasing.Upper};
@@ -839,6 +841,7 @@ public partial class Pilot {
     grid.ContextMenuStrip=menu;
    }
    grid.SelectedIndexChanged+=(o,e)=>{if(armed==null)Selected();};
+   ResultExport.Attach(grid);
    foreach(Control c in new Control[]{ft,fs,tid,sid,offset,count,initial,seed}){
     var n=c as NumericUpDown;var box=c as CheckBox;
     if(n!=null)n.ValueChanged+=(o,e)=>ClearRows();
@@ -1084,8 +1087,11 @@ public partial class Pilot {
    hi=Math.Min(infinite4.Checked?int.MaxValue:hi,lo+233*65536-1);
    limit4=hi;found4=0;
    if(lo>hi){hint.Text=UI.T("最小 Delay 不能大于最大 Delay","Minimum Delay exceeds maximum Delay");return;}
-   int t=ft.Checked?(int)tid.Value:-1,u=fs.Checked?(int)sid.Value:-1;
-   if(t>=0&&u>=0&&shinyPid4.HasValue&&!MatchPid4((uint)t|((uint)u<<16))){
+   if(ft.Checked&&!tid.Parse(hint,"TID")||fs.Checked&&!sid.Parse(hint,"SID"))return;
+   int t=ft.Checked?(int)tid.Items[0]:-1,u=fs.Checked?(int)sid.Items[0]:-1;
+   var tids=new System.Collections.Generic.HashSet<uint>(tid.Values);
+   var sids=new System.Collections.Generic.HashSet<uint>(sid.Values);
+   if(t>=0&&u>=0&&tids.Count==1&&sids.Count==1&&shinyPid4.HasValue&&!MatchPid4((uint)t|((uint)u<<16))){
     ClearRows();
     hint.Text=UI.T("这组 TID/SID 无法让所选范围内的 PID 异色。取消勾选 SID 后再检索。","These IDs cannot make any candidate shiny. Uncheck SID and search again.");
     return;
@@ -1109,7 +1115,7 @@ public partial class Pilot {
        for(uint hour=firstHour;hour<24;hour++){
         uint start=unchecked((ab<<24)+(hour<<16)+(uint)(d+year-2000));
         uint pair=DsTrainer.Pair4(start);
-        if(t>=0&&(pair&65535)!=t||u>=0&&(pair>>16)!=u||!MatchPid4(pair))continue;
+        if(t>=0&&!tids.Contains(pair&65535)||u>=0&&!sids.Contains(pair>>16)||!MatchPid4(pair))continue;
         if(hits[k]==null)hits[k]=new System.Collections.Generic.List<ListViewItem>();
         hits[k].Add(new ListViewItem(new[]{d.ToString(),"—",(pair&65535).ToString("D5"),(pair>>16).ToString("D5"),(((pair&65535)^(pair>>16))>>3).ToString("D4"),start.ToString("X8")}){Tag=new Plan{Id=pair,Seed=start}});
         if(hits[k].Count==resultLimit)return;
@@ -1128,12 +1134,13 @@ public partial class Pilot {
    if(cancelPlan)hint.Text=UI.T("检索已停止，已保留 ","Stopped. Matches retained ")+found4+UI.T(" 条结果","");
    else if(found4==0)hint.Text=charmStart>=0&&(t>=0||u>=0)?
     UI.T("没有同时符合指定 ID 和迷人身躯的结果\n请放宽 TID/SID 条件或扩大 Delay 范围","No IDs match both filters. Relax TID/SID or widen the Delay range"):
-    UI.T("未找到匹配结果","No matches")+"   Delay "+lo+"–"+hi+(shinyPid4.HasValue&&t>=0&&u<0?
+    UI.T("未找到匹配结果","No matches")+"   Delay "+lo+"–"+hi+(shinyPid4.HasValue&&t>=0&&tids.Count==1&&u<0?
      "\n"+(allPids4.Checked?allPids4.Text:"PID "+shinyPid4.Value.ToString("X8"))+"   TID "+t.ToString("D5")+UI.T("，可取消勾选 TID",", try unchecking TID"):"");
    else if(found4==1)grid.Items[0].Selected=true;
    else if(found4==resultLimit)hint.Text=UI.T("显示前 1500 条，请选择一组 TID/SID","First 1,500 matches. Select a pair.");
   }
   void FindIds(){
+   if(ft.Checked&&!tid.Parse(hint,"TID")||fs.Checked&&!sid.Parse(hint,"SID"))return;
    ClearRows();ResultOrder.Reset(grid);
    ulong state=0;
    int first=0;
@@ -1160,7 +1167,7 @@ public partial class Pilot {
      ulong origin=five?state:DsTrainer.Seed(at,index);
      uint id=five?DsTrainer.Pair5(origin):DsTrainer.Pair4((uint)origin);
      if(five){input=DsTrainer.Next(input);state=DsTrainer.Next(state);}
-     if(ft.Checked&&(id&65535)!=tid.Value||fs.Checked&&(id>>16)!=sid.Value||!MatchPid4(id))continue;
+     if(ft.Checked&&!tid.Values.Contains(id&65535)||fs.Checked&&!sid.Values.Contains(id>>16)||!MatchPid4(id))continue;
      if(++total>1500)break;
      var row=new ListViewItem(index.ToString());
      if(!five)row.SubItems.Add(at.ToString("HH:mm:ss"));
@@ -1173,7 +1180,9 @@ public partial class Pilot {
    }finally{grid.EndUpdate();}
    hint.Text=total==0?UI.T("没有匹配结果，请调整检索条件","No matches. Adjust the filters"):total>1500?UI.T("显示前 1500 条，请选择一组 TID/SID","First 1,500 matches. Select a pair."):IdPrompt();
   }
+  readonly Library.AutoSound idSound=new Library.AutoSound();
   void Lock(bool busy){
+   if(busy)idSound.Start(this,game);else idSound.Dispose();
    if(five)planButton5.Enabled=!busy;
    if(!five){cute4.Enabled=!busy;lead4.Enabled=nature4.Enabled=!busy&&cute4.Checked;}
    foreach(Control c in new Control[]{grid,search,ft,fs,count,offset,initial})c.Enabled=!busy;
@@ -1272,7 +1281,7 @@ public partial class Pilot {
   }
   void VerifyPair(uint id){
    Trace4("result",armed,Pair(id));
-   if(id==armed.Id){if(accept4!=null)accept4(id,MatchedPid4(id));if(!five)Observe4((long)armed.Input+(int)offset.Value);Trace4("match",armed,Pair(id));Stop(UI.T("已命中   ","Matched   ")+Pair(id));return;}
+   if(id==armed.Id){if(accept4!=null)accept4(id,MatchedPid4(id));if(!five)Observe4((long)armed.Input+(int)offset.Value);Trace4("match",armed,Pair(id));idSound.Hit(this,code,channel5==null?null:channel5());Stop(UI.T("已命中   ","Matched   ")+Pair(id));return;}
    if(five){Stop((initial.Checked?IdOutcome(armed,id,200000):null)??(UI.T("未命中   ","Missed   ")+Pair(id)));return;}
    // Preserve the target seed and delay. Only adjust the time of the A press.
    int delta=0,seconds=0,hits=0;
@@ -1425,6 +1434,7 @@ internal sealed class SeedTimeWindow:Form {
   rows.Columns.Add(UI.T("日期","Date"),155);rows.Columns.Add(UI.T("时间","Time"),144);
   rows.Columns.Add("Delay",116);
   Put(rows,16,84,452,354);rows.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom;
+  ResultExport.Attach(rows);
   Put(count,16,450,452,28);count.Anchor=AnchorStyles.Bottom|AnchorStyles.Left;
   if(choose!=null){
    seed.ReadOnly=true;year.Enabled=!plannedDelay.HasValue;rows.MultiSelect=false;count.Width=280;

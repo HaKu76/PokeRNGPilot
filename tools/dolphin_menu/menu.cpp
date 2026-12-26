@@ -74,7 +74,10 @@ class PilotSession final : public QObject {
             if(render->isVisible() && file.open(QIODevice::ReadOnly)
                && QFileInfo(file).lastModified().msecsTo(QDateTime::currentDateTime())<500){
                 auto fields=file.readLine().simplified().split(' ');
-                want=fields.size()>=6 && fields[4]=="3" && fields[5].toUInt()>(saved>=0?600:1200);
+                if(fields.size()<6)return; // Lua is rewriting the snapshot.
+                const bool dialogue=fields[4]=="10";
+                const bool advancing=fields[4]=="3" && fields[5].toUInt()>(saved>=0?600:1200);
+                want=dialogue || advancing;
             }
             if(want!=(saved>=0))limit(window);
         });

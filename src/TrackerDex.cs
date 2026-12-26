@@ -1338,8 +1338,20 @@ public partial class Pilot {
        (flags&1)!=0?UI.T("普通","Normal"):flags==0?UI.T("简单","Basic"):UI.T("复杂","Complex");
       int low=100,high=0;
       foreach(var mon in team){low=Math.Min(low,mon[2]);high=Math.Max(high,mon[2]);}
-      row((profile[1]==1?UI.T("双打","Double"):UI.T("单打","Single"))+"   Lv."+low+(low==high?"":"–"+high)
-       +UI.T("   平均个体值 ","   Avg IV ")+profile[3]+"   AI "+ai,muted);y-=4;
+      int nextX=6,lineHeight=16;
+      Action<string,string,string> part=(key,value,ink)=>{
+       var label=new Label{Name=key,Text=value,Font=body.Font,AutoSize=true,UseMnemonic=false,ForeColor=PanelColor(ink)};
+       var size=label.GetPreferredSize(Size.Empty);
+       if(nextX>6&&nextX+size.Width>width+6){y+=lineHeight+1;nextX=6;lineHeight=16;}
+       label.Location=new Point(nextX,y);body.Controls.Add(label);
+       nextX+=size.Width+3;lineHeight=Math.Max(lineHeight,size.Height);
+      };
+      part("TrainerFormat",profile[1]==1?UI.T("双打","Double"):UI.T("单打","Single"),"FFFFFF");
+      var lead=slots[0];
+      part("TrainerLevels","Lv."+low+(low==high?"":"–"+high),lead!=null&&lead[2]>0&&lead[2]<low?"FF6161":"FFE464");
+      part("TrainerAverage",UI.T("平均个体值 ","Avg IV ")+profile[3],profile[3]>0?"FFE464":"FFFFFF");
+      part("TrainerAI","AI "+ai,(flags&7)==1?"FFFFFF":"FFE464");
+      y+=lineHeight+1;
       var counts=new SortedDictionary<int,int>();
       for(int i=4;i<profile.Length;i++){
        int key=profile[i];counts[key]=counts.ContainsKey(key)?counts[key]+1:1;

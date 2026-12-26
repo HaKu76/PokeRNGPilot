@@ -119,7 +119,8 @@ EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
  // Keep 7..31 reserved for Synchronize in nature order.
  auto lead=q[38]==32?Lead::CompoundEyes:q[38]==33?Lead::ArenaTrap:
            q[38]<7?leads[q[38]]:static_cast<Lead>(q[38]-7);
- auto nature=choices<25>(q[8]);auto power=choices<16>(q[9]);
+ auto nature=choices<25>(q[8]);auto power=choices<16>(q[9]&65535u);
+ const u8 selectedGender=u8((q[9]>>16)-1),selectedAbility=u8((q[9]>>24)-1);
  u8 shiny=q[10]?q[10]:255;
  std::array<u8,6> lo,hi;
  std::array<std::array<u8,6>,2> ivs{};
@@ -127,7 +128,7 @@ EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
   if(q[14+i]>q[20+i]||q[20+i]>31||q[26+i]>31||q[32+i]>31)return -1;
   lo[i]=q[14+i];hi[i]=q[20+i];ivs[0][i]=q[26+i];ivs[1][i]=q[32+i];
  }
- StateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
+ StateFilter filter(selectedGender,selectedAbility,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
  Profile4 p4("Pilot",g,q[7]&65535,q[7]>>16,nationalDex(q));
  auto p5=profile5(q);
  u64 seed=(u64(q[42])<<32)|q[4];
@@ -175,7 +176,7 @@ EXPORT int dsGenerate(const u32* q,int fields,Row* out,int capacity) try {
   auto makeFilter=[&](auto& area){
    StackVector<bool,13> slots;
    for(auto& slot:area.getPokemon())slots.push_back(!q[12]||slot.getSpecie()==q[12]);
-   return WildStateFilter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power,slots);
+   return WildStateFilter(selectedGender,selectedAbility,shiny,1,100,0,255,0,255,false,lo,hi,nature,power,slots);
   };
   if(q[0]<5){
    auto areas=areas4(q,p4);
@@ -260,4 +261,89 @@ EXPORT int dsBootKeys(u32 buttons,u32 version,u32 language,u64 mac,u32 timer,u32
 
 EXPORT int dsBootSeeds(u32 version,u32 language,u64 mac,u32 timer,u32 hardware,u32 day,u32 start,u32 count,u64 *out){
  return dsBootKeys(0,version,language,mac,timer,hardware,day,start,count,out);
+}
+
+#include <Core/Gen3/Tools/JirachiPattern.hpp>
+#include <Core/RNG/LCRNG.hpp>
+#include <Core/Parents/PersonalLoader.hpp>
+#include <Core/Gen4/Tools/ChainedSIDCalc.hpp>
+#include <Core/Gen5/Generators/DreamRadarGenerator.hpp>
+#include <Core/Gen5/Generators/HiddenGrottoGenerator.hpp>
+#include <Core/Gen5/States/DreamRadarState.hpp>
+#include <Core/Gen5/States/HiddenGrottoState.hpp>
+
+EXPORT int channelRoute(u32 start,u32 target,u32 limit,u8* out,int cap){
+ target=JirachiPattern::computeJirachiSeed(target);
+ if(XDRNG::distance(start,target)>limit)return -1;
+ auto actions=JirachiPattern::calculateActions(start,target,limit);
+ if(actions.size()>size_t(cap))return -2;
+ std::copy(actions.begin(),actions.end(),out);
+ return int(actions.size());
+}
+EXPORT int chainCandidates(u32 tid,const u32* records,int count,u32* out){
+ ChainedSIDCalc calc(u16(tid & 65535));
+ for(int i=0;i<count;i++,records+=10){
+  auto r=records;
+  if(!r[0]||r[0]>493)return -1;
+  auto info=PersonalLoader::getPersonal(Game::DPPt,r[0]);
+  if(count==1 && r[9]==255){
+    out[0]=info->getAbility(0);out[1]=info->getAbility(1);out[2]=info->getGender();return 3;
+  }
+  calc.addEntry(r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8],r[9],info);
+ }
+ auto ids=calc.getSIDs();
+ std::copy(ids.begin(),ids.end(),out);
+ return int(ids.size());
+}
+// Modes 0/1 list templates. 2 generates Radar, 3 grotto contents, 4 a grotto encounter.
+EXPORT int bwExtras(int mode,u64 seed,const u32* q,u32* out,int cap){
+ if(q[0]<7||q[0]>8||cap<1)return -1;
+ int size=0,n=0;
+ auto radar=Encounters5::getDreamRadarEncounters(&size);
+ auto areas=Encounters5::getHiddenGrottoEncounters();
+ if(mode==0){
+  if(size>cap)return -1;
+  for(int i=0;i<size;i++){
+   *out++=radar[i].getSpecie();*out++=radar[i].getGender();*out++=radar[i].getInfo()->getGender();
+  }
+  return size;
+ }
+ if(mode==1){
+  if(areas.size()>size_t(cap))return -1;
+  for(auto& area:areas)*out++=area.getLocation();
+  return int(areas.size());
+ }
+ if(q[2]>=u32(cap)||q[1]>0xffffffffu-q[2])return -1;
+ auto profile=profile5(q);
+ std::array<u8,6> lo{},hi{};hi.fill(31);
+ StateFilter filter(255,255,255,1,100,0,255,0,255,false,lo,hi,choices<25>(0),choices<16>(0));
+ auto rows=reinterpret_cast<Row*>(out);
+ if(mode==2){
+  if(q[3]>8||!q[4]||q[4]>6)return -1;
+  std::vector<DreamRadarTemplate> slots;
+  for(u32 i=0;i<q[4];i++){
+   if(q[10+i]>=u32(size))return -1;
+   slots.push_back(radar[q[10+i]]);
+   if(slots.back().getGender()==255)slots.back().setGender(q[16+i]);
+  }
+  DreamRadarGenerator gen(q[1],q[2],q[3],slots,profile,filter);
+  for(auto& s:gen.generate(seed))rows[n++]=row(s,slots.back().getSpecie(),s.getNeedle());
+ }else{
+  if(q[3]>=areas.size()||q[4]>4)return -1;
+  auto& area=areas[q[3]];
+  if(mode==3){
+   HiddenGrottoFilter f(choices<11>(0),choices<2>(0),choices<4>(0));
+   HiddenGrottoSlotGenerator gen(q[1],q[2],0,PassPower(q[4]),area,profile,f);
+   for(auto& s:gen.generate(seed)){
+    if(!s.isValid())continue;
+    rows[n++]={s.getAdvances(),s.getGroup(),s.getData(),u32(s.getItem()),s.getSlot(),0,s.getNeedle(),s.getChatot(),0,s.getGender(),0};
+   }
+  }else{
+   if(q[5]>3||q[6]>2||q[8]>1||q[22]>25)return -1;
+   auto slot=area.getPokemon(q[5],q[6]);
+   HiddenGrottoGenerator gen(q[1],q[2],0,q[22]?Lead(q[22]-1):Lead::None,q[8],slot,profile,filter);
+   for(auto& s:gen.generate(seed,q[9],0))rows[n++]=row(s,slot.getSpecie(),s.getNeedle());
+  }
+ }
+ return n;
 }

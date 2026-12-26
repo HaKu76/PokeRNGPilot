@@ -397,6 +397,7 @@ internal sealed class CapturePanel:DsTool {
    manualSample=true;last=null;RefreshBattle();manualSample=false;
   };
   Controls.AddRange(new Control[]{title,seed,caption,offset,table,option,mode,trainer,changeTitle,changes,actionTag,finishSample,route});
+  ResultExport.Attach(table);
   tools=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=Icon,Font=Font,BackColor=Color.White,ShowInTaskbar=false,ClientSize=new Size(328,500)};
   tools.MinimumSize=tools.Size;
   steps=new Pilot.StepRail(tools,code,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
@@ -632,7 +633,7 @@ public sealed partial class Library {
    if(game.HasExited||game!=nds||IsDisposed){
     watch.Dispose();guard.Dispose();if(DsChannel==channel)DsChannel=null;
     if(floating!=null)floating.Dispose();
-    try{foreach(string ext in new[]{".prefs",".sample",".screen"})File.Delete(channel+ext);}catch(IOException){}
+    try{foreach(string ext in new[]{".prefs",".sample",".screen",".pause"})File.Delete(channel+ext);}catch(IOException){}
     try{File.Delete(channel);File.Delete(channel+".mac");File.Delete(channel+".boot");}catch(IOException){}
     return;
    }

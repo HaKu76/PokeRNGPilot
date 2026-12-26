@@ -48,8 +48,8 @@ if((Read-PairField generated)){throw "old verification survived reset"}
 if($Code -in "GC6J","GC6E"){
  if(!(Read-PairField predict).Checked){throw "prediction not enabled"}
  (Read-PairField seed).Text="CED55FD9"
- (Read-PairField ft).Checked=$true
- (Read-PairField tid).Value=59476
+
+(Read-PairField filter).Set(0,'59476')
  (Read-PairField first).Value=0
  (Read-PairField count).Value=10000
  $t.GetMethod("Generate",$f).Invoke($w,@($false))
@@ -72,18 +72,18 @@ if($Code -in "GC6J","GC6E"){
  Send-Frame 4 2923030612
  if(!(Read-PairField generated) -or (Read-PairField offset).Enabled){throw "predicted match"}
  Send-Frame 0 0
- (Read-PairField fs).Checked=$true
- (Read-PairField sid).Value=54204
+
+(Read-PairField filter).Set(2,'59476/54204')
  $t.GetMethod("Generate",$f).Invoke($w,@($false))
  if((Read-PairField grid).RowCount -ne 0){throw "unreachable ID"}
  (Read-PairField predict).Checked=$false
  if((Read-PairField rows)[0] -ne 1399){throw "raw ID"}
- (Read-PairField fs).Checked=$false
+(Read-PairField filter).Set(0,'59476')
  (Read-PairField seed).Text="6646A26F"
  (Read-PairField count).Value=1
  (Read-PairField first).Value=1426
- (Read-PairField ft).Checked=$true
- (Read-PairField tid).Value=31463
+
+(Read-PairField filter).Set(0,'31463')
  $t.GetMethod("Generate",$f).Invoke($w,@($false))
  $t.GetMethod("Submit",$f).Invoke($w,@())
  if((Get-Content "$dir/request") -notmatch ' 1$'){throw "TID fallback missing"}
@@ -94,37 +94,37 @@ if($Code -in "GC6J","GC6E"){
  $t.GetMethod("Poll",$f).Invoke($w,@())
  if(!(Read-PairField generated) -or (Read-PairField Working) -or (Read-PairField rows)[3] -ne 1873 -or (Read-PairField target).Text -notmatch '31232'){throw "fallback not selected"}
  Send-Frame 0 0
- (Read-PairField fs).Checked=$true
- (Read-PairField sid).Value=59025
+
+(Read-PairField filter).Set(2,'31463/59025')
  $t.GetMethod("Generate",$f).Invoke($w,@($false))
  $t.GetMethod("Submit",$f).Invoke($w,@())
  if(((Get-Content "$dir/request") -split " ").Count -ne 5){throw "locked SID changed"}
  Remove-Item -LiteralPath "$dir/request"
  Send-Frame -8 0
 }
-(Read-PairField ft).Checked=$true
-(Read-PairField fs).Checked=$true
+
+
 (Read-PairField seed).Text=''
-(Read-PairField tid).Value=59476
+
 foreach($case in @(@(54204,'DD864746'),@(10894,'BC422D9D,DF87D114'),@(1,''),@(2166,'C43C1518'))){
- (Read-PairField sid).Value=$case[0]
+(Read-PairField filter).Set(2,"59476/$($case[0])")
  (Read-PairField dates).PerformClick()
  $grid=Read-PairField grid
- if($grid.Columns[0].Visible -or !(Read-PairField fs).Checked){throw 'ID search mode'}
+ if($grid.Columns[0].Visible -or (Read-PairField filter).Mode -ne 2){throw 'ID search mode'}
  $t.GetMethod('SortRows',$f).Invoke($w,@(4))
  $actual=@(for($i=0;$i -lt $grid.RowCount;$i++){$grid[4,$i].Value}) -join ','
  if($actual -ne $case[1]){throw "Seeds $actual expected $($case[1])"}
 }
-(Read-PairField fs).Checked=$false
+(Read-PairField filter).Set(0,'59476')
 (Read-PairField dates).PerformClick()
-if($grid.RowCount -ne 65536 -or (Read-PairField fs).Checked -or $grid[1,65535].Value -ne '59476'){throw 'TID only'}
-(Read-PairField ft).Checked=$false
-(Read-PairField fs).Checked=$true
+if($grid.RowCount -ne 65536 -or (Read-PairField filter).Mode -ne 0 -or $grid[1,65535].Value -ne '59476'){throw 'TID only'}
+
+(Read-PairField filter).Set(1,'2166')
 (Read-PairField dates).PerformClick()
 if($grid.RowCount -ne 65536 -or $grid[2,65535].Value -ne '02166'){throw 'SID only'}
-(Read-PairField ft).Checked=$true
-(Read-PairField tid).Value=0
-(Read-PairField sid).Value=0
+
+
+(Read-PairField filter).Set(2,'0/0')
 (Read-PairField dates).PerformClick()
 if($grid.RowCount -ne 1 -or $grid[4,0].Value -ne 'C9C502CE'){throw 'zero seed'}
 Send-Frame 0 0

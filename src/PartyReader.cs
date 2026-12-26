@@ -1405,7 +1405,7 @@ public partial class Pilot {
     }catch(InvalidOperationException){Close();return;}
     catch(System.ComponentModel.Win32Exception){Close();return;}
     string[] rows=null;
-    bool timers=platform=="3DS"&&tracker.HasExtensionTimers;
+    bool timers=false;
     try{rows=await Task.Run(()=>Snapshot(timers));}
     catch(IOException){}catch(SocketException){}catch(InvalidOperationException){}catch(InvalidDataException){}
     if(IsDisposed||Disposing)return;

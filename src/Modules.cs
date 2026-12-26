@@ -197,7 +197,7 @@ public partial class Pilot {
  Label[] headings=new Label[4];
  Font smallNums=new Font("Consolas",11,FontStyle.Bold),largeNums=new Font("Consolas",14,FontStyle.Bold);
  Panel card=new Panel(),page1=new Panel(),page2=new Panel();
- Button prev,next,luaButton;
+ Button prev,next;
  StepRail idSteps;
  Label stepTitle;
  Form editor;TextBox code,log;
@@ -564,8 +564,7 @@ public partial class Pilot {
   prev=ActionBtn(automation,UI.T("上一步","Back"),()=>SelectPage(false));
   next=ActionBtn(automation,UI.T("下一步","Next"),()=>SelectPage(true));
   next.EnabledChanged+=(o,e)=>{next.BackColor=next.Enabled?blue:Color.FromArgb(233,238,243);next.ForeColor=Color.White;};
-  luaButton=ActionBtn(automation,UI.T("Lua 脚本","Lua scripts"),()=>{if(NativeRunning)LocateBridge();else OpenEditor();});
-  var pf=ActionBtn(automation,"PokéFinder",ShowCalc);
+
   stepTitle=new Label{Font=new Font(Font.FontFamily,14,FontStyle.Bold),ForeColor=ink};
   card.Controls.Add(stepTitle);
   foreach(Control c in new Control[]{nameHint,t,any})page1.Controls.Add(c);
@@ -622,11 +621,6 @@ public partial class Pilot {
    telemetry.SetBounds(12,foot-75,inner,44);
    searchFast.SetBounds(12,foot-66,inner,32);searchFast.BringToFront();
 
-   pf.Visible=luaButton.Visible=!compact;
-   if(!compact){
-    luaButton.SetBounds(12,foot-112,d-3,32);pf.SetBounds(15+d,foot-112,d-3,32);
-    luaButton.BringToFront();pf.BringToFront();
-   }
   };
   automation.Resize+=(o,e)=>layoutIds();
   automation.VisibleChanged+=(o,e)=>{if(automation.Visible)FollowTracker(automation);};

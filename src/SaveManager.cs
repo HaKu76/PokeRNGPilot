@@ -150,7 +150,26 @@ public sealed partial class Library {
   }
   Func<string,string> label=file=>known.ContainsKey(file)?GameName(GroupOf(known[file]))+"    "+VariantLabel(known[file]):Path.GetFileNameWithoutExtension(file);
   using(var dlg=SaveLibraryWithCards(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"saves"),known.Keys.ToArray(),label,Font,Icon,Path.GetDirectoryName(index)))
-   dlg.ShowDialog(this);
+  {
+   var rows=(ListView)dlg.Controls.Find("AllSaves",true)[0];
+   var menu=rows.ContextMenuStrip;
+   var profile=new ToolStripMenuItem(UI.T("存档信息管理","Profile Manager"));
+   menu.Items.Insert(0,profile);
+   string linked=null;
+   menu.Opening+=(s,e)=>{
+    linked=null;
+    string save=rows.SelectedItems.Count==1?rows.SelectedItems[0].Tag as string:null;
+    profile.Visible=save!=null&&known.TryGetValue(save,out linked);
+    profile.Enabled=linked!=null&&File.Exists(linked)&&(active==null||active==linked);
+   };
+   profile.Click+=(s,e)=>{if(linked!=null)dlg.DialogResult=DialogResult.OK;};
+   if(dlg.ShowDialog(this)==DialogResult.OK&&linked!=null){
+    Populate(false);SelectRom(linked);
+    if(Current!=linked)return;
+    Launch(4);
+    if(DsGame)pilot.EditLinkedProfile(linked);
+   }
+  }
  }
  static Form SaveLibrary(string root,string[] known,Func<string,string> label,Font font,Icon icon){
   return SaveLibraryWithCards(root,known,label,font,icon,null);
@@ -234,36 +253,114 @@ public sealed partial class Library {
    return activeCard;
   }finally{if(File.Exists(temp))File.Delete(temp);}
  }
+ static string BatteryBackups(string save){
+  var platform=new DirectoryInfo(Path.GetDirectoryName(save));
+  if((platform.Name!="GBA"&&platform.Name!="NDS")||!Path.GetExtension(save).Equals(".sav",StringComparison.OrdinalIgnoreCase))
+   throw new InvalidDataException(save);
+  return Path.Combine(platform.Parent.FullName,"Backups",platform.Name,Path.GetFileName(save));
+ }
+ static string SnapshotBattery(string save,string note){
+  string folder=BatteryBackups(save);
+  byte[] bytes=File.ReadAllBytes(save);
+  if(bytes.Length==0)throw new InvalidDataException(save);
+  Directory.CreateDirectory(folder);
+  string file=Path.Combine(folder,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N").Substring(0,6)+".sav");
+  string tmp=file+".tmp";
+  try{
+   File.WriteAllBytes(tmp,bytes);
+   WriteSaveNote(file+".txt",note);
+   File.Move(tmp,file);
+  }finally{if(File.Exists(tmp))File.Delete(tmp);}
+  return file;
+ }
+ static string RestoreBattery(string save,string backup){
+  if(!String.Equals(Path.GetDirectoryName(Path.GetFullPath(backup)),Path.GetFullPath(BatteryBackups(save)),StringComparison.OrdinalIgnoreCase)||
+     !Path.GetExtension(backup).Equals(".sav",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(backup);
+  using(new SaveLease(save,true)){
+   byte[] bytes=File.ReadAllBytes(backup);
+   if(bytes.Length==0)throw new InvalidDataException(backup);
+   string root=Directory.GetParent(Path.GetDirectoryName(save)).FullName;
+   string note=SaveNotePath(root,save,false);
+   string restored=File.Exists(backup+".txt")?File.ReadAllText(backup+".txt"):"";
+   if(File.Exists(save)){
+    string prior=File.Exists(note)?File.ReadAllText(note):"";
+    SnapshotBattery(save,UI.T("恢复前自动备份","Before restore")+(prior==""?"":" · "+prior));
+   }
+   Pilot.Atomic(save,bytes);
+   WriteSaveNote(note,restored);
+   return save;
+  }
+ }
+ static string SaveNotePath(string root,string file,bool backup){
+  string folder=Path.GetFileName(Path.GetDirectoryName(file));
+  if(Path.GetExtension(file).Equals(".gci",StringComparison.OrdinalIgnoreCase))
+   folder=Path.Combine("NGC",backup?"Backups":"CardA",backup?folder:CardCode(file));
+  return Path.Combine(root,"notes",folder,Path.GetFileName(file)+".txt");
+ }
+ static void WriteSaveNote(string path,string text){
+  text=text.Trim();
+  if(text.Length==0){if(File.Exists(path))File.Delete(path);}
+  else Pilot.Atomic(path,System.Text.Encoding.UTF8.GetBytes(text));
+ }
+ static bool EditSaveNote(Form owner,string file,string path,Action<string> snapshot=null){
+  using(var d=new Form{Text=snapshot==null?UI.T("编辑备注","Edit note"):UI.T("备份存档 · 备注（可选）","Back up save · Optional note"),Icon=owner.Icon,Font=owner.Font,BackColor=Color.White,
+   FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(440,151)}){
+   var name=new Label{Text=Path.GetFileName(file),UseMnemonic=false,AutoEllipsis=true};
+   name.SetBounds(16,14,408,26);
+   var input=new TextBox{Name="SaveNote",MaxLength=160,Text=File.Exists(path)?File.ReadAllText(path):""};
+   input.SetBounds(16,46,408,30);
+   var cancel=new Button{Text=UI.T("取消","Cancel"),DialogResult=DialogResult.Cancel};
+   cancel.SetBounds(206,96,104,36);
+   var ok=new Button{Text=snapshot==null?UI.T("保存","Save"):UI.T("备份","Back up")};
+   ok.SetBounds(320,96,104,36);
+   ok.Click+=(o,e)=>{
+    try{
+     if(!File.Exists(file))throw new FileNotFoundException(file);
+     if(snapshot!=null)snapshot(input.Text);else WriteSaveNote(path,input.Text);
+     d.DialogResult=DialogResult.OK;
+    }catch(Exception error){MessageBox.Show(d,error.Message,d.Text);}
+   };
+   d.Controls.AddRange(new Control[]{name,input,cancel,ok});
+   d.AcceptButton=ok;d.CancelButton=cancel;d.ActiveControl=input;
+   return d.ShowDialog(owner)==DialogResult.OK;
+  }
+ }
  static Form SaveLibraryWithCards(string root,string[] known,Func<string,string> label,Font font,Icon icon,string home){
   var dlg=new Form{Text=UI.T("存档管理","Manage saves"),Font=font,Icon=icon,BackColor=Color.White,
-   StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,AutoScaleMode=AutoScaleMode.Dpi,ClientSize=new Size(760,460)};
-  dlg.MinimumSize=dlg.Size;
+   StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,AutoScaleMode=AutoScaleMode.Dpi,ClientSize=new Size(910,460)};
+  dlg.MinimumSize=new Size(dlg.Width-150,dlg.Height);
   var filter=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
   filter.Items.AddRange(new[]{UI.T("全部平台","All systems"),"GBA","NDS","NGC"});filter.SelectedIndex=0;
   filter.SetBounds(18,18,142,32);
   var find=new Label{Text=UI.T("搜索","Search"),TextAlign=ContentAlignment.MiddleRight};
   find.SetBounds(164,18,72,26);
   var query=new TextBox{Name="SearchSaves",Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};
-  query.SetBounds(244,18,374,28);
+  query.SetBounds(244,18,524,28);
   var refresh=new Button{Text=UI.T("刷新","Refresh"),Anchor=AnchorStyles.Top|AnchorStyles.Right};
-  refresh.SetBounds(632,14,110,34);
+  refresh.SetBounds(782,14,110,34);
   var rows=new ListView{Name="AllSaves",View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,
    ShowItemToolTips=true,HeaderStyle=ColumnHeaderStyle.Nonclickable,BorderStyle=BorderStyle.FixedSingle,
    Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right};
-  rows.SetBounds(18,62,724,328);
+  rows.SetBounds(18,62,874,328);
   rows.Columns.Add(UI.T("平台","System"),80);
   rows.Columns.Add(UI.T("游戏与版本","Game / version"),209);
   rows.Columns.Add(UI.T("存档文件","Save file"),244);
-  rows.Columns.Add(UI.T("修改时间","Modified"),162);
-  rows.Resize+=(s,e)=>rows.Columns[2].Width=Math.Max(150,rows.ClientSize.Width-rows.Columns[0].Width-rows.Columns[1].Width-rows.Columns[3].Width-SystemInformation.VerticalScrollBarWidth-3);
+  rows.Columns.Add(UI.T("修改时间","Modified"),179);
+  rows.Columns.Add(UI.T("备注","Note"),180).DisplayIndex=2;
+  Action sizeColumns=()=>{
+   int space=rows.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4;
+   int flex=Math.Max(280,space-rows.Columns[0].Width-rows.Columns[1].Width-rows.Columns[3].Width);
+   rows.Columns[4].Width=flex/2;rows.Columns[2].Width=flex-flex/2;
+  };
+  rows.Resize+=(s,e)=>sizeColumns();
   var summary=new Label{Anchor=AnchorStyles.Left|AnchorStyles.Bottom,TextAlign=ContentAlignment.MiddleLeft};
   summary.SetBounds(18,405,235,36);
   var import=new Button{Name="ImportSave",Text=UI.T("导入存档…","Import save…"),Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
-  import.SetBounds(456,405,160,38);
+  import.SetBounds(606,405,160,38);
   var card=new Button{Name="CardAction",Text=UI.T("备份","Back up"),Enabled=false,Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
-  card.SetBounds(268,405,172,38);
+  card.SetBounds(418,405,172,38);
   var close=new Button{Text=UI.T("关闭","Close"),DialogResult=DialogResult.Cancel,Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
-  close.SetBounds(632,405,110,38);
+  close.SetBounds(782,405,110,38);
   dlg.Controls.AddRange(new Control[]{filter,find,query,refresh,rows,summary,import,close,card});
   if(home!=null){
    summary.Width=148;
@@ -274,19 +371,27 @@ public sealed partial class Library {
    };
    dlg.Controls.Add(convert);
   }
+
+  sizeColumns();
   dlg.CancelButton=close;
   var entries=new System.Collections.Generic.List<ListViewItem>();
   Func<string> selected=()=>rows.SelectedItems.Count==0?null:(string)rows.SelectedItems[0].Tag;
   var cards=new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  var backups=new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
   Func<string,bool> isCard=f=>f!=null&&cards.ContainsKey(f);
   Action updateCard=()=>{
    import.Text=filter.Text=="NGC"?UI.T("导入为 GCI…","Import as GCI…"):UI.T("导入存档…","Import save…");
    string f=selected();
-   card.Enabled=isCard(f);
+   card.Enabled=f!=null;
+   if(!isCard(f)){
+    card.Text=f!=null&&backups.ContainsKey(f)?UI.T("恢复备份…","Restore backup…"):UI.T("备份存档…","Back up save…");
+    return;
+   }
    card.Text=isCard(f)&&cards[f]!=f?UI.T("恢复备份…","Restore backup…"):UI.T("备份记忆卡存档","Back up GCI");
    import.Enabled=true;
   };
   rows.SelectedIndexChanged+=(s,e)=>updateCard();
+  Func<string,string> notePath=f=>backups.ContainsKey(f)?f+".txt":SaveNotePath(root,f,isCard(f)&&cards[f]!=f);
   Action loadCards=()=>{
    cards.Clear();
    if(home==null)return;
@@ -309,7 +414,7 @@ public sealed partial class Library {
    rows.BeginUpdate();rows.Items.Clear();
    foreach(var item in entries){
     if(filter.SelectedIndex>0&&item.Text!=filter.Text)continue;
-    if((item.SubItems[1].Text+" "+item.SubItems[2].Text).IndexOf(term,StringComparison.OrdinalIgnoreCase)<0)continue;
+    if((item.SubItems[1].Text+" "+item.SubItems[2].Text+" "+item.SubItems[4].Text).IndexOf(term,StringComparison.OrdinalIgnoreCase)<0)continue;
     rows.Items.Add(item);item.Selected=(string)item.Tag==prior;
    }
    rows.EndUpdate();
@@ -320,7 +425,7 @@ public sealed partial class Library {
    summary.Text=home!=null?rows.Items.Count+UI.T(" 项"," items"):rows.Items.Count==0?UI.T("未找到游戏内存档","No in-game saves found"):rows.Items.Count+UI.T(" 项   ·   仅游戏内存档"," items   ·   In-game saves only");
   };
   Action load=()=>{
-   entries.Clear();
+   entries.Clear();backups.Clear();
    try{
     foreach(string file in ScanBatteries(root)){
      string source=file;
@@ -329,13 +434,51 @@ public sealed partial class Library {
      string platform=Path.GetFileName(Path.GetDirectoryName(file));
      entries.Add(new ListViewItem(new[]{platform,label(file),Path.GetFileName(file),File.GetLastWriteTime(source).ToString("yyyy-MM-dd HH:mm")}){Tag=file,ToolTipText=source});
     }
+    foreach(string platform in new[]{"GBA","NDS"}){
+     string parent=Path.Combine(root,"Backups",platform);
+     if(!Directory.Exists(parent))continue;
+     foreach(string dir in Directory.GetDirectories(parent,"*.sav")){
+      string save=Path.Combine(root,platform,Path.GetFileName(dir));
+      foreach(string file in Directory.GetFiles(dir,"*.sav").OrderByDescending(File.GetLastWriteTimeUtc)){
+       backups[file]=save;
+       entries.Add(new ListViewItem(new[]{platform,label(save),UI.T("备份  ·  ","Backup  ·  ")+Path.GetFileName(save),File.GetLastWriteTime(file).ToString("yyyy-MM-dd HH:mm:ss")}){Tag=file,ToolTipText=file,ForeColor=Color.FromArgb(24,101,145)});
+      }
+     }
+    }
     loadCards();
-    render();
+    foreach(var item in entries){
+     string text="";
+     try{
+      string path=notePath((string)item.Tag);
+      if(File.Exists(path))text=File.ReadAllText(path);
+     }catch(Exception ex){item.ToolTipText+="\n"+ex.Message;}
+     item.SubItems.Add(text);
+     if(text.Length>0)item.ToolTipText=text+"\n"+item.ToolTipText;
+    }
+    sizeColumns();render();
    }catch(Exception ex){render();MessageBox.Show(dlg,ex.Message,dlg.Text);}
   };
   card.Click+=(s,e)=>{
    string file=selected();
-   if(!isCard(file))return;
+   if(file==null)return;
+   if(!isCard(file)){
+    try{
+     string focus=null;
+     if(backups.ContainsKey(file)){
+      string save=backups[file];
+      string prompt=UI.T("恢复这份备份？如有当前存档，将先自动备份。","Restore this backup? The current save will be backed up first.");
+      if(MessageBox.Show(dlg,prompt+"\n\n"+label(save)+"\n"+rows.SelectedItems[0].SubItems[3].Text+"\n"+rows.SelectedItems[0].SubItems[4].Text,
+       dlg.Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
+      focus=RestoreBattery(save,file);
+     }else{
+      if(!EditSaveNote(dlg,file,notePath(file),text=>focus=SnapshotBattery(file,text)))return;
+     }
+     query.Clear();load();
+     foreach(ListViewItem row in rows.Items)if((string)row.Tag==focus){row.Selected=row.Focused=true;row.EnsureVisible();break;}
+    }catch(IOException ex){MessageBox.Show(dlg,UI.T("请确认已在游戏内保存并关闭模拟器。","Save in-game and close the emulator.")+"\n"+ex.Message,dlg.Text);}
+    catch(Exception ex){MessageBox.Show(dlg,ex.Message,dlg.Text);}
+    return;
+   }
    string current=cards[file];
    try{
     if(file!=current){
@@ -362,6 +505,16 @@ public sealed partial class Library {
    }
   };
   var menu=new ContextMenuStrip();
+  Action<string> edit=file=>{
+   if(file==null)return;
+   try{if(EditSaveNote(dlg,file,notePath(file)))load();}
+   catch(Exception ex){MessageBox.Show(dlg,ex.Message,dlg.Text);}
+  };
+  var snapshot=menu.Items.Add("",null,(o,e)=>card.PerformClick());
+  menu.Opening+=(o,e)=>snapshot.Text=card.Text;
+  var note=menu.Items.Add(UI.T("编辑备注…","Edit note…"));
+  ((ToolStripMenuItem)note).ShortcutKeyDisplayString="F2";
+  rows.KeyDown+=(o,e)=>{if(e.KeyCode==Keys.F2){e.SuppressKeyPress=true;edit(selected());}};
   var reveal=menu.Items.Add(UI.T("打开存档所在位置","Show in folder"));
   var delete=menu.Items.Add(UI.T("删除存档文件","Delete save file"));
   ToolStripItem export=null;
@@ -384,28 +537,43 @@ public sealed partial class Library {
   if(export!=null)export.Click+=(s,e)=>{
    try{ExportCube(dlg,target);}catch(Exception ex){MessageBox.Show(dlg,ex.Message,dlg.Text);}
   };
+  note.Click+=(s,e)=>edit(target);
   reveal.Click+=(s,e)=>show(target);
   rows.ItemActivate+=(s,e)=>show(selected());
   delete.Click+=(s,e)=>{
    string file=target;
    if(file==null)return;
    try{
-    bool gci=isCard(file);
+    bool gci=isCard(file),batteryBackup=backups.ContainsKey(file);
     if(gci&&cards[file]==file)RequireCardClosed();
-    if(!gci)try{using(new SaveLease(file,true)){}}
+    if(!gci&&!batteryBackup)try{using(new SaveLease(file,true)){}}
     catch(IOException){MessageBox.Show(dlg,UI.T("请先关闭使用此存档的游戏。","Close the game using this save first."),dlg.Text);return;}
     var info=new FileInfo(file);long ticks=info.LastWriteTimeUtc.Ticks,size=info.Length;
     if(MessageBox.Show(dlg,UI.T("将此存档移到回收站？","Move this save to the Recycle Bin?")+"\n\n"+label(file)+"\n"+file,
      dlg.Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.OK){
-     if(gci){
-      if(cards[file]==file)RequireCardClosed();
+     string memo=notePath(file);
+     if(gci||batteryBackup){
+      if(gci&&cards[file]==file)RequireCardClosed();
       RecycleFile(file,ticks,size,dlg.Handle,false);
      }else RecycleBattery(file,ticks,size,dlg.Handle);
+     if(!File.Exists(file)&&File.Exists(memo)){
+      var meta=new FileInfo(memo);
+      RecycleFile(memo,meta.LastWriteTimeUtc.Ticks,meta.Length,dlg.Handle,false);
+     }
     }
    }catch(Exception ex){MessageBox.Show(dlg,ex.Message,dlg.Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
    load();
   };
   query.TextChanged+=(s,e)=>render();filter.SelectedIndexChanged+=(s,e)=>render();
+  dlg.Layout+=(s,e)=>{
+   int margin=filter.Left,right=dlg.ClientSize.Width-margin,gap=margin*8/9;
+   refresh.Left=right-refresh.Width;
+   query.Width=Math.Max(1,refresh.Left-gap-query.Left);
+   close.Left=right-close.Width;
+   import.Left=close.Left-gap-import.Width;
+   card.Left=import.Left-gap-card.Width;
+   rows.Width=Math.Max(1,right-rows.Left);
+  };
   refresh.Click+=(s,e)=>load();dlg.Shown+=(s,e)=>load();
   return dlg;
  }

@@ -89,7 +89,7 @@ bridge="""void CoreController::start() {
         QFile::remove(muted);
         // Only automatic tasks silence the PCM stream. Do not change the
         // user's mute preference, manual fast-forward or non-ID video.
-        connect(timer, &QTimer::timeout, this, [this, frame, pending, request, muted]() {
+        connect(timer, &QTimer::timeout, this, [this, dir, frame, pending, request, muted]() {
             if (!hasStarted()) return;
             const bool pausedNow = isPaused();
             if (pausedNow != property("pilotPaused").toBool()) {
@@ -112,7 +112,7 @@ bridge="""void CoreController::start() {
             }
             bool quiet = phase == 1 || phase == 5 || phase == 23;
             bool boost = quiet || phase == 3 || phase == 8 || phase == 16 || phase == 25 || phase == 27;
-            bool silence = boost || phase == 6 || phase == 10;
+            bool silence = (boost || phase == 6 || phase == 10) && !QFile::exists(dir + "audible");
             if (begin || property("pilotMuted").toBool() != silence ||
                     property("pilotSearchBoost").toBool() != boost || quiet != m_pilotQuiet) {
                 Interrupter lock(this);

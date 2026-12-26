@@ -74,6 +74,7 @@ public partial class Pilot {
    LabelAt(this,UI.T("起始帧","Start"),16,109,80);Put(this,start,99,109,137,30);
    Put(this,find,246,104,177,36);find.Text=UI.T("搜索目标","Find targets");p.Primary(find);
    Put(this,table,16,155,407,480);table.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
+   ResultExport.Attach(table);
    table.Columns.Add(UI.T("帧数","Advances"),82);
    table.Columns.Add(UI.T("判定前 Seed","Roll seed"),108);
    table.Columns.Add(virus?UI.T("Slot","Slot"):UI.T("精灵球","Ball"),104);

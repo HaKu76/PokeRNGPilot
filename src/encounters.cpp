@@ -106,16 +106,20 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   if(p[14+i]>p[20+i]||p[20+i]>31)return -1;
   lo[i]=p[14+i];hi[i]=p[20+i];
  }
- auto nature=choices<25>(p[8]);auto power=choices<16>(p[9]);
+ auto nature=choices<25>(p[8]);auto power=choices<16>(p[9]&65535u);
+ const u8 selectedGender=u8((p[9]>>16)-1),selectedAbility=u8((p[9]>>24)-1);
  u8 shiny=p[10]?p[10]:255;
  int n=0;
+ // GameCube only. Zero keeps older callers unfiltered.
+ if(p[0]>=5&&p[42]>3)return -1;
+ const u8 cubeGender=p[42]?static_cast<u8>(p[42]-1):255;
  if(p[0]==6&&p[1]==2){
   auto areas=Encounters3::getPokeSpotEncounters();
   if(p[3]>=areas.size()||!p[41]||p[41]>100000/p[6]||p[40]>1000000000)return -1;
   auto& area=areas[p[3]];
   StackVector<bool,13> slots;
   for(auto& slot:area.getPokemon())slots.push_back(!p[12]||slot.getSpecie()==p[12]);
-  WildStateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power,slots);
+  WildStateFilter filter(cubeGender,selectedAbility,shiny,1,100,0,255,0,255,false,lo,hi,nature,power,slots);
   PokeSpotGenerator generator(p[5],p[6]-1,0,p[40],p[41]-1,0,profile,filter);
   for(auto& s:generator.generate(p[4],p[44],area)){
    if(n==capacity)break;
@@ -134,7 +138,7 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   if(p[3]>=u32(size))return -1;
   const StaticTemplate &enc=shadow?static_cast<const StaticTemplate&>(locked[p[3]]):static_cast<const StaticTemplate&>(fixed[p[3]]);
   if((enc.getVersion()&game)==Game::None||enc.getSpecie()!=p[12])return -1;
-  StateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
+  StateFilter filter(cubeGender,selectedAbility,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
   if(p[1]==4){
    unsigned long long combinations=1;
    for(int i=0;i<6;i++)combinations*=hi[i]-lo[i]+1;
@@ -174,7 +178,7 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   const auto& area=areas[p[3]];
   StackVector<bool,13> slots;
   for(auto& slot:area.getPokemon())slots.push_back(!p[12]||slot.getSpecie()==p[12]);
-  WildStateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power,slots);
+  WildStateFilter filter(selectedGender,selectedAbility,shiny,1,100,0,255,0,255,false,lo,hi,nature,power,slots);
   auto lead=p[26]<7?leads[p[26]]:static_cast<Lead>(p[26]-7);
   if(p[1]==3){
    WildSearcher3 search(wild[p[11]],p[26]>=7?Lead::Synchronize:lead,p[13]!=0,Item::None,area,profile,filter);
@@ -202,7 +206,7 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   std::array<std::array<u8,6>,2> ivs;
   for(int i=0;i<12;i++){if(p[26+i]>31)return -1;ivs[i/6][i%6]=p[26+i];}
   Daycare parents(ivs,{0,0},{0,1},{0,u8(p[39]!=0)},{0,u8(p[39]?p[39]-1:0)},p[12],false,p[38]);
-  StateFilter filter(255,255,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
+  StateFilter filter(selectedGender,selectedAbility,shiny,1,100,0,255,0,255,false,lo,hi,nature,power);
   const bool emerald=game==Game::Emerald;
   const u32 last=p[13]?p[13]:p[43];
   if(p[2]>2||last>255||last<p[43]||last-p[43]+1>1000000/p[6])return -1;

@@ -150,6 +150,7 @@ public partial class Pilot {
    int[] widths={66,61,36,41,41,41,41,41,83,58,58,76};
    for(int i=0;i<titles.Length;i++)results.Columns.Add(titles[i],widths[i]);
    ResultOrder.Enable(results,2,8,-1);
+   ResultExport.Attach(results);
    statusLabel.SetBounds(20,500,458,54);
    var apply=ActionBtn(f,UI.T("使用此方案","Use plan"),()=>{if(results.SelectedItems.Count==1)f.DialogResult=DialogResult.OK;});
    apply.SetBounds(502,506,184,42);Primary(apply);apply.Enabled=false;

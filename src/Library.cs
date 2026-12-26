@@ -236,6 +236,7 @@ public sealed partial class Library:Form {
   return id[3]=='E'||id[3]=='O'?UI.T("美版","USA"):Lang(id);
  }
  string Revision(string path){
+  if(Installed3ds(path))return UI.T("已安装","Installed");
   int rev=revisions[path];
   if(rev<0)return "";
   string number=Platform(GroupOf(path))=="GBA"?"1."+rev:"Rev "+rev;
@@ -374,6 +375,7 @@ public sealed partial class Library:Form {
   foreach(var dir in Directory.GetDirectories(root)){
    var id=Path.GetFileName(dir);if(!memo.ContainsKey(id))memo[id]=new Dictionary<string,string>();
   }
+  if(memo.ContainsKey("IPKJ")&&!memo.ContainsKey("IPGJ"))memo["IPGJ"]=new Dictionary<string,string>();
   if(Directory.Exists(local))foreach(var file in Directory.GetFiles(local,"????-*-*.txt")){
    string[] parts=Path.GetFileNameWithoutExtension(file).Split('-');
    if(parts.Length!=4||parts[0].Length!=4||(parts[2]!="held"&&parts[2]!="pickup"))continue;
@@ -399,8 +401,11 @@ public sealed partial class Library:Form {
    pick.SelectedIndexChanged+=(o,e)=>{
     clear();pic.Hide();rows.Items.Clear();if(pick.SelectedIndex<0)return;string id=ids[pick.SelectedIndex];var notes=memo[id];
     var used=new HashSet<string>();
-    foreach(string item in new[]{"birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","seed|Seed Bot|Seed Bot|","1-1|妙蛙种子|Bulbasaur|1-11001","1-4|小火龙|Charmander|4-11001","1-7|杰尼龟|Squirtle|7-11001","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
+    foreach(string item in new[]{"name-confirmation|TID/SID（确认名字）|TID/SID (confirm name)|","bayleef|月桂叶|Bayleef|","quilava|火岩鼠|Quilava|","croconaw|蓝鳄|Croconaw|","makuhita|幕下力士|Makuhita|","swablu-before|青绵鸟（对话前）|Swablu (before dialogue)|","swablu|青绵鸟|Swablu|","yanma|蜻蜻蜓|Yanma|","communication|通信设置|Communication|","cgear|C-Gear|C-Gear|","starter|御三家|Starters|","pansage|花椰猴|Pansage|","birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","seed|Seed Bot|Seed Bot|","1-1|妙蛙种子|Bulbasaur|1-11001","1-4|小火龙|Charmander|4-11001","1-7|杰尼龟|Squirtle|7-11001","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
      var f=item.Split('|');var path=Path.Combine(root,id,f[0]+".png");
+     if(f[0]=="birch"&&id.StartsWith("GC6"))continue;
+     if(id=="IPGJ"&&f[0]=="tid"&&!File.Exists(path))path=Path.Combine(root,"IPKJ","tid.png");
+     if(id=="AXPJ"&&f[0]=="birch"&&!File.Exists(path))path=Path.Combine(root,"AXVJ","birch.png");
      if(f[0].StartsWith("1-")){
       bool kanto=id.StartsWith("BPR")||id.StartsWith("BPG");
       if(kanto!=(int.Parse(f[0].Substring(2))<10))continue;
@@ -425,16 +430,26 @@ public sealed partial class Library:Form {
       }
      }
      bool hasLocal=value!="—",hasMeasured=false;
-     if(!hasLocal&&key=="Starters"){
+     if(!hasLocal&&f[0].StartsWith("1-")){
       string measured=Pilot.DefaultOffset(id,0,int.Parse(f[0].Substring(2)),11001);
       if(measured!=""){value=measured;hasMeasured=true;}
      }
      if(value=="—"&&notes.ContainsKey(key))value=notes[key].Split('|')[1];
      if(!File.Exists(path)&&value=="—")continue;
+     if(id.StartsWith("GC6")&&f[0]=="name-confirmation")value=UI.T("动态校准","Dynamic");
      string detail=value;
      if(hasLocal&&value.IndexOf(", ")<0&&value.Contains(" → "))value=value.Substring(value.IndexOf(" → ")+3);
      used.Add(key);
      rows.Items.Add(new ListViewItem(new[]{f[UI.English?2:1],value}){Tag=path,ToolTipText=hasLocal?UI.T("本地记录  ","Local record  ")+detail:hasMeasured?UI.T("实测值  Rev 0","Measured  Rev 0"):value=="—"?"":UI.T("备忘录","Notes")});
+    }
+    var shown=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach(ListViewItem row in rows.Items)if(row.Tag is string)shown.Add((string)row.Tag);
+    string folder=Path.Combine(root,id);
+    if(Directory.Exists(folder))foreach(var file in Directory.GetFiles(folder,"*.png")){
+     if(!shown.Add(file))continue;
+     string caption=Path.GetFileNameWithoutExtension(file);
+     if(id.StartsWith("GC6")&&caption=="tid")continue;
+     rows.Items.Add(new ListViewItem(new[]{caption,"—"}){Tag=file});
     }
     foreach(var n in notes)if(!used.Contains(n.Key))rows.Items.Add(new ListViewItem(new[]{UI.English?n.Key:n.Value.Split('|')[0],n.Value.Split('|')[1]}){ToolTipText=UI.T("备忘录","Notes")});
     if(rows.Items.Count>0)rows.Items[0].Selected=true;
@@ -557,6 +572,10 @@ public sealed partial class Library:Form {
       }
       s.Position=disc+28;if(r.ReadUInt32()!=0x3d9f33c2)return null;
       id=at(disc,4);platform="GC";break;
+     case ".app":
+      s.Position=0x11c;
+      if(r.ReadUInt32()!=0x00040000)return null;
+      goto case ".cxi";
      case ".cci":case ".cxi":case ".3ds":
       long partition=0;
       if(at(256,4)=="NCSD"){s.Position=0x120;partition=512L*r.ReadUInt32();}
@@ -593,12 +612,97 @@ public sealed partial class Library:Form {
   external.Refresh();return external.MainWindowHandle;
  }
  string dolphinFolder,dolphinUser;
+ [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
+ static extern IntPtr quietSession(int pid);
+ [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
+ static extern void restoreSession(IntPtr session);
+ sealed class HitNotice:Form{
+  protected override bool ShowWithoutActivation{get{return true;}}
+  protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ExStyle|=0x08000000;return cp;}}
+ }
+ internal sealed class AutoSound:IDisposable{
+  IntPtr audio;
+  Timer timer;
+  Process game;
+  public void Hit(Form owner,string code,string channel){
+   Dispose();
+   if(!string.IsNullOrEmpty(channel)){
+    try{File.WriteAllText(channel+".pause","1");}catch(IOException){}catch(UnauthorizedAccessException){}
+   }
+   NotifyHit(owner,GameName(code.Substring(0,3)));
+  }
+  public void Start(Form owner,Process process){
+   Dispose();
+   if(process==null||!Pilot.Alerts().StartsWith("1"))return;
+   game=process;
+   owner.Disposed-=Closed;owner.Disposed+=Closed;
+   timer=new Timer{Interval=150};timer.Tick+=Check;timer.Start();Check(null,null);
+  }
+  void Closed(object sender,EventArgs e){Dispose();}
+  void Check(object sender,EventArgs e){
+   try{if(game.HasExited){Dispose();return;}if(audio==IntPtr.Zero)audio=quietSession(game.Id);}
+   catch(InvalidOperationException){Dispose();}
+  }
+  public void Dispose(){
+   if(timer!=null){timer.Dispose();timer=null;}
+   if(audio!=IntPtr.Zero){restoreSession(audio);audio=IntPtr.Zero;}
+  }
+ }
+ static HitNotice notice;
+ internal static void NotifyHit(Form owner,string game,bool other=false){
+  string flags=Pilot.Alerts().PadRight(4,'1');
+  string title=other?UI.T("遇到其他异色","Other shiny found"):UI.T("已成功击中目标","Target reached");
+  var icon=owner.Icon??SystemIcons.Information;
+  if(flags[3]=='1'){
+   if(notice!=null)notice.Dispose();
+   var box=notice=new HitNotice{Icon=icon,Text="PokeRNGPilot",ClientSize=new Size(336,88),StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,TopMost=true,FormBorderStyle=FormBorderStyle.None,BackColor=Color.White};
+   var screen=Screen.FromControl(owner).WorkingArea;
+   box.Location=new Point(screen.Right-box.Width-16,screen.Bottom-box.Height-16);
+   var bold=new Font("Microsoft YaHei UI",12,FontStyle.Bold);
+   var sub=new Font("Microsoft YaHei UI",9);
+   box.Disposed+=(o,e)=>{bold.Dispose();sub.Dispose();};
+   box.Paint+=(o,e)=>{
+    var g=e.Graphics;
+    g.DrawRectangle(Pens.Silver,0,0,box.Width-1,box.Height-1);
+    g.DrawIcon(icon,new Rectangle(18,28,32,32));
+    TextRenderer.DrawText(g,title,bold,new Rectangle(64,14,240,32),Color.FromArgb(30,42,56),TextFormatFlags.VerticalCenter);
+    TextRenderer.DrawText(g,game,sub,new Rectangle(64,46,240,26),Color.DimGray,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+    TextRenderer.DrawText(g,"×",bold,new Point(307,6),Color.DimGray);
+   };
+   box.Cursor=Cursors.Hand;box.Click+=(o,e)=>box.Close();box.Show();
+  }
+  if(flags[1]=='1')Pilot.PlayHit();
+  if(flags[2]=='1'){
+   var tray=new NotifyIcon{Icon=icon,Text="PokeRNGPilot",Visible=true};
+   var expire=new Timer{Interval=15000};
+   expire.Tick+=(o,e)=>{expire.Dispose();tray.Dispose();};expire.Start();
+   tray.ShowBalloonTip(5000,title,game,ToolTipIcon.None);
+  }
+ }
  void WatchDolphinMenu(Process child,string path,string folder){
   var poll=new Timer{Interval=100};
+  IntPtr audio=IntPtr.Zero;
+  string advancing=Path.Combine(folder,"advancing"),hit=Path.Combine(folder,"hit");
+  Action release=()=>{if(audio!=IntPtr.Zero){restoreSession(audio);audio=IntPtr.Zero;}};
+  poll.Disposed+=(o,e)=>{release();};
   string request=Path.Combine(folder,"menu.request"),visible=Path.Combine(folder,"party.visible");
   poll.Tick+=(o,e)=>{
    if(IsDisposed||external!=child||active!=path||child.HasExited){poll.Dispose();return;}
    try{
+    bool advancingNow=File.Exists(advancing);
+    if(!advancingNow)release();
+    if(advancingNow||File.Exists(hit)){
+     string flags=Pilot.Alerts().PadRight(3,'0');
+     if(advancingNow&&flags[0]=='1'){
+      if(audio==IntPtr.Zero)audio=quietSession(child.Id);
+     }else release();
+     if(File.Exists(hit)){
+      string result=File.ReadAllText(hit);
+      if(result.Length==0)return;
+      File.Delete(hit);
+      NotifyHit(this,externalTitle,result=="12");
+     }
+    }
     bool shown=monitor!=null&&!monitor.IsDisposed&&monitor.Game==child&&monitor.Visible;
     if(shown!=File.Exists(visible)){
      if(shown)File.WriteAllText(visible,"1");else File.Delete(visible);
@@ -687,6 +791,7 @@ public sealed partial class Library:Form {
    if(ids)note.Text=(restart?UI.T("重启会丢失未保存的进度。","Restarting discards unsaved progress. "):"")+
     UI.T("开始新游戏，停在名字确认画面。读取即时存档会恢复旧 Seed。","Start a new game and wait at name confirmation. Loading a state restores the old Seed.");
    var grid=new ListView{View=View.Details,VirtualMode=true,MultiSelect=false,FullRowSelect=true,HideSelection=false,HeaderStyle=ColumnHeaderStyle.Nonclickable};
+   ResultExport.Attach(grid);
    grid.Columns.Add(UI.T("时间","Time")+" (UTC)",226);grid.Columns.Add(UI.T("帧数","Advances"),124);grid.Columns.Add("Seed",130);
    var info=new Label{ForeColor=ink,TextAlign=ContentAlignment.MiddleLeft};
    var captions=new[]{"Origin Seed",UI.T("最小帧数","Min Advance"),UI.T("目标Seed","Target Seed"),UI.T("最大帧数","Max Advance"),UI.T("最后日期","End Date")};
@@ -772,6 +877,7 @@ public sealed partial class Library:Form {
    string root=Path.GetDirectoryName(index);
    string setting=Path.Combine(root,name+".path");
    string exe=File.Exists(setting)?File.ReadAllText(setting).Trim():Path.Combine(Pilot.Resource(name),name+".exe");
+   if(platform=="3DS")exe=AzaharExe();
    string packaged=Path.Combine(Pilot.Resource("Dolphin"),"Dolphin.exe");
    if(platform=="GC"&&File.Exists(packaged))exe=packaged;
    if(!File.Exists(exe)){
@@ -968,17 +1074,57 @@ public sealed partial class Library:Form {
    default:return false;
   }
  }
+ static bool Installed3ds(string path){return String.Equals(Path.GetExtension(path),".app",StringComparison.OrdinalIgnoreCase);}
+ string AzaharExe(){
+  string setting=Path.Combine(Path.GetDirectoryName(index),"azahar.path");
+  if(File.Exists(setting)){
+   string exe=File.ReadAllText(setting).Trim();
+   if(File.Exists(exe))return exe;
+  }
+  return Path.Combine(Pilot.Resource("azahar"),"azahar.exe");
+ }
+ static IEnumerable<string> InstalledTitles(string user){
+  string sd=Path.Combine(user,"sdmc"),ini=Path.Combine(user,"config","qt-config.ini");
+  if(File.Exists(ini)){
+   var lines=File.ReadAllLines(ini);
+   if(Array.IndexOf(lines,@"sdmc_directory\default=true")<0)
+    foreach(var line in lines)if(line.StartsWith("sdmc_directory=",StringComparison.Ordinal)){
+     var dir=line.Substring("sdmc_directory=".Length).Trim().Trim('"').Replace(@"\\",@"\");
+     if(Path.IsPathRooted(dir))sd=dir;
+    }
+  }
+  string root=Path.Combine(sd,"Nintendo 3DS");
+  if(!Directory.Exists(root))yield break;
+  foreach(var id0 in Directory.GetDirectories(root))
+   foreach(var id1 in Directory.GetDirectories(id0)){
+    var titles=Path.Combine(id1,"title","00040000");
+    if(!Directory.Exists(titles))continue;
+    foreach(var game in Directory.GetDirectories(titles)){
+     var content=Path.Combine(game,"content");
+     if(!Directory.Exists(content))continue;
+     foreach(var file in Directory.GetFiles(content,"*.app")){
+      if(Code(file)==null)continue;
+      yield return file;break;
+     }
+    }
+   }
+ }
+ DateTime nextInstalledScan;
  bool ScanRoms(){
-  if(!Directory.Exists(RomFolder))return false;
   int before=games.Count;
   try{
    var hidden=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
    if(File.Exists(HiddenFile))hidden.UnionWith(File.ReadAllLines(HiddenFile));
-   foreach(string file in Directory.GetFiles(RomFolder)){
+   if(Directory.Exists(RomFolder))foreach(string file in Directory.GetFiles(RomFolder)){
     if(hidden.Contains(file)||codes.ContainsKey(file)||!IsRomFile(file))continue;
     try{Register(file);}catch(IOException){}catch(UnauthorizedAccessException){}
    }
-  }catch(IOException){}catch(UnauthorizedAccessException){}
+   if(DateTime.UtcNow>=nextInstalledScan){
+    nextInstalledScan=DateTime.UtcNow.AddSeconds(30);
+    foreach(var file in InstalledTitles(Pilot.AzaharUser(Path.GetDirectoryName(AzaharExe()))))
+     if(!hidden.Contains(file)&&!codes.ContainsKey(file))Register(file);
+   }
+  }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
   return games.Count!=before;
  }
  void Register(string path){
@@ -1003,7 +1149,7 @@ public sealed partial class Library:Form {
    codes.Remove(movedFrom);revisions.Remove(movedFrom);
   }
   entries.RemoveAll(f=>String.Equals(f,path,StringComparison.OrdinalIgnoreCase));
-  if(String.Equals(Path.GetDirectoryName(path),RomFolder,StringComparison.OrdinalIgnoreCase)){
+  if(Installed3ds(path)||String.Equals(Path.GetDirectoryName(path),RomFolder,StringComparison.OrdinalIgnoreCase)){
    var hidden=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
    if(File.Exists(HiddenFile))hidden.UnionWith(File.ReadAllLines(HiddenFile));
    if(add)hidden.Remove(path);else hidden.Add(path);
@@ -1032,50 +1178,34 @@ public sealed partial class Library:Form {
  static Form CreditsDialog(Font font){
   var dialog=new Form{Text=UI.T("关于 PokeRNGPilot","About PokeRNGPilot")+" "+Program.VersionLabel,StartPosition=FormStartPosition.CenterParent,Font=font,BackColor=Color.White,MinimizeBox=false,ClientSize=new Size(710,536),Padding=new Padding(16)};
   dialog.MinimumSize=dialog.Size;
-  var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3};
-  layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-  layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-  layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-  layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-  dialog.Controls.Add(layout);
-  var header=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,Padding=new Padding(0,0,0,8)};
-  layout.Controls.Add(header,0,0);
+  var ink=Color.FromArgb(30,42,57);
+  var accent=Color.FromArgb(12,105,101);
+  var muted=Color.FromArgb(84,97,112);
+  var bold=new Font(font,FontStyle.Bold);
+  var title=new Font(font.FontFamily,font.SizeInPoints+4,FontStyle.Bold);
+  dialog.Disposed+=(o,e)=>{bold.Dispose();title.Dispose();};
+  var header=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,Padding=new Padding(4,0,0,12)};
+  var page=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Name="sources",TabStop=true};
+  dialog.Controls.Add(page);dialog.Controls.Add(header);
   Action<string> open=url=>{try{Process.Start(url);}catch(Exception ex){MessageBox.Show(dialog,ex.Message);}};
-  Action<string,string> link=(name,url)=>{
-   var item=new LinkLabel{Text=name,AutoSize=true,LinkColor=Color.FromArgb(30,75,130),Margin=new Padding(3,5,18,5)};
-   item.LinkClicked+=(o,e)=>open(url);
+  Action<string,Action> link=(name,action)=>{
+   var item=new LinkLabel{Text=name,AutoSize=true,LinkColor=accent,LinkBehavior=LinkBehavior.HoverUnderline,Margin=new Padding(10,8,4,4)};
+   item.LinkClicked+=(o,e)=>action();
    header.Controls.Add(item);
   };
-  link("PokeRNGPilot","https://github.com/HaKu76/PokeRNGPilot");
-  link(UI.T("开源许可","Licenses"),Pilot.Resource("licenses"));
-  var tabs=new TabControl{Dock=DockStyle.Fill};
-  layout.Controls.Add(tabs,0,1);
-  var projects=new TabPage(UI.T("项目来源","Projects")){Padding=new Padding(8),BackColor=Color.White};
-  var full=new TabPage(UI.T("完整鸣谢","Full credits")){Padding=new Padding(8),BackColor=Color.White};
-  tabs.TabPages.AddRange(new[]{projects,full});
+  header.Controls.Add(new Label{Text="PokeRNGPilot  "+Program.VersionLabel,Font=title,AutoSize=true,ForeColor=ink,Margin=new Padding(0,2,22,4)});
+  link("GitHub",()=>open("https://github.com/HaKu76/PokeRNGPilot"));
+  link(UI.T("开源许可","Licenses"),()=>open(Pilot.Resource("licenses")));
   string credits;
   try{credits=File.ReadAllText(Pilot.Resource("CREDITS.md"));}
   catch(IOException ex){credits=ex.Message;}
   catch(UnauthorizedAccessException ex){credits=ex.Message;}
-  full.Controls.Add(new TextBox{Multiline=true,ReadOnly=true,BackColor=Color.White,BorderStyle=BorderStyle.None,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,Text=credits.Replace("\r\n","\n").Replace("\n",Environment.NewLine)});
-  var search=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Top,Padding=new Padding(0,0,0,6)};
-  var query=new TextBox{Width=270,Name="filter"};
-  var total=new Label{AutoSize=true,Anchor=AnchorStyles.Left};
-  search.Controls.Add(new Label{AutoSize=true,Text=UI.T("搜索项目或作者","Project or author"),Anchor=AnchorStyles.Left});
-  search.Controls.Add(query);search.Controls.Add(total);
-  var list=new ListView{Name="sources",View=View.Details,Dock=DockStyle.Fill,FullRowSelect=true,HideSelection=false,MultiSelect=false,HeaderStyle=ColumnHeaderStyle.Nonclickable,BorderStyle=BorderStyle.FixedSingle,ShowItemToolTips=true};
-  projects.Controls.Add(list);projects.Controls.Add(search);
-  list.Columns.Add(UI.T("项目","Project"),300);
-  list.Columns.Add(UI.T("作者或组织","Owner"),170);
-  list.Columns.Add(UI.T("用途","Use"),160);
-  var footer=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(0,8,0,0)};
-  layout.Controls.Add(footer,0,2);
-  var visit=new Button{Text=UI.T("打开项目主页","Open website"),AutoSize=true,Padding=new Padding(10,4,10,4),Enabled=false};
-  footer.Controls.Add(visit);
-  tabs.SelectedIndexChanged+=(o,e)=>visit.Visible=tabs.SelectedIndex==0;
-  list.SelectedIndexChanged+=(o,e)=>visit.Enabled=list.SelectedItems.Count==1;
-  visit.Click+=(o,e)=>{if(list.SelectedItems.Count==1)open((string)list.SelectedItems[0].Tag);};
-  list.ItemActivate+=(o,e)=>visit.PerformClick();
+  link(UI.T("完整鸣谢","Full credits"),()=>{
+   using(var full=new Form{Text=UI.T("完整鸣谢","Full credits"),Font=font,Icon=dialog.Icon,StartPosition=FormStartPosition.CenterParent,ClientSize=dialog.ClientSize,BackColor=Color.White,Padding=new Padding(16)}){
+    full.Controls.Add(new TextBox{Multiline=true,ReadOnly=true,BackColor=Color.White,BorderStyle=BorderStyle.None,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,Text=credits.Replace("\r\n","\n").Replace("\n",Environment.NewLine)});
+    full.ShowDialog(dialog);
+   }
+  });
   var categories=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
   Action<string,string> group=(names,label)=>{foreach(string name in names.Split(' '))categories[name]=label;};
   group("Ironmon-Tracker NDS-Ironmon-Tracker Citra-Tracker-v2",UI.T("战斗面板","Battle tracker"));
@@ -1085,13 +1215,13 @@ public sealed partial class Library:Form {
   group("PokemonRNGGuides PokemonRNGGuides_CHN PokémonRNG blog.bzl-web.com DragonflyCave",UI.T("教程与机制","Guides"));
   group("SDL libepoxy Lua Qt",UI.T("运行库","Libraries"));
   group("fusion-pixel-font Haku76.github.io PSPCN PMDCollab sprites",UI.T("界面与素材","Design & art"));
-  var rows=new List<ListViewItem>();
+  var rows=new List<Tuple<string,string,string,string>>();
   var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   Action<string,string,string> add=(name,owner,url)=>{
    if(!seen.Add(url))return;
    string label;
    if(!categories.TryGetValue(name,out label))label=UI.T("游戏资料","Game data");
-   rows.Add(new ListViewItem(new[]{name,owner,label}){Tag=url,ToolTipText=url});
+   rows.Add(Tuple.Create(label,name,owner,url));
   };
   foreach(System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(credits,@"https://github\.com/([\w.-]+)/([\w.-]+)",System.Text.RegularExpressions.RegexOptions.ECMAScript))
    add(m.Groups[2].Value,m.Groups[1].Value,m.Value);
@@ -1100,36 +1230,95 @@ public sealed partial class Library:Form {
    string url="https://"+parts[1]+"/";
    if(credits.Contains(url))add(parts[0],parts[1],url);
   }
-  rows.Sort((a,b)=>{int c=String.Compare(a.SubItems[2].Text,b.SubItems[2].Text);return c!=0?c:String.Compare(a.Text,b.Text,true);});
-  Action filter=()=>{
-   list.BeginUpdate();
-   try{
-    list.Items.Clear();visit.Enabled=false;
-    foreach(var row in rows){
-     row.Selected=false;
-     if((row.Text+" "+row.SubItems[1].Text+" "+row.SubItems[2].Text).IndexOf(query.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0)list.Items.Add(row);
-    }
-    total.Text=list.Items.Count+" / "+rows.Count;
-   }finally{list.EndUpdate();}
+  var order=new List<string>{UI.T("乱数工具","RNG tools"),UI.T("模拟器","Emulation"),UI.T("战斗面板","Battle tracker"),
+   UI.T("脚本","Scripts"),UI.T("游戏资料","Game data"),UI.T("教程与机制","Guides"),UI.T("界面与素材","Design & art"),UI.T("运行库","Libraries")};
+  rows.Sort((a,b)=>{int c=order.IndexOf(a.Item1).CompareTo(order.IndexOf(b.Item1));return c!=0?c:String.Compare(a.Item2,b.Item2,true);});
+  page.SuspendLayout();
+  int y=6;
+  Action<string> heading=text=>{
+   var label=new Label{Text=text,UseMnemonic=false,AutoSize=true,Font=bold,ForeColor=accent,Location=new Point(6,y)};
+   page.Controls.Add(label);y+=label.PreferredHeight+8;
   };
-  query.TextChanged+=(o,e)=>filter();
-  list.Resize+=(o,e)=>list.Columns[0].Width=Math.Max(220,list.ClientSize.Width-list.Columns[1].Width-list.Columns[2].Width-4);
-  filter();
+  string last=null;
+  foreach(var row in rows){
+   if(last!=row.Item1){
+    if(last!=null)y+=20;
+   last=row.Item1;heading(last);
+   }
+   var item=new LinkLabel{Name="project",Text=row.Item2+(row.Item2==row.Item3?"":"   ·   "+row.Item3),Tag=row.Item4,AutoSize=true,
+    ForeColor=muted,LinkColor=ink,ActiveLinkColor=accent,LinkBehavior=LinkBehavior.HoverUnderline,Location=new Point(6,y)};
+   item.LinkArea=new LinkArea(0,row.Item2.Length);
+   item.LinkClicked+=(o,e)=>open((string)item.Tag);
+   page.Controls.Add(item);y+=item.PreferredHeight+6;
+  }
+  y+=26;
+  heading(UI.T("特别鸣谢","Special thanks"));
+  // Use the intended pronunciation of each nickname, independent of Windows locale.
+  var people=new SortedDictionary<string,string[]>(StringComparer.Ordinal){
+   {"tu",new[]{"图图犬",UI.T("提供 NGC 存档，协助测试","Provided NGC saves and helped with testing")}},
+   {"xuan",new[]{"炫夜鳞",UI.T("提供五代存档测试","Provided Gen 5 saves for testing"),""}},
+   {"yu",new[]{"余裕",UI.T("AI Token 支持","AI token support")}},
+   {"cha",new[]{"差生文具多",UI.T("提供存档测试","Provided saves for testing")}},
+   {"li",new[]{"厉害啊",UI.T("AI Token 支持","AI token support")}},
+   {"qian",new[]{"千一",UI.T("AI Token 支持","AI token support")}}
+  };
+  foreach(var person in people.Values){
+   var friend=new Label{Name="contributor",Text=person[0],Font=bold,AutoSize=true,ForeColor=ink,Location=new Point(6,y)};
+   page.Controls.Add(friend);
+   if(person.Length==2)page.Controls.Add(new Label{Text=UI.T("（群友）","(community member)"),AutoSize=true,ForeColor=muted,Location=new Point(8+friend.PreferredWidth,y)});
+   y+=friend.PreferredHeight+3;
+   var reason=new Label{Text=person[1],AutoSize=true,ForeColor=muted,Location=new Point(6,y)};
+   page.Controls.Add(reason);y+=reason.PreferredHeight+14;
+  }
+  page.AutoScrollMinSize=new Size(0,y+12);
+  page.ResumeLayout();
   return dialog;
  }
- bool importing;
- async void AddGame(){
+ bool importing,installingCia;
+ static bool IsCia(string path){return String.Equals(Path.GetExtension(path),".cia",StringComparison.OrdinalIgnoreCase);}
+ async System.Threading.Tasks.Task InstallCias(string[] files){
+  string exe=AzaharExe();
+  if(!File.Exists(exe))throw new FileNotFoundException(exe);
+  var running=Process.GetProcessesByName("azahar");
+  foreach(var process in running)process.Dispose();
+  if(running.Length!=0){
+   MessageBox.Show(this,UI.T("请先关闭 Azahar，再安装 CIA。","Close Azahar before installing CIA files."));return;
+  }
+  if(MessageBox.Show(this,UI.T("使用 Azahar 安装以下游戏或更新？原 CIA 文件将保留。","Install these titles or updates with Azahar? Original CIA files will be kept.")+
+     "\n\n"+String.Join("\n",Array.ConvertAll(files,Path.GetFileName))+"\n\n"+exe,"Azahar",MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
+  installingCia=true;
+  try{
+   var errors=new List<string>();
+   foreach(string file in files){
+    Text=Program.Title+"   "+UI.T("正在安装  ","Installing  ")+Path.GetFileName(file);
+    var start=new ProcessStartInfo(exe,"--install \""+file+"\""){WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false};
+    int result=await System.Threading.Tasks.Task.Run(()=>{
+     using(var child=Process.Start(start)){child.WaitForExit();return child.ExitCode;}
+    });
+    if(IsDisposed)return;
+    if(result!=0)errors.Add(Path.GetFileName(file)+"  (Azahar "+result+")");
+   }
+   nextInstalledScan=DateTime.MinValue;
+   var current=Current;
+   if(ScanRoms()){Populate(false);if(current!=null)SelectRom(current);}
+   if(errors.Count!=0)MessageBox.Show(this,UI.T("以下 CIA 安装失败，请检查文件和 Azahar 提示。","Installation failed. Check the files and Azahar messages.")+"\n\n"+String.Join("\n",errors),"Azahar",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+  }finally{installingCia=false;}
+ }
+ void AddGame(){PickGames(false);}
+ async void PickGames(bool ciaOnly){
   if(importing)return;
-  using(var dialog=new OpenFileDialog{Filter="ROM|*.gba;*.nds;*.iso;*.gcm;*.rvz;*.wia;*.cci;*.cxi;*.3ds",Multiselect=true,RestoreDirectory=true}){
+  using(var dialog=new OpenFileDialog{Filter=ciaOnly?"3DS CIA|*.cia":"ROM / CIA|*.gba;*.nds;*.iso;*.gcm;*.rvz;*.wia;*.cci;*.cxi;*.3ds;*.cia|3DS CIA|*.cia",Multiselect=true,RestoreDirectory=true}){
    var romDir=Directory.Exists(Pilot.Resource("roms"))?Pilot.Resource("roms"):Path.GetFullPath(@"..\roms");
    if(Directory.Exists(romDir))dialog.InitialDirectory=romDir;
    if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-   if(Array.Exists(dialog.FileNames,f=>!String.Equals(Path.GetDirectoryName(f),RomFolder,StringComparison.OrdinalIgnoreCase)) &&
+   var roms=Array.FindAll(dialog.FileNames,f=>!IsCia(f));
+   var cias=Array.FindAll(dialog.FileNames,IsCia);
+   if(Array.Exists(roms,f=>!String.Equals(Path.GetDirectoryName(f),RomFolder,StringComparison.OrdinalIgnoreCase)) &&
       MessageBox.Show(this,UI.T("将选中的 ROM 移到以下文件夹？移动后原位置不再保留文件。已有同名文件时保留原件。","Move selected ROMs to this folder? Originals will leave their current location unless the name already exists.")+"\n\n"+RomFolder,UI.T("添加 ROM","Add ROM"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
    importing=true;
    try{
     var rejected=new List<string>();
-    foreach(string file in dialog.FileNames){
+    foreach(string file in roms){
      if(Code(file)==null){rejected.Add(Path.GetFileName(file));continue;}
      Text=Program.Title+"   "+UI.T("校验中  ","Checking  ")+Path.GetFileName(file);
      if(await CheckImport(file)&&!IsDisposed){
@@ -1139,7 +1328,8 @@ public sealed partial class Library:Form {
      }
      if(IsDisposed)return;
     }
-    if(rejected.Count>0)MessageBox.Show(this,UI.T("未识别的游戏文件","Unrecognized games")+"\n"+String.Join("\n",rejected));
+    if(cias.Length>0&&!IsDisposed)await InstallCias(cias);
+    if(rejected.Count>0&&!IsDisposed)MessageBox.Show(this,UI.T("未识别的游戏文件","Unrecognized games")+"\n"+String.Join("\n",rejected));
    }catch(Exception e){if(!IsDisposed)MessageBox.Show(this,e.Message);}
    finally{importing=false;if(!IsDisposed)Text=Program.Title;}
   }
@@ -1301,6 +1491,7 @@ public sealed partial class Library:Form {
   },child);
  }
  void Launch(int mode){
+  if(installingCia)return;
   if(sessions){
    if(list.SelectedIndex<0)return;
    var h=windows[list.SelectedIndex];if(!IsWindowVisible(h)){Populate(true);return;}if(h==pilot.Handle)Hide();ShowWindow(h,9);SetForegroundWindow(h);return;
@@ -1362,7 +1553,7 @@ public sealed partial class Library:Form {
   FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;DoubleBuffered=true;
   pilot=new Pilot();Icon=pilot.Icon;pilot.Home=this;
   if(File.Exists(index))foreach(var f in File.ReadAllLines(index))if(File.Exists(f))Register(f);
-  var titles=new[]{UI.T("游戏列表","Game list"),UI.T("运行实例","Sessions"),UI.T("按键设置","Controls"),
+  var titles=new[]{UI.T("游戏列表","Game list"),UI.T("运行实例","Sessions"),UI.T("设置","Settings"),
    UI.T("＋ 添加 ROM","+ Add ROM"),UI.T("新建实例","New instance"),UI.T("速查","Reference"),UI.T("语言","Language"),UI.T("关于","About")};
   var handlers=new System.Action[]{()=>Populate(false),()=>Populate(true),pilot.Keyboard,AddGame,()=>pilot.Spawn(),()=>{},()=>{},About};
   var buttons=new Button[titles.Length];
@@ -1432,6 +1623,8 @@ public sealed partial class Library:Form {
     catch(Exception error){MessageBox.Show(this,error.Message);}
    });
    if(DsGame&&RunningPt&&Current==ptGame)menu.Items.Add(UI.T("自动驾驶","Autopilot"),null,(sender,args)=>DsToolsMenu());
+   if(Current!=null&&Platform(GroupOf(Current))=="3DS")
+    menu.Items.Add(UI.T("安装 CIA 更新…","Install CIA update…"),null,(sender,args)=>BeginInvoke(new Action(()=>PickGames(true))));
    menu.Items.Add(UI.T("从游戏列表移除    Del","Remove from library    Del"),null,(sender,args)=>RemoveGame());
    menu.Closed+=(sender,args)=>BeginInvoke(new MethodInvoker(menu.Dispose));
    menu.Show(list,e.Location);

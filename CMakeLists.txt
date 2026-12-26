@@ -41,9 +41,9 @@ target_include_directories(pilot_pf3 PRIVATE vendor/pf3)
 if(MSVC)
  target_compile_options(pilot_pf3 PRIVATE /bigobj /utf-8 /constexpr:steps10000000)
 endif()
-add_library(pilot_live SHARED src/live.cpp src/capture.cpp src/script.c "${mgba_SOURCE_DIR}/src/script/engines/lua.c")
+add_library(pilot_live SHARED src/session_audio.cpp src/live.cpp src/capture.cpp src/script.c "${mgba_SOURCE_DIR}/src/script/engines/lua.c")
 target_compile_options(pilot_live PRIVATE "$<$<COMPILE_LANGUAGE:C>:/std:c11>" /Zc:preprocessor)
-target_link_libraries(pilot_live PRIVATE prk mgba pilot_lua)
+target_link_libraries(pilot_live PRIVATE ole32 prk mgba pilot_lua)
 target_compile_definitions(pilot_live PRIVATE $<TARGET_PROPERTY:mgba,COMPILE_DEFINITIONS>)
 set_target_properties(pilot_live PROPERTIES OUTPUT_NAME pilot_desktop)
 if(WIN32)
@@ -52,7 +52,7 @@ if(WIN32)
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${mgba_SOURCE_DIR}/res/nointro.dat" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat"
     COMMAND "${CSC}" /nologo /reference:System.IO.Compression.dll /target:winexe /platform:x64 /optimize+ "/define:$<IF:$<CONFIG:Debug>,DEBUG,RELEASE>"
       /win32icon:assets\\PokeRNGPilot.ico "/out:$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe"
-      src\\StarterPlan.cs src\\Tracker.cs src\\TrackerDex.cs src\\TrackerOptions.cs src\\TrackerExtensions.cs src\\Field.cs src\\DsIds.cs src\\DsField.cs src\\Cube.cs src\\Battle.cs src\\Pairs.cs src\\PartyReader.cs src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Guide.cs src\\UI.cs src\\RomCheck.cs src\\Library.cs src\\SaveManager.cs src\\CubeSaves.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
+      src\\StarterPlan.cs src\\Tracker.cs src\\TrackerDex.cs src\\TrackerOptions.cs src\\TrackerInput.cs src\\Field.cs src\\DsIds.cs src\\DsField.cs src\\Cube.cs src\\PfTools.cs src\\Battle.cs src\\Pairs.cs src\\PartyReader.cs src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Guide.cs src\\UI.cs src\\RomCheck.cs src\\Library.cs src\\SaveManager.cs src\\CubeSaves.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
   add_dependencies(desktop pilot_live pilot_pf3)
 endif()

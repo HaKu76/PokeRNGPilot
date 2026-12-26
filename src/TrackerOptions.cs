@@ -66,30 +66,17 @@ public partial class Pilot {
   }
   bool showLeadViewer;
   LeadViewer leadViewer;
-  TrackerExtension viewerOwner;
-  int viewerOverride;
-  void ViewerCommand(TrackerExtension source,int command){
-   if(command==0||Disposing||IsDisposed)return;
-   if(command==-3){
-    if(viewerOwner!=source)return;
-    viewerOwner=null;viewerOverride=0;
-   }else{
-    if(!showLeadViewer||command>stats.Length||command>0&&stats[command-1]=="0")return;
-    viewerOwner=source;viewerOverride=command;
-   }
-   RefreshLeadViewer();
-  }
   string[] viewerNames;
   void CloseLeadViewer(){
    if(leadViewer==null)return;
    var old=leadViewer;leadViewer=null;old.Dispose();
   }
   void RefreshLeadViewer(){
-   if(!showLeadViewer||IsDisposed||Disposing){viewerOwner=null;viewerOverride=0;CloseLeadViewer();return;}
+   if(!showLeadViewer||IsDisposed||Disposing){CloseLeadViewer();return;}
    var parent=FindForm();
    var mon=slots[FirstAlly];
-   int id=viewerOverride>0?viewerOverride:mon==null?0:(int)mon[0];
-   if(!Visible||parent==null||!parent.Visible||id==0||viewerOverride==-2){
+   int id=mon==null?0:(int)mon[0];
+   if(!Visible||parent==null||!parent.Visible||id==0){
     if(leadViewer!=null)leadViewer.Hide();
     return;
    }
@@ -103,18 +90,13 @@ public partial class Pilot {
     leadViewer.Location=new Point(Math.Max(area.Left,x),Math.Max(area.Top,Math.Min(parent.Top,area.Bottom-leadViewer.Height)));
     leadViewer.FormClosed+=(sender,e)=>{
      if(leadViewer!=sender)return;
-     leadViewer=null;showLeadViewer=false;viewerOwner=null;viewerOverride=0;
+     leadViewer=null;showLeadViewer=false;
      if(!editingOptions&&!Disposing&&!IsDisposed&&e.CloseReason==CloseReason.UserClosing){
       try{SavePanelOptions();}catch(IOException){}catch(UnauthorizedAccessException){}
      }
     };
    }
-   string folder=null;
-   if(viewerOwner!=null){
-    try{folder=viewerOwner.PictureFolder();}
-    catch(IOException){}catch(UnauthorizedAccessException){}
-   }
-   leadViewer.Display(folder??Resource(@"scripts\extensions\pokemonAnimated"),viewerNames[dex-1].ToLowerInvariant(),species[dex-1]);
+   leadViewer.Display(Resource(@"scripts\extensions\pokemonAnimated"),viewerNames[dex-1].ToLowerInvariant(),species[dex-1]);
    if(!leadViewer.Visible)leadViewer.Show(parent);
   }
   int iconSet,badgeStyle,direction,animation;
@@ -280,7 +262,7 @@ public partial class Pilot {
    padStat=-1;padOwner=null;Invalidate();
   }
   void OpenSceneInfo(){
-   if(page!=ViewPage.Home||bagOpen||statsOpen||detail>=0||padStat>=0||customScreen!=null)return;
+   if(page!=ViewPage.Home||bagOpen||statsOpen||detail>=0||padStat>=0)return;
     if(FirstFoe>=0&&opposingTrainer>0)OpenDex("T",opposingTrainer);
     else if(FirstFoe>=0)OpenMemberDex(pick>=6?ViewedMember:ViewedTarget(focusedFoe>=6?focusedFoe:FirstFoe));
     else if(currentRoute>0)QuickRoute(slots[0]==null?0:(int)slots[0][2]);
@@ -320,18 +302,11 @@ public partial class Pilot {
    if(!(gba?gbaPad:ndsPad)||pressed==0||optionsPanel!=null)return;
    // Ignore the game's soft-reset chord.
    if((keys&780)==780||(keys&15)==15)return;
-   if(customScreen==null&&dexPanel==null&&(statsOpen||detail>=0)){
+   if(dexPanel==null&&(statsOpen||detail>=0)){
     if(!statsOpen&&!bagOpen&&page==ViewPage.Home)HandleTargetPad(keys,pressed);
     return;
    }
    int paging=PadMask(6)|PadMask(7);
-   if(customScreen!=null){
-    if((pressed&paging)!=0){
-     customScreen.Dispatch((keys&paging)==paging?"@padBack":(pressed&PadMask(6))!=0?"@padPrev":"@padNext");
-     Invalidate();
-    }
-    return;
-   }
    if((gba||dexPanel!=null)&&(keys&paging)==paging&&(pressed&paging)!=0){
     if(dexBack!=null)dexBack();
     else BackPanel();
@@ -735,15 +710,6 @@ public partial class Pilot {
   // Keep the carousel speed when a script temporarily stops rotation.
   bool editingOptions;
   int stoppedSpeed=2;
-  long ExtensionOptions(){
-   if(!(hoenn||kanto)||IsDisposed||Disposing)return -1;
-   long bindings=0;
-   for(int i=0;i<padBindings.Length;i++)bindings|=(long)padBindings[i]<<(24+4*i);
-   return bindings|(allowWalking?1L<<60:0)|(friendshipReadiness?1L<<61:0)|(showLeadViewer?8388608L:0)|(showRepel?4194304L:0)|(variablePower?131072L:0)|(rotateDamage?262144L:0)|((long)iconSet<<19)|(followEnemy?1L:0)|(showNickname?2:0)|(showHealHP?4:0)|(alignRight?8:0)|
-    (showEffect?16:0)|(actualPP?32:0)|(showExperience?64:0)|(showCatchRate?128:0)|
-    (pedometer?256:0)|(rotation!=0?512:0)|((rotation==0?stoppedSpeed:rotation)<<10)|
-    (displayGender?8192:0)|(showCategory?16384:0)|(natureNumbers?32768:0)|(editingOptions?0x10000:0);
-  }
   void SavePanelOptions(){
    Atomic(SettingsFile,System.Text.Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,ExportOptions())));
   }
@@ -753,27 +719,6 @@ public partial class Pilot {
     System.Text.Encoding.UTF8.GetByteCount(name)<=128&&
     !System.Text.RegularExpressions.Regex.IsMatch(name,@"[|\p{C}\p{Zl}\p{Zp}]")&&
     System.Text.RegularExpressions.Regex.IsMatch(code,@"\A([0-9A-F]{6} ){11}[01] [01]\z");
-  }
-  void ApplyExtensionOptions(long flags,string theme,Dictionary<string,string> additions){
-   int speed=(int)((flags>>10)&7);
-   if(editingOptions||speed<1||speed>5)return;
-   var before=ExportOptions();
-   for(int i=0;i<padBindings.Length;i++)padBindings[i]=(int)((flags>>(24+4*i))&15);
-   allowWalking=(flags&(1L<<60))!=0;
-   friendshipReadiness=(flags&(1L<<61))!=0;
-   showLeadViewer=(flags&8388608)!=0;
-   showRepel=(flags&4194304)!=0;
-   variablePower=(flags&131072)!=0;rotateDamage=(flags&262144)!=0;iconSet=(int)((flags>>19)&7);
-   followEnemy=(flags&1)!=0;showNickname=(flags&2)!=0;showHealHP=(flags&4)!=0;
-   alignRight=(flags&8)!=0;showEffect=(flags&16)!=0;actualPP=(flags&32)!=0;
-   showExperience=(flags&64)!=0;showCatchRate=(flags&128)!=0;pedometer=(flags&256)!=0;
-   displayGender=(flags&8192)!=0;showCategory=(flags&16384)!=0;natureNumbers=(flags&32768)!=0;
-   stoppedSpeed=speed;rotation=(flags&512)!=0?speed:0;
-   if(theme!=null)UseTheme(theme);
-   if(additions!=null)foreach(var pair in additions)savedThemes[pair.Key]=pair.Value;
-   try{SavePanelOptions();}
-   catch{LoadOptions(before);throw;}
-   RefreshOptions();
   }
   string[] ExportOptions(){
    var rows=new List<string>();
@@ -885,10 +830,6 @@ public partial class Pilot {
     }
    }
    if(dexPanel!=null||optionsPanel!=null)return base.ProcessCmdKey(ref msg,keyData);
-   if(customScreen!=null){
-    if(keyData==Keys.Escape){CloseCustomScreen();return true;}
-    return base.ProcessCmdKey(ref msg,keyData);
-   }
    if(ViewedMember==null&&keyData==shortcuts[7]){Extras();return true;}
    if(keyData==Keys.Escape){BackPanel();return true;}
    int which=Array.IndexOf(shortcuts,keyData);

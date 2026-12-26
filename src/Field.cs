@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -63,7 +63,7 @@ public partial class Pilot {
   readonly int[] internalId=new int[387];
   readonly Dictionary<uint,string> places=new Dictionary<uint,string>();
   readonly List<uint> dex=new List<uint>();
-  readonly ComboBox terrain=Combo(),place=Combo(),species=Combo(),method=Combo(),shiny=Combo(),perfect=Combo();
+  readonly ComboBox terrain=Combo(),place=Combo(),species=Combo(),method=Combo(),shiny=Combo(),perfect=Combo(),cubeGender=Combo(),abilitySlot=Combo();
   readonly ComboBox compatibility=Combo(),stone=Combo(),direction=Combo();
   readonly CheckBox retryShiny=new CheckBox{Text=UI.T("其他异色也重试","Retry other shinies")};
   readonly CheckBox feebas=new CheckBox{Text=UI.T("丑丑鱼钓点","Feebas tile")};
@@ -248,11 +248,19 @@ public partial class Pilot {
    }
    method.SelectedIndex=GbaWild&&emerald?1:0;
    }
-   Input(nature,UI.T("性格","Nature"),16,135,166);
-   Input(power,UI.T("觉醒力量","Hidden Power"),192,135,165);
-   Input(shiny,UI.T("异色","Shiny"),367,135,152);
+   Input(nature,UI.T("性格","Nature"),16,135,107);
+   Input(cubeGender,UI.T("性别","Gender"),130,135,88);
+   cubeGender.Items.AddRange(new[]{UI.T("任意","Any"),"♂","♀",UI.T("无性别","Genderless")});
+   cubeGender.DropDownWidth=145;cubeGender.SelectedIndex=0;
+   Input(abilitySlot,UI.T("特性","Ability"),225,135,88);
+   abilitySlot.Items.AddRange(new[]{UI.T("任意","Any"),"1","2"});
+   if(Five)abilitySlot.Items.Add(UI.T("隐藏特性","Hidden Ability"));
+   abilitySlot.DropDownWidth=152;abilitySlot.SelectedIndex=0;
+   Input(power,UI.T("觉醒力量","Hidden Power"),320,135,119);
+   Input(shiny,UI.T("异色","Shiny"),446,135,108);
+   shiny.DropDownWidth=155;
    shiny.Items.AddRange(UI.T("任意|星星|方块|星星/方块|非异色","Any|Star|Square|Shiny|Non-shiny").Split('|'));shiny.SelectedIndex=0;
-   Input(perfect,IVPresetTitle,529,135,153);
+   Input(perfect,IVPresetTitle,561,135,121);perfect.DropDownWidth=190;
    bounds=IVFields(this,16,201,InvalidateRows);
    SetupIVPresets(perfect,bounds);
    int y=306;
@@ -370,6 +378,8 @@ public partial class Pilot {
     ButtonAt(this,lookup,UI.T("遇敌查找","Find Pokémon"),Five?528:231,Five?summary.Top:5,Five?153:112,Lookup);
    }
    table.SelectionChanged+=(o,e)=>SelectTarget();
+   ResultExport.Attach(table);
+   SetupPfTools();
    foreach(Control c in Controls){
     if(c is ComboBox)((ComboBox)c).SelectedIndexChanged+=InvalidateRows;
     if(c is NumericUpDown)((NumericUpDown)c).ValueChanged+=InvalidateRows;
@@ -456,7 +466,7 @@ public partial class Pilot {
      return;
     }
     if(Cube){
-     scent.Image=Swablu?birdImage:Makuhita?prizeImage:null;
+     scent.Image=Swablu?birdImage:Makuhita?prizeImage:BattleGuideImage;
      scent.Visible=!CubeSearch&&scent.Image!=null;
     }
     bool rewardGuide=Cube&&!CubeSearch&&scent.Image!=null;
@@ -887,6 +897,7 @@ public partial class Pilot {
     Caption(dialog,UI.T("游戏","Game"),16,8,182);Caption(dialog,UI.T("宝可梦","Pokémon"),210,8,224);
     Put(dialog,game,16,34,182,30);Put(dialog,picker,210,34,224,30);
     var list=new ListView{Name="LookupResults",View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,ShowItemToolTips=true,HeaderStyle=ColumnHeaderStyle.Nonclickable};
+    ResultExport.Attach(list);
     Put(dialog,list,16,82,558,310);
     list.Columns.Add(UI.T("地点","Location"),230);list.Columns.Add(UI.T("遭遇类型","Encounter type"),183);list.Columns.Add(UI.T("等级范围","Level range"),118);
     var note=new Label{TextAlign=ContentAlignment.MiddleLeft};Put(dialog,note,16,405,342,35);
@@ -1043,7 +1054,7 @@ public partial class Pilot {
    table.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
    string[] titles={Spot?UI.T("投食帧","Food"):Five?UI.T("PID 帧","PID frame"):Eggs?UI.T("蛋生成帧","Held"):UI.T("帧","Frame"),Spot?UI.T("遇敌帧","Encounter"):Five&&!Eggs?UI.T("个体值帧","IV frame"):Eggs&&!Five?UI.T("蛋领取帧","Pickup"):UI.T("宝可梦","Pokémon"),
     UI.T("性格","Nature"),UI.T("异色","Shiny"),IVNames[0],IVNames[1],IVNames[2],IVNames[3],IVNames[4],IVNames[5],"PID",
-    UI.T("特性","Ability"),UI.T("性别","Sex"),UI.T("觉醒属性","HP type"),UI.T("等级","Level"),Five||Spot?UI.T("宝可梦","Pokémon"):Cube?"Seed":UI.T("Slot","Slot")};
+    UI.T("特性","Ability"),UI.T("性别","Gender"),UI.T("觉醒属性","HP type"),UI.T("等级","Level"),Five||Spot?UI.T("宝可梦","Pokémon"):Cube?"Seed":UI.T("Slot","Slot")};
    int[] widths={84,Eggs?84:116,84,83,48,56,56,56,56,56,100,124,57,102,63,Cube?104:60};
    if(Five||Spot){widths[1]=99;widths[15]=123;}
    for(int i=0;i<titles.Length-(Eggs?2:DsStatic&&!Five?1:0);i++){
@@ -1257,6 +1268,10 @@ public partial class Pilot {
      summary.Text=prior.text;
     }
   }
+  // Low 16 bits are Hidden Power types. Zero in either upper byte means Any.
+  uint PackedFilters(){
+   return ((uint)power.Mask&65535u)|((uint)cubeGender.SelectedIndex<<16)|((uint)abilitySlot.SelectedIndex<<24);
+  }
   void SetupWildModes(){
    var forward=new ModeButton();
    var back=new ModeButton();
@@ -1347,6 +1362,7 @@ public partial class Pilot {
     table.Columns[0].Visible=DS||!search;
     seed.Enabled=!search;first.Enabled=count.Enabled=DS||!search;
     lookup.Visible=!DS||!search;
+    if(chainButton!=null)chainButton.Visible=!search;
     delay.Visible=delayMin.Visible=delayMax.Visible=DS&&!Five&&search;
     if(DsStatic&&!Five){ShowPid4Controls();FitStatic4();}
     if(DsStatic&&Five){
@@ -1380,7 +1396,10 @@ public partial class Pilot {
      menu.Opening+=(o,e)=>ids.Visible=query!=null&&query[2]==0;
     }
     menu.Items.Add(UI.T("带入生成器","Use in generator"),null,(o,e)=>UseSearchResult(change));
-    menu.Opening+=(o,e)=>e.Cancel=!reverse||Selected<0;
+    int actions=menu.Items.Count;
+    menu.Opening+=(o,e)=>{
+     for(int i=0;i<actions;i++)menu.Items[i].Enabled=reverse&&Selected>=0&&!Working;
+    };
     table.CellMouseDown+=(o,e)=>{if(reverse&&e.Button==MouseButtons.Right&&e.RowIndex>=0&&e.ColumnIndex>=0)table.CurrentCell=table[e.ColumnIndex,e.RowIndex];};
     table.ContextMenuStrip=menu;
    }
@@ -1557,8 +1576,9 @@ public partial class Pilot {
    if(!CubeSearch&&!reverse&&!existingEgg.Checked&&!uint.TryParse(seed.Text,hex,null,out q[4])||!uint.TryParse(pickupSeed.Text,hex,null,out q[44])){
     summary.Text=UI.T("请检查 Seed","Invalid seed");return;
    }
+   if(Cube)q[42]=(uint)cubeGender.SelectedIndex;
    q[5]=(uint)first.Value;q[6]=(uint)count.Value;q[7]=identity.GetValueOrDefault();
-   q[8]=(uint)nature.Mask;q[9]=(uint)power.Mask;q[10]=wildShinyPlan!=0?0u:(uint)shiny.SelectedIndex%4;
+   q[8]=(uint)nature.Mask;q[9]=PackedFilters();q[10]=wildShinyPlan!=0?0u:(uint)shiny.SelectedIndex%4;
    q[11]=Cube?0:(uint)method.SelectedIndex+(Eggs&&!emerald?3u:0);q[12]=dex[species.SelectedIndex];q[13]=feebas.Checked?1u:0;
    for(int i=0;i<12;i++)q[14+i]=(uint)bounds[i/6,i%6].Value;
    if(Eggs){
@@ -1597,7 +1617,7 @@ public partial class Pilot {
    }
    if(reverse){if(!CheckWildRange(q))return;q[1]=3;q[5]=0;q[6]=100000;}
    int capacity=GbaEgg?100000:(int)(q[6]*(Spot?q[41]:1));
-   bool rewardSearch=(Makuhita||Swablu)&&capacity>100000;
+   bool rewardSearch=(Makuhita||ShadowBattle)&&capacity>100000;
    if(rewardSearch||GbaWild&&(q[11]>=3||!reverse&&capacity>100000)){
     Enabled=false;summary.Text=UI.T("正在生成","Generating");
     var chunk=(uint[])q.Clone();var buffer=new uint[1000000];var rows=new List<uint>();bool limited=false;
@@ -1974,7 +1994,7 @@ public partial class Pilot {
    string file=Path.Combine(Cube?cube.Directory:pilot.bridgeDir,"request");
    try{
     if(File.Exists(file)){if(!Working)return;File.Delete(file);}
-    if(Working&&Swablu)birdRolling=false;
+    if(Working&&ShadowBattle)birdRolling=false;
     int kind=Makuhita?24:Cube?23:!Eggs?18:collecting?19:20;
     uint frame=collecting?data[j+6]:data[j];
     if(kind==20&&emerald)frame+=query[42]+3*data[j+3];
@@ -2017,7 +2037,7 @@ public partial class Pilot {
     if(!Working&&GbaEgg&&collecting)command+=PickupAlternatives(j);
     if(!Working&&GbaEgg&&emerald&&!collecting)command+=" "+data[j+3];
     if(GbaWild&&!Working){probing=false;lastMethod="";}
-    if(Swablu&&!Working){
+    if(ShadowBattle&&!Working){
      command=BirdCommand(j);
      if(command==null){status.Text=UI.T("目标已过，请重新读取游戏","Targets passed. Read game again.");return;}
     }
@@ -2075,8 +2095,9 @@ public partial class Pilot {
     }
     Complete(UI.T("遇到其他异色，已保留现场","Unexpected shiny. Game kept."));return;
    }
-   if(Swablu&&x[5]==12){Complete(UI.T("遇到其他异色，已保留现场","Unexpected shiny. Game kept."));return;}
-   if(Swablu&&x[5]==-9){Complete(UI.T("请关闭菜单，停在图示对话","Close the menu and wait at the shown dialogue."));return;}
+   if(ShadowBattle&&x[5]==12){Complete(UI.T("遇到其他异色，已保留现场","Unexpected shiny. Game kept."));return;}
+   if(Yanma&&x[5]==-15){Complete(UI.T("对话或切场异常，已回退","Dialogue or scene failed. Restored."));return;}
+   if(ShadowBattle&&x[5]==-9){Complete(Yanma?UI.T("请回到切换场景前的对话","Return to the dialogue before the scene change."):UI.T("请关闭菜单，停在战斗前对话","Close the menu and wait at the pre-battle dialogue."));return;}
    if(GbaEgg&&collecting){
     if(x[5]==-14){Complete(emerald?UI.T("已错过按键帧，按 Ctrl+R 软复位","Input passed. Soft reset (Ctrl+R)."):UI.T("已错过按键帧，请重新选择","Input passed. Select a later frame."));return;}
     if(x[5]==-22){Complete(UI.T("预存档失败，已停止领蛋","Backup failed. Pickup stopped."));return;}

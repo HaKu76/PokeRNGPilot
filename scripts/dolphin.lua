@@ -348,7 +348,8 @@ function onStateLoaded()
   if bird and bird.next then near,bird.next=nil,nil end
   if retry then phase,steps,retry=3,0,false
   else
-   phase,active=skipped and -8 or -1,false
+   phase,active=bird and bird.sceneFailed and -15 or skipped and -8 or -1,false
+   os.remove(dir.."/advancing")
    if kind==16 then remaining=measured or 0 end
   end
  end
@@ -362,14 +363,20 @@ end
 -- On GC6J the last dialogue input precedes the transition by 21 input polls.
 local function advanceBird(seed,trainer)
  local b=bird
+ local yan=code=="GC6J" and desiredSpecies==193 and b.scene==15
  if phase==3 then
   remaining=distance(seed,press)
-  if trainer~=b.owner or u32(map[1]-0x178)~=32 or steps>2000000 then restore() return end
+  if trainer~=b.owner or u32(map[1]-0x178)~=b.scene or steps>2000000 then restore() return end
+  b.idle=b.idleSeed==seed and (b.idle or 0)+1 or 0
+  b.idleSeed=seed
+  if b.idle>1200 then restore() return end
   if b.empty then
    if remaining<=1000 or remaining>1000000 then phase,steps=13,0 end
    return
   end
-  if not near and remaining<=1400 then
+  local johto=code=="GC6J" and b.scene==3 and (desiredSpecies==153 or desiredSpecies==156 or desiredSpecies==159)
+  local window=yan and 8500 or johto and 3000 or 1400
+  if not near and remaining<=window then
    saving=rollback..".near.sav"
    phase,steps=1,0
    SaveState(false,saving)
@@ -379,18 +386,48 @@ local function advanceBird(seed,trainer)
   if b.fire then
    if poll>=b.fire then
     PressButton("A")
+    b.frozen=nil
+    b.prior={}
+    for i=0,5 do b.prior[i]=u32(map[3]+i*stride) end
     phase,steps=6,0
    end
    return
   end
-  if remaining<=8 or remaining>1000000 then
+  -- Phenac: a partial field update (38/78 calls) then 516/548 calls
+  -- before generation. Only replay on a compatible field boundary.
+  local boundary=johto and b.last and distance(b.last,seed)>=70
+  local match=false
+  if boundary then
+   -- NPC calls may occur between the full and partial updates.
+   local function fits(delay)
+    local gap=remaining-delay
+    return (gap>=38 and gap<=41) or (gap>=78 and gap<=81)
+   end
+   match=fits(516) or fits(548) or (b.delay and fits(b.delay))
+   -- Periodically sample a real battle even if timing has drifted.
+   if not b.rolling or (b.skips or 0)>=15 then
+    match=match or (remaining>=536 and remaining<=652)
+   end
+  end
+  local minimum=yan and 8 or johto and math.min(554,(b.delay or 516)+38) or 9
+  if match or remaining<minimum or remaining>1000000 then
    -- The field advances twice per input window. In fallback mode avoid
    -- loading a battle when the measured midpoint is far from the target.
    local jump=b.last and distance(b.last,seed) or 0
    local gap=b.last and distance(b.last,press) or 0
    local unlikely=b.rows[b.index+1] and math.abs(gap-8-jump/2)>4
-   if near and b.edge and b.edge>21 and not unlikely then
-    b.fire=b.edge-21
+   local edge=b.edge
+   if johto then
+    edge=poll
+    unlikely=not match
+    b.skips=match and 0 or (b.skips or 0)+1
+   end
+   -- Yanma: waiting and advancing the dialogue consume the same calls
+   -- until the interior freezes four calls before the generation seed.
+   local lead=yan and 1309 or 21
+   if yan then edge=poll unlikely=remaining>7 end
+   if near and edge and edge>lead and not unlikely then
+    b.fire=edge-lead
     nearTries=nearTries+1
     restore(true)
    else
@@ -398,17 +435,51 @@ local function advanceBird(seed,trainer)
     if not b.rows[b.index] then b.index=b.index-1 finishBird(b) return end
     birdTarget(b)
     if remaining>1000000 then remaining=distance(seed,press) end
-    if distance(seed,press)>1400 then near=nil end
+    if yan and near and distance(seed,press)<=window then
+     b.next=true
+     restore(true)
+    elseif distance(seed,press)>window then near=nil end
    end
    return
   end
   if b.last~=seed then b.edge,b.last=poll,seed end
  elseif phase==6 then
-  if steps<10 then PressButton("A") elseif steps==10 then ReleaseButton("A") end
-  local a=map[3]
-  if ReadValue16(a-4)==358 and member(a)~="-" then
-   local pid=u32(a)
-   if checkTeam(a) then phase,active=11,false return end
+  if yan then
+   local scene=u32(map[1]-0x178)
+   -- The RNG intentionally stalls during dialogue. Use scene deadlines instead.
+   if trainer~=b.owner or (scene~=15 and scene~=25 and scene~=207)
+      or (scene==15 and steps>1750) or (scene==25 and steps>3650) or steps>4200 then
+    b.sceneFailed=true
+    restore()
+    return
+   end
+   if scene~=207 and steps%32<12 then PressButton("A") else ReleaseButton("A") end
+  elseif steps<10 then PressButton("A") elseif steps==10 then ReleaseButton("A") end
+  if steps==60 then b.frozen=seed end
+  local pid
+  for i=0,5 do
+   local a=map[3]+i*stride
+   local current=u32(a)
+   if ReadValue16(a-4)==desiredSpecies and current~=b.prior[i] and current~=0xffffffff then
+    local iv=member(a):match("^%d+ %d+ %d+ (%d+)")
+    if iv then
+     if current==desiredPid and tonumber(iv)==desiredIvs then
+      ReleaseButton("A") phase,active=11,false return
+     end
+     if current~=0 then pid=current end
+    end
+   end
+  end
+  if pid then
+   ReleaseButton("A")
+   if b.frozen and b.scene==3 and code=="GC6J" then
+    local a=nextSeed(nextSeed(nextSeed(nextSeed(b.frozen))))
+    for delta=0,1500 do
+     local z=nextSeed(a)
+     if ((a&0xffff0000)|(z>>16))==pid then b.delay=delta break end
+     a=z
+    end
+   end
    if ((pid~(pid>>16)~b.owner~(b.owner>>16))&65535)<8 then
     phase,active=12,false return
    end
@@ -418,7 +489,7 @@ local function advanceBird(seed,trainer)
     b.next=true
     restore(true)
    else finishBird(b) end
-  elseif steps>480 then restore() end
+  elseif not yan and steps>480 then restore() end
  end
 end
 local function control(seed,trainer)
@@ -444,9 +515,9 @@ local function control(seed,trainer)
     elseif k==9 and active then
      if phase==1 then phase,active=-2,false else restore() end
     elseif (k==28 or k==29) and active and phase==13 and bird and bird.rolling then
-     if trainer~=bird.owner or trainer~=offset or u32(map[1]-0x178)~=32 then restore()
+     if dex~=desiredSpecies or trainer~=bird.owner or trainer~=offset or u32(map[1]-0x178)~=bird.scene then restore()
      else
-      bird={rows=candidates,index=1,owner=trainer,rolling=true,empty=k==29}
+      bird={scene=bird.scene,delay=bird.delay,skips=bird.skips,rows=candidates,index=1,owner=trainer,rolling=true,empty=k==29}
       phase,steps,near,poll,nearTries=3,0,nil,0,0
       press=t
       if k==28 then birdTarget(bird) end
@@ -465,7 +536,10 @@ local function control(seed,trainer)
      previous,tries,measured,errorRolls=nil,0,nil,0
      local invalidReward=reward and (code~="GC6J" or dex~=335 or u32(map[1]-0x178)~=204
        or ReadValue16(map[3]-4)~=370 or ReadValue16(map[3]+stride-4)~=295)
-     if bird and (code~="GC6J" or dex~=358 or u32(map[1]-0x178)~=32) then phase=-9
+     if bird then bird.scene=u32(map[1]-0x178) end
+     if bird and ((code~="GC6J" and code~="GC6E") or not party or bird.scene==0 or bird.scene>=900
+       or (code=="GC6J" and dex==193 and bird.scene~=15)
+       or (code=="GC6J" and dex==358 and bird.scene~=32)) then phase=-9
      elseif invalidReward or not dex or dex<1 or dex>411 or offset~=trainer or button~=1 or adjust<0 or adjust>10000
         or checkTeam(party) or checkTeam(map[3]) then phase=-4
      else
@@ -618,6 +692,7 @@ local function control(seed,trainer)
  elseif (phase==1 or phase==7) and steps>1200 then phase,active=-3,false end
 end
 function onScriptCancel()
+ if dir then os.remove(dir.."/advancing") end
  if trace then trace:close() trace=nil end
  if map then
   if active then ReleaseButton("A") end
@@ -660,8 +735,20 @@ function onScriptUpdate()
    party=addr+(xd and 0x2c or 8)
   end
  end
- local old=phase
+ local old,wasActive=phase,active
  control(seed,trainer)
+ if active and not wasActive then
+  local flag=io.open(dir.."/advancing","w")
+  if flag then flag:close() end
+ end
+ if wasActive and not active and (phase==4 or phase==11 or phase==12) then
+  if PauseEmulation then PauseEmulation() end
+  os.remove(dir.."/advancing")
+  local flag=io.open(dir.."/hit","w")
+  if flag then flag:write(tostring(phase)) flag:close() end
+ elseif wasActive and not active then
+  os.remove(dir.."/advancing")
+ end
  if tick%6~=1 and old==phase then return end
  local path=dir.."/frame"
  local file=io.open(path,"w")
@@ -701,4 +788,5 @@ function onScriptUpdate()
  local bag,stats=supplies(hasTeam and party-(xd and 0x2c or 8) or nil)
  file:write((visible and member(map[3]) or "-").."\n-1 -1"..bag.."\n"..stats)
  file:close()
+
 end

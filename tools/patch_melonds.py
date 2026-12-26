@@ -124,6 +124,15 @@ s = s.replace("setMenuBar(menubar);", """
             }
         }
         setMenuBar(menubar);""")
+s = '#include <QTimer>\n' + s.replace('actPause->setCheckable(true);', """actPause->setCheckable(true);
+            if (!channel.isEmpty()) {
+                auto check = new QTimer(this);
+                connect(check, &QTimer::timeout, this, [this, channel] {
+                    if (QFile::remove(channel+".pause") && actPause->isEnabled() && !actPause->isChecked())
+                        actPause->trigger();
+                });
+                check->start(50);
+            }""")
 path.write_text(s, "utf8")
 path = qt / "main.cpp"
 s = path.read_text("utf8").replace("void pathInit()\n{", '''void pathInit()
