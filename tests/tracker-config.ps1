@@ -999,6 +999,41 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       if($trackedBranch.GetValue($branchPanel) -or $branchHost.Controls.Find('DetectedBranch',$true).Length){throw "Branch leaked $code"}
       $branchPanel.UpdateTeam([string[]]$withoutParty,[uint32]123)
       if($trackedBranch.GetValue($branchPanel) -ne '2' -or !$branchHost.Controls.Find('DetectedBranch',$true).Length){throw "Branch reload $code"}
+      $branchHost.Dispose()
+      $openBranch=$t.GetMethod('OpenDex',$f)
+      if($code -match '^IR[AB]'){
+       $openBranch.Invoke($branchPanel,@('M',0))
+       $bh=$t.GetField('dexPanel',$f).GetValue($branchPanel)
+       $clickBranch.Invoke($bh.Controls.Find('GymRewards',$true)[0],@([EventArgs]::Empty))
+       if(!$bh.Controls.Find('GymLeader13',$true).Length -or $bh.Controls.Find('GymLeader11',$true).Length){throw "Gym branch filter $code"}
+       $clickBranch.Invoke($bh.Controls.Find('AllBranches',$true)[0],@([EventArgs]::Empty))
+       if(!$bh.Controls.Find('GymLeader11',$true).Length){throw "Gym all $code"}
+       $bh.Dispose()
+      }
+      $dexBook=$t.GetField('book',$f).GetValue($branchPanel)
+      $dataBook=$dexBook.GetType().GetField('pokemon',$f).GetValue($dexBook)
+      $targetMon=$teamsHere[$branchId][0]
+      foreach($lookup in 'M','A'){
+       $matchId=if($lookup -eq 'M'){$targetMon[5]}else{[int]($dataBook[$targetMon[1]][6].Split(',')[0])}
+       $openBranch.Invoke($branchPanel,@($lookup,[int]$matchId))
+       $bh=$t.GetField('dexPanel',$f).GetValue($branchPanel)
+       $hits=$bh.Controls.Find('TrainerMatches',$true)[0]
+       $hits.Parent.ScrollControlIntoView($hits)
+       $scrollBefore=$hits.Parent.AutoScrollPosition.Y
+       $clickBranch.Invoke($bh.Controls.Find('AllBranches',$true)[0],@([EventArgs]::Empty))
+       $hits=$bh.Controls.Find('TrainerMatches',$true)[0]
+       if($hits.Parent.AutoScrollPosition.Y -ne $scrollBefore){throw "Trainer reverse scroll $code $lookup"}
+       $hit=@($hits.Items | Where-Object {$_ -like "*#$branchId *"})[0]
+       if(!$hit){throw "Trainer reverse $code $lookup $matchId $branchId"}
+       $hits.SelectedItem=$hit
+       $pos=$hits.SelectedIndex
+       $keyPress=[Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]::Enter)
+       [Windows.Forms.Control].GetMethod('OnKeyDown',$f).Invoke($hits,@($keyPress))
+       if($bh.Controls.Find('TrainerName',$true)[0].Text -notlike "*#$branchId"){throw "Trainer reverse jump $code $lookup"}
+       $t.GetField('dexBack',$f).GetValue($branchPanel).Invoke()
+       if($bh.Controls.Find('TrainerMatches',$true)[0].SelectedIndex -ne $pos){throw "Trainer reverse return $code $lookup"}
+       $bh.Dispose()
+      }
      }finally{$branchPanel.Dispose()}
      $teamId=@($teamsHere.Keys|Where-Object {$teamsHere[$_].Count -ge 2})[0]
      $partyHint="trainer-party $teamId 0"

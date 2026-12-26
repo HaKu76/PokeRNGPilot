@@ -1097,6 +1097,24 @@ public partial class Pilot {
      filter();body.ResumeLayout();field.Focus();field.SelectAll();return;
     }
     int y=4;
+    Action<int> drawBranches=height=>{
+      int half=width/2;
+      Action<bool> change=showAll=>{
+       if(allBranches==showAll)return;
+       int top=-body.AutoScrollPosition.Y;
+       allBranches=showAll;
+       render(k,id);
+       body.AutoScrollPosition=new Point(0,top);
+      };
+      var detected=button(body,UI.T("自动","Auto")+"  #"+branchTrainer,6,y,half-1,()=>change(false));
+      tip.SetToolTip(detected,UI.T("根据训练家 #","Based on trainer #")+branchTrainer);
+      var all=button(body,UI.T("全部","All"),6+half,y,half,()=>change(true));
+      detected.Name="DetectedBranch";all.Name="AllBranches";
+      (allBranches?all:detected).BackColor=active;
+      (allBranches?all:detected).ForeColor=gold;
+      detected.Height=all.Height=height;
+      y+=height+3;
+    };
     Action<string,Color> row=(value,color)=>{
      var l=new Label{Text=value,ForeColor=color,UseMnemonic=false,AutoSize=true,MaximumSize=new Size(width,0)};
      l.Location=new Point(6,y);body.Controls.Add(l);y+=Math.Max(16,l.GetPreferredSize(new Size(width,0)).Height)+5;
@@ -1227,6 +1245,8 @@ public partial class Pilot {
     if(k=="G"){
      var machines=GymMachines();
      int first=id==2?8:0;
+     bool gymBranch=badgeFamily=="BW"&&observedBranch!=null;
+     if(gymBranch){y=0;drawBranches(22);}
      if(TwoRegions){
       var johto=button(body,UI.T("城都","Johto"),6,0,width/2-1,()=>render("G",1));
       var kantoTab=button(body,UI.T("关都","Kanto"),7+width/2,0,width/2-1,()=>render("G",2));
@@ -1237,6 +1257,7 @@ public partial class Pilot {
      }
      for(int i=first;i<first+8;i++){
       var leaders=new List<string[]>(GymLeaders(i));
+      if(gymBranch&&!allBranches)leaders.RemoveAll(e=>e.Length>=12&&e[11]!="0"&&e[11]!=observedBranch);
       int mid=leaders.Count>1?width/2:width*3/5;
       int leaderWidth=(width-mid)/Math.Max(1,leaders.Count);
       const int h=22;
@@ -1255,7 +1276,7 @@ public partial class Pilot {
        var opponent=button(body,leader+(leaders.Count==1?" ›":""),7+mid+n*leaderWidth,y,leaderWidth-1,()=>go("T",trainer));
        opponent.Name="GymLeader"+trainer;opponent.Height=h;opponent.AutoEllipsis=true;
       }
-      y+=TwoRegions?h:h+2;
+      y+=TwoRegions||gymBranch?h:h+2;
      }
      body.ResumeLayout();return;
     }
@@ -1599,15 +1620,7 @@ public partial class Pilot {
      int columns=Math.Max(1,width/94);
      int cardWidth=width/columns-3;
      bool branchChoice=observedBranch!=null&&route.entries.Exists(e=>e[0]=="D"&&e.Length>=12&&e[11]!="0");
-     if(branchChoice){
-      int half=width/2;
-      var detected=button(body,UI.T("自动","Auto")+"  #"+branchTrainer,6,y,half-1,()=>{allBranches=false;render("R",id);});
-      var all=button(body,UI.T("全部","All"),6+half,y,half,()=>{allBranches=true;render("R",id);});
-      detected.Name="DetectedBranch";all.Name="AllBranches";
-      (allBranches?all:detected).BackColor=active;
-      (allBranches?all:detected).ForeColor=gold;
-      y+=31;
-     }
+     if(branchChoice)drawBranches(28);
      Image rivalBall=null;
      if(route.entries.Count>0&&route.entries[0][0]=="D"&&route.entries[0][3]==""){
       string bannerFile=Asset(@"trainerPortraits\"+badgeFamily+"_"+route.entries[0][1]+"_rival.png");
@@ -1851,6 +1864,68 @@ public partial class Pilot {
       if(k=="A"?data[4]==id||data[5]==id||formHidden[variant.Key]==id:
        Array.Exists(variant.Value.Split(','),part=>part.EndsWith(":"+id,StringComparison.Ordinal)))matches.Add(variant.Key);
      }
+     if(NdsRows&&(k=="M"||k=="A")){
+      var results=new List<Tuple<int,List<int>>>();
+      var labels=new List<string>();
+      foreach(var group in routes)foreach(var battle in group.entries){
+       if(battle[0]!="D")continue;
+       if(!allBranches&&observedBranch!=null&&battle.Length>=12&&battle[11]!="0"&&battle[11]!=observedBranch)continue;
+       int trainer=int.Parse(battle[2]);
+       List<int[]> team;
+       if(!trainerTeams.TryGetValue(trainer,out team))continue;
+       var found=new List<int>();
+       for(int slot=0;slot<team.Count;slot++){
+        var mon=team[slot];
+        // Use this battle's four moves, not the species' entire learnset.
+        if(k=="M"?Array.IndexOf(mon,id,5)>=0:matches.Contains(mon[1]))found.Add(slot);
+       }
+       if(found.Count==0)continue;
+       string title=battle[3]==""?group.title+(battle.Length>=12?" "+battle[10]:""):
+        UI.English||battle[9]==""?battle[3]:battle[9];
+       labels.Add(title+"  #"+trainer);
+       results.Add(Tuple.Create(trainer,found));
+      }
+      row(UI.T("训练家  ","Trainers  ")+results.Count+(k=="A"?UI.T("   可能拥有此特性","   Possible ability"):""),gold);
+      if(observedBranch!=null)drawBranches(23);
+      if(results.Count>0){
+       var trainersList=new ListBox{Name="TrainerMatches",IntegralHeight=false,BorderStyle=BorderStyle.None,
+        DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=29,ForeColor=link,BackColor=normal};
+       trainersList.SetBounds(6,y,width,Math.Min(4,results.Count)*29);
+       trainersList.DrawItem+=(sender,args)=>{
+        if(args.Index<0||args.Index>=results.Count)return;
+        args.DrawBackground();
+        var result=results[args.Index];
+        int side=Math.Min(28,(args.Bounds.Width-108)/result.Item2.Count);
+        int left=args.Bounds.Right-side*result.Item2.Count;
+        TextRenderer.DrawText(args.Graphics,trainersList.Items[args.Index].ToString(),trainersList.Font,
+         new Rectangle(args.Bounds.X+3,args.Bounds.Y,left-4,args.Bounds.Height),args.ForeColor,
+         TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
+        foreach(int slot in result.Item2){
+         int dex=trainerTeams[result.Item1][slot][1];
+         Sprite(args.Graphics,book.slot[dex],left,args.Bounds.Y+(29-side)/2,side);
+         left+=side;
+        }
+        args.DrawFocusRectangle();
+       };
+       foreach(var result in results){
+        var memberNames=result.Item2.ConvertAll(slot=>species[trainerTeams[result.Item1][slot][1]-1]);
+        trainersList.Items.Add(labels[trainersList.Items.Count]+"   "+String.Join(", ",memberNames.ToArray()));
+       }
+       int hoverTrainer=-1;
+       trainersList.MouseMove+=(sender,args)=>{
+        int index=trainersList.IndexFromPoint(args.Location);
+        if(index==hoverTrainer)return;
+        hoverTrainer=index;
+        tip.SetToolTip(trainersList,index<0?"":trainersList.Items[index].ToString());
+       };
+       BindDexResults(trainersList,idx=>{
+        var target=results[idx];
+        trainerPicks[target.Item1]=target.Item2[0];
+        go("T",target.Item1);
+       });
+       body.Controls.Add(trainersList);y+=trainersList.Height+5;
+      }
+     }
      if(k=="M")foreach(var machine in machineList){
       if(machine.move!=id)continue;
       row(machine.code+"   "+UI.T("可学宝可梦","Compatible Pokémon")+"   "+machine.learners.Length,gold);
@@ -1883,7 +1958,8 @@ public partial class Pilot {
     if(scrollTo>=0)body.AutoScrollPosition=new Point(0,scrollTo);
    };
    if(hoenn||kanto||NdsRows)refreshTrainerView=()=>{
-    if(((!NdsRows||branchSeen!=branchRevision)&&kind=="R"&&selected>0)||kind=="T"){
+    if((kind=="R"&&!NdsRows&&selected>0)||kind=="T"||
+       (branchSeen!=branchRevision&&selected>0&&(kind=="R"||kind=="G"||kind=="M"||kind=="A"))){
      int pos=-body.AutoScrollPosition.Y;
      render(kind,selected);
      body.AutoScrollPosition=new Point(0,pos);
