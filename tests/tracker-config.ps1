@@ -2673,11 +2673,31 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $t.GetMethod('BackPanel',$f).Invoke($defPanel,@())
     $defRows[9]='-1 -1 7 38 999 0 17 2 20 18 1 0 158 2 -2 23 3 -8 27 1 0 41 2 0'
     $defPanel.UpdateTeam($defRows,$null)
+    $totalHeal=$t.GetMethod('NdsHealingTotal',$f)
+    foreach($sampleHeal in @(@(10,75,550),@(21,114,540),@(30,145,483),@(0,0,0))){
+     foreach($hpMode in $true,$false){
+      $amount=$totalHeal.Invoke($defPanel,@([long]$sampleHeal[0],$hpMode))
+      if($amount -ne $sampleHeal[2-[int]$hpMode]){throw "Bag healing $code $sampleHeal $hpMode $amount"}
+     }
+    }
     $bagMouse=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,15,118,-120)
     $moveDefense.Invoke($defPanel,@($bagMouse))
     $bagPopup=$t.GetField('bagGrid',$f).GetValue($defPanel)
     $previewRows=$t.GetField('previewBagRows',$f).GetValue($defPanel)
     if(!$bagPopup.OwnerDraw -or ($previewRows -join ',') -ne '15,12,6,18,9,3,21'){throw "Bag order $code $previewRows"}
+    if($env:PRP_PREVIEW_DIR){
+     $homeBag=[Drawing.Bitmap]::new($defPanel.Width,$defPanel.Height)
+     try{$defPanel.DrawToBitmap($homeBag,$defPanel.ClientRectangle);$homeBag.Save("$env:PRP_PREVIEW_DIR/bag-home-$code.png")}finally{$homeBag.Dispose()}
+    }
+    foreach($sampleCat in @(@(45,1,'15,12,6'),@(($defPanel.Width-145),2,'15,18,9'))){
+     $catEvent=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,$sampleCat[0],118,0)
+     $moveDefense.Invoke($defPanel,@($catEvent))
+     if(($previewRows -join ',') -ne $sampleCat[2]){throw "Bag category $code $sampleCat $previewRows"}
+     $t.GetMethod('OnMouseDown',$f).Invoke($defPanel,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,$sampleCat[0],118,0)))
+     if(!$t.GetField('bagOpen',$f).GetValue($defPanel) -or $t.GetField('bagFilter',$f).GetValue($defPanel) -ne $sampleCat[1]){throw "Bag filter $code $sampleCat"}
+     $t.GetMethod('BackPanel',$f).Invoke($defPanel,@())
+    }
+    $moveDefense.Invoke($defPanel,@($bagMouse))
     $bagShape=$t.GetMethod('BagGridSize',$f)
     $shape=$bagShape.Invoke($defPanel,@())
     $bagShot=[Drawing.Bitmap]::new($shape.Width,$shape.Height)
@@ -2700,6 +2720,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($bagPopup.GetToolTip($defPanel) -or !$t.GetField('bagOpen',$f).GetValue($defPanel) -or $t.GetField('bagPage',$f).GetValue($defPanel) -ne 1){throw "Bag jump $code"}
     $t.GetMethod('BackPanel',$f).Invoke($defPanel,@())
     $moveDefense.Invoke($defPanel,@($bagMouse))
+    $defRows[9]='-1 -1 0'
+    $defPanel.UpdateTeam($defRows,$null)
+    if(!$bagPopup.GetToolTip($defPanel) -or $previewRows.Count){throw "Empty inventory preview $code"}
     $defRows[9]='-1 -1'
     $defPanel.UpdateTeam($defRows,$null)
     if($bagPopup.GetToolTip($defPanel)){throw "Bag empty $code"}
