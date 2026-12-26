@@ -43,6 +43,9 @@ do
    assert(summary==prefix..suffix.."\nstones 0\n",code..summary)
   end
   check(3723.75," 3723")
+  check(0," 0")
+  check(1/60," 0")
+  check(1e-25,"")
   check(-1,"")
   check(0/0,"")
   check(math.huge,"")

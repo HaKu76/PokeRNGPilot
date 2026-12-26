@@ -173,7 +173,7 @@ local function playClock(id)
  else
   seconds=string.unpack(">f",string.pack(">I4",u32(config+0x20)))
  end
- if not (seconds>=1 and seconds<65536*3600) then return "" end
+ if not ((seconds==0 or seconds>=1/120) and seconds<65536*3600) then return "" end
  return " "..math.floor(seconds)
 end
 -- PKHeX SAV3Colosseum/SAV3XD: one daycare slot, followed by CK3/XK3.
