@@ -1638,7 +1638,7 @@ public partial class Pilot {
   }
   static bool ValidBattle5(long[] live){
    if(live.Length==9)return true;
-   if(live.Length!=22)return false;
+   if(live.Length!=22&&(live.Length!=23||live[22]<1||live[22]>649))return false;
    for(int i=9;i<14;i++)if(live[i]<1||live[i]>999)return false;
    for(int i=14;i<22;i+=2)if(live[i]<0||live[i]>559||live[i+1]<0||live[i+1]>64)return false;
    return true;
@@ -1653,11 +1653,12 @@ public partial class Pilot {
    if(BattleSpecies(mon)!=mon[0])return "→ "+species[dex-1];
    string name=DisplayName(pick,dex);
    var live=LiveData(mon);
-   if(generation==5&&live!=null&&live.Length==22)return moves[144]+" · "+name;
+   if(generation==5&&live!=null&&live.Length>=22)return moves[144]+" · "+name+FormSuffix(FormKey(mon));
    return name+FormSuffix(FormKey(mon));
   }
   int BattleSpecies(long[] mon){
    var live=LiveData(mon);
+   if(generation==5&&live!=null&&live.Length==23)return (int)live[22];
    if(generation==3&&live!=null&&live.Length==20)return (int)live[6];
    return generation==4&&live!=null&&live.Length==17?(int)live[5]:(int)mon[0];
   }
@@ -4423,8 +4424,8 @@ public partial class Pilot {
        a=(long[])observation.Clone();
        a[11]=live[5];a[20]=live[6];
        // TransformSet restores the original species, but not the copied form.
-       if(live.Length==9)a[40]=live[7];
-       if(live.Length==22){
+       if(live.Length!=22)a[40]=live[7];
+       if(live.Length>=22){
         Array.Copy(live,9,a,5,5);
         Array.Copy(live,14,a,12,8);
        }

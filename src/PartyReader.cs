@@ -932,6 +932,8 @@ internal sealed class PartyReader {
     fieldLine="field4 "+mask+" "+turns;
    }
   }
+  var visible5=new Dictionary<int,int>();
+  var copies5=new Dictionary<int,int>();
   var foeColumns=!four&&active>=2?new string[active]:null;
   var identities=four?new Identity4[4]:null;
   string rightFoe4=null;
@@ -1086,6 +1088,10 @@ internal sealed class PartyReader {
       }
       extra+=" "+String.Join(" ",copied);
      }
+     if(extra!="0"){
+      if(transformed5)copies5[live]=battlers.Count;
+      else if(fields[10]!="0")visible5[live]=int.Parse(fields[0]);
+     }
      battlers.Add("active5 "+(opponent?6+position/2:slot-2)+" "+fields[1]+" "+t1+" "+t2+" "+extra);
     }
    }
@@ -1104,6 +1110,22 @@ internal sealed class PartyReader {
      result[10]="double "+second+" "+mon;
     }
    }
+  }
+  // TransformSet restores the original species. Corroborate only against
+  // this snapshot; PP, HP and held items belong to the user of Transform.
+  foreach(var copy in copies5){
+   int source=copy.Key,match=0;
+   if(U16(ram,source+0x104)==0)continue;
+   foreach(var candidate in visible5){
+    int at=candidate.Key;
+    bool same=ram[source+0x141]==ram[at+0x141]&&U32(ram,source+0x13c)==U32(ram,at+0x13c);
+    for(int j=0;same&&j<6;j++)same=U16(ram,source+0xee+2*j)==U16(ram,at+0xee+2*j);
+    for(int j=0;same&&j<4;j++)same=U16(ram,source+0x104+14*j)==U16(ram,at+0x104+14*j);
+    if(!same)continue;
+    if(match!=0){match=0;break;}
+    match=candidate.Value;
+   }
+   if(match>0&&match<=649)battlers[copy.Value]+=" "+match;
   }
   bool double4=four&&(identities[2]!=null||rightFoe4!=null||
    identities[0]!=null&&identities[1]!=null&&FourPositionOrders(ram,root));

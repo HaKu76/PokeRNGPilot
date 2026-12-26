@@ -6839,6 +6839,24 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $battleName=$t.GetMethod('BattleName',$f)
     $transformName=$t.GetField('moves',$f).GetValue($p)[144]
     if($team5[6][40] -eq 3 -or !$battleName.Invoke($p,@($team5[6].PSObject.BaseObject,1)).StartsWith($transformName)){throw "Gen5 copied form leaked $code"}
+    $matchRam=$copyRam.Clone()
+    foreach($peer5 in 0x300000,0x300600){
+     [Array]::Copy($matchRam,$liveAt+0xee,$matchRam,$peer5+0xee,12)
+     [Array]::Copy($matchRam,$liveAt+0x104,$matchRam,$peer5+0x104,62)
+     $matchedRows=$panelRead.Invoke($reader,@($matchRam.PSObject.BaseObject,$null))
+     $matchedLine=($matchedRows -match '^active5 6 23 ')[0].Split()
+     if($peer5 -eq 0x300000){
+      if($matchedLine.Count -ne 24 -or $matchedLine[23] -ne 1){throw "Transform unique $code $matchedLine"}
+      $p.UpdateTeam($matchedRows,$null)
+      if(!$battleName.Invoke($p,@($team5[6].PSObject.BaseObject,1)).StartsWith($transformName)){throw "Same species Transform $code"}
+      $matchedRows=$matchedRows -replace '^(active5 6 23 .*) 1$', '$1 25'
+      $p.UpdateTeam($matchedRows,$null)
+      if($liveMeta.Invoke($p,(,$team5[6]))[0] -ne 25 -or $team5[6][0] -ne 1 -or $real5[0] -ne 1){throw "Transform portrait $code"}
+     }else{
+      $p.UpdateTeam($matchedRows,$null)
+      if($matchedLine.Count -ne 23 -or $liveMeta.Invoke($p,(,$team5[6]))[0] -ne 1){throw "Transform ambiguous $code $matchedLine"}
+     }
+    }
     $copyRam[$liveAt+0x1b]=64
     $copyRam[$liveAt+24]=7
     [BitConverter]::GetBytes((0x2000000+$enemyAt+$step)).CopyTo($copyRam,($liveAt+4))
