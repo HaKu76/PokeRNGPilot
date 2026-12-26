@@ -1331,13 +1331,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $block[16]=133;$block[17]=240
      return ,$block
     }
-    if($set -ge 2 -and $address -eq @(0x3313d5c4,0x330799d4)[$set-2] -and $size -eq 324){
+    if($set -ge 2 -and $address -eq @(0x3313d5c4,0x330799d4)[$set-2] -and $size -eq 768){
      $start7=16+@(0,168)[$set-2]
      $record7=@(100,4,0,61,30,31,20,3,6,7,8,9,17,10,7,21,11,10,0,90,12)
      foreach($index7 in 0..20){$block[$start7+4*$index7]=$record7[$index7]}
      foreach($index7 in 21..37){$block[$start7+4*$index7]=$index7}
      if($badRecord -eq 8){$block[$start7+4*29+3]=255}
      $block[$start7+152]=54
+     $block[$start7+41*4]=87
+     [BitConverter]::GetBytes([uint16]4567).CopyTo($block,($start7+596))
      if($badRecord -eq 1){$block[$start7+152]=55}
      if($badRecord -eq 2){$block[$start7+12]=1}
      if($badRecord -eq 3){$block[$start7+28]=21}
@@ -1346,7 +1348,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      if($badRecord -eq 6){return ,([byte[]]::new(339))}
      return ,$block
     }
-    if($set -lt 2 -and $address -eq ($addrList[3]-252) -and $size -eq 256){
+    if($set -lt 2 -and $address -eq ($addrList[3]-252) -and $size -eq 600){
+     [BitConverter]::GetBytes([uint16]4567).CopyTo($block,580)
      foreach($i in 0..62){$block[16+4*$i]=100+$i}
      if($badRecord -eq 4){$block[267]=255}
      if($badRecord -eq 3){$block[119]=255}
@@ -1391,6 +1394,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $ctrRows=$partyType.GetMethod('Empty',$flags).Invoke($null,@())
    $line=$partyType.GetMethod('CtrSummary',$flags).Invoke($null,@($code.Substring(0,3),$ctrRows.PSObject.BaseObject,$readCtr))
    $want=if($set -lt 2){'stats 3900 77 14 44 101 100 104 105 106 107 109 110 108 111 125 127 112 113 114 115 116 117 118 119 120 121 122 123 124 126 128 129 130 131 134 135 132 133 159 160 161 162'}else{'stats 3900 77 14 44 98 4 100 61 30 31 20 6 7 3 8 90 12 9 17 10 7 21 11 10 21 22 23 29 27 28 24 33 34 35 25 26 30 31 32 36 37 54'}
+   $baseStats=$want
+   $extraCount=if($set -lt 2){133}else{132}
+   $extraData=$line.Split(' ')[43..(42+$extraCount)]
+   if($extraData[-1] -ne 4567 -or $extraData.Count -ne $extraCount){throw "CTR 16-bit records $code"}
+   if($set -ge 2 -and $extraData[4] -ne 87){throw "CTR Z-Moves $code"}
+   $want+=' '+($extraData -join ' ')
    $badgeMask=if($set -lt 2){133}else{-1}
    $amount=if($set -lt 2){200}else{120}
    if($line -ne $want -or $ctrRows[1] -ne '123' -or $ctrRows[9] -ne "-1 $badgeMask 1 25 2 $amount"){throw "CTR stats $code $line"}
@@ -1407,7 +1416,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $ctrRows[2]='1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10'
    $p.UpdateTeam([string[]]($ctrRows+@($line)),$null)
    if($t.GetField("mask",$f).GetValue($p) -ne $badgeMask){throw "CTR badges $code"}
-   if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $want){throw "CTR stats view $code"}
+   if(('stats '+($t.GetField('gameCounters',$f).GetValue($p) -join ' ')) -ne $baseStats){throw "CTR stats view $code"}
    if($set -lt 2){
     $badRecord=4
     $base7=$partyType.GetMethod('CtrSummary',$flags).Invoke($null,@($code.Substring(0,3),$ctrRows.PSObject.BaseObject,$readCtr))
@@ -1445,6 +1454,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $more6=$sv.Controls['moreStats'+$gen]
      $click6=[Windows.Forms.Control].GetMethod('OnClick',$f)
      $moreLabel=$more6.Text
+     $recordsTab=if($set -eq 1){'counter3'}else{'counter2'}
+     $click6.Invoke($sv.Controls.Find($recordsTab,$true)[0],@([EventArgs]::Empty))
+     $listCtr=$sv.Controls.Find("recordDetails$gen",$true)[0]
+     if($listCtr.Items.Count -ne @(107,72,120,132)[$set] -or $more6.Visible){throw "CTR details $code $($listCtr.Items.Count)"}
+     $shownIds=@($listCtr.Items|ForEach-Object {$t.GetProperty('StatFields',$f).GetValue($p)[$_].GetType().GetField('id',$f).GetValue($t.GetProperty('StatFields',$f).GetValue($p)[$_])})
+     if(($shownIds -contains 123 -and $set -eq 1) -or ($shownIds -contains 179 -and $set -eq 0) -or ($shownIds -contains 188 -and $set -eq 2)){throw "CTR version fields $code"}
+     $listCtr.TopIndex=6
+     $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bmp.Save("$env:PRP_PREVIEW_DIR/details-$code.png")}
+     $p.UpdateTeam([string[]]($ctrRows+@($baseStats)),$null)
+     if($listCtr.Items.Count -ne 1){throw "Stale CTR details $code"}
+     $p.UpdateTeam([string[]]($ctrRows+@($line)),$null)
+     $click6.Invoke($sv.Controls.Find('counter0',$true)[0],@([EventArgs]::Empty))
      $click6.Invoke($more6,@([EventArgs]::Empty))
      if($moreLabel -eq $more6.Text){throw "CTR counters toggle $code"}
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
