@@ -547,6 +547,35 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     $foeSample=$t.GetProperty('ViewedMember',$f).GetValue($histPanel).Clone()
     $foeSample[2]=100
     if($speciesRows.Count -ne 4){throw "History moves $sampleCode"}
+    $tmpHistory=[IO.Path]::GetTempFileName()
+    $probeHistory=[Activator]::CreateInstance($t,@($sampleCode))
+    try{
+     $fileFieldHist=$t.GetField('recordFile',$f)
+     $fileFieldHist.SetValue($probeHistory,$tmpHistory)
+     $writeHist=$t.GetMethod('LogMember',$f)
+     $usedHist=$t.GetField('foeMoves',$f)
+     $snapHist=$foeSample.Clone()
+     $snapHist[2]=5
+     $snapHist[13]=35;$snapHist[15]=40;$snapHist[17]=25;$snapHist[19]=15
+     $writeHist.Invoke($probeHistory,@($snapHist.PSObject.BaseObject,$true))
+     if($usedHist.GetValue($probeHistory).Count){throw "Full PP recorded $sampleCode"}
+     $snapHist[13]=34;$snapHist[15]=-1;$snapHist[17]=26
+     $writeHist.Invoke($probeHistory,@($snapHist.PSObject.BaseObject,$true))
+     $speciesId=[long]$snapHist[0]
+     $seenHist=$usedHist.GetValue($probeHistory)[$speciesId]
+     if($seenHist.Count -ne 1 -or $seenHist[0].id -ne 1){throw "Spent PP detection $sampleCode"}
+     $snapHist[15]=39;$snapHist[17]=24;$snapHist[19]=0
+     $writeHist.Invoke($probeHistory,@($snapHist.PSObject.BaseObject,$true))
+     $snapHist[12]=33;$snapHist[13]=1;$snapHist[2]=9
+     $snapHist[15]=40;$snapHist[17]=25;$snapHist[19]=15
+     $writeHist.Invoke($probeHistory,@($snapHist.PSObject.BaseObject,$true))
+     if(($seenHist.id -join ',') -ne '33,1,45,52'){throw "Fifth tracked move $sampleCode"}
+     $t.GetMethod('SwitchLog',$f).Invoke($probeHistory,@($null))
+     $fileFieldHist.SetValue($probeHistory,$tmpHistory)
+     $t.GetMethod('ReadRecords',$f).Invoke($probeHistory,@($tmpHistory,$false))
+     $replayed=$usedHist.GetValue($probeHistory)[$speciesId]
+     if(($replayed.id -join ',') -ne '33,1,45,52' -or $replayed[0].lastLevel -ne 9){throw "Move replay $sampleCode"}
+    }finally{$probeHistory.Dispose();[IO.File]::Delete($tmpHistory)}
     $candidate=$speciesRows[0]
     $candidate.SeenAt(2)
     $checkStar=$t.GetMethod('MoveMayBeReplaced',$f)
@@ -563,6 +592,40 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
      $histPanel.DrawToBitmap($historyShot,$histPanel.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$historyShot.Save("$env:PRP_PREVIEW_DIR/species-history-$sampleCode.png")}
     }finally{$historyShot.Dispose();$liveHistory[2]=$priorLevel;$liveHistory[12]=$priorMove}
+    $trackPref=$t.GetField('trackedFoeMoves',$f)
+    $ppPref=$t.GetField('actualPP',$f)
+    $priorPP=$ppPref.GetValue($histPanel)
+    $priorTrack=$trackPref.GetValue($histPanel)
+    $shownMove=$t.GetMethod('ScreenMove',$f)
+    $shownPP=$t.GetMethod('ScreenPP',$f)
+    $screenShot=[Drawing.Bitmap]::new($histPanel.Width,$histPanel.Height)
+    $backupMon=$liveHistory.Clone()
+    try{
+     $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'Home'))
+     $trackPref.SetValue($histPanel,$true)
+     $ppPref.SetValue($histPanel,$true)
+     $liveHistory[2]=100
+     $liveHistory[12]=45;$liveHistory[13]=7;$liveHistory[14]=33
+     if($shownMove.Invoke($histPanel,@(0)) -ne 1 -or $shownMove.Invoke($histPanel,@(1)) -ne 45){throw "Tracked order $sampleCode"}
+     if($shownPP.Invoke($histPanel,@($liveHistory.PSObject.BaseObject,0,'35')) -ne '35' -or $shownPP.Invoke($histPanel,@($liveHistory.PSObject.BaseObject,1,'40')) -ne '7'){throw "Tracked PP $sampleCode"}
+     $histPanel.DrawToBitmap($screenShot,$histPanel.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$screenShot.Save("$env:PRP_PREVIEW_DIR/tracked-$sampleCode.png")}
+     if($t.GetMethod('MoveHoverText',$f).Invoke($histPanel,@(10)) -notmatch '\*'){throw "Missing tracked hover $sampleCode"}
+     $liveHistory[0]=7
+     if($shownMove.Invoke($histPanel,@(0)) -ne 0 -or $t.GetMethod('HitBody',$f).Invoke($histPanel,@(60,157)) -eq 10){throw "Untracked slot selectable $sampleCode"}
+     $histPanel.DrawToBitmap($screenShot,$histPanel.ClientRectangle)
+     $liveHistory[0]=$backupMon[0]
+     $ppPref.SetValue($histPanel,$false)
+     if($shownPP.Invoke($histPanel,@($liveHistory.PSObject.BaseObject,1,'40')) -ne '40'){throw "Hidden tracked PP $sampleCode"}
+     $trackPref.SetValue($histPanel,$false)
+     if($shownMove.Invoke($histPanel,@(0)) -ne 45){throw "Live order $sampleCode"}
+    }finally{
+     $screenShot.Dispose()
+     $backupMon.CopyTo($liveHistory,0)
+     $trackPref.SetValue($histPanel,$priorTrack)
+     $ppPref.SetValue($histPanel,$priorPP)
+     $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'History'))
+    }
     $candidate.SeenAt(1)
     if($checkStar.Invoke($histPanel,@($speciesRows,0,$foeSample.PSObject.BaseObject))){throw "Level one star $sampleCode"}
     $switchHist.Invoke($histPanel,@($buttonHist))
