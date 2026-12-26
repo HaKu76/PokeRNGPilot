@@ -2603,6 +2603,19 @@ public partial class Pilot {
   // ndstracker IconDrawer.lua
   // TrackerScreen.LogViewerQuickAccess and Constants.PixelImages.MAGNIFYING_GLASS.
   static readonly byte[] routePin={60,126,231,195,195,231,126,126,60,60,24,24};
+  // Only narrow the route when all matching slots agree, including static encounters.
+  string WildRouteMethod(int dex,int level){
+   if(currentRoute<=0||currentRoute>routes.Count)return null;
+   string method=null;
+   foreach(var entry in routes[currentRoute-1].entries){
+    int low,high;
+    if(entry.Length<6||entry[0]!="W"||entry[3]!=dex.ToString()||
+       !int.TryParse(entry[4],out low)||!int.TryParse(entry[5],out high)||level<low||level>high)continue;
+    if(method!=null&&method!=entry[2])return null;
+    method=entry[2];
+   }
+   return method;
+  }
   bool WildRouteLink{
    get{return GbaTracker&&pick==6&&catchState!=null&&opposingTrainer==0&&pinnedFoe==null&&
     currentRoute>0&&currentRoute<=routes.Count&&routes[currentRoute-1].entries.Exists(e=>e[0]=="W");}
@@ -3025,7 +3038,14 @@ public partial class Pilot {
      return;
     }
     if(hit==18){NavigatePanel(15);return;}
-    if(hit==17||hit==56){OpenDex("R",currentRoute);return;}
+    if(hit==17||hit==56){
+     string method=null;
+     if(hit==17&&WildRouteLink&&slots[6]!=null){
+      var foe=slots[6];
+      method=WildRouteMethod(int.Parse(stats[foe[0]-1].Split()[0]),(int)foe[2]);
+     }
+     OpenFilteredDex("R",currentRoute,method);return;
+    }
     if(hit==CatchOneHp){hpAdjust=MinimumHpPreview;Invalidate();return;}
     if(hit>=70&&hit<=74){
      if(hit==70){returnToMenu=false;page=ViewPage.Catch;hpAdjust=0;}

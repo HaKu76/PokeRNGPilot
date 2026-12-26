@@ -4439,6 +4439,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $clickCatch=$t.GetMethod('OnMouseDown',$f)
    $routeWild=[string[]]($wild+@($(if($fr){'layout 89'}else{'layout 17'})))
    $p.UpdateTeam($routeWild,$null)
+   $resolveWild=$t.GetMethod('WildRouteMethod',$f)
+   $walkingDex=if($fr){16}else{265}
+   if($resolveWild.Invoke($p,@($walkingDex,3)) -ne 'Walking' -or
+      $null -ne $resolveWild.Invoke($p,@($walkingDex,80)) -or
+      $null -ne $resolveWild.Invoke($p,@(1,5))){throw "Wild method filter $code"}
    $priorWildSlot=$statPick.GetValue($p)
    try{
     $statPick.SetValue($p,6)
