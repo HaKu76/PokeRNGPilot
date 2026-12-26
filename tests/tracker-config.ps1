@@ -2523,6 +2523,79 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($t.GetMethod('HitBody',$f).Invoke($spark,@(30,41)) -ne 20){throw "Portrait $code"}
    }finally{$spark.Dispose()}
   }
+  if($gen -in 4,5){
+   $hpPanel=[Activator]::CreateInstance($t,@($code))
+   try{
+    $t.GetField('recordRoot',$f).SetValue($hpPanel,"$tmp/$code/hidden")
+    $hpPanel.Size=New-Object Drawing.Size 300,235
+    $hpMon='1 124 5 0 20 10 10 10 10 10 20 65 237 15 0 0 0 0 0 0'
+    $hpRows=[string[]]@('','123',$hpMon,'-','-','-','-','-','-','0 -1')
+    $hpPanel.UpdateTeam($hpRows,$null)
+    $hpHit=$t.GetMethod('HitBody',$f)
+    $hpMouse=$t.GetMethod('OnMouseDown',$f)
+    $hpSlot=$t.GetField('slots',$f)
+    $hpType=$t.GetMethod('MoveType',$f)
+    $hpClick={param($x,$button)
+     $hpMouse.Invoke($hpPanel,@([Windows.Forms.MouseEventArgs]::new($button,1,$x,157,0)))
+    }
+    if($hpHit.Invoke($hpPanel,@(12,157)) -ne 95 -or $hpHit.Invoke($hpPanel,@(26,157)) -ne 96 -or $hpHit.Invoke($hpPanel,@(50,157)) -ne 10){throw "Hidden Power controls $code"}
+    foreach($expectedType in 9,2,7,11,4,14,3,13,5,8,10,6,16,15,12,1){
+     & $hpClick 26 'Left'
+     $slotMon=$hpSlot.GetValue($hpPanel)[0]
+     if($hpType.Invoke($hpPanel,@(237,$slotMon)) -ne $expectedType -or $slotMon[3] -ne 0){throw "Hidden Power type $expectedType $code"}
+    }
+    & $hpClick 12 'Left'
+    if($hpType.Invoke($hpPanel,@(237,$slotMon)) -ne 12){throw "Hidden Power reverse $code"}
+    if($env:PRP_PREVIEW_DIR -and $code -in 'ADAJ','IRBJ'){
+     $img=New-Object Drawing.Bitmap 300,235
+     try{$hpPanel.DrawToBitmap($img,$hpPanel.ClientRectangle);$img.Save("$env:PRP_PREVIEW_DIR/hidden-$code.png")}finally{$img.Dispose()}
+    }
+    & $hpClick 12 'Right'
+    if($hpType.Invoke($hpPanel,@(237,$slotMon)) -ne 1){throw "Hidden Power reset $code"}
+    & $hpClick 26 'Left'
+    $hpRows[2]=$hpMon.Replace('124','125')
+    $hpPanel.UpdateTeam($hpRows,$null)
+    if($t.GetField('hiddenPreview',$f).GetValue($hpPanel)){throw "Hidden Power stale $code"}
+    $hpRows[8]='7 567 5 0 20 10 10 10 10 10 20 67 1 10 0 0 0 0 0 0'
+    $hpPanel.UpdateTeam($hpRows,$null)
+    $t.GetField('pick',$f).SetValue($hpPanel,0)
+    $t.GetField('showEffect',$f).SetValue($hpPanel,$true)
+    $hpTargets=$t.GetMethod('MoveTargets',$f)
+    $hpActual=$hpTargets.Invoke($hpPanel,@(237,0))
+    if($hpActual.Count -ne 1 -or $hpActual[0].effect -ne ([string][char]215+'1')){throw "Single actual $code $($hpActual[0].effect)"}
+    & $hpClick 12 'Left'
+    & $hpClick 60 'Left'
+    $hpElectric=$hpTargets.Invoke($hpPanel,@(237,0))
+    if($hpElectric[0].effect -ne ([string][char]215+'2') -or $hpHit.Invoke($hpPanel,@(66,175)) -ne 166){throw "Single simulated $code"}
+    $hint=$t.GetMethod('DetailHoverText',$f).Invoke($hpPanel,@(166))
+    if(!$hint.Contains($t.GetMethod('HiddenHint',$f).Invoke($hpPanel,@()))){throw "Missing preview hint $code"}
+    if($env:PRP_PREVIEW_DIR -and $code -in 'ADAJ','IRBJ'){
+     $img=New-Object Drawing.Bitmap 300,235
+     try{$hpPanel.DrawToBitmap($img,$hpPanel.ClientRectangle);$img.Save("$env:PRP_PREVIEW_DIR/single-$code.png")}finally{$img.Dispose()}
+    }
+    if($hpHit.Invoke($hpPanel,@(50,197)) -ne 10){throw "Single back $code"}
+    & $hpClick 275 'Left'
+    & $hpClick 12 'Right'
+    if($hpTargets.Invoke($hpPanel,@(237,0))[0].effect -ne $hpActual[0].effect){throw "Single reset $code"}
+    $hpDouble=[string[]]($hpRows+@("double -1 4 777 5 0 20 10 10 10 10 10 20 66 1 10 0 0 0 0 0 0"))
+    $hpPanel.UpdateTeam($hpDouble,$null)
+    $t.GetField('pick',$f).SetValue($hpPanel,0)
+    & $hpClick 26 'Left'
+    $dual=$hpTargets.Invoke($hpPanel,@(237,0))
+    if($dual.Count -ne 2 -or $dual[0].effect -ne ([string][char]215+'0.5') -or $dual[1].effect -ne $dual[0].effect){throw "Dual fire $code $($dual.effect)"}
+    & $hpClick 26 'Left'
+    & $hpClick 26 'Left'
+    & $hpClick 26 'Left'
+    $dual=$hpTargets.Invoke($hpPanel,@(237,0))
+    if($dual[0].effect -ne ([string][char]215+'2') -or $dual[1].effect -ne ([string][char]215+'0.5')){throw "Dual grass $code $($dual.effect)"}
+    if($code -eq 'IRBJ'){
+     $hpTriple=[string[]]($hpDouble+@("triple -1 1 888 5 0 20 10 10 10 10 10 20 65 1 10 0 0 0 0 0 0","formation5 multi3"))
+     $hpPanel.UpdateTeam($hpTriple,$null)
+     $tripleHp=$hpTargets.Invoke($hpPanel,@(237,0))
+     if($tripleHp.Count -ne 3 -or $tripleHp[2].effect -ne ([string][char]215+'0.25')){throw "Triple grass $code $($tripleHp.effect)"}
+    }
+   }finally{$hpPanel.Dispose()}
+  }
   $rareCheck=$t.GetMethod('IsShiny',$f)
   $sameCheck=$t.GetMethod('SameEncounter',$flags)
   $cutoff=if($code -match '^(EK|EC|BN|A2)'){16}else{8}

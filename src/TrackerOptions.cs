@@ -603,7 +603,7 @@ public partial class Pilot {
   }
   bool HasTargetRows(int move){
    if((generation!=4&&generation!=5)||ViewedMember==null||move<1||move>info.Length||
-      pinnedFoe!=null||FoeColumns<2||TargetSlot(0)<0&&TargetCount==1)return false;
+      pinnedFoe!=null||TargetCount==1&&ViewedTarget(TargetSlot(0))==null)return false;
    int type=MoveType(move,ViewedMember);
    return DsPoisonStatus(move)||type>=0&&DamageClass(move,type)!=0;
   }
@@ -621,7 +621,7 @@ public partial class Pilot {
     int slot=TargetSlot(i);
     int column=pick<6&&focusedFoe>=6?focusedFoe-6:i;
     var line=new TargetLine{slot=slot};lines.Add(line);
-    line.position=(column==0?UI.T("左","Left"):column==1&&FoeColumns==3?UI.T("中","Center"):UI.T("右","Right"));
+    line.position=FoeColumns==1?(pick<6?UI.T("对手","Foe"):UI.T("我方","Ally")):(column==0?UI.T("左","Left"):column==1&&FoeColumns==3?UI.T("中","Center"):UI.T("右","Right"));
     var other=ViewedTarget(slot);
     if(other==null){line.notice=UI.T("空位","Empty");continue;}
     var data=MemberData(other);
