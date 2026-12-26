@@ -681,6 +681,17 @@ public partial class Pilot {
   bool CubeStats{get{return gameGroup=="GC6"||gameGroup=="GXX";}}
   long[] gameCounters;
   bool HasPwt{get{return gameGroup=="IRE"||gameGroup=="IRD";}}
+  long[] trainer4;
+  string trainerReport4;
+  void ReadTrainer4(string line){
+   if(line==trainerReport4)return;
+   trainerReport4=line;trainer4=null;
+   long[] v;
+   if(line!=null&&Numbers(line.Substring(9).Split(' '),out v)&&v.Length==6&&
+      Array.TrueForAll(v,x=>x>=0)&&v[0]<65536L*3600&&v[1]<=999999&&v[2]<=(bikeRecords?16:8)&&
+      v[3]<=493&&v[4]<=493&&v[5]<=65535)trainer4=v;
+   if(counterPanel!=null)counterPanel.Invalidate();
+  }
   long[] daycareData;
   string careReport;
   void ReadCare(string line){
@@ -752,6 +763,16 @@ public partial class Pilot {
    }
    if(counterPanel!=null)counterPanel.Invalidate();
   }
+  static void FitCounterHeader(TableLayoutPanel strip,Button close){
+   // Keep short labels from taking space needed by longer neighbors.
+   var flags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine;
+   close.Width=Math.Max(42,TextRenderer.MeasureText(close.Text,close.Font,Size.Empty,flags).Width+14);
+   foreach(Control tab in strip.Controls){
+    int column=strip.GetColumn(tab);
+    int width=TextRenderer.MeasureText(tab.Text,tab.Font,Size.Empty,flags).Width+14;
+    strip.ColumnStyles[column].Width=Math.Max(42,width);
+   }
+  }
   void ShowCounters(){
    if(counterPanel!=null)return;
    var view=counterPanel=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(28,28,31)};
@@ -809,19 +830,22 @@ public partial class Pilot {
     header.Text="";
     string careName=UI.T("寄放屋","Day Care");
     string[] titles=gameGroup.StartsWith("EC")?new[]{UI.T("常用统计","Overview"),careName+" 1",careName+" 2"}:new[]{UI.T("常用统计","Overview"),careName};
-    if(records4&&!dpRecords)titles=new[]{titles[0],careName,UI.T("更多统计","More")};
+    if(records4){
+     var trainerTitle=UI.T("训练家","Trainer");
+     titles=dpRecords?new[]{titles[0],careName,trainerTitle}:new[]{titles[0],careName,UI.T("更多统计","More"),trainerTitle};
+    }
     var strip=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=titles.Length,RowCount=1,Margin=Padding.Empty};
     for(int i=0;i<titles.Length;i++){
      int index=i;
      strip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/titles.Length));
      var tab=new Button{Name="counter"+i,Text=titles[i],Dock=DockStyle.Fill,FlatStyle=FlatStyle.Flat,Margin=Padding.Empty,ForeColor=i==0?Color.Gold:Color.White,BackColor=Color.FromArgb(53,53,57)};
      tab.FlatAppearance.BorderSize=0;
-     tab.Click+=(o,e)=>{pageStart=records4&&index==2?12:index;
+     tab.Click+=(o,e)=>{pageStart=records4&&index>=2?(index==titles.Length-1?24:12):index;
       if(moreStats!=null){moreStats.Visible=index==0;strip.Controls["counter0"].Text=UI.T("常用统计","Overview");moreStats.Text=UI.T("更多统计","More");}
       foreach(Control c in strip.Controls)c.ForeColor=c==tab?Color.Gold:Color.White;view.Invalidate();};
      strip.Controls.Add(tab,i,0);
     }
-    header.Controls.Add(strip);strip.BringToFront();
+    header.Controls.Add(strip);strip.BringToFront();FitCounterHeader(strip,close);
    }else if(generation==5){
     header.Text="";
     var labels=UI.T("常用统计|对战地铁|寄放屋","Overview|Subway|Day Care").Split('|');
@@ -849,18 +873,19 @@ public partial class Pilot {
      };
      tabs.Controls.Add(button,i,0);
     }
-    header.Controls.Add(tabs);tabs.BringToFront();
+    header.Controls.Add(tabs);tabs.BringToFront();FitCounterHeader(tabs,close);
    }
    view.Paint+=(o,e)=>{
     int rowCount=CubeStats?5:6;
+    bool trainerPage=records4&&pageStart==24;
     bool extra5=generation==5&&pageStart==5;
     bool carePage=(records4||hoenn||kanto||CubeStats)?pageStart==1:generation>=6&&pageStart>0&&pageStart<12;
-    bool twoColumns=extra5||!carePage&&generation>=6&&gameCounters!=null&&gameCounters.Length>=12||!carePage&&generation<5&&!CubeStats;
+    bool twoColumns=!trainerPage&&(extra5||!carePage&&generation>=6&&gameCounters!=null&&gameCounters.Length>=12||!carePage&&generation<5&&!CubeStats);
     int available=view.ClientSize.Height-header.Height-(moreStats!=null&&moreStats.Visible?moreStats.Height:0);
     int w=view.ClientSize.Width/(twoColumns?2:1),h=available/rowCount;
     if(h<=0||w<=0)return;
     bool tournamentPage=HasPwt&&(pageStart==3||pageStart==4);
-    if(carePage?daycareData==null||daycareData.Length<(CubeStats?4:7*pageStart):extra5?counts5==null:tournamentPage?pwtCounters==null:gameCounters==null||(generation>=6&&pageStart==12&&gameCounters.Length<24)||(generation==5&&pageStart!=0&&gameCounters.Length<(pageStart==2?28:23))){
+    if(trainerPage?trainer4==null:carePage?daycareData==null||daycareData.Length<(CubeStats?4:7*pageStart):extra5?counts5==null:tournamentPage?pwtCounters==null:gameCounters==null||(generation>=6&&pageStart==12&&gameCounters.Length<24)||(generation==5&&pageStart!=0&&gameCounters.Length<(pageStart==2?28:23))){
      TextRenderer.DrawText(e.Graphics,UI.T("等待游戏统计数据","Waiting for game data"),Font,view.ClientRectangle,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
      return;
     }
@@ -934,14 +959,14 @@ public partial class Pilot {
       }
       return;
      }
-     int offset=extra5?0:pageStart;
-     var counters=extra5?counts5:gameCounters;
-     var labels=extra5?UI.T("存档次数|步数|对战总数|野生对战|训练家对战|捕获数|垂钓次数|孵化数|进化次数|宝可梦中心|本地交换|本地对战","Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Times fished|Eggs hatched|Evolutions|Pokémon Center|Link trades|Link battles").Split('|'):names;
+     int offset=extra5||trainerPage?0:pageStart;
+     var counters=trainerPage?trainer4:extra5?counts5:gameCounters;
+     var labels=trainerPage?UI.T("游戏时间|持有金钱|徽章数|见过的种类|捕获的种类|BP","Play time|Money|Badges|Species seen|Species caught|BP").Split('|'):extra5?UI.T("存档次数|步数|对战总数|野生对战|训练家对战|捕获数|垂钓次数|孵化数|进化次数|宝可梦中心|本地交换|本地对战","Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Times fished|Eggs hatched|Evolutions|Pokémon Center|Link trades|Link battles").Split('|'):names;
      for(int i=0;i<Math.Min(12,Math.Min(labels.Length,counters.Length)-offset);i++){
       int x=i/rowCount*w,y=header.Height+i%rowCount*h;
       if(i%2==0)e.Graphics.FillRectangle(Brushes.Black,x,y,w,h);
       long value=counters[offset+i];
-      string count=(!extra5&&generation>=5&&offset==0&&i==0)||(dpRecords&&i==7)||(CubeStats&&i==CubeWalletFields)?String.Format("{0}:{1:00}:{2:00}",value/3600,value/60%60,value%60):value.ToString("N0");
+      string count=(trainerPage&&i==0)||(!extra5&&generation>=5&&offset==0&&i==0)||(dpRecords&&i==7)||(CubeStats&&i==CubeWalletFields)?String.Format("{0}:{1:00}:{2:00}",value/3600,value/60%60,value%60):value.ToString("N0");
       int size=TextRenderer.MeasureText(e.Graphics,count,font,new Size(w,h),flags).Width;
       TextRenderer.DrawText(e.Graphics,labels[offset+i],font,new Rectangle(x+6,y,Math.Max(1,w-size-15),h),Color.Gainsboro,flags|TextFormatFlags.EndEllipsis);
       TextRenderer.DrawText(e.Graphics,count,font,new Rectangle(x,y,w-6,h),Color.Gold,flags|TextFormatFlags.Right);
@@ -3340,6 +3365,7 @@ public partial class Pilot {
     Numbers(flags,out dataFlags);
    }
    if(generation>=4||hoenn||kanto||CubeStats)ReadCare(Array.Find(data,line=>line.StartsWith("care ")));
+   if(records4)ReadTrainer4(Array.Find(data,line=>line.StartsWith("trainer4 ")));
    if(generation==5)ReadCounts5(Array.Find(data,line=>line.StartsWith("counts5 ")));
    if(HasPwt)ReadPwt(Array.Find(data,line=>line.StartsWith("pwt ")));
    int previousBranchRevision=branchRevision;

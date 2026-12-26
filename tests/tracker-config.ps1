@@ -916,6 +916,34 @@ try{
  }finally{$sampleFrame.Dispose()}
 }finally{$sampleIcon.Dispose();$viewer.Dispose()}
 if(!$pic.IsDisposed){throw 'Lead image lifetime'}
+& {
+$counterLanguage=$a.GetType('UI').GetField('English',[Reflection.BindingFlags]'NonPublic,Static')
+$previousLanguage=$counterLanguage.GetValue($null)
+try{
+ foreach($english in $false,$true){
+  $counterLanguage.SetValue($null,$english)
+  foreach($sampleCode in 'BPEJ','GC6J','CPUJ','ADAJ','IPKJ','IREJ','ECLJ','BNDJ'){
+   $panel=[Activator]::CreateInstance($t,@($sampleCode))
+   try{
+    $t.GetField('recordRoot',$f).SetValue($panel,"$tmp/header-$sampleCode")
+    $t.GetMethod('ShowCounters',$f).Invoke($panel,@())
+    $view=$t.GetField('counterPanel',$f).GetValue($panel)
+    foreach($width in 300,328,440){
+     $panel.Size=[Drawing.Size]::new($width,234)
+     $view.PerformLayout()
+     $first=$view.Controls.Find('counter0',$true)[0]
+     $strip=$first.Parent
+     $strip.PerformLayout()
+     foreach($tab in $strip.Controls){
+      $wanted=[Windows.Forms.TextRenderer]::MeasureText($tab.Text,$tab.Font,[Drawing.Size]::Empty,([Windows.Forms.TextFormatFlags]::NoPadding -bor [Windows.Forms.TextFormatFlags]::SingleLine))
+      if($tab.Width -lt $wanted.Width+6 -or $tab.Right -gt $strip.ClientSize.Width){throw "Statistics header $sampleCode $english $width $($tab.Text) $($tab.Width) $($wanted.Width)"}
+     }
+    }
+   }finally{$panel.Dispose()}
+  }
+ }
+}finally{$counterLanguage.SetValue($null,$previousLanguage)}
+}
 foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ','CPUJ','IPKJ','IPGJ','IRBJ','IRAJ','IREJ','IRDJ','EKJJ','EK2J','ECRJ','ECLJ','BNDJ','BNEJ','A2AJ','A2BJ'){
  $p=[Activator]::CreateInstance($t,@($code))
  try{
@@ -5071,6 +5099,36 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $sv=$t.GetField("counterPanel",$f).GetValue($p)
     $bmp=New-Object Drawing.Bitmap $sv.Width,$sv.Height
     try{
+     $trRam=$ram.Clone()
+     $plat=$code -eq 'CPUJ'
+     $general4=$partyAt-0x98
+     if($plat){$general4-=8}
+     $trAt=$general4+0x64
+     if($plat){$trAt+=4}
+     $dexAt=$general4+4+$(if($hg){0x12b8}elseif($plat){0x1328}else{0x12dc})
+     $bpAt=$general4+$(if($hg){0x5bb8}elseif($plat){0x7234}else{0x65f8})
+     [Array]::Clear($trRam,$dexAt,128)
+     $trRam[$dexAt+61]=240
+     $trRam[$dexAt+125]=255
+     [BitConverter]::GetBytes(999999).CopyTo($trRam,($trAt+20))
+     $trRam[$trAt+26]=255;$trRam[$trAt+31]=255
+     [BitConverter]::GetBytes([uint16]123).CopyTo($trRam,($trAt+34))
+     $trRam[$trAt+36]=59;$trRam[$trAt+37]=59
+     [BitConverter]::GetBytes([uint16]987).CopyTo($trRam,$bpAt)
+     $trRows=$panelRead.Invoke($reader,@($trRam.PSObject.BaseObject,$plain.PSObject.BaseObject))
+     $p.UpdateTeam($trRows,$null)
+     $trData=$t.GetField('trainer4',$f)
+     $badgeCount=if($hg){16}else{8}
+     if(($trData.GetValue($p) -join ',') -ne "446399,999999,$badgeCount,5,1,987"){throw "Trainer4 $code $($trRows -like 'trainer4 *')"}
+     $trTab=if($hg -or $plat){'counter3'}else{'counter2'}
+     $tab=$sv.Controls.Find($trTab,$true)[0]
+     $tab.GetType().GetMethod("OnClick",$f).Invoke($tab,@([EventArgs]::Empty))
+     $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
+     if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "trainer4-$code.png"))}
+     $trRam[$trAt+36]=60
+     $p.UpdateTeam($panelRead.Invoke($reader,@($trRam.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
+     if($trData.GetValue($p)){throw "Invalid trainer4 minutes $code"}
+     $p.UpdateTeam($liveRows,$null)
      $tab=$sv.Controls.Find("counter1",$true)[0]
      $tab.GetType().GetMethod("OnClick",$f).Invoke($tab,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)

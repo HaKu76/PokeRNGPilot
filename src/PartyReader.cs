@@ -291,26 +291,37 @@ internal sealed class PartyReader {
  // Diamond/Pearl store 44 plain u32 counters before the u16 section.
  // pret/pokediamond: unk_02029FB0.c, scrcmd_berry_trees.c and encounter.c.
  static string RecordsDP(byte[] ram,int team){
+  return DiamondCounters(ram,team,Trainer4(ram,team,false,false));
+ }
+ static string DiamondCounters(byte[] ram,int team,int[] trainer){
   int start=team+(0x5f08-0x98);
   if(team<0x98||start<0||start>ram.Length-44*4)return null;
   // DP: sub_020572D4 (movement), ov05_021F5C70 (hooked before battle),
   // sub_0206C9C0 and sub_0206D820 (evolution, including Shedinja).
   var values=Array.ConvertAll(new[]{0,5,3,7,8,10,12},i=>U32(ram,start+i*4));
   if(values[0]>99999999||Array.Exists(values,v=>v>999999999))return null;
-  // SAV4DP Trainer1 and Zukan4. Gender flags are separate from seen flags.
-  int trainer=team-0x98+0x64,dex=team-0x98+0x12dc+4;
+  return trainer==null?null:"stats "+String.Join(" ",values)+" "+String.Join(" ",Array.ConvertAll(trainer,x=>x.ToString()),0,5);
+ }
+ static int[] Trainer4(byte[] ram,int team,bool pt,bool hg){
+  // PKHeX SAV4DP, SAV4Pt, SAV4HGSS: General, Trainer1, Zukan4.
+  if(team<0||team>ram.Length)return null;
+  int general=team-(pt?0xa0:0x98);
+  int bp=general+(hg?0x5bb8:pt?0x7234:0x65f8);
+  if(general<0||bp>ram.Length-2)return null;
+  int trainer=general+(pt?0x68:0x64),dex=general+(hg?0x12b8:pt?0x1328:0x12dc)+4;
   uint money=U32(ram,trainer+0x14);
   int minutes=ram[trainer+0x24],seconds=ram[trainer+0x25];
   if(minutes>=60||seconds>=60||money>999999)return null;
   int played=U16(ram,trainer+0x22)*3600+minutes*60+seconds;
   int badges=0,seen=0,owned=0;
   for(int bits=ram[trainer+0x1a];bits!=0;bits&=bits-1)badges++;
+  if(hg)for(int bits=ram[trainer+0x1f];bits!=0;bits&=bits-1)badges++;
   for(int i=0;i<62;i++){
    int mask=i==61?31:255;
    for(int bits=ram[dex+i]&mask;bits!=0;bits&=bits-1)owned++;
    for(int bits=ram[dex+0x40+i]&mask;bits!=0;bits&=bits-1)seen++;
   }
-  return "stats "+String.Join(" ",values)+" "+played+" "+money+" "+badges+" "+seen+" "+owned;
+  return new[]{played,(int)money,badges,seen,owned,U16(ram,bp)};
  }
  static string Records4(byte[] ram,int team,bool hg){
   int start=team+(hg?0x4b3c-0x98:0x61b0-0xa0),length=hg?448:444;
@@ -429,9 +440,14 @@ internal sealed class PartyReader {
    if(roam!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=roam;}
   }
   {
-   string records=four?(pt||hg?Records4(ram,team,hg):RecordsDP(ram,team)):
+   var summary4=four?Trainer4(ram,team,pt,hg):null;
+   string records=four?(pt||hg?Records4(ram,team,hg):DiamondCounters(ram,team,summary4)):
     Stats5(ram,team,code.StartsWith("IRE")||code.StartsWith("IRD"));
    if(four){
+    if(summary4!=null){
+     Array.Resize(ref rows,rows.Length+1);
+     rows[rows.Length-1]="trainer4 "+String.Join(" ",summary4);
+    }
     // SAV4 General offsets relative to the first party member. Each slot ends in EXP.
     int care=team+(hg?0x15fc-0x98:pt?0x1654-0xa0:0x141c-0x98);
     if(care>=0&&care<=ram.Length-476){

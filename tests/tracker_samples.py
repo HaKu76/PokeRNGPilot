@@ -22,7 +22,7 @@ def dex(data, at, size):
 def check(path, method, offset, expected):
     # Pass the input path separately from the script. The program's reader
     # operates on a private byte array, never on the emulator process.
-    request = json.dumps([str(path.resolve()), method, offset, expected, "IPKJ" in path.name])
+    request = json.dumps([str(path.resolve()), method, offset, expected, "IPKJ" in path.name, "CPUJ" in path.name])
     result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", """
 $ErrorActionPreference='Stop'
 $r=ConvertFrom-Json ([Console]::ReadLine())
@@ -31,9 +31,10 @@ $m=$a.GetType('PartyReader').GetMethod($r[1],[Reflection.BindingFlags]'Static,No
 $b=[IO.File]::ReadAllBytes($r[0])
 $v=@($b.PSObject.BaseObject,[int]$r[2])
 if($r[1] -in 'Records4','Stats5'){$v+=[bool]$r[4]}
+if($r[1] -eq 'Trainer4'){$v+=[bool]$r[5];$v+=[bool]$r[4]}
 $row=$m.Invoke($null,$v)
 if(!$row){exit 2}
-$parts=$row.Split(' ')
+$parts=if($r[1] -eq 'Trainer4'){@('trainer4')+$row}else{$row.Split(' ')}
 for($i=0;$i -lt $r[3].Count;$i++){
  if($null -ne $r[3][$i] -and $parts[$i+1] -ne [string]$r[3][$i]){exit 3}
 }
@@ -48,6 +49,15 @@ def dp(data):
     return [stats[i] for i in (0,5,3,7,8,10,12)] + [
         word(data,0x86)*3600+data[0x88]*60+data[0x89], number(data,0x78),
         data[0x7e].bit_count(), seen.bit_count(), caught.bit_count()]
+
+def trainer4(path, code, base, data):
+    trainer, dex_at, bp = {'CPUJ': (0x68,0x132c,0x7234), 'IPKJ': (0x64,0x12bc,0x5bb8)}.get(code,(0x64,0x12e0,0x65f8))
+    badges = data[trainer+26].bit_count()
+    if code == 'IPKJ':
+        badges += data[trainer+31].bit_count()
+    clock = word(data,trainer+34)*3600 + data[trainer+36]*60 + data[trainer+37]
+    flags = [(dex(data,dex_at+i,62) & ((1<<493)-1)).bit_count() for i in (64,0)]
+    check(path,'Trainer4',base,[clock,number(data,trainer+20),badges,*flags,word(data,bp)])
 
 def verify(path):
     code = next((x for x in ('ADAJ','APAJ','CPUJ','IRBJ','IPKJ') if x in path.name), None)
@@ -64,6 +74,7 @@ def verify(path):
         team = number(ram,ptr-0x2000000)-0x2000000+delta
         if not 0x98<=team<len(ram)-0xc100 or number(ram,team-8)!=6:
             return 0
+        trainer4(path,code,36+team,ram[team-0x98:])
         if code=='IPKJ':
             start=team-0x98+0x4b3c
             check(path,'Records4',36+team,[None,number(ram,start),number(ram,start+4)])
@@ -87,6 +98,7 @@ def verify(path):
         block=data[base:base+(0xcf2c if code=='CPUJ' else 0xc100)]
         if crc_hqx(block[:-20],65535)!=word(block,len(block)-2):
             continue
+        trainer4(path,code,base+(0xa0 if code=='CPUJ' else 0x98),block)
         if code=='CPUJ':
             # Plain first counter is the step count, even in a stored record.
             check(path,'Records4',base+0xa0,[None,number(block,0x61b0)])
