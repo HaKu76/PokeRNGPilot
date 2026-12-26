@@ -51,11 +51,17 @@ public partial class Pilot {
    List<KeyValuePair<int,string[]>> found;
    return encountersByDex.TryGetValue(dex,out found)?found:null;
   }
+  static bool MixedHorde(string[] entry){return entry.Length==9&&entry[2]=="Horde";}
+  static string EncounterWeight(string[] entry){
+   if(MixedHorde(entry))return "   "+entry[7]+"%   ×"+entry[8];
+   string value=entry[6];
+   if(value.EndsWith(".0"))value=value.Substring(0,value.Length-2);
+   return value==""?"":"   "+value+"%";
+  }
   string EncounterSummary(string[] entry){
-   string rate=entry[6].EndsWith(".0")?entry[6].Substring(0,entry[6].Length-2):entry[6];
    string restriction=EncounterRestriction(entry);
    return (restriction==""?"":restriction+"   ")+"Lv."+entry[4]+(entry[4]==entry[5]?"":"–"+entry[5])+
-    (rate==""?"":"   "+rate+"%");
+    EncounterWeight(entry);
   }
   // The route list is sorted for display. Persist a map number, never its list position.
   readonly HashSet<string> wildLog=new HashSet<string>();
@@ -386,7 +392,7 @@ public partial class Pilot {
     string restriction=EncounterRestriction(row);
     string method=WildMethod(row[2])+(restriction==""?"":" · "+restriction);
     string level=row[4]==row[5]?row[4]:row[4]+"–"+row[5];
-    yield return new[]{area,method+(row[6]==""?"":"   "+row[6]+"%"),level};
+    yield return new[]{area,method+EncounterWeight(row),level};
    }
   }
   // Both exporters separate the canonical English location and section
@@ -2388,7 +2394,7 @@ public partial class Pilot {
       }
      }
      }
-     string area="";
+     string area="",lastHorde="";
      int tileIndex=0,tileColumns=Math.Max(1,width/71);
      if(!specific||routeDisplay!=0)foreach(var a in route.entries)if(a[0]=="W"&&(filterKey==""||a[2]==filterKey)){
       if(area!=a[2]){
@@ -2396,6 +2402,27 @@ public partial class Pilot {
        if(filterKey=="")row(EncounterName(area)+(GbaTracker?"    "+MethodProgress(route,area):""),gold);
       }
       int dexNumber=int.Parse(a[3]);
+      if(MixedHorde(a)){
+       if(lastHorde==a[7])continue;
+       lastHorde=a[7];
+       var group=route.entries.FindAll(e=>MixedHorde(e)&&e[7]==lastHorde);
+       string title=lastHorde+"%   Lv."+a[4];
+       int pad=TextRenderer.MeasureText(title,body.Font).Width+10;
+       int space=width-pad;
+       bool stack=group.Exists(e=>TextRenderer.MeasureText(name("P",int.Parse(e[3]))+" ×"+e[8],body.Font).Width+12>space/group.Count);
+       var weightLabel=new Label{Text=title,ForeColor=gold,TextAlign=ContentAlignment.MiddleLeft};
+       weightLabel.SetBounds(7,y,pad-2,28);body.Controls.Add(weightLabel);
+       for(int n=0;n<group.Count;n++){
+        var member=group[n];
+        int number=int.Parse(member[3]),span=stack?space:space/group.Count;
+        var cell=button(body,name("P",number)+" ×"+member[8],6+pad+(stack?0:n*span),y,span-2,()=>go("P",number));
+        cell.Name="HordeMember"+lastHorde+"_"+number;
+        cell.ForeColor=link;
+        if(stack)y+=31;
+       }
+       if(!stack)y+=31;
+       continue;
+      }
       var seenHere=GbaTracker?MethodSightings(EncounterMap(route),area):observed;
       string details=EncounterSummary(a);
       if(specific&&routeDisplay==1)details="Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5]);

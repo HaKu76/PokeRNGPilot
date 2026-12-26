@@ -3707,10 +3707,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $hordeRates=0
     $ambushRates=0
     $unratedHordes=0
+    $mixedAreas=0
     $restriction=$t.GetMethod('EncounterRestriction',$flags)
     for($ri=0;$ri -lt $ctrRoutes.Count;$ri++){
      $area=$ctrRoutes[$ri]
      $sums=@{}
+     $hordeMembers=@{}
      foreach($entry in $area.GetType().GetField('entries',$f).GetValue($area)){
       $captionLock=$restriction.Invoke($null,(,$entry))
       if($captionLock){
@@ -3723,7 +3725,13 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
        if($entry[2] -eq 'Horde'){$hordeRates++}
        if($entry[2] -like '* Ambush'){$ambushRates++}
        if(!$t.GetMethod('EncounterSummary',$f).Invoke($p,(,$entry)).EndsWith($entry[6]+'%')){throw "Encounter display $code $entry"}
-      }elseif($entry[2] -eq 'Horde'){$unratedHordes++}
+      }elseif($entry[2] -eq 'Horde'){
+       if($entry.Length -eq 9){
+        $hordeMembers[$entry[7]]+=[int]$entry[8]
+        $mixSummary=$t.GetMethod('EncounterSummary',$f).Invoke($p,(,$entry))
+        if(!$mixSummary.EndsWith($entry[7]+'%   '+[char]215+$entry[8])){throw "Horde detail $code $mixSummary"}
+       }else{$unratedHordes++}
+      }
      }
      $dayKey="Walking $([char]183) Day"
      $nightKey="Walking $([char]183) Night"
@@ -3731,14 +3739,19 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       if(!$sums.ContainsKey($nightKey) -or !$sums.ContainsKey($dayKey) -or $sums.ContainsKey('Walking')){throw "Mixed encounter periods $code $ri"}
       $timedAreas++
      }
+     if($hordeMembers.Count){
+      if($hordeMembers.Count -ne 3 -or $hordeMembers['60'] -ne 5 -or $hordeMembers['35'] -ne 5 -or $hordeMembers['5'] -ne 5){throw "Horde groups $code $ri"}
+      if(!$mixedAreas){$routeChecks+=($ri+1)}
+      $mixedAreas++
+     }
      foreach($sumRate in $sums.Values){if($sumRate -ne 100){throw "Incomplete encounter weights $code $ri"}}
     }
     $expectedPeriods=if($code -match "^BN"){41}elseif($code -match "^A2"){23}else{0}
     if($timedAreas -ne $expectedPeriods){throw "Encounter periods $code $timedAreas"}
     $expectedLocks=@{EKJ=6;EK2=6;ECR=2;ECL=2;BND=14;BNE=14;A2A=8;A2B=8}
     $expectedRates=@{EKJ=1088;EK2=1087;ECR=407;ECL=407;BND=673;BNE=684;A2A=592;A2B=592}
-    if($code -match '^EK' -and ($hordeRates -ne 72 -or $ambushRates -ne 38 -or $unratedHordes -ne 34)){throw "XY rates $code"}
-    if($code -match '^EC' -and ($hordeRates -ne 108 -or $unratedHordes -ne 16)){throw "ORAS rates $code"}
+    if($code -match '^EK' -and ($hordeRates -ne 72 -or $ambushRates -ne 38 -or $mixedAreas -ne 10 -or $unratedHordes -ne 0)){throw "XY rates $code"}
+    if($code -match '^EC' -and ($hordeRates -ne 108 -or $mixedAreas -ne 3 -or $unratedHordes -ne 6)){throw "ORAS rates $code"}
     if($marked -ne $expectedLocks[$code.Substring(0,3)] -or $ratesFound -ne $expectedRates[$code.Substring(0,3)]){throw "Encounter details $code $marked $ratesFound"}
     $routeChecks+=$lockedRoute
    }
@@ -3779,6 +3792,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
        if(!$foundLock){throw "Missing locked encounter $code"}
       }
       if($multi -ne [bool]$ctrPanel.Controls.Find('NextMethod',$true).Count){throw "XD/3DS route filter $code"}
+      $cells=@()
+      foreach($memberRow in $entries){
+       if($memberRow[2] -ne 'Horde' -or $memberRow.Length -ne 9){continue}
+       $cell=$ctrPanel.Controls.Find(('HordeMember'+$memberRow[7]+'_'+$memberRow[3]),$true)[0]
+       if(!$cell -or !$cell.Text.EndsWith(([string][char]215+$memberRow[8])) -or $cell.Right -gt $cell.Parent.ClientSize.Width){throw "Horde layout $code $memberRow"}
+       foreach($priorCell in $cells){if($priorCell.Bounds.IntersectsWith($cell.Bounds)){throw "Horde overlap $code"}}
+       $cells+=$cell
+      }
+      if($cells.Count -and $cells.Count -ne 4){throw "Horde membership $code"}
      }
      $routeBmp=[Drawing.Bitmap]::new($ctrPanel.Width,$ctrPanel.Height)
      try{

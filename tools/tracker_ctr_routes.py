@@ -154,6 +154,55 @@ for v in (27,28):
     assert all(e[2:4]==(5,7) for e in tables[v]["1036"] if e[0].startswith("Walking"))
     assert any(e[0]=="Surfing" for e in tables[v]["1036"])
 
+# A mixed horde is one roll with five members. Match all three Slot weights
+# to both sources before labelling a group. Do not infer missing slots.
+ref6=ref.parents[1]/"Gen6"/"Gen6Encounter"
+horde_maps=(ref6/"LocationTable6.cs").read_text(encoding="utf-8-sig").split("#region Horde")[1].split("#endregion")[0]
+horde_data=(ref6/"HordeArea6.cs").read_text(encoding="utf-8-sig")
+hordes={}
+for family,first,left,right in (("XY",23,"XList","YList"),("ORAS",25,"ORList","ASList")):
+    source=horde_data.split("public class HordeArea_"+family)[1].split("public class")[0]
+    def dex_list(field):
+        return list(map(int,source.split(field+" = {")[1].split("}")[0].split(",")))
+    changes=dict(zip(dex_list(left),dex_list(right),strict=True))
+    specials=[list(map(int,s.split(","))) for s in re.findall(r"new\[\] \{ ([0-9, ]+)\}",source)]
+    assert len(specials)==(7 if family=="XY" else 3)
+    for loc,trio in re.findall(r"new HordeArea_"+family+r"\s+\{\s+Location = (\d+),[^\n]*\n\s+Species = new\[\] \{([^}]+)",horde_maps):
+        for version in (first,first+1):
+            composition={}
+            for index,(rate,dex) in enumerate(zip((60,35,5),map(int,trio.split(",")),strict=True)):
+                members=[dex]*5
+                for main,alt,pos,slot,*location in specials:
+                    if dex==main and index==slot and (not location or int(loc)==location[0]):
+                        members[pos]=alt
+                if version!=first:
+                    members=[changes.get(n,n) for n in members]
+                for n in set(members):
+                    composition[rate,n]=members.count(n)
+            if len(composition)==4:
+                hordes[version,tuple(sorted(composition))]=composition
+horde_rows={}
+for (v,area,method),rows in groups.items():
+    if method!="Horde" or v>26 or len(rows)!=4:
+        continue
+    keys=[(rarity[s],e[1]) for e,s in rows]
+    composition=hordes.get((v,tuple(sorted(keys))))
+    if not composition or any(e[0]!=method or e[2]!=e[3] for e,s in rows):
+        continue
+    ordered=[]
+    for weight in (60,35,5):
+        group=[(composition[weight,e[1]],e) for e,s in rows if rarity[s]==weight]
+        assert sum(n for n,e in group)==5 and len({e[2] for n,e in group})==1
+        ordered.extend((e,weight,n) for n,e in sorted(group,reverse=True))
+    horde_rows[v,area]=ordered
+assert [sum(k[0]==v for k in horde_rows) for v in range(23,27)]==[10,10,3,3]
+
+# Check both directions of the version swap, including the rare member.
+for v,area,weight,main,alt in ((23,"716",5,311,312),(23,"719",35,335,336),(25,"402",5,312,311)):
+    for game in (v,v+1):
+        counts={e[1]:n for e,w,n in horde_rows[game,area] if w==weight}
+        assert counts==({main:4,alt:1} if game==v else {main:1,alt:4})
+
 def location_names(language):
     path=ref.parent.parent/"Resources"/"text"/f"text_Location_sm_{language}.txt"
     return path.read_text(encoding="utf-8-sig").splitlines()
@@ -178,7 +227,13 @@ for version, code in versions.items():
             suffix=" · "+names_en[index]
             zh_suffix=" · "+names_zh[index]
         lines.append(["A",en+suffix,chinese.get(loc,en)+zh_suffix,"",loc])
+        mixed=horde_rows.get((version,area))
         for entry in sorted(tables[version][area]):
+            if mixed and entry[0]=="Horde":
+                if entry==min(e for e,_,_ in mixed):
+                    for e,weight,count in mixed:
+                        lines.append(["W","never" if e[4] else "",e[0],str(e[1]),str(e[2]),str(e[3]),"",str(weight),str(count)])
+                continue
             method,dex,lo,hi,locked=entry
             lines.append(["W","never" if locked else "",method,str(dex),str(lo),str(hi),str(rates.get((version,area,entry),""))])
     assert lines and all(not any(c in field for c in "\t\n\r") for row in lines for field in row)
