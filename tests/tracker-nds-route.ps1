@@ -51,6 +51,26 @@ try{
    # Choose a real mapped section with duplicate encounters and several species.
    $location=$null
    $routes=Get-PanelField routes
+   if($code -match '^IR[DE]'){
+    $destinations=Get-PanelField trainerDestination
+    $open=$t.GetMethod('OpenDex',$f)
+    $click=[Windows.Forms.Control].GetMethod('OnClick',$f)
+    $places=@($destinations.Values | Sort-Object -Unique)
+    if($places.Count -ne 49 -or $destinations.Count -ne 250){throw "$code trainer coverage"}
+    foreach($place in $places){
+     $open.Invoke($p,@('R',[int]$place))
+     $window=Get-PanelField dexPanel
+     try{
+      $click.Invoke($window.Controls.Find('LocalTrainers',$true)[0],@([EventArgs]::Empty))
+      $lastBottom=0
+      foreach($pair in $destinations.GetEnumerator() | Where-Object Value -eq $place | Sort-Object Key){
+       $row=$window.Controls.Find("LocalTrainer$($pair.Key)",$true)[0]
+       if(!$row -or $row.Right -gt $p.Width -or $row.Top -lt $lastBottom){throw "$code $place trainer bounds $($pair.Key)"}
+       $lastBottom=$row.Bottom
+      }
+     }finally{$window.Dispose()}
+    }
+   }
    foreach($pair in (Get-PanelField mapRoutes).GetEnumerator()){
     $route=$routes[$pair.Value-1]
     $rows=$route.GetType().GetField('entries',$f).GetValue($route)

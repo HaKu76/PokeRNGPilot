@@ -29,6 +29,7 @@ public partial class Pilot {
    internal string region="",regionTitle="";
    internal string title;
    internal string wildLocation;
+   internal List<string[]> localTeams;
    internal string search;
    internal readonly List<string[]> entries=new List<string[]>();
   }
@@ -431,6 +432,8 @@ public partial class Pilot {
       route=new RoutePage{title=UI.English?a[1]:a[2],search=a[1]+" "+a[2]};
       routes.Add(route);
       route.wildLocation=a.Length>4&&a[4]!=""?a[4]:WildTitlePart(a[1],false);
+      if(trainersByArea.TryGetValue(a[1],out route.localTeams))
+       foreach(var local in route.localTeams)trainerDestination[int.Parse(local[2])]=routes.Count;
       List<int> sections;
       if(!wildSections.TryGetValue(route.wildLocation,out sections))
        wildSections.Add(route.wildLocation,sections=new List<int>());
@@ -485,6 +488,8 @@ public partial class Pilot {
   readonly Dictionary<int,string> trainerPortraits=new Dictionary<int,string>();
   readonly Dictionary<int[],int> rosterForms=new Dictionary<int[],int>();
   RoutePage extraTeams;
+  readonly Dictionary<string,List<string[]>> trainersByArea=new Dictionary<string,List<string[]>>();
+  readonly Dictionary<int,int> trainerDestination=new Dictionary<int,int>();
   IEnumerable<RoutePage> TrainerPages(){
    foreach(var page in routes)yield return page;
    if(extraTeams!=null)yield return extraTeams;
@@ -541,6 +546,18 @@ public partial class Pilot {
    }
    string extra=Asset("rosters"+gameGroup+".gz");
    if(!NdsRows||!File.Exists(extra))return;
+   var names=new Dictionary<int,string[]>();
+   string namesFile=Asset("trainerNames"+(gameGroup=="APA"?"ADA":gameGroup=="IPG"?"IPK":gameGroup)+".gz");
+   if(File.Exists(namesFile)){
+    using(var zip=new GZipStream(File.OpenRead(namesFile),CompressionMode.Decompress))
+    using(var reader=new StreamReader(zip)){
+     string line;
+     while((line=reader.ReadLine())!=null){
+      var data=line.Split('\t');
+      names.Add(int.Parse(data[0]),data);
+     }
+    }
+   }
    extraTeams=new RoutePage{title=UI.T("其他","Other")};
    using(var zip=new GZipStream(File.OpenRead(extra),CompressionMode.Decompress))
    using(var reader=new StreamReader(zip)){
@@ -554,8 +571,18 @@ public partial class Pilot {
      if(!trainerTeams.ContainsKey(tid)){
       trainerTeams.Add(tid,new List<int[]>());
       trainerGroups[tid]="Other";
-      string lead=RosterSpecies(unit);
-      extraTeams.entries.Add(new[]{"D","Other",tid.ToString(),lead,"","","",extraTeams.title,"",lead,"","0"});
+      string[] info;
+      bool named=names.TryGetValue(tid,out info);
+      string title=named?info[1]:RosterSpecies(unit);
+      string detail=named?info[2]:"";
+      string translated=named&&info.Length>3?info[3]:detail;
+      var entry=new[]{"D","Other",tid.ToString(),title,detail,"","",extraTeams.title,translated,title,"","0"};
+      extraTeams.entries.Add(entry);
+      if(named&&info.Length>4&&info[4]!=""){
+       List<string[]> group;
+       if(!trainersByArea.TryGetValue(info[4],out group))trainersByArea.Add(info[4],group=new List<string[]>());
+       group.Add(entry);
+      }
      }
      trainerTeams[tid].Add(unit);
     }
@@ -1979,6 +2006,12 @@ public partial class Pilot {
         }
         int count=trainerTeams[hit.id].Count;
         if(portrait!=null)g.DrawImage(portrait,5,16,32,32);
+        else if(NdsRows){
+         var iconMember=trainerTeams[hit.id][hit.slot];
+         int variant;
+         rosterForms.TryGetValue(iconMember,out variant);
+         Sprite(g,book.slot[iconMember[1]],3,16,32,false,null,variant);
+        }
         TextRenderer.DrawText(g,"#"+hit.id,card.Font,new Rectangle(38,16,card.Width-39,16),link,style);
         TextRenderer.DrawText(g,"Lv."+hit.score,card.Font,new Rectangle(38,32,card.Width-39,16),gold,style);
         for(int j=0;j<count;j++)g.DrawImage(ball,(card.Width-count*9)/2+j*9,49,8,8);
@@ -2090,6 +2123,7 @@ public partial class Pilot {
        int index=battles.IndexOf(entry);
        Action<int> cycleTrainer=delta=>render("T",int.Parse(battles[(index+delta+battles.Count)%battles.Count][2]));
        int destination=routes.IndexOf(group)+1;
+       if(group==extraTeams)trainerDestination.TryGetValue(id,out destination);
        int left=6,space=width;
        string portraitFile=Asset(@"trainerPortraits\"+badgeFamily+"_"+(entry[3]==""?entry[1]:entry[3])+".png");
        if(File.Exists(portraitFile)){
@@ -2114,7 +2148,11 @@ public partial class Pilot {
        string title=entry[3]==""?group.title+(entry.Length>=12?" "+entry[10]:""):UI.English?entry[3]:entry[9];
        int pickIndex;
        trainerPicks.TryGetValue(id,out pickIndex);
-       var caption=button(body,"↗ "+title+"  #"+id,left+edge,0,space-2*edge,()=>go(group==extraTeams?"J":"R",group==extraTeams?1:destination));
+       var caption=button(body,"↗ "+title+"  #"+id,left+edge,0,space-2*edge,()=>{
+        if(destination==0){go("J",1);return;}
+        if(group==extraTeams)routeFilters[destination]="@trainers";
+        go("R",destination);
+       });
        caption.Name="TrainerName";caption.ForeColor=link;caption.AutoEllipsis=true;
        caption.AccessibleDescription=entry[4]==""?group.title:(UI.English||entry[8]==""?entry[4]:entry[8]);
        tip.SetToolTip(caption,caption.AccessibleDescription);
@@ -2348,7 +2386,7 @@ public partial class Pilot {
      var methods=new List<string>{""};
      foreach(var encounter in route.entries)
       if(encounter[0]=="W"&&!methods.Contains(encounter[2]))methods.Add(encounter[2]);
-     if(GbaTracker&&methods.Count>1&&route.entries.Exists(e=>e[0]=="T"))methods.Add("@trainers");
+     if(route.localTeams!=null||GbaTracker&&methods.Count>1&&route.entries.Exists(e=>e[0]=="T"))methods.Add("@trainers");
      string filterKey="";
      if(methods.Count>1 && !((generation>=6||CubeStats) && methods.Count==2)){
       string saved;
@@ -2390,6 +2428,33 @@ public partial class Pilot {
        foreach(int seenDex in WildOrder(observed))jump("P",seenDex,WildCaption(observed[seenDex])+"    ");
      }
      if(filterKey==""||filterKey=="@trainers"){
+     if(route.localTeams!=null&&filterKey==""){
+      button(body,UI.T("本地点训练家  ","Local trainers  ")+route.localTeams.Count+"   ›",6,y,width-4,()=>{
+       routeFilters[id]="@trainers";render("R",id);
+      }).Name="LocalTrainers";
+      y+=30;
+     }else if(route.localTeams!=null){
+      row(UI.T("本地点训练家  ","Local trainers  ")+route.localTeams.Count,gold);
+      foreach(var local in route.localTeams){
+       int trainer=int.Parse(local[2]);
+       var members=trainerTeams[trainer];
+       var openTeam=button(body,"#"+trainer+"   "+local[3],6,y,width-4,()=>go("T",trainer));
+       openTeam.Name="LocalTrainer"+trainer;
+       openTeam.TextAlign=ContentAlignment.MiddleLeft;
+       openTeam.AutoEllipsis=true;
+       int size=Math.Min(26,(width-132)/members.Count);
+       openTeam.Padding=new Padding(0,0,size*members.Count,0);
+       tip.SetToolTip(openTeam,(UI.English?local[4]:local[8])+"\n"+String.Join(", ",members.ConvertAll(RosterSpecies).ToArray()));
+       openTeam.Paint+=(sender,args)=>{
+        for(int slot=0;slot<members.Count;slot++){
+         int variant;
+         rosterForms.TryGetValue(members[slot],out variant);
+         Sprite(args.Graphics,book.slot[members[slot][1]],openTeam.Width-size*(members.Count-slot)-2,(28-size)/2,size,false,null,variant);
+        }
+       };
+       y+=30;
+      }
+     }
      if(filterKey==""&&observed!=null){
       row(WildHeading(route,observed),gold);
       foreach(int wildDex in WildOrder(observed))jump("P",wildDex,WildCaption(observed[wildDex])+"    ");
@@ -2807,8 +2872,10 @@ public partial class Pilot {
          new Rectangle(args.Bounds.X+3,args.Bounds.Y,left-4,args.Bounds.Height),args.ForeColor,
          TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
         foreach(int slot in result.Item2){
-         int dex=trainerTeams[result.Item1][slot][1];
-         Sprite(args.Graphics,book.slot[dex],left,args.Bounds.Y+(29-side)/2,side);
+         var iconMember=trainerTeams[result.Item1][slot];
+         int variant;
+         rosterForms.TryGetValue(iconMember,out variant);
+         Sprite(args.Graphics,book.slot[iconMember[1]],left,args.Bounds.Y+(29-side)/2,side,false,null,variant);
          left+=side;
         }
         args.DrawFocusRectangle();

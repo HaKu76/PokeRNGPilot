@@ -4759,6 +4759,22 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($code -match '^(ADA|APA|CPU|IPK|IPG|IR.)' -and $t.GetField('mapRoutes',$f).GetValue($p).Count -lt 70){throw "NDS missing wild locations $code"}
    if(!$routes.Count){throw "$code missing routes"}
    $teams=$t.GetField('trainerTeams',$f).GetValue($p)
+   if($code -match '^(IRD|IRE)'){
+    $links=$t.GetField('trainerDestination',$f).GetValue($p)
+    if($links.Count -ne 250 -or !$links[164]){throw "Trainer locations $code"}
+    $open.Invoke($p,@('R',[int]$links[164]))
+    $localHost=$t.GetField('dexPanel',$f).GetValue($p)
+    $clickLocal=[Windows.Forms.Control].GetMethod('OnClick',$f)
+    $clickLocal.Invoke($localHost.Controls.Find('LocalTrainers',$true)[0],@([EventArgs]::Empty))
+    $localRow=$localHost.Controls.Find('LocalTrainer164',$true)[0]
+    if(!$localRow -or $localRow.Text -notlike '*Terrell*'){throw "Route 20 trainer $code"}
+    $clickLocal.Invoke($localRow,@([EventArgs]::Empty))
+    $captionLocal=$localHost.Controls.Find('TrainerName',$true)[0]
+    if($captionLocal.Text -notlike '*#164'){throw "Trainer detail $code"}
+    $clickLocal.Invoke($captionLocal,@([EventArgs]::Empty))
+    if(!$localHost.Controls.Find('LocalTrainer164',$true).Length){throw "Trainer route return $code"}
+    $localHost.Dispose()
+   }
    if($code -match '^(AXV|AXP|BPE|BPR|BPG|ADA|APA|CPU|IPK|IPG|IRA|IRB|IRE|IRD)'){
     $open.Invoke($p,@('R',0))
     $gridHost=$t.GetField('dexPanel',$f).GetValue($p)
@@ -4774,6 +4790,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $counts=@{ADA=849;APA=849;CPU=927;IPK=737;IPG=737;IRA=615;IRB=615;IRE=813;IRD=813}
      if($teams.Count -ne $counts[$code.Substring(0,3)]){throw "Incomplete rosters $code $($teams.Count)"}
      $groupBox.SelectedIndex=5
+     if($code -match '^IR'){
+      $queryBox.Text=if($code -match '^IR[DE]'){'Linebacker Dan'}else{'Mali'}
+      if(!$grid.Controls['TrainerCard2']){throw "Gen V trainer identity $code"}
+     }
+     if($code -match '^(ADA|APA|CPU|IPK|IPG)'){
+      $needle=if($code -match '^IP'){'Rival Silver'}else{'Youngster Logan'}
+      $queryBox.Text=$needle
+      if(!$grid.Controls['TrainerCard2'] -or !$grid.Controls['TrainerCard2'].AccessibleName.Contains($needle)){
+       throw "Missing trainer identity $code $needle"
+      }
+     }
      $queryBox.Text='#2'
      if($grid.Controls.Count -ne 1 -or $grid.Controls[0].Tag -ne 2){throw "Extra team $code"}
      $pressGrid.Invoke($grid.Controls[0],@([EventArgs]::Empty))
