@@ -1059,6 +1059,11 @@ public partial class Pilot {
   string RecordValue(int key){
    long number=details5[key];
    if(number<0)return "—";
+   if(generation==5&&StatFields[key].id==2){
+    // The game writes a decimal HHMMSS value, not elapsed seconds.
+    if(number==0||number>=1000000||number%100>=60||number/100%100>=60)return "—";
+    return String.Format("{0}:{1:00}:{2:00}",number/10000,number/100%100,number%100);
+   }
    if(GbaTracker&&StatFields[key].id==1)return String.Format("{0}:{1:00}:{2:00}",number/3600,number/60%60,number%60);
    return number.ToString("N0");
   }
@@ -1165,7 +1170,7 @@ public partial class Pilot {
        var field=PartyReader.ExtraFields5[i];
        if(!HasPwt&&field.SequelOnly)continue;
        long value=values[24+i];
-       if(value<0||value>(field.id>=68?65535:999999999)){valid=false;break;}
+       if(value<0||value>(field.id>=71?65535:999999999)){valid=false;break;}
        extra[i]=value;
       }
       if(valid)details5=extra;
@@ -1226,7 +1231,7 @@ public partial class Pilot {
      if(i==5)limit=999999;
      else if(i>=18&&i<23)limit=9999;
      else if(i==25)limit=65535;
-    }else if(i>=24&&StatFields[i-24].id>=(bikeRecords?72:71))limit=65535;
+    }else limit=PartyReader.RecordLimit4(bikeRecords,i);
     if(values[i]>=0&&values[i]<=limit)continue;
     if(i<main)return false;
     Array.Resize(ref values,!dpRecords?24:i<18?12:i<23?18:i<25?23:25);
@@ -1257,7 +1262,10 @@ public partial class Pilot {
     details5=null;
     if(gameCounters!=null&&gameCounters.Length>42){
      bool valid=true;
-     for(int i=42;i<gameCounters.Length;i++)if(StatFields[i-42].id>=100&&gameCounters[i]>65535)valid=false;
+     for(int i=42;i<gameCounters.Length;i++){
+      int id=StatFields[i-42].id;
+      if(PartyReader.HasCtrRecord(gameGroup,id)&&gameCounters[i]>PartyReader.CtrRecordLimit(gameGroup,id))valid=false;
+     }
      if(valid){details5=new long[StatFields.Length];Array.Copy(gameCounters,42,details5,0,details5.Length);}
      Array.Resize(ref gameCounters,42);
     }
@@ -1282,6 +1290,56 @@ public partial class Pilot {
     int width=TextRenderer.MeasureText(tab.Text,tab.Font,Size.Empty,flags).Width+14;
     strip.ColumnStyles[column].Width=Math.Max(42,width);
    }
+  }
+  // Trainer Passport order, matching Misc7.Stamps and Stamp7.
+  static readonly string[] stampNames={
+   "Official Pokemon Trainer","Melemele Trial Completion","Akala Trial Completion","Ula’ula Trial Completion",
+   "Poni Trial Completion","Island Challenge Completion","Melemele Pokedex Completion","Akala Pokedex Completion",
+   "Ula’ula Pokedex Completion","Poni Pokedex Completion","Alola Pokedex Completion","50 Consecutive Single Battle Wins",
+   "50 Consecutive Double Battle Wins","50 Consecutive MultiBattle Wins","Poke Finder Pro"
+  };
+  int stampMask=-1;
+  Panel stampPanel;
+  void RefreshStamps(){
+   if(stampPanel==null)return;
+   var list=(ListBox)stampPanel.Controls["stampList"];
+   int count=0;
+   for(int i=0;i<stampNames.Length;i++)if((stampMask&(1<<i))!=0)count++;
+   stampPanel.Controls["stampCount"].Text=stampMask<0?UI.T("等待游戏统计数据","Waiting for game data"):
+    "Stamps    "+count+" / "+stampNames.Length;
+   list.Visible=stampMask>=0;
+   list.Invalidate();
+  }
+  Panel MakeStamps(){
+   var panel=stampPanel=new Panel{Name="stampPanel",Visible=false};
+   var count=new Label{Name="stampCount",Dock=DockStyle.Top,Height=26,TextAlign=ContentAlignment.MiddleCenter,ForeColor=Color.Gold};
+   var list=new ListBox{Name="stampList",Dock=DockStyle.Fill,IntegralHeight=false,BorderStyle=BorderStyle.None,
+    DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=25,BackColor=Color.FromArgb(28,28,31),ForeColor=Color.White};
+   list.Items.AddRange(stampNames);
+   list.DrawItem+=(o,e)=>{
+    int index=e.Index;
+    if(index<0||index>=stampNames.Length||stampMask<0)return;
+    bool earned=(stampMask&(1<<index))!=0;
+    var r=e.Bounds;
+    using(var b=new SolidBrush((e.State&DrawItemState.Selected)!=0?Color.FromArgb(65,65,73):
+      index%2==0?Color.FromArgb(37,37,41):list.BackColor))e.Graphics.FillRectangle(b,r);
+    var flags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis;
+    TextRenderer.DrawText(e.Graphics,(index+1).ToString("00"),list.Font,new Rectangle(6,r.Top,22,r.Height),Color.Silver,flags);
+    TextRenderer.DrawText(e.Graphics,stampNames[index],list.Font,new Rectangle(30,r.Top,Math.Max(0,r.Width-56),r.Height),earned?Color.White:Color.Silver,flags);
+    TextRenderer.DrawText(e.Graphics,earned?"✓":"—",list.Font,new Rectangle(r.Right-24,r.Top,22,r.Height),earned?Color.Gold:Color.Gray,flags|TextFormatFlags.HorizontalCenter);
+   };
+   list.MouseMove+=(o,e)=>{
+    int i=list.IndexFromPoint(e.Location);
+    string hint=i<0?"":stampNames[i];
+    if(tip.GetToolTip(list)!=hint)tip.SetToolTip(list,hint);
+   };
+   list.MouseLeave+=(o,e)=>tip.SetToolTip(list,null);
+   MouseEventHandler dismiss=(o,e)=>{if(e.Button==MouseButtons.Right&&counterPanel!=null)counterPanel.Dispose();};
+   list.MouseUp+=dismiss;count.MouseUp+=dismiss;
+   panel.Disposed+=(o,e)=>{tip.SetToolTip(list,null);stampPanel=null;};
+   panel.Controls.Add(list);panel.Controls.Add(count);
+   RefreshStamps();
+   return panel;
   }
   void ShowCounters(){
    if(counterPanel!=null)return;
@@ -1322,7 +1380,7 @@ public partial class Pilot {
    }else if(records4){
     names=UI.T("训练家得分|步数|种植树果|野生对战|训练家对战|捕获数|垂钓捕获|孵化数|本地交换|本地对战胜|本地对战负|对战塔胜利",
      "Score|Steps|Berries planted|Wild battles|Trainer battles|Caught|Fish caught|Eggs hatched|Local trades|Local wins|Local losses|Tower wins").Split('|');
-    if(bikeRecords){names[1]=UI.T("步行步数","Walking");names[2]=UI.T("骑车步数","Cycling");}
+    if(bikeRecords)names[2]=UI.T("骑车步数","Cycling");
     var extra=UI.T("网络交换|网络对战胜|网络对战负|累计花费|寄放培育屋|写信次数|挑战开拓区|获得 BP|消耗 BP",
      "Wi-Fi trades|Wi-Fi wins|Wi-Fi losses|Money spent|Day Care|Mail written|Frontier runs|BP earned|BP spent");
     extra+=bikeRecords?UI.T("|种植树果|本地对战|网络对战","|Berries planted|Local battles|Wi-Fi battles"):
@@ -1367,7 +1425,7 @@ public partial class Pilot {
      return gameCounters!=null&&gameCounters.Length==42?new[]{12,24,30,36}:new[]{12};
     };
     updateCounterNavigation=()=>{
-     if(pageStart!=0&&(generation==5?pageStart<5:pageStart<12||pageStart==48))return;
+     if(pageStart!=0&&(generation==5?pageStart<5:pageStart<12||pageStart>=48))return;
      var tab=header.Controls.Find("counter0",true);
      if(tab.Length==0)return;
      var availablePages=pages();
@@ -1417,14 +1475,20 @@ public partial class Pilot {
      titles=new[]{titles[0],careName,UI.T("更多统计","More"),trainerTitle};
     }else if(GbaTracker){
      titles=new[]{titles[0],careName,UI.T("更多统计","More"),UI.T("训练家","Trainer")};
-    }else if(generation==6||generation==7){
+    }else if(generation==7){
+     titles=new[]{titles[0],careName,UI.T("记录","Records"),"Stamps"};
+    }else if(generation==6){
      Array.Resize(ref titles,titles.Length+1);
      titles[titles.Length-1]=UI.T("记录","Records");
     }
     if(GbaTracker||generation==6||generation==7){
      var list=MakeRecordList5();
      view.Controls.Add(list);
-     Action place=()=>list.SetBounds(0,header.Height,view.ClientSize.Width,Math.Max(0,view.ClientSize.Height-header.Height));
+     if(generation==7)view.Controls.Add(MakeStamps());
+     Action place=()=>{
+      list.SetBounds(0,header.Height,view.ClientSize.Width,Math.Max(0,view.ClientSize.Height-header.Height));
+      if(stampPanel!=null)stampPanel.Bounds=list.Bounds;
+     };
      view.Resize+=(o,e)=>place();place();
     }
     var strip=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=titles.Length,RowCount=1,Margin=Padding.Empty};
@@ -1435,8 +1499,13 @@ public partial class Pilot {
      tab.FlatAppearance.BorderSize=0;
      BindCounterTab(tab,()=>{pageStart=(records4||GbaTracker)&&index>=2?(index==titles.Length-1?24:12):index;
       if(GbaTracker||generation==6||generation==7){
-       if(generation>=6&&index==titles.Length-1)pageStart=48;
+       if(generation==6&&index==titles.Length-1||generation==7&&index==2)pageStart=48;
+       if(generation==7&&index==3)pageStart=49;
        recordList5.Visible=GbaTracker?pageStart==12:pageStart==48;
+       if(stampPanel!=null){
+        stampPanel.Visible=pageStart==49;
+        if(pageStart==49)stampPanel.Controls["stampList"].Focus();
+       }
        if(pageStart==12||pageStart==48)recordList5.Focus();
       }
       if(records4){
@@ -1485,7 +1554,7 @@ public partial class Pilot {
    }
    view.Paint+=(o,e)=>{
     cells.Clear();
-    if(generation==5&&pageStart==7||GbaTracker&&pageStart==12||pageStart==48)return;
+    if(generation==5&&pageStart==7||GbaTracker&&pageStart==12||pageStart>=48)return;
     int rowCount=CubeStats?5:6;
     bool trainerPage=(records4||GbaTracker)&&pageStart==24;
     bool extra5=generation==5&&(pageStart==5||pageStart==6);
@@ -4474,7 +4543,7 @@ public partial class Pilot {
    MouseWheel+=(o,e)=>{
     if(e.Delta==0||optionsPanel!=null||dexPanel!=null)return;
     if(counterPanel!=null){
-     if(recordList5==null||!recordList5.Visible)StepCounterTab(e.Delta<0?1:-1);
+     if((recordList5==null||!recordList5.Visible)&&(stampPanel==null||!stampPanel.Visible))StepCounterTab(e.Delta<0?1:-1);
      return;
     }
     int step=e.Delta<0?1:-1;
@@ -5459,7 +5528,11 @@ public partial class Pilot {
    enemyRight=wishRight>=0&&wishRight<6?wishRight+1:2;
    int active=(int)dataFlags[0];
    if(IsPartyEgg(active))active=-1;
-   mask=(int)dataFlags[1];
+   mask=generation==7?-1:(int)dataFlags[1];
+   if(generation==7){
+    int stamps=dataFlags[1]>=0&&dataFlags[1]<=0x7fff?(int)dataFlags[1]:-1;
+    if(stampMask!=stamps){stampMask=stamps;RefreshStamps();}
+   }
    bag=flags.Length>=3&&dataFlags[2]>=0&&dataFlags[2]<=100&&flags.Length==3+3*dataFlags[2]?dataFlags:null;
    AddBattleItems(contents);
    if(bag==null||!NdsRows&&bag[2]==0)bagOpen=false;
@@ -6385,9 +6458,10 @@ public partial class Pilot {
      double heal=0;long count=0;
      for(int i=3;i<bag.Length;i+=3){
       long value=bag[i+2];if(value==0)continue;count+=bag[i+1];
-      if(!NdsRows)heal+=bag[i+1]*(value<0?-value*12.5:Math.Min(100.0,value*100.0/a[4]));
+      if(!ds)heal+=bag[i+1]*(value<0?-value*12.5:Math.Min(100.0,value*100.0/a[4]));
      }
-     if(NdsRows)heal=NdsHealingTotal(a[4],showHealHP);
+     if(ds)heal=NdsHealingTotal(a[4],showHealHP);
+     else if(showHealHP)heal=Math.Round(heal*a[4]/100);
      if(NdsRows&&CureLeft(a)>=90){
       long cures=0;
       for(int at=3;at<bag.Length;at+=3)if(BagKind(at)==2||bag[at]==23)cures+=bag[at+1];
@@ -6401,7 +6475,7 @@ public partial class Pilot {
       string compact=heal+(showHealHP?" HP":"%")+" ("+count+")";
       label(fitText(compact,bagWidth),10,116,green);
      }else if(count==0)label(fitText(GbaTracker?UI.T("背包","Bag"):UI.T("状态药与 PP 回复","Status & PP items"),bagWidth),10,116,green);
-     else label(fitText(UI.T("背包回复 ","Heals ")+(showHealHP?Math.Round(heal*a[4]/100)+" HP":(int)heal+"%")+" ("+count+")",bagWidth),10,116,green);
+     else label(fitText(UI.T("背包回复 ","Heals ")+(int)heal+(showHealHP?" HP":"%")+" ("+count+")",bagWidth),10,116,green);
     }else if(wildProgress!=""){
      string ink=hover==NdsRouteHit?gold:white;
      PixelIcon(g,routePin,10,116,ink);

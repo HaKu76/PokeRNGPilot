@@ -1,10 +1,15 @@
-"""Offline field layout check. Uses local ROMs only and never writes game data."""
+"""Offline field layout check. Uses local ROMs only and never writes game data.
+
+Use --require-korean to require all four original Korean cartridges and the
+compiled reader. Other regions and synthetic RAM do not satisfy that check.
+"""
+import argparse
+import hashlib
 from pathlib import Path
 import struct
 import subprocess
 from tracker_reader import reader
 import tempfile
-import sys
 
 import ndspy.rom
 from ndspy.narc import NARC
@@ -12,11 +17,61 @@ import ndspy.codeCompression
 
 
 FIXED_REGIONS = "JDFIOS"
+KOREAN = {"IRBK": "Black", "IRAK": "White", "IREK": "Black 2", "IRDK": "White 2"}
+
+
+def game_code(path):
+    with path.open("rb") as f:
+        return f.read(16)[12:16].decode("ascii", errors="replace")
+
+
+def korean_cartridges(paths):
+    catalog = {title: digest for digest, title in
+               (row.split("\t", 1) for row in Path("assets/roms.tsv").read_text("utf8").splitlines())}
+    found = {}
+    for path in paths:
+        code = game_code(path)
+        if code not in KOREAN or code in found:
+            continue
+        # Do not accept a renamed or region-patched copy as an independent sample.
+        title = f"Pocket Monsters - {KOREAN[code]} (Korea) (NDSi Enhanced).nds"
+        digest = hashlib.sha1()
+        with path.open("rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                digest.update(block)
+        if digest.hexdigest() != catalog[title]:
+            print(code, "skipped non-catalog ROM", path.name)
+            continue
+        found[code] = path
+    missing = sorted(KOREAN.keys() - found.keys())
+    if missing:
+        raise SystemExit("Korean field verification incomplete. Missing original ROMs: " + " ".join(missing))
+    return found.values()
+
+
+def verify_field_references(overlay, tick, field, code):
+    # Independent of the team's address and of the flag getter used at runtime.
+    # The weather getters, setter and countdown use the same global object.
+    # Check each Thumb wrapper's function pointer against the routine it calls.
+    data = overlay.data
+    bss = overlay.ramAddress + len(data)
+    assert bss <= field and field + 0x168 <= bss + overlay.bssSize, code
+    assert data[tick-0x28:tick-0x8] == bytes.fromhex(
+        "00680006000e70470168002901d0406870470020704700000160426070470000"
+    ), code
+    for literal, target in ((-0x144, -0x28), (-0x134, -0x20), (-0x120, -0x10), (-0x110, 0)):
+        at = tick + literal
+        wrapper = "191c0148014b1847" if target == -0x10 else "0148024b1847c046"
+        assert data[at-8:at] == bytes.fromhex(wrapper), code
+        obj, handler = struct.unpack_from("<II", data, at)
+        assert obj == field and handler == overlay.ramAddress + tick + target + 1, code
+    # Initialisation and the seven remaining field-condition wrappers.
+    for literal in (-0x154, -0xec, -0xe0, -0xcc, -0xbc, -0xa0, -0x90, -0x80):
+        assert struct.unpack_from("<I", data, tick + literal)[0] == field, (code, literal)
 
 
 def verify(path, profiles, folder=None):
-    with path.open("rb") as f:
-        code = f.read(16)[12:16].decode("ascii", errors="replace")
+    code = game_code(path)
     if code not in profiles or code[:3] not in ("IRB", "IRA", "IRE", "IRD"):
         return None
     bw = code[2] in "BA"
@@ -159,6 +214,7 @@ def verify(path, profiles, folder=None):
     wrapper = data.index(tick) - 0x88
     assert data[wrapper:wrapper+8] == bytes.fromhex("011c0148014b1847"), code
     field, getter = struct.unpack_from("<II", data, wrapper+8)
+    verify_field_references(overlay, wrapper+0x88, field, code)
     offset = getter - 1 - overlay.ramAddress
     assert field % 4 == 0 and 0x02000000 <= field <= 0x02400000 - 0x168, code
     assert getter & 1 and 0 <= offset <= len(data) - 12, code
@@ -192,17 +248,26 @@ def verify(path, profiles, folder=None):
         expected = (0x3E600 if bw else 0x40AE4) if code[3] == "J" else (0x3E5C0 if bw else 0x40B04)
         assert delta == expected, (code, hex(delta))
     else:
-        print(code, "dynamic locator, observed ROM delta", hex(delta))
+        print(code, "dynamic locator, field", hex(field), "observed ROM delta", hex(delta))
     return code
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reader", action="store_true")
+    parser.add_argument("--require-korean", action="store_true")
+    parser.add_argument("roms", type=Path, nargs="*")
+    args = parser.parse_args()
     lines = Path("assets/ironmon/nds.txt").read_text().splitlines()
     profiles = {s.split()[0]: int(s.split()[2]) for s in lines if s.startswith("IR")}
-    files = [Path(s) for s in sys.argv[1:] if s != "--reader"] or Path("roms").rglob("*.nds")
+    files = args.roms or Path("roms").rglob("*.nds")
+    if args.require_korean:
+        files = korean_cartridges(files)
     with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp) if "--reader" in sys.argv else None
+        folder = Path(tmp) if args.reader or args.require_korean else None
         verified = [code for path in files if (code := verify(path, profiles, folder))]
+        if args.require_korean and set(verified) != KOREAN.keys():
+            raise SystemExit("Missing Korean tracker profiles: " + " ".join(sorted(KOREAN.keys() - set(verified))))
         if not verified:
             raise SystemExit("No supported local Gen V ROMs found")
         print("Gen V ROM layouts checked:", len(verified), " ".join(sorted(verified)))

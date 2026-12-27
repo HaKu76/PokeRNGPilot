@@ -1974,7 +1974,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      return ,$block
     }
     if($set -lt 2 -and $address -eq ($addrList[3]-252) -and $size -eq 600){
-     [BitConverter]::GetBytes([uint16]4567).CopyTo($block,580)
+     [BitConverter]::GetBytes([uint16]7).CopyTo($block,580)
      foreach($i in 0..62){$block[16+4*$i]=100+$i}
      if($badRecord -eq 4){$block[267]=255}
      if($badRecord -eq 3){$block[119]=255}
@@ -2023,7 +2023,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $baseStats=$want
    $extraCount=if($set -lt 2){133}else{132}
    $extraData=$line.Split(' ')[43..(42+$extraCount)]
-   if($extraData[-1] -ne @(0,4567,0,4567)[$set] -or $extraData.Count -ne $extraCount){throw "CTR 16-bit records $code"}
+   if($extraData[-1] -ne @(0,7,0,4567)[$set] -or $extraData.Count -ne $extraCount){throw "CTR 16-bit records $code"}
    if($set -ge 2 -and $extraData[4] -ne 87){throw "CTR Z-Moves $code"}
    $want+=' '+($extraData -join ' ')
    $badRecord=9
@@ -2032,15 +2032,16 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $expectedFiltered=if($set -eq 3){$baseStats}else{$want}
    if($filtered -ne $expectedFiltered){throw "CTR version-specific record validation $code"}
    $badgeMask=if($set -lt 2){133}else{-1}
+   $progressMask=if($set -lt 2){133}else{0}
    $amount=if($set -lt 2){200}else{120}
-   if($line -ne $want -or $ctrRows[1] -ne '123' -or $ctrRows[9] -ne "-1 $badgeMask 1 25 2 $amount"){throw "CTR stats $code $line"}
+   if($line -ne $want -or $ctrRows[1] -ne '123' -or $ctrRows[9] -ne "-1 $progressMask 1 25 2 $amount"){throw "CTR stats $code $line"}
    foreach($brokenCtr in 0,1,3,4,5){
     $partial=$partyType.GetMethod('Empty',$flags).Invoke($null,@())
     $status=$partyType.GetMethod('CtrSummary',$flags).Invoke($null,@($code.Substring(0,3),$partial.PSObject.BaseObject,$readCtr))
     if($brokenCtr -eq 5){
-     if($status -ne $want -or $partial[9] -ne "-1 $badgeMask"){throw "CTR invalid bag $code"}
+     if($status -ne $want -or $partial[9] -ne "-1 $progressMask"){throw "CTR invalid bag $code"}
     }elseif($brokenCtr -eq 4){
-     if($status -ne $want -or $partial[9] -ne "-1 $badgeMask 0"){throw "CTR empty bag $code"}
+     if($status -ne $want -or $partial[9] -ne "-1 $progressMask 0"){throw "CTR empty bag $code"}
     }elseif($null -ne $status -or $partial[9] -ne $ctrRows[9] -or $partial[1] -ne '123'){throw "CTR partial $code $brokenCtr"}
    }
    $brokenCtr=-1
@@ -6402,24 +6403,26 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[$careAt+456]=3
     $rec5At=$partyAt+0x4bf8
     $sample5=New-Object byte[] 472
-    foreach($id in 0..67){$sample5[$id*4]=100+$id}
-    foreach($id in 68..167){[BitConverter]::GetBytes([uint16](65000+$id)).CopyTo($sample5,(272+2*($id-68)))}
+    foreach($id in 1..70){$sample5[($id-1)*4]=100+$id}
+    foreach($id in 71..166){[BitConverter]::GetBytes([uint16](65000+$id)).CopyTo($sample5,(280+2*($id-71)))}
     $words.Invoke($null,@($sample5.PSObject.BaseObject,0,472,[uint32]1234))
     $invalid5=New-Object byte[] 480
+    $invalid5[0]=100
     $sample5.CopyTo($invalid5,4)
     [BitConverter]::GetBytes([uint32]1234).CopyTo($invalid5,476)
     $invalid5[7]=$invalid5[7] -bxor 128
     $readRecords5=$readerType.GetMethod('Records5',$flags)
     $isSequel=$code -match '^IR[ED]'
     if($readRecords5.Invoke($null,@($invalid5.PSObject.BaseObject,(-0x4bf8),$isSequel))){throw "Invalid Gen5 count $code"}
-    foreach($fieldId in 2,48,51,67){
+    foreach($fieldId in 2,49,52,67){
      $sample5.CopyTo($invalid5,4)
-     $at=7+4*$fieldId
+     $at=3+4*$fieldId
      $invalid5[$at]=$invalid5[$at] -bxor 128
      $report=$readRecords5.Invoke($null,@($invalid5.PSObject.BaseObject,(-0x4bf8),$isSequel))
-     $mainOnly=$fieldId -eq 2 -or ($isSequel -and $fieldId -in 48,51)
+     $mainOnly=$fieldId -eq 2 -or ($isSequel -and $fieldId -in 49,52)
      if(!$report.StartsWith('counts5 101 100 104 ') -or (($report.Split(' ').Length -eq 25) -ne $mainOnly)){throw "Gen5 record isolation $code $fieldId"}
     }
+    $ram[$rec5At]=100
     $sample5.CopyTo($ram,($rec5At+4))
     [BitConverter]::GetBytes([uint32]1234).CopyTo($ram,($rec5At+476))
     $subAt=if($bw){$partyAt+0x8ef8}else{$partyAt+0x8cf8}
@@ -7152,7 +7155,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $brokenCare[$careAt+20]=$brokenCare[$careAt+20] -bxor 1
      $badRows=$panelRead.Invoke($reader,@($brokenCare.PSObject.BaseObject,$plain.PSObject.BaseObject))
      if(!($badRows -contains 'care 1 123456 0 0 1 0 0')){throw "Daycare checksum fallback $code"}
-     if(($t.GetField('counts5',$f).GetValue($p) -join ',') -ne '101,100,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,123,127,132,133'){throw "BW records $code"}
+     if(($t.GetField('counts5',$f).GetValue($p) -join ',') -ne '101,100,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,121,122,124,128,133,134'){throw "BW records $code"}
      $extraStats=$sv.Controls.Find('moreStats5',$true)[0]
      $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
@@ -7188,7 +7191,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $expectedSize=if($bw){53}else{62}
      if($detailList.Items.Count -ne $expectedSize){throw "Gen5 detail count $code $($detailList.Items.Count)"}
      $detailValues=$t.GetField('details5',$f).GetValue($p)
-     if($detailValues[0] -ne 102 -or $detailValues[24] -ne (151*[int]$isSequel) -or $detailValues[25] -ne 65071 -or $detailValues[-1] -ne (65129*[int]$isSequel)){throw "Gen5 detail offsets $code"}
+     if($detailValues[0] -ne 102 -or $detailValues[24] -ne (152*[int]$isSequel) -or $detailValues[25] -ne 65071 -or $detailValues[-1] -ne (65131*[int]$isSequel)){throw "Gen5 detail offsets $code"}
      if($detailList.Items.Contains(21) -eq $bw -or $detailList.Items.Contains(61) -eq $bw){throw "Gen5 sequel only $code"}
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save("$env:PRP_PREVIEW_DIR/details5-$code.png")}

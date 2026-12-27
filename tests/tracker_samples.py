@@ -128,11 +128,13 @@ def gen5(path, data, base, sequel, snapshot=False):
     for stored in struct.unpack_from('<236H',data,0x1da04):
         seed=(seed*0x41c64e6d+0x6073)&0xffffffff
         raw.extend(struct.pack('<H',stored^(seed>>16)))
-    records=struct.unpack('<68I100H',raw)
-    basic=[1,0,*range(4,22),23,27,32,33]
-    known=[*range(34),*range(35,39),*range(41,52),*range(71,89),*range(110,120),*range(121,130)]
-    expected.extend(0 if not sequel and (48 <= i <= 51 or i >= 125) else records[i]
-                    for i in basic+[i for i in known if i not in basic])
+    records=(number(data,0x1da00),*struct.unpack('<70I96H',raw))
+    # Native record IDs verified by the game functions in tracker_records5.py.
+    basic=[1,0,*range(4,20),21,22,24,28,33,34]
+    extra=[2,3,23,25,26,27,29,30,31,32,*range(36,40),*range(42,53),
+           *range(71,83),*range(85,91),*range(112,122),*range(123,132)]
+    expected.extend(0 if not sequel and (49 <= i <= 52 or i >= 127) else records[i]
+                    for i in basic+extra)
     check(path,'Stats5',base+0x18e08,expected)
     return 1
 

@@ -320,19 +320,30 @@ internal sealed class PartyReader {
   new RecordField5(128,"Souvenirs Collected"),
   new RecordField5(129,"Movie Shoots")
  };
+ // RecordList_5 names are stable UI keys, not offsets into the games'
+ // record table. Native IDs include draws, daily pairs and reserved slots.
+ static int NativeRecord5(int id){
+  if(id<20)return id;
+  if(id<=51)return id+1;
+  if(id<=82)return id;
+  return id+2;
+ }
  static string Records5(byte[] ram,int team,bool sequel){
   int start=team+(0x1da00-0x18e08);
   if(start<0||start>ram.Length-0x1e0)return null;
   var data=new byte[0x1d8];
   Buffer.BlockCopy(ram,start+4,data,0,data.Length);
   Words(data,0,data.Length,U32(ram,start+0x1dc));
-  // Only validate fields present in this version. Reserved words are not counters.
-  var values=Array.ConvertAll(new[]{1,0,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,23,27,32,33},i=>U32(data,i*4));
-  // Record5.GetOffset: the 68 UInt32 values are followed by 100 UInt16 values.
+  // The step count sits before the protected region. Both versions have
+  // 70 more full words, followed by 96 halfwords (see tracker_records5.py).
+  Func<int,uint> counter=id=>{
+   int native=NativeRecord5(id);
+   return native==0?U32(ram,start):native<71?U32(data,(native-1)*4):(uint)U16(data,280+(native-71)*2);
+  };
+  var values=Array.ConvertAll(new[]{1,0,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,23,27,32,33},counter.Invoke);
   if(Array.Exists(values,v=>v>999999999))return null;
   string main="counts5 "+String.Join(" ",values);
-  var extra=Array.ConvertAll(ExtraFields5,field=>!sequel&&field.SequelOnly?0u:
-   field.id<68?U32(data,field.id*4):(uint)U16(data,272+(field.id-68)*2));
+  var extra=Array.ConvertAll(ExtraFields5,field=>!sequel&&field.SequelOnly?0u:counter(field.id));
   return Array.Exists(extra,v=>v>999999999)?main:main+" "+String.Join(" ",extra);
  }
  static string Stats5(byte[] ram,int team,bool sequel){
@@ -510,6 +521,18 @@ internal sealed class PartyReader {
   new RecordField5(116,"Fossils Revived"),
   new RecordField5(120,"Eggs Spun"),
  };
+ static readonly int[] MainPt={1,0,4,7,8,9,10,11,19,21,22,29,24,26,27,35,40,45,58,68,69,12,15,60};
+ static readonly int[] MainHG={2,0,1,8,9,10,11,12,20,22,23,30,25,27,28,36,41,46,59,69,70,5,21,26};
+ // HGSS adds the cycling counter after total steps. Subsequent limits
+ // use the Platinum numbering, including the special Trainer Score cap.
+ internal static uint RecordLimit4(bool hg,int index){
+  int id=index<24?(hg?MainHG:MainPt)[index]:(hg?ExtraHG:ExtraPt)[index-24].id;
+  if(hg)id--;
+  if(id==1)return 99999999;
+  if(id==3||id>=9&&id<=11||id>=41&&id<=56||id==70)return 999999;
+  if(id<71)return 999999999;
+  return id==71||id==72||id==74||id==75||id==94||id==112?65535u:9999u;
+ }
  static string Records4(byte[] ram,int team,bool hg){
   int start=team+(hg?0x4b3c-0x98:0x61b0-0xa0),length=hg?448:444;
   if(start<0||start>ram.Length-length)return null;
@@ -520,13 +543,14 @@ internal sealed class PartyReader {
   int sum=0;
   for(int i=first;i<end;i++)sum+=data[i];
   if((sum&65535)!=U16(data,end)||U16(data,end-2)!=0)return null;
-  var indices=hg?new[]{2,0,1,8,9,10,11,12,20,22,23,30,25,27,28,36,41,46,59,69,70,5,21,26}:new[]{1,0,4,7,8,9,10,11,19,21,22,29,24,26,27,35,40,45,58,68,69,12,15,60};
+  var indices=hg?MainHG:MainPt;
   var values=Array.ConvertAll(indices,i=>U32(data,i*4));
-  if(Array.Exists(values,v=>v>999999999))return null;
+  for(int i=0;i<values.Length;i++)if(values[i]>RecordLimit4(hg,i))return null;
   int words=hg?72:71;
   var extra=Array.ConvertAll(hg?ExtraHG:ExtraPt,f=>f.id<words?U32(data,f.id*4):(uint)U16(data,words*4+(f.id-words)*2));
   string report="stats "+String.Join(" ",values);
-  return Array.Exists(extra,v=>v>999999999)?report:report+" "+String.Join(" ",extra);
+  for(int i=0;i<extra.Length;i++)if(extra[i]>RecordLimit4(hg,i+values.Length))return report;
+  return report+" "+String.Join(" ",extra);
  }
  // Map IDs, not route numbers. Only the segments listed by the game can
  // host a roamer. See tests/tracker_roamer_maps.py (ARM9 and BW overlay 10).
@@ -1477,6 +1501,7 @@ internal sealed class PartyReader {
   int medicine=CtrBagBase(g)+new[]{0x968,0x970,0xb48,0xb74}[g];
   int slots=new[]{64+64,64+64,64+72,60+67}[g];
   var raw=read(medicine,slots*4);
+  if(raw==null||raw.Length<16+slots*4)return "";
   var list=new List<string>();
   var seen=new HashSet<int>();
   for(int i=16;i<16+slots*4;i+=4){
@@ -1484,10 +1509,11 @@ internal sealed class PartyReader {
    int item=g<2?U16(raw,i):(int)(v&1023),qty=g<2?U16(raw,i+2):(int)((v>>10)&1023);
    if(item==0||qty==0)continue;
    int heal=Medicine(item);
+   if(item==708||item==709||g>=2&&(item==504||item==852))heal=0;
    if(heal==int.MinValue)continue;
    if(qty>999||!seen.Add(item))return "";
    if(g>=2){
-    if(item==25)heal=120;
+    if(item==25||item==35)heal=120;
     if(item==26)heal=60;
     if(item==30)heal=30;
     if(item==31)heal=50;
@@ -1775,34 +1801,77 @@ internal sealed class PartyReader {
   if(game.StartsWith("BN"))return !(id>=70&&id<100||id>=188);
   return true;
  }
+ // PKHeX RecordBlock6 / Records.MaxByType. Storage width alone isn't the limit.
+ internal static uint CtrRecordLimit(string game,int id){
+  if(id<0||id>=200)return 0;
+  bool xy=game.StartsWith("EK"),ao=game.StartsWith("EC");
+  if(xy||ao){
+   if(id==121||ao&&id>=180&&id<=182)return 7;
+   if(id==167)return 999;
+   if(id>=123&&id<=144||ao&&id>=168&&id<=179)return 65535;
+   if(id==59||id==60)return 99999;
+   if(id==63)return 9999999;
+   if(id>=7&&id<=9||id>=31&&id<=33||id>=(xy?79:91)&&id<100)return 999999;
+  }else{
+   bool sm=game.StartsWith("BN");
+   if(id==126)return 999;
+   if(!sm&&(id>=192&&id<=194||id==197))return 65535;
+   if(id==66)return 9999999;
+   if(id>=6&&id<=8||id>=24&&id<=26||id>=41&&id<=43||id==47||id==48||
+      id>=51&&id<=69||id>=(sm?70:75)&&id<100)return 999999;
+  }
+  return id<100?999999999u:9999u;
+ }
+ static uint CtrRecord(byte[] block,int start,int id){
+  return id<100?U32(block,start+4*id):(uint)U16(block,start+400+2*(id-100));
+ }
  static string AdditionalCtrStats(byte[] block,int start,RecordField5[] fields,string game){
   if(block.Length-start<600)return "";
   // Preserve fixed column indices, but never interpret another game's fields.
-  var values=Array.ConvertAll(fields,f=>!HasCtrRecord(game,f.id)?0u:f.id<100?U32(block,start+4*f.id):(uint)U16(block,start+400+2*(f.id-100)));
-  return Array.Exists(values,v=>v>999999999)?"":" "+String.Join(" ",values);
+  var values=new uint[fields.Length];
+  for(int i=0;i<fields.Length;i++){
+   int id=fields[i].id;
+   if(!HasCtrRecord(game,id))continue;
+   values[i]=CtrRecord(block,start,id);
+   if(values[i]>CtrRecordLimit(game,id))return "";
+  }
+  return " "+String.Join(" ",values);
+ }
+ static bool ValidBattles7(byte[] block,int start,bool requireBattles){
+  Func<int,uint> get=i=>U32(block,start+4*i);
+  long battles=get(4)+0L+get(5);
+  return get(0)>0&&(!requireBattles||get(1)>0&&battles>0)&&get(7)<=get(6)&&battles<=get(3)&&
+   get(13)+0L+get(14)<=get(12)&&get(16)+0L+get(17)<=get(15);
+ }
+ // Zero FC spent is a weak anchor. Require a complete, unique record block.
+ static bool UnspentRecords7(string game,byte[] block,int start){
+  if(block.Length-start<600||!ValidBattles7(block,start,true))return false;
+  for(int id=0;id<200;id++){
+   if(HasCtrRecord(game,id)&&CtrRecord(block,start,id)>CtrRecordLimit(game,id))return false;
+  }
+  return true;
  }
  // SaveBlockAccessor7SM/USUM: blocks 21..27 occupy at least 0x18D74
  // bytes, and 28..32 at least 0x1594. Allow for alignment in RAM.
  // JoinFesta7: total FC = current FC + RecordList_7[38].
  static string CtrRecords7(string game,int rewards,uint current,uint total,Func<int,int,byte[]> read){
-  if(current>=total||total>=9999999)return "";
+  if(current>total||total>=9999999)return "";
   const int span=0xA8+39*4;
   var block=read(rewards-0x508+0x18D74,0xA8+600);
   if(block==null||block.Length<16+span)return "";
   int start=-1;
   for(int pos=16;pos<=16+0xA8;pos+=4){
    if(U32(block,pos+38*4)!=total-current)continue;
+   if(current==total&&!UnspentRecords7(game,block,pos))continue;
    if(start>=0)return "";
    start=pos;
   }
-  if(start<0)return "";
+  if(start<0||!ValidBattles7(block,start,false))return "";
   Func<int,uint> get=i=>U32(block,start+4*i);
-  if(get(0)==0||get(7)>get(6)||get(4)+0L+get(5)>get(3)||
-     get(13)+0L+get(14)>get(12)||get(16)+0L+get(17)>get(15))return "";
   var values=new List<uint>();
   foreach(int id in new[]{1,0,3,4,5,6,8,9,7,10,19,20,11,12,13,14,15,16,17}){
    uint value=get(id);
-   if(value>999999999)return "";
+   if(value>CtrRecordLimit(game,id))return "";
    values.Add(value);
   }
   // RecordList_7 entries through Festival Coins Spent are in the same
@@ -1810,7 +1879,7 @@ internal sealed class PartyReader {
   var extra=new List<uint>();
   foreach(int id in new[]{21,22,23,29,27,28,24,33,34,35,25,26,30,31,32,36,37,38}){
    uint value=get(id);
-   if(value>999999999)return " "+String.Join(" ",values);
+   if(value>CtrRecordLimit(game,id))return " "+String.Join(" ",values);
    extra.Add(value);
   }
   values.AddRange(extra);
@@ -1827,18 +1896,29 @@ internal sealed class PartyReader {
   rows[1]=U32(read(owner,4),16).ToString();
   int badges=-1;
   if(g<2){
-   try{badges=U16(read(g==0?0x8c6a6a0:0x8c6ddd4,2),16)&255;}
+   try{
+    var badgeData=read(g==0?0x8c6a6a0:0x8c6ddd4,2);
+    if(badgeData!=null&&badgeData.Length>=18)badges=badgeData[16];
+   }
    catch(SocketException){}catch(InvalidDataException){}
   }
-  rows[9]="-1 "+badges;
-  try{rows[9]+=CtrMedicine(g,read);}
+  string supplies="";
+  try{supplies=CtrMedicine(g,read);}
   catch(SocketException){}catch(InvalidDataException){}
-  var time=read(clock,4);
+  rows[9]="-1 "+badges+supplies;
   var cash=read(wallet,points+4);
+  if(cash==null||cash.Length<16+points+4)return null;
+  // Misc6XY / Misc6AO keep a badge copy four bytes after money.
+  if(g<2&&badges<0)rows[9]="-1 "+cash[20]+supplies;
+  // Misc7 packs 15 passport stamps between unrelated flags.
+  if(g>=2)rows[9]="-1 "+((U32(cash,20)>>4)&0x7fff)+supplies;
+  var time=read(clock,4);
+  if(time==null||time.Length<20)return null;
   uint money=U32(cash,16),bp=g<2?(uint)U16(cash,16+points):U32(cash,16+points);
   if(time[18]>=60||time[19]>=60||money>9999999||bp>9999)return null;
   int seconds=U16(time,16)*3600+time[18]*60+time[19];
   var reward=read(rewards,g<2?4:8);
+  if(reward==null||reward.Length<(g<2?20:24))return null;
   uint current=U32(reward,16),total=g<2?0:U32(reward,20);
   if(current>999999999||total>999999999)return null;
   string summary="stats "+seconds+" "+money+" "+bp+" "+current+(g<2?"":" "+total);
@@ -1851,7 +1931,7 @@ internal sealed class PartyReader {
     var extra=new List<uint>();
     foreach(int record in new[]{1,0,4,5,6,7,9,10}){
      uint value=U32(block,16+4*record);
-     if(value>999999999)return summary;
+     if(value>CtrRecordLimit(prefix,record))return summary;
      extra.Add(value);
     }
     summary+=" "+String.Join(" ",extra);
@@ -1859,14 +1939,14 @@ internal sealed class PartyReader {
     extra.Clear();
     foreach(int record in new[]{8,11,25,27,12,13,14,15,16,17,18,19}){
      uint value=U32(block,16+4*record);
-     if(value>999999999)return summary;
+     if(value>CtrRecordLimit(prefix,record))return summary;
      extra.Add(value);
     }
     summary+=" "+String.Join(" ",extra);
     extra.Clear();
     foreach(int record in new[]{20,21,22,23,24,26,28,29,30,31,34,35,32,33,59,60,61,62}){
      uint value=U32(block,16+4*record);
-     if(value>999999999)return summary;
+     if(value>CtrRecordLimit(prefix,record))return summary;
      extra.Add(value);
     }
     summary+=" "+String.Join(" ",extra)+AdditionalCtrStats(block,16,ExtraFields6,prefix);

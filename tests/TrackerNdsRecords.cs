@@ -53,11 +53,53 @@ static class TrackerNdsRecords {
   Call("LoadOptions",(object)File.ReadAllLines(settings));
   Check((int)Get("badgeStyle")==(original+1)%3,"settings reload");
  }
+ static int FieldIndex(Array fields,int id){
+  var key=fields.GetValue(0).GetType().GetField("id",Instance);
+  return Enumerable.Range(0,fields.Length).Single(i=>(int)key.GetValue(fields.GetValue(i))==id);
+ }
+ static void Limits4(Array fields){
+  bool hg=code=="IPKJ"||code=="IPGJ";
+  // Pin the main wire positions separately from the version-specific extra IDs.
+  var limits=new Dictionary<int,int>{{0,99999999},{1,999999999},{2,999999999},
+   {5,999999},{7,999999},{17,999999}};
+  limits.Add(24+FieldIndex(fields,hg?24:57),999999999);
+  limits.Add(24+FieldIndex(fields,hg?42:41),999999);
+  limits.Add(24+FieldIndex(fields,hg?74:73),9999);
+  limits.Add(24+FieldIndex(fields,hg?95:94),65535);
+  var wire=new long[24+fields.Length];
+  foreach(var pair in limits)wire[pair.Key]=pair.Value;
+  Action read=()=>Call("ReadCounters","stats "+String.Join(" ",wire));
+  foreach(var pair in limits){
+   read();
+   Check(((long[])Get("gameCounters")).SequenceEqual(wire)&&
+    ((long[])Get("details5")).SequenceEqual(wire.Skip(24)),"rejected limit "+pair.Key);
+   wire[pair.Key]++;
+   read();
+   var main=(long[])Get("gameCounters");
+   Check(Get("details5")==null&&(pair.Key<24?main==null:main!=null&&main.SequenceEqual(wire.Take(24))),
+    "bad group retained or valid group lost "+pair.Key);
+   wire[pair.Key]--;
+  }
+ }
+ static void Completion5(Array fields,ListBox list){
+  int index=FieldIndex(fields,2);
+  Check(list.Items.Contains(index),"missing clear time");
+  var wire=new int[24+fields.Length];
+  Call("RecordHint",index);
+  foreach(int raw in new[]{123456,0,999999,126000,123460,995959,123456}){
+   wire[24+index]=raw;
+   Call("ReadCounts5","counts5 "+String.Join(" ",wire));
+   string expected=raw==123456?"12:34:56":raw==995959?"99:59:59":"—";
+   Check((string)Call("RecordValue",index)==expected&&
+    ((ToolTip)Get("tip")).GetToolTip(list).EndsWith("   "+expected),"clear time "+raw);
+  }
+ }
  static void Counters(){
   int gen=(int)Get("generation");
   var fields=(Array)type.GetProperty("StatFields",Instance).GetValue(panel,null);
   int baseline=code=="ADAJ"||code=="APAJ"?18:24;
   string read=gen==4?"ReadCounters":"ReadCounts5";
+  if(gen==4&&baseline==24)Limits4(fields);
   Call(read,(gen==4?"stats ":"counts5 ")+String.Join(" ",new int[baseline+fields.Length]));
   Check(Get("details5")!=null,"no counter data");
   Call("ShowCounters");
@@ -66,6 +108,7 @@ static class TrackerNdsRecords {
   var list=(ListBox)Get("recordList5");
   for(int i=0;i<4&&!list.Visible;i++)Click(more);
   Check(list.Visible&&list.Items.Count>5,"counter list "+list.Items.Count);
+  if(gen==5)Completion5(fields,list);
   foreach(int width in new[]{355,300}){
    panel.Width=width;Paint();Check(list.Bottom<=more.Top&&list.Right<=width,"counter layout "+list.Bounds+" "+more.Bounds+" width "+width);
   }

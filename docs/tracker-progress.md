@@ -43,16 +43,16 @@
 - [x] P05 XD · 徽章或对应进度与背包 | tests/tracker_gc_inventory.py 核对日、美版运行时道具袋及 Strategy Memo。tests/cube_stats.lua 检查树果、进化石、Sun Shard 与 Moon Shard、异常数量和重复记录。进度用登记种数。
 - [x] P06 XD · 地图与训练家读取 | tests/tracker_gc_battle.py 核对 XD 日、美版光盘的战斗编号、阵容表及场景栈。tests/tracker_gc_field.lua 检查训练家编号、场景切换和异常指针。动态队伍不匹配时隐藏入口。
 - [ ] P07 X/Y · 对手及换人
-- [ ] P08 X/Y · 徽章或对应进度与背包
+- [x] P08 X/Y · 徽章或对应进度与背包 | tests/tracker_records67.py 按 Citra-Tracker-v2、PKMN-NTR 和 PlayerBag6XY 核对徽章、药品和末格树果，tests/TrackerCtrRecords.cs 检查两版徽章回退和背包异常。
 - [ ] P09 X/Y · 地图与训练家读取
 - [ ] P10 欧米伽红宝石／阿尔法蓝宝石 · 对手及换人
-- [ ] P11 欧米伽红宝石／阿尔法蓝宝石 · 徽章或对应进度与背包
+- [x] P11 欧米伽红宝石／阿尔法蓝宝石 · 徽章或对应进度与背包 | tests/tracker_records67.py 按 Citra-Tracker-v2、PKMN-NTR 和 PlayerBag6AO 核对徽章和偏移 0x970 的药品栏，tests/TrackerCtrRecords.cs 检查两版徽章和背包。
 - [ ] P12 欧米伽红宝石／阿尔法蓝宝石 · 地图与训练家读取
 - [ ] P13 日月 · 对手及换人
-- [ ] P14 日月 · 徽章或对应进度与背包
+- [x] P14 日月 · 徽章或对应进度与背包 | tests/tracker_records67.py 比对公开 SM Project 802 样本的 6 枚 Stamps 和 30 种回复道具。tests/TrackerCtrRecords.cs 核对日月两版、双语、300/355 宽度及丢失数据后的恢复。
 - [ ] P15 日月 · 地图与训练家读取
 - [ ] P16 究极日月 · 对手及换人
-- [ ] P17 究极日月 · 徽章或对应进度与背包
+- [x] P17 究极日月 · 徽章或对应进度与背包 | tests/tracker_records67.py 按 PKHeX Misc7、PlayerBag7USUM 及 PKMN-NTR 核对 15 位 Stamps、60 格药品与 67 格树果。tests/TrackerCtrRecords.cs 检查两版双语导航和异常降级。
 - [ ] P18 究极日月 · 地图与训练家读取
 
 ## 道路资料
@@ -80,13 +80,13 @@
 - [x] S04 钻石珍珠统计输出比对 | tests/tracker_samples.py，ADAJ 32、APAJ 96 个字段
 - [x] S05 白金统计输出比对 | tests/tracker_samples.py，CPUJ 128 个字段
 - [x] S06 心金统计输出比对 | tests/tracker_samples.py，IPKJ 53 个字段
-- [ ] S07 魂银统计输出比对
+- [x] S07 魂银统计输出比对 | tests/tracker_records4.py 在 7 份魂银原盘上逐项对照 371 个值，包括总步数、骑车、战斗及训练家资料。
 - [x] S08 黑白统计输出比对 | tests/tracker_samples.py，IRAJ 228、IRBJ 798 个字段
 - [x] S09 黑２白２统计输出比对 | tests/tracker_samples.py，IREJ 228、IRDJ 228 个字段
-- [ ] S10 四代其他地区与后期事件
-- [ ] S11 五代其他地区与后期事件
-- [ ] S12 六代记录区与版本差异
-- [ ] S13 七代记录区与版本差异
+- [x] S10 四代其他地区与后期事件 | tests/tracker_records4.py 在 20 份四代原盘上核对统计输出和名人堂、大赛、奖章等事件。tests/TrackerNdsRecords.cs 补充白金及心金魂银上限测试。
+- [x] S11 五代其他地区与后期事件 | tests/tracker_records5.py 核对 24 份原盘每日结转前后 4,128 个值，检查通关时间、对战与垂钓。无韩版原盘，韩版场地单列 B03。
+- [x] S12 六代记录区与版本差异 | tests/tracker_records67.py 按 PKHeX 核对 XY 和重制版各 200 个计数上限、各页字段、版本过滤及末尾 16 位项。tests/TrackerCtrRecords.cs 检查中英文列表与寄放屋切换。
+- [x] S13 七代记录区与版本差异 | tests/tracker_records67.py 覆盖日月和究极日月各 200 个计数上限、版本过滤和未消费圆庆币时的记录定位。公开 SM 样本在 0、84、168 三处对齐位置均通过，多解时仅保留概览。
 - [x] S14 NGC 统计字段与缺失值 | tests/tracker_gc_inventory.py 核对日、美版钱包上限、时钟、寄放和 Strategy Memo。tests/cube_stats.lua 和 tests/TrackerCube.cs 检查缺失、合法零值和逐项失效。
 - [ ] S15 累计对战等剩余记录
 
@@ -118,3 +118,4 @@
 | 06 招式威力和特性免疫 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 B01 B02 B04 B05 B06 B07 B11 B12 | 81 | 2 | 0 |
 | 07 圆形竞技场与 XD 的出战位、地点和统计 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P04 P05 R01 R03 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 8 | 0 |
 | 08 圆形竞技场与 XD 的训练家、队伍与地点关联 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 4 | 0 |
+| 09 四至七代游戏统计、徽章、Stamps 和背包 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P08 P11 P14 P17 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 9 | 0 |
