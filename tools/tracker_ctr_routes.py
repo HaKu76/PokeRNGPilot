@@ -379,6 +379,80 @@ def route_maps(version,lines):
     for title,ids in grouped.items():
         titles[title][3]=",".join(ids)
 
+# Fill missing ORAS water encounters from TinyFinder. Preserve separate
+# indoor gift pages, surface routes and underwater maps. Do not mix in DexNav.
+water_source=(tiny/"TableORAS.cs").read_text(encoding="utf-8-sig")
+water_cases={int(k):body for k,body in re.findall(r"case (\d+):(.+?)break;",water_source,re.S)}
+slot_data=(tiny/"Data.cs").read_text(encoding="utf-8-sig").split("SlotDistribution =")[1].split("};")[0]
+slot_weights={len(row):row for row in (list(map(int,s.split(","))) for s in
+    re.findall(r"new int\[\]\s*\{ ([\d,]+) \},\s*// (?:Wild /|Horde /|Rock Smash /)",slot_data))}
+assert slot_weights=={3:[60,35,5],5:[50,30,15,4,1],12:[10]*9+[5,4,1]}
+water_pages={8:484,12:485,13:429,14:430,19:432,20:433,21:434,
+             51:470,145:693,162:579,164:580}
+water_pages.update({k:k+419 for k in range(53,64)})
+submerged={65:472,66:474,68:476,69:477,70:478}
+water_pages.update(submerged)
+water_methods={"Surf":"Surfing","Old":"Old Rod","Good":"Good Rod","Super":"Super Rod"}
+def water_rows(field):
+    body=water_cases[field]
+    def series(key):
+        matches=re.findall(r"loc\."+key+r"\s*=\s*new \w+\[\]\s*\{([^}]+)\}",body)
+        assert len(matches)==1,(field,key)
+        return list(map(int,matches[0].split(",")))
+    methods={"Grass":"Seaweed"} if field in submerged else water_methods
+    if field in (48,49):
+        methods={**methods,"Long":"Walking"}
+    if field==164:
+        methods={**methods,"Cave":"Walking"}
+    for key,method in methods.items():
+        ids=series(key+"Table")
+        levels=series("WildLevel" if key in ("Grass","Cave","Long") else key+"Level")
+        weights=slot_weights[12 if key in ("Grass","Cave","Long") else 5 if key=="Surf" else 3]
+        merged=defaultdict(int)
+        for dex,level,weight in zip(ids,levels,weights,strict=True):
+            assert 0<dex<=721 and 0<level<=100
+            merged[dex,level]+=weight
+        for (dex,level),weight in sorted(merged.items()):
+            yield ["W","",method,str(dex),str(level),str(level),str(weight)]
+
+def add_oras_water(version,lines):
+    for field,location in water_pages.items():
+        loc=str(location)
+        name=oras_maps[field]
+        base=name.split(" - ")[0]
+        assert english[loc]==base,(field,english[loc],base)
+        suffix=name[len(base):].replace(" - "," · ")
+        lines.append(["A",base+suffix,chinese.get(loc,base)+suffix,"",loc])
+    route_maps(version,lines)
+    pages=[]
+    for row in lines:
+        if row[0]=="A":
+            pages.append([row])
+        else:
+            pages[-1].append(row)
+    lines.clear()
+    for page in pages:
+        ids=page[0][3]
+        if ids=="48,49":
+            for field in (48,49):
+                header=page[0].copy()
+                suffix=" · "+oras_maps[field].split(" - ")[1]
+                header[1]+=suffix
+                header[2]+=suffix
+                header[3]=str(field)
+                lines.append(header)
+                lines.extend(page[1:])
+                lines.extend(water_rows(field))
+            continue
+        if ids:
+            fields=list(map(int,ids.split(",")))
+            if fields[0] in water_pages or fields[0] in {18,41,42,44,45,46,52,132,146,165,210}:
+                extra=list(water_rows(fields[0]))
+                assert all(list(water_rows(k))==extra for k in fields[1:])
+                assert not {r[2] for r in page[1:]} & {r[2] for r in extra}
+                page.extend(extra)
+        lines.extend(page)
+
 names_en,names_zh=location_names("en"),location_names("zh")
 # PKMW7 lists each island's seven encounters Sunday first, SM then USUM.
 # Cross-checked against https://bulbapedia.bulbagarden.net/wiki/QR_Scanner
@@ -422,10 +496,14 @@ for version, code in versions.items():
             if method=="Island Scan":
                 method+=" · "+scan_days[dex]
             lines.append(["W","never" if locked else "",method,str(dex),str(lo),str(hi),str(rates.get((version,area,entry),""))])
-    route_maps(version,lines)
+    if version in (25,26):
+        add_oras_water(version,lines)
+    else:
+        route_maps(version,lines)
     assert lines and all(not any(c in field for c in "\t\n\r") for row in lines for field in row)
     data="".join("\t".join(row)+"\n" for row in lines).encode()
     target=out/("wild"+code+".gz")
     if not target.exists() or gzip.decompress(target.read_bytes())!=data:
         target.write_bytes(gzip.compress(data,mtime=0))
-    print(code,len(tables[version]),len(lines)-len(tables[version]))
+    pages=sum(row[0]=="A" for row in lines)
+    print(code,pages,len(lines)-pages)
