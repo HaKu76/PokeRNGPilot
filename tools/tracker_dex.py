@@ -113,9 +113,14 @@ base={(int(r["pokemon_id"]),int(r["stat_id"])):r["base_stat"] for r in rows("pok
 past=sorted((int(r["generation_id"]),int(r["pokemon_id"]),int(r["stat_id"]),r["base_stat"]) for r in rows("pokemon_stats_past") if r["base_stat"])
 abilities={(int(r["pokemon_id"]),int(r["slot"])):r["ability_id"] for r in rows("pokemon_abilities")}
 ability_past=sorted((int(r["generation_id"]),int(r["pokemon_id"]),int(r["slot"]),r["ability_id"]) for r in rows("pokemon_abilities_past"))
+# The species CSV gives one rate across games. Earlier titles use their
+# own personal data, also present in the Colosseum and XD species tables.
+pre_oras_rates={382:5,383:5,384:3,483:30,484:30,643:45,644:45}
+sm_rates={794:25,795:255,796:30,797:25,798:255,799:15,800:3}
 for file_id in [*versions,107]:
     v=7 if file_id==107 else file_id
     g=versions[v]
+    rates=pre_oras_rates if v<16 else sm_rates if v==17 else {}
     lines=[]
     stats=base.copy()
     skills=abilities.copy()
@@ -129,7 +134,7 @@ for file_id in [*versions,107]:
         number,_,_,_,first,second=line.split()
         skills[int(number),1]=first
         skills[int(number),2]=second if second!=first else ""
-        if g<5 or (g==5 and int(number) in (109,110)):skills[int(number),3]=""
+        if g<5 or (g<=7 and int(number) in (109,110)):skills[int(number),3]=""
     for p,r in dex.items():
         if int(r["generation_id"])>g or p>(802 if v==17 else 807):continue
         parent=r["evolves_from_species_id"] or "0"
@@ -137,7 +142,7 @@ for file_id in [*versions,107]:
         group=5 if v in (12,13) else v
         form={6:10003,7:10001,107:10002}.get(file_id,p) if p==386 else p
         levels=learn[v,form] or learn[group,form]
-        lines.append(["P",p,r["capture_rate"],parent," ".join(stats[form,i] for i in (1,2,3,4,5,6)),",".join(str(a)+":"+m for a,b,m in sorted(levels)),",".join(skills.get((p,i),"") for i in (1,2,3))])
+        lines.append(["P",p,rates.get(p,r["capture_rate"]),parent," ".join(stats[form,i] for i in (1,2,3,4,5,6)),",".join(str(a)+":"+m for a,b,m in sorted(levels)),",".join(skills.get((p,i),"") for i in (1,2,3))])
         if parent=="0":continue
         # Evolution rows describe the first version group for a method.
         # Remakes may lack the required map or clock, even within one generation.

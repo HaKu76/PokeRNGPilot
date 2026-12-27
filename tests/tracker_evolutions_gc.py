@@ -71,6 +71,7 @@ def verify(path):
         if not dex:
             continue
         pos = start + slot * stride
+        assert data[pos-(155 if version==12 else 165)] == int(party[dex][2]), (code,dex,"catch rate")
         levels = iter_unpack(">BxH", data[pos+30:pos+110])
         assert ",".join(f"{lv}:{move}" for lv, move in levels if move) == party[dex][5], (code, dex)
         seen.add(dex)

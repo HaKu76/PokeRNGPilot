@@ -42,16 +42,16 @@
 - [x] P04 XD · 对手及换人 | tests/tracker_gc_opponent.py 核对 GXXJ、GXXE 出战位和副本。tests/tracker_gc_field.lua 与 tests/TrackerCube.cs 复测双打换位、残留指针、队伍浏览和旧脚本。
 - [x] P05 XD · 徽章或对应进度与背包 | tests/tracker_gc_inventory.py 核对日、美版运行时道具袋及 Strategy Memo。tests/cube_stats.lua 检查树果、进化石、Sun Shard 与 Moon Shard、异常数量和重复记录。进度用登记种数。
 - [x] P06 XD · 地图与训练家读取 | tests/tracker_gc_battle.py 核对 XD 日、美版光盘的战斗编号、阵容表及场景栈。tests/tracker_gc_field.lua 检查训练家编号、场景切换和异常指针。动态队伍不匹配时隐藏入口。
-- [ ] P07 X/Y · 对手及换人
+- [x] P07 X/Y · 对手及换人 | tests/tracker_battle67.py 核对 X/Y 的野生、训练家六个位置及 1.5 备用队伍。tests/TrackerCtrOpponent.cs 回放换人、同种冲突与数据失效。宝可梦数据来自 PKHeX，战斗状态为构造值。
 - [x] P08 X/Y · 徽章或对应进度与背包 | tests/tracker_records67.py 按 Citra-Tracker-v2、PKMN-NTR 和 PlayerBag6XY 核对徽章、药品和末格树果，tests/TrackerCtrRecords.cs 检查两版徽章回退和背包异常。
 - [ ] P09 X/Y · 地图与训练家读取
-- [ ] P10 欧米伽红宝石／阿尔法蓝宝石 · 对手及换人
+- [x] P10 欧米伽红宝石／阿尔法蓝宝石 · 对手及换人 | tests/tracker_battle67.py 核对欧米伽红宝石、阿尔法蓝宝石的对手和 1.4 备用队伍。tests/TrackerCtrOpponent.cs 检查队伍中途重排、位置错配与退战。使用 PKHeX 样本和合成 RPC。
 - [x] P11 欧米伽红宝石／阿尔法蓝宝石 · 徽章或对应进度与背包 | tests/tracker_records67.py 按 Citra-Tracker-v2、PKMN-NTR 和 PlayerBag6AO 核对徽章和偏移 0x970 的药品栏，tests/TrackerCtrRecords.cs 检查两版徽章和背包。
 - [ ] P12 欧米伽红宝石／阿尔法蓝宝石 · 地图与训练家读取
-- [ ] P13 日月 · 对手及换人
+- [x] P13 日月 · 对手及换人 | tests/tracker_battle67.py 对照 Citra-Tracker-v2 的日月地址及 PKHeX 样本。tests/TrackerCtrOpponent.cs 用合成 RPC 检查六个位置、同种复活、换人和异常 HP。
 - [x] P14 日月 · 徽章或对应进度与背包 | tests/tracker_records67.py 比对公开 SM Project 802 样本的 6 枚 Stamps 和 30 种回复道具。tests/TrackerCtrRecords.cs 核对日月两版、双语、300/355 宽度及丢失数据后的恢复。
 - [ ] P15 日月 · 地图与训练家读取
-- [ ] P16 究极日月 · 对手及换人
+- [x] P16 究极日月 · 对手及换人 | tests/tracker_battle67.py 对照究极日月的野生和训练家位置、PKHeX 样本及种类上限。tests/TrackerCtrOpponent.cs 用合成 RPC 检查换人和队伍复读冲突。
 - [x] P17 究极日月 · 徽章或对应进度与背包 | tests/tracker_records67.py 按 PKHeX Misc7、PlayerBag7USUM 及 PKMN-NTR 核对 15 位 Stamps、60 格药品与 67 格树果。tests/TrackerCtrRecords.cs 检查两版双语导航和异常降级。
 - [ ] P18 究极日月 · 地图与训练家读取
 
@@ -100,8 +100,8 @@
 - [x] B06 四代战斗形态切换还原 | tests/tracker_forms4.py 校验 20 份 ROM 的变身复制范围及形态位。tests/TrackerForms4.cs 验证变身、锁定对手、换人和解除后还原，个体记录保留原本的形态、能力值、道具、特性与招式。
 - [x] B07 五代战斗形态切换还原 | tests/tracker_forms5.py 核对 24 份非韩版 ROM 的形态写入。tests/TrackerForms5.cs 核对 28 个配置的合成数据，验证达摩狒狒、美洛耶塔、飘浮泡泡、樱花儿、洛托姆、队伍副本同步变化和退战还原。
 - [x] B08 NGC 战斗形态与状态失效 | tests/tracker_gc_opponent.py 读取四版光盘的转换例程和出战位。tests/tracker_gc_field.lua 与 tests/TrackerCube.cs 检查六种状态、变身、能力和招式还原、临时属性及失效。双打测试使用模拟数据。
-- [ ] B09 六代战斗形态与状态失效
-- [ ] B10 七代战斗形态与状态失效
+- [x] B09 六代战斗形态与状态失效 | tests/tracker_forms67.py 核对 X/Y、重制版 1,442 条基础资料及 429 条形态声明。tests/TrackerCtrBattle.cs 检查两种超级喷火龙、临时特性与属性、退战和记录回读。
+- [x] B10 七代战斗形态与状态失效 | tests/tracker_forms67.py 核对日月、究极日月 1,609 条基础资料及 606 条形态声明。tests/TrackerCtrBattle.cs 检查 Totem、谜拟丘、换人失效与记录回读。
 - [x] B11 动态威力与原版标记逐项核对 | tests/tracker_move_data.py 读取两套原版 MoveData.lua。核对 GBA 25 项、四代 18 个和五代 23 个动态威力标记。tests/TrackerPower3.cs、tests/TrackerPowerNds.cs 复测开关、未见目标、换位、濒死、亲密度阈值、异常个体值与 PP，以及列表、悬停和详情。
 - [x] B12 特性免疫、失效与逐目标详情核对 | tests/TrackerImmunity.cs 在十四款 GBA、NDS 游戏的中英文界面和 300/355 宽度下检查属性免疫、特性生效与失效、无视特性、双打两侧及逐目标详情。tests/TrackerMoveFlags.cs 另对 24 款游戏逐招核对 PokeAPI 声音和球类标记。
 
@@ -119,3 +119,4 @@
 | 07 圆形竞技场与 XD 的出战位、地点和统计 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P04 P05 R01 R03 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 8 | 0 |
 | 08 圆形竞技场与 XD 的训练家、队伍与地点关联 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 4 | 0 |
 | 09 四至七代游戏统计、徽章、Stamps 和背包 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P08 P11 P14 P17 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 9 | 0 |
+| 10 3DS 对手、换人及战斗形态 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P07 P08 P10 P11 P13 P14 P16 P17 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 6 | 0 |

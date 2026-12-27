@@ -1161,7 +1161,7 @@ public partial class Pilot {
      level=(int)member[2];form=RecordForm(member);
      totals.Text="PID  "+member[1].ToString("X8");
     }
-    variant=form>0?VariantKey(current,form):0;
+    variant=form>0?ProfileKey(current,form):0;
     string suffix=RecordSuffix(current,form);
     title.Text=current==0?UI.T("暂无记录","No records yet"):name(current)+suffix+(level>0?"    Lv. "+level:"");
     tools.SetToolTip(title,title.Text);
@@ -1276,7 +1276,7 @@ public partial class Pilot {
    var counts=encounterStats[foe?1:0];
    int[] data;
    int form=RecordForm(mon);
-   if(form==0||!formStats.TryGetValue(VariantKey((int)mon[0],form),out data))data=MemberData(mon);
+   if(form==0||!formStats.TryGetValue(ProfileKey((int)mon[0],form),out data))data=MemberData(mon);
    if(counts.individuals.Add(identity)){
     counts.Add(0,data[0],identity);
     counts.Add(1,data[2],identity);counts.Add(1,data[3],identity);

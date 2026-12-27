@@ -1959,10 +1959,38 @@ internal sealed class PartyReader {
   return summary;
  }
  static string CtrSlot(byte[] block,int gen,out int gender){
+  if(block==null||block.Length<382)throw new InvalidDataException();
   var raw=new byte[254];
   Buffer.BlockCopy(block,16,raw,0,232);
   Buffer.BlockCopy(block,16+344,raw,232,22);
   return MemberWithGender(raw,0,gen,false,out gender);
+ }
+ // Citra-Tracker-v2 and CitraRNG use different party bases on Gen VI.
+ // Resolve one complete roster, never splice individual slots across builds.
+ static void CtrTeam(string prefix,Func<int,int,byte[]> read,string[] team,int[] genders,uint[] constants){
+  bool xy=prefix.StartsWith("EK"),ao=prefix.StartsWith("EC");
+  int gen=xy||ao?6:7;
+  int party=xy?0x8ce1ce8:ao?0x8cf727c:prefix.StartsWith("BN")?0x34195e10:0x33f7fa44;
+  int fallback=xy?0x8ce1cf8:ao?0x8cfb26c:0;
+  for(;;){
+   var rows=new string[6];
+   var sex=new int[6];
+   var ids=new uint[6];
+   try{
+    for(int i=0;i<6;i++){
+     var block=read(party+484*i,366);
+     rows[i]=CtrSlot(block,gen,out sex[i]);
+     if(rows[i]!="-")ids[i]=U32(block,16);
+    }
+    if(fallback==0||Array.Exists(rows,r=>r!="-")){
+     Array.Copy(rows,0,team,2,6);
+     Array.Copy(sex,genders,6);
+     Array.Copy(ids,constants,6);
+     return;
+    }
+   }catch(InvalidDataException){if(fallback==0)throw;}
+   party=fallback;fallback=0;
+  }
  }
  // Citra-Tracker-v2 getaddresses: wild roster, trainer roster, active species, PP.
  static readonly int[][] ctrBattles={
@@ -1993,10 +2021,10 @@ internal sealed class PartyReader {
   }
   return String.Join(" ",fields,0,32)+" "+String.Join(" ",stages)+" "+fields[32]+" "+fields[33];
  }
- static string CtrLiveMember(string row,int pp,int gen,Func<int,int,byte[]> read){
+ static string CtrLiveMember(string row,int pp,int gen,Func<int,int,byte[]> read,bool requireVitals=false){
   var vitals=read(pp-(gen==6?266:496),11);
   int max=U16(vitals,16),hp=U16(vitals,18),level=vitals[26];
-  if(max<1||max>1024||hp>max||level<1||level>100)return row;
+  if(max<1||max>1024||hp>max||level<1||level>100)return requireVitals?"-":row;
   var fields=row.Split();
   fields[2]=level.ToString();fields[4]=max.ToString();fields[10]=hp.ToString();
   // Citra-Tracker-v2 reads the type pair at PP-24/PP-26. The
@@ -2018,10 +2046,13 @@ internal sealed class PartyReader {
   int gen=group<2?6:7;
   var result=(string[])team.Clone();
   var used=new bool[8];
+  var sampled=new CtrCandidate[count];
   for(int i=0;i<count;i++){
-   int ignored;
-   var row=CtrSlot(read(roster+i*484,366),gen,out ignored);
+   int sex,address=roster+i*484;
+   var block=read(address,366);
+   var row=CtrSlot(block,gen,out sex);
    if(row=="-")return team;
+   sampled[i]=new CtrCandidate{address=address,row=row,sex=sex,ec=U32(block,16)};
    var member=row.Split();
    int slot=-1;
    for(int j=2;j<8;j++){
@@ -2037,6 +2068,8 @@ internal sealed class PartyReader {
    // Keep overworld order, and publish only after the whole roster matches.
    result[slot]=CtrLiveMember(row,ctrBattles[group][3+kind]+i*(gen==6?580:816),gen,read);
   }
+  // A mid-read reorder can otherwise publish another slot's HP and stages.
+  foreach(var ally in sampled)if(!ally.Verify(gen,false,read))return team;
   return result;
  }
  sealed class CtrCandidate {
@@ -2108,15 +2141,16 @@ internal sealed class PartyReader {
   var allies=team;
   if(partyCount>=1&&partyCount<=6){
    try{
-    match=CtrLiveMember(match,selected.pp,gen,read);
+    match=CtrLiveMember(match,selected.pp,gen,read,repeated);
     if(repeated){
+     if(match=="-")return "-";
      var live=match.Split();
      var saved=selected.row.Split();
      if(live[2]!=saved[2]||live[4]!=saved[4]||live[10]!=saved[10])return "-";
     }
     allies=CtrAllies(team,group,mode,partyCount,read);
    }
-   catch(InvalidDataException){}
+   catch(InvalidDataException){if(repeated)return "-";}
   }
   // Azahar RPC reads span multiple frames. A switch can keep the same
   // species, so validate the matched party copy again before publishing
@@ -2160,8 +2194,6 @@ internal sealed class PartyReader {
  internal string[] Azahar(bool timers=false){
   var result=Empty();
   string prefix=code.Substring(0,3);
-  int gen="EKJ EK2 ECR ECL".Contains(prefix)?6:7;
-  int party=prefix.StartsWith("EK")?0x8ce1ce8:prefix.StartsWith("EC")?0x8cf727c:prefix.StartsWith("BN")?0x34195e10:0x33f7fa44;
   var constants=new uint[7];
   var genders=new int[7];genders[6]=255;
   string summary=null,care=null,location=null;
@@ -2169,13 +2201,9 @@ internal sealed class PartyReader {
   using(var client=new UdpClient()){
    client.Connect(IPAddress.Loopback,45987);
    client.Client.ReceiveTimeout=250;
-   for(int i=0;i<6;i++){
-    var block=Read(client,i+1,party+484*i,366);
-    result[2+i]=CtrSlot(block,gen,out genders[i]);
-    if(result[2+i]!="-")constants[i]=U32(block,16);
-   }
-   int request=6;
+   int request=0;
    Func<int,int,byte[]> read=(addr,len)=>Read(client,++request,addr,len);
+   CtrTeam(prefix,read,result,genders,constants);
    if(result[2]!="-"){
     try{
      summary=CtrSummary(prefix,result,read);

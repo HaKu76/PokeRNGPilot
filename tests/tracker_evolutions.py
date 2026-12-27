@@ -1,4 +1,4 @@
-"""Read-only comparison of Gen III-V evolution archives with packaged dex rules."""
+"""Read-only comparison of Gen III-V evolution and capture data with the dex."""
 from collections import defaultdict
 from pathlib import Path
 from struct import iter_unpack
@@ -59,9 +59,14 @@ def verify(path):
     archive = "a/0/1/9" if version >= 11 else "a/0/3/4" if version == 10 else "poketool/personal/evo.narc"
     rom = ndspy.rom.NintendoDSRom.fromFile(str(path))
     rows = ndspy.narc.NARC(rom.getFileByName(archive)).files
+    personal = {8:"poketool/personal_pearl/personal.narc" if code[:3] == "APA" else "poketool/personal/personal.narc",
+                9:"poketool/personal/pl_personal.narc",
+                10:"a/0/0/2",11:"a/0/1/6",14:"a/0/1/6"}[version]
+    profiles = ndspy.narc.NARC(rom.getFileByName(personal)).files
+    rates = {i: profiles[i][8] for i in range(1,650 if version>=11 else 494)}
     entries = ((parent, *record) for parent in range(1, 650 if version >= 11 else 494)
                for record in iter_unpack("<3H", rows[parent][:42]))
-    return compare(code, version, entries)
+    return compare(code, version, entries, rates)
 
 
 def verify_gba(path):
@@ -72,21 +77,26 @@ def verify_gba(path):
         return 0
     # Each species has five padded records. Locate the first two by their level and target.
     start = data.index(bytes.fromhex("040010000200") + bytes(34) + bytes.fromhex("040020000300"))
+    first = data.index(bytes.fromhex("2d31312d41410c032d"))
+    rates = {dex: data[first+28*i+8] for i,dex in enumerate(NATIONAL[1:412]) if dex}
     entries = ((NATIONAL[index], method, arg, NATIONAL[target]) for index in range(1, 412)
                if NATIONAL[index] for method, arg, target in iter_unpack("<3H2x", data[start+40*(index-1):start+40*index]))
-    return compare(code, version, entries)
+    return compare(code, version, entries, rates)
 
 
-def compare(code, version, entries):
+def compare(code, version, entries, rates):
     rules = defaultdict(list)
     parents = {}
     with gzip.open(ASSETS / f"dex{version}.gz", "rt", encoding="utf8") as data:
         for line in data:
             kind, key, *fields = line.rstrip("\n").split("\t")
-            if kind == "P" and int(fields[1]):
-                parents[int(key)] = int(fields[1])
+            if kind == "P":
+                assert rates.pop(int(key)) == int(fields[0]), (code, key, "catch rate")
+                if int(fields[1]):
+                    parents[int(key)] = int(fields[1])
             elif kind == "E":
                 rules[int(key)].append(fields)
+    assert not rates, (code, rates.keys())
     actual = {}
     count = 0
     for parent, method, arg, child in entries:

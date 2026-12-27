@@ -1999,6 +1999,12 @@ public partial class Pilot {
   static int VariantKey(int dex,int form){
    return (dex<32?32768:0)+dex*32+form;
   }
+  // Totem Raticate and Marowak use Alolan stats and learnsets, but
+  // their own weight and form number in the party and encounter log.
+  int ProfileKey(int dex,int form){
+   if(generation==7&&form==2&&(dex==20||dex==105&&dexVersion==18))form=1;
+   return VariantKey(dex,form);
+  }
   // Cosmetic forms use the same species, learnset, and matchup entry.
   // Keep their portrait IDs separate from the battle data in formStats.
   readonly Dictionary<int,string[]> appearanceNames=new Dictionary<int,string[]>();
@@ -2053,6 +2059,7 @@ public partial class Pilot {
    int dex=BattleSpecies(mon);
    if(GbaTracker&&dex==410)return FormSuffix(386);
    if((GbaTracker||CubeStats)&&dex==385)return FormSuffix(PortraitKey(mon));
+   if(generation>=6)return RecordSuffix(dex,RecordForm(mon));
    string[] labels;
    if(!NdsRows||!appearanceNames.TryGetValue(dex,out labels))return FormSuffix(FormKey(mon));
    if(genderPortraits.Contains(dex))return "";
@@ -2086,6 +2093,15 @@ public partial class Pilot {
    }
    // The first 24 alternate forms in the 3DS tables use the same keys.
    LoadAppearanceNames();
+   if(generation==7){
+    foreach(int speciesId in new[]{20,735,738,754,758,784})
+     formNames[VariantKey(speciesId,speciesId==20?2:1)]="Totem";
+    if(dexVersion==18)foreach(int speciesId in new[]{105,743,752,777})
+     formNames[VariantKey(speciesId,speciesId==105?2:1)]="Totem";
+    formNames[VariantKey(778,1)]="Busted";
+    formNames[VariantKey(778,2)]="Totem · Disguised";
+    formNames[VariantKey(778,3)]="Totem · Busted";
+   }
    string file=Asset("variants"+(generation>=6?dexVersion.ToString():gameGroup)+".txt");
    if(File.Exists(file))foreach(var line in File.ReadAllLines(file)){
     var parts=line.Split(' ');
@@ -2176,7 +2192,7 @@ public partial class Pilot {
    if(formStats.Count==0||mon==null||(mon.Length!=34&&mon.Length!=41))return 0;
    long form=mon[mon.Length-1];
    if(form<=0||form>=32)return 0;
-   int key=VariantKey(BattleSpecies(mon),(int)form);
+   int key=ProfileKey(BattleSpecies(mon),(int)form);
    return formStats.ContainsKey(key)?key:0;
   }
   readonly Dictionary<long[],long[]> liveBattlers=new Dictionary<long[],long[]>();
@@ -2804,7 +2820,7 @@ public partial class Pilot {
     long form=mon[mon.Length-1];
     int adjusted;
     // Only Giratina and Shaymin change weight in the DS form tables.
-    if(form>0&&form<32&&(generation>=6||dex==487||dex==492)&&
+    if(form>0&&form<32&&(generation>=6?formNames.ContainsKey(VariantKey(dex,(int)form)):dex==487||dex==492)&&
        (generation==7?weights7:weights6).TryGetValue(dex*32+(int)form,out adjusted))weight=adjusted;
    }
    if(generation==5&&battle!=null&&battle[4]>0)weight=(int)battle[4];
@@ -4069,10 +4085,10 @@ public partial class Pilot {
   readonly Dictionary<int,int> encounterForms=new Dictionary<int,int>();
   readonly Dictionary<int,int> observedForms=new Dictionary<int,int>(3);
   void EncounterForm(int dex,int form,string token){
-   if(!NdsRows||dex<1||dex>stats.Length||stats[dex-1]=="0"||form<0||form>=32)return;
+   if(!ds||dex<1||dex>stats.Length||stats[dex-1]=="0"||form<0||form>=32)return;
    int key=VariantKey(dex,form);
    string[] names;
-   if(form>0&&!formStats.ContainsKey(key)&&
+   if(form>0&&!formNames.ContainsKey(key)&&
       (!appearanceNames.TryGetValue(dex,out names)||form>=names.Length||String.IsNullOrEmpty(names[form])))return;
    int previous;
    encounterForms.TryGetValue(dex,out previous);
@@ -4251,13 +4267,13 @@ public partial class Pilot {
   }
   string logError="";
   int RecordForm(long[] mon){
-   if(!NdsRows)return 0;
+   if(!ds)return 0;
    long raw=mon.Length==34||mon.Length==41?mon[mon.Length-1]:
     (mon.Length==20||mon.Length==30)&&mon[4]==0&&mon[7]==1?mon[6]:0;
    if(raw<=0||raw>=32)return 0;
    int dex=(int)mon[0],form=(int)raw;
    string[] labels;
-   return formStats.ContainsKey(VariantKey(dex,form))||
+   return formNames.ContainsKey(VariantKey(dex,form))||
     (appearanceNames.TryGetValue(dex,out labels)&&form<labels.Length&&!String.IsNullOrEmpty(labels[form]))?form:0;
   }
   string RecordSuffix(int dex,int form){
@@ -4281,7 +4297,7 @@ public partial class Pilot {
    entry[5]=used;
    // Compact TSV rows omit the live stats. Preserve the form per identity,
    // including returns to a previously logged form with identical moves.
-   if(NdsRows){
+   if(ds){
     int form=RecordForm(mon);
     if(form!=0){entry[6]=form;entry[7]=1;}
     if(loadingLog&&mon[8]>0&&mon[8]<=int.MaxValue)entry[8]=mon[8];
@@ -4291,7 +4307,7 @@ public partial class Pilot {
    if(!loadingLog||mon[10]==1){entry[10]=1;entry[11]=mon[11];}
    for(int i=12;i<20;i+=2)entry[i]=mon[i];
    var line=(foe?"1":"0")+"\t"+String.Join(" ",entry);
-   if(NdsRows&&!loadingLog){
+   if(ds&&!loadingLog){
     long[] prior;
     if(records.TryGetValue(Identity(mon),out prior)&&RecordForm(prior)!=entry[6]&&logged.Contains(line)){
      entry[8]=orderedLog.Count+1;
@@ -4375,7 +4391,7 @@ public partial class Pilot {
        var mon=pair.Value;
        bool marked=bookmarks.Contains((int)mon[0]);
        if(only.Checked&&!marked||shiny.Checked&&!IsShiny(mon))continue;
-       string[] cols={(marked?"♥ ":"")+species[int.Parse(stats[mon[0]-1].Split()[0])-1]+(NdsRows?RecordSuffix((int)mon[0],RecordForm(mon)):""),mon[1].ToString("X8"),RecordShiny(mon),hideValues&&encountered.Contains(pair.Key)?"—":IvText(mon[3]),
+       string[] cols={(marked?"♥ ":"")+species[int.Parse(stats[mon[0]-1].Split()[0])-1]+(ds?RecordSuffix((int)mon[0],RecordForm(mon)):""),mon[1].ToString("X8"),RecordShiny(mon),hideValues&&encountered.Contains(pair.Key)?"—":IvText(mon[3]),
         encountered.Contains(pair.Key)?UI.T("对手","Foe"):UI.T("队伍","Party"),String.Join("  ",history[pair.Key])};
        if(String.Join(" ",cols).IndexOf(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0){
         if(NdsRows)nameWidth=Math.Max(nameWidth,TextRenderer.MeasureText(cols[0],list.Font).Width+12);
@@ -4463,7 +4479,7 @@ public partial class Pilot {
    string id=Identity(mon);records[id]=mon;
    List<HistoryEntry> events;
    if(!history.TryGetValue(id,out events))history[id]=events=new List<HistoryEntry>();
-   if(foe&&NdsRows){
+   if(foe&&ds){
     int prior;
     if(!levelBySpecies.TryGetValue((int)mon[0],out prior)||prior!=mon[2])speciesRevision++;
     levelBySpecies[(int)mon[0]]=(int)mon[2];
@@ -5647,13 +5663,13 @@ public partial class Pilot {
     reportedGbaMove=i>=6&&usedEvent!=null&&usedEvent[0]==i&&usedEvent[1]==a[1]?(int)usedEvent[2]:0;
     if(observation!=a)originalMembers[a]=observation;
     Observe(observation,i>=6);
-    if(i>=6&&NdsRows&&(observation.Length==34||observation.Length==41)&&
+    if(i>=6&&ds&&(observation.Length==34||observation.Length==41)&&
        observation[observation.Length-1]>=0&&observation[observation.Length-1]<32){
      int dex=(int)observation[0];
      // The species browser follows the last form seen on the field.
      // A transformed opponent still belongs to its original record.
      long[] shown=BattleSpecies(a)==dex?a:observation;
-     observedForms[dex]=AppearanceIndex(shown,dex);
+     observedForms[dex]=generation>=6?RecordForm(shown):AppearanceIndex(shown,dex);
     }
     reportedGbaMove=0;
     if(wildEncounter&&i>=6&&liveBattlers.ContainsKey(a)){
