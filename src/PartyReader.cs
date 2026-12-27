@@ -520,6 +520,27 @@ internal sealed class PartyReader {
   string report="stats "+String.Join(" ",values);
   return Array.Exists(extra,v=>v>999999999)?report:report+" "+String.Join(" ",extra);
  }
+ // Map IDs, not route numbers. Only the segments listed by the game can
+ // host a roamer. See tests/tracker_roamer_maps.py (ARM9 and BW overlay 10).
+ static readonly int[] SinnohRoamerMaps={
+  342,343,344,345,346,347,349,350,353,354,356,362,363,365,366,367,
+  371,373,380,382,383,385,388,391,467,392,395,200,204
+ };
+ static readonly int[] JohtoRoamerMaps={33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48};
+ static readonly int[] KantoRoamerMaps={9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,91,92,93,27,28,30,32};
+ static readonly int[] UnovaRoamerMaps={319,321,326,329,331,337,345,348,355,365,368,370,374,378,383,387};
+ internal static bool RoamerMap(string group,int dex,int map){
+  switch(group){
+   case "ADA":case "APA":case "CPU":
+    return (dex==481||dex==488||group=="CPU"&&dex>=144&&dex<=146)&&Array.IndexOf(SinnohRoamerMaps,map)>=0;
+   case "IPK":case "IPG":
+    if(dex==243||dex==244)return Array.IndexOf(JohtoRoamerMaps,map)>=0;
+    return dex==(group=="IPK"?380:381)&&Array.IndexOf(KantoRoamerMaps,map)>=0;
+   case "IRB":case "IRA":
+    return dex==(group=="IRB"?641:642)&&Array.IndexOf(UnovaRoamerMaps,map)>=0;
+   default:return false;
+  }
+ }
  // Gen IV Real96 scripts use 20-byte slots. Platinum skips the unused Darkrai slot.
  string Roamers4(byte[] ram,int team,bool hg,bool pt,out int player){
   player=-1;
@@ -531,14 +552,16 @@ internal sealed class PartyReader {
   if(!profiles.TryGetValue(code+(rev?"*":""),out profile))return null;
   int root=Pointer(ram,profile[3]),pos=root+(hg?0x1244:pt?0x1294:0x144c);
   player=root>=0&&pos<=ram.Length-2?U16(ram,pos):-1;
+  if(player==65535)player=-1;
   var active=new List<string>();
   bool invalid=false;
   foreach(int dex in expected){
    int b=at;at+=20;
    if(dex==0||ram[b+18]==0)continue;
-   int map=U16(ram,b),hp=U16(ram,b+14),level=ram[b+16],raw=ram[b+17];
+   int map=unchecked((int)U32(ram,b)),hp=U16(ram,b+14),level=ram[b+16],raw=ram[b+17];
    int status=raw==0?0:raw<8?2:raw==8?5:raw==16?4:raw==32?3:raw==64?1:raw==128?6:-1;
-   if(ram[b+18]!=1||U16(ram,b+12)!=dex||map==0||map>600||hp>999||level<1||level>100||status<0){
+   if(ram[b+18]!=1||U16(ram,b+12)!=dex||!RoamerMap(code.Substring(0,3),dex,map)||
+      hp<1||hp>999||level<1||level>100||status<0){
     invalid=true;continue;
    }
    uint pid=U32(ram,b+8),iv=U32(ram,b+4);
@@ -549,15 +572,23 @@ internal sealed class PartyReader {
   return "roam "+String.Join(";",active);
  }
  // Real96 BW_RNG_DeSmuMe.lua, relative to partyAddr for all seven languages.
- string Roamer5(byte[] ram,int team){
-  int at=team+(code.StartsWith("IRB")?0x8d10:0x8cfc),player=team+0x1af58;
-  if(team<0||player>ram.Length-2)return null;
+ internal static bool RoamerHealth5(int level,int hp,long iv){
+  // Both BW roamers have base HP 79, no EVs, and are generated at level 40.
+  return level==40&&hp>=1&&hp<=50+(158+(iv&31))*40/100;
+ }
+ string Roamer5(byte[] ram,int team,out int player){
+  player=-1;
+  if(team<0||team>ram.Length-0x1af58-2)return null;
+  int at=team+(code.StartsWith("IRB")?0x8d10:0x8cfc);
+  int current=U16(ram,team+0x1af58);
+  if(current<427)player=current;
   if(ram[at+18]==0)return "roam 0";
   int dex=U16(ram,at+12),map=U16(ram,at),hp=U16(ram,at+14);
-  if(ram[at+18]!=1||dex!=(code.StartsWith("IRB")?641:642)||map<1||map>427||
-     hp>999||ram[at+16]<1||ram[at+16]>100||ram[at+17]>5||ram[at+2]>=25)return null;
-  return "roam "+dex+" "+map+" "+U16(ram,player)+" "+ram[at+16]+" "+hp+" "+ram[at+17]+
-   " "+ram[at+2]+" "+U32(ram,at+8)+" "+U32(ram,at+4);
+  uint iv=U32(ram,at+4)&0x3fffffff;
+  if(ram[at+18]!=1||!RoamerMap(code.Substring(0,3),dex,map)||
+     !RoamerHealth5(ram[at+16],hp,iv)||ram[at+17]>5||ram[at+2]>=25)return null;
+  return "roam "+dex+" "+map+" "+player+" "+ram[at+16]+" "+hp+" "+ram[at+17]+
+   " "+ram[at+2]+" "+U32(ram,at+8)+" "+iv;
  }
  internal string[] NdsPanel(byte[] ram,string[] snapshot=null){
   int team;
@@ -623,8 +654,8 @@ internal sealed class PartyReader {
     rows[rows.Length-1]="location "+U16(ram,zone);
    }
   }else if(four||code.StartsWith("IRB")||code.StartsWith("IRA")){
-   int player=team+0x1af58<=ram.Length-2?U16(ram,team+0x1af58):-1;
-   string roam=four?Roamers4(ram,team,hg,pt,out player):Roamer5(ram,team);
+   int player;
+   string roam=four?Roamers4(ram,team,hg,pt,out player):Roamer5(ram,team,out player);
    if(player>=0){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]="location "+player;}
    if(roam!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=roam;}
   }

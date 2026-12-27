@@ -1544,11 +1544,20 @@ function fishing:sample(frame,owner,count,item,pid)
   return "fishing-rod "..self.rod
  end
 end
--- Ironmon GameAddresses. Do not extrapolate the Japanese RS/Emerald
--- result variable or the RS IWRAM terrain address to unverified builds.
-local rockResult=frlg and (jp and 0x2037030 or 0x20370d0) or
- (en and (rs and 0x202e8dc or 0x20375f0))
-local terrainAddr=not rs and flagsAddr+4 or (en and 0x300428c)
+-- Verified against the ROM's special variable table and terrain readers.
+-- Restrict both addresses to the region/revision pairs checked offline.
+local rockResult,terrainAddr
+do
+ local lang=code>>24
+ local eu=lang==68 or lang==70 or lang==73 or lang==83 -- D, F, I, S
+ local revision=emu:read8(0x080000bc)
+ if ((jp or eu) and revision==0) or (en and revision<=(rs and 2 or frlg and 1 or 0)) then
+  rockResult=rs and (jp and 0x202e630 or 0x202e8dc)
+   or frlg and (jp and 0x2037004 or 0x20370d0)
+   or (jp and 0x2037290 or 0x20375f0)
+  terrainAddr=rs and (jp and 0x30041d0 or en and 0x300428c or 0x300429c) or flagsAddr+4
+ end
+end
 function fishing:area(frame,owner,hooks,rocks,item,pid)
  local edge=rocks and self.rocks and rocks==self.rocks+1 and self.owner==owner and
   frame>=self.frame and frame-self.frame<=60
@@ -1560,7 +1569,7 @@ function fishing:area(frame,owner,hooks,rocks,item,pid)
  if edge and rockResult then self.rockStart=frame end
  local rod=self:sample(frame,owner,hooks,item,pid)
  if rod then self.rockStart=nil;return rod end
- if not pid then return end
+ if not pid or not terrainAddr then return end
  if self.rockStart and (self.rockPid or frame-self.rockStart<=300) then
   if self.rockPid or emu:read16(rockResult)==1 then
    self.rockPid=pid
@@ -1571,12 +1580,12 @@ function fishing:area(frame,owner,hooks,rocks,item,pid)
  local flags=read(flagsAddr)
  if flags>4 and flags&128==0 then
   if flags>>10~=0 or (not frlg and flags&16~=0) then return "wild-area Static" end
- elseif terrainAddr then
+ else
   local terrain=emu:read8(terrainAddr)
   if terrain==3 then return "wild-area Underwater" end
   if terrain==4 or terrain==5 then return "wild-area Surfing" end
   if terrain>19 then return end
- else return end
+ end
  return "wild-area Walking"
 end
 local inputLog={changes={}}

@@ -1590,17 +1590,28 @@ public partial class Pilot {
   long[] roaming;
   readonly List<long[]> roamers=new List<long[]>();
   int selectedRoamer;
-  void ReadRoamers(string line){
+  uint? roamerOwner;
+  void ReadRoamers(string line,uint? owner){
+   int previous=selectedRoamer;
+   if(roamerOwner!=owner)selectedRoamer=0;
+   roamerOwner=owner;
    roamers.Clear();roaming=null;
    if(line=="roam 0")roaming=new long[]{0};
-   else if(line!=null)foreach(string part in line.Substring(5).Split(';')){
+   else if(line!=null&&line.StartsWith("roam "))foreach(string part in line.Substring(5).Split(';')){
     long[] v;
     if(!Numbers(part.Split(),out v)||v.Length!=9||v[0]<1||v[0]>species.Length||
-       v[5]<0||v[5]>6||v[6]<0||v[6]>=25)continue;
+       v[1]<1||v[1]>65535||!PartyReader.RoamerMap(gameGroup,(int)v[0],(int)v[1])||
+       v[2]<-1||v[2]>(generation==5?426:65534)||v[3]<1||v[3]>100||v[4]<1||v[4]>999||
+       v[5]<0||v[5]>(generation==5?5:6)||v[6]<0||v[6]>=25||v[7]<0||v[7]>uint.MaxValue||
+       v[8]<0||v[8]>0x3fffffff||generation==5&&!PartyReader.RoamerHealth5((int)v[3],(int)v[4],v[8])||
+       roamers.Exists(other=>other[0]==v[0]))continue;
     roamers.Add(v);
    }
    if(roamers.Count>0)roaming=roamers.Find(v=>v[0]==selectedRoamer)??roamers[0];
    if(roaming==null||roaming[0]!=selectedRoamer)selectedRoamer=0;
+   if(page==ViewPage.Map&&(previous!=selectedRoamer||hover>=90&&hover<95&&hover-90>=roamers.Count)){
+    hover=-1;tip.SetToolTip(this,"");
+   }
   }
   int RoamerRoute(int map){
    if(generation==5)return UnovaRoute(map);
@@ -1686,6 +1697,10 @@ public partial class Pilot {
    }
   }
   string RoamerPlace(long[] row){
+   if(dpRecords||gameGroup=="CPU"){
+    if(row[1]==200)return UI.T("山谷发电厂","Valley Windworks");
+    if(row[1]==204)return UI.T("多多罗钢铁厂","Fuego Ironworks");
+   }
    int road=RoamerRoute((int)row[1]);
    return road>0?UI.T(road+"号道路","Route "+road):UI.T("地图 ","Map ")+row[1];
   }
@@ -1729,7 +1744,7 @@ public partial class Pilot {
       bool same=mon[1]==mon[2];
       label(species[mon[0]-1],12,y,hover==90+i?gold:white);
       label(RoamerPlace(mon),w/3,y,same?green:white);
-      label(same?UI.T("同地图","Here"):"HP "+mon[4],w-88,y,same?green:dim);
+      label(same?UI.T("同地图","Here"):"HP "+mon[4],w-70,y,same?green:dim);
       label("›",w-19,y,gold);
      }
      return;
@@ -1741,13 +1756,20 @@ public partial class Pilot {
     label(place+(here?UI.T("   与你同处一地","   Here"):""),12,91,here?green:white);
     label("HP "+row[4]+"    "+UI.T("正常|麻痹|睡眠|冰冻|灼伤|中毒|剧毒","Healthy|Paralyzed|Asleep|Frozen|Burned|Poisoned|Badly poisoned").Split('|')[row[5]],12,112,white);
     label("PID "+row[7].ToString("X8"),12,133,dim);
+    int shiny=roamerOwner.HasValue?PidShinyKind(row[7],roamerOwner.Value):-1;
+    if(shiny>0)label("★ "+(shiny==2?UI.T("方块","Square"):UI.T("星星","Star")),w/2,133,gold);
     string[] captions=UI.T("HP 攻击 防御 特攻 特防 速度","HP Atk Def SpA SpD Spe").Split();
+    var ivs=new int[6];
     for(int i=0;i<6;i++){
      int x=12+i*((w-16)/6);
-     label(captions[i],x,164,dim);
-     long iv=(row[8]>>(5*i))&31;
-     label(iv.ToString(),x,184,iv==31?gold:white);
+     label(captions[i],x,156,dim);
+     ivs[i]=(int)(row[8]>>(5*i))&31;
+     label(ivs[i].ToString(),x,174,ivs[i]==31?gold:white);
     }
+    // Unlike party records, the roamer row already has Speed in the last column.
+    int power;
+    int type=1+HiddenPower(ivs,out power);
+    label(moves[237]+"   "+typeNames[type]+"   "+power,12,198,white);
     return;
    }
    if(mapInfo==null){label(UI.T("等待地图数据","Waiting for map"),12,48,dim);return;}
@@ -3725,7 +3747,10 @@ public partial class Pilot {
   }
   int ShinyKind(long[] mon){
    if(mon==null||mon.Length<30)return -1;
-   long xor=mon[1]^mon[29];
+   return PidShinyKind(mon[1],mon[29]);
+  }
+  int PidShinyKind(long pid,long trainer){
+   long xor=pid^trainer;
    int value=(int)((xor^(xor>>16))&65535);
    return value==0?2:value<(generation>=6?16:8)?1:0;
   }
@@ -4993,8 +5018,8 @@ public partial class Pilot {
    if(HasPwt)ReadPwt(Array.Find(data,line=>line.StartsWith("pwt ")));
    int previousBranchRevision=branchRevision;
    uint id;
-   if(trainer.HasValue)SwitchLog(trainer.Value.ToString("X8"));
-   else if(uint.TryParse(data[1],out id))SwitchLog(id.ToString("X8"));
+   uint? liveTrainer=trainer??(uint.TryParse(data[1],out id)?id:(uint?)null);
+   if(liveTrainer.HasValue)SwitchLog(liveTrainer.Value.ToString("X8"));
    else if(generation>=6)SwitchLog(null); // Never append unidentified teams to the previous trainer's log.
    if(hoenn||kanto||records4||generation>=5||CubeStats)ReadCounters(Array.Find(data,line=>line.StartsWith("stats ")));
    if(TotalSteps>=0&&TotalSteps<stepsBase)stepsBase=0;
@@ -5048,7 +5073,7 @@ public partial class Pilot {
    ordinaryDouble=generation==4?Array.IndexOf(data,"formation4 double")>=0:
     generation==5&&Array.IndexOf(data,"formation5 double")>=0;
    int tile=ReadPlayerTile(Array.Find(data,line=>line.StartsWith("player-tile ")));
-   bool knownTrainer=trainer.HasValue||uint.TryParse(data[1],out id);
+   bool knownTrainer=liveTrainer.HasValue;
    bool wildEncounter=knownTrainer&&(NdsRows&&trainerParty==null||generation==6)&&Array.IndexOf(data,"wild-encounter")>=0;
    string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+escapeLine+terrainLine+fieldStatus+attack+usedLine+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
    string kind3=GbaTracker?Array.Find(data,line=>line=="encounter3 W"||line=="encounter3 T"):null;
@@ -5092,7 +5117,7 @@ public partial class Pilot {
     if(currentRoute==0)routeSummary="";
     if(refreshRouteIndex!=null)refreshRouteIndex();
    }
-   if(generation>=4&&HasRoamers)ReadRoamers(roamLine);
+   if(NdsRows&&HasRoamers)ReadRoamers(roamLine,liveTrainer);
    mapInfo=null;
    if(loc!=null){
     long[] map;

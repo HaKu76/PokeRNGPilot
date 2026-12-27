@@ -6932,7 +6932,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ids4=if($hg){243,244,380,381}elseif($pt){481,488,491,146,145,144}else{481,488}
     for($j=0;$j -lt $ids4.Count;$j++){
      $slot4=$at4+20*$j
-     [BitConverter]::GetBytes([uint16]($map4+$j)).CopyTo($roamRam,$slot4)
+     $roamMap=if($hg -and $j -ge 2){89+$j}else{$map4+$j}
+     [BitConverter]::GetBytes([uint32]$roamMap).CopyTo($roamRam,$slot4)
      [BitConverter]::GetBytes([uint16]$ids4[$j]).CopyTo($roamRam,($slot4+12))
      [BitConverter]::GetBytes(31 -shl 15).CopyTo($roamRam,($slot4+4))
      $roamRam[$slot4+8]=35

@@ -57,7 +57,10 @@ for _,case in ipairs{{true,false,0x560,0x740,0x600},{false,true,0x310,0x54c,0x43
 end
 local fishingBody=assert(source:match("(local fishing={}.-)local inputLog="))
 local flags,terrain,result=0,0,0
-local memory=setmetatable({flagsAddr=100,en=true,emu={read8=function(_,addr)assert(addr==104)return terrain end,read16=function(_,addr)
+local memory=setmetatable({flagsAddr=100,code=string.unpack("<I4","BPEE"),en=true,emu={read8=function(_,addr)
+ if addr==0x080000bc then return 0 end
+ assert(addr==104)return terrain
+end,read16=function(_,addr)
  assert(addr==0x20375f0)
  return result
 end},read=function(addr)assert(addr==100)return flags end},{__index=_G})

@@ -1259,7 +1259,11 @@ public partial class Pilot {
    TickGame();
   }
   bool ReadIds(){
-   if(!ram.Snapshot(full))return false;
+   if(!ram.Snapshot(full)){
+    tracker.UpdateNdsTeam(PartyReader.Empty(),game);
+    actual.Text="TID —     SID —";
+    return false;
+   }
    var members=reader.Nds(full);tracker.UpdateNdsTeam(reader.NdsPanel(full,members),game);lastId=members[1];
    uint id;
    actual.Text=uint.TryParse(lastId,out id)&&id!=0?Pair(id):"TID —     SID —";

@@ -10,7 +10,7 @@ tests = Path(__file__).resolve().parent
 suites = (
     "GbaParty", "GbaBag", "GbaDex", "GbaTrainers", "NdsBattlers",
     "NdsMoves", "NdsHover", "NdsDex", "NdsBag", "TrainerBranches",
-    "RouteViews", "EncounterNavigation",
+    "RouteViews", "EncounterNavigation", "Roamers",
 )
 
 
