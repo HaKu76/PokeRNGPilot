@@ -29,7 +29,7 @@
 - [x] N05 图鉴搜索、收藏与翻页 | tests/TrackerNdsDex.cs，对照 PokemonOverviewScreen 和 SearchKeyboard，九版检查名称前缀、键盘空格、按编号、招式和特性查询、收藏和不同档案间的导航。
 - [x] N06 训练家反查及分支切换 | tests/TrackerTrainerBranches.cs，对照 SearchScreen、RivalOverviewScreen，九版核对自动及全部分支、跨档隔离、招式和特性反查、多头像跳转和返回。
 - [x] N07 背包与徽章页 | tests/TrackerNdsBag.cs，对照 MainScreen、Program 和 MemoryAddresses，九版检查药品、树果、翻页、窄窗和徽章。心金魂银以合成内存验证联盟事件和地区切换，未作实机验证。
-- [ ] N08 统计记录与设置页
+- [x] N08 统计记录与设置页 | tests/TrackerNdsRecords.cs，对照 StatisticsScreen、TrackedPokemonScreen 和设置页。九版中英文、300/355 宽验证记录前缀查找、悬停更新、统计图翻页和下钻、图鉴返回、设置缩放与取消、TSV 去重和训练家切换。
 - [ ] N09 四代捕捉操作与实际 RNG 调用次数核对
 - [ ] N10 五代捕捉操作与实际 RNG 调用次数核对
 - [ ] N11 捕捉自动过帧与误操作保护
@@ -92,13 +92,13 @@
 
 ## 战斗分析
 
-- [ ] B01 GBA 场地与天气失效
-- [ ] B02 四代场地及剩余回合
+- [x] B01 GBA 场地与天气失效 | tests/tracker_gba_weather.py 核对 38 份 GBA ROM、36 组版本和四个出战位置。tests/TrackerWeather.cs 验证气闸、无关天气、天气球与命中变化、永久天气清计时及鼠标停留时提示刷新。
+- [x] B02 四代场地及剩余回合 | tests/tracker_field4.py 与 tests/TrackerField4.cs，20 份 ROM、37 个配置。检查天气、雾、重力、戏法空间、无效组合、双打只剩右侧对手时的回合数。
 - [ ] B03 五代韩版场地地址
-- [ ] B04 五代其他地区场地失效
-- [ ] B05 GBA 战斗形态切换还原
-- [ ] B06 四代战斗形态切换还原
-- [ ] B07 五代战斗形态切换还原
+- [x] B04 五代其他地区场地失效 | tests/tracker_field5.py --reader 校验 24 份非韩版 ROM 的倒计时与场地更新。tests/TrackerField5.cs 验证场地过期、中途覆盖与恢复。韩版仅验证合成数据，B03 保持未勾选。
+- [x] B05 GBA 战斗形态切换还原 | tests/tracker_forms3.py 核对 36 组版本的飘浮泡泡形态。tests/TrackerForms3.cs 检查五版的变身、特性变化、天气抑制、代欧奇希斯版本差异和离场恢复。
+- [x] B06 四代战斗形态切换还原 | tests/tracker_forms4.py 校验 20 份 ROM 的变身复制范围及形态位。tests/TrackerForms4.cs 验证变身、锁定对手、换人和解除后还原，个体记录保留原本的形态、能力值、道具、特性与招式。
+- [x] B07 五代战斗形态切换还原 | tests/tracker_forms5.py 核对 24 份非韩版 ROM 的形态写入。tests/TrackerForms5.cs 核对 28 个配置的合成数据，验证达摩狒狒、美洛耶塔、飘浮泡泡、樱花儿、洛托姆、队伍副本同步变化和退战还原。
 - [ ] B08 NGC 战斗形态与状态失效
 - [ ] B09 六代战斗形态与状态失效
 - [ ] B10 七代战斗形态与状态失效
@@ -114,3 +114,4 @@
 | 02 进化、道路与训练家 | G05 G07 N04 N06 S01 S02 S03 S04 S05 S06 S08 S09 | 81 | 4 | 0 |
 | 03 主屏、队伍与图鉴 | G01 G02 G03 G04 G05 G06 G07 G08 N01 N02 N03 N04 N05 N06 N07 S01 S02 S03 S04 S05 S06 S08 S09 | 81 | 11 | 0 |
 | 04 GBA 地形、站位与 NDS 游走 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 | 81 | 5 | 0 |
+| 05 记录、场上状态与形态切换 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 B01 B02 B04 B05 B06 B07 | 81 | 7 | 0 |

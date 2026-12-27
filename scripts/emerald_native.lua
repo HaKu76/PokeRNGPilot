@@ -1267,6 +1267,8 @@ local function battleTypes(battle,slot,addr)
  local a,b=emu:read8(battle+0x21),emu:read8(battle+0x22)
  if a==9 or b==9 or a>17 or b>17 then return "" end
  local ability=emu:read8(battle+0x20)
+ -- Gen III reserves 76 for Cacophony. The shared ability list skips it.
+ if ability==77 then ability=76 elseif ability>=76 then ability=0 end
  local pid=read(battle+0x48)
  local status2=read(battle+0x50)
  local line=string.format("active3 %d %d %d %d %d %d",slot,pid,a>9 and a-1 or a,b>9 and b-1 or b,(status2>>24)&1,ability)
@@ -1446,8 +1448,18 @@ local function sideSummary()
  return "side-status "..table.concat(values," ")
 end
 local function fieldSummary(n,terrainAddress)
- local weather=mons+(rs and 0x338 or frlg and 0x338 or 0x348)
- local values={emu:read8(weather),emu:read8(weather+0x2c)}
+ local weather=mons+((rs or frlg) and 0x338 or 0x348)
+ local sky=emu:read8(weather)
+ -- Permanent weather can leave the previous gWishFutureKnock timer intact.
+ -- Ignore mixed weather groups without discarding unrelated field effects.
+ local remaining=0
+ if sky==1 or sky==8 or sky==32 or sky==128 then
+  remaining=emu:read8(weather+0x2c)
+  if remaining>5 then remaining=0 end
+ elseif sky>7 and sky~=16 and sky~=24 and sky~=64 and sky~=96 then
+  sky=0
+ end
+ local values={sky,remaining}
  for i=0,n-1 do values[#values+1]=read(mons+88*i+0x50)&0xffffffff end
  local report="field-status "..table.concat(values," ")
  -- Ironmon BattleDetailsScreen: wrappedBy is a battler index, not a party slot.

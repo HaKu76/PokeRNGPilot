@@ -351,6 +351,9 @@ public partial class Pilot {
     return text.Substring(text.IndexOf("    ",StringComparison.Ordinal)+4);
    }
   }
+  static string TurnsLeft(long count){
+   return count+UI.T(" 回合",count==1?" turn":" turns");
+  }
   void ReadSides(string line){
    long[] values;
    int width=generation>=4?9:5;
@@ -364,7 +367,7 @@ public partial class Pilot {
     int move=ids[i%width];
     if(values[i]<=0||values[i]>limits[i%width])continue;
     string side=i<width?UI.T("我方","Ally"):UI.T("对手","Foe");
-    string unit=move==191||move==390?UI.T(" 层",values[i]==1?" layer":" layers"):UI.T(" 回合",values[i]==1?" turn":" turns");
+    string duration=move==191||move==390?values[i]+UI.T(" 层",values[i]==1?" layer":" layers"):TurnsLeft(values[i]);
     fieldMoves.Add(fieldEffects.Count,move);
     string title=moves[move];
     if(i%width>=11){
@@ -373,13 +376,29 @@ public partial class Pilot {
      pledgePartners[fieldEffects.Count]=partnerMove;
      title+=" + "+moves[partnerMove];
     }
-    AddEffect(4+i/width,side+"    "+title+(move==446?"":" · "+values[i]+unit));
+    AddEffect(4+i/width,side+"    "+title+(move==446?"":" · "+duration));
    }
   }
   string Position5(int pos){
    string label=pos%2==0?UI.T("我方","Ally"):UI.T("对手","Foe");
    if(ordinaryTriple||ordinaryDouble||multiFoeColumns>0)label+=" "+(pos/2+1);
    return label;
+  }
+  void AddWeatherEffects(){
+   if(!hasWeather)return;
+   // Keep the weather timer visible while Cloud Nine / Air Lock suppress
+   // its effects. Clicking the source goes to the ability in the Pokédex.
+   for(int pos=0;pos<(generation==5?6:4);pos++){
+    int slot=BattleSlotAt(pos);
+    if(!SuppressesWeather(slot))continue;
+    int ability=EffectiveAbility(slots[slot]);
+    bool pair=ordinaryDouble||partner>=0||slots[7]!=null;
+    string label=generation==5?Position5(pos):pair?
+     UI.T("我方左|对手左|我方右|对手右","Ally L|Foe L|Ally R|Foe R").Split('|')[pos]:
+     pos==0?UI.T("我方","Ally"):UI.T("对手","Foe");
+    fieldAbilities[fieldEffects.Count]=ability;
+    AddEffect(pos>=4?pos+2:pos,label+"    "+abilities[ability-1]+"   "+UI.T("失效·","Off·")+weatherCaption);
+   }
   }
   void AddBattlerEffects(int previousPage,bool doubles){
    // Gen III already emits Substitute in field-status. DS rows must pass
@@ -414,7 +433,7 @@ public partial class Pilot {
   void TrackAffectedMove(int target,long turns){
    if(target<=0||target>=moves.Length||String.IsNullOrEmpty(moves[target]))return;
    affectedMoves[fieldEffects.Count]=target;
-   if(turns>0)affectedTurns[fieldEffects.Count]=turns+UI.T(" 回合",turns==1?" turn":" turns");
+   if(turns>0)affectedTurns[fieldEffects.Count]=TurnsLeft(turns);
   }
   void ReadVolatile5(string line){
    long[] values;
@@ -444,7 +463,7 @@ public partial class Pilot {
     if(id!=213)fieldMoves.Add(fieldEffects.Count,id);
     string name=id==213?UI.T("着迷","Infatuated"):moves[id];
     string text=Position5(pos)+"    "+name+(target==0?"":" · "+moves[target])+
-     (turns==0?"":" · "+turns+UI.T(" 回合",turns==1?" turn":" turns"));
+     (turns==0?"":" · "+TurnsLeft(turns));
     AddEffect(pos<4?pos:pos+2,FieldSource(text,source,pos,6));
    }
   }
@@ -488,7 +507,7 @@ public partial class Pilot {
     if((bits&(1L<<29))!=0)RevealType(position,7);
     if((bits&112)!=0){fieldMoves.Add(fieldEffects.Count,253);add(moves[253]);}
     if((bits&768)!=0)fieldMoves.Add(fieldEffects.Count,117);
-    if((bits&768)!=0)add(moves[117]+" · "+((bits>>8)&3)+UI.T(" 回合"," turns"));
+    if((bits&768)!=0)add(moves[117]+" · "+TurnsLeft((bits>>8)&3));
     else if((bits&4096)!=0)add(UI.T("必须继续攻击","Locked into move"));
     if((bits&57344)!=0){
      string effect=UI.T("束缚","Bound");
@@ -534,7 +553,7 @@ public partial class Pilot {
      string name=FieldSource("",(int)idx,i,positions.Length);
      return name.Length>0?name:" ← "+positions[idx];
     };
-    Func<long,string> turns=n=>" · "+n+UI.T(" 回合",n==1?" turn":" turns");
+    Func<long,string> turns=n=>" · "+TurnsLeft(n);
     if((bits&4)!=0)add(73,source(bits&3));
     if((bits&24)!=0)add(199,source(data[p+10]));
     if((bits&32)!=0&&data[p+5]<=3)add(195,turns(1+data[p+5]));
@@ -621,7 +640,7 @@ public partial class Pilot {
     int p=i*6;
     Action<int,long,string> add=(move,count,source)=>{
      fieldMoves.Add(fieldEffects.Count,move);
-     string time=count==0?"":" · "+count+UI.T(" 回合",count==1?" turn":" turns");
+     string time=count==0?"":" · "+TurnsLeft(count);
      AddEffect(i,positions[i]+"    "+moves[move]+time+source);
     };
     if(data[p]>0&&data[p]<=3&&(data[p+2]==248||data[p+2]==353)){
@@ -664,14 +683,14 @@ public partial class Pilot {
     for(int i=0;i<rooms.Length;i++){
      if(values[i]==0)continue;
      fieldMoves.Add(fieldEffects.Count,rooms[i]);
-     fieldEffects.Add(moves[rooms[i]]+" · "+values[i]+UI.T(" 回合",values[i]==1?" turn":" turns"));
+     fieldEffects.Add(moves[rooms[i]]+" · "+TurnsLeft(values[i]));
     }
     int sky=(int)values[4];
     hasWeather=sky!=0;
     weatherElement=sky==1?9:sky==2?10:sky==3?14:sky==4?5:0;
     weatherCaption=sky==1?UI.T("大晴天","Sun"):sky==2?UI.T("下雨","Rain"):sky==3?UI.T("冰雹","Hail"):
      sky==4?UI.T("沙暴","Sandstorm"):UI.T("场上状态","Field effects");
-    if(hasWeather&&values[5]!=255)weatherCaption+=" · "+values[5]+UI.T(" 回合",values[5]==1?" turn":" turns");
+    if(hasWeather&&values[5]!=255)weatherCaption+=" · "+TurnsLeft(values[5]);
     ReadSides(sides);
     ReadVolatile5(effects);
     fieldPage=Math.Min(fieldPage,Math.Max(1,(fieldEffects.Count+5)/6));
@@ -687,17 +706,17 @@ public partial class Pilot {
     }
    }
    if(generation==4&&line!=null&&line.StartsWith("field4 ")&&Numbers(line.Substring(7).Split(' '),out values)&&
-      (values.Length==2||values.Length==3)&&values[0]>=0&&values[0]<0x80000&&values[1]>=0&&values[1]<=8){
+      (values.Length==2||values.Length==3)&&PartyReader.ValidField4(values[0],values[1])){
     int mask=(int)values[0],sky=mask&255;
     hasWeather=(mask&0x80ff)!=0;
     weatherElement=sky>=64?14:sky>=16?9:sky>=4?5:sky>0?10:0;
     weatherCaption=sky>=64?UI.T("冰雹","Hail"):sky>=16?UI.T("大晴天","Sun"):sky>=4?UI.T("沙暴","Sandstorm"):sky>0?UI.T("下雨","Rain"):(mask&32768)!=0?UI.T("大雾","Fog"):UI.T("无特殊天气","Clear");
-    if((sky&85)!=0&&values[1]>0)weatherCaption+=" · "+values[1]+UI.T(" 回合"," turns");
+    if((sky&85)!=0)weatherCaption+=" · "+TurnsLeft(values[1]);
     foreach(int id in new[]{356,433}){
      int turns=id==356?(mask>>12)&7:mask>>16;
      if(turns==0)continue;
      fieldMoves.Add(fieldEffects.Count,id);
-     fieldEffects.Add(moves[id]+" · "+turns+UI.T(" 回合"," turns"));
+     fieldEffects.Add(moves[id]+" · "+TurnsLeft(turns));
     }
     ReadSides(sides);
     bool doubles=delayed!=null&&delayed.Split(' ').Length==25;
@@ -717,10 +736,14 @@ public partial class Pilot {
       (values.Length!=4&&values.Length!=6)||Array.Exists(values,v=>v<0||v>uint.MaxValue)||values[0]>255||values[1]>255){
     fieldPage=0;return;
    }
-   int weather=(int)values[0];hasWeather=weather!=0;
+   int weather=(int)values[0];
+   // Permanent weather can carry the old timer. Bits from two different
+   // weather groups indicate a stale sample, not a new weather condition.
+   if(weather>7&&weather!=8&&weather!=16&&weather!=24&&weather!=32&&weather!=64&&weather!=96&&weather!=128)weather=0;
+   hasWeather=weather!=0;
    weatherElement=weather>=128?14:weather>=32?9:weather>=8?5:weather>0?10:0;
    weatherCaption=weather>=128?UI.T("冰雹","Hail"):weather>=32?UI.T("大晴天","Sun"):weather>=8?UI.T("沙暴","Sandstorm"):weather>0?UI.T("下雨","Rain"):UI.T("无特殊天气","Clear");
-   if(weather!=0&&(weather&0x56)==0&&values[1]>0)weatherCaption+=" · "+values[1]+UI.T(" 回合"," turns");
+   if(weather!=0&&(weather&0x56)==0&&values[1]>0&&values[1]<=5)weatherCaption+=" · "+TurnsLeft(values[1]);
    int area;
    if(terrain!=null&&int.TryParse(terrain.Substring("battle-terrain ".Length),out area)&&area>=0&&area<=19)
     fieldEffects.Add("Terrain: "+gbaTerrains[Math.Min(area,8)]);
@@ -1027,6 +1050,12 @@ public partial class Pilot {
   ListBox recordList5;
   Action updateCounterNavigation;
   int displayedRecordCount=-1;
+  int hoveredRecord=-1;
+  void RecordHint(int key){
+   hoveredRecord=key;
+   string hint=key<0||details5==null||key>=details5.Length?"":StatFields[key].name+"   "+RecordValue(key);
+   if((tip.GetToolTip(recordList5)??"")!=hint)tip.SetToolTip(recordList5,hint);
+  }
   string RecordValue(int key){
    long number=details5[key];
    if(number<0)return "—";
@@ -1038,9 +1067,12 @@ public partial class Pilot {
    if(updateCounterNavigation!=null)updateCounterNavigation();
    // Version and record order are fixed for the lifetime of this list.
    int count=details5==null?0:details5.Length;
-   if(displayedRecordCount==count){recordList5.Invalidate();return;}
+   if(displayedRecordCount==count){
+    if(hoveredRecord>=0)RecordHint(hoveredRecord);
+    recordList5.Invalidate();return;
+   }
    displayedRecordCount=count;
-   tip.SetToolTip(recordList5,null);
+   RecordHint(-1);
    int top=recordList5.TopIndex,selected=recordList5.SelectedIndex;
    recordList5.BeginUpdate();
    try{
@@ -1084,11 +1116,31 @@ public partial class Pilot {
      }
     }
    };
+   string prefix="";
+   DateTime typed=DateTime.MinValue;
+   list.KeyPress+=(sender,args)=>{
+    if(Char.IsControl(args.KeyChar)||details5==null)return;
+    var now=DateTime.UtcNow;
+    if((now-typed).TotalMilliseconds>1000)prefix="";
+    typed=now;
+    prefix+=args.KeyChar;
+    args.Handled=true;
+    for(int pass=0;pass<2;pass++){
+     int start=prefix.Length>1?Math.Max(0,list.SelectedIndex):list.SelectedIndex+1;
+     for(int i=0;i<list.Items.Count;i++){
+      int at=(start+i)%list.Items.Count,key=(int)list.Items[at];
+      if(key<0||!StatFields[key].name.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))continue;
+      RecordHint(-1);list.SelectedIndex=at;return;
+     }
+     prefix=args.KeyChar.ToString();
+    }
+   };
+   list.LostFocus+=(sender,args)=>prefix="";
+   list.MouseLeave+=(sender,args)=>RecordHint(-1);
+   list.MouseWheel+=(sender,args)=>RecordHint(-1);
    list.MouseMove+=(sender,args)=>{
     int index=list.IndexFromPoint(args.Location);
-    int key=index<0?-1:(int)list.Items[index];
-    string hint=key<0||details5==null?"":StatFields[key].name+"   "+RecordValue(key);
-    if(tip.GetToolTip(list)!=hint)tip.SetToolTip(list,hint);
+    RecordHint(index<0?-1:(int)list.Items[index]);
    };
    list.Disposed+=(o,e)=>{tip.SetToolTip(list,null);recordList5=null;};
    RefreshRecordList5();
@@ -1870,10 +1922,10 @@ public partial class Pilot {
    foreach(string row in File.ReadAllLines(path)){
     var fields=row.Split('|');
     int dex=int.Parse(fields[0]),form=int.Parse(fields[1]),key=VariantKey(dex,form);
-    if(generation==4&&dex>493)continue;
+    if(generation==4&&dex>493||generation==3&&dex!=351)continue;
     string name=fields[UI.English?4:3];
     if(fields[2]=="stats"&&!(dex==351&&generation==4)){
-     if(formStats.ContainsKey(key))formNames[key]=name;
+     if(formStats.ContainsKey(key)||generation==3&&dex==351&&form>0)formNames[key]=name;
      continue;
     }
     if(!NdsRows)continue;
@@ -1893,6 +1945,15 @@ public partial class Pilot {
    return mon.Length==34||mon.Length==41?(int)mon[mon.Length-1]:0;
   }
   int PortraitKey(long[] mon){
+   // Forecast writes the actual form's types. Global weather can still be
+   // present when an ability has returned Castform to its normal form.
+   if(GbaTracker&&mon!=null&&mon[0]==385&&mon[10]>0){
+    var live=LiveData(mon);
+    if(live!=null&&live.Length==6&&live[5]==59&&live[2]==live[3]){
+     int form3=live[2]==9?1:live[2]==10?2:live[2]==14?3:0;
+     if(form3>0)return VariantKey(351,form3);
+    }
+   }
    if(mon==null||!NdsRows)return FormKey(mon);
    int dex=BattleSpecies(mon);
    string[] labels;
@@ -1904,6 +1965,7 @@ public partial class Pilot {
    if(mon==null)return "";
    int dex=BattleSpecies(mon);
    if(GbaTracker&&dex==410)return FormSuffix(386);
+   if(GbaTracker&&dex==385)return FormSuffix(PortraitKey(mon));
    string[] labels;
    if(!NdsRows||!appearanceNames.TryGetValue(dex,out labels))return FormSuffix(FormKey(mon));
    if(genderPortraits.Contains(dex))return "";
@@ -1917,6 +1979,11 @@ public partial class Pilot {
      variant=="defense"?UI.T("防御形态","Defense Forme"):
      variant=="speed"?UI.T("速度形态","Speed Forme"):UI.T("普通形态","Normal Forme");
     if(variant!="normal")formImages.Add(GbaDeoxysIcon,"forms/386-"+variant+".png");
+   }
+   if(GbaTracker){
+    var names=new[]{"sunny","rainy","snowy"};
+    for(int i=0;i<names.Length;i++)formImages.Add(VariantKey(351,i+1),"forms/351-"+names[i]+".png");
+    LoadAppearanceNames();
    }
    if(generation<4||generation>7)return;
    string game=generation>=6?generation.ToString():dexVersion==8?"d":dexVersion==9?"pt":dexVersion==10?"hgss":dexVersion==11?"bw":"b2w2";
@@ -1998,7 +2065,7 @@ public partial class Pilot {
    return true;
   }
   bool ValidTransform3(long[] live){
-   if(live.Length!=20||live[5]<1||live[5]>77||live[6]<1||live[6]>stats.Length||stats[live[6]-1]=="0")return false;
+   if(live.Length!=20||live[5]<1||live[5]>76||live[6]<1||live[6]>stats.Length||stats[live[6]-1]=="0")return false;
    for(int j=7;j<12;j++)if(live[j]<1||live[j]>999)return false;
    for(int j=12;j<20;j+=2)if(live[j]<0||live[j]>354||live[j+1]<0||live[j+1]>64)return false;
    return true;
@@ -2035,7 +2102,7 @@ public partial class Pilot {
     if(key!=0)data=(int[])data.Clone();
     data[2]=(int)battle[2];data[3]=(int)battle[3];
     // Keep the ability slot in the party and encounter log unchanged.
-    if(generation==3&&battle.Length>=6&&battle[5]>0&&battle[5]<=77)
+    if(generation==3&&battle.Length>=6&&battle[5]>0&&battle[5]<=76)
      data[4+mon[11]]=(int)battle[5];
    }
    return data;
@@ -3539,6 +3606,24 @@ public partial class Pilot {
    if(layout!=0&&layout!=5)bottom=Math.Min(bottom,upper+Footer-top);
    return Rectangle.FromLTRB(left,upper,right,bottom);
   }
+  bool fieldRowHovered;
+  string FieldRowHint(int row,int hit){
+   string text=fieldEffects[row];
+   if(hit>FieldAbilityHit&&hit<=FieldAbilityHit+abilities.Length)
+    text+=Environment.NewLine+UI.T("特性","Ability")+" · "+abilities[hit-FieldAbilityHit-1];
+   if(hit>=1000&&hit<SourceHit)text+=Environment.NewLine+UI.T("查看招式 · ","Move details · ")+moves[hit-1000];
+   return text;
+  }
+  void RefreshFieldHover(){
+   if(!fieldRowHovered)return;
+   int x=memberPointer.X,y=memberPointer.Y;
+   int row=page==ViewPage.Battle&&dexPanel==null&&optionsPanel==null?FieldEffectAt(BodyPoint(x,y).Y):-1;
+   fieldRowHovered=row>=0;
+   hover=fieldRowHovered?Hit(x,y):-1;
+   Cursor=hover<0?Cursors.Default:Cursors.Hand;
+   string text=fieldRowHovered?FieldRowHint(row,hover):"";
+   if(tip.GetToolTip(this)!=text)tip.SetToolTip(this,text);
+  }
   int FieldEffectAt(int y){
    if(fieldPage<=0||y<66||y>=204)return -1;
    int index=(fieldPage-1)*6+(y-66)/23;
@@ -3567,11 +3652,13 @@ public partial class Pilot {
    public string text{get{return low==0?caption:"Lv."+low+(high>low?"–"+high:"")+"    "+caption;}}
    public HistoryEntry(int key,string caption){id=key;this.caption=caption;}
    public HistoryEntry Snapshot(){return (HistoryEntry)MemberwiseClone();}
-   public void SeenAt(int level){
-    if(level<1||level>100)return;
+   public bool SeenAt(int level){
+    if(level<1||level>100)return false;
+    bool changed=lastLevel!=level;
     lastLevel=level;
     if(low==0||level<low)low=level;
     if(level>high)high=level;
+    return changed;
    }
    public override string ToString(){return text;}
   }
@@ -3677,7 +3764,7 @@ public partial class Pilot {
      else rows.Add(row);
     }
     else if(GbaTracker&&rows.IndexOf(row)>=4){rows.Remove(row);rows.Insert(0,row);}
-    row.SeenAt((int)mon[2]);
+    if(row.SeenAt((int)mon[2]))speciesRevision++;
    }
   }
   // NDS MoveUtils.getStars: equal observation levels have the same rank.
@@ -3686,9 +3773,14 @@ public partial class Pilot {
    mon=HistoryMember(mon);
    if(row.lastLevel<=1||KnowsMove(mon,row.id))return false;
    LearnHeader(LearnKey(mon),(int)mon[2]);
+   return ReplacedByLevel(rows,index,(int)mon[2],moveLevels);
+  }
+  static bool ReplacedByLevel(List<HistoryEntry> rows,int index,int currentLevel,List<int> levels){
+   var row=rows[index];
+   if(row.lastLevel<=1||row.lastLevel>=currentLevel)return false;
    int rank=1;
    foreach(var other in rows)if(other.lastLevel<row.lastLevel)rank++;
-   foreach(int level in moveLevels)if(level>row.lastLevel&&level<=mon[2]&&--rank==0)return true;
+   foreach(int level in levels)if(level>row.lastLevel&&level<=currentLevel&&--rank==0)return true;
    return false;
   }
   List<HistoryEntry> HistoryRows(){
@@ -3868,6 +3960,23 @@ public partial class Pilot {
   // Preserve the last known level in old, PID-only logs. They have no
   // per-entry records, so do not infer a count from their rows.
   readonly Dictionary<int,int> levelBySpecies=new Dictionary<int,int>();
+  readonly Dictionary<int,int> encounterForms=new Dictionary<int,int>();
+  readonly Dictionary<int,int> observedForms=new Dictionary<int,int>(3);
+  void EncounterForm(int dex,int form,string token){
+   if(!NdsRows||dex<1||dex>stats.Length||stats[dex-1]=="0"||form<0||form>=32)return;
+   int key=VariantKey(dex,form);
+   string[] names;
+   if(form>0&&!formStats.ContainsKey(key)&&
+      (!appearanceNames.TryGetValue(dex,out names)||form>=names.Length||String.IsNullOrEmpty(names[form])))return;
+   int previous;
+   encounterForms.TryGetValue(dex,out previous);
+   if(token==null&&previous==form)return;
+   string line="F\t"+(token??Guid.NewGuid().ToString("N"))+"\t"+dex+" "+form;
+   if(!logged.Add(line))return;
+   if(form==0)encounterForms.Remove(dex);else encounterForms[dex]=form;
+   orderedLog.Add(line);AppendRecord(line);
+   speciesRevision++;
+  }
   readonly Dictionary<int,SpeciesVisits> visits=new Dictionary<int,SpeciesVisits>();
   readonly Sighting[] onField=new Sighting[3];
   readonly Sighting[] gbaBattle=new Sighting[6];
@@ -3877,7 +3986,8 @@ public partial class Pilot {
   static readonly byte[] visitIcon={60,66,145,145,141,129,66,60};
   static readonly byte[] liveIcon={0,32,96,254,99,35,3,0};
   void ResetVisits(){
-   visits.Clear();levelBySpecies.Clear();pinnedVisit=null;
+   visits.Clear();levelBySpecies.Clear();encounterForms.Clear();pinnedVisit=null;
+   speciesRevision++;
    Array.Clear(onField,0,onField.Length);Array.Clear(gbaBattle,0,gbaBattle.Length);
   }
   void CountVisit(Sighting entry,string kind,string token){
@@ -3885,6 +3995,7 @@ public partial class Pilot {
    SpeciesVisits summary;
    if(!visits.TryGetValue(entry.species,out summary))visits[entry.species]=summary=new SpeciesVisits();
    summary.total++;
+   speciesRevision++;
    if(kind=="W")summary.wild++;
    if(kind=="T")summary.trainer++;
    // A replay is historical. Live visits only update the previous level
@@ -3923,7 +4034,7 @@ public partial class Pilot {
     string identity=mon!=null?Identity(original):null;
     int position=i==0?enemyLeft-1:enemyRight-1;
     if(previous!=null&&previous.identity==identity&&(!GbaTracker||previous==gbaBattle[position]))continue;
-    if(previous!=null&&NdsRows)visits[previous.species].Finish(previous);
+    if(previous!=null&&NdsRows){visits[previous.species].Finish(previous);speciesRevision++;}
     onField[i]=null;
     if(mon==null)continue;
     if(GbaTracker&&gbaBattle[position]!=null&&gbaBattle[position].identity==identity){
@@ -3957,6 +4068,7 @@ public partial class Pilot {
   void SwitchLog(string key){
    string file=key==null?null:Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
+   if(logChanging!=null)logChanging();
    if(NdsRows){branchTrainer=0;observedBranch=null;branchRevision++;}
    ResetVisits();
    Array.Clear(pendingOrigins,0,pendingOrigins.Length);
@@ -3990,6 +4102,16 @@ public partial class Pilot {
       continue;
      }
      if(fields[0]=="S"){ReplayVisit(fields);continue;}
+     if(fields[0]=="F"){
+      Guid token;
+      int dex,form;
+      if(fields.Length==3&&Guid.TryParseExact(fields[1],"N",out token)){
+       var parts=fields[2].Split(' ');
+       if(parts.Length==2&&int.TryParse(parts[0],out dex)&&int.TryParse(parts[1],out form))
+        EncounterForm(dex,form,token.ToString("N"));
+      }
+      continue;
+     }
      if(fields[0]=="U"){ReplayMoveEvent(fields);continue;}
      if(fields[0]=="W"){ReadWild(fields);continue;}
      if(fields.Length==2&&fields[0]=="B"){
@@ -4015,9 +4137,29 @@ public partial class Pilot {
      Observe(mon,fields[0]=="1");
     }
    }finally{loadingLog=false;}
-   if(merge){WriteMarks();Invalidate();}
+   if(merge){
+    WriteMarks();speciesRevision++;
+    if(refreshSpecies!=null)refreshSpecies();
+    Invalidate();
+   }
   }
   string logError="";
+  int RecordForm(long[] mon){
+   if(!NdsRows)return 0;
+   long raw=mon.Length==34||mon.Length==41?mon[mon.Length-1]:
+    (mon.Length==20||mon.Length==30)&&mon[4]==0&&mon[7]==1?mon[6]:0;
+   if(raw<=0||raw>=32)return 0;
+   int dex=(int)mon[0],form=(int)raw;
+   string[] labels;
+   return formStats.ContainsKey(VariantKey(dex,form))||
+    (appearanceNames.TryGetValue(dex,out labels)&&form<labels.Length&&!String.IsNullOrEmpty(labels[form]))?form:0;
+  }
+  string RecordSuffix(int dex,int form){
+   string[] labels;
+   if(appearanceNames.TryGetValue(dex,out labels)&&!genderPortraits.Contains(dex)&&form<labels.Length&&!String.IsNullOrEmpty(labels[form]))
+    return " · "+labels[form];
+   return form==0?"":FormSuffix(VariantKey(dex,form));
+  }
   void LogMember(long[] mon,bool foe){
    int used=(GbaTracker||NdsRows)&&foe?ObservedMoveMask(mon):0;
    long[] before=null;
@@ -4031,11 +4173,25 @@ public partial class Pilot {
    if(entry.Length==30)entry[29]=mon[29];
    Array.Copy(mon,entry,3);
    entry[5]=used;
+   // Compact TSV rows omit the live stats. Preserve the form per identity,
+   // including returns to a previously logged form with identical moves.
+   if(NdsRows){
+    int form=RecordForm(mon);
+    if(form!=0){entry[6]=form;entry[7]=1;}
+    if(loadingLog&&mon[8]>0&&mon[8]<=int.MaxValue)entry[8]=mon[8];
+   }
    if(mon[3]>=0){entry[3]=mon[3];entry[9]=1;}
    // Older logs did not store abilities. A zero marker means unknown, not slot 0.
    if(!loadingLog||mon[10]==1){entry[10]=1;entry[11]=mon[11];}
    for(int i=12;i<20;i+=2)entry[i]=mon[i];
    var line=(foe?"1":"0")+"\t"+String.Join(" ",entry);
+   if(NdsRows&&!loadingLog){
+    long[] prior;
+    if(records.TryGetValue(Identity(mon),out prior)&&RecordForm(prior)!=entry[6]&&logged.Contains(line)){
+     entry[8]=orderedLog.Count+1;
+     line=(foe?"1":"0")+"\t"+String.Join(" ",entry);
+    }
+   }
    if(!logged.Add(line)){
     if(loadingLog||used==0)return;
     used=RepeatedMoves(mon,used,before);
@@ -4057,10 +4213,15 @@ public partial class Pilot {
     logError="";
    }catch(IOException e){logError=e.Message;}catch(UnauthorizedAccessException e){logError=e.Message;}
   }
+  event Action logChanging;
   void BrowseRecords(){
-   using(var dialog=new Form{Text=UI.T("对战记录","Battle log"),Icon=FindForm().Icon,StartPosition=FormStartPosition.CenterParent,Font=Font,ClientSize=new Size(708,405)}){
-    var search=new TextBox{AccessibleName=UI.T("搜索名字、PID 或招式","Search name, PID or move")};
-    var list=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false};
+   using(var dialog=RecordBrowser())dialog.ShowDialog(this);
+  }
+  Form RecordBrowser(){
+    var owner=FindForm();
+    var dialog=new Form{Text=UI.T("对战记录","Battle log"),Icon=owner==null?null:owner.Icon,StartPosition=FormStartPosition.CenterParent,Font=Font,ClientSize=new Size(708,405)};
+    var search=new TextBox{Name="RecordSearch",AccessibleName=UI.T("搜索名字、PID 或招式","Search name, PID or move")};
+    var list=new ListView{Name="RecordRows",View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false};
     var only=new CheckBox{Text=UI.T("只看收藏","Favorites"),AutoSize=true,Anchor=AnchorStyles.Right|AnchorStyles.Top};
     var shiny=new CheckBox{Text=UI.T("异色","Shiny"),AutoSize=true,Anchor=AnchorStyles.Right|AnchorStyles.Top};
     var filters=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,WrapContents=false,FlowDirection=FlowDirection.RightToLeft,Anchor=AnchorStyles.Right|AnchorStyles.Top};
@@ -4073,62 +4234,79 @@ public partial class Pilot {
     list.Anchor=search.Anchor|AnchorStyles.Bottom;
     list.Columns.Add(UI.T("宝可梦","Pokémon"),108);list.Columns.Add("PID",94);list.Columns.Add(UI.T("异色","Shiny"),78);
     list.Columns.Add(UI.T("个体值","IVs"),145);list.Columns.Add(UI.T("来源","Source"),65);list.Columns.Add(UI.T("已见招式","Observed moves"),148);
-    var load=new Button{Text=UI.T("导入","Import")};var save=new Button{Text=UI.T("导出","Export")};
+    var load=new Button{Name="ImportLog",Text=UI.T("导入","Import"),Enabled=recordFile!=null&&!recordReadFailed};
+    var save=new Button{Name="ExportLog",Text=UI.T("导出","Export")};
     var count=new Label{AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft};
     count.SetBounds(14,352,325,38);count.Anchor=AnchorStyles.Left|AnchorStyles.Bottom;
     load.SetBounds(448,352,115,38);save.SetBounds(575,352,119,38);
     load.Anchor=save.Anchor=AnchorStyles.Right|AnchorStyles.Bottom;UI.PrimaryButton(save);
     dialog.Controls.AddRange(new Control[]{search,list,count,load,save});
     Button bySpecies=null;
+    string returnIdentity=null;
+    int returnTop=0;
     if(NdsRows){
      count.Width=284;
      bySpecies=new Button{Name="BrowseSpecies",Text=UI.T("遇见记录","Encounters")+"  ›",Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
      bySpecies.SetBounds(310,352,126,38);
      dialog.Controls.Add(bySpecies);
-     Action<int> browse=slot=>{
-      var viewer=TrackedSpeciesPage(slot);
+     Action<long[]> browse=member=>{
+      returnIdentity=member==null?null:Identity(member);
+      returnTop=list.TopItem==null?0:list.TopItem.Index;
+      var viewer=member==null?TrackedSpeciesPage(0):EncounterPage((int)member[0],member);
       foreach(Control control in dialog.Controls)control.Visible=false;
       dialog.Controls.Add(viewer);viewer.BringToFront();viewer.SelectNextControl(null,true,true,true,false);
      };
-     bySpecies.Click+=(s,e)=>browse(0);
+     bySpecies.Click+=(s,e)=>browse(null);
      list.ItemActivate+=(s,e)=>{
-      if(list.SelectedItems.Count==1&&list.SelectedItems[0].Tag!=null)browse((int)list.SelectedItems[0].Tag);
+      if(list.SelectedItems.Count==1&&list.SelectedItems[0].Tag!=null)browse((long[])list.SelectedItems[0].Tag);
      };
     }
     Action populate=()=>{
+     int nameWidth=108;
      list.BeginUpdate();list.Items.Clear();
      try{
       foreach(var pair in records){
        var mon=pair.Value;
        bool marked=bookmarks.Contains((int)mon[0]);
        if(only.Checked&&!marked||shiny.Checked&&!IsShiny(mon))continue;
-       string[] cols={(marked?"♥ ":"")+species[int.Parse(stats[mon[0]-1].Split()[0])-1],mon[1].ToString("X8"),RecordShiny(mon),hideValues&&encountered.Contains(pair.Key)?"—":IvText(mon[3]),
+       string[] cols={(marked?"♥ ":"")+species[int.Parse(stats[mon[0]-1].Split()[0])-1]+(NdsRows?RecordSuffix((int)mon[0],RecordForm(mon)):""),mon[1].ToString("X8"),RecordShiny(mon),hideValues&&encountered.Contains(pair.Key)?"—":IvText(mon[3]),
         encountered.Contains(pair.Key)?UI.T("对手","Foe"):UI.T("队伍","Party"),String.Join("  ",history[pair.Key])};
-       if(String.Join(" ",cols).IndexOf(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0)
-        list.Items.Add(new ListViewItem(cols){Tag=encountered.Contains(pair.Key)?(object)(int)mon[0]:null});
+       if(String.Join(" ",cols).IndexOf(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0){
+        if(NdsRows)nameWidth=Math.Max(nameWidth,TextRenderer.MeasureText(cols[0],list.Font).Width+12);
+        list.Items.Add(new ListViewItem(cols){Name=pair.Key,Tag=encountered.Contains(pair.Key)?mon:null});
+       }
       }
+      if(NdsRows)list.Columns[0].Width=Math.Min(260,nameWidth);
       count.Text=logError.Length>0?logError:list.Items.Count+UI.T(" 条记录"," records");
      }finally{list.EndUpdate();}
     };
     dialog.ControlRemoved+=(s,e)=>{
      if(e.Control.Name!="TrackedSpecies"||dialog.Disposing||dialog.IsDisposed)return;
      foreach(Control control in dialog.Controls)control.Visible=true;
-     populate();bySpecies.Focus();
+     populate();
+     if(returnIdentity!=null&&list.Items.ContainsKey(returnIdentity)){
+      var selected=list.Items[returnIdentity];
+      list.TopItem=list.Items[Math.Min(returnTop,list.Items.Count-1)];
+      selected.Selected=selected.Focused=true;selected.EnsureVisible();list.Focus();
+     }else bySpecies.Focus();
     };
     load.Click+=(o,e)=>{using(var picker=new OpenFileDialog{Filter="PokeRNGPilot (*.tsv)|*.tsv"}){
-     if(picker.ShowDialog(dialog)==DialogResult.OK){ReadRecords(picker.FileName,true);populate();}
+     if(picker.ShowDialog(dialog)==DialogResult.OK&&!dialog.IsDisposed){ReadRecords(picker.FileName,true);populate();}
     }};
     save.Click+=(o,e)=>{using(var picker=new SaveFileDialog{Filter="PokeRNGPilot (*.tsv)|*.tsv",FileName="battle.tsv"}){
-     if(picker.ShowDialog(dialog)!=DialogResult.OK)return;
+     if(picker.ShowDialog(dialog)!=DialogResult.OK||dialog.IsDisposed)return;
      try{
-     if(recordReadFailed&&String.Equals(picker.FileName,recordFile,StringComparison.OrdinalIgnoreCase))return;
-     Atomic(picker.FileName,System.Text.Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,EntriesWithMarks())+Environment.NewLine));
+      if(recordReadFailed&&String.Equals(picker.FileName,recordFile,StringComparison.OrdinalIgnoreCase))return;
+      ExportRecords(picker.FileName);
     }catch(Exception ex){MessageBox.Show(dialog,ex.Message);}
     }};
     shiny.CheckedChanged+=(o,e)=>populate();
     only.CheckedChanged+=(o,e)=>populate();
-    search.TextChanged+=(o,e)=>populate();populate();dialog.ShowDialog(this);
-   }
+    search.TextChanged+=(o,e)=>populate();populate();
+    // A file picker can pump a trainer change while the log is open.
+    logChanging+=dialog.Dispose;
+    dialog.Disposed+=(o,e)=>logChanging-=dialog.Dispose;
+    return dialog;
   }
   const int ExtrasStart=200;
   readonly string[] extraTitles={
@@ -4179,7 +4357,11 @@ public partial class Pilot {
    string id=Identity(mon);records[id]=mon;
    List<HistoryEntry> events;
    if(!history.TryGetValue(id,out events))history[id]=events=new List<HistoryEntry>();
-   if(foe&&NdsRows)levelBySpecies[(int)mon[0]]=(int)mon[2];
+   if(foe&&NdsRows){
+    int prior;
+    if(!levelBySpecies.TryGetValue((int)mon[0],out prior)||prior!=mon[2])speciesRevision++;
+    levelBySpecies[(int)mon[0]]=(int)mon[2];
+   }
    if(foe&&encountered.Add(id)){
     int dex=int.Parse(stats[mon[0]-1].Split()[0]);
     seen.Add(new HistoryEntry(dex,"Lv."+mon[2]+"   "+species[dex-1]+"    "+mon[1].ToString("X8")));
@@ -4241,7 +4423,7 @@ public partial class Pilot {
     footerPage=(shown+1)%3;if(CurrentFooter!=shown)Invalidate();
    };
    SetupOptions();
-   MouseLeave+=(o,e)=>{HideHoverGrids();tip.SetToolTip(this,"");tabPointer=-1;detailPointer=null;hover=-1;Invalidate();};
+   MouseLeave+=(o,e)=>{fieldRowHovered=false;HideHoverGrids();tip.SetToolTip(this,"");tabPointer=-1;detailPointer=null;hover=-1;Invalidate();};
    MouseWheel+=(o,e)=>{
     if(e.Delta==0||optionsPanel!=null||dexPanel!=null)return;
     if(counterPanel!=null){
@@ -4271,7 +4453,7 @@ public partial class Pilot {
     if(coverageDrag>=0){SeekCoverage(BodyPoint(e.X,e.Y).Y);return;}
     tabPointer=-1;detailPointer=null;
     int hit=Hit(e.X,e.Y);
-    memberPointer=e.Location;
+    memberPointer=e.Location;fieldRowHovered=false;
     if(page==ViewPage.Home&&detail>=0&&(hit==48||hit>=TargetRowHit&&hit<TargetRowHit+9))detailPointer=e.Location;
     if(hit!=hover){
      if(hit==NdsRouteHit||hover==NdsRouteHit)previewRoute=0;
@@ -4302,11 +4484,7 @@ public partial class Pilot {
     if(MemberHoverHit(hit))msg=MemberHint(hit);
     if(page==ViewPage.Battle&&fieldPage>0){
      int row=FieldEffectAt(BodyPoint(e.X,e.Y).Y);
-     if(row>=0){
-      msg=fieldEffects[row];
-      if(hit>FieldAbilityHit&&hit<=FieldAbilityHit+abilities.Length)msg+=Environment.NewLine+UI.T("特性","Ability")+" · "+abilities[hit-FieldAbilityHit-1];
-      if(hit>=1000&&hit<SourceHit)msg+=Environment.NewLine+UI.T("查看招式 · ","Move details · ")+moves[hit-1000];
-     }
+     if(row>=0){fieldRowHovered=true;msg=FieldRowHint(row,hit);}
     }
     if(hit==77)msg=FieldSummary+UI.T(" · 查看场上状态"," · View effects");
     if(hit>FieldScopeHit&&hit<=FieldScopeHit+8){
@@ -4374,6 +4552,7 @@ public partial class Pilot {
     if(tip.GetToolTip(this)!=msg)tip.SetToolTip(this,msg);
    };
    MouseDown+=(o,e)=>{
+    if(fieldRowHovered){fieldRowHovered=false;tip.SetToolTip(this,"");}
     int bagStart=bagGridActive?BagGridStart/6:0;
     HideHoverGrids();
     Focus();
@@ -5153,6 +5332,7 @@ public partial class Pilot {
    var lastPair=triple==null?new string[0]:triple.Split(new[]{' '},3);
    bool multiTriple=extra.Length==3&&extra[1]=="-1"&&lastPair.Length==3&&lastPair[1]=="-1";
    if((partner<0&&!tripleLayout)||lastPair.Length!=3||!int.TryParse(lastPair[1],out thirdPartner)||thirdPartner<0||thirdPartner>=6||thirdPartner==partner||thirdPartner==active||IsPartyEgg(thirdPartner))thirdPartner=-1;
+   observedForms.Clear();
    for(int i=0;i<slots.Length;i++){
     var parts=(i<7?data[2+i]:i==8?(thirdPartner>=0||multiTriple||tripleLayout&&lastPair.Length==3?lastPair[2]:"-"):extra.Length==3?extra[2]:"-").Split(' ');slots[i]=null;
     if(i<6)eggMembers[i]=null;
@@ -5166,6 +5346,10 @@ public partial class Pilot {
      if(showEggData)slots[i]=a;
      continue;
     }
+    // Gen V ChangeForm also mutates the battle copy of the party. Only
+    // a matched live battler below may reapply a battle-only form.
+    if(generation==5&&(a.Length==34||a.Length==41)&&(a[0]==351||a[0]==421||a[0]==555||a[0]==648))
+     a[a.Length-1]=0;
     long[] observation=a;
     if(generation>=6&&a.Length==44){
      long first=a[41],second=a[42],skill=a[43];
@@ -5187,6 +5371,14 @@ public partial class Pilot {
        observation=(long[])a.Clone();
        Array.Copy(live,6,observation,11,9);
        observation[40]=live[15];
+       string prefix="original4 "+i+" "+a[1]+" "+a[0]+" "+a[29]+" ";
+       string saved=Array.Find(data,line=>line.StartsWith(prefix,StringComparison.Ordinal));
+       long[] original;
+       if(saved!=null&&Numbers(saved.Substring(prefix.Length).Split(),out original)&&original.Length==6&&
+          original[5]>=0&&original[5]<=536&&Array.FindIndex(original,0,5,v=>v<1||v>999)<0){
+        Array.Copy(original,0,observation,5,5);
+        observation[20]=original[5];
+       }
       }
       if(generation==5&&live.Length>=9){
        // Do not persist temporary ability, held item or form changes.
@@ -5227,12 +5419,22 @@ public partial class Pilot {
     reportedGbaMove=i>=6&&usedEvent!=null&&usedEvent[0]==i&&usedEvent[1]==a[1]?(int)usedEvent[2]:0;
     if(observation!=a)originalMembers[a]=observation;
     Observe(observation,i>=6);
+    if(i>=6&&NdsRows&&(observation.Length==34||observation.Length==41)&&
+       observation[observation.Length-1]>=0&&observation[observation.Length-1]<32){
+     int dex=(int)observation[0];
+     // The species browser follows the last form seen on the field.
+     // A transformed opponent still belongs to its original record.
+     long[] shown=BattleSpecies(a)==dex?a:observation;
+     observedForms[dex]=AppearanceIndex(shown,dex);
+    }
     reportedGbaMove=0;
     if(wildEncounter&&i>=6&&liveBattlers.ContainsKey(a)){
      TrackWild(observation);
      if(NdsRows&&a[10]>0&&observation[3]>=0)wildRouteSlots|=1<<i;
     }
    }
+   // Match the last observed level when two opponents share a species.
+   foreach(var pairForm in observedForms)EncounterForm(pairForm.Key,pairForm.Value,null);
    if((GbaTracker||NdsRows)&&FirstFoe<0)ClearBattleMoves();
    if(hoenn||kanto||NdsRows){
     redrawTeam|=ReadTrainerActive(NdsRows?trainerOrder:foeOrder,trainerGear);
@@ -5314,6 +5516,7 @@ public partial class Pilot {
    else{
     ReadField(fieldStatus,sideStatus,effects,delayed,terrainLine,wrappedLine,escapeLine);
     AddBattlerEffects(previousFieldPage,generation==4&&delayed!=null&&delayed.Split(' ').Length==25);
+    AddWeatherEffects();
    }
    if(FirstFoe<0||fieldScope>=0&&EffectRow(0)<0)fieldScope=-1;
    if(fieldPage>0)fieldPage=Math.Min(fieldPage,EffectPages);
@@ -5329,6 +5532,7 @@ public partial class Pilot {
    AdvanceGbaButtons(data[0]);
    RecordHp();
    if(refreshChart!=null)refreshChart();
+   if(refreshSpecies!=null)refreshSpecies();
    if(!ViewingGhost&&ViewedMember==null){
     pick=LeadMember!=null?PartyLead:Math.Max(0,FirstFoe);detail=-1;
    }
@@ -5337,6 +5541,7 @@ public partial class Pilot {
    RefreshDefenseGrid();
    RefreshStatHover();
    RefreshMemberHover();
+   RefreshFieldHover();
    if(hover==VisitHit){
     string hint=VisitHint();
     if(hint.Length==0){hover=-1;Cursor=Cursors.Default;}

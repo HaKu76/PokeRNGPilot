@@ -722,6 +722,13 @@ internal sealed class PartyReader {
    (status&(1u<<26))!=0?1u+((d>>8)&3):0u};
   entry.CopyTo(values,position*entry.Length);
  }
+ // DP overlay 11, 0223E3A0..0223E65E and 0223F2C4. Only temporary
+ // weather consumes weatherTurns. Other field states can retain an old value.
+ internal static bool ValidField4(long mask,long turns){
+  if(mask<0||mask>=0x80000||((mask>>12)&7)>5||(mask>>16)>5||turns<0||turns>uint.MaxValue)return false;
+  long weather=mask&0x80ff;
+  return (weather&(weather-1))==0&&((weather&0x55)==0||turns>=1&&turns<=8);
+ }
  static void FieldEffects4(byte[] ram,int field,int count,List<string> lines){
   // FieldConditionData ends at +0x3c, followed by two masks and two 8-byte SideConditionData.
   if(field<0||field>ram.Length-0x54)return;
@@ -891,8 +898,12 @@ internal sealed class PartyReader {
   if(field<0||(field&3)!=0||field>ram.Length-0x168||Math.Abs(team-field-0x40000)>0x4000)return -1;
   if(getter<0||(getter&1)!=0||getter>ram.Length-12||U32(ram,getter)!=0x18410089||
      U32(ram,getter+4)!=0x00802052||U32(ram,getter+8)!=0x47705808)return -1;
+  // Verify the entire weather countdown, including the decrement and clear.
+  // A partly overwritten overlay may still have a valid wrapper and getter.
   if(U32(ram,pos+0x88)!=0x2a006802||U32(ram,pos+0x8c)!=0x6841d00b||
-     U32(ram,pos+0x90)!=0xd00829ff||U32(ram,pos+0xa4)!=0x20004770)return -1;
+     U32(ram,pos+0x90)!=0xd00829ff||U32(ram,pos+0x94)!=0x60411e49||
+     U32(ram,pos+0x98)!=0x0611d105||U32(ram,pos+0x9c)!=0x21000e0a||
+     U32(ram,pos+0xa0)!=0x1c106001||U32(ram,pos+0xa4)!=0x20004770)return -1;
   return field;
  }
  int LocateField5(byte[] ram,int team){
@@ -1032,11 +1043,9 @@ internal sealed class PartyReader {
   string fieldLine=null;
   if(four&&fieldAt>=0&&fieldAt<=ram.Length-0x54){
    uint mask=U32(ram,fieldAt),turns=U32(ram,fieldAt+4);
-   int weather=(int)(mask&255);
-   if(mask<0x80000&&((mask>>12)&7)<=5&&(mask>>16)<=5&&turns<=8&&
-      (weather==0||(weather&(weather-1))==0)){
+   if(ValidField4(mask,turns)){
     gravity=(mask&0x7000)!=0;
-    fieldLine="field4 "+mask+" "+turns;
+    fieldLine="field4 "+mask+" "+((mask&0x55)!=0?turns:0);
    }
   }
   var visible5=new Dictionary<int,int>();
@@ -1144,8 +1153,12 @@ internal sealed class PartyReader {
    if(!switching5&&Array.Exists(offsets,n=>ram[stage+n]>12))continue;
    string condition=null;
    if(four){
-    string liveData=Battle4(ram,stage,member,fields,opponent?6+position/2:slot-2,gravity,recovered,out condition);
+    int position4=opponent?6+position/2:slot-2;
+    // Battle4 overwrites the party stats and held item for display.
+    string original4=String.Join(" ",fields,5,5)+" "+fields[20];
+    string liveData=Battle4(ram,stage,member,fields,position4,gravity,recovered,out condition);
     if(liveData!=null){
+     battlers.Add("original4 "+position4+" "+fields[1]+" "+fields[0]+" "+fields[29]+" "+original4);
      identities[position]=new Identity4{address=member,pid=uint.Parse(fields[1]),ot=uint.Parse(fields[29])};
      battlers.Add(liveData);
      Volatile4(ram,stage-0x18,volatile4,position);
@@ -1301,11 +1314,11 @@ internal sealed class PartyReader {
    }
    battlers.Add("volatile5 "+String.Join(" ",timed5));
   }
-  if(fieldLine!=null&&battlers.Count>=2){
+  if(fieldLine!=null&&(identities[0]!=null||identities[2]!=null)&&(identities[1]!=null||identities[3]!=null)){
    int count=double4||second>=0?4:2;
    FieldEffects4(ram,fieldAt,count,battlers);
    // BattleContext.totalTurns at +0x150, field mask at +0x180.
-   if(fieldAt>=0x30&&battlers.Exists(v=>v.StartsWith("active4 6 "))){
+   if(fieldAt>=0x30){
     uint completed=U32(ram,fieldAt-0x30);
     if(completed<10000)battlers.Add("battle-turn "+(completed+1));
    }

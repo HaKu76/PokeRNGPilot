@@ -1506,15 +1506,19 @@ public partial class Pilot {
    if(levelGrid.GetToolTip(this)!=text)levelGrid.SetToolTip(this,text);
    return true;
   }
-  void LearnHeader(int dex,int level){
-   if(headerDex==dex&&headerLevel==level)return;
+  string LevelUpData(int dex){
    if(book==null)book=new DexBook(dexVersion,stats);
-   headerDex=dex;headerLevel=level;upcoming=0;moveLevels.Clear();upcomingMoves.Clear();
-   var levels=new List<string>();
-   int reached=0;
    string[] row;
    string learned;
    if(!formLevels.TryGetValue(dex,out learned)&&book.pokemon.TryGetValue(dex,out row))learned=row[5];
+   return learned;
+  }
+  void LearnHeader(int dex,int level){
+   if(headerDex==dex&&headerLevel==level)return;
+   string learned=LevelUpData(dex);
+   headerDex=dex;headerLevel=level;upcoming=0;moveLevels.Clear();upcomingMoves.Clear();
+   var levels=new List<string>();
+   int reached=0;
    if(learned!=null){
     foreach(var pair in learned.Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){
      var fields=pair.Split(':');

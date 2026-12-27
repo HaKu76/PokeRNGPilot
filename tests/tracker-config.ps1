@@ -459,6 +459,22 @@ function Test-StatsPages($p,$t,$f,$code){
    if($list4.Items.Count -ne $expectedCount -or $list4.Bottom -gt $more4[0].Top){throw "Record details $code"}
    $statsView.DrawToBitmap($statsBitmap,$statsView.ClientRectangle)
    if($env:PRP_PREVIEW_DIR){$statsBitmap.Save("$env:PRP_PREVIEW_DIR/details4-$code.png")}
+   $fields4=$t.GetProperty('StatFields',$f).GetValue($p,$null)
+   $fieldName4=$fields4[0].GetType().GetField('name',$f)
+   $target4=$fieldName4.GetValue($fields4[$list4.Items[5]])
+   foreach($letter in $target4.ToLowerInvariant().ToCharArray()){
+    $event4=[Windows.Forms.KeyPressEventArgs]::new($letter)
+    [Windows.Forms.Control].GetMethod('OnKeyPress',$f).Invoke($list4,@($event4))
+   }
+   if($list4.SelectedIndex -lt 0 -or $fieldName4.GetValue($fields4[$list4.SelectedItem]) -ne $target4){throw "Record keyboard lookup $code"}
+   $t.GetMethod('RecordHint',$f).Invoke($p,@(0))
+   $tip4=$t.GetField('tip',$f).GetValue($p)
+   $hint4=$tip4.GetToolTip($list4)
+   $detail4=$t.GetField('details5',$f).GetValue($p)
+   $detail4[0]++
+   $t.GetMethod('RefreshRecordList5',$f).Invoke($p,@())
+   if(!$hint4 -or $tip4.GetToolTip($list4) -eq $hint4){throw "Stale counter tooltip $code"}
+   $detail4[0]--
   }
   $click.Invoke($statsView.Controls.Find("counter0",$true)[0],@([EventArgs]::Empty))
   if($page.ForeColor -ne $caption){throw "Stats overview $code"}

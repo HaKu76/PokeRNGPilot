@@ -164,6 +164,25 @@ def verify(path, profiles, folder=None):
     assert getter & 1 and 0 <= offset <= len(data) - 12, code
     # The field flag table is indexed by four-byte words at field + 0x148.
     assert data[offset:offset+12] == bytes.fromhex("890041185220800008587047"), code
+    # IRDO 021D5B9C: set the flag, store the condition at +0x28 and
+    # clear elapsed turns at +0x48. Follow the actual calls from the
+    # eight-slot update loop, not offsets specific to the English game.
+    setter = bytes.fromhex("0120a100b8516a1808984a21906200209064")
+    assert data[wrapper+0xe8:wrapper+0xe8+len(setter)] == setter, code
+    loop = bytes.fromhex("1dd0a0003518281c28300068")
+    assert data.count(loop) == 1, code
+    update = data.index(loop)
+    assert branch(update-6) == offset, code
+    duration = branch(update+12)
+    # Kinds 2 and 4 return duration bits 3..8.
+    assert data[duration:duration+36] == bytes.fromhex(
+        "0fb400984107c005490f800e022903d10006000e04b07047042903d10006000e04b07047"
+    ), code
+    # Increment elapsed, compare it to duration, and clear the condition,
+    # counter and flag together on expiry.
+    assert data[update+16:update+30] == bytes.fromhex("002814d0a96c491ca96481420fd3"), code
+    clear = branch(update+48)
+    assert data[clear+18:clear+34] == bytes.fromhex("a91988624a208c6480000c5020300c50"), code
     if folder is not None:
         # Pass only the loaded overlay to the compiled reader, never a save.
         name = f"{code}_{overlay.ramAddress-0x2000000}_{profiles[code]-0x2000000}_{field-0x2000000}_{wrapper}.bin"
