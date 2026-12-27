@@ -1172,6 +1172,61 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
  $p=[Activator]::CreateInstance($t,@($code))
  try{
   $t.GetField('recordRoot',$f).SetValue($p,"$tmp/$code")
+  $openStats=$t.GetMethod('ShowCounters',$f)
+  $statsPanel=$t.GetField('counterPanel',$f)
+  $statsIndex=$t.GetField('counterTab',$f)
+  $statsTabs=$t.GetField('counterTabs',$f)
+  $keyStats=$t.GetMethod('ProcessCmdKey',$f)
+  $openStats.Invoke($p,@())
+  $nTabs=$statsTabs.GetValue($p).Count
+  if($nTabs -lt 2){throw "Missing statistics tabs $code"}
+  $keyArgs=@((New-Object Windows.Forms.Message).PSObject.BaseObject,[Windows.Forms.Keys]'Control,Shift,Tab')
+  if(!$keyStats.Invoke($p,$keyArgs) -or $statsIndex.GetValue($p) -ne ($nTabs-1)){throw "Statistics reverse $code"}
+  $keyArgs[1]=[Windows.Forms.Keys]'Control,Tab'
+  if(!$keyStats.Invoke($p,$keyArgs) -or $statsIndex.GetValue($p) -ne 0){throw "Statistics wrap $code"}
+  $keyArgs[1]=[Windows.Forms.Keys]::Escape
+  if(!$keyStats.Invoke($p,$keyArgs) -or $statsPanel.GetValue($p) -or $statsTabs.GetValue($p).Count){throw "Statistics escape $code"}
+  $openStats.Invoke($p,@())
+  if($statsTabs.GetValue($p).Count -ne $nTabs){throw "Statistics duplicated $code"}
+  $padEnabled=$t.GetField($(if($code -match '^(AX|BP)'){'gbaPad'}else{'ndsPad'}),$f)
+  $wasEnabled=$padEnabled.GetValue($p)
+  $padEnabled.SetValue($p,$true)
+  $statsPad=$t.GetMethod('HandlePad',$f)
+  $statsPad.Invoke($p,@(0))
+  $statsPad.Invoke($p,@(256))
+  if($statsIndex.GetValue($p) -ne 1){throw "Statistics pad $code"}
+  $statsPad.Invoke($p,@(768))
+  $statsPad.Invoke($p,@(0))
+  $padEnabled.SetValue($p,$wasEnabled)
+  $t.GetField("previousPad",$f).SetValue($p,-1)
+  if($statsPanel.GetValue($p)){throw "Statistics pad exit $code"}
+  $openStats.Invoke($p,@())
+  $stepStats=$t.GetField('stepCounterPage',$f).GetValue($p)
+  $statsWindow=$statsPanel.GetValue($p)
+  if($code -match '^(AD|AP|CP|IP)'){
+   $stepStats.Invoke(1)
+   $stepStats.Invoke(1)
+   $fourNext=$statsWindow.Controls['moreStats4']
+   if($fourNext.Text -notlike '*2/2*'){throw "Statistics first page $code"}
+   $stepStats.Invoke(1)
+   if($fourNext.Text -notlike '*1/2*'){throw "Statistics records $code"}
+   $stepStats.Invoke(1)
+   if($statsIndex.GetValue($p) -ne 3){throw "Statistics trainer $code"}
+   $stepStats.Invoke(-1)
+   if($fourNext.Text -notlike '*1/2*'){throw "Statistics reverse records $code"}
+   $stepStats.Invoke(-1)
+   if($fourNext.Text -notlike '*2/2*'){throw "Statistics reverse first $code"}
+  }
+  if($code -match '^IR[ED]'){
+   $stepStats.Invoke(-1)
+   $pwtButton=$statsWindow.Controls['pwtSection']
+   $typeCaption=$pwtButton.Text
+   $stepStats.Invoke(-1)
+   if($statsIndex.GetValue($p) -ne 3 -or $typeCaption -eq $pwtButton.Text){throw "Statistics tournaments $code"}
+   $stepStats.Invoke(1)
+   if($typeCaption -ne $pwtButton.Text){throw "Statistics types $code"}
+  }
+  $statsWindow.Dispose()
   if($code -match '^(AX|BP)'){
    $probe3=[Activator]::CreateInstance($t,@($code))
    try{
@@ -6715,6 +6770,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      if($extraStats.Text -match '2/'){throw "Stale 2-page navigation $code"}
      $switchCounts.Invoke($p,(,@($liveRows -match '^counts5 ')[0]))
      if($extraStats.Text -notmatch '2/3'){throw "Missing second page $code"}
+     $step5=$t.GetField('stepCounterPage',$f).GetValue($p)
+     $step5.Invoke(1)
+     if($extraStats.Text -notmatch '3/3'){throw "Statistics next via pad $code"}
+     $step5.Invoke(-1)
+     if($extraStats.Text -notmatch '2/3'){throw "Statistics previous via pad $code"}
      $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "links-$code.png"))}

@@ -1054,6 +1054,23 @@ public partial class Pilot {
   }
   string counterReport;
   Panel counterPanel;
+  readonly List<Action> counterTabs=new List<Action>();
+  int counterTab;
+  Action<int> stepCounterPage;
+  void StepCounterTab(int direction){
+   if(counterTabs.Count==0)return;
+   counterTabs[(counterTab+direction+counterTabs.Count)%counterTabs.Count]();
+  }
+  void BindCounterTab(Button button,Action select){
+   int index=counterTabs.Count;
+   Action open=()=>{
+    counterTab=index;
+    tip.SetToolTip(counterPanel,null);
+    select();
+   };
+   counterTabs.Add(open);
+   button.Click+=(o,e)=>open();
+  }
   int CubeWalletFields{get{return gameGroup=="GC6"?3:2;}}
   void ReadCounters(string line){
    if(counterReport==line)return;
@@ -1109,6 +1126,10 @@ public partial class Pilot {
   }
   void ShowCounters(){
    if(counterPanel!=null)return;
+   HideHoverGrids();
+   hover=-1;
+   tip.SetToolTip(this,null);
+   counterTab=0;
    var view=counterPanel=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(28,28,31)};
    var close=new Button{Text=UI.T("返回","Back"),Dock=DockStyle.Right,Width=60,FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(53,53,57)};
    close.FlatAppearance.BorderSize=0;
@@ -1123,7 +1144,7 @@ public partial class Pilot {
    };
    view.MouseMove+=(o,e)=>hintAt(e.Location);
    view.MouseLeave+=(o,e)=>hintAt(new Point(-1,-1));
-   view.Disposed+=(o,e)=>{tip.SetToolTip(view,null);updateCounterNavigation=null;counterPanel=null;};
+   view.Disposed+=(o,e)=>{tip.SetToolTip(view,null);updateCounterNavigation=null;stepCounterPage=null;counterTabs.Clear();counterPanel=null;Invalidate();};
    var names=UI.T("存档次数|步数|对战总数|野生对战|训练家对战|捕获数|垂钓遇敌|宝可梦中心|在家休息|碎岩|挣扎|购物次数",
     "Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Hooked|Pokémon Center|Rest at home|Rock Smash|Struggle|Purchases").Split('|');
    int pageStart=0;
@@ -1171,10 +1192,14 @@ public partial class Pilot {
     extra.CopyTo(names,24);
    }
    Button moreStats=null;
+   Func<int[]> pages=null;
+   Action<int> showMore=null;
+   Action toggleRecords=null,toggleTournament=null;
+   bool recordsShown=false;
    if(generation>=5){
     moreStats=new Button{Name="moreStats"+generation,Text=UI.T("更多统计","More"),Dock=DockStyle.Bottom,Height=26,FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(53,53,57)};
     moreStats.FlatAppearance.BorderSize=0;
-    Func<int[]> pages=()=>{
+    pages=()=>{
      if(generation==5){
       if(counts5==null||counts5.Length<24)return new[]{5};
       return details5==null?new[]{5,6}:new[]{5,6,7};
@@ -1192,16 +1217,19 @@ public partial class Pilot {
       current<0||current+1==availablePages.Length?"‹  "+UI.T("常用统计","Overview"):
       UI.T("下一页","Next")+"   "+(current+2)+"/"+availablePages.Length+"  ›";
     };
-    moreStats.Click+=(o,e)=>{
-     var availablePages=pages();
-     int current=Array.IndexOf(availablePages,pageStart);
-     pageStart=pageStart==0?availablePages[0]:current<0||current+1==availablePages.Length?0:availablePages[current+1];
+    showMore=target=>{
+     pageStart=target;
      if(generation==5){
       recordList5.Visible=pageStart==7;
       if(pageStart==7)recordList5.Focus();
      }
      updateCounterNavigation();
      view.Invalidate();
+    };
+    moreStats.Click+=(o,e)=>{
+     var availablePages=pages();
+     int current=Array.IndexOf(availablePages,pageStart);
+     showMore(pageStart==0?availablePages[0]:current<0||current+1==availablePages.Length?0:availablePages[current+1]);
     };
     view.Controls.Add(moreStats);
    }
@@ -1212,9 +1240,11 @@ public partial class Pilot {
     Action place=()=>list.SetBounds(0,header.Height,view.ClientSize.Width,Math.Max(0,view.ClientSize.Height-header.Height-next.Height));
     view.Controls.Add(list);view.Controls.Add(next);
     view.Resize+=(o,e)=>place();place();
-    next.Click+=(o,e)=>{
-     list.Visible=!list.Visible;
-     next.Text=list.Visible?"‹  "+UI.T("更多统计","More")+"  1/2":UI.T("下一页","Next")+"  2/2  ›";
+    next.Click+=(o,e)=>toggleRecords();
+    toggleRecords=()=>{
+     recordsShown=!recordsShown;
+     list.Visible=recordsShown;
+     next.Text=recordsShown?"‹  "+UI.T("更多统计","More")+"  1/2":UI.T("下一页","Next")+"  2/2  ›";
      if(list.Visible)list.Focus();
     };
    }
@@ -1243,19 +1273,19 @@ public partial class Pilot {
      strip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/titles.Length));
      var tab=new Button{Name="counter"+i,Text=titles[i],Dock=DockStyle.Fill,FlatStyle=FlatStyle.Flat,Margin=Padding.Empty,ForeColor=i==0?Color.Gold:Color.White,BackColor=Color.FromArgb(53,53,57)};
      tab.FlatAppearance.BorderSize=0;
-     tab.Click+=(o,e)=>{pageStart=(records4||GbaTracker)&&index>=2?(index==titles.Length-1?24:12):index;
+     BindCounterTab(tab,()=>{pageStart=(records4||GbaTracker)&&index>=2?(index==titles.Length-1?24:12):index;
       if(GbaTracker||generation==6||generation==7){
        if(generation>=6&&index==titles.Length-1)pageStart=48;
        recordList5.Visible=GbaTracker?pageStart==12:pageStart==48;
        if(pageStart==12||pageStart==48)recordList5.Focus();
       }
       if(records4){
-       recordList5.Visible=false;
+       recordsShown=false;recordList5.Visible=false;
        var next=view.Controls["moreStats4"];
        next.Visible=pageStart==12;next.Text=UI.T("下一页","Next")+"  2/2  ›";
       }
       if(moreStats!=null){moreStats.Visible=index==0;strip.Controls["counter0"].Text=UI.T("常用统计","Overview");moreStats.Text=UI.T("更多统计","More");}
-      foreach(Control c in strip.Controls)c.ForeColor=c==tab?Color.Gold:Color.White;view.Invalidate();};
+      foreach(Control c in strip.Controls)c.ForeColor=c==tab?Color.Gold:Color.White;view.Invalidate();});
      strip.Controls.Add(tab,i,0);
     }
     header.Controls.Add(strip);strip.BringToFront();FitCounterHeader(strip,close);
@@ -1269,7 +1299,8 @@ public partial class Pilot {
     var section=new Button{Dock=DockStyle.Bottom,Visible=false,Height=26,Name="pwtSection",FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(53,53,57)};
     section.FlatAppearance.BorderSize=0;
     string nextTypes=UI.T("查看属性赛  ›","Type tournaments  ›");
-    section.Click+=(o,e)=>{
+    section.Click+=(o,e)=>toggleTournament();
+    toggleTournament=()=>{
      pageStart=pageStart==3?4:3;
      section.Text=pageStart==3?nextTypes:UI.T("‹  返回综合赛","‹  Other tournaments");
      view.Invalidate();
@@ -1282,12 +1313,12 @@ public partial class Pilot {
      tabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/labels.Length));
      var button=new Button{Name="counter"+tab,Text=labels[i],Dock=DockStyle.Fill,Margin=Padding.Empty,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(53,53,57),ForeColor=tab==0?Color.Gold:Color.White};
      button.FlatAppearance.BorderSize=0;
-     button.Click+=(o,e)=>{
+     BindCounterTab(button,()=>{
       details.Visible=false;pageStart=tab;moreStats.Visible=tab==0;tabs.Controls["counter0"].Text=UI.T("常用统计","Overview");moreStats.Text=UI.T("更多统计","More");
       if(HasPwt){section.Visible=tab==3;section.Text=nextTypes;}
       foreach(Control child in tabs.Controls)child.ForeColor=child==button?Color.Gold:Color.White;
       view.Invalidate();
-     };
+     });
      tabs.Controls.Add(button,i,0);
     }
     header.Controls.Add(tabs);tabs.BringToFront();FitCounterHeader(tabs,close);
@@ -1438,6 +1469,30 @@ public partial class Pilot {
     }
    };
    view.Resize+=(o,e)=>view.Invalidate();
+   // Page through the current section before moving to the adjacent tab.
+   // Reverse entry lands on that tab's last available page.
+   stepCounterPage=direction=>{
+    int[] extra=pages!=null&&(generation==5?counts5!=null:gameCounters!=null&&gameCounters.Length>=24)?pages():new int[0];
+    if(counterTab==0&&showMore!=null){
+     int current=pageStart==0?-1:Array.IndexOf(extra,pageStart);
+     int target=current+direction;
+     if(pageStart!=0&&current<0){showMore(0);return;}
+     if(target>=0&&target<extra.Length){showMore(extra[target]);return;}
+     if(target==-1&&direction<0){showMore(0);return;}
+    }
+    if(records4&&counterTab==2&&recordsShown==(direction<0)){toggleRecords();return;}
+    if(HasPwt&&counterTab==3&&pageStart==(direction<0?4:3)){toggleTournament();return;}
+    StepCounterTab(direction);
+    if(direction>0)return;
+    if(counterTab==0&&extra.Length>0)showMore(extra[extra.Length-1]);
+    else if(records4&&counterTab==2)toggleRecords();
+    else if(HasPwt&&counterTab==3)toggleTournament();
+   };
+   MouseEventHandler dismiss=(o,e)=>{if(e.Button==MouseButtons.Right)view.Dispose();};
+   view.MouseUp+=dismiss;
+   foreach(Control child in view.Controls)child.MouseUp+=dismiss;
+   foreach(Control strip in header.Controls)
+    if(strip is TableLayoutPanel)foreach(Control tab in strip.Controls)tab.MouseUp+=dismiss;
    Controls.Add(view);view.BringToFront();
   }
   bool HasRouteLocation{get{return GbaTracker||NdsRows||generation==6;}}
@@ -4041,6 +4096,10 @@ public partial class Pilot {
    MouseLeave+=(o,e)=>{HideHoverGrids();tabPointer=-1;detailPointer=null;hover=-1;Invalidate();};
    MouseWheel+=(o,e)=>{
     if(e.Delta==0||optionsPanel!=null||dexPanel!=null)return;
+    if(counterPanel!=null){
+     if(recordList5==null||!recordList5.Visible)StepCounterTab(e.Delta<0?1:-1);
+     return;
+    }
     int step=e.Delta<0?1:-1;
     if(NdsRows&&!bagOpen&&page==ViewPage.Coverage&&coverageList){
      coverageAnchor=coverageStart=Math.Max(0,Math.Min(CoverageLast,coverageStart+step));
@@ -4358,6 +4417,7 @@ public partial class Pilot {
   static readonly ViewPage[] menuPages={ViewPage.Profile,ViewPage.Home,ViewPage.Defense,ViewPage.Coverage,ViewPage.Party,ViewPage.Home,ViewPage.History,ViewPage.Seen,ViewPage.Home,ViewPage.Battle};
   bool returnToMenu;
   void BackPanel(){
+   if(counterPanel!=null){counterPanel.Dispose();return;}
    HideHoverGrids();
    if(GbaTracker&&page==ViewPage.Coverage&&coverageList)coverageList=false;
    else if(page==ViewPage.Defense&&partyReturnSlot>=0){

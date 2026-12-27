@@ -305,6 +305,13 @@ public partial class Pilot {
    if(!(gba?gbaPad:ndsPad)||pressed==0||optionsPanel!=null)return;
    // Ignore the game's soft-reset chord.
    if((keys&780)==780||(keys&15)==15)return;
+   if(counterPanel!=null){
+    int previous=PadMask(6),next=PadMask(7);
+    if((keys&(previous|next))==(previous|next)&&(pressed&(previous|next))!=0)counterPanel.Dispose();
+    else if((pressed&previous)!=0)stepCounterPage(-1);
+    else if((pressed&next)!=0)stepCounterPage(1);
+    return;
+   }
    if(dexPanel==null&&(statsOpen||detail>=0)){
     if(!statsOpen&&!bagOpen&&page==ViewPage.Home)HandleTargetPad(keys,pressed);
     return;
@@ -894,6 +901,17 @@ public partial class Pilot {
     }
    }
    if(dexPanel!=null||optionsPanel!=null)return base.ProcessCmdKey(ref msg,keyData);
+   if(counterPanel!=null){
+    if(keyData==Keys.Escape){counterPanel.Dispose();return true;}
+    if(keyData==Keys.PageUp||keyData==Keys.PageDown){
+     if(recordList5!=null&&recordList5.Focused)return base.ProcessCmdKey(ref msg,keyData);
+     stepCounterPage(keyData==Keys.PageUp?-1:1);return true;
+    }
+    if(keyData==(Keys.Control|Keys.Tab)||keyData==(Keys.Control|Keys.Shift|Keys.Tab)){
+     StepCounterTab((keyData&Keys.Shift)!=0?-1:1);return true;
+    }
+    return base.ProcessCmdKey(ref msg,keyData);
+   }
    if(ViewedMember==null&&keyData==shortcuts[7]){Extras();return true;}
    if(keyData==Keys.Escape){BackPanel();return true;}
    int which=Array.IndexOf(shortcuts,keyData);
