@@ -291,6 +291,14 @@ for _,cfg in ipairs{{true,false,0x218},{false,true,0x218},{false,false,0x228}} d
  local summarize=assert(load(volatile.." return volatileSummary","volatile","t",env))()
  assert(summarize(4)=="volatile "..("0 "):rep(33).."36 33 0 0 0 2 0 3 301 2 0")
  assert(summarize(2)=="volatile "..("0 "):rep(21).."0")
+ local baseline=summarize(4)
+ for flag=0,3 do
+  mem[d+0x18]=flag
+  assert(summarize(4)==baseline..(flag&1==1 and " 8" or ""))
+  assert(summarize(2)=="volatile "..("0 "):rep(21).."0")
+ end
+ mem[b+16+0x18]=1
+ assert(summarize(4)==baseline.." 9")
 end
 local sides=assert(source:match("(local function sideSummary.-)local function fieldSummary"))
 for _,cfg in ipairs{{true,false,512},{false,true,512},{false,false,528}} do

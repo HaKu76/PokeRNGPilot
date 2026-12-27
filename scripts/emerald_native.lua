@@ -1413,6 +1413,7 @@ end
 local function volatileSummary(n)
  local base=mons+((rs or frlg) and 0x218 or 0x228)
  local fields={}
+ local loafing=0
  for i=0,n-1 do
   local d=base+16+i*28
   fields[#fields+1]=read(base+4*i)&0xffffffff
@@ -1426,7 +1427,10 @@ local function volatileSummary(n)
   fields[#fields+1]=emu:read16(base-0x44+2*i)
   fields[#fields+1]=emu:read8(d+19)&15
   fields[#fields+1]=emu:read8(d+21)
+  -- DisableStruct.truantCounter shares the byte with truantSwitchInHack.
+  if emu:read8(d+0x18)&1~=0 then loafing=loafing|(1<<i) end
  end
+ if loafing~=0 then fields[#fields+1]=loafing end
  return "volatile "..table.concat(fields," ")
 end
 local function sideSummary()

@@ -1258,7 +1258,7 @@ public sealed partial class Library:Form {
   var people=new SortedDictionary<string,string[]>(StringComparer.Ordinal){
    {"tu",new[]{"图图犬",UI.T("提供 NGC 存档，协助测试","Provided NGC saves and helped with testing")}},
    {"xuan",new[]{"炫夜鳞",UI.T("提供五代存档测试","Provided Gen 5 saves for testing"),""}},
-   {"yu",new[]{"余裕",UI.T("AI Token 支持","AI token support")}},
+   {"yu",new[]{"余裕",UI.T("提供 NGC 存档，协助测试并提供 AI Token 支持","AI token support, NGC saves and testing assistance")}},
    {"cha",new[]{"差生文具多",UI.T("提供存档测试","Provided saves for testing")}},
    {"li",new[]{"厉害啊",UI.T("AI Token 支持","AI token support")}},
    {"qian",new[]{"千一",UI.T("AI Token 支持","AI token support")}}

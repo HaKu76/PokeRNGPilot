@@ -308,6 +308,11 @@ try{
  $cl=$cd.Controls.Find('sources',$true)[0]
  $urls=@($cl.Controls.Find('project',$true)|ForEach-Object {$_.Tag})
  if($cl.Controls.Find('contributor',$true).Count -ne 6 -or $cd.Controls.Find('filter',$true).Count){throw 'Credits roster'}
+ $yuName=[string][char]0x4f59+[char]0x88d5
+ $members=@($cl.Controls.Find('contributor',$true)|Where-Object {$_.Text -eq $yuName})
+ if($members.Count -ne 1){throw 'Special thanks contributor missing or repeated'}
+ $reason=$cl.Controls[$cl.Controls.IndexOf($members[0])+2]
+ if($reason.Text -notmatch 'AI Token' -or $reason.Text -notmatch 'NGC' -or $reason.PreferredWidth -gt 630){throw "Special thanks layout $($reason.Text)"}
  $expected=[regex]::Matches([IO.File]::ReadAllText("$PWD/CREDITS.md"),'https://github\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+')|ForEach-Object {$_.Value}|Sort-Object -Unique
  if($expected.Count -lt 34 -or ($expected|Where-Object {$_ -notin $urls}) -or ($urls|Sort-Object -Unique).Count -ne $urls.Count){throw "Missing or duplicate project"}
  if($env:PRP_PREVIEW_DIR){
@@ -5514,6 +5519,23 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $sourceDex=$t.GetField('dexPanel',$f).GetValue($p)
    if(!$sourceDex -or $sourceDex.IsDisposed){throw "Source dex jump $code"}
    $sourceDex.Dispose()
+   $loafRows=$t.GetField('fieldAbilities',$f).GetValue($p)
+   $loafBase=$battle+@("double -1 $battleRow",'field-status 0 0 0 0 0 0')
+   $emptyVolatile='volatile '+('0 '*43)+'0'
+   foreach($case in @(@(54,8,1),@(54,2,0),@(26,8,0),@(54,16,0),@(54,8,1))){
+    $p.UpdateTeam([string[]]($loafBase+@("active3 7 123 0 0 0 $($case[0])","$emptyVolatile $($case[1])")),$null)
+    if($loafRows.Count -ne $case[2]){throw "Truant slot $code $case"}
+   }
+   $t.GetField('page',$f).SetValue($p,[Enum]::Parse($t.GetField('page',$f).FieldType,'Battle'))
+   $t.GetField('fieldPage',$f).SetValue($p,1)
+   if($loafRows[0] -ne 54 -or $hit.Invoke($p,@(20,70)) -ne 2154){throw "Truant ability link $code"}
+   $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,20,70,0)))
+   $loafDex=$t.GetField('dexPanel',$f).GetValue($p)
+   if(!$loafDex -or $loafDex.IsDisposed){throw "Truant ability page $code"}
+   $loafDex.Dispose()
+   $sport='volatile '+('0 '*33)+'196608 '+('0 '*9)+'0'
+   $p.UpdateTeam([string[]]($loafBase+@($sport)),$null)
+   if($loafRows.Count -or $sources.Count -ne 2 -or $sources[0] -ne 7 -or $sources[1] -ne 7){throw "Sport sources $code"}
    $disabled='volatile 0 33 85 '+('0 '*18)+'0'
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0',$disabled)),$null)
    & $checkAffected 0 50 33

@@ -124,4 +124,4 @@ Dolphin 键位参考 [GCPadEmu](https://github.com/Real96/dolphin/blob/4f31abb82
 - 千一（群友） · AI Token 支持
 - 图图犬（群友） · 提供 NGC 存档，协助测试
 - 炫夜鳞 · 提供五代存档测试
-- 余裕（群友） · AI Token 支持
+- 余裕（群友） · 提供 NGC 存档，协助测试并提供 AI Token 支持

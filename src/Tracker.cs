@@ -381,10 +381,14 @@ public partial class Pilot {
   }
   static readonly int[] statusMoves={116,144,0,99,164,194,0,171,174,193,111,259};
   readonly Dictionary<int,int> fieldSources=new Dictionary<int,int>();
-  const int SourceHit=2000;
+  const int SourceHit=2000,FieldAbilityHit=2100;
+  readonly Dictionary<int,int> fieldAbilities=new Dictionary<int,int>();
+  int BattleSlotAt(int position){
+   return (position&1)!=0?6+position/2:position==0?lead:position==2?partner:thirdPartner;
+  }
   string FieldSource(string effect,int source,int position,int count){
    if((!GbaTracker&&!NdsRows)||source<0||source>=count||source==position)return effect;
-   int slot=(source&1)!=0?6+source/2:source==0?lead:source==2?partner:thirdPartner;
+   int slot=BattleSlotAt(source);
    if(slot<0||slot>=slots.Length||slots[slot]==null)return effect;
    // The fourth-generation party may already contain a replacement
    // while its battle record is still absent or belongs to the old PID.
@@ -403,7 +407,7 @@ public partial class Pilot {
    return revealedTypes.TryGetValue(mon,out type)?type:-1;
   }
   void RevealType(int position,int type){
-   int slot=(position&1)!=0?6+position/2:position==0?lead:position==2?partner:thirdPartner;
+   int slot=BattleSlotAt(position);
    if(slot>=0&&slot<slots.Length&&slots[slot]!=null)revealedTypes[slots[slot]]=type;
   }
   void ReadBattleStatus(long bits,int position,string[] positions,int wrapper=-1,int bindingMove=0,int trapper=-1){
@@ -441,7 +445,9 @@ public partial class Pilot {
    bool extended=generation==4&&line!=null&&line.StartsWith("volatile4 ");
    if(line==null||!Numbers(line.Substring(extended?10:9).Split(' '),out data))return;
    int width=extended?(data.Length==17*positions.Length?17:19):generation==4?16:11;
-   if(data.Length!=width*positions.Length||Array.Exists(data,v=>v<0||v>uint.MaxValue))return;
+   int size=width*positions.Length;
+   bool hasLoafing=GbaTracker&&data.Length==size+1&&data[size]<(1<<positions.Length);
+   if((data.Length!=size&&!hasLoafing)||Array.Exists(data,v=>v<0||v>uint.MaxValue))return;
    for(int i=0;i<positions.Length;i++){
     int p=width*i;
     if(extended){
@@ -472,8 +478,10 @@ public partial class Pilot {
     if((bits&6144)!=0)add(281,"");
     if((bits&8192)!=0)add(286,"");
     if((bits&16384)!=0)add(288,"");
-    if((bits&65536)!=0)add(300,"");
-    if((bits&131072)!=0)add(346,"");
+    if((bits&196608)!=0){
+     if((bits&65536)!=0)add(300,GbaTracker?FieldSource("",i,-1,positions.Length):"");
+     if((bits&131072)!=0)add(346,GbaTracker?FieldSource("",i,-1,positions.Length):"");
+    }
     if(generation==4){
      if((bits&(1<<21))!=0)add(380,"");
      if((bits&(1<<22))!=0){RevealType(i,16);add(357,"");}
@@ -492,6 +500,15 @@ public partial class Pilot {
     }else for(int j=1;j<=2;j++)if(data[p+j]>0&&data[p+j]<=354){
      TrackAffectedMove((int)data[p+j],0);
      add(j==1?50:227," · "+moves[data[p+j]]);
+    }
+    if(hasLoafing&&(data[size]&(1<<i))!=0){
+     int slot=BattleSlotAt(i);
+     var mon=slot<0?null:slots[slot];
+     var live=LiveData(mon);
+     if(live!=null&&live.Length>=6&&live[5]==54&&!FaintedTarget(mon)){
+      fieldAbilities[fieldEffects.Count]=54;
+      add(0,UI.English?"Loafing":abilities[53]);
+     }
     }
     if(data[p+3]>0&&data[p+3]<=255)add(182," ×"+data[p+3]);
     if(data[p+4]>0&&data[p+4]<=3)add(254," ×"+data[p+4]);
@@ -533,7 +550,7 @@ public partial class Pilot {
    revealedTypes.Clear();
    confusedAllies=0;
    for(int i=0;i<firstEffect.Length;i++)firstEffect[i]=-1;
-   fieldMoves.Clear();pledgePartners.Clear();fieldSources.Clear();
+   fieldMoves.Clear();pledgePartners.Clear();fieldSources.Clear();fieldAbilities.Clear();
    affectedMoves.Clear();affectedTurns.Clear();
    fieldEffects.Clear();weatherCaption=null;weatherElement=0;hasWeather=false;
    long[] values;
@@ -4014,6 +4031,7 @@ public partial class Pilot {
      int row=FieldEffectAt(BodyPoint(e.X,e.Y).Y);
      if(row>=0){
       msg=fieldEffects[row];
+      if(hit>FieldAbilityHit&&hit<=FieldAbilityHit+abilities.Length)msg+=Environment.NewLine+UI.T("特性","Ability")+" · "+abilities[hit-FieldAbilityHit-1];
       if(hit>=1000&&hit<SourceHit)msg+=Environment.NewLine+UI.T("查看招式 · ","Move details · ")+moves[hit-1000];
      }
     }
@@ -4211,6 +4229,7 @@ public partial class Pilot {
      var mon=ViewedMember;
      OpenDex("A",hit==88?AlternateAbility(mon):ds?(int)mon[11]:MemberData(mon)[4+mon[11]]);return;
     }
+    if(hit>FieldAbilityHit&&hit<=FieldAbilityHit+abilities.Length){OpenDex("A",hit-FieldAbilityHit);return;}
     if(hit>=SourceHit&&hit<SourceHit+slots.Length){OpenMemberDex(slots[hit-SourceHit]);return;}
     if(hit>=1000){OpenDex("M",hit-1000);return;}
     if(hit==76){fieldPage=(fieldPage+1)%(2+Math.Max(0,fieldEffects.Count-1)/6);Invalidate();return;}
@@ -4480,6 +4499,7 @@ public partial class Pilot {
     int move;
     int effectIndex=FieldEffectAt(y);
     if(effectIndex<0)return -1;
+    if(fieldAbilities.TryGetValue(effectIndex,out move))return FieldAbilityHit+move;
     if(x>=Width/2&&(pledgePartners.TryGetValue(effectIndex,out move)||affectedMoves.TryGetValue(effectIndex,out move)))return 1000+move;
     int sourceSlot;
     if((x>=Width*3/5||!fieldMoves.ContainsKey(effectIndex))&&fieldSources.TryGetValue(effectIndex,out sourceSlot))
@@ -5288,7 +5308,7 @@ public partial class Pilot {
           continue;
          }
         }
-        bool clickable=fieldMoves.ContainsKey(j)||fieldSources.ContainsKey(j);
+        bool clickable=fieldMoves.ContainsKey(j)||fieldSources.ContainsKey(j)||fieldAbilities.ContainsKey(j);
         fieldLabel(fieldEffects[j],10,clickable?w-28:w-6,y,clickable?gold:white);
         if(clickable)label("›",w-23,y,gold);
        }
