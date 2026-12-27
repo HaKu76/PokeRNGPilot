@@ -1170,6 +1170,24 @@ try{
  }
 }finally{$counterLanguage.SetValue($null,$previousLanguage)}
 }
+foreach($scopeCode in 'ADAJ','APAJ','CPUJ','IPKJ','IPGJ','IRBJ','IRAJ','IREJ','IRDJ'){
+ $scopePanel=[Activator]::CreateInstance($t,@($scopeCode))
+ try{
+  $scopeCount=if($scopeCode.StartsWith('IR')){8}else{6}
+  foreach($i in 0..($scopeCount-1)){
+   $t.GetMethod('AddEffect',$f).Invoke($scopePanel,@($i,"Slot $i    effect"))
+  }
+  $scopePopup=$t.GetMethod('ScopeMenu',$f).Invoke($scopePanel,@())
+  try{
+   if($scopePopup.Items.Count -ne $scopeCount+1){throw $scopeCode}
+   $scopeIndices=foreach($item in $scopePopup.Items){
+    if(!$item.Checked){$item.PerformClick();$t.GetMethod('FieldEffectAt',$f).Invoke($scopePanel,@(70))}
+   }
+   if(($scopeIndices|Sort-Object -Unique).Count -ne $scopeCount){throw "$scopeCode $scopeIndices"}
+
+  }finally{$scopePopup.Dispose()}
+ }finally{$scopePanel.Dispose()}
+}
 foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ','CPUJ','IPKJ','IPGJ','IRBJ','IRAJ','IREJ','IRDJ','EKJJ','EK2J','ECRJ','ECLJ','BNDJ','BNEJ','A2AJ','A2BJ'){
  $p=[Activator]::CreateInstance($t,@($code))
  try{
@@ -5616,6 +5634,45 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
        if(!$hint.StartsWith($effects[0]) -or $hint.Contains([Environment]::NewLine) -ne $linked){throw "Field tooltip $code $linked $hint"}
       }
      }finally{$effects[0]=$oldEffect;$fieldLinks[0]=$oldMove}
+     if($hit.Invoke($p,@([int]($p.Width/2),218)) -ne 980){throw "Field scope button $code"}
+     $scopeMenu=$t.GetMethod('ScopeMenu',$f).Invoke($p,@())
+     try{
+      if($scopeMenu.Items.Count -lt 4 -or !$scopeMenu.Items[0].Checked){throw "Field scope entries $code"}
+      $seenRows=@()
+      foreach($item in $scopeMenu.Items){
+       if($item.Checked){continue}
+       $item.PerformClick()
+       $scope=$t.GetField('fieldScope',$f).GetValue($p)
+       if($scope -lt 0 -or !$item.Text){throw "Empty field group $code"}
+       $rowAt=$t.GetMethod('EffectRow',$f)
+       for($k=0;$k -lt $effects.Count;$k++){
+        $actualRow=$rowAt.Invoke($p,@($k))
+        if($actualRow -lt 0){break}
+        if($actualRow -in $seenRows){throw "Duplicated field row $code"}
+        $seenRows+=$actualRow
+        if($k -lt 6 -and $fieldLinks.ContainsKey($actualRow) -and $hit.Invoke($p,@(20,(70+23*$k))) -ne (1000+$fieldLinks[$actualRow])){throw "Filtered move link $code $scope $k"}
+       }
+      }
+      if($seenRows.Count -ne $effects.Count){throw "Lost field rows $code"}
+      $turnCaption=$t.GetProperty('TurnCaption',$f)
+      foreach($turn in 1,2,256,257,0){
+       $p.UpdateTeam([string[]]($battle+@('field-status 32 4 4294967295 0','side-status 4 2 0 0 0 0 0 3 5 1',"battle-turn $turn")),$null)
+       $captionText=$turnCaption.GetValue($p)
+       if($turn -in 1,2,256){if(!$captionText.EndsWith(" $turn")){throw "Turn change $code $turn"}}
+       elseif($captionText){throw "Invalid turn $code $turn"}
+      }
+      $t.GetMethod('SelectScope',$f).Invoke($p,@(4))
+      $p.UpdateTeam([string[]]($battle+@('field-status 32 3 4294967295 0','side-status 3 2 0 0 0 0 0 3 5 1','battle-turn 125')),$null)
+      if($t.GetField('fieldScope',$f).GetValue($p) -ne 4){throw "Field scope lost on refresh $code"}
+      if($env:PRP_PREVIEW_DIR){
+       $scopeImage=[Drawing.Bitmap]::new($p.Width,234)
+       try{$p.DrawToBitmap($scopeImage,$p.ClientRectangle);$scopeImage.Save("$env:PRP_PREVIEW_DIR/scope-$code.png")}finally{$scopeImage.Dispose()}
+      }
+      $p.UpdateTeam([string[]]($battle+@('field-status 32 2 4294967295 0')),$null)
+      if($t.GetField('fieldScope',$f).GetValue($p) -ne -1){throw "Stale field scope $code"}
+      $p.UpdateTeam([string[]]($battle+@('field-status 32 4 4294967295 0','side-status 4 2 0 0 0 0 0 3 5 1')),$null)
+      $scopeMenu.Items[0].PerformClick()
+     }finally{$scopeMenu.Dispose()}
      if($hit.Invoke($p,@(20,218)) -ne -1 -or $hit.Invoke($p,@(($p.Width-40),218)) -ne 42){throw "Field first page $code"}
      $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,($p.Width-40),218,0)))
      if($t.GetField('fieldPage',$f).GetValue($p) -ne 2 -or $hit.Invoke($p,@(20,218)) -ne 41){throw "Field next $code"}
@@ -6384,6 +6441,13 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }
     if($four){
      $fieldAt=$rootAt-24-0x2d40+0x180
+     foreach($completed in 0,256,9999,10000){
+      [BitConverter]::GetBytes([int]$completed).CopyTo($battleRam,($fieldAt-0x30))
+      $p.UpdateTeam([string[]](& $read4),$null)
+      $expectedTurn=if($completed -lt 10000){$completed+1}else{0}
+      if($t.GetField('battleTurn',$f).GetValue($p) -ne $expectedTurn){throw "Gen IV turn $code $completed"}
+     }
+     [Array]::Clear($battleRam,($fieldAt-0x30),4)
      $effects4=$t.GetField('fieldEffects',$f)
      foreach($ambient in @(@(0x32001,10,2,0),@(4,5,0,26),@(16,9,0,26),@(128,14,0,26),@(0x8000,0,0,26),@(0x7000,0,0,26),@(0,0,0,26))){
       [BitConverter]::GetBytes([int]$ambient[0]).CopyTo($battleRam,$fieldAt)
@@ -7027,6 +7091,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }else{
     $wildRam=$ram.Clone()
     $wildRam[0x30020c]=1
+    [BitConverter]::GetBytes([uint16]321).CopyTo($wildRam,0x300346)
     $wildSample=$panelRead.Invoke($reader,@($wildRam.PSObject.BaseObject,$plain.PSObject.BaseObject))
     $trainerRam=$wildRam.Clone()
     [Array]::Clear($trainerRam,$enemyAt+$step,5*$step)
@@ -7034,6 +7099,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $trainerRam[$trainerByte]=1
     $trainerSample=$panelRead.Invoke($reader,@($trainerRam.PSObject.BaseObject,$plain.PSObject.BaseObject))
     if($wildSample -notcontains 'wild-encounter' -or $trainerSample -contains 'wild-encounter'){throw "Gen5 trainer marker $code $wildSample"}
+    if($wildSample -notcontains 'battle-turn 322' -or ($trainerSample -match '^battle-turn ')){throw "Gen V turn $code"}
     & $checkWildLog $wildSample $trainerSample $(if($bw){'location 337'}else{'location 437'})
     $modeAt=if($bw){$enemyAt+0x3b604}else{$enemyAt+0x3c530}
     $ram[$modeAt]=1

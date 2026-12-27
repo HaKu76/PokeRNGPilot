@@ -248,7 +248,7 @@ public partial class Pilot {
    else if(page==ViewPage.Coverage&&coverageList){
     if(step<0?coverageStart>0:coverageStart+RowCount<coverageGroups[coverageGroup].Count)CoverageClick(step<0?134:135);
    }else if(page==ViewPage.Battle&&weatherCaption!=null)
-    fieldPage=Math.Max(0,Math.Min(1+Math.Max(0,fieldEffects.Count-1)/6,fieldPage+step));
+    fieldPage=Math.Max(0,Math.Min(EffectPages,fieldPage+step));
    else return;
    hover=-1;Invalidate();
   }

@@ -251,12 +251,63 @@ public partial class Pilot {
   bool DamageView{get{return (hoenn||kanto)&&StageView&&rotateDamage&&rotation!=0&&battleStat==5&&damageTaken>0;}}
   readonly List<string> fieldEffects=new List<string>();
   string weatherCaption;
-  int fieldPage;
+  int fieldPage,battleTurn;
+  string TurnCaption{get{return battleTurn>0?UI.T("回合 ","Turn ")+battleTurn:"";}}
   readonly Dictionary<int,int> pledgePartners=new Dictionary<int,int>();
   readonly Dictionary<int,int> fieldMoves=new Dictionary<int,int>();
   bool rotateField=true,hasWeather;
   readonly int[] firstEffect=new int[8];
+  const int FieldScopeHit=980;
+  int fieldScope=-1;
+  readonly Dictionary<int,int> effectScopes=new Dictionary<int,int>();
+  int EffectScope(int row){
+   int scope;
+   return effectScopes.TryGetValue(row,out scope)?scope:8;
+  }
+  int EffectRow(int visible){
+   if(fieldScope<0)return visible<fieldEffects.Count?visible:-1;
+   for(int i=0;i<fieldEffects.Count;i++)
+    if(EffectScope(i)==fieldScope&&visible--==0)return i;
+   return -1;
+  }
+  int EffectPages{
+   get{
+    if(fieldScope<0)return Math.Max(1,(fieldEffects.Count+5)/6);
+    int count=0;
+    for(int i=0;i<fieldEffects.Count;i++)if(EffectScope(i)==fieldScope)count++;
+    return Math.Max(1,(count+5)/6);
+   }
+  }
+  string ScopeName(int scope){
+   if(scope<0)return UI.T("全部","All");
+   if(scope==8)return UI.T("场地","Field");
+   if(scope==4||scope==5)return scope==4?UI.T("我方队伍","Ally team"):UI.T("对手队伍","Foe team");
+   int index=firstEffect[scope];
+   if(index<0||index>=fieldEffects.Count)return "";
+   return fieldEffects[index].Split(new[]{"    "},StringSplitOptions.None)[0];
+  }
+  void SelectScope(int scope){
+   fieldScope=scope;
+   fieldPage=1;
+   Invalidate();
+  }
+  ContextMenuStrip ScopeMenu(){
+   var menu=new ContextMenuStrip();
+   foreach(int scope in new[]{-1,8,4,5,0,1,2,3,6,7}){
+    if(scope>=0){
+     bool found=false;
+     for(int j=0;j<fieldEffects.Count&&!found;j++)found=EffectScope(j)==scope;
+     if(!found)continue;
+    }
+    int key=scope;
+    var item=new ToolStripMenuItem(ScopeName(key)){Checked=key==fieldScope};
+    item.Click+=(o,e)=>SelectScope(key);
+    menu.Items.Add(item);
+   }
+   return menu;
+  }
   void AddEffect(int position,string text){
+   effectScopes[fieldEffects.Count]=position;
    if(firstEffect[position]<0)firstEffect[position]=fieldEffects.Count;
    fieldEffects.Add(text);
   }
@@ -568,7 +619,7 @@ public partial class Pilot {
    }
   }
   string FieldAction(){
-   int lastPage=1+Math.Max(0,fieldEffects.Count-1)/6;
+   int lastPage=EffectPages;
    return fieldPage==0?UI.T("场上状态 ›","Effects ›"):fieldPage==lastPage?UI.T("招式 ›","Moves ›"):UI.T("下一页 ›","Next ›");
   }
   int confusedAllies;
@@ -585,7 +636,7 @@ public partial class Pilot {
    fieldOrigins.Clear();
    fieldMoves.Clear();pledgePartners.Clear();fieldSources.Clear();fieldAbilities.Clear();
    affectedMoves.Clear();affectedTurns.Clear();
-   fieldEffects.Clear();weatherCaption=null;weatherElement=0;hasWeather=false;
+   effectScopes.Clear();fieldEffects.Clear();weatherCaption=null;weatherElement=0;hasWeather=false;
    long[] values;
    if(generation==5&&line!=null&&line.StartsWith("field5 ")&&Numbers(line.Substring(7).Split(' '),out values)&&
       values.Length==6&&Array.FindIndex(values,0,4,v=>v<0||v>5)<0&&
@@ -3440,7 +3491,7 @@ public partial class Pilot {
   int FieldEffectAt(int y){
    if(fieldPage<=0||y<66||y>=204)return -1;
    int index=(fieldPage-1)*6+(y-66)/23;
-   return index<fieldEffects.Count?index:-1;
+   return EffectRow(index);
   }
   Point BodyPoint(int x,int y){
    if(y<33||!BadgeView)return new Point(x,y);
@@ -4208,6 +4259,7 @@ public partial class Pilot {
      }
     }
     if(hit==77)msg=FieldSummary+UI.T(" · 查看场上状态"," · View effects");
+    if(hit==FieldScopeHit)msg=ScopeName(fieldScope)+UI.T(" · 场上状态"," · Effects");
     if(hit==76)msg=UI.T("切换招式与场上状态","Cycle moves and field effects");
     if(hit==78)msg=UI.T("查看训练家队伍  #","View trainer team  #")+opposingTrainer;
     if(hit==75)msg=moves[enemyMove]+UI.T(" · 查看招式"," · Move details");
@@ -4271,6 +4323,12 @@ public partial class Pilot {
     HideHoverGrids();
     Focus();
     int hit=Hit(e.X,e.Y);
+    if(hit==FieldScopeHit){
+     var menu=ScopeMenu();
+     menu.Closed+=(sender,args)=>{if(IsHandleCreated&&!IsDisposed)BeginInvoke(new Action(menu.Dispose));else menu.Dispose();};
+     menu.Show(this,new Point(Width/2-menu.PreferredSize.Width/2,208),ToolStripDropDownDirection.AboveRight);
+     return;
+    }
     if(page==ViewPage.Coverage&&hit==137&&e.Button==MouseButtons.Left){
      int y=BodyPoint(e.X,e.Y).Y;
      var thumb=CoverageThumb(CoverageTrack());
@@ -4414,8 +4472,8 @@ public partial class Pilot {
     if(hit>FieldAbilityHit&&hit<=FieldAbilityHit+abilities.Length){OpenDex("A",hit-FieldAbilityHit);return;}
     if(hit>=SourceHit&&hit<SourceHit+slots.Length){OpenMemberDex(slots[hit-SourceHit]);return;}
     if(hit>=1000){OpenDex("M",hit-1000);return;}
-    if(hit==76){fieldPage=(fieldPage+1)%(2+Math.Max(0,fieldEffects.Count-1)/6);Invalidate();return;}
-    if(hit==77){returnToMenu=false;fieldPage=1+Math.Max(0,SummaryIndex)/6;page=ViewPage.Battle;Invalidate();return;}
+    if(hit==76){fieldPage=(fieldPage+1)%(1+EffectPages);if(fieldPage==0)fieldScope=-1;Invalidate();return;}
+    if(hit==77){fieldScope=-1;returnToMenu=false;fieldPage=1+Math.Max(0,SummaryIndex)/6;page=ViewPage.Battle;Invalidate();return;}
     if(hit==75){OpenDex("M",enemyMove);return;}
     if(hit==48){OpenDex("M",ScreenMove(detail));return;}
     if(page==ViewPage.Extras&&hit>=ExtrasStart&&hit<ExtrasStart+extraTitles.Length){OpenExtra(hit-ExtrasStart);return;}
@@ -4485,7 +4543,7 @@ public partial class Pilot {
    partyReturnSlot=-1;
    returnToMenu=page==ViewPage.Menu&&hit>=20;
    scroll=0;
-   if(hit==29)fieldPage=0;
+   if(hit==29){fieldScope=-1;fieldPage=0;}
    detail=-1;bagOpen=false;statsOpen=hit==21;
    page=next;
    if(page==ViewPage.Coverage){expandedRows=false;coverageList=ds;coverageGroup=0;CurrentCoverage();}
@@ -4675,7 +4733,8 @@ public partial class Pilot {
    }
    if(page==ViewPage.Battle&&fieldPage>0&&y>=205&&y<234){
     if(x>=0&&x<94&&fieldPage>1)return 41;
-    if(x>=Width-94&&x<Width&&fieldPage*6<fieldEffects.Count)return 42;
+    if(x>=Width-94&&x<Width&&fieldPage<EffectPages)return 42;
+    if(x>=94&&x<Width-94&&fieldEffects.Count>0)return FieldScopeHit;
     return -1;
    }
    if(page==ViewPage.Battle&&fieldPage>0&&y>=66&&y<204){
@@ -4930,7 +4989,8 @@ public partial class Pilot {
    bool wasGhost=ghostLevel>0,selectedWasEgg=IsPartyEgg(pick);
    partyEggs=GbaTracker?ReadMarker(data,"egg-slots ",63):0;
    ghostLevel=kanto?ReadMarker(data,"ghost-foe ",100):0;
-   key+="|"+partyEggs+"|"+ghostLevel;
+   battleTurn=GbaTracker||NdsRows?ReadMarker(data,"battle-turn ",NdsRows?10000:256):0;
+   key+="|"+partyEggs+"|"+ghostLevel+"|"+battleTurn;
    ordinaryTriple=tripleLayout;
    ExpireTrainerSummary(data[0]);
    if(last==key){AdvanceGbaButtons(data[0]);return;}
@@ -5158,6 +5218,8 @@ public partial class Pilot {
     ReadField(fieldStatus,sideStatus,effects,delayed,terrainLine,wrappedLine,escapeLine);
     AddBattlerEffects(previousFieldPage,generation==4&&delayed!=null&&delayed.Split(' ').Length==25);
    }
+   if(FirstFoe<0||fieldScope>=0&&EffectRow(0)<0)fieldScope=-1;
+   if(fieldPage>0)fieldPage=Math.Min(fieldPage,EffectPages);
    if(hoveredWildRoute&&(hover!=NdsRouteHit||NdsRouteProgress()==""||dexPanel!=null)){
     HideRouteGrid();
     if(hover==NdsRouteHit){hover=-1;Cursor=Cursors.Default;}
@@ -5444,7 +5506,7 @@ public partial class Pilot {
     }
     if(page==ViewPage.Battle){
      if(weatherCaption!=null){
-      int lastPage=1+Math.Max(0,fieldEffects.Count-1)/6;
+      int lastPage=EffectPages;
       label(FieldAction(),w-110,42,gold);
       if(fieldPage>0){
        Action<string,int,int,int,string> fieldLabel=(value,left,right,top,color)=>{
@@ -5455,11 +5517,18 @@ public partial class Pilot {
          g.DrawString(value,font,brush,new RectangleF(left,top,Math.Max(1,right-left),22),format);
         }
        };
-       fieldLabel(weatherCaption,10,w-114,42,gold);
+       int weatherLeft=10;
+       if(battleTurn>0){
+        weatherLeft+=(int)Math.Ceiling(g.MeasureString(TurnCaption,font).Width)+8;
+        fieldLabel(TurnCaption,10,weatherLeft,42,white);
+       }
+       fieldLabel(weatherCaption,weatherLeft,w-114,42,gold);
        if(fieldEffects.Count==0)label(UI.T("暂无临时状态","No temporary effects"),10,77,dim);
        int start=(fieldPage-1)*6;
-       for(int j=start;j<Math.Min(start+6,fieldEffects.Count);j++){
-        int y=69+(j-start)*23;
+       for(int lineIndex=0;lineIndex<6;lineIndex++){
+        int j=EffectRow(start+lineIndex);
+        if(j<0)break;
+        int y=69+lineIndex*23;
         int affected;
         if(affectedMoves.TryGetValue(j,out affected)){
          string effect=fieldEffects[j],duration;
@@ -5504,15 +5573,18 @@ public partial class Pilot {
         fieldLabel(fieldEffects[j],10,clickable?w-28:w-6,y,clickable?gold:white);
         if(clickable)label("›",w-23,y,gold);
        }
-       if(lastPage>1){
+       if(fieldEffects.Count>0){
         if(fieldPage>1)label(UI.T("‹ 上一页","‹ Prev"),10,211,gold);
-        label(fieldPage+" / "+lastPage,w/2-22,211,dim);
+        string scopeText=ScopeName(fieldScope)+(lastPage>1?" "+fieldPage+"/"+lastPage:"")+" ▾";
+        int scopeWidth=(int)Math.Ceiling(g.MeasureString(scopeText,font).Width);
+        fieldLabel(scopeText,Math.Max(94,(w-scopeWidth)/2),w-94,211,hover==FieldScopeHit?white:gold);
         if(fieldPage<lastPage)label(UI.T("下一页 ›","Next ›"),w-78,211,gold);
        }
        return;
       }
      }
      label(pages[9],10,42,gold);
+     if(battleTurn>0)label(TurnCaption,16+(int)Math.Ceiling(g.MeasureString(pages[9],font).Width),42,white);
      int own=FirstAlly;
      for(int side=0;side<2;side++){
       var mon=ViewedTarget(side==0?(pick<6&&HasStages(ViewedMember)?pick:own):(pick>=6?pick:6));int col=10+side*w/2;

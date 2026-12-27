@@ -1968,6 +1968,7 @@ local function update()
      if partner>=0 then f:write(battleTypes(mons+176,partner,party+100*partner)) end
      if second~="-" then f:write(battleTypes(mons+264,7,enemy+100*right)) end
      f:write(fieldSummary(battlers,terrainAddr).."\n"..sideSummary().."\n"..volatileSummary(battlers).."\n"..delayedSummary(battlers).."\n") end
+    if own>=0 and attack.turn then f:write("battle-turn "..(attack.turn+1).."\n") end
     if own>=0 and attack.used then f:write(attack.used.."\n") end
     if own>=0 and attack.line then f:write(attack.line.."\n") end
     f:write("pal-keys "..(emu:getKeys()&1023).."\n")

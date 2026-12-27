@@ -960,6 +960,7 @@ internal sealed class PartyReader {
   // DP overlay 11: 0x180 -> 0x2d40. Pt/HGSS share the intervening layout.
   // root points to battleMons[0].statBoosts, not the start of BattleMon.
   int fieldAt=root-0x18-0x2bc0;
+  int wildTurn5=-1;
   int[] timed5=four?null:new int[6*conditionMoves5.Length];
   int[] battleIds5=four?null:new[]{-1,-1,-1,-1,-1,-1};
   uint[] volatile4=four?new uint[4*Volatile4Width]:null;
@@ -1157,6 +1158,8 @@ internal sealed class PartyReader {
       if(transformed5)copies5[live]=battlers.Count;
       else if(fields[10]!="0")visible5[live]=int.Parse(fields[0]);
      }
+     // capture.lua read5 counts from the species field at live+12.
+     if(position==1&&active==1&&live<=ram.Length-0x148)wildTurn5=U16(ram,live+0x146);
      battlers.Add("active5 "+(opponent?6+position/2:slot-2)+" "+fields[1]+" "+t1+" "+t2+" "+extra);
     }
    }
@@ -1249,6 +1252,11 @@ internal sealed class PartyReader {
   if(fieldLine!=null&&battlers.Count>=2){
    int count=double4||second>=0?4:2;
    FieldEffects4(ram,fieldAt,count,battlers);
+   // BattleContext.totalTurns at +0x150, field mask at +0x180.
+   if(fieldAt>=0x30&&battlers.Exists(v=>v.StartsWith("active4 6 "))){
+    uint completed=U32(ram,fieldAt-0x30);
+    if(completed<10000)battlers.Add("battle-turn "+(completed+1));
+   }
    // SideConditionData.followMeFlag and battlerIdFollowMe. Like the
    // target resolver, ignore a fainted redirector even before flag reset.
    int followMask=0;
@@ -1270,7 +1278,10 @@ internal sealed class PartyReader {
    int trainer=U16(ram,trainerAt);
    if(trainer==0){
     if(!ordinaryTriple&&battlers.Exists(line=>line.StartsWith(four?"active4 6 ":"active5 6 ")))
+    {
      battlers.Add("wild-encounter");
+     if(wildTurn5>=0&&wildTurn5<10000)battlers.Add("battle-turn "+(wildTurn5+1));
+    }
    }else if(!four||double4||result.Length<=10){
     string[] columns=foeColumns??new[]{result[8]=="-"?null:result[8],rightFoe4};
     string roster=TrainerRoster(ram,trainer,four,battleBase,enemy,columns,enemyAddresses,battlers);

@@ -2,6 +2,13 @@ local file=assert(io.open("scripts/emerald_native.lua"))
 local source=file:read("*a")
 file:close()
 assert(load(source))
+local turnRow=assert(source:match('if own>=0 and attack.turn then [^\n]+'))
+for _,case in ipairs({{0,0,1},{1,2,3},{0,255,256},{-1,2},{0,nil}}) do
+ local line
+ local ctx={own=case[1],attack={turn=case[2]},f={write=function(_,s)line=s end}}
+ assert(load(turnRow,"battle-turn","t",ctx))()
+ assert(line==(case[3] and "battle-turn "..case[3].."\n" or nil))
+end
 local report=assert(source:match('f:write%(read%(flagsAddr%)&8.-%)'))
 for _,flags in ipairs{0,1,8,9,0x48,0x2008,0x10001} do
  local seen
