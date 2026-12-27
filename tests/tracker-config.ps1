@@ -1067,6 +1067,8 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
   }
   $bitmap=New-Object Drawing.Bitmap 328,234
   try{
+   # Sample category pixels in the native 181px body. Spaced layouts are checked below.
+   $t.GetField('badgeSpacer',$f).SetValue($previewPanel,$false)
    $previewPanel.DrawToBitmap($bitmap,$previewPanel.ClientRectangle)
    $white=[Drawing.Color]::White.ToArgb()
    if($bitmap.GetPixel(9,155).ToArgb() -ne $white -or $bitmap.GetPixel(9,171).ToArgb() -eq $white -or $bitmap.GetPixel(11,187).ToArgb() -ne $white){throw "Move icon rendering $sampleCode"}
@@ -2935,10 +2937,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $gridPick.SetValue($p,0)
    $coverageSlots[0]=[long[]](1,1,5,0,20,10,10,10,10,10,20,0,85,10,0,0,0,0,0,0)
    $gridMove=$t.GetMethod('OnMouseMove',$f)
-   $gridMove.Invoke($p,(,[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,90,140,0)))
+   $levelBody=$t.GetMethod('BadgeBody',$f).Invoke($p,(,$null))
+   $levelY=$levelBody.Top+[int](107*$levelBody.Height/181)
+   $gridMove.Invoke($p,(,[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,90,$levelY,0)))
    $gridTip=$t.GetField('levelGrid',$f).GetValue($p)
    if(!$gridTip -or !$gridTip.GetToolTip($p)){throw "Level hover $code"}
-   $gridMove.Invoke($p,(,[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,15,140,0)))
+   $gridMove.Invoke($p,(,[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,15,$levelY,0)))
    if(!$gridTip.GetToolTip($p).EndsWith($t.GetField('pages',$f).GetValue($p)[6])){throw "History hover action $code"}
    $refreshLevels=$t.GetMethod('RefreshLevelHover',$f)
    $normalTip=$t.GetField('tip',$f).GetValue($p)
@@ -5304,6 +5308,24 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    try{
     $p.DrawToBitmap($postImage,$p.ClientRectangle)
     if($env:PRP_PREVIEW_DIR){$postImage.Save("$env:PRP_PREVIEW_DIR/trainer-end-$code.png")}
+    $savedBadges=@{}
+    foreach($field in 'badgeLayout','mask','badgeStyle'){$savedBadges[$field]=$t.GetField($field,$f).GetValue($p)}
+    try{
+     $t.GetField('mask',$f).SetValue($p,255)
+     $t.GetField('badgeStyle',$f).SetValue($p,0)
+     foreach($pos in 0..3){
+      $t.GetField('badgeLayout',$f).SetValue($p,$pos)
+      $bounds3=$t.GetMethod('BadgeBody',$f).Invoke($p,(,$null))
+      if($bounds3.Bottom -gt 214){throw "Badges cover trainer progress $code $pos"}
+      foreach($x3 in 5,150,295){
+       if($t.GetMethod('Hit',$f).Invoke($p,@($x3,220)) -ne 607){throw "Trainer footer link $code $pos $x3"}
+      }
+      $p.DrawToBitmap($postImage,$p.ClientRectangle)
+      if($env:PRP_PREVIEW_DIR -and $code -eq 'BPEJ'){$postImage.Save("$env:PRP_PREVIEW_DIR/post-badge-$pos.png")}
+     }
+    }finally{
+     foreach($field in $savedBadges.Keys){$t.GetField($field,$f).SetValue($p,$savedBadges[$field])}
+    }
    }finally{$postImage.Dispose();$p.Width=$oldPanelWidth}
    & $pressPanel 115 220
    $postDex=$t.GetField('dexPanel',$f).GetValue($p)
@@ -8070,8 +8092,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $ram[$party-4]=1;$ram[$party-26]=85;$ram[$party-21]=170
    $snapshot=$readerType.GetMethod('Nds',$f).Invoke($reader,@($ram.PSObject.BaseObject,$false))
    if($snapshot[9] -ne '-1 43605'){throw 'HGSS badge bytes'}
-   $snapshot[2]='1 123 5 0 20 10 10 10 10 10 20 0 1 10 0 0 0 0 0 0'
+   $snapshot[2]='1 123 5 0 20 10 10 10 10 10 20 0 237 10 85 10 338 10 354 10'
    $p.UpdateTeam($snapshot,$null)
+   $t.GetField('moveIcons',$f).SetValue($p,$true)
    $p.Width=328
    if($t.GetField('shortcuts',$f).GetValue($p).Length -ne 12){throw 'shortcut count'}
    foreach($region in 0..3){
@@ -8081,12 +8104,31 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      foreach($panelWidth in 300,355,328){
      $p.Width=$panelWidth
      $rect=$t.GetMethod('BadgeBody',$f).Invoke($p,(,$null))
+     $spacer=$t.GetField('badgeSpacer',$f)
+     if(!$spacer.GetValue($p)){throw 'Badge spacing default'}
+     $spacer.SetValue($p,$false)
+     $compact=$t.GetMethod('BadgeBody',$f).Invoke($p,(,$null))
+     $spacer.SetValue($p,$true)
+     $delta=if($region -lt 2){10}else{5}
+     if(($compact.Width-$rect.Width)+($compact.Height-$rect.Height) -ne $delta){throw "Badge spacing $region $layout $panelWidth"}
      foreach($probe in @(@(1,70),@(($panelWidth-1),70),@(150,36),@(150,230))){
       if(!$rect.Contains($probe[0],$probe[1]) -and $t.GetMethod('Hit',$f).Invoke($p,$probe) -ne -1){throw "Badge opens unrelated page $region $layout $panelWidth"}
      }
      $x=$rect.X+[int](($panelWidth-138)*$rect.Width/$panelWidth)
      $y=$rect.Y+[int](10*$rect.Height/181)
      if($t.GetMethod('Hit',$f).Invoke($p,@($x,$y)) -ne 52){throw "Badge hit $layout"}
+     foreach($probe in @(@(14,158,95),@(30,158,96),@(100,158,10),@(100,174,11),@(100,190,12),@(100,206,13))){
+      $mx=$rect.X+[int]($probe[0]*$rect.Width/$panelWidth)
+      $my=$rect.Y+[int](($probe[1]-33)*$rect.Height/181)
+      if($t.GetMethod('Hit',$f).Invoke($p,@($mx,$my)) -ne $probe[2]){throw "Badge move hit $code $layout $region $panelWidth $probe"}
+     }
+     if($env:PRP_PREVIEW_DIR -and $region -eq 0 -and $panelWidth -eq 300){
+      $smallBadge=[Drawing.Bitmap]::new(300,234)
+      try{
+       $p.DrawToBitmap($smallBadge,$p.ClientRectangle)
+       $smallBadge.Save("$env:PRP_PREVIEW_DIR/badge-moves-$code-$layout.png")
+      }finally{$smallBadge.Dispose()}
+     }
      }
      $img=New-Object Drawing.Bitmap 328,234
      try{$p.DrawToBitmap($img,(New-Object Drawing.Rectangle 0,0,328,234))}finally{$img.Dispose()}

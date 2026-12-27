@@ -102,6 +102,7 @@ public partial class Pilot {
   }
   int iconSet,badgeStyle,direction,animation;
   int badgeLayout,badgeRegion;
+  bool badgeSpacer=true;
   bool TwoRegions{get{return gameGroup=="IPK"||gameGroup=="IPG";}}
   bool showRepel=true;
   bool lockEnemy,showEffect,fastIcons,showHealHP;
@@ -800,6 +801,7 @@ public partial class Pilot {
    rows.Add("showTrainerSummary="+(showTrainerSummary?1:0));
    rows.Add("showRoute="+(showRoute?1:0));
    rows.Add("pedometer="+(pedometer?1:0));rows.Add("rotation="+rotation);rows.Add("stepGoal="+stepGoal);
+   rows.Add("badgeSpacer="+(badgeSpacer?1:0));
    rows.Add("badgeLayout="+badgeLayout);rows.Add("badgeRegion="+badgeRegion);
    rows.Add("friendshipReadiness="+(friendshipReadiness?1:0));
    rows.Add("allowWalking="+(allowWalking?1:0));
@@ -866,6 +868,7 @@ public partial class Pilot {
    showTrainerSummary=get("showTrainerSummary",1,1)>0;
    showRoute=get("showRoute",1,1)>0;
    pedometer=get("pedometer",0,1)>0;rotation=get("rotation",2,5);stepGoal=get("stepGoal",0,999999);
+   badgeSpacer=get("badgeSpacer",1,1)>0;
    badgeLayout=get("badgeLayout",0,TwoRegions?5:3);badgeRegion=get("badgeRegion",0,3);
    friendshipReadiness=get("friendshipReadiness",1,1)>0;
    allowWalking=get("allowWalking",1,1)>0;
@@ -1439,6 +1442,7 @@ public partial class Pilot {
       string layouts=UI.T("下方|上方|左侧|右侧","Below|Above|Left|Right");
       if(TwoRegions)layouts+=UI.T("|分列两侧|分列上下","|Left and right|Above and below");
       combo(UI.T("徽章位置","Position"),layouts.Split('|'),badgeLayout,n=>badgeLayout=n);
+      if(ds)toggle(UI.T("徽章间距","Badge spacing"),badgeSpacer,b=>badgeSpacer=b);
      }
      if(GbaTracker)toggle(UI.T("允许查看蛋的资料","Allow viewing Egg details"),showEggData,b=>showEggData=b);
      if(hoenn||kanto)toggle(UI.T("显示亲密度进化进度","Show friendship readiness"),friendshipReadiness,b=>friendshipReadiness=b);

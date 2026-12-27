@@ -3362,16 +3362,21 @@ public partial class Pilot {
   }
   // A bench member has no battle stages. Keep the validated wild encounter accessible.
   bool CatchFooter{get{return catchState!=null&&page==ViewPage.Home&&!statsOpen&&!bagOpen&&ViewedMember!=null&&!StageView;}}
-  bool BadgeView{get{return !StageView&&!CatchFooter&&!((StepView||RouteView||TrainerSummaryView)&&badgeLayout==0)&&mask>=0&&badgeStyle!=2&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&ViewedMember!=null;}}
+  bool FullWidthFooter{get{
+   int section=CurrentFooter;
+   return section==0||section==2||section==3;
+  }}
+  bool BadgeView{get{return !StageView&&!CatchFooter&&!(FullWidthFooter&&badgeLayout==0)&&mask>=0&&badgeStyle!=2&&page==ViewPage.Home&&!bagOpen&&!statsOpen&&ViewedMember!=null;}}
   Rectangle BadgeBody(Graphics g){
    const int top=33;
    int left=0,right=Width,upper=top,bottom=TrackerHeight;
    if(!BadgeView)return new Rectangle(0,top,Width,Footer-top);
-   // The step and route bars are drawn outside the scaled badge body.
+   // Steps, routes and post-battle progress share the unscaled footer.
    // Reserve their full width for both rendering and pointer mapping.
-   if(StepView||RouteView)bottom=Footer;
+   if(FullWidthFooter)bottom=Footer;
    int badgeHeight=bottom-top;
    int sets=TwoRegions&&badgeRegion<2?2:1;
+   int spacing=ds&&generation<=5&&badgeSpacer?5:0;
    int layout=badgeLayout;
    if(sets==1&&layout>=4)layout=layout==4?2:1;
    for(int row=0;row<sets;row++){
@@ -3380,10 +3385,10 @@ public partial class Pilot {
     int size=vertical?18:sets==1?20:16;
     int x=0,y=top;
     switch(side){
-     case 0:bottom-=size;y=bottom;break;
-     case 1:y=upper;upper+=size;break;
-     case 2:x=left;left+=size;break;
-     case 3:right-=size;x=right;break;
+     case 0:bottom-=size;y=bottom;bottom-=spacing;break;
+     case 1:y=upper;upper+=size+spacing;break;
+     case 2:x=left;left+=size+spacing;break;
+     case 3:right-=size;x=right;right-=spacing;break;
     }
     if(g==null)continue;
     int zone=TwoRegions?(badgeRegion+row)%2:0;
@@ -3411,7 +3416,7 @@ public partial class Pilot {
   }
   Point BadgePoint(int x,int y,Rectangle r){
    if(!r.Contains(x,y)){
-    if(y>=Footer&&y<TrackerHeight&&x>=0&&x<Width&&(StepView||RouteView))return new Point(x,y);
+    if(y>=Footer&&y<TrackerHeight&&x>=0&&x<Width&&FullWidthFooter)return new Point(x,y);
     return new Point(-1,-1);
    }
    return new Point((x-r.Left)*Width/r.Width,33+(y-r.Top)*(Footer-33)/r.Height);
@@ -5693,8 +5698,8 @@ public partial class Pilot {
     label("HP "+a[10]+"/"+a[4],63,ds?66:52,HpInk(a));
     string levelText="Lv."+a[2]+"  "+natures[nature];
     bool foeEvolution=NdsRows&&pick>=6;
-    float levelScale=foeEvolution&&!bodyFrame.IsEmpty?bodyFrame.Width/(float)w:1;
-    if(foeEvolution){
+    float levelScale=!bodyFrame.IsEmpty?bodyFrame.Width/(float)w:1;
+    if(foeEvolution||levelScale<1){
      int span=split-69-20;
      if(g.MeasureString(levelText,font,1000,StringFormat.GenericTypographic).Width+18>span*levelScale)
       levelText=levelText.Replace("  "," ");
@@ -5702,7 +5707,7 @@ public partial class Pilot {
     }
     label(levelText,63,ds?52:66,white);
     if((!(hoenn||kanto)||friendshipReadiness)&&HasFriendship(a)&&UsesFriendship(meta[0],a)){
-     int left=69+(int)Math.Ceiling(g.MeasureString(levelText,font,1000,StringFormat.GenericTypographic).Width);
+     int left=69+(int)Math.Ceiling(g.MeasureString(levelText,font,1000,StringFormat.GenericTypographic).Width/levelScale);
      int space=split-(ds?18:4)-left;
      int ready=FriendshipProgress(meta[0],(int)a[30]);
      bool eligible=ready==100;
@@ -5711,7 +5716,7 @@ public partial class Pilot {
       if(PersonalBranch(133,a)>0)status=EvolutionBadge(133,a,out eligible);
       else{status="♥";eligible=false;}
      }
-     int caption=(int)Math.Ceiling(g.MeasureString(status,font,1000,StringFormat.GenericTypographic).Width);
+     int caption=(int)Math.Ceiling(g.MeasureString(status,font,1000,StringFormat.GenericTypographic).Width/levelScale);
      if(space>=caption){
       label(status,left,ds?52:66,eligible?green:gold);
       left+=caption+3;
@@ -5728,7 +5733,7 @@ public partial class Pilot {
      if(badge!=""){
       int left=69+(int)Math.Ceiling(g.MeasureString(levelText,font,1000,StringFormat.GenericTypographic).Width/levelScale);
       int space=(int)((split-(foeEvolution?20:ds?18:4)-left)*levelScale);
-      if(foeEvolution&&badge.StartsWith("Lv.",StringComparison.Ordinal)&&g.MeasureString(badge,font,1000,StringFormat.GenericTypographic).Width>space)
+      if((foeEvolution||levelScale<1)&&badge.StartsWith("Lv.",StringComparison.Ordinal)&&g.MeasureString(badge,font,1000,StringFormat.GenericTypographic).Width>space)
        badge="›"+badge.Substring(3);
       if(g.MeasureString(badge,font,1000,StringFormat.GenericTypographic).Width>space)badge="›";
       if(space>=8)label(badge,left,ds?52:66,ready?green:gold);
@@ -5922,9 +5927,12 @@ public partial class Pilot {
      widestPower=Math.Max(widestPower,(int)Math.Ceiling(g.MeasureString(listedPower[row],font,1000,StringFormat.GenericTypographic).Width));
      widestAccuracy=Math.Max(widestAccuracy,(int)Math.Ceiling(g.MeasureString(listedAccuracy[row],font,1000,StringFormat.GenericTypographic).Width));
     }
-    int accX=Math.Min(w-41,w-9-widestAccuracy);
-    int powerX=Math.Min(w-92,accX-6-Math.Max(24,widestPower));
-    int ppX=Math.Min(w-143,powerX-26);
+    // Text is drawn at native size even when side badges compress the body.
+    double moveScale=bodyFrame.IsEmpty?1.0:bodyFrame.Width/(double)w;
+    Func<string,int> moveWidth=text=>(int)Math.Ceiling(g.MeasureString(text,font,1000,StringFormat.GenericTypographic).Width/moveScale);
+    int accX=Math.Min(w-41,w-9-(int)Math.Ceiling(widestAccuracy/moveScale));
+    int powerX=Math.Min(w-92,accX-6-Math.Max(24,(int)Math.Ceiling(widestPower/moveScale)));
+    int ppX=Math.Min(w-(moveIcons||drawingPartyTheme?124:143),powerX-26);
     LearnHeader(LearnKey(a),(int)a[2]);
     int historyEdge=MoveProgressEdge;
     label(UI.T("招式","Moves"),9,136,hover==26?gold:"heading");
@@ -6004,30 +6012,31 @@ public partial class Pilot {
      }
      if(category!=0)PixelIcon(g,category==1?physicalIcon:specialIcon,iconX,y+3,drawingPartyTheme?"lowerText":category==1?"physical":"special");
      int nameX=iconX+(categories&&moveClasses.Length>0?11:0);
+     bool effectSpace=showEffect&&(TargetCount>1||ViewedTarget(TargetSlot(0))!=null);
+     int limit=ppX-(effectSpace?23+13*Math.Max(0,TargetCount-1):4);
+     bool markedMove=TrackingFoe&&!AllMovesObserved(a)&&MoveMayBeReplaced(foeMoves[a[0]],i,a);
+     if(markedMove)limit-=moveWidth("*")+3;
+     string moveName=hiddenArrows?HiddenMoveLabel(a,type):moves[m];
      if(drawingPartyTheme||moveIcons){
       bool colored=drawingPartyTheme||tintIcons;
-      if(colored&&DrawTypeIcon(g,type,nameX,y+2))nameX+=35;
-      else{
-       string tag=typeNames[type];
-       int width=Math.Max(28,tag.Length*12+4);
+      string tag=typeNames[type];
+      int tagText=moveWidth(tag),width=Math.Max(28,tagText+6);
+      int room=limit-nameX-Math.Min(moveWidth(moveName),UI.English?72:56);
+      if(room>=35&&colored&&DrawTypeIcon(g,type,nameX,y+2))nameX+=35;
+      else if(width+4<=room){
        box(nameX,y,width,13,colored?colors[type]:"lowerText");
-       label(tag,nameX+width/2-tag.Length*6,y,colored?"121212":"lowerBox");
+       label(tag,nameX+(width-tagText)/2,y,colored?"121212":"lowerBox");
        nameX+=width+4;
+      }else if(room>=9){
+       box(nameX,y+2,5,10,colors[type]);
+       nameX+=9;
       }
      }
-     int limit=ppX-(showEffect?23+13*Math.Max(0,TargetCount-1):4);
-     bool markedMove=TrackingFoe&&!AllMovesObserved(a)&&MoveMayBeReplaced(foeMoves[a[0]],i,a);
-     if(markedMove)limit-=10;
-     string moveName=hiddenArrows?HiddenMoveLabel(a,type):moves[m];
-     if(hiddenArrows&&hiddenLabelTimer.Enabled&&PreviewingHidden(a)&&g.MeasureString(moveName,font,1000,StringFormat.GenericTypographic).Width>limit-nameX)
+     if(hiddenArrows&&hiddenLabelTimer.Enabled&&PreviewingHidden(a)&&moveWidth(moveName)>limit-nameX)
       moveName="~"+typeNames[type];
-     while(moveName.Length>1&&g.MeasureString(moveName,font,1000,StringFormat.GenericTypographic).Width>limit-nameX)
-      moveName=moveName.Substring(0,moveName.Length-(moveName.EndsWith("…")?2:1))+"…";
+     moveName=fitText(moveName,limit-nameX);
      label(moveName,nameX,y,color);
-     if(markedMove){
-      int end=nameX+(int)Math.Ceiling(g.MeasureString(moveName,font,1000,StringFormat.GenericTypographic).Width);
-      label("*",Math.Min(limit,end+2),y,gold);
-     }
+     if(markedMove)label("*",Math.Min(limit,nameX+moveWidth(moveName)+2),y,gold);
      bool basePP=pick>=6&&!actualPP;
      string shownPP=ScreenPP(a,i,move[2]);
      label(shownPP,ppX,y,!basePP&&shownPP=="0"?"FF9393":"lowerText");
@@ -6100,7 +6109,7 @@ public partial class Pilot {
      label(UI.T("目标 ","Goal ")+(stepGoal>0?stepGoal.ToString():"—"),Width/2-30,217,dim);
      label(Steps==0?UI.T("累计","Total"):UI.T("归零","Reset"),Width-53,217,gold);
     }
-    if(!StageView&&!CatchFooter&&!RouteView&&!StepView&&!TrainerSummaryView&&!BadgeView&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
+    if(!StageView&&!CatchFooter&&!FullWidthFooter&&!BadgeView&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
    }
   }
  }
