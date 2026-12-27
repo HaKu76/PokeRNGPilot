@@ -115,14 +115,46 @@ for _,code in ipairs{"GC6J","GC6E","GXXJ","GXXE"} do
  local clean=check(4,0,202)
  assert(table.concat(clean.extra,",")=="9,16,0,26")
  assert(out:find("\n132 202 40 ",1,true) and out:find("cube-roster -|-|-|-|132 201 ",1,true))
+ -- Check the current and copied battle IDs against the relocated table.
+ local symbols=({GC6J=0x464634,GC6E=0x478f54,GXXJ=0x4c5e9c,GXXE=0x4e8984})[code]
+ local mirror=({GC6J=0x459482,GC6E=0x46dda2,GXXJ=0x47ec62,GXXE=0x4a1742})[code]
+ local count,battle=xd and 442 or 566,xd and 288 or 132
+ local number=mode+(xd and 2 or -2)
+ local row=0x10000+battle*(xd and 60 or 56)
+ local function report(expected)
+  sample()
+  assert(out:match("\ncube%-battle ([^\n]+)\n")==expected,code..out)
+ end
+ put(mirror,battle) put(number,battle)
+ int(symbols-4,bank+0x9000) int(0x9000,count) int(symbols,bank+0x10000)
+ if xd then put(row+36,1) put(row+38,86) else put(row+32,130) end
+ local expected=xd and "288 1 86" or "132 0 130"
+ report(expected)
+ put(row+(xd and 38 or 32),0) report(nil) put(row+(xd and 38 or 32),xd and 86 or 130)
+ put(mirror,battle-1) report(nil) put(mirror,battle)
+ int(0x9000,count+1) report(nil) int(0x9000,count)
+ int(symbols,bank+0x17ffffc) report(nil) int(symbols,bank+0x10000)
+ put(number,count) put(mirror,count) report(nil) put(number,battle) put(mirror,battle)
+ put(mode,1) report(nil) put(mode,2)
  if xd then
+  put(row+36,8) report(nil) put(row+36,1)
+  put(row+38,233) report(nil) put(row+38,86)
+  put(row+8,1) report(nil)
+  int(symbols+0x4c,bank+0x9004) int(0x9004,68) int(symbols+0x50,bank+0x20000)
+  put(0x20000+60+14,4) report("288 4 4 1")
+  put(row+8,32) put(0x20000+60*32+14,72) report("288 4 72 32")
+  put(row+8,68) report(nil) put(row+8,0) report(expected)
   local jp=code=="GXXJ"
   local root=jp and 0x4c8640 or 0x4eb150
   int(root,bank+0x2000) int(0x2004,bank+0x3000) int(0x3000,bank+0x4000)
   for index=0,3 do
-   int(0x3004,index) int(0x4004+0x224*index,90+index)
+   int(0x3004,index) int(0x4004+0x224*index,90+index) int(0x4000+0x224*index,0x5001+90+index)
+   sample()
+   assert(out:find("\nlocation "..(90+math.max(index-1,0)).."\n",1,true))
+   put(mode,1)
    sample()
    assert(out:find("\nlocation "..(90+index).."\n",1,true))
+   put(mode,2)
   end
   int(0x3004,4) sample() assert(not out:find("location ",1,true))
   int(0x3004,0) int(root,bank+0x2001) sample() assert(not out:find("location ",1,true))
@@ -137,7 +169,16 @@ for _,code in ipairs{"GC6J","GC6E","GXXJ","GXXE"} do
   int(entry+0x1c,101) put(entry+0x1a,132) assert(check(1,3,101).row[34]==0)
   put(hw+4+0xba,0)
  else
+  put(row+32,820) report(nil) put(row+32,130)
+  local root=code=="GC6J" and 0x466380 or 0x47acc8
+  int(root-4,1) int(root,bank+0x5014)
+  int(0x5000,bank+0x6000) int(0x5004,0x5001+12) int(0x600c,12)
+  int(0x5014,bank+0x7000) int(0x5018,0x5001+29) int(0x700c,29)
+  int(seed-0x178,15) report(expected)
   assert(out:find("\nlocation 12\n",1,true))
+  int(0x5004,0x5001+33) sample() assert(not out:find("location ",1,true))
+  put(mode,1) sample() assert(out:find("\nlocation 29\n",1,true)) put(mode,2)
+  int(root-4,4) sample() assert(not out:find("location ",1,true))
  end
  -- Simulate a switch without moving a single byte of the original party.
  int(left,bank+rw) int(left+4,bank+rw)

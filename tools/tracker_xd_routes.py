@@ -69,6 +69,14 @@ for version,code,game in (("19","GC6","Colosseum"),("20","GXX","Gales")):
             lo=hi=str(entry["level"])
         lock="never" if entry and entry.get("shiny")=="Shiny::Never" else ""
         routes[location].append(f"W\t{lock}\t{slots[slot]}\t{dex}\t{lo}\t{hi}\t")
+    if code == "GC6":
+        # D4_tower_1F_2 can start battles 28, 31 or 34 with the shadow
+        # starter. Entries 29, 32 and 35 instead have no shadow. As for
+        # other conditional rematches, do not assign an encounter rate.
+        for dex in (153, 156, 159):
+            row = f"W\t\tSnag Rematch\t{dex}\t30\t30\t"
+            if row not in routes["Realgam Tower"]:
+                routes["Realgam Tower"].append(row)
     assert ROOMS[code].keys() <= routes.keys()
     output=[]
     for area,entries in routes.items():

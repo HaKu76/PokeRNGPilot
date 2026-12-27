@@ -1,0 +1,18 @@
+356	Shadow Blitz	40	5	100	1	A POKéMON throws this tackle while casting a shadowy aura.
+357	Shadow Rush	55	5	100	1	A POKéMON executes a tackle while exuding a shadowy aura.
+358	Shadow Break	75	5	100	1	A shattering ram attack with a shadowy aura.
+359	Shadow End	120	5	60	1	A shadowy ram attack that also rebounds on the user.
+360	Shadow Wave	50	5	100	2	Shadowy aura waves are loosed to inflict damage.
+361	Shadow Rave	70	5	100	2	A shadowy aura in the ground is used to launch spikes.
+362	Shadow Storm	95	5	100	2	A shadowy aura is used to whip up a vicious tornado.
+363	Shadow Fire	75	5	100	2	A shadowy fireball attack that may inflict a burn.
+364	Shadow Bolt	75	5	100	2	A shadowy thunder attack that may paralyze.
+365	Shadow Chill	75	5	100	2	A shadowy ice attack that may cause freezing.
+366	Shadow Blast	80	5	100	1	A wicked blade of air formed using a shadowy aura.
+367	Shadow Sky	0	5	100	0	Darkness hurts all except SHADOW POKéMON for 5 turns.
+368	Shadow Hold	0	5	80	0	A shadowy aura descends to prevent fleeing.
+369	Shadow Mist	0	5	100	0	A shadowy aura sharply cuts the foe's evasiveness.
+370	Shadow Panic	0	5	60	0	A shadowy aura emanates to cause confusion.
+371	Shadow Down	0	5	100	0	A shadowy aura sharply cuts the foe's DEFENSE.
+372	Shadow Shed	0	5	100	0	A shadowy aura eliminates REFLECT and similar moves.
+373	Shadow Half	0	5	100	2	A shadowy aura's energy cuts everyone's HP by half.

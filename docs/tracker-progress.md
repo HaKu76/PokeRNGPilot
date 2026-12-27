@@ -38,10 +38,10 @@
 
 - [x] P01 圆形竞技场 · 对手及换人 | tests/tracker_gc_opponent.py 核对 GC6J、GC6E 光盘中的双方队伍、战斗副本和出战位。tests/tracker_gc_field.lua 与 tests/TrackerCube.cs 复测换人、同种对手、左右交换、后备浏览和锁定。
 - [x] P02 圆形竞技场 · 徽章或对应进度与背包 | tests/tracker_gc_inventory.py 核对日、美版的道具袋和 Strategy Memo。tests/cube_snapshot.py 只读回放四份日版快照，核对八种道具和两条登记记录。进度用登记种数。
-- [ ] P03 圆形竞技场 · 地图与训练家读取
+- [x] P03 圆形竞技场 · 地图与训练家读取 | tests/tracker_gc_battle.py 对照日、美版光盘的战斗编号、训练家和场景栈。tests/cube_snapshot.py 回放四份日版快照，tests/tracker_gc_field.lua 检查场景返回、战斗副本和失效。
 - [x] P04 XD · 对手及换人 | tests/tracker_gc_opponent.py 核对 GXXJ、GXXE 出战位和副本。tests/tracker_gc_field.lua 与 tests/TrackerCube.cs 复测双打换位、残留指针、队伍浏览和旧脚本。
 - [x] P05 XD · 徽章或对应进度与背包 | tests/tracker_gc_inventory.py 核对日、美版运行时道具袋及 Strategy Memo。tests/cube_stats.lua 检查树果、进化石、Sun Shard 与 Moon Shard、异常数量和重复记录。进度用登记种数。
-- [ ] P06 XD · 地图与训练家读取
+- [x] P06 XD · 地图与训练家读取 | tests/tracker_gc_battle.py 核对 XD 日、美版光盘的战斗编号、阵容表及场景栈。tests/tracker_gc_field.lua 检查训练家编号、场景切换和异常指针。动态队伍不匹配时隐藏入口。
 - [ ] P07 X/Y · 对手及换人
 - [ ] P08 X/Y · 徽章或对应进度与背包
 - [ ] P09 X/Y · 地图与训练家读取
@@ -58,9 +58,9 @@
 ## 道路资料
 
 - [x] R01 圆形竞技场 · 地图编号与当前位置关联 | tests/tracker_gc_rooms.py 核对日、美版 195 个房间编号，47 个房间覆盖 29/29 个资料小节。tests/TrackerCube.cs 复测同房多地点、跨区域名称及离开后清空。
-- [ ] R02 圆形竞技场 · 当地训练家和队伍关联
+- [x] R02 圆形竞技场 · 当地训练家和队伍关联 | tests/tracker_gc6_teams.py 对照日、美版原盘核对 467 场、1,523 个队伍位置。255 场关联资料小节，212 场按区域列出。tests/TrackerCube.cs 核对 DOKEN 的队伍、地点、筛选返回与失效。
 - [x] R03 XD · 地图编号与当前位置关联 | tests/tracker_gc_rooms.py 核对日、美版 283 个房间编号，48 个房间覆盖 40/40 个资料小节。tests/tracker_gc_field.lua 检查四层场景栈和异常指针。
-- [ ] R04 XD · 当地训练家和队伍关联
+- [x] R04 XD · 当地训练家和队伍关联 | tests/tracker_gxx_teams.py 核对日、美版 427 场、1,509 个队伍位置。172 场关联资料小节，184 场按区域列出，71 场无可靠房间编号。另核对 62 组模拟对战队伍及 136 个队伍位置。tests/TrackerCube.cs 检查 NEXIR、暗影招式、双语窄窗口与模拟战斗切换。
 - [ ] R05 X/Y · 地图编号与当前位置关联
 - [ ] R06 X/Y · 当地训练家和队伍关联
 - [ ] R07 欧米伽红宝石／阿尔法蓝宝石 · 地图编号与当前位置关联
@@ -117,3 +117,4 @@
 | 05 记录、场上状态与形态切换 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 B01 B02 B04 B05 B06 B07 | 81 | 7 | 0 |
 | 06 招式威力和特性免疫 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 B01 B02 B04 B05 B06 B07 B11 B12 | 81 | 2 | 0 |
 | 07 圆形竞技场与 XD 的出战位、地点和统计 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P04 P05 R01 R03 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 8 | 0 |
+| 08 圆形竞技场与 XD 的训练家、队伍与地点关联 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 4 | 0 |

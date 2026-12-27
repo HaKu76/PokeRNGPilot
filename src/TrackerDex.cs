@@ -320,6 +320,8 @@ public partial class Pilot {
    if(currentRoute<=0||currentRoute>routes.Count)return "";
    var here=routes[currentRoute-1];
    string heading=CurrentRouteTitle+UI.T(" · 查看道路资料"," · Route details");
+   if(CubeStats&&here.entries.Count==0&&here.localTeams!=null)
+    return heading+"\n"+UI.T("本地点训练家  ","Local trainers  ")+here.localTeams.Count;
    if(previewRoute!=currentRoute){
     previewRoute=currentRoute;
     previewIndex=0;
@@ -391,6 +393,10 @@ public partial class Pilot {
    }
    if(currentRoute==index&&previousRoom==null)return;
    currentRoute=index;
+   if(CubeStats&&routes[index-1].entries.Count==0&&routes[index-1].localTeams!=null){
+    routeSummary=UI.T("训练家 ","Trainers ")+routes[index-1].localTeams.Count+"  ›";
+    return;
+   }
    var wild=new HashSet<string>();
    foreach(var entry in routes[index-1].entries)if(entry[0]=="W")wild.Add(entry[3]);
    routeSummary=CubeStats?UI.T("宝可梦 ","Pokémon ")+wild.Count+"  ›":UI.T("野生 ","Wild ")+wild.Count+UI.T(" 种  ›"," species  ›");
@@ -453,10 +459,12 @@ public partial class Pilot {
   }
   void ReadWildRoutes(){
    RoutePage route=null;
+   var cubeSections=CubeStats?new Dictionary<string,int>():null;
    foreach(var a in WildRows(gameGroup)){
      if(a[0]=="A"){
       route=new RoutePage{title=UI.English?a[1]:a[2],search=a[1]+" "+a[2]};
       routes.Add(route);
+      if(cubeSections!=null)cubeSections[a[1]]=routes.Count;
       route.wildLocation=a.Length>4&&a[4]!=""?a[4]:WildTitlePart(a[1],false);
       if(trainersByArea.TryGetValue(a[1],out route.localTeams))
        foreach(var local in route.localTeams)trainerDestination[int.Parse(local[2])]=routes.Count;
@@ -479,6 +487,7 @@ public partial class Pilot {
       route.entries.Add(a);
      }
    }
+   if(cubeSections!=null)ReadCubeTeams(cubeSections);
   }
   readonly Random trainerRandom=new Random();
   readonly Dictionary<int,List<int[]>> trainerTeams=new Dictionary<int,List<int[]>>();
@@ -517,6 +526,158 @@ public partial class Pilot {
   RoutePage extraTeams;
   readonly Dictionary<string,List<string[]>> trainersByArea=new Dictionary<string,List<string[]>>();
   readonly Dictionary<int,int> trainerDestination=new Dictionary<int,int>();
+  // Orre indexes encounters by battle. Trainer numbers are local to a
+  // particular deck in XD, and a rematch can have a different lineup.
+  sealed class CubeTeam {
+   internal int deck,trainer;
+   internal string[] entry;
+   internal int[] shadows;
+  }
+  readonly Dictionary<int,CubeTeam> cubeTeams=new Dictionary<int,CubeTeam>();
+  readonly List<string> cubeClasses=new List<string>();
+  readonly int[] cubeTeamSlots=new int[6];
+  // Room scripts can identify a building without identifying its floor.
+  // Keep these battles together without replacing the more precise map links.
+  Dictionary<int,int> ReadCubeRooms(){
+   var rooms=new Dictionary<int,int>();
+   var areas=new Dictionary<string,int>();
+   string file=Asset("rooms"+gameGroup+".txt");
+   if(!File.Exists(file))return rooms;
+   foreach(var row in File.ReadLines(file)){
+    var cells=row.Split('\t');
+    int room,id;
+    if(cells.Length!=2||!int.TryParse(cells[0],out room)||cells[1]=="")continue;
+    string title=cells[1];
+    if(!areas.TryGetValue(title,out id)){
+     routes.Add(new RoutePage{title=title,search=title});
+     areas[title]=id=routes.Count;
+    }
+    rooms[room]=id;
+    if(!mapRoutes.ContainsKey(room))mapRoutes[room]=id;
+   }
+   return rooms;
+  }
+  void ReadCubeTeams(Dictionary<string,int> destinations){
+   string file=Asset("trainers"+gameGroup+".gz");
+   if(!File.Exists(file))return;
+   var rooms=ReadCubeRooms();
+   extraTeams=new RoutePage{title=UI.T("训练家","Trainers")};
+   ReadCubeTeamFile(file,destinations,rooms);
+   if(gameGroup=="GXX"&&File.Exists(Asset("virtualGXX.gz")))ReadCubeTeamFile(Asset("virtualGXX.gz"),destinations,rooms);
+   cubeClasses.Sort(StringComparer.OrdinalIgnoreCase);
+  }
+  void ReadCubeTeamFile(string file,Dictionary<string,int> destinations,Dictionary<int,int> rooms){
+   using(var zip=new GZipStream(File.OpenRead(file),CompressionMode.Decompress))
+   using(var reader=new StreamReader(zip)){
+    string line;
+    while((line=reader.ReadLine())!=null){
+     var f=line.Split('\t');
+     if(f.Length!=7&&f.Length!=8)continue;
+     int battle,trainer,deck=gameGroup=="GC6"?0:1;
+     if(!int.TryParse(f[0],out battle)||battle<1||cubeTeams.ContainsKey(battle)||
+        !int.TryParse(f[1],out trainer)||trainer<1||f.Length==8&&!int.TryParse(f[7],out deck))continue;
+     var members=new List<int[]>();
+     var shadowIds=new List<int>();
+     foreach(string slot in f[6].Split('|')){
+      long[] unit;
+      if(!Numbers(slot.Split(' '),out unit)||unit.Length!=8||unit[0]<1||unit[0]>386||unit[1]<1||unit[1]>100||
+         Array.Exists(unit,v=>v<0||v>65535)){members.Clear();break;}
+      var member=new int[]{battle,(int)unit[0],(int)unit[1],(int)unit[2],0,0,0,0,0};
+      for(int move=0;move<4;move++)member[5+move]=(int)unit[4+move];
+      members.Add(member);
+      shadowIds.Add((int)unit[3]);
+     }
+     if(members.Count<1||members.Count>6)continue;
+     var areas=new List<int>();
+     foreach(string section in f[3].Split('|')){
+      int destination;
+      if(destinations.TryGetValue(section,out destination)&&!areas.Contains(destination))areas.Add(destination);
+     }
+     if(f[3]=="")foreach(string value in f[2].Split(',')){
+      int room,destination;
+      if(int.TryParse(value,out room)&&rooms.TryGetValue(room,out destination)&&!areas.Contains(destination))areas.Add(destination);
+     }
+     string title=f[4]!=""?f[4]:f[5]!=""?f[5]:UI.T("训练家","Trainer");
+     string full=(f[5]+" "+f[4]).Trim();
+     string location=String.Join(" / ",areas.ConvertAll(n=>routes[n-1].title));
+     string hint=full+(location!=""?" · "+location:"");
+     var entry=new[]{"D",f[5],f[0],title,hint,"","",location,hint,title,"","0"};
+     cubeTeams.Add(battle,new CubeTeam{deck=deck,trainer=trainer,entry=entry,shadows=shadowIds.ToArray()});
+     trainerTeams.Add(battle,members);
+     trainerGroups.Add(battle,f[5]);
+     if(!cubeClasses.Contains(f[5]))cubeClasses.Add(f[5]);
+     extraTeams.entries.Add(entry);
+     foreach(int area in areas){
+      var route=routes[area-1];
+      if(route.localTeams==null)route.localTeams=new List<string[]>();
+      route.localTeams.Add(entry);
+      route.search+=" "+full;
+     }
+     if(areas.Count==1)trainerDestination[battle]=areas[0];
+    }
+   }
+  }
+  static bool SameCubeMoves(int[] unit,long[] original){
+   for(int i=0;i<4;i++)if(unit[5+i]!=original[12+2*i])return false;
+   return true;
+  }
+  // Never assign a trainer based on the room, player ID or a single lead.
+  // Even a valid battle number may still belong to the previous encounter.
+  bool MatchCubeTeam(string line,out int battle){
+   battle=0;
+   long[] ids;
+   CubeTeam candidate;
+   if(cubeLive.Count==0||line==null||!Numbers(line.Substring(12).Split(' '),out ids)||ids.Length<3||ids.Length>4||
+      ids[0]<=0||ids[0]>(gameGroup=="GXX"?441:565))return false;
+   int key=(int)ids[0];
+   // XD's simulation table replaces the ordinary battle team. Its row
+   // number and trainer number are independent, and some rows are empty.
+   if(ids.Length==4){
+    if(gameGroup!="GXX"||ids[1]!=4||ids[3]<1||ids[3]>67)return false;
+    key=1000+(int)ids[3];
+   }
+   if(!cubeTeams.TryGetValue(key,out candidate)||candidate.deck!=ids[1]||candidate.trainer!=ids[2])return false;
+   var team=trainerTeams[key];
+   if(team.Count!=cubeCount)return false;
+   int assigned=0;
+   for(int ordinal=0;ordinal<cubeCount;ordinal++){
+    var mon=cubeRoster[ordinal];
+    int dex=CubeDex(ordinal),match=-1,possible=0,exact=0;
+    for(int i=0;i<team.Count;i++){
+     if(team[i][1]!=dex||team[i][2]!=mon[2])continue;
+     if(mon.Length>=35&&mon[32]>0&&candidate.shadows[i]!=mon[32])continue;
+     possible++;
+     if(possible==1)match=i;
+     if(SameCubeMoves(team[i],mon)){match=i;exact++;}
+    }
+    if(match<0||possible>1&&exact!=1||(assigned&(1<<match))!=0)return false;
+    assigned|=1<<match;
+    cubeTeamSlots[ordinal]=match;
+   }
+   battle=key;
+   return true;
+  }
+  bool UpdateCubeTrainer(string line){
+   int previous=opposingTrainer;
+   string old=trainerActiveKey;
+   trainerValues=null;trainerActiveKey="";
+   Array.Clear(trainerActive,0,6);
+   fallenSlots=0;
+   if(line!=null)ReadRoutes();
+   if(!MatchCubeTeam(line,out opposingTrainer))return previous!=0;
+   trainerValues=new long[1+6*cubeCount];
+   trainerValues[0]=opposingTrainer;
+   for(int i=0;i<cubeCount;i++){
+    int index=cubeTeamSlots[i],lane=Array.IndexOf(cubePositions,i+1);
+    var mon=lane<0?cubeRoster[i]:slots[6+lane];
+    if(mon==null)continue;
+    if(mon[10]==0)fallenSlots|=1<<index;
+    Array.Copy(mon,4,trainerValues,1+6*index,6);
+    if(mon.Length>=21)trainerActive[index]=mon;
+    trainerActiveKey+=index+" "+String.Join(" ",mon)+" "+EffectiveAbility(mon)+"|";
+   }
+   return previous!=opposingTrainer||old!=trainerActiveKey;
+  }
   IEnumerable<RoutePage> TrainerPages(){
    foreach(var page in routes)yield return page;
    if(extraTeams!=null)yield return extraTeams;
@@ -668,13 +829,17 @@ public partial class Pilot {
     for(int i=0;i<4;i++){
      long move=mon[12+2*i];
      if(move==0)continue;
-     if(move<0||move>info.Length||move>=moves.Length||String.IsNullOrEmpty(moves[move])){valid=false;break;}
+     if(!HasMoveData(move)){
+      if(CubeStats)continue;
+      valid=false;break;
+     }
      result[i]=(int)move;any=true;
     }
     if(valid&&any)return result;
     Array.Clear(result,0,4);
    }
    Array.Copy(member,5,result,0,Math.Min(4,member.Length-5));
+   if(CubeStats)for(int i=0;i<4;i++)if(!HasMoveData(result[i]))result[i]=0;
    return result;
   }
   string TeamMoveText(int trainer,int index,int slot,int move){
@@ -687,8 +852,9 @@ public partial class Pilot {
   }
   List<int> TeamAbilities(int trainer,int slot,out bool known){
    var live=trainer==opposingTrainer?trainerActive[slot]:null;
-   known=live!=null&&live[11]>0&&live[11]<=abilities.Length;
-   if(known)return new List<int>{(int)live[11]};
+   int actual=live==null?0:CubeStats?EffectiveAbility(live):(int)live[11];
+   known=actual>0&&actual<=abilities.Length;
+   if(known)return new List<int>{actual};
    var member=trainerTeams[trainer][slot];
    int variant;
    int[] data;
@@ -846,7 +1012,7 @@ public partial class Pilot {
    int dex=member[1];
    if(state.filter==1)return state.exactSpecies>0?dex==state.exactSpecies:contains(nds?RosterSpecies(member):species[dex-1]);
    if(state.filter==2){
-    for(int m=5;m<member.Length;m++)if(member[m]>0&&contains(moves[member[m]]))return true;
+    for(int m=5;m<member.Length;m++)if(HasMoveData(member[m])&&contains(moves[member[m]]))return true;
     return false;
    }
    if(state.filter!=3)return false;
@@ -874,7 +1040,7 @@ public partial class Pilot {
     if(!seenIds.Add(id)||!trainerTeams.ContainsKey(id))continue;
     string group;
     if(!trainerGroups.TryGetValue(id,out group))group="Other";
-    if(state.group>0&&groupKeys[state.group]!=group)continue;
+    if(state.group>0&&(CubeStats?cubeClasses[state.group-1]:groupKeys[state.group])!=group)continue;
     string[] identity;
     string original=trainerIdentities.TryGetValue(id,out identity)?identity[4]+" "+identity[5]:"";
     string title=UI.English?entry[3].Replace('-',' '):entry[6];
@@ -899,7 +1065,7 @@ public partial class Pilot {
     }
     int level=0;
     foreach(var member in team)level=Math.Max(level,member[2]);
-    string desc=title+"  #"+id+"    Lv."+level+"\n"+route.title+"\n"+original;
+    string desc=title+"  #"+id+"    Lv."+level+"\n"+(CubeStats?"":route.title+"\n")+original;
     found.Add(new GridEntry{id=id,group=group,name=title,slot=picked,score=level,description=desc});
    }
    found.Sort((a,b)=>{
@@ -944,6 +1110,10 @@ public partial class Pilot {
   bool RouteMatches(RoutePage route,string needle){
    if(route.search.IndexOf(needle,StringComparison.OrdinalIgnoreCase)>=0)return true;
    if(MatchingEncounter(route,needle)!=null)return true;
+   if(CubeStats&&route.localTeams!=null)
+    foreach(var local in route.localTeams)
+     foreach(var unit in trainerTeams[int.Parse(local[2])])
+      if(species[unit[1]-1].IndexOf(needle,StringComparison.OrdinalIgnoreCase)>=0)return true;
    foreach(var entry in route.entries){
     if(entry[0]!="D"&&entry[0]!="T")continue;
     if(entry[0]=="T"&&!CountTrainer(entry))continue;
@@ -1102,6 +1272,15 @@ public partial class Pilot {
     default:return 5;
    }
   }
+  static IEnumerable<string[]> ShadowMoves(string group){
+   string path=Asset("shadow"+group+".txt");
+   if(!File.Exists(path))yield break;
+   foreach(string line in File.ReadLines(path)){
+    var row=line.Split('\t');
+    int move;
+    if(row.Length>=6&&int.TryParse(row[0],out move)&&move>=356&&move<=(group=="GC6"?356:373))yield return row;
+   }
+  }
   sealed class DexBook {
    internal readonly Dictionary<int,string[]> pokemon=new Dictionary<int,string[]>();
    internal readonly Dictionary<string,string> text=new Dictionary<string,string>();
@@ -1148,6 +1327,10 @@ public partial class Pilot {
       }
      }
     }
+    if(version==12||version==13)foreach(var row in ShadowMoves(version==12?"GC6":"GXX")){
+     string key="M"+row[0];
+     text[key]=english[key]=row.Length>=7&&row[6]!=""?row[6]:row[1];
+    }
    }
   }
   DexBook book;
@@ -1162,7 +1345,7 @@ public partial class Pilot {
    moveGrid.SetToolTip(this,"");
   }
   void SetMoveGrid(int id,string message,int row=-1){
-   if(id<1||id>info.Length){HideMoveGrid();return;}
+   if(!HasMoveData(id)){HideMoveGrid();return;}
    // A history entry has no live user or PP slot, even if its ID matches a current move.
    var user=row>=0?ViewedMember:null;
    var fields=info[id-1].Split();
@@ -1820,7 +2003,7 @@ public partial class Pilot {
        if(CubeStats||generation>=6)go("W",0);
        else FindWild(FindForm(),gameGroup);
       }).Name="RouteLookup";
-      if((hoenn||kanto||NdsRows)&&trainerTeams.Count>0){
+      if((hoenn||kanto||NdsRows||CubeStats)&&trainerTeams.Count>0){
        button(body,UI.T("训练家","Trainers"),98,0,76,()=>go("J",1)).Name="TrainerLookup";
        field.SetBounds(180,3,body.Width-187,24);
       }
@@ -1943,6 +2126,8 @@ public partial class Pilot {
      Action<int> adjacent=step=>{
       int next=cursorIndex<0?(id-1+limit+step)%limit+1:
        detailOrder[(cursorIndex+detailOrder.Count+step)%detailOrder.Count];
+      if(CubeStats&&k=="M"&&cursorIndex<0)
+       while(next!=id&&!HasMoveData(next))next=(next-1+limit+step)%limit+1;
       render(k,next);
      };
      var prevDetail=button(body,"‹",6,0,29,()=>adjacent(-1));
@@ -2104,8 +2289,14 @@ public partial class Pilot {
       filterBox=picker("PokemonFilter",UI.English?new[]{"Pokémon","Ability","Move"}:
        new[]{"宝可梦","特性","招式"},browser.filter,6,1,86);
      }else{
-      groupBox=picker("TrainerGroup",UI.English?new[]{"All","Rival","Gym","Elite 4","Boss","Other"}:
-       new[]{"全部","劲敌","道馆","四天王","首领","其他"},browser.group,6,1,room/2-1);
+      var groups=UI.English?new[]{"All","Rival","Gym","Elite 4","Boss","Other"}:
+       new[]{"全部","劲敌","道馆","四天王","首领","其他"};
+      if(CubeStats){
+       var classes=cubeClasses.ConvertAll(s=>s==""?UI.T("其他","Other"):s);
+       classes.Insert(0,groups[0]);groups=classes.ToArray();
+      }
+      groupBox=picker("TrainerGroup",groups,browser.group,6,1,room/2-1);
+      if(CubeStats)groupBox.DropDownWidth=Math.Max(groupBox.Width,210);
       sortBox=picker("TrainerSort",UI.English?new[]{"Default","Name","Level ↑","Level ↓"}:
        new[]{"默认","名称","等级 ↑","等级 ↓"},browser.sort,7+room/2,1,room/2-1);
       filterBox=picker("TrainerFilter",UI.English?new[]{"Trainer","Pokémon","Move","Ability"}:
@@ -2201,7 +2392,7 @@ public partial class Pilot {
         }
         int count=trainerTeams[hit.id].Count;
         if(portrait!=null)g.DrawImage(portrait,5,16,32,32);
-        else if(NdsRows){
+        else if(NdsRows||CubeStats){
          var iconMember=trainerTeams[hit.id][hit.slot];
          int variant;
          rosterForms.TryGetValue(iconMember,out variant);
@@ -2287,7 +2478,7 @@ public partial class Pilot {
       int[] profileData;
       if(rosterForms.TryGetValue(teamUnit,out variant)&&formStats.TryGetValue(variant,out profileData))
        for(int j=0;j<6;j++)baseValues[j]=profileData[6+j].ToString();
-      string hintText=live?UI.T("能力值","Stats"):UI.T("能力值估算","Estimated stats");
+      string hintText=live?UI.T("能力值","Stats"):CubeStats?UI.T("种族值","Base stats"):UI.T("能力值估算","Estimated stats");
       if(anchor==null){
        if(ds)hintText+="    "+UI.T("个体值 ","IV ")+teamUnit[4];
        var source=new Label{Name="TeamStatsSource",Text=hintText,ForeColor=gold,TextAlign=ContentAlignment.MiddleCenter};
@@ -2312,6 +2503,7 @@ public partial class Pilot {
        int value=((2*int.Parse(baseValues[i])+teamUnit[4])*teamUnit[2]+50)/100+(i==0?teamUnit[2]+10:5);
        if(i==0&&teamUnit[1]==292)value=1;
        if(live)value=(int)trainerValues[from+i];
+       else if(CubeStats)value=int.Parse(baseValues[i]);
        if(anchor!=null){
         hintText+=(i%3==0?Environment.NewLine:"    ")+IVNames[i]+" "+value;
         continue;
@@ -2321,7 +2513,7 @@ public partial class Pilot {
       }
       if(anchor!=null)tip.SetToolTip(anchor,hintText);
      };
-     if(ds){
+     if(ds||CubeStats){
       foreach(var group in TrainerPages()){
        var entry=group.entries.Find(a=>a[0]=="D"&&int.Parse(a[2])==id);
        if(entry==null)continue;
@@ -2337,7 +2529,7 @@ public partial class Pilot {
        if(group==extraTeams)trainerDestination.TryGetValue(id,out destination);
        int left=6,space=width;
        string portraitFile=Asset(@"trainerPortraits\"+badgeFamily+"_"+(entry[3]==""?entry[1]:entry[3])+".png");
-       if(File.Exists(portraitFile)){
+       if(!CubeStats&&File.Exists(portraitFile)){
         var portrait=button(body,"",6,0,66,()=>go("R",destination));
         portrait.Name="TrainerPortrait";portrait.Height=88;
         portrait.AccessibleName=group.title;
@@ -2388,11 +2580,16 @@ public partial class Pilot {
        int speciesId=selectedMon[1],level=selectedMon[2];
        int variantId;
        bool formPage=rosterForms.TryGetValue(selectedMon,out variantId)&&formLevels.ContainsKey(variantId);
+       int shadowId=CubeStats?cubeTeams[id].shadows[pickIndex]:0;
        var speciesButton=button(body,"Lv."+level+"  "+RosterSpecies(selectedMon)+"  ›",left,60,space*3/5,()=>go(formPage?"F":"P",formPage?variantId:speciesId));
        tip.SetToolTip(speciesButton,speciesButton.Text);
        speciesButton.Padding=new Padding(26,0,0,0);
        speciesButton.Paint+=(sender,args)=>Sprite(args.Graphics,book.slot[speciesId],1,0,28,false,null,variantId);
        speciesButton.AutoEllipsis=true;speciesButton.ForeColor=link;speciesButton.Name="TeamSpecies";
+       if(shadowId>0){
+        speciesButton.ForeColor=Color.FromArgb(212,159,255);
+        tip.SetToolTip(speciesButton,speciesButton.Text+"   Shadow ID "+shadowId);
+       }
        long heldId=TeamItem(id,pickIndex,selectedMon[3]);
        var held=new Label{Name="TeamItem",Text=heldId<0?"":heldId>0?Item(heldId):UI.T("无携带物","No item"),ForeColor=muted,
         AutoEllipsis=true,TextAlign=ContentAlignment.MiddleCenter};
@@ -2406,6 +2603,17 @@ public partial class Pilot {
         var action=button(body,TeamMoveText(id,pickIndex,j,move),6+column*(width/2+1),141+j/2*30,width/2-1,()=>go("M",move));
         action.Name="TeamMove"+j;action.Tag=move;action.AutoEllipsis=true;
         tip.SetToolTip(action,action.Text+"\n"+DexHint("M",move,""));
+        if(CubeStats&&TextRenderer.MeasureText(action.Text,action.Font).Width>action.Width-8){
+         // Flat buttons reserve enough vertical padding to clip the second
+         // line in the 300 px panel. Keep the full label for keyboard users.
+         string pp=action.Text.Substring(action.Text.LastIndexOf("  PP ",StringComparison.Ordinal)+2);
+         action.AccessibleName=action.Text;action.Text="";
+         action.Paint+=(sender,args)=>{
+          var flags=TextFormatFlags.SingleLine|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis;
+          TextRenderer.DrawText(args.Graphics,moves[move],pixel,new Rectangle(0,0,action.Width,14),Color.White,flags);
+          TextRenderer.DrawText(args.Graphics,pp,pixel,new Rectangle(0,14,action.Width,14),muted,flags);
+         };
+        }
        }
        body.ResumeLayout();return;
       }
@@ -2614,7 +2822,7 @@ public partial class Pilot {
      foreach(var encounter in route.entries)
       if(encounter[0]=="W"&&!methods.Contains(encounter[2]))methods.Add(encounter[2]);
      if(route.localTeams!=null||GbaTracker&&methods.Count>1&&route.entries.Exists(e=>e[0]=="T"))methods.Add("@trainers");
-     string filterKey="";
+     string filterKey=CubeStats&&route.entries.Count==0&&route.localTeams!=null?"@trainers":"";
      if(methods.Count>1 && !((generation>=6||CubeStats) && methods.Count==2)){
       string saved;
       if(routeFilters.TryGetValue(id,out saved)&&methods.Contains(saved))filterKey=saved;
@@ -2983,7 +3191,7 @@ public partial class Pilot {
       var lookup=button(body,UI.T("遇敌查询","Encounter Lookup")+"    "+locations.Count+"   ›",6,y,width,()=>go("W",id));
       lookup.Name="SpeciesEncounters";lookup.ForeColor=link;y+=31;
      }
-     if((hoenn||kanto||NdsRows)&&trainerTeams.Count>0){
+     if((hoenn||kanto||NdsRows||CubeStats)&&trainerTeams.Count>0){
       var lookup=button(body,UI.T("训练家","Trainers")+"   ›",6,y,width,()=>go("J",1));
       lookup.Name="SpeciesTrainers";lookup.ForeColor=link;y+=31;
      }
@@ -3151,7 +3359,7 @@ public partial class Pilot {
       if(k=="A"?data[4]==id||data[5]==id||formHidden[variant.Key]==id:
        Array.Exists(variant.Value.Split(','),part=>part.EndsWith(":"+id,StringComparison.Ordinal)))matches.Add(variant.Key);
      }
-     if(NdsRows&&(k=="M"||k=="A")){
+     if((NdsRows||CubeStats)&&(k=="M"||k=="A")){
       var results=new List<Tuple<int,List<int>>>();
       var labels=new List<string>();
       foreach(var group in TrainerPages())foreach(var battle in group.entries){
@@ -3304,7 +3512,7 @@ public partial class Pilot {
      body.AutoScrollPosition=new Point(0,scrollTo);
     }
    };
-   if(hoenn||kanto||NdsRows)refreshTrainerView=()=>{
+   if(hoenn||kanto||NdsRows||CubeStats)refreshTrainerView=()=>{
     bool ownerChanged=ndsDex&&dexOwner!=recordFile;
     dexOwner=recordFile;
     if(ownerChanged&&kind=="P"&&pokemonGrid.group==1){

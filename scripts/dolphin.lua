@@ -316,25 +316,36 @@ local function supplies(id)
 end
 -- Field scenes in Colosseum and XD have different owners. In XD the
 -- current room belongs to one of four scene stack entries.
-local roomRoots={GXXJ=0x4c8640,GXXE=0x4eb150}
-local function cubeLocation(owner)
- if not owner then return "" end
- local room
- if code=="GC6J" or code=="GC6E" then
-  room=u32(map[1]-0x178)
- elseif roomRoots[code] then
-  local function ptr(at,bytes)
-   local p=u32(at)-0x80000000
-   if p>=0x1000 and p+bytes<=0x1800000 and p%4==0 then return p end
-  end
-  local scene=ptr(roomRoots[code],8)
+local roomRoots={GC6J=0x466380,GC6E=0x47acc8,GXXJ=0x4c8640,GXXE=0x4eb150}
+local function ptr(at,bytes)
+ local p=u32(at)-0x80000000
+ if p>=0x1000 and p+bytes<=0x1800000 and p%4==0 then return p end
+end
+local function cubeLocation(owner,inBattle)
+ local root=roomRoots[code]
+ if not owner or not root then return "" end
+ local index,entry
+ if not xd then
+  -- The transition request at seed-0x178 may still contain the last
+  -- requested scene after returning. Follow the actual room definition.
+  index=u32(root-4)
+  entry=ptr(root,0x14)
+  if not entry or index>=4 then return "" end
+  if inBattle and index>0 then entry=entry-0x14 end
+  if entry<0x1000 then return "" end
+ else
+  local scene=ptr(root,8)
   local stack=scene and ptr(scene+4,8)
   local rows=stack and ptr(stack,4*0x224)
   if not rows then return "" end
-  local index=u32(stack+4)
+  index=u32(stack+4)
   if index>=4 then return "" end
-  room=u32(rows+index*0x224+4)
+  if inBattle and index>0 then index=index-1 end
+  entry=rows+index*0x224
  end
+ local record=not xd and ptr(entry,16)
+ local room=xd and u32(entry+4) or record and u32(record+12)
+ if not room or u32(entry+(xd and 0 or 4))~=room+0x5001 then return "" end
  return room and room>0 and room<900 and "location "..room.."\n" or ""
 end
 -- The order of T's party, battle copies and active positions is independent.
@@ -378,6 +389,45 @@ local function fieldMember(t,side,owner)
  end
  return slot..";"..row..";"..table.concat(details," ")
 end
+-- battleMode is adjacent to the current battle ID. During scene loads
+-- the field can still refer to the previous battle. Both copies must
+-- agree before indexing the game's relocated common_rel tables.
+local battleTables={
+ GC6J={0x459482,0x464634}, GC6E={0x46dda2,0x478f54},
+ GXXJ={0x47ec62,0x4c5e9c}, GXXE={0x4a1742,0x4e8984}
+}
+local deckLengths={233,101,41,127,2,69,8}
+local function battleRow(slot,index,count,stride)
+ if index<1 or index>=count then return end
+ local length,base=u32(slot-4)-0x80000000,u32(slot)-0x80000000
+ if length<0x1000 or length>0x17ffffc or length%4~=0 or u32(length)~=count or
+    base<0x1000 or base+stride*count>0x1800000 or base%4~=0 then return end
+ return base+stride*index
+end
+local function cubeBattle(mode)
+ local tableInfo=battleTables[code]
+ if not tableInfo then return "" end
+ local battle=ReadValue16(mode+(xd and 2 or -2))
+ if battle~=ReadValue16(tableInfo[1]) then return "" end
+ local row=battleRow(tableInfo[2],battle,xd and 442 or 566,xd and 60 or 56)
+ if not row then return "" end
+ local deck,trainer=0,ReadValue16(row+32)
+ local suffix=""
+ if xd then
+  local override=ReadValue16(row+8)
+  if override~=0 then
+   row=battleRow(tableInfo[2]+0x50,override,68,60)
+   if not row then return "" end
+   deck,trainer=4,ReadValue16(row+14)
+   suffix=" "..override
+  else
+   deck,trainer=ReadValue16(row+36),ReadValue16(row+38)
+  end
+  if not deckLengths[deck] or trainer>=deckLengths[deck] then return "" end
+ elseif trainer>=820 then return "" end
+ if trainer==0 then return "" end
+ return "cube-battle "..battle.." "..deck.." "..trainer..suffix.."\n"
+end
 local function cubeField(owner)
  local mode=battleMode[code]
  if not owner or not mode or ReadValue16(mode)==1 then return "" end
@@ -386,7 +436,7 @@ local function cubeField(owner)
  local left,right=fieldMember(foe,0),fieldMember(foe,1)
  if left=="-" and right=="-" then return "" end
  local first,second=fieldMember(ally,0,owner),fieldMember(ally,1,owner)
- return "cube-field "..table.concat({first,second,left,right},"|").."\n"
+ return "cube-field "..table.concat({first,second,left,right},"|").."\n"..cubeBattle(mode)
 end
 local phase,remaining,goal,press,steps,rollback,active=0,0,nil,nil,0,nil,false
 local reward,tgtReward,dialogue,pressSeed,stalled
@@ -986,9 +1036,10 @@ function onScriptUpdate()
  end
  if not hasTeam then owner=nil end
  local bag,stats=supplies(owner)
- stats=stats..cubeCare(owner)..cubeLocation(owner)
+ local field=cubeField(owner)
+ stats=stats..cubeCare(owner)..cubeLocation(owner,field~="")
  local enemy,roster=enemyRows(visible)
- file:write(enemy.."\n-1 -1"..bag.."\n"..stats..roster..cubeField(owner))
+ file:write(enemy.."\n-1 -1"..bag.."\n"..stats..roster..field)
  file:close()
 
 end

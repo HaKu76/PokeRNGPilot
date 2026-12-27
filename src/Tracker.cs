@@ -2085,7 +2085,7 @@ public partial class Pilot {
   bool ValidTransform3(long[] live){
    if(live.Length!=20||live[5]<1||live[5]>76||live[6]<1||live[6]>stats.Length||stats[live[6]-1]=="0")return false;
    for(int j=7;j<12;j++)if(live[j]<1||live[j]>999)return false;
-   for(int j=12;j<20;j+=2)if(live[j]<0||live[j]>354||live[j+1]<0||live[j+1]>64)return false;
+   for(int j=12;j<20;j+=2)if(live[j]!=0&&!HasMoveData(live[j])||live[j+1]<0||live[j+1]>64)return false;
    return true;
   }
   string BattleName(long[] mon,int dex){
@@ -2969,9 +2969,17 @@ public partial class Pilot {
    return foeMoves.TryGetValue(mon[0],out rows)?rows:null;
   }
   int ScreenMove(int index){return ListedMove(ViewedMember,index,TrackingFoe);}
+  // The name list spans all generations. The game's own table also has
+  // holes, notably the unused slot between Gen III and Shadow moves.
+  bool HasMoveData(long id){
+   return id>0&&id<=info.Length&&id<moves.Length&&!String.IsNullOrEmpty(info[id-1])&&!String.IsNullOrEmpty(moves[id]);
+  }
   int ListedMove(long[] mon,int index,bool tracked){
    if(mon==null||index<0||index>=4)return 0;
-   if(!tracked||AllMovesObserved(mon))return (int)mon[12+index*2];
+   if(!tracked||AllMovesObserved(mon)){
+    long id=mon[12+index*2];
+    return HasMoveData(id)?(int)id:0;
+   }
    var rows=DisplayMoves(mon);
    return rows!=null&&index<rows.Count?rows[index].id:0;
   }
@@ -2988,6 +2996,7 @@ public partial class Pilot {
    return enemy&&!actualPP?basePP:mon[13+index*2].ToString();
   }
   string MovePower(int move,long[] mon,int index,string original){
+   if(CubeStats&&move>354)return original=="0"?"-":original;
    // ndstracker's MainScreen handles the player's Return before the
    // variable-damage toggle. Its Frustration label remains a marker.
    if(NdsRows&&pick<6&&nearMaxFriendshipPower&&(move==216||move==218)){
@@ -3246,7 +3255,7 @@ public partial class Pilot {
    if(showItem&&mon.Length>20&&mon[20]>0)caption+="   "+EffectLabel(mon,2,Item(mon[20]));
    for(int i=12;i<20;i+=2){
     long move=mon[i];
-    if(move>0&&move<moves.Length&&move<=info.Length)
+    if(HasMoveData(move))
      caption+=Environment.NewLine+moves[move]+"    PP "+mon[i+1];
    }
    return caption;
@@ -4395,7 +4404,7 @@ public partial class Pilot {
     seen.Add(new HistoryEntry(dex,"Lv."+mon[2]+"   "+species[dex-1]+"    "+mon[1].ToString("X8")));
    }
    for(int i=12;i<20;i+=2){
-    if(mon[i]<=0||mon[i]>=moves.Length)continue;int m=(int)mon[i];
+    if(!HasMoveData(mon[i]))continue;int m=(int)mon[i];
     var entry=events.Find(line=>line.id==m);
     if(entry==null){entry=new HistoryEntry(m,moves[m]);events.Add(entry);}
     entry.SeenAt((int)mon[2]);
@@ -4412,6 +4421,17 @@ public partial class Pilot {
    string suffix=ds?generation.ToString():"";
    stats=File.ReadAllLines(Asset("species"+suffix+".txt"));
    info=File.ReadAllLines(Asset("moves"+suffix+".txt"));
+   moveClasses=File.ReadAllBytes(Asset("categories"+generation+".bin"));
+   // Starting with 356 these IDs have a different meaning in each GC
+   // game. Never show the later-generation names at the same indices.
+   if(CubeStats)foreach(var row in ShadowMoves(group)){
+    int move=int.Parse(row[0]);
+    if(move>info.Length)Array.Resize(ref info,move);
+    if(move>moveClasses.Length)Array.Resize(ref moveClasses,move);
+    info[move-1]="Shadow "+row[2]+" "+row[3]+" "+row[4];
+    moves[move]=row[1];
+    byte.TryParse(row[5],out moveClasses[move-1]);
+   }
    baseMovePP=new int[info.Length+1];
    if(NdsRows||GbaTracker)for(int i=0;i<info.Length;i++){
     var fields=info[i].Split();
@@ -4422,7 +4442,6 @@ public partial class Pilot {
    genderRatios=generation<=5?File.ReadAllBytes(Asset("gender"+generation+".bin")):new byte[0];
    string flagFile=Asset("moveflags"+generation+".bin");
    moveFlags=File.Exists(flagFile)?File.ReadAllBytes(flagFile):new byte[0];
-   moveClasses=File.ReadAllBytes(Asset("categories"+generation+".bin"));
    items=File.ReadAllLines(Asset((ds?"items":"items3")+(UI.English?"_en":"_zh")+".txt"));
    icons=new int[808];
    var original=File.ReadAllLines(Asset("species.txt"));
@@ -4522,7 +4541,7 @@ public partial class Pilot {
     }
     if(hit==FieldScopeHit)msg=ScopeName(fieldScope)+UI.T(" · 场上状态"," · Effects");
     if(hit==76)msg=UI.T("切换招式与场上状态","Cycle moves and field effects");
-    if(hit==78)msg=UI.T("查看训练家队伍  #","View trainer team  #")+opposingTrainer;
+    if(hit==78)msg=(CubeStats?cubeTeams[opposingTrainer].entry[4]+Environment.NewLine:"")+UI.T("查看训练家队伍  #","View trainer team  #")+opposingTrainer;
     if(hit==75)msg=moves[enemyMove]+UI.T(" · 查看招式"," · Move details");
     if(hit==CatchOneHp||hit>=70&&hit<=74)msg=hit==70?(showCatchRate?Item(catchState[11]>0?5:4)+" · ":"")+UI.T("比较精灵球捕获率","Compare catch rates"):hit==74?UI.T("返回","Back"):UI.T("仅预估捕获率，不改变游戏 HP","Preview only. Game HP stays unchanged.");
     if(hit==20&&page==ViewPage.Home){
@@ -4669,7 +4688,7 @@ public partial class Pilot {
      Invalidate();return;
     }
     if(hit==78){
-     int memberIndex=(BodyPoint(e.X,e.Y).X-8)/16;
+     int memberIndex=CubeStats?cubeTeamSlots[cubeOrdinal-1]:(BodyPoint(e.X,e.Y).X-8)/16;
      OpenDexAt("T",opposingTrainer,null,memberIndex);
      return;
     }
@@ -5119,6 +5138,7 @@ public partial class Pilot {
    if(NdsRows&&pick>=6&&ViewedMember!=null&&!statsOpen&&detail<0&&
       y>=36&&y<120&&x>=Width-96&&x<Width-82)return PredictionHit+(y-36)/14;
    if(StageView&&x>=Width-122&&x<Width-82&&y>=50&&y<120)return 60+(y-50)/14;
+   if(y>=Footer&&CubeTrainerLink&&x>=Width-140)return 78;
    if(y>=Footer&&TrainerSummaryView)return 607;
    if(y>=Footer&&RouteView)return 56;
    if(y>=Footer&&StepView)return x>=Width-58?55:54;
@@ -5181,6 +5201,7 @@ public partial class Pilot {
   }}
   readonly int[] cubeSpecies=new int[6],cubeHp=new int[6],cubeMaxHp=new int[6];
   bool CubeStrip{get{return CubeStats&&pick>=6&&cubeCount>0&&pinnedFoe==null&&ViewedMember!=null;}}
+  bool CubeTrainerLink{get{return CubeStrip&&opposingTrainer>0&&page==ViewPage.Home&&!statsOpen&&!bagOpen;}}
   int CubeSpan{get{return Math.Min(23,Math.Max(1,(Width-150-(showPid||PokerusText(ViewedMember)!=""?56:0))/cubeCount));}}
   int CubeDex(int index){return int.Parse(stats[cubeSpecies[index]-1].Split()[0]);}
   Rectangle CubeLookup(){
@@ -5380,7 +5401,8 @@ public partial class Pilot {
    bool wildEncounter=knownTrainer&&(NdsRows&&trainerParty==null||generation==6)&&Array.IndexOf(data,"wild-encounter")>=0;
    string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+escapeLine+terrainLine+fieldStatus+attack+usedLine+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
    string kind3=GbaTracker?Array.Find(data,line=>line=="encounter3 W"||line=="encounter3 T"):null;
-   if(CubeStats)key+="|"+cubeFainted+"|"+Array.Find(data,line=>line.StartsWith("cube-field "))+"|"+Array.Find(data,line=>line.StartsWith("cube-roster "));
+   string cubeBattleLine=CubeStats?Array.Find(data,line=>line.StartsWith("cube-battle ")):null;
+   if(CubeStats)key+="|"+cubeFainted+"|"+Array.Find(data,line=>line.StartsWith("cube-field "))+"|"+Array.Find(data,line=>line.StartsWith("cube-roster "))+"|"+cubeBattleLine;
    if(kind3!=null)key+="|"+kind3;
    if(TwoRegions){
     kantoUnlocked=ReadMarker(data,"league4 ",255)>=3;
@@ -5573,6 +5595,7 @@ public partial class Pilot {
     redrawTeam|=ReadTrainerActive(NdsRows?trainerOrder:foeOrder,trainerGear);
     if(redrawTeam&&refreshTrainerView!=null)refreshTrainerView();
    }
+   if(CubeStats&&UpdateCubeTrainer(cubeBattleLine)&&refreshTrainerView!=null)refreshTrainerView();
    if(hiddenOwner!=null&&!SameEncounter(hiddenOwner,slots[pick])){hiddenPreview=0;hiddenOwner=null;hiddenLabelTimer.Stop();}
    if(!CanFocusFoe||focusedFoe>=6&&slots[focusedFoe]==null)focusedFoe=-1;
    if(gameGroup=="CPU"&&!firstFightComplete&&LeadMember!=null){
@@ -6564,7 +6587,7 @@ public partial class Pilot {
        }
        break;
       }
-      label(title+"  ›",9,157,simulated?gold:color);label(typeNames[type]+(stab?UI.T(" · 本系"," · STAB"):""),w-110,157,stab?green:color);
+      label(title+"  ›",9,157,simulated?gold:color);label((CubeStats&&m>354?"Shadow":typeNames[type])+(stab?UI.T(" · 本系"," · STAB"):""),w-110,157,stab?green:color);
       label("PP "+ScreenPP(a,i,move[2])+"    "+UI.T("基础 PP ","Base PP ")+move[2],9,176,"lowerText");
       label(TripleRange(m),w-100,176,gold);
       label(UI.T("威力 ","Power ")+powerText+"    "+UI.T("命中 ","Accuracy ")+accuracy,9,195,dim);
@@ -6590,10 +6613,10 @@ public partial class Pilot {
      string moveName=hiddenArrows?HiddenMoveLabel(a,type):moves[m];
      if(drawingPartyTheme||moveIcons){
       bool colored=drawingPartyTheme||tintIcons;
-      string tag=typeNames[type];
+      string tag=CubeStats&&m>354?"Shadow":typeNames[type];
       int tagText=moveWidth(tag),width=Math.Max(28,tagText+6);
       int room=limit-nameX-Math.Min(moveWidth(moveName),UI.English?72:56);
-      if(room>=35&&colored&&DrawTypeIcon(g,type,nameX,y+2))nameX+=35;
+      if(room>=35&&colored&&!(CubeStats&&m>354)&&DrawTypeIcon(g,type,nameX,y+2))nameX+=35;
       else if(width+4<=room){
        box(nameX,y,width,13,colored?colors[type]:"lowerText");
        label(tag,nameX+(width-tagText)/2,y,colored?"121212":"lowerBox");
@@ -6678,6 +6701,10 @@ public partial class Pilot {
      label(UI.T("步数 ","Steps ")+Steps,8,217,stepGoal>0&&Steps>=stepGoal?gold:white);
      label(UI.T("目标 ","Goal ")+(stepGoal>0?stepGoal.ToString():"—"),Width/2-30,217,dim);
      label(Steps==0?UI.T("累计","Total"):UI.T("归零","Reset"),Width-53,217,gold);
+    }
+    if(CubeTrainerLink){
+     string title=cubeTeams[opposingTrainer].entry[3];
+     label(fitText(title,117)+" ›",w-137,217,hover==78?gold:white);
     }
     if(!StageView&&!CatchFooter&&!FullWidthFooter&&!BadgeView&&showIV&&!(hideValues&&pick>=6))label("IV  "+String.Join("  ",Array.ConvertAll(shifts,n=>((a[3]>>n)&31).ToString())),9,217,dim);
    }

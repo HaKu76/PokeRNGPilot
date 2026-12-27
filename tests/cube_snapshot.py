@@ -90,8 +90,10 @@ def replay(ram, script):
     entries = {env.ReadValue16(base + 0x82B4 + i * 12) & 0x3fff for i in range(count)}
     assert entries == {196, 197} and count == 2
     assert rows[10].split() == ["stats", *map(str, wallet), str(int(seconds)), str(count)]
-    scene = env.ReadValue32(0x464360 - 0x178)
-    assert [line for line in rows if line.startswith("location ")] == (["location 1"] if scene == 1 else [])
+    entry = env.ReadValue32(0x466380) - 0x80000000
+    scene = env.ReadValue32(env.ReadValue32(entry) - 0x80000000 + 12)
+    assert env.ReadValue32(entry + 4) == scene + 0x5001
+    assert [line for line in rows if line.startswith("location ")] == ([f"location {scene}"] if 0 < scene < 900 else [])
     assert ram[base + 0x8170] == 0 and rows[12] == "care 0 0 0 0"
     return "intro" if seconds < 1 else "field"
 

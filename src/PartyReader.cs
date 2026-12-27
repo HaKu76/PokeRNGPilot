@@ -90,14 +90,20 @@ internal sealed class PartyReader {
  internal static bool CubeFrame(string[] data){
   // Optional sections stay in wire order. A missing wallet or bag must
   // not prevent an independent daycare sample from reaching the panel.
-  if(data.Length<10||data.Length>16)return false;
+  if(data.Length<10||data.Length>17)return false;
   int pos=10;
   if(pos<data.Length&&data[pos].StartsWith("stats "))pos++;
   if(pos<data.Length&&data[pos].StartsWith("stones "))pos++;
   if(pos<data.Length&&data[pos].StartsWith("care "))pos++;
   if(pos<data.Length&&data[pos].StartsWith("location "))pos++;
   if(pos<data.Length&&data[pos].StartsWith("cube-roster ")&&data[pos].Substring(12).Split('|').Length==5)pos++;
-  if(pos<data.Length&&data[pos].StartsWith("cube-field ")&&data[pos].Substring(11).Split('|').Length==4)pos++;
+  if(pos<data.Length&&data[pos].StartsWith("cube-field ")&&data[pos].Substring(11).Split('|').Length==4){
+   pos++;
+   if(pos<data.Length&&data[pos].StartsWith("cube-battle ")){
+    var fields=data[pos].Split(' ');
+    if(fields.Length==4||fields.Length==5&&fields[2]=="4")pos++;
+   }
+  }
   return pos==data.Length;
  }
  internal static string[] Empty(){
