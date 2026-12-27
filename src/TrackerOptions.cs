@@ -102,6 +102,7 @@ public partial class Pilot {
   }
   int iconSet,badgeStyle,direction,animation;
   int badgeLayout,badgeRegion;
+  bool kantoUnlocked;
   bool badgeSpacer=true;
   bool TwoRegions{get{return gameGroup=="IPK"||gameGroup=="IPG";}}
   bool showRepel=true;
@@ -238,7 +239,12 @@ public partial class Pilot {
   }
   int PadMask(int action){return 1<<padBindings[action];}
   void StepPanelPage(int step){
-   if(bagOpen){bagPage=Math.Max(0,Math.Min((bagRows.Count-1)/6,bagPage+step));RefreshStatHover();}
+   if(bagOpen){
+    if(!CanPageBag(step))return;
+    int count=BagPages;
+    bagPage=GbaTracker?((bagPage+step)%count+count)%count:Math.Max(0,Math.Min(count-1,bagPage+step));
+    RefreshStatHover();
+   }
    else if(page==ViewPage.History||page==ViewPage.Seen){
     HideMoveGrid();
     int size=HistorySize,count=Math.Max(0,HistoryRows().Count-1)/size+1;
@@ -357,8 +363,19 @@ public partial class Pilot {
     if(LeadMember!=null)SelectBattler(ViewingGhost?FirstAlly:6,false);
     return;
    }
-   if(FirstFoe<0&&pinnedFoe==null){CycleBattler(1);return;}
-   int[] order=pinnedFoe!=null?new[]{FirstAlly,6}:new[]{lead,partner,thirdPartner,6,7,8};
+   if(FirstFoe<0&&pinnedFoe==null){
+    if(!GbaTracker)CycleBattler(1);
+    return;
+   }
+   // Ironmon Battle.togglePokemonViewed alternates sides in doubles.
+   // The NDS tracker cycles allies first, even with an opponent pinned.
+   int[] order;
+   if(GbaTracker){
+    bool guest=gameGroup=="BPE"&&(opposingTrainer==514||opposingTrainer==734);
+    order=new[]{lead,6,guest?-1:partner,7};
+   }else if(pinnedFoe!=null){
+    order=FirstFoe<0?new[]{FirstAlly,6}:new[]{lead,partner,thirdPartner,6};
+   }else order=new[]{lead,partner,thirdPartner,6,7,8};
    int start=Array.IndexOf(order,pick);
    for(int i=1;i<=order.Length;i++){
     int slot=order[(start+i)%order.Length];
@@ -876,7 +893,7 @@ public partial class Pilot {
    showRoute=get("showRoute",1,1)>0;
    pedometer=get("pedometer",0,1)>0;rotation=get("rotation",2,5);stepGoal=get("stepGoal",0,999999);
    badgeSpacer=get("badgeSpacer",1,1)>0;
-   badgeLayout=get("badgeLayout",0,TwoRegions?5:3);badgeRegion=get("badgeRegion",0,3);
+   badgeLayout=get("badgeLayout",0,TwoRegions?5:3);badgeRegion=get("badgeRegion",0,TwoRegions?4:3);
    showPreEvolutions=get("showPreEvolutions",1,1)>0;
    friendshipReadiness=get("friendshipReadiness",1,1)>0;
    allowWalking=get("allowWalking",1,1)>0;
@@ -1405,7 +1422,10 @@ public partial class Pilot {
     int y=0,w=area.Width-21;
     Action<string,bool,Action<bool>> toggle=(text,value,change)=>{
      var check=new CheckBox{Text=text,Checked=value,Cursor=Cursors.Hand};
-     check.SetBounds(6,y,w-6,24);y+=25;
+     int textWidth=Math.Max(1,w-6-19);
+     int textHeight=TextRenderer.MeasureText(text,area.Font,new Size(textWidth,int.MaxValue),
+      TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;
+     check.SetBounds(6,y,w-6,Math.Max(24,textHeight+4));y+=check.Height+1;
      check.CheckedChanged+=(o,e)=>{change(check.Checked);RefreshOptions();};area.Controls.Add(check);
     };
     Action<string,string[],int,Action<int>> combo=(text,items,value,change)=>{
@@ -1445,7 +1465,7 @@ public partial class Pilot {
      }
      if(SupportsSteps)toggle(UI.T("计步器","Pedometer"),pedometer,b=>pedometer=b);
      if(HasRoamers||SupportsSteps)combo(UI.T("底栏轮播","Rotation"),UI.T("关闭|0.5×|1×|2×|3×|4×","Off|0.5×|1×|2×|3×|4×").Split('|'),rotation,n=>{if(rotation!=0)stoppedSpeed=rotation;rotation=n;});
-     if(TwoRegions)combo(UI.T("地区","Regions"),UI.T("城都和关都|关都和城都|仅城都|仅关都","Johto + Kanto|Kanto + Johto|Johto|Kanto").Split('|'),badgeRegion,n=>badgeRegion=n);
+     if(TwoRegions)combo(UI.T("地区","Regions"),UI.T("城都和关都|关都和城都|仅城都|仅关都|城都 → 关都","Johto + Kanto|Kanto + Johto|Johto|Kanto|Johto → Kanto").Split('|'),badgeRegion,n=>badgeRegion=n);
      if(generation<=5&&(ds||hoenn||kanto)){
       string layouts=UI.T("下方|上方|左侧|右侧","Below|Above|Left|Right");
       if(TwoRegions)layouts+=UI.T("|分列两侧|分列上下","|Left and right|Above and below");

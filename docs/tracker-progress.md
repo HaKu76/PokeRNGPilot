@@ -8,27 +8,27 @@
 
 ## GBA 主屏和导航
 
-- [ ] G01 主屏队伍和对手切换
-- [ ] G02 主屏招式、特性和道具的悬停与点击
-- [ ] G03 主屏底栏和快捷键
-- [ ] G04 队伍总览、队员详情和返回
+- [x] G01 主屏队伍和对手切换 | tests/TrackerGbaParty.cs，对照 Battle.togglePokemonViewed，五版中英文、300/355 宽。核对手柄切换、单打、双打交替、绿宝石剧情搭档、退战队首和空位。
+- [x] G02 主屏招式、特性和道具的悬停与点击 | tests/TrackerGbaParty.cs，对照 TrackerScreen，四招分别悬停、进入详情、打开图鉴并返回。核对特性、携带道具提示、点击区域、复制内容和道具移除。测试不写系统剪贴板。
+- [x] G03 主屏底栏和快捷键 | tests/TrackerGbaParty.cs，对照 TrackerScreen 和 Input，核对步数归零与恢复、道路、战后进度和到期、能力变化与上次受伤、手柄标记和键盘入口。
+- [x] G04 队伍总览、队员详情和返回 | tests/TrackerGbaParty.cs，对照 TeamViewArea，检查蛋的隐藏、名牌、头像、属性、特性、招式详情、返回队伍和切换后清除提示。
 - [x] G05 图鉴与进化链导航 | tests/TrackerGbaDex.cs，五版各两种语言与宽度。对照 LogTabPokemonDetails，检查图鉴筛选、前后翻页、进化头像和文字、前置开关及返回。分支并排放置，空间不足换行。
-- [ ] G06 训练家列表、队员和返回
+- [x] G06 训练家列表、队员和返回 | tests/TrackerGbaTrainers.cs，对照 LogTabTrainerDetails，五版验证队员切换、分类排序、种类、招式及特性反查、同队多目标高亮、可见范围和详情返回。
 - [x] G07 道路资料与实测记录切换 | tests/TrackerRouteViews.cs，对照 Tracker.TrackRouteEncounter 和 InfoScreen，五版验证首次出现顺序、按遭遇方式隔离、未见问号、去重、切档回读、四种显示及图鉴返回。
-- [ ] G08 背包、徽章与设置入口
+- [x] G08 背包、徽章与设置入口 | tests/TrackerGbaBag.cs，对照 HealsInBagScreen，五版检查五类道具、状态和回复高亮、翻页循环、徽章四个位置及设置四页的窄窗换行。
 - [ ] G09 日版红蓝宝石地形识别
 - [ ] G10 日版红蓝绿宝石碎岩识别
 - [ ] G11 地区版本训练家出战位置核验
 
 ## NDS 主屏和导航
 
-- [ ] N01 主屏队伍、对手和双打位置切换
-- [ ] N02 招式详情、目标与返回
-- [ ] N03 属性防御和特性悬停
+- [x] N01 主屏队伍、对手和双打位置切换 | tests/TrackerNdsBattlers.cs，对照 Program 和 BattleHandlerBase，九版中英文、300/355 宽。核对每侧站位、首位空缺、选中高亮、锁定对手、换人和五代三打。
+- [x] N02 招式详情、目标与返回 | tests/TrackerNdsMoves.cs，对照 MainScreen，检查四招、PP、属性一致加成、觉醒力量、目标倍率和威力、三打射程、空位和图鉴返回。
+- [x] N03 属性防御和特性悬停 | tests/TrackerNdsHover.cs，对照 MainScreen 和 PokémonStatScreen，检查主屏特性开关、图鉴头像和形态的纯属性防御、四倍与免疫、跨世代说明和断开清理。
 - [x] N04 道路实测与遇敌表切换 | tests/TrackerRouteViews.cs，对照 MainScreen 和 HoverFrameFactory，九版验证悬停、左键切表、滚轮、右键进道路、返回、固定对手及训练家战清除。实测保留具体等级与次数。
-- [ ] N05 图鉴搜索、收藏与翻页
+- [x] N05 图鉴搜索、收藏与翻页 | tests/TrackerNdsDex.cs，对照 PokemonOverviewScreen 和 SearchKeyboard，九版检查名称前缀、键盘空格、按编号、招式和特性查询、收藏和不同档案间的导航。
 - [x] N06 训练家反查及分支切换 | tests/TrackerTrainerBranches.cs，对照 SearchScreen、RivalOverviewScreen，九版核对自动及全部分支、跨档隔离、招式和特性反查、多头像跳转和返回。
-- [ ] N07 背包与徽章页
+- [x] N07 背包与徽章页 | tests/TrackerNdsBag.cs，对照 MainScreen、Program 和 MemoryAddresses，九版检查药品、树果、翻页、窄窗和徽章。心金魂银以合成内存验证联盟事件和地区切换，未作实机验证。
 - [ ] N08 统计记录与设置页
 - [ ] N09 四代捕捉操作与实际 RNG 调用次数核对
 - [ ] N10 五代捕捉操作与实际 RNG 调用次数核对
@@ -112,3 +112,4 @@
 | 拆分基线 | 无 | 81 | 0 | 0 |
 | 01 统计输出 | S01 S02 S03 S04 S05 S06 S08 S09 | 81 | 8 | 0 |
 | 02 进化、道路与训练家 | G05 G07 N04 N06 S01 S02 S03 S04 S05 S06 S08 S09 | 81 | 4 | 0 |
+| 03 主屏、队伍与图鉴 | G01 G02 G03 G04 G05 G06 G07 G08 N01 N02 N03 N04 N05 N06 N07 S01 S02 S03 S04 S05 S06 S08 S09 | 81 | 11 | 0 |

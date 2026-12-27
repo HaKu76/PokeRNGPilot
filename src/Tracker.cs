@@ -3068,6 +3068,10 @@ public partial class Pilot {
    return bagOpen&&bag!=null&&BagItemRow(hit)&&row<bagRows.Count?bagRows[row]:-1;
   }
   int bagPage,bagFilter;
+  int BagPages{get{return Math.Max(1,(bagRows.Count+5)/6);}}
+  bool CanPageBag(int step){
+   return BagPages>1&&(GbaTracker||(step<0?bagPage>0:bagPage+1<BagPages));
+  }
   readonly List<int> bagRows=new List<int>();
   int partyReturnSlot=-1;
   Rectangle PartyCard(int index){
@@ -3499,7 +3503,7 @@ public partial class Pilot {
      case 3:right-=size;x=right;right-=spacing;break;
     }
     if(g==null)continue;
-    int zone=TwoRegions?(badgeRegion+row)%2:0;
+    int zone=!TwoRegions?0:badgeRegion==4?(kantoUnlocked?1:0):(badgeRegion+row)%2;
     int extent=vertical?badgeHeight:Width;
     int gap=Math.Min(29,extent/8);
     int offset=(extent-8*gap)/2;
@@ -4212,7 +4216,7 @@ public partial class Pilot {
     footerPage=(shown+1)%3;if(CurrentFooter!=shown)Invalidate();
    };
    SetupOptions();
-   MouseLeave+=(o,e)=>{HideHoverGrids();tabPointer=-1;detailPointer=null;hover=-1;Invalidate();};
+   MouseLeave+=(o,e)=>{HideHoverGrids();tip.SetToolTip(this,"");tabPointer=-1;detailPointer=null;hover=-1;Invalidate();};
    MouseWheel+=(o,e)=>{
     if(e.Delta==0||optionsPanel!=null||dexPanel!=null)return;
     if(counterPanel!=null){
@@ -4242,6 +4246,7 @@ public partial class Pilot {
     if(coverageDrag>=0){SeekCoverage(BodyPoint(e.X,e.Y).Y);return;}
     tabPointer=-1;detailPointer=null;
     int hit=Hit(e.X,e.Y);
+    memberPointer=e.Location;
     if(page==ViewPage.Home&&detail>=0&&(hit==48||hit>=TargetRowHit&&hit<TargetRowHit+9))detailPointer=e.Location;
     if(hit!=hover){
      if(hit==NdsRouteHit||hover==NdsRouteHit)previewRoute=0;
@@ -4259,14 +4264,9 @@ public partial class Pilot {
     if(IsLevelHover(hit)){RefreshLevelHover();return;}
     HideLevelGrid();
     if(hit==56||hit==NdsRouteHit){SetRouteHint(RouteHint(0));return;}
-    string msg=hit>=60&&hit<67?StageHint(ViewedMember,hit-60):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==53?(bookmarks.Contains((int)ViewedMember[0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species")):hit==50?LevelTooltip():hit==57?UI.T("右侧对手","Right opponent"):hit==49?(FoeColumns==3?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回","Back"):hit==14?UI.T("返回","Back"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
+    string msg=hit>=60&&hit<67?StageHint(ViewedMember,hit-60):hit==54?UI.T("设置步数目标","Set step goal"):hit==55?UI.T("归零后再次点击恢复累计步数","Click again at zero to restore total"):hit==52?UI.T("外观与显示","Appearance"):hit==57?UI.T("右侧对手","Right opponent"):hit==49?(FoeColumns==3?UI.T("中间对手","Middle opponent"):UI.T("右侧对手","Right opponent")):hit>=45?UI.T("打开图鉴","Open Pokédex"):hit==44?UI.T("记录与设置","Logs and settings"):hit==43?MapTitle:hit==41?UI.T("上一页","Previous"):hit==42?UI.T("下一页","Next"):hit==15?UI.T("面板菜单","Menu"):hit>=20&&hit<30?pages[hit-20]:hit>=30?UI.T("查看队员","View member"):hit==16?UI.T("返回","Back"):hit==14?UI.T("返回","Back"):hit==7?UI.T("回复道具","Healing items"):hit==9?UI.T("个体值与努力值","IVs and EVs"):hit==8?UI.T("关闭","Close"):hit==6?UI.T("对手","Opponent"):hit>=10?UI.T("查看招式","Move details"):"";
     if(page==ViewPage.Home&&ViewedMember!=null){
      if(hit==20||hit==22)msg=DefenseHint(ViewedMember)+Environment.NewLine+msg;
-     if(hit==47||hit==88){
-      var mon=ViewedMember;
-      int ability=hit==88?AlternateAbility(mon):ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
-      msg=(hit==88?"? ":"")+DexHint("A",ability,msg);
-     }
      if(hit==48&&detail>=0){
       msg=DetailHoverText(hit);
      }
@@ -4274,13 +4274,7 @@ public partial class Pilot {
     if(hit>=10&&hit<=13&&ViewedMember!=null){
      msg=MoveHoverText(hit);
     }
-    if(hit==46||hit>=0&&hit<6){
-     int slot=hit==46?pick:hit;
-     var target=ViewedTarget(slot);
-     int dex=MemberData(target)[0];
-     string speciesName=species[dex-1],shown=DisplayName(slot,dex);
-     if(shown!=speciesName||MemberSuffix(target)!="")msg=MemberName(slot,target,dex)+(shown!=speciesName&&BattleSpecies(target)==target[0]?" · "+speciesName:"");
-    }
+    if(MemberHoverHit(hit))msg=MemberHint(hit);
     if(page==ViewPage.Battle&&fieldPage>0){
      int row=FieldEffectAt(BodyPoint(e.X,e.Y).Y);
      if(row>=0){
@@ -4478,7 +4472,7 @@ public partial class Pilot {
     }
     if(hit==158&&CanGroupMoves){HideMoveGrid();speciesHistory=!speciesHistory;scroll=0;Invalidate();return;}
     if(hit==52){ShowOptions(0);return;}
-    if(hit==53){ToggleBookmark((int)ViewedMember[0]);return;}
+    if(hit==53){ToggleBookmark((int)ViewedMember[0]);RefreshMemberHover();return;}
     if(hit==51){
      int dex=LearnKey(ViewedMember);
      LearnHeader(dex,(int)ViewedMember[2]);
@@ -4520,7 +4514,10 @@ public partial class Pilot {
      int index=(hit-220)%6;
      if(hit<226)OpenMemberDex(slots[index]);
      else if(hit>=232)OpenDex("A",PartyAbility(slots[index]));
-     else{partyReturnSlot=pick;pick=index;page=ViewPage.Defense;hover=-1;Invalidate();}
+     else{
+      partyReturnSlot=pick;page=ViewPage.Defense;
+      SelectBattler(index,false);
+     }
      return;
     }
     if(hit==44){Extras();return;}
@@ -4537,7 +4534,12 @@ public partial class Pilot {
     if(hit==HealHit||hit==CureHit){
      bagPage=previewFilter==PreviewFilter(hit)?bagStart:0;FilterBag(PreviewFilter(hit));bagOpen=true;Invalidate();return;
     }
-    if(hit>=30){hit-=30;page=ViewPage.Home;statsOpen=false;}
+    if(page==ViewPage.Party&&hit>=30&&hit<36){
+     int previous=pick;
+     SelectBattler(hit-30);
+     partyReturnSlot=previous;
+     return;
+    }
     if(hit==7){
      bagPage=bagStart;FilterBag(0);bagOpen=true;
     }
@@ -4554,7 +4556,8 @@ public partial class Pilot {
    if(counterPanel!=null){counterPanel.Dispose();return;}
    HideHoverGrids();
    if(GbaTracker&&page==ViewPage.Coverage&&coverageList)coverageList=false;
-   else if(page==ViewPage.Defense&&partyReturnSlot>=0){
+   else if(partyReturnSlot>=0&&(page==ViewPage.Defense||
+           page==ViewPage.Home&&!statsOpen&&!bagOpen&&detail<0)){
     if(ViewedTarget(partyReturnSlot)!=null)pick=partyReturnSlot;
     partyReturnSlot=-1;
     page=ViewPage.Party;
@@ -4651,6 +4654,29 @@ public partial class Pilot {
    if(hit==59)return IvText(mon[3]);
    return "";
   }
+  Point memberPointer;
+  static bool MemberHoverHit(int hit){
+   return hit==46||hit==47||hit==50||hit==53||hit==88;
+  }
+  string MemberHint(int hit){
+   var mon=ViewedMember;
+   if(mon==null)return "";
+   if(hit==50)return LevelTooltip();
+   if(hit==53)return bookmarks.Contains((int)mon[0])?UI.T("取消收藏","Remove favorite"):UI.T("收藏宝可梦","Favorite species");
+   if(hit==46){
+    int dex=MemberData(mon)[0];
+    string speciesName=species[dex-1];
+    return MemberName(pick,mon,dex)+(DisplayName(pick,dex)!=speciesName&&BattleSpecies(mon)==mon[0]?" · "+speciesName:"");
+   }
+   int ability=hit==88?AlternateAbility(mon):ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
+   return (hit==88?"? ":"")+DexHint("A",ability,UI.T("打开图鉴","Open Pokédex"));
+  }
+  void RefreshMemberHover(){
+   if(!MemberHoverHit(hover))return;
+   string text=(page==ViewPage.Home||page==ViewPage.Profile)&&ViewedMember!=null&&Hit(memberPointer.X,memberPointer.Y)==hover?MemberHint(hover):"";
+   if(text==""){hover=-1;Cursor=Cursors.Default;}
+   if(tip.GetToolTip(this)!=text)tip.SetToolTip(this,text);
+  }
   int tabPointer=-1;
   string TabCaption(int hit){
    int slot=hit==49?7:hit==57?8:hit;
@@ -4695,7 +4721,7 @@ public partial class Pilot {
   void HideHoverGrids(){HideMoveGrid();HideBagGrid();HideDefenseGrid();HideRouteGrid();HideLevelGrid();}
   void SelectBattler(int slot,bool home=true){
    HideHoverGrids();pick=slot;
-   if(home){page=ViewPage.Home;bagOpen=statsOpen=false;}
+   if(home){page=ViewPage.Home;bagOpen=statsOpen=false;partyReturnSlot=-1;}
    detail=hover=-1;detailPointer=null;
    tip.SetToolTip(this,"");RefreshTabHover();Invalidate();
   }
@@ -4805,8 +4831,8 @@ public partial class Pilot {
      return BagItemAt(row)>=0?row:-1;
     }
     if(y>=197&&y<225){
-     if(x<72&&bagPage>0)return 84;
-     if(x>=122&&x<194&&(bagPage+1)*6<bagRows.Count)return 85;
+     if(x<72&&CanPageBag(-1))return 84;
+     if(x>=122&&x<194&&CanPageBag(1))return 85;
      if(x>=Width-64)return 86;
     }
     return -1;
@@ -5027,6 +5053,10 @@ public partial class Pilot {
    string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+escapeLine+terrainLine+fieldStatus+attack+usedLine+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
    string kind3=GbaTracker?Array.Find(data,line=>line=="encounter3 W"||line=="encounter3 T"):null;
    if(kind3!=null)key+="|"+kind3;
+   if(TwoRegions){
+    kantoUnlocked=ReadMarker(data,"league4 ",255)>=3;
+    key+="|"+kantoUnlocked;
+   }
    bool wasGhost=ghostLevel>0,selectedWasEgg=IsPartyEgg(pick);
    partyEggs=GbaTracker?ReadMarker(data,"egg-slots ",63):0;
    ghostLevel=kanto?ReadMarker(data,"ghost-foe ",100):0;
@@ -5212,7 +5242,8 @@ public partial class Pilot {
     if(ghostLevel>0&&pinnedFoe==null){
      if(followEnemy&&!wasGhost)next=6;
     }else if(next<0&&pick>=6&&!SameEncounter(before[pick-6],slots[pick]))
-     next=slots[pick]!=null?pick:FirstFoe>=0?FirstFoe:NdsRows&&primary<0?PartyLead:FirstAlly;
+     next=slots[pick]!=null?pick:FirstFoe>=0?FirstFoe:
+      (GbaTracker||NdsRows)?(PartyMember(primary)?primary:PartyLead):FirstAlly;
     if(next<0&&pick<6&&primary<0){
      // A fresh selection skips Eggs and fainted NDS members. When the
      // player explicitly selects a fainted member, keep it on updates.
@@ -5222,7 +5253,7 @@ public partial class Pilot {
     if(next>=0){
      pick=next;detail=hover=-1;detailPointer=null;tip.SetToolTip(this,"");
      statsOpen=bagOpen=false;
-     if(followEnemy)page=ViewPage.Home;
+     if(followEnemy){page=ViewPage.Home;partyReturnSlot=-1;}
     }
    }
    if(hoenn||kanto){
@@ -5280,6 +5311,7 @@ public partial class Pilot {
    if(bagGridActive){if(PreviewFilter(hover)>=0&&NdsRows&&HitBody(previewBagX,119)==hover)SetBagGrid(0,hover);else HideBagGrid();}
    RefreshDefenseGrid();
    RefreshStatHover();
+   RefreshMemberHover();
    if(hover==VisitHit){
     string hint=VisitHint();
     if(hint.Length==0){hover=-1;Cursor=Cursors.Default;}
@@ -5805,9 +5837,9 @@ public partial class Pilot {
       label("× "+bag[at+1],w-60,y,ink);
      }
      box(6,193,w-12,1,"41414A");
-     label(UI.T("上一页","Prev"),12,203,bagPage>0?gold:dim);
-     label((bagPage+1)+" / "+Math.Max(1,(bagRows.Count+5)/6),74,203,white);
-     label(UI.T("下一页","Next"),132,203,(bagPage+1)*6<bagRows.Count?gold:dim);
+     label(UI.T("上一页","Prev"),12,203,CanPageBag(-1)?gold:dim);
+     label((bagPage+1)+" / "+BagPages,74,203,white);
+     label(UI.T("下一页","Next"),132,203,CanPageBag(1)?gold:dim);
      label(UI.T("返回","Back"),w-52,203,gold);
      return;
     }

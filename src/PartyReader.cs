@@ -566,6 +566,13 @@ internal sealed class PartyReader {
   bool four=!code.StartsWith("IR");
   // Relative to playerBase outside battle and enemyBase during Gen IV battles.
   bool hg=code.StartsWith("IP"),pt=code.StartsWith("CPU");
+  // HGSS: ndstracker checks leagueBeaten against 3 to switch badge sets.
+  // Keep the event in the panel data only, separate from RNG snapshots.
+  int leagueAt=team+(0x1000-0xa8);
+  if(hg&&leagueAt<ram.Length){
+   Array.Resize(ref rows,rows.Length+1);
+   rows[rows.Length-1]="league4 "+ram[leagueAt];
+  }
   // ndstracker MemoryAddresses: repelSteps relative to playerBase.
   int repelAt=team+(four?(hg?0x6919-0xa8:pt?0x8087-0xb4:0x764c-0x2ac):
    code.StartsWith("IRB")||code.StartsWith("IRA")?0x23d6dd-0x2349b4:0x2224d-0x19728);
