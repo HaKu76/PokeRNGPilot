@@ -6070,7 +6070,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $sample5.CopyTo($invalid5,4)
     [BitConverter]::GetBytes([uint32]1234).CopyTo($invalid5,476)
     $invalid5[7]=$invalid5[7] -bxor 128
-    if($readerType.GetMethod('Records5',$flags).Invoke($null,@($invalid5.PSObject.BaseObject,(-0x4bf8)))){throw "Invalid Gen5 count $code"}
+    $readRecords5=$readerType.GetMethod('Records5',$flags)
+    $isSequel=$code -match '^IR[ED]'
+    if($readRecords5.Invoke($null,@($invalid5.PSObject.BaseObject,(-0x4bf8),$isSequel))){throw "Invalid Gen5 count $code"}
+    foreach($fieldId in 2,48,51,67){
+     $sample5.CopyTo($invalid5,4)
+     $at=7+4*$fieldId
+     $invalid5[$at]=$invalid5[$at] -bxor 128
+     $report=$readRecords5.Invoke($null,@($invalid5.PSObject.BaseObject,(-0x4bf8),$isSequel))
+     $mainOnly=$fieldId -eq 2 -or ($isSequel -and $fieldId -in 48,51)
+     if(!$report.StartsWith('counts5 101 100 104 ') -or (($report.Split(' ').Length -eq 25) -ne $mainOnly)){throw "Gen5 record isolation $code $fieldId"}
+    }
     $sample5.CopyTo($ram,($rec5At+4))
     [BitConverter]::GetBytes([uint32]1234).CopyTo($ram,($rec5At+476))
     $subAt=if($bw){$partyAt+0x8ef8}else{$partyAt+0x8cf8}
@@ -6831,7 +6841,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $expectedSize=if($bw){53}else{62}
      if($detailList.Items.Count -ne $expectedSize){throw "Gen5 detail count $code $($detailList.Items.Count)"}
      $detailValues=$t.GetField('details5',$f).GetValue($p)
-     if($detailValues[0] -ne 102 -or $detailValues[24] -ne 151 -or $detailValues[25] -ne 65071 -or $detailValues[-1] -ne 65129){throw "Gen5 detail offsets $code"}
+     if($detailValues[0] -ne 102 -or $detailValues[24] -ne (151*[int]$isSequel) -or $detailValues[25] -ne 65071 -or $detailValues[-1] -ne (65129*[int]$isSequel)){throw "Gen5 detail offsets $code"}
      if($detailList.Items.Contains(21) -eq $bw -or $detailList.Items.Contains(61) -eq $bw){throw "Gen5 sequel only $code"}
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save("$env:PRP_PREVIEW_DIR/details5-$code.png")}
@@ -6908,6 +6918,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $t.GetMethod('ShowCounters',$f).Invoke($p,@())
     $stepsDP=$t.GetProperty('Steps',$f)
     if($stepsDP.GetValue($p) -ne 500005){throw "DP steps $code"}
+    $readDp=$t.GetMethod('ReadCounters',$f)
+    foreach($fault in @(@(12,1000000000,12),@(22,10000,18),@(24,-1,23),@(25,65536,25))){
+     $parts=$dpExpected.Split(' ')
+     $parts[1+$fault[0]]=[string]$fault[1]
+     $readDp.Invoke($p,(,($parts -join ' ')))
+     if($t.GetField('gameCounters',$f).GetValue($p).Length -ne $fault[2] -or $stepsDP.GetValue($p) -ne 500005){throw "DP counter group $code $fault"}
+     $readDp.Invoke($p,(,$dpExpected))
+    }
     $t.GetMethod('ResetSteps',$f).Invoke($p,@())
     if($stepsDP.GetValue($p) -ne 0){throw "DP reset $code"}
     $t.GetMethod('ResetSteps',$f).Invoke($p,@())

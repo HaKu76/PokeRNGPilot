@@ -312,17 +312,20 @@ internal sealed class PartyReader {
   new RecordField5(128,"Souvenirs Collected"),
   new RecordField5(129,"Movie Shoots")
  };
- static string Records5(byte[] ram,int team){
+ static string Records5(byte[] ram,int team,bool sequel){
   int start=team+(0x1da00-0x18e08);
   if(start<0||start>ram.Length-0x1e0)return null;
   var data=new byte[0x1d8];
   Buffer.BlockCopy(ram,start+4,data,0,data.Length);
   Words(data,0,data.Length,U32(ram,start+0x1dc));
-  for(int i=0;i<68;i++)if(U32(data,i*4)>999999999)return null;
+  // Only validate fields present in this version. Reserved words are not counters.
   var values=Array.ConvertAll(new[]{1,0,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,23,27,32,33},i=>U32(data,i*4));
   // Record5.GetOffset: the 68 UInt32 values are followed by 100 UInt16 values.
-  var extra=Array.ConvertAll(ExtraFields5,field=>field.id<68?U32(data,field.id*4):(uint)U16(data,272+(field.id-68)*2));
-  return "counts5 "+String.Join(" ",values)+" "+String.Join(" ",extra);
+  if(Array.Exists(values,v=>v>999999999))return null;
+  string main="counts5 "+String.Join(" ",values);
+  var extra=Array.ConvertAll(ExtraFields5,field=>!sequel&&field.SequelOnly?0u:
+   field.id<68?U32(data,field.id*4):(uint)U16(data,272+(field.id-68)*2));
+  return Array.Exists(extra,v=>v>999999999)?main:main+" "+String.Join(" ",extra);
  }
  static string Stats5(byte[] ram,int team,bool sequel){
   int clock=team+0x61c,misc=team+(sequel?0x82f8:0x83f8),dex=team+(sequel?0x8600:0x8800);
@@ -372,7 +375,8 @@ internal sealed class PartyReader {
   // DP: sub_020572D4 (movement), ov05_021F5C70 (hooked before battle),
   // sub_0206C9C0 and sub_0206D820 (evolution, including Shedinja).
   var values=Array.ConvertAll(new[]{0,5,3,7,8,10,12},i=>U32(ram,start+i*4));
-  if(values[0]>99999999||Array.Exists(values,v=>v>999999999))return null;
+  // GameStats_GetMaxValue: record 10 uses the lower 32-bit cap.
+  if(values[0]>99999999||values[5]>999999||Array.Exists(values,v=>v>999999999))return null;
   if(trainer==null)return null;
   string main="stats "+String.Join(" ",values)+" "+String.Join(" ",Array.ConvertAll(trainer,x=>x.ToString()),0,5);
   // pokediamond ov11_0222D5C0_1 and _3: sub_02033590 selects local vs Wi-Fi.
@@ -645,7 +649,7 @@ internal sealed class PartyReader {
      Array.Resize(ref rows,rows.Length+1);
      rows[rows.Length-1]="care "+ram[care]+" "+(ram[care]==1?U32(ram,care+224):0)+" "+ram[care+228]+" "+(ram[care+228]==1?U32(ram,care+452):0)+" "+(ram[care+456]&1)+" "+first+" "+secondId;
     }
-    string extra=Records5(ram,team);
+    string extra=Records5(ram,team,code.StartsWith("IRE")||code.StartsWith("IRD"));
     if(extra!=null){Array.Resize(ref rows,rows.Length+1);rows[rows.Length-1]=extra;}
    }
    // PKHeX SaveBlockAccessor5B2W2 block 63, PWTBlock5.GetRecordOffset.

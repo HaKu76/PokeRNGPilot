@@ -41,7 +41,7 @@ $row=$m.Invoke($null,$v)
 if(!$row){exit 2}
 if($r[1] -eq 'Stats5'){
  $extra=$a.GetType('PartyReader').GetMethod('Records5',[Reflection.BindingFlags]'Static,NonPublic')
- $record=$extra.Invoke($null,@($b.PSObject.BaseObject,[int]$r[2]))
+ $record=$extra.Invoke($null,$v)
  if(!$record -or $record.Split(' ').Length -ne 87){exit 4}
  $row+=' '+$record.Substring(8)
 }
@@ -101,7 +101,8 @@ def gen5(path, data, base, sequel, snapshot=False):
     records=struct.unpack('<68I100H',raw)
     basic=[1,0,*range(4,22),23,27,32,33]
     known=[*range(34),*range(35,39),*range(41,52),*range(71,89),*range(110,120),*range(121,130)]
-    expected.extend(records[i] for i in basic+[i for i in known if i not in basic])
+    expected.extend(0 if not sequel and (48 <= i <= 51 or i >= 125) else records[i]
+                    for i in basic+[i for i in known if i not in basic])
     check(path,'Stats5',base+0x18e08,expected)
     return 1
 

@@ -1031,13 +1031,24 @@ public partial class Pilot {
    countsReport5=line;
    long[] values;
    counts5=details5=null;
-   if(line!=null&&Numbers(line.Substring(8).Split(' '),out values)&&Array.TrueForAll(values,v=>v>=0&&v<=999999999)){
-    if(values.Length==12||values.Length==24)counts5=values;
-    else if(values.Length==24+PartyReader.ExtraFields5.Length){
-     counts5=new long[24];Array.Copy(values,counts5,24);
-     bool valid=true;
-     for(int i=24;i<values.Length;i++)if(PartyReader.ExtraFields5[i-24].id>=68&&values[i]>65535)valid=false;
-     if(valid){details5=new long[values.Length-24];Array.Copy(values,24,details5,0,details5.Length);}
+   if(line!=null&&line.StartsWith("counts5 ")&&Numbers(line.Substring(8).Split(' '),out values)&&
+      (values.Length==12||values.Length==24||values.Length==24+PartyReader.ExtraFields5.Length)){
+    int count=Math.Min(24,values.Length);
+    var main=new long[count];Array.Copy(values,main,count);
+    if(Array.TrueForAll(main,v=>v>=0&&v<=999999999)){
+     counts5=main;
+     if(values.Length>24){
+      var extra=new long[values.Length-24];
+      bool valid=true;
+      for(int i=0;i<extra.Length;i++){
+       var field=PartyReader.ExtraFields5[i];
+       if(!HasPwt&&field.SequelOnly)continue;
+       long value=values[24+i];
+       if(value<0||value>(field.id>=68?65535:999999999)){valid=false;break;}
+       extra[i]=value;
+      }
+      if(valid)details5=extra;
+     }
     }
    }
    RefreshRecordList5();
@@ -1072,13 +1083,30 @@ public partial class Pilot {
    button.Click+=(o,e)=>open();
   }
   int CubeWalletFields{get{return gameGroup=="GC6"?3:2;}}
+  bool ValidRecordGroups4(ref long[] values){
+   // Trim only at complete report boundaries, in the same order as DiamondCounters.
+   int main=dpRecords?12:24;
+   for(int i=0;i<values.Length;i++){
+    long limit=999999999;
+    if(dpRecords){
+     if(i==5)limit=999999;
+     else if(i>=18&&i<23)limit=9999;
+     else if(i==25)limit=65535;
+    }else if(i>=24&&StatFields[i-24].id>=(bikeRecords?72:71))limit=65535;
+    if(values[i]>=0&&values[i]<=limit)continue;
+    if(i<main)return false;
+    Array.Resize(ref values,!dpRecords?24:i<18?12:i<23?18:i<25?23:25);
+    break;
+   }
+   return true;
+  }
   void ReadCounters(string line){
    if(counterReport==line)return;
    counterReport=line;gameCounters=null;Invalidate();
    long[] values;
    if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
       (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):generation==7?(values.Length==5||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):CubeStats?(values.Length==CubeWalletFields||values.Length==CubeWalletFields+1):dpRecords?(values.Length==12||values.Length==18||values.Length==18+PartyReader.ExtraDP.Length||values.Length==25||values.Length==18+StatFields.Length):records4?(values.Length==24||values.Length==24+StatFields.Length):values.Length==12)&&
-      Array.TrueForAll(values,v=>v>=0&&v<=(records4||generation>=5||CubeStats?999999999:0xffffff))&&
+      (records4?ValidRecordGroups4(ref values):Array.TrueForAll(values,v=>v>=0&&v<=(generation>=5||CubeStats?999999999:0xffffff)))&&
       (generation<6||(values[0]<65536L*3600&&values[1]<=9999999&&values[2]<=9999))&&
       (!CubeStats||(values[0]<=9999999&&values[1]<=9999999&&(CubeWalletFields==2||values[2]<=99999999)&&(values.Length==CubeWalletFields||values[CubeWalletFields]<65536L*3600)))&&
       (!dpRecords||(values[0]<=99999999&&values[7]<65536L*3600&&values[8]<=999999&&values[9]<=8&&values[10]<=493&&values[11]<=493))&&
@@ -1101,14 +1129,7 @@ public partial class Pilot {
     int baseCount=dpRecords?18:24;
     details5=null;
     if(gameCounters!=null&&gameCounters.Length>baseCount){
-     bool valid=true;
-     for(int i=baseCount;i<gameCounters.Length;i++){
-      int id=StatFields[i-baseCount].id;
-      if(id<(dpRecords?44:bikeRecords?72:71))continue;
-      if(gameCounters[i]>(dpRecords&&id!=67?9999:65535))valid=false;
-     }
-     if(valid){details5=new long[gameCounters.Length-baseCount];Array.Copy(gameCounters,baseCount,details5,0,details5.Length);}
-     else Array.Resize(ref gameCounters,baseCount);
+     details5=new long[gameCounters.Length-baseCount];Array.Copy(gameCounters,baseCount,details5,0,details5.Length);
     }
     RefreshRecordList5();
    }
