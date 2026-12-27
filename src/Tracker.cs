@@ -2852,11 +2852,11 @@ public partial class Pilot {
   }
   bool trackedFoeMoves;
   bool TrackingFoe{get{return trackedFoeMoves&&(GbaTracker||NdsRows)&&pick>=6;}}
-  bool TrackedGbaFoe(long[] mon){
-   return GbaTracker&&trackedFoeMoves&&mon!=null&&Array.IndexOf(slots,mon)>=6;
+  bool TrackedOpponent(long[] mon){
+   return (GbaTracker||NdsRows)&&trackedFoeMoves&&mon!=null&&(mon==pinnedFoe||Array.IndexOf(slots,mon)>=6);
   }
   // Keep collecting live observations without changing a locked list or its age markers.
-  List<HistoryEntry> pinnedMoves;
+  List<HistoryEntry> pinnedMoves,pinnedIndividual;
   List<HistoryEntry> DisplayMoves(long[] mon){
    if(mon==pinnedFoe)return pinnedMoves;
    List<HistoryEntry> rows;
@@ -2884,7 +2884,7 @@ public partial class Pilot {
   string MovePower(int move,long[] mon,int index,string original){
    if(!variablePower)return PowerMarker(move)??(original=="0"?"-":original);
    // A species record is not evidence of this opponent's Hidden Power.
-   if(move==237&&TrackedGbaFoe(mon))return PowerMarker(move);
+   if(move==237&&TrackedOpponent(mon))return PowerMarker(move);
    if(move==67&&GbaTracker&&pick<6){
     // Ironmon Utils.calculateWeightBasedDamage uses zero for unidentified ghosts.
     if(ghostLevel>0&&pinnedFoe==null)return "0";
@@ -3044,7 +3044,7 @@ public partial class Pilot {
    if(id==546&&generation>=5&&item>=116&&item<=119)return driveTypes[item-116];
    if(id==718&&generation==7&&item>=904&&item<=920)return (int)item-903;
    if(id==237){
-    if(TrackedGbaFoe(mon)||hideValues&&(mon==pinnedFoe||Array.IndexOf(slots,mon)>=6))return -1;
+    if(TrackedOpponent(mon)||hideValues&&(mon==pinnedFoe||Array.IndexOf(slots,mon)>=6))return -1;
     return PreviewingHidden(mon)?hiddenPreview:ActualHiddenType(mon[3]);
    }
    return Array.IndexOf(types,baseType);
@@ -3669,10 +3669,12 @@ public partial class Pilot {
    if(page==ViewPage.Seen)return seen;
    List<HistoryEntry> rows;
    if(CanGroupMoves&&speciesHistory||GbaSpeciesHistory){
-    if(!foeMoves.TryGetValue(ViewedMember[0],out rows))return new List<HistoryEntry>();
+    rows=DisplayMoves(ViewedMember);
+    if(rows==null)return new List<HistoryEntry>();
     if(GbaSpeciesHistory){rows=new List<HistoryEntry>(rows);rows.Reverse();}
     return rows;
    }
+   if(pinnedFoe!=null&&ViewedMember==pinnedFoe)return pinnedIndividual??new List<HistoryEntry>();
    if(ViewedMember!=null&&history.TryGetValue(Identity(ViewedMember),out rows))return rows;
    return new List<HistoryEntry>();
   }
@@ -3927,7 +3929,7 @@ public partial class Pilot {
    ResetVisits();
    Array.Clear(pendingOrigins,0,pendingOrigins.Length);
    ClearPadStat();previousPad=-1;
-   focusedFoe=-1;pinnedFoe=null;pinnedMoves=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
+   focusedFoe=-1;pinnedFoe=null;pinnedMoves=pinnedIndividual=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
    firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    wildLog.Clear();wildIdentities.Clear();wildByMap.Clear();wildByMethod.Clear();previewRoute=0;routePreviews.Clear();routeCards.Clear();HideRouteGrid();
@@ -5653,7 +5655,7 @@ public partial class Pilot {
       label(species[dex-1]+" Lv."+mon[2],col,68,IsShiny(mon)?gold:white);
       if(IsShiny(mon))label(UI.T("异色","Shiny"),col+w/2-50,88,gold);
       label("HP "+mon[10]+"/"+mon[4],col,88,green);
-      bool tracked=TrackedGbaFoe(mon);
+      bool tracked=TrackedOpponent(mon);
       for(int i=0;i<4;i++){
        int m=ListedMove(mon,i,tracked);if(m<=0||m>=moves.Length||m>info.Length)continue;
        int type=MoveType(m,mon);

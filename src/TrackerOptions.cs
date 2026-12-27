@@ -384,12 +384,15 @@ public partial class Pilot {
     pinnedStats=(int[])MemberData(slots[slot]).Clone();
     var observed=DisplayMoves(slots[slot]);
     pinnedMoves=observed==null?null:observed.ConvertAll(row=>row.Snapshot());
+    List<HistoryEntry> individual;
+    pinnedIndividual=history.TryGetValue(Identity(slots[slot]),out individual)
+     ?individual.ConvertAll(row=>row.Snapshot()):null;
     pinnedFoe=(long[])slots[slot].Clone();
     pick=6;
    }else{
     var snapshot=pinnedFoe;
     pinnedVisit=null;
-    pinnedFoe=null;pinnedMoves=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
+    pinnedFoe=null;pinnedMoves=pinnedIndividual=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
     if(pick>=6)pick=SameEncounter(slots[pinnedSlot],snapshot)?pinnedSlot:FirstFoe>=0?FirstFoe:FirstAlly;
    }
    SelectBattler(pick);

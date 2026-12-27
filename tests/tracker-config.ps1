@@ -644,6 +644,14 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
      $oldPinFlag=$pinFlag.GetValue($histPanel)
      $pinFlag.SetValue($histPanel,$true)
      $toggleSnapshot=$t.GetMethod('TogglePin',$f)
+     $historyMethod=$t.GetMethod('HistoryRows',$f)
+     $groupFlag=$t.GetField('speciesHistory',$f)
+     $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'History'))
+     $groupFlag.SetValue($histPanel,$false)
+     $individualLive=$historyMethod.Invoke($histPanel,@())
+     $individualSize=$individualLive.Count
+     $groupFlag.SetValue($histPanel,$true)
+     $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'Home'))
      $toggleSnapshot.Invoke($histPanel,@(6))
      $savedList=$speciesRows.ToArray()
      $savedLevel=$speciesRows[0].lastLevel
@@ -651,6 +659,16 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
       $speciesRows[0].lastLevel=100
       $speciesRows.Clear()
       $speciesRows.Add($savedList[1])
+      $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'History'))
+      $lockedRows=$historyMethod.Invoke($histPanel,@())
+      if($lockedRows.Count -ne 4 -or $lockedRows[0].lastLevel -ne $savedLevel){throw "Frozen species history $sampleCode"}
+      $groupFlag.SetValue($histPanel,$false)
+      $individualLive.Add($savedList[0])
+      try{
+       if(!$individualSize -or $historyMethod.Invoke($histPanel,@()).Count -ne $individualSize){throw "Frozen individual history $sampleCode"}
+      }finally{$individualLive.RemoveAt($individualSize)}
+      $groupFlag.SetValue($histPanel,$true)
+      $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'Home'))
       $lockedMember=$t.GetProperty('ViewedMember',$f).GetValue($histPanel)
       if($shownMove.Invoke($histPanel,@(0)) -ne 1 -or $shownMove.Invoke($histPanel,@(1)) -ne 45){throw "Locked move order $sampleCode"}
       if($shownPP.Invoke($histPanel,@($lockedMember.PSObject.BaseObject,1,'40')) -ne '7'){throw "Locked PP $sampleCode"}
@@ -663,6 +681,35 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
       $speciesRows.Clear()
       $savedList[0].lastLevel=$savedLevel
       $speciesRows.AddRange($savedList)
+     }
+     # The species log may contain Hidden Power learned by a different individual.
+     $hiddenRecord=[Activator]::CreateInstance($speciesRows[0].GetType(),@(237,'Hidden Power'))
+     $hiddenRecord.SeenAt(12)
+     $oldHidden=$t.GetField('hideValues',$f).GetValue($histPanel)
+     $hiddenElement=$t.GetMethod('MoveType',$f)
+     $hiddenDamage=$t.GetMethod('MovePower',$f)
+     try{
+      $t.GetField('hideValues',$f).SetValue($histPanel,$false)
+      $pinFlag.SetValue($histPanel,$true)
+      $speciesRows.Clear()
+      $speciesRows.Add($hiddenRecord)
+      foreach($locked in $false,$true){
+       if($locked){$toggleSnapshot.Invoke($histPanel,@(6));$speciesRows.Clear()}
+       $memberHP=$t.GetProperty('ViewedMember',$f).GetValue($histPanel).PSObject.BaseObject
+       if($shownMove.Invoke($histPanel,@(0)) -ne 237 -or
+          $hiddenElement.Invoke($histPanel,@(237,$memberHP)) -ne -1 -or
+          $hiddenDamage.Invoke($histPanel,@(237,$memberHP,0,'1')) -ne 'VAR'){throw "Tracked Hidden Power $sampleCode $locked"}
+       $histPanel.DrawToBitmap($screenShot,$histPanel.ClientRectangle)
+      }
+      $trackPref.SetValue($histPanel,$false)
+      if($hiddenElement.Invoke($histPanel,@(237,$memberHP)) -lt 0 -or
+         $hiddenDamage.Invoke($histPanel,@(237,$memberHP,0,'1')) -eq 'VAR'){throw "Direct Hidden Power $sampleCode"}
+     }finally{
+      if($t.GetField('pinnedFoe',$f).GetValue($histPanel)){$toggleSnapshot.Invoke($histPanel,@(6))}
+      $trackPref.SetValue($histPanel,$true)
+      $pinFlag.SetValue($histPanel,$oldPinFlag)
+      $t.GetField('hideValues',$f).SetValue($histPanel,$oldHidden)
+      $speciesRows.Clear();$speciesRows.AddRange($savedList)
      }
      $liveHistory[0]=7
      if($shownMove.Invoke($histPanel,@(0)) -ne 0 -or $t.GetMethod('HitBody',$f).Invoke($histPanel,@(60,157)) -eq 10){throw "Untracked slot selectable $sampleCode"}
