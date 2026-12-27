@@ -2237,11 +2237,21 @@ public partial class Pilot {
    if(mon[33]!=1)return id;
    return UI.T("暗影宝可梦","Shadow Pokémon")+"   "+id+"   Shadow EXP "+mon[34];
   }
+  static readonly int[] NatureStatOrder={-1,0,1,3,4,2,-1};
+  static readonly string[] EnglishPanelStats="HP ATK DEF SPA SPD SPE BST".Split(),ChinesePanelStats="HP 攻击 防御 特攻 特防 速度 总和".Split();
+  static string[] PanelStatNames{get{return UI.English?EnglishPanelStats:ChinesePanelStats;}}
   string LevelTooltip(){
    long[] mon=ViewedMember;
    int dex=MemberData(mon)[0];
    string hint=page==ViewPage.Home&&pick<6?ExperienceHint():"";
    if(hint!="")hint+=Environment.NewLine;
+   int nature=MemberNature(mon);
+   if(nature>=0&&nature<natures.Length){
+    string summary="Lv."+mon[2]+"  "+natures[nature];
+    int up=nature/5,down=nature%5;
+    if(up!=down)summary+="  +"+PanelStatNames[Array.IndexOf(NatureStatOrder,up)]+"  -"+PanelStatNames[Array.IndexOf(NatureStatOrder,down)];
+    hint=summary+Environment.NewLine+hint;
+   }
    string shadow=ShadowHint(mon);
    if(shadow!="")hint+=shadow+Environment.NewLine;
    if(HasFriendship(mon)&&UsesFriendship(dex,mon))
@@ -2726,7 +2736,7 @@ public partial class Pilot {
    }
    return Array.TrueForAll(values,v=>v==values[0])?values[0]:String.Join("/",values);
   }
-  bool variablePower=true,enemyVitalsPower,nearMaxFriendshipPower;
+  bool variablePower=true,enemyVitalsPower,nearMaxFriendshipPower=true;
   // Ironmon MoveData markers describe the dependency without exposing a hidden value.
   string PowerMarker(int move){
    if(!GbaTracker&&generation!=4&&generation!=5)return null;
@@ -2853,6 +2863,7 @@ public partial class Pilot {
      return hp<=1?"200":hp<=4?"150":hp<=9?"100":hp<=16?"80":hp<=32?"40":"20";
     case 284:case 323:return Math.Max(1,(150*mon[10]+mon[4]/2)/mon[4]).ToString();
     case 216:case 218:
+     if(GbaTracker&&pick<6&&!friendshipReadiness)return PowerMarker(move);
      if(mon.Length<=30||mon[30]<0||mon[30]>255)return "—";
      long friendshipPower=Math.Max(1,(move==216?mon[30]:255-mon[30])*2/5);
      if((hoenn||kanto)&&nearMaxFriendshipPower&&friendshipPower<100)return move==216?">FR":"<FR";
@@ -4685,7 +4696,7 @@ public partial class Pilot {
     return 14;
    }
    if(x>=61&&x<Width-(ds?142:122)&&y>=(NdsRows&&pick>=6?52:ds?51:65)&&y<(ds?65:81)&&
-      (NdsRows&&pick>=6||ViewedMember.Length>=32&&(pick<6||ViewedMember[0]==265&&PersonalBranch(265,ViewedMember)!=0)))return 50;
+      (NdsRows||pick<6||ViewedMember.Length>=32&&ViewedMember[0]==265&&PersonalBranch(265,ViewedMember)!=0))return 50;
    if(x>=Width-142&&x<Width-122&&y>=35){
     if(GbaTracker&&y<52)return 18;
     if(PinVisible&&y>=66&&y<80)return PinHit;
@@ -5857,9 +5868,9 @@ public partial class Pilot {
     }else if(showPid)label("PID "+a[1].ToString("X8"),10,116,dim);
     if(infection!="")label(infection,split-54,116,(a[21]&15)>0?red:dim);
     if(OpponentDexHit(hover))box(split+1,35,67,98,"34343A");
-    var names=UI.English?"HP ATK DEF SPA SPD SPE BST".Split():"HP 攻击 防御 特攻 特防 速度 总和".Split();
+    var names=PanelStatNames;
     int up=nature/5,down=nature%5;
-    int[] order={-1,0,1,3,4,2,-1};
+    var order=NatureStatOrder;
     for(int i=0;i<7;i++){
      int y=36+14*i;
      string c=up==down?white:order[i]==up?green:order[i]==down?red:white;

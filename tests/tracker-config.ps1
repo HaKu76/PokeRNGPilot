@@ -3010,6 +3010,21 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   }
   $sample=New-Object long[] 31
   $sample[0]=1;$sample[4]=48;$sample[10]=1;$sample[13]=1;$sample[30]=255
+  if($code -match '^(AX|BP)'){
+   $modeField=$t.GetField('nearMaxFriendshipPower',$f)
+   if(!$modeField.GetValue($p) -or $power.Invoke($p,@(218,$sample.PSObject.BaseObject,0,'0')) -ne '<FR'){throw "GBA friendship default $code"}
+   $readyField=$t.GetField('friendshipReadiness',$f)
+   try{
+    $readyField.SetValue($p,$false)
+    foreach($threshold in $true,$false){
+     $modeField.SetValue($p,$threshold)
+     foreach($entry in @(@(216,255,'>FR'),@(218,0,'<FR'))){
+      $sample[30]=$entry[1]
+      if($power.Invoke($p,@($entry[0],$sample.PSObject.BaseObject,0,'0')) -ne $entry[2]){throw "Hidden friendship $code $entry"}
+     }
+    }
+   }finally{$readyField.SetValue($p,$true);$modeField.SetValue($p,$false);$sample[30]=255}
+  }
   foreach($case in @(@(175,'200'),@(179,'200'),@(284,'3'),@(323,'3'),@(216,'102'),@(218,'1'),@(376,'200'))){
    if($power.Invoke($p,@($case[0],$sample.PSObject.BaseObject,0,'0')) -ne $case[1]){throw "move $case"}
   }
@@ -8114,6 +8129,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      foreach($probe in @(@(1,70),@(($panelWidth-1),70),@(150,36),@(150,230))){
       if(!$rect.Contains($probe[0],$probe[1]) -and $t.GetMethod('Hit',$f).Invoke($p,$probe) -ne -1){throw "Badge opens unrelated page $region $layout $panelWidth"}
      }
+     $levelX=$rect.X+[int](80*$rect.Width/$panelWidth)
+     $levelY=$rect.Y+[int](24*$rect.Height/181)
+     if($t.GetMethod('Hit',$f).Invoke($p,@($levelX,$levelY)) -ne 50){throw "Short member nature hit $code $layout $region $panelWidth"}
+     $summary=$t.GetMethod('LevelTooltip',$f).Invoke($p,@())
+     if($summary -notmatch '^Lv[.]5  .+  [+].+  -.+'){throw "Nature details $summary"}
      $x=$rect.X+[int](($panelWidth-138)*$rect.Width/$panelWidth)
      $y=$rect.Y+[int](10*$rect.Height/181)
      if($t.GetMethod('Hit',$f).Invoke($p,@($x,$y)) -ne 52){throw "Badge hit $layout"}

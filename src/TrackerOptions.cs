@@ -854,7 +854,7 @@ public partial class Pilot {
    ndsPad=get("ndsPad",0,1)>0;
    allowPin=get("allowPin",0,1)>0;
    doublesMode=get("doublesMode",0,1)>0;
-   nearMaxFriendshipPower=get("nearMaxFriendshipPower",0,1)>0;
+   nearMaxFriendshipPower=get("nearMaxFriendshipPower",1,1)>0;
    enemyVitalsPower=get("enemyVitalsPower",DefaultEnemyVitalsPower?1:0,1)>0;
    variablePower=get("variablePower",1,1)>0;
    displayGender=get("gender",0,1)>0;showCategory=get("category",1,1)>0;natureNumbers=get("natureNumbers",1,1)>0;
@@ -1445,7 +1445,7 @@ public partial class Pilot {
       if(ds)toggle(UI.T("徽章间距","Badge spacing"),badgeSpacer,b=>badgeSpacer=b);
      }
      if(GbaTracker)toggle(UI.T("允许查看蛋的资料","Allow viewing Egg details"),showEggData,b=>showEggData=b);
-     if(hoenn||kanto)toggle(UI.T("显示亲密度进化进度","Show friendship readiness"),friendshipReadiness,b=>friendshipReadiness=b);
+     if(hoenn||kanto)toggle(UI.T("显示亲密度进化进度和招式威力","Show friendship readiness and move power"),friendshipReadiness,b=>friendshipReadiness=b);
      if(hoenn||kanto)toggle(UI.T("同行伙伴跟随方向键","Walk with directional input"),allowWalking,b=>allowWalking=b);
      toggle(UI.T("队首动图窗口","Animated Pokémon popout"),showLeadViewer,b=>showLeadViewer=b);
      toggle(UI.T("加快头像动作","Faster animation"),fastIcons,b=>fastIcons=b);
