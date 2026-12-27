@@ -77,38 +77,49 @@ for version, code in enumerate("ADA APA CPU IPK IPG IRB IRA IRE IRD".split()):
                     raw_slots = slots[14*i+1:14*i+14]
                     if flag == 0:
                         baseline[period, area] = raw_slots
-                    elif flag in (1, 2):
-                        # Only report the replaced slots, not every ordinary species.
-                        raw_slots = [v for v, old in zip(raw_slots, baseline[period, area]) if v != old]
-                    # Special replacements are only a subset of the roll. Do not
-                    # renormalize them or assign the first slots' probabilities.
-                    distribution = {}
-                    ranges = {}
-                    for index, slot in enumerate(raw_slots):
-                        dex, low, high = slot & 65535, slot >> 16 & 255, slot >> 24
-                        if not dex or not high:
-                            continue
-                        assert dex <= (493 if gen == 4 else 649) and 0 < low <= high <= 100
-                        if flag in (0, 4) and not (safari and area == 148 and method >= 7):
-                            key = dex, low, high
-                            distribution[key] = distribution.get(key, 0) + slot_rates[index]
-                        lo, hi = ranges.get(dex, (low, high))
-                        ranges[dex] = min(lo, low), max(hi, high)
                     if flag == 1 and game == "pt" and en[area] not in pt_maps:
                         continue
+                    target = None
                     if flag == 1 and game == "hgss":
                         target = hgss_targets.get(en[area])
                         if isinstance(target, tuple):
                             target = target[version - 3]
-                        if target not in ranges:
+                        if target is None:
                             continue
-                        ranges = {target: ranges[target]}
-                    if ranges:
-                        if distribution:
-                            assert sum(distribution.values()) == 100, (code, area, method, distribution)
-                            rows = tuple(sorted((*key, rate) for key, rate in distribution.items()))
+                    # Detect the affected species, then include unchanged slots
+                    # of that species (e.g. Super Rod on Johto routes 32 and 44).
+                    changed = set()
+                    if flag in (1, 2):
+                        changed = {v & 65535 for v, old in zip(raw_slots, baseline[period, area]) if v != old}
+                    distribution = {}
+                    for index, slot in enumerate(raw_slots):
+                        dex, low, high = slot & 65535, slot >> 16 & 255, slot >> 24
+                        if not dex or not high or (target is not None and dex != target):
+                            continue
+                        if flag in (1, 2) and dex not in changed:
+                            continue
+                        assert dex <= (493 if gen == 4 else 649) and 0 < low <= high <= 100
+                        key = dex, low, high
+                        if flag == 2:
+                            # WildGenerator4: a separate coin flip selects slot 5.
+                            assert area == 22 and index == 5 and dex == 349
+                            rate = 50
+                        elif flag == 1 and gen == 5:
+                            # WildGenerator5.getSwarmProc uses inclusive bounds:
+                            # nextUInt(1000) <= 400 or nextUInt(100) <= 40.
+                            assert index == 12
+                            rate = 40.1 if game == "bw" else 41
+                        elif safari and area == 148 and method >= 7:
+                            distribution[key] = None
+                            continue
                         else:
-                            rows = tuple(sorted((dex, lo, hi, "") for dex,(lo,hi) in ranges.items()))
+                            rate = slot_rates[index]
+                        distribution[key] = distribution.get(key, 0) + rate
+                    if distribution:
+                        if None not in distribution.values():
+                            total = sum(distribution.values())
+                            assert 0 < total <= 100 and (flag in (1, 2) or total == 100), (code, area, method, distribution)
+                        rows = tuple(sorted((*key, rate or "") for key, rate in distribution.items()))
                         key = flag, method, rows
                         result.setdefault(area, {}).setdefault(key, []).append(str(period))
     if game == "hgss":

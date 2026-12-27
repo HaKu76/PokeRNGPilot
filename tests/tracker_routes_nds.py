@@ -15,20 +15,38 @@ for game in "ADA APA CPU IPK IPG IRB IRA IRE IRD".split():
                 continue
             _, area, key, dex, lo, hi, rate = fields
             method, periods, flag = key.split(":")
-            if flag in ("1", "2") or (game.startswith("IP") and area == "148" and int(method) >= 7):
+            if game.startswith("IP") and area == "148" and int(method) >= 7:
                 assert not rate
                 continue
-            assert 1 <= int(rate) <= 100 and 1 <= int(lo) <= int(hi) <= 100
+            assert 1 <= float(rate) <= 100 and 1 <= int(lo) <= int(hi) <= 100
             for period in periods:
                 group = groups[int(area), title, int(method), int(period), int(flag)]
                 slot = int(dex), int(lo), int(hi)
                 assert slot not in group
-                group[slot] = int(rate)
+                group[slot] = float(rate)
     assert groups
     for key, slots in groups.items():
-        assert sum(slots.values()) == 100, (game, key, slots)
+        area, name, method, period, flag = key
+        expected = 100
+        if flag == 2:
+            assert area == 22 and method in (2, 3, 4) and {row[0] for row in slots} == {349}
+            expected = 50
+        elif flag == 1:
+            expected = 40
+            if game in ("IRA", "IRB"):
+                expected = 40.1
+            elif game in ("IRE", "IRD"):
+                expected = 41
+            elif game.startswith("IP"):
+                extra = {"Route 35", "Route 38", "Route 13", "Dark Cave (Route 31)", "Mt. Mortar 1F"}
+                grass = 81 if name == "Route 47" else 41 if name in extra else 40
+                expected = (grass, 60, 15, 70 if name in ("Route 32", "Route 44") else 65, 100)[method]
+        assert sum(slots.values()) == expected, (game, key, slots)
         if game.startswith("IP") and 149 <= key[0] <= 160:
             assert all(rate % 10 == 0 for rate in slots.values())
+    swarms = {key[0] for key in groups if key[-1] == 1}
+    assert len(swarms) == {"AD":29, "AP":29, "CP":22, "IP":20}.get(game[:2], 17 if game in ("IRA","IRB") else 19)
+    assert sum(key[-1] == 2 for key in groups) == (9 if game in ("ADA", "APA", "CPU") else 0)
     def morning(name):
         return next(data for (_, title, method, period, flag), data in groups.items()
                     if title == name and method == period == flag == 0)
