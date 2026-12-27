@@ -1849,6 +1849,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $click6.Invoke($sv.Controls.Find('counter0',$true)[0],@([EventArgs]::Empty))
      $click6.Invoke($more6,@([EventArgs]::Empty))
      if($moreLabel -eq $more6.Text){throw "CTR counters toggle $code"}
+     $p.UpdateTeam([string[]]($ctrRows+@($base7)),$null)
+     if($more6.Text -match '/4'){throw "Stale extra pages $code"}
+     $p.UpdateTeam([string[]]($ctrRows+@($line)),$null)
+     if($more6.Text -notmatch '2/4'){throw "Missing restored pages $code"}
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "more-$code.png"))}
      if($gen -in 6,7){
@@ -2076,6 +2080,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $tr3.Invoke($p,@("trainer3 45296 123456 8 386 2 31"))
     $tr3data=$t.GetField("trainer4",$f)
     if($tr3data.GetValue($p)[5] -ne 31){throw "GBA trainer $code"}
+    $overview3=$view.Controls.Find("counter0",$true)[0]
+    $overview3.GetType().GetMethod("OnClick",$f).Invoke($overview3,@([EventArgs]::Empty))
+    $view.DrawToBitmap($bmp,$view.ClientRectangle)
+    if($env:PRP_PREVIEW_DIR){$bmp.Save("$env:PRP_PREVIEW_DIR/overview3-$code.png")}
+    $statsMove=$view.GetType().GetMethod("OnMouseMove",$f)
+    $statsPoint=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,15,34,0)
+    $statsMove.Invoke($view,@($statsPoint))
+    $statsTip=$t.GetField("tip",$f).GetValue($p)
+    if($statsTip.GetToolTip($view) -notlike '*12:34:56*31'){throw "GBA overview time and heals $code"}
     $tr3tab=$view.Controls.Find("counter3",$true)[0]
     $tr3tab.GetType().GetMethod("OnClick",$f).Invoke($tr3tab,@([EventArgs]::Empty))
     $view.DrawToBitmap($bmp,$view.ClientRectangle)
@@ -2099,6 +2112,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($list3.Items.Count -ne 1){throw "GBA stale records $code"}
     $tr3.Invoke($p,@("trainer3 45296 123456 8 387 2 31"))
     if($tr3data.GetValue($p)){throw "Stale GBA trainer $code"}
+    $overview3.GetType().GetMethod("OnClick",$f).Invoke($overview3,@([EventArgs]::Empty))
+    $view.DrawToBitmap($bmp,$view.ClientRectangle)
+    $statsMove.Invoke($view,@($statsPoint))
+    if($statsTip.GetToolTip($view) -like '*12:34:56*'){throw "Stale GBA overview $code"}
    }finally{$bmp.Dispose()}
    $read.Invoke($p,@('stats 2 3'))
    if($null -ne $counts.GetValue($p)){throw 'stale counters'}
@@ -6691,6 +6708,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save((Join-Path $env:PRP_PREVIEW_DIR "records-$code.png"))}
+     $switchCounts=$t.GetMethod('ReadCounts5',$f)
+     $switchCounts.Invoke($p,(,('counts5 '+(1..24 -join ' '))))
+     if($extraStats.Text -notmatch '2/2'){throw "Stale 3-page navigation $code"}
+     $switchCounts.Invoke($p,(,('counts5 '+(1..12 -join ' '))))
+     if($extraStats.Text -match '2/'){throw "Stale 2-page navigation $code"}
+     $switchCounts.Invoke($p,(,@($liveRows -match '^counts5 ')[0]))
      if($extraStats.Text -notmatch '2/3'){throw "Missing second page $code"}
      $extraStats.GetType().GetMethod('OnClick',$f).Invoke($extraStats,@([EventArgs]::Empty))
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
@@ -6715,10 +6738,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      if($detailList.Items.Contains(21) -eq $bw -or $detailList.Items.Contains(61) -eq $bw){throw "Gen5 sequel only $code"}
      $sv.DrawToBitmap($bmp,$sv.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bmp.Save("$env:PRP_PREVIEW_DIR/details5-$code.png")}
+     $detailList.SelectedIndex=17
      $detailList.TopIndex=16
+     $selectionChanges=[Collections.Generic.List[int]]::new()
+     $detailList.add_SelectedIndexChanged({$selectionChanges.Add($detailList.SelectedIndex)})
      $readExtra=$t.GetMethod('ReadCounts5',$f)
      $allRecords=@($liveRows -match '^counts5 ')[0]
      $readExtra.Invoke($p,(,$allRecords.Replace(' 65071 ',' 65535 ')))
+     if($selectionChanges.Count -or $detailList.SelectedIndex -ne 17){throw "Selection reset during live update $code"}
      if($detailList.TopIndex -ne 16 -or $t.GetField('details5',$f).GetValue($p)[25] -ne 65535){throw "Gen5 scroll and upper bound $code"}
      $readExtra.Invoke($p,(,$allRecords.Replace(' 65071 ',' 65536 ')))
      if($t.GetField('details5',$f).GetValue($p) -or $detailList.Items.Count -ne 1 -or $t.GetField('counts5',$f).GetValue($p).Length -ne 24){throw "Invalid short record $code"}
