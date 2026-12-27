@@ -2707,7 +2707,7 @@ public partial class Pilot {
      if(detail<0)msg=BuildDexHint("M",ScreenMove(hit-10),msg,NdsRows);
      else msg=UI.T("返回招式","Back to moves");
      int hoveredMove=ScreenMove(hit-10);
-     if(TrackingFoe&&hoveredMove>0&&!AllMovesObserved(ViewedMember)&&MoveMayBeReplaced(foeMoves[ViewedMember[0]],hit-10,ViewedMember))
+     if(TrackingFoe&&hoveredMove>0&&!AllMovesObserved(ViewedMember)&&MoveMayBeReplaced(DisplayMoves(ViewedMember),hit-10,ViewedMember))
       msg=UI.T("* 可能已替换","* Possibly replaced")+Environment.NewLine+msg;
      if(detail<0&&SameTypeBonus(hoveredMove,ViewedMember))msg=UI.T("本系加成 · 威力栏显示基础或当前威力，未计入加成","STAB applies · Listed power excludes this bonus")+Environment.NewLine+msg;
      string targets=detail<0?TargetHint(hoveredMove,hit-10):"";
@@ -2855,12 +2855,19 @@ public partial class Pilot {
   bool TrackedGbaFoe(long[] mon){
    return GbaTracker&&trackedFoeMoves&&mon!=null&&Array.IndexOf(slots,mon)>=6;
   }
+  // Keep collecting live observations without changing a locked list or its age markers.
+  List<HistoryEntry> pinnedMoves;
+  List<HistoryEntry> DisplayMoves(long[] mon){
+   if(mon==pinnedFoe)return pinnedMoves;
+   List<HistoryEntry> rows;
+   return foeMoves.TryGetValue(mon[0],out rows)?rows:null;
+  }
   int ScreenMove(int index){return ListedMove(ViewedMember,index,TrackingFoe);}
   int ListedMove(long[] mon,int index,bool tracked){
    if(mon==null||index<0||index>=4)return 0;
    if(!tracked||AllMovesObserved(mon))return (int)mon[12+index*2];
-   List<HistoryEntry> rows;
-   return foeMoves.TryGetValue(mon[0],out rows)&&index<rows.Count?rows[index].id:0;
+   var rows=DisplayMoves(mon);
+   return rows!=null&&index<rows.Count?rows[index].id:0;
   }
   string ScreenPP(long[] mon,int index,string basePP){
    if(!TrackingFoe)return DisplayMovePP(mon,index,basePP,pick>=6);
@@ -3533,6 +3540,7 @@ public partial class Pilot {
    int low,high;
    public string text{get{return low==0?caption:"Lv."+low+(high>low?"–"+high:"")+"    "+caption;}}
    public HistoryEntry(int key,string caption){id=key;this.caption=caption;}
+   public HistoryEntry Snapshot(){return (HistoryEntry)MemberwiseClone();}
    public void SeenAt(int level){
     if(level<1||level>100)return;
     lastLevel=level;
@@ -3919,7 +3927,7 @@ public partial class Pilot {
    ResetVisits();
    Array.Clear(pendingOrigins,0,pendingOrigins.Length);
    ClearPadStat();previousPad=-1;
-   focusedFoe=-1;pinnedFoe=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
+   focusedFoe=-1;pinnedFoe=null;pinnedMoves=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
    firstFightStarted=firstFightComplete=false;
    encounterStats=new[]{new EncounterStats(),new EncounterStats()};
    wildLog.Clear();wildIdentities.Clear();wildByMap.Clear();wildByMethod.Clear();previewRoute=0;routePreviews.Clear();routeCards.Clear();HideRouteGrid();
@@ -6170,7 +6178,7 @@ public partial class Pilot {
      int nameX=iconX+(categories&&moveClasses.Length>0?11:0);
      bool effectSpace=showEffect&&(TargetCount>1||ViewedTarget(TargetSlot(0))!=null);
      int limit=ppX-(effectSpace?23+13*Math.Max(0,TargetCount-1):4);
-     bool markedMove=TrackingFoe&&!AllMovesObserved(a)&&MoveMayBeReplaced(foeMoves[a[0]],i,a);
+     bool markedMove=TrackingFoe&&!AllMovesObserved(a)&&MoveMayBeReplaced(DisplayMoves(a),i,a);
      if(markedMove)limit-=moveWidth("*")+3;
      string moveName=hiddenArrows?HiddenMoveLabel(a,type):moves[m];
      if(drawingPartyTheme||moveIcons){

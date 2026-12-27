@@ -382,12 +382,14 @@ public partial class Pilot {
     pinnedOriginal=(long[])HistoryMember(slots[slot]).Clone();
     pinnedBattle=LiveData(slots[slot]);
     pinnedStats=(int[])MemberData(slots[slot]).Clone();
+    var observed=DisplayMoves(slots[slot]);
+    pinnedMoves=observed==null?null:observed.ConvertAll(row=>row.Snapshot());
     pinnedFoe=(long[])slots[slot].Clone();
     pick=6;
    }else{
     var snapshot=pinnedFoe;
     pinnedVisit=null;
-    pinnedFoe=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
+    pinnedFoe=null;pinnedMoves=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
     if(pick>=6)pick=SameEncounter(slots[pinnedSlot],snapshot)?pinnedSlot:FirstFoe>=0?FirstFoe:FirstAlly;
    }
    SelectBattler(pick);
@@ -737,6 +739,7 @@ public partial class Pilot {
   void SetupOptions(){
    trackedFoeMoves=false;
    enemyVitalsPower=DefaultEnemyVitalsPower;
+   showEffect=NdsRows;
    SetStyle(ControlStyles.Selectable,true);TabStop=true;
    if(File.Exists(SettingsFile)){
     try{LoadOptions(File.ReadAllLines(SettingsFile));}
@@ -874,7 +877,7 @@ public partial class Pilot {
    allowWalking=get("allowWalking",1,1)>0;
    iconSet=get("icon",0,hoenn||kanto?7:6);badgeStyle=get("badges",0,2);direction=get("direction",0,3);
    followEnemy=get("follow",0,1)>0;hideValues=get("hide",0,1)>0;lockEnemy=get("lock",0,1)>0;
-   showEffect=get("effect",0,1)>0;fastIcons=get("fast",0,1)>0;
+   showEffect=get("effect",NdsRows?1:0,1)>0;fastIcons=get("fast",0,1)>0;
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
    showRepel=get("repel",1,1)>0;
    showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;

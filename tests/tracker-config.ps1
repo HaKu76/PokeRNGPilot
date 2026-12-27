@@ -640,6 +640,30 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
      $histPanel.DrawToBitmap($screenShot,$histPanel.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$screenShot.Save("$env:PRP_PREVIEW_DIR/tracked-$sampleCode.png")}
      if($t.GetMethod('MoveHoverText',$f).Invoke($histPanel,@(10)) -notmatch '\*'){throw "Missing tracked hover $sampleCode"}
+     $pinFlag=$t.GetField('allowPin',$f)
+     $oldPinFlag=$pinFlag.GetValue($histPanel)
+     $pinFlag.SetValue($histPanel,$true)
+     $toggleSnapshot=$t.GetMethod('TogglePin',$f)
+     $toggleSnapshot.Invoke($histPanel,@(6))
+     $savedList=$speciesRows.ToArray()
+     $savedLevel=$speciesRows[0].lastLevel
+     try{
+      $speciesRows[0].lastLevel=100
+      $speciesRows.Clear()
+      $speciesRows.Add($savedList[1])
+      $lockedMember=$t.GetProperty('ViewedMember',$f).GetValue($histPanel)
+      if($shownMove.Invoke($histPanel,@(0)) -ne 1 -or $shownMove.Invoke($histPanel,@(1)) -ne 45){throw "Locked move order $sampleCode"}
+      if($shownPP.Invoke($histPanel,@($lockedMember.PSObject.BaseObject,1,'40')) -ne '7'){throw "Locked PP $sampleCode"}
+      if($t.GetMethod('MoveHoverText',$f).Invoke($histPanel,@(10)) -notmatch '\*'){throw "Locked move age $sampleCode"}
+      $histPanel.DrawToBitmap($screenShot,$histPanel.ClientRectangle)
+      $toggleSnapshot.Invoke($histPanel,@(6))
+      if($shownMove.Invoke($histPanel,@(0)) -ne 45 -or $t.GetField('pinnedMoves',$f).GetValue($histPanel)){throw "Unlock move history $sampleCode"}
+     }finally{
+      $pinFlag.SetValue($histPanel,$oldPinFlag)
+      $speciesRows.Clear()
+      $savedList[0].lastLevel=$savedLevel
+      $speciesRows.AddRange($savedList)
+     }
      $liveHistory[0]=7
      if($shownMove.Invoke($histPanel,@(0)) -ne 0 -or $t.GetMethod('HitBody',$f).Invoke($histPanel,@(60,157)) -eq 10){throw "Untracked slot selectable $sampleCode"}
      $histPanel.DrawToBitmap($screenShot,$histPanel.ClientRectangle)
@@ -3183,6 +3207,12 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   $powerPick.SetValue($p,6)
   $beforePower=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
   $t.GetMethod('LoadOptions',$f).Invoke($p,(,[string[]]@()))
+  $effectDefault=$t.GetField('showEffect',$f)
+  if($effectDefault.GetValue($p) -ne ($gen -in 4,5)){throw "Effectiveness default $code"}
+  foreach($effectChoice in 0,1){
+   $t.GetMethod('LoadOptions',$f).Invoke($p,(,[string[]]@("effect=$effectChoice")))
+   if($effectDefault.GetValue($p) -ne [bool]$effectChoice -or $t.GetMethod('ExportOptions',$f).Invoke($p,@()) -notcontains "effect=$effectChoice"){throw "Effectiveness preference $code $effectChoice"}
+  }
   if($enemyPower.GetValue($p) -ne ($code -match '^(GC|GX|EK|EC|BN|A2)')){throw "Default foe power $code"}
   $t.GetMethod('LoadOptions',$f).Invoke($p,(,$beforePower))
   if($gen -in 4,5){
