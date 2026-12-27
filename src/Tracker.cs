@@ -517,6 +517,33 @@ public partial class Pilot {
     if(data[p+9]>0&&data[p+9]<=(generation==4?5:2))add(269,turns(data[p+9]));
    }
   }
+  sealed class DelayedOrigin {
+   internal int move,from,turns,dex,form;
+  }
+  const int DelayedSourceHit=3000;
+  readonly Dictionary<int,DelayedOrigin> fieldOrigins=new Dictionary<int,DelayedOrigin>();
+  DelayedOrigin[] pendingOrigins=new DelayedOrigin[8],previousOrigins=new DelayedOrigin[8];
+  int wishLeft,wishRight;
+  string DelayedSource(int key,int move,int turns,int from,int slot,string fallback){
+   // A future attack names a battle position. Only bind it at cast time.
+   // Wish instead records the party index, which survives a switch.
+   var origin=previousOrigins[key];
+   if(origin==null||origin.move!=move||origin.from!=from||turns>origin.turns){
+    origin=new DelayedOrigin{move=move,from=from};
+    if(slot>=0&&slot<slots.Length&&slots[slot]!=null&&!IsPartyEgg(slot)){
+     var mon=slots[slot];
+     if(move==273||(turns==3&&LiveData(mon)!=null&&!FaintedTarget(mon))){
+      origin.dex=MemberData(mon)[0];
+      origin.form=PortraitKey(mon);
+     }
+    }
+   }
+   pendingOrigins[key]=origin;
+   origin.turns=turns;
+   if(origin.dex<=0||origin.dex>species.Length)return fallback;
+   fieldOrigins[fieldEffects.Count]=origin;
+   return " ← "+species[origin.dex-1];
+  }
   void ReadDelayed(string line,string[] positions){
    long[] data;
    if(line==null||!Numbers(line.Substring(8).Split(' '),out data)||data.Length!=6*positions.Length||
@@ -529,12 +556,13 @@ public partial class Pilot {
      AddEffect(i,positions[i]+"    "+moves[move]+time+source);
     };
     if(data[p]>0&&data[p]<=3&&(data[p+2]==248||data[p+2]==353)){
-     long from=data[p+1];
-     add((int)data[p+2],data[p],from<positions.Length?" ← "+positions[from]:"");
+     int from=(int)data[p+1],move=(int)data[p+2];
+     add(move,data[p],from<positions.Length?DelayedSource(i,move,(int)data[p],from,BattleSlotAt(from)," ← "+positions[from]):"");
     }
     if(data[p+3]>0&&data[p+3]<=2){
-     long slot=data[p+4];
-     add(273,data[p+3],slot<6?UI.T(" ← 队伍 "," ← Slot ")+(slot+1):"");
+     int slot=(int)data[p+4];
+     int member=(i&1)==0?slot:!GbaTracker?-1:slot==wishLeft?6:slot==wishRight?7:-1;
+     add(273,data[p+3],slot<6?DelayedSource(i+4,273,(int)data[p+3],slot,member,UI.T(" ← 队伍 "," ← Slot ")+(slot+1)):"");
     }
     if(data[p+5]==1)add(282,0,"");
    }
@@ -550,6 +578,11 @@ public partial class Pilot {
    revealedTypes.Clear();
    confusedAllies=0;
    for(int i=0;i<firstEffect.Length;i++)firstEffect[i]=-1;
+   var spare=previousOrigins;
+   previousOrigins=pendingOrigins;
+   pendingOrigins=spare;
+   Array.Clear(pendingOrigins,0,pendingOrigins.Length);
+   fieldOrigins.Clear();
    fieldMoves.Clear();pledgePartners.Clear();fieldSources.Clear();fieldAbilities.Clear();
    affectedMoves.Clear();affectedTurns.Clear();
    fieldEffects.Clear();weatherCaption=null;weatherElement=0;hasWeather=false;
@@ -3681,6 +3714,7 @@ public partial class Pilot {
    if(recordFile==file)return;
    if(NdsRows){branchTrainer=0;observedBranch=null;branchRevision++;}
    ResetVisits();
+   Array.Clear(pendingOrigins,0,pendingOrigins.Length);
    ClearPadStat();previousPad=-1;
    focusedFoe=-1;pinnedFoe=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
    firstFightStarted=firstFightComplete=false;
@@ -4229,6 +4263,16 @@ public partial class Pilot {
      var mon=ViewedMember;
      OpenDex("A",hit==88?AlternateAbility(mon):ds?(int)mon[11]:MemberData(mon)[4+mon[11]]);return;
     }
+    if(hit>=DelayedSourceHit){
+     DelayedOrigin origin;
+     if(fieldOrigins.TryGetValue(hit-DelayedSourceHit,out origin)){
+      int previous=jumpToForm;
+      jumpToForm=origin.form;
+      try{OpenDex("P",origin.dex);}
+      finally{jumpToForm=previous;}
+     }
+     return;
+    }
     if(hit>FieldAbilityHit&&hit<=FieldAbilityHit+abilities.Length){OpenDex("A",hit-FieldAbilityHit);return;}
     if(hit>=SourceHit&&hit<SourceHit+slots.Length){OpenMemberDex(slots[hit-SourceHit]);return;}
     if(hit>=1000){OpenDex("M",hit-1000);return;}
@@ -4499,6 +4543,7 @@ public partial class Pilot {
     int move;
     int effectIndex=FieldEffectAt(y);
     if(effectIndex<0)return -1;
+    if(x>=Width*3/5&&fieldOrigins.ContainsKey(effectIndex))return DelayedSourceHit+effectIndex;
     if(fieldAbilities.TryGetValue(effectIndex,out move))return FieldAbilityHit+move;
     if(x>=Width/2&&(pledgePartners.TryGetValue(effectIndex,out move)||affectedMoves.TryGetValue(effectIndex,out move)))return 1000+move;
     int sourceSlot;
@@ -4786,8 +4831,10 @@ public partial class Pilot {
    var foeOrder=Array.Find(data,line=>line.StartsWith("foe-slots "));
    int leftNo,rightNo;
    var orderFields=(foeOrder??"").Split(' ');
-   enemyLeft=orderFields.Length==3&&int.TryParse(orderFields[1],out leftNo)&&leftNo>=0&&leftNo<6?leftNo+1:1;
-   enemyRight=orderFields.Length==3&&int.TryParse(orderFields[2],out rightNo)&&rightNo>=0&&rightNo<6?rightNo+1:2;
+   wishLeft=orderFields.Length==3&&int.TryParse(orderFields[1],out leftNo)?leftNo:-1;
+   wishRight=orderFields.Length==3&&int.TryParse(orderFields[2],out rightNo)?rightNo:-1;
+   enemyLeft=wishLeft>=0&&wishLeft<6?wishLeft+1:1;
+   enemyRight=wishRight>=0&&wishRight<6?wishRight+1:2;
    int active=(int)dataFlags[0];
    if(IsPartyEgg(active))active=-1;
    mask=(int)dataFlags[1];
@@ -5297,12 +5344,18 @@ public partial class Pilot {
          fieldLabel(effect.Substring(effect.LastIndexOf(" · ",StringComparison.Ordinal)+3),w-60,w-2,y,white);
          continue;
         }
-        if(fieldMoves.ContainsKey(j)&&fieldSources.ContainsKey(j)){
+        if(fieldMoves.ContainsKey(j)&&(fieldSources.ContainsKey(j)||fieldOrigins.ContainsKey(j))){
          string text=fieldEffects[j];
          int arrow=text.LastIndexOf(" ← ",StringComparison.Ordinal);
          if(arrow>=0){
           int divide=w*3/5;
-          fieldLabel(text.Substring(0,arrow),10,divide-3,y,gold);
+          string caption=text.Substring(0,arrow);
+          if(fieldOrigins.ContainsKey(j)&&g.MeasureString(caption,font).Width>divide-13){
+           // Keep the countdown visible even when the move name is clipped.
+           int timer=caption.LastIndexOf(" · ",StringComparison.Ordinal);
+           if(timer>=0)caption=fieldOrigins[j].turns+" · "+caption.Substring(0,timer).Replace("    "," ");
+          }
+          fieldLabel(caption,10,divide-3,y,gold);
           fieldLabel(text.Substring(arrow+1),divide,w-22,y,gold);
           label("›",w-20,y,gold);
           continue;

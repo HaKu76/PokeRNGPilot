@@ -5558,6 +5558,27 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($sources.Count){throw "Stale escape link $code"}
    $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,100,90,0)))
    $links=$t.GetField('fieldMoves',$f).GetValue($p)
+   $cast3=[string[]]@('','42',$battleRow,($battleRow -replace '^1 123 ','4 222 '),'-','-','-','-',$battleRow.Replace('123','456'),'0 0','active3 0 123 9 10 0 26','active3 6 456 13 14 0','field-status 0 0 0 0','delayed 0 0 0 2 1 0 3 0 248 0 0 0')
+   $p.UpdateTeam($cast3,$null)
+   $origins=$t.GetField('fieldOrigins',$f).GetValue($p)
+   $originDex=$origins[0].GetType().GetField('dex',$f)
+   if($origins.Count -ne 2 -or $originDex.GetValue($origins[0]) -ne 4 -or $originDex.GetValue($origins[1]) -ne 1){throw "Delayed cast $code $effects"}
+   $cast3[9]='1 0'
+   $cast3[10]='active3 1 222 9 10 0 26'
+   $cast3[13]='delayed 0 0 0 1 1 0 2 0 248 0 0 0'
+   $p.UpdateTeam($cast3,$null)
+   $t.GetField('page',$f).SetValue($p,[Enum]::Parse($t.GetField('page',$f).FieldType,'Battle'))
+   $t.GetField('fieldPage',$f).SetValue($p,1)
+   if($hit.Invoke($p,@(20,93)) -ne 1248 -or $hit.Invoke($p,@(($p.Width-30),93)) -ne 3001){throw "Delayed links $code"}
+   $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,($p.Width-30),93,0)))
+   $originPanel=$t.GetField('dexPanel',$f).GetValue($p)
+   if(!$originPanel -or $originPanel.IsDisposed){throw "Delayed source page $code"}
+   $originPanel.Dispose()
+   $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Right,1,100,90,0)))
+   if($originDex.GetValue($origins[1]) -ne 1){throw "Delayed switch $code $effects"}
+   $p.UpdateTeam([string[]]$cast3[0..12],$null)
+   $p.UpdateTeam($cast3,$null)
+   if($origins.ContainsKey(1)){throw "Late cast assigned to replacement $code"}
    $delayed='delayed 0 0 0 1 4 0 2 0 248 0 0 0 0 0 0 0 0 0 3 2 353 0 0 1'
    $p.UpdateTeam([string[]]($battle+@('field-status 0 0 0 0 0 0',$delayed)),$null)
    if(($links.Values -join ',') -ne '273,248,353,282' -or $effects[0] -notlike '*1*5*' -or $effects[2] -notlike '*3*'){throw "Delayed move $code"}
@@ -6274,13 +6295,18 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      [BitConverter]::GetBytes([int](7*4+6*128+2*4096+5*131072)).CopyTo($battleRam,($fieldAt+68))
      $battleRam[$fieldAt+72]=3
      $battleRam[$fieldAt+80]=9
-     $battleRam[$fieldAt+8]=2
+     $battleRam[$fieldAt+8]=3
      $battleRam[$fieldAt+16]=248
      $battleRam[$fieldAt+24]=1
      $battleRam[$fieldAt+13]=1
      $battleRam[$fieldAt+57]=3
      $p.UpdateTeam([string[]](& $read4),$null)
      $links4=$t.GetField('fieldMoves',$f).GetValue($p)
+     $origins4=$t.GetField('fieldOrigins',$f).GetValue($p)
+     if(!$origins4.ContainsKey(10)){throw "Missing future source $code"}
+     $battleRam[$fieldAt+8]=2
+     $p.UpdateTeam([string[]](& $read4),$null)
+     if(!$origins4.ContainsKey(10)){throw "Lost future source $code"}
      $expected4=@(115,113,191,219,54,366,381,191,446,390,248,273)
      if($links4.Count -ne $expected4.Count){throw "Field effects $code $($effects4.GetValue($p))"}
      for($k4=0;$k4 -lt $expected4.Count;$k4++){
