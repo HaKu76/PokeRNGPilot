@@ -4401,6 +4401,7 @@ public partial class Pilot {
      FocusFoe(focusedFoe==clicked?-1:clicked);return;
     }
     if(e.Button==MouseButtons.Right){
+     if(hit==NdsRouteHit&&NdsRouteProgress()!=""){HideRouteGrid();OpenFoeRoute(ViewedMember);return;}
      if(hit==56){SetRouteHint(SwitchRoutePreview());return;}
      if(allowPin&&(hit==6||hit==49||hit==57)){TogglePin(hit==49?7:hit==57?8:6);return;}
      var pos=BodyPoint(e.X,e.Y);
@@ -4445,17 +4446,14 @@ public partial class Pilot {
     }
     if(hit==18){NavigatePanel(15);return;}
     if(hit>=600&&hit<=605){CycleCubeEnemy(hit-600+1-cubeOrdinal);return;}
-    if(hit==608){OpenFilteredDex("R",currentRoute,BattleRouteMethod());return;}
+    if(hit==608&&slots[6]!=null){OpenFoeRoute(slots[6]);return;}
     if(hit==607){OpenFilteredDex("R",currentRoute,"@trainers");return;}
     if(hit==606){OpenDex("W",CubeDex(cubeOrdinal-1));return;}
     if(hit==17||hit==56){
      HideRouteGrid();
-     string method=null;
-     if(hit==17&&WildRouteLink&&slots[6]!=null){
-      var foe=slots[6];
-      method=WildRouteMethod(int.Parse(stats[foe[0]-1].Split()[0]),(int)foe[2]);
-     }
-     OpenFilteredDex("R",currentRoute,method);return;
+     if(hit==17&&WildRouteLink&&slots[6]!=null)OpenFoeRoute(slots[6]);
+     else OpenFilteredDex("R",currentRoute,null);
+     return;
     }
     if(hit==CatchOneHp){hpAdjust=MinimumHpPreview;Invalidate();return;}
     if(hit>=70&&hit<=74){

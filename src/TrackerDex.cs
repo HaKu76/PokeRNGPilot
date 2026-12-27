@@ -309,7 +309,7 @@ public partial class Pilot {
      }
      if(routeCards.Count>1)text(UI.T("滚轮切换","Scroll to switch"),9,h-25,118,ink,false);
      bool toggle=previewObservedPages>0&&previewObservedPages<routeCards.Count;
-     text(toggle?(hover==NdsRouteHit?UI.T("左键切换记录与遇敌表","Left-click to switch"):UI.T("右键切换记录与遇敌表","Right-click to switch")):UI.T("查看道路资料","Route details"),125,h-25,w-134,gold,true);
+     text(toggle?(hover==NdsRouteHit?UI.T("左键切换 · 右键查看道路","Left switch · Right details"):UI.T("右键切换记录与遇敌表","Right-click to switch")):UI.T("查看道路资料","Route details"),125,h-25,w-134,gold,true);
     }
    }finally{drawingPartyTheme=previous;}
   }
@@ -354,7 +354,7 @@ public partial class Pilot {
    if(count==0)return heading;
    previewIndex=(previewIndex+step+count)%count;
    if(previewObservedPages>0&&previewObservedPages<count)heading+=hover==NdsRouteHit?
-    UI.T(" · 左键切换记录与遇敌表"," · Left-click for records or encounters"):
+    UI.T(" · 左键切换记录与遇敌表 · 右键查看道路"," · Left-click to switch · Right-click for route details"):
     UI.T(" · 右键切换记录与遇敌表"," · Right-click for records or encounters");
    return heading+Environment.NewLine+routePreviews[previewIndex]+(count==1?"":
     Environment.NewLine+UI.T("滚轮切换","Scroll to switch")+"    "+(previewIndex+1)+" / "+count);
@@ -849,7 +849,8 @@ public partial class Pilot {
         int variant;
         int[] profile;
         if(rosterForms.TryGetValue(team[i],out variant)&&formStats.TryGetValue(variant,out profile)){
-         hit=contains(abilities[profile[4]-1])||contains(abilities[profile[5]-1]);
+         foreach(int ability in new[]{profile[4],profile[5],formHidden[variant]})
+          if(ability>0&&ability<=abilities.Length&&contains(abilities[ability-1])){hit=true;break;}
         }else foreach(string token in book.pokemon[dex][6].Split(',')){
          int ability;
          if(int.TryParse(token,out ability)&&ability>0&&ability<=abilities.Length&&contains(abilities[ability-1])){hit=true;break;}
@@ -1407,10 +1408,12 @@ public partial class Pilot {
    }
    return unique.Count==1?UI.T("唯一特性","Only ability"):UI.T("特性 1 / ","1 of ")+unique.Count;
   }
-  static void BindDexResults(ListBox list,Action<int> open){
+  static int TrainerIconSize(int width,int count){return Math.Max(1,Math.Min(28,(width-108)/count));}
+  static void BindDexResults(ListBox list,Action<int> open,Action<int,Point> click=null){
    list.MouseClick+=(o,e)=>{
     int index=list.IndexFromPoint(e.Location);
-    if(e.Button==MouseButtons.Left&&index>=0)open(index);
+    if(e.Button!=MouseButtons.Left||index<0)return;
+    if(click==null)open(index);else click(index,e.Location);
    };
    list.KeyDown+=(o,e)=>{
     if(e.KeyCode!=Keys.Enter||list.SelectedIndex<0)return;
@@ -1560,6 +1563,26 @@ public partial class Pilot {
    OpenDexAt(kind,selected,methodFilter,0);
   }
   void OpenDexAt(string kind,int selected,string methodFilter,int memberIndex){
+   OpenDexPage(kind,selected,methodFilter,memberIndex,null);
+  }
+  void OpenWildRoute(int dex,int level,string method){
+   if(currentRoute<=0||currentRoute>routes.Count)return;
+   string[] match=null;
+   foreach(var entry in routes[currentRoute-1].entries){
+    int low,high;
+    if(entry.Length<6||entry[0]!="W"||entry[3]!=dex.ToString()||
+       method!=null&&entry[2]!=method||!int.TryParse(entry[4],out low)||
+       !int.TryParse(entry[5],out high)||level<low||level>high)continue;
+    if(match!=null){match=null;break;}
+    match=entry;
+   }
+   OpenDexPage("R",currentRoute,match==null?method:match[2],0,match);
+  }
+  void OpenFoeRoute(long[] foe){
+   int dex=int.Parse(stats[foe[0]-1].Split()[0]),level=(int)foe[2];
+   OpenWildRoute(dex,level,GbaTracker?WildRouteMethod(dex,level):null);
+  }
+  void OpenDexPage(string kind,int selected,string methodFilter,int memberIndex,string[] initialEncounter){
    if(dexPanel!=null)return;
    ReadRoutes();
    if(book==null)book=new DexBook(dexVersion,stats);
@@ -1580,7 +1603,7 @@ public partial class Pilot {
    var link=Color.FromArgb(147,209,253);
    var backStack=new Stack<Action>();
    int routeDisplay=1;
-   string[] highlightedEncounter=null;
+   string[] highlightedEncounter=initialEncounter;
    var lastEncounterBySpecies=new Dictionary<int,string[]>();
    var routeFilters=new Dictionary<int,string>();
    if(methodFilter!=null)routeFilters[selected]=methodFilter;
@@ -3004,7 +3027,7 @@ public partial class Pilot {
         if(args.Index<0||args.Index>=results.Count)return;
         args.DrawBackground();
         var result=results[args.Index];
-        int side=Math.Min(28,(args.Bounds.Width-108)/result.Item2.Count);
+        int side=TrainerIconSize(args.Bounds.Width,result.Item2.Count);
         int left=args.Bounds.Right-side*result.Item2.Count;
         TextRenderer.DrawText(args.Graphics,trainersList.Items[args.Index].ToString(),trainersList.Font,
          new Rectangle(args.Bounds.X+3,args.Bounds.Y,left-4,args.Bounds.Height),args.ForeColor,
@@ -3029,10 +3052,17 @@ public partial class Pilot {
         hoverTrainer=index;
         tip.SetToolTip(trainersList,index<0?"":trainersList.Items[index].ToString());
        };
-       BindDexResults(trainersList,idx=>{
+       Action<int,int> openTrainer=(idx,icon)=>{
         var target=results[idx];
-        trainerPicks[target.Item1]=target.Item2[0];
+        trainerPicks[target.Item1]=target.Item2[icon];
         go("T",target.Item1);
+       };
+       BindDexResults(trainersList,idx=>openTrainer(idx,0),(idx,point)=>{
+        var bounds=trainersList.GetItemRectangle(idx);
+        int count=results[idx].Item2.Count;
+        int side=TrainerIconSize(bounds.Width,count);
+        int left=bounds.Right-count*side;
+        openTrainer(idx,point.X<left?0:Math.Min(count-1,(point.X-left)/side));
        });
        body.Controls.Add(trainersList);y+=trainersList.Height+5;
       }

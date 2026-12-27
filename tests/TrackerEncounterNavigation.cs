@@ -86,6 +86,49 @@ static class TrackerEncounterNavigation {
   list=(ListBox)host.Controls.Find("DexIndex",true)[0];
   if(list.Parent.Controls.OfType<TextBox>().Single().Text!=query||((List<int>)list.Tag)[list.SelectedIndex]!=routeId)
    throw new Exception("Search reset "+query);
+  host.Dispose();
+  if(new[]{4,5}.Contains((int)Field(panel,"generation")))CheckTrainerIcons(panel);
+  if(mixed || (int)Field(panel,"generation")>5)return;
+  panel.GetType().GetField("currentRoute",Instance).SetValue(panel,routeId);
+  int level=int.Parse(wanted[4]);
+  var entries=((IEnumerable)Field(((IList)Field(panel,"routes"))[routeId-1],"entries")).Cast<string[]>();
+  foreach(string method in new string[]{null,wanted[2]}){
+   var possible=entries.Where(a=>a[0]=="W"&&a[3]==wanted[3]&&(method==null||method==a[2])&&
+     int.Parse(a[4])<=level&&level<=int.Parse(a[5])).ToArray();
+   Call(panel,"OpenWildRoute",dex,level,method);
+   host=(Control)Field(panel,"dexPanel");
+   using(var image=new Bitmap(width,234))panel.DrawToBitmap(image,panel.ClientRectangle);
+   var focus=host.Controls.OfType<Panel>().SelectMany(b=>b.Controls.Cast<Control>()).Where(c=>c.Tag is string[]&&c.BackColor==highlight).ToArray();
+   if(possible.Length==1 ? focus.Length!=1||focus[0].Tag!=wanted||!focus[0].Parent.ClientRectangle.Contains(focus[0].Bounds) : focus.Length!=0)
+    throw new Exception("Wild route selection "+possible.Length+" / "+focus.Length);
+   host.Dispose();
+  }
+ }
+ static void CheckTrainerIcons(Control panel){
+  var teams=(IDictionary)Field(panel,"trainerTeams");
+  Call(panel,"OpenDex","M",33);
+  var host=(Control)Field(panel,"dexPanel");
+  var hits=(ListBox)host.Controls.Find("TrainerMatches",true).Single();
+  for(int i=0;i<hits.Items.Count;i++){
+   string title=hits.Items[i].ToString();
+   int id=int.Parse(title.Substring(title.LastIndexOf('#')+1).Split(' ')[0]);
+   var team=(List<int[]>)teams[id];
+   int last=team.FindLastIndex(m=>Array.IndexOf(m,33,5)>=0);
+   if(last<=team.FindIndex(m=>Array.IndexOf(m,33,5)>=0))continue;
+   hits.SelectedIndex=i;
+   hits.TopIndex=i;
+   var rect=hits.GetItemRectangle(i);
+   typeof(Control).GetMethod("OnMouseClick",Instance).Invoke(hits,new object[]{
+    new MouseEventArgs(MouseButtons.Left,1,rect.Right-4,rect.Top+12,0)});
+   var member=host.Controls.Find("Member"+last,true).Single();
+   if(member.BackColor.ToArgb()!=Color.FromArgb(63,66,78).ToArgb())throw new Exception("Wrong trainer member");
+   ((Action)Field(panel,"dexBack"))();
+   hits=(ListBox)host.Controls.Find("TrainerMatches",true).Single();
+   if(hits.SelectedIndex!=i)throw new Exception("Lost trainer selection");
+   host.Dispose();
+   return;
+  }
+  throw new Exception("No multi-member trainer");
  }
  [STAThread] static void Main(string[] args){
   var app=Assembly.LoadFrom(Path.GetFullPath("build/Nds/PokeRNGPilot.exe"));
