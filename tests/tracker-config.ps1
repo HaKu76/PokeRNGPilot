@@ -7100,6 +7100,36 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $trainerSample=$panelRead.Invoke($reader,@($trainerRam.PSObject.BaseObject,$plain.PSObject.BaseObject))
     if($wildSample -notcontains 'wild-encounter' -or $trainerSample -contains 'wild-encounter'){throw "Gen5 trainer marker $code $wildSample"}
     if($wildSample -notcontains 'battle-turn 322' -or ($trainerSample -match '^battle-turn ')){throw "Gen V turn $code"}
+    $checkBattleTurn5={
+     param($snapshot,$expected)
+     $sample=$snapshot.Clone()
+     $sample[0x30020c]=1
+     $main5=$rootAt-0xcc
+     $server5=0x310000
+     $flow5=0x320000
+     foreach($link in @(@(($main5+8),$server5),@(($server5+4),$main5),@(($server5+8),($rootAt-4)),@(($server5+0x44),$flow5))){
+      [BitConverter]::GetBytes([int](0x2000000+$link[1])).CopyTo($sample,$link[0])
+     }
+     [BitConverter]::GetBytes([int]($expected-1)).CopyTo($sample,($flow5+16))
+     $readTurn5={ $panelRead.Invoke($reader,@($sample.PSObject.BaseObject,$null)) -match '^battle-turn ' }
+     $actualTurn5=@(& $readTurn5)
+     if($actualTurn5.Count -ne 1 -or $actualTurn5[0] -ne "battle-turn $expected"){throw "Server turn $code $expected $actualTurn5"}
+     # The lead switches. A fresh battler's counter must not reset the battle.
+     [Array]::Copy($sample,0x300200,$sample,0x330000,0x148)
+     [BitConverter]::GetBytes([int]0x2330000).CopyTo($sample,($rootAt+28))
+     $sample[0x330146]=0
+     $sample[0x330147]=0
+     if((& $readTurn5) -notcontains "battle-turn $expected"){throw "Turn after switch $code"}
+     foreach($badAt in ($server5+4),($server5+8),($server5+0x44),($flow5+16)){
+      $save5=$sample[$badAt]
+      $sample[$badAt]=255
+      if($badAt -eq $flow5+16){$sample[$badAt+2]=1}
+      if((& $readTurn5) -contains "battle-turn $expected"){throw "Stale turn $code $badAt"}
+      $sample[$badAt]=$save5
+     }
+    }
+    & $checkBattleTurn5 $wildRam 15
+    & $checkBattleTurn5 $trainerRam 1
     & $checkWildLog $wildSample $trainerSample $(if($bw){'location 337'}else{'location 437'})
     $modeAt=if($bw){$enemyAt+0x3b604}else{$enemyAt+0x3c530}
     $ram[$modeAt]=1
@@ -7115,6 +7145,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $pairRows=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$plain.PSObject.BaseObject))
    if($pairRows[10] -notmatch '^double 0 1 24 '){throw "double slot snapshot $code"}
    if(!$four){
+    & $checkBattleTurn5 $ram 42
     foreach($difference in 0,12,56,65){
      $newPid=if($difference){22}else{0}
      $duplicateRam=$ram.Clone()
@@ -7183,6 +7214,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $ram[$addr+14]=20;$ram[$addr+16]=7;$ram[$addr+24]=5
      ([byte[]](9,6,6,6,6,6,6)).CopyTo($ram,($addr+0xfc))
     }
+    & $checkBattleTurn5 $ram 322
     $trio=$panelRead.Invoke($reader,@($ram.PSObject.BaseObject,$null))
     # Rebase from upstream MemoryAddresses.lua rather than duplicating
     # PartyReader's enemy-relative offsets in every regional fixture.

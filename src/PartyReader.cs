@@ -868,6 +868,20 @@ internal sealed class PartyReader {
   }
   return -1;
  }
+ // BW overlay 93 / B2W2 overlay 167: main+8 -> server+0x44 -> flow.
+ // Check both server links before trusting GetTurnCounter (flow+0x10).
+ static int BattleTurn5(byte[] ram,int root){
+  int main=root-0xcc;
+  if(main<0||(main&3)!=0)return 0;
+  int server=Pointer(ram,0x2000000+main+8);
+  if(server<0||(server&3)!=0||server>ram.Length-0x48||
+     Pointer(ram,0x2000000+server+4)!=main||
+     Pointer(ram,0x2000000+server+8)!=root-4)return 0;
+  int flow=Pointer(ram,0x2000000+server+0x44);
+  if(flow<0||(flow&3)!=0||flow>ram.Length-0x14)return 0;
+  uint turns=U32(ram,flow+0x10);
+  return turns<10000?(int)turns+1:0;
+ }
  static int FieldTurns5(byte[] ram,int field,int index){
   int at=field+4*index;
   if(field<0||at>ram.Length-0x14c||U32(ram,at+0x148)!=1)return 0;
@@ -1274,13 +1288,15 @@ internal sealed class PartyReader {
   // opponent party. Do not treat an empty or stale battle buffer as wild.
   int trainerAt=battleBase-(four?(hg?0x4f068-0x440aa:code.StartsWith("CPU")?0x4be5c-0x4189e:0x4cd88-0x42a8e):
    bw?0x26b254-0x2697be:0x53b70-0x5262e);
+  int turn5=!four&&battlers.Exists(v=>v.StartsWith("active5 "))?BattleTurn5(ram,root):0;
+  if(turn5>0)battlers.Add("battle-turn "+turn5);
   if(!multi&&trainerAt>=0&&trainerAt<=ram.Length-2){
    int trainer=U16(ram,trainerAt);
    if(trainer==0){
     if(!ordinaryTriple&&battlers.Exists(line=>line.StartsWith(four?"active4 6 ":"active5 6 ")))
     {
      battlers.Add("wild-encounter");
-     if(wildTurn5>=0&&wildTurn5<10000)battlers.Add("battle-turn "+(wildTurn5+1));
+     if(turn5==0&&wildTurn5>=0&&wildTurn5<10000)battlers.Add("battle-turn "+(wildTurn5+1));
     }
    }else if(!four||double4||result.Length<=10){
     string[] columns=foeColumns??new[]{result[8]=="-"?null:result[8],rightFoe4};
