@@ -14,7 +14,7 @@ static class TrackerCtrOpponent {
   new[]{0x32a69cbc,0x32a84260,0x34156920,0x3000994e,0x3000994e,0x32a6a860,0x32a836bc},
   new[]{0x32993404,0x329ac260,0x33f40d70,0x3000994e,0x3000994e,0x32992860,0x329ab6bc}
  };
- delegate string Opponent(string version,Func<int,int,byte[]> read,string[] party,out int gender,out uint ec,out bool wild);
+ delegate string Opponent(string version,Func<int,int,byte[]> read,string[] party,out int gender,out uint ec,out bool wild,out string opponentRoster);
  static Opponent Battle;
  static Action<byte[],int,int,uint> Words;
  static Func<string,byte[],string> Overlay;
@@ -140,6 +140,8 @@ static class TrackerCtrOpponent {
    switch(mode){
     case "idle":Put(Active,Species(0));break;
     case "invalidDex":Put(Active,Species(MaxSpecies+1));Put(Foe(0),Slot(MaxSpecies+1));break;
+    case "benchChanged":Put(Foe(0),366,n=>Slot(n==1?2:3));break;
+    case "benchGrew":Put(Foe(2),366,n=>n==1?new byte[382]:Slot(3));break;
     case "overlap":Put(map[1-kind],Slot(species));break;
     case "pp":Put(map[3+kind],Points(65));break;
     case "switch":Put(Active,2,n=>Species(n==1?species:2));break;
@@ -174,10 +176,19 @@ static class TrackerCtrOpponent {
    }
    var original=(string[])party.Clone();
    int gender;uint ec;bool wild;
-   string foe=Battle(code,Read,party,out gender,out ec,out wild);
+   string opponentRoster;
+   string foe=Battle(code,Read,party,out gender,out ec,out wild,out opponentRoster);
+   int size=mode=="trainer"?1:mode=="later"||mode=="survivor"?2:mode=="full"?6:0;
+   if(size==0)Check(opponentRoster==null,"unconfirmed trainer snapshot");
+   else{
+    Check(opponentRoster!=null,"missing trainer snapshot");
+    var slots=opponentRoster.Split('|');
+    Check(slots.Length==size+1&&slots[0]=="ctr-party "+(size-1),"trainer slot count");
+    Check(slots[size].StartsWith(species+" "),"active trainer species");
+   }
    bool roster=mode=="brokenRoster"||mode=="duplicateRoster"||mode=="ambiguousAlly"||mode=="shortRoster"||
     mode.StartsWith("ally",StringComparison.Ordinal);
-   bool live=mode=="wild"||mode=="trainer"||mode=="later"||mode=="full"||mode=="maxSpecies"||
+   bool live=mode=="wild"||mode=="trainer"||mode=="later"||mode=="full"||mode=="maxSpecies"||mode.StartsWith("bench")||
     mode=="survivor"||mode=="male"||mode=="unknown";
    bool basic=mode=="shortVitals"||mode=="emptyParty"||mode=="badHP";
    bool partial=mode=="invalidAbility"||mode=="invalidType";
@@ -210,7 +221,7 @@ static class TrackerCtrOpponent {
   var app=Assembly.LoadFrom(Path.GetFullPath("build/Nds/PokeRNGPilot.exe"));
   var reader=app.GetType("PartyReader");
   app.GetType("UI").GetField("English",Static).SetValue(null,args[0]=="en");
-  Battle=(Opponent)Delegate.CreateDelegate(typeof(Opponent),reader.GetMethod("CtrOpponent",Static));
+  Battle=(Opponent)Delegate.CreateDelegate(typeof(Opponent),reader.GetMethod("CtrBattleTeam",Static));
   Words=(Action<byte[],int,int,uint>)Delegate.CreateDelegate(typeof(Action<byte[],int,int,uint>),reader.GetMethod("Words",Static));
   Overlay=(Func<string,byte[],string>)Delegate.CreateDelegate(typeof(Func<string,byte[],string>),reader.GetMethod("CtrBattleRow",Static));
   try{
@@ -221,9 +232,9 @@ static class TrackerCtrOpponent {
      "idle","invalidDex","invalid","badRecheck","switch","sameSpecies","changedEC","changedGender","overlap",
      "pp","brokenRoster","duplicateRoster","ambiguousAlly","shortRoster","shortVitals","badHP","invalidStage",
      "allySwitch","allyPID","allyEC","allyGender","allyHP","allyCorrupt","allyShort",
-     "invalidAbility","invalidType"}){
-     bool trainer=mode=="trainer"||mode=="later"||mode=="full";
-     new Snapshot(trainer,mode=="full"?6:mode=="emptyParty"?0:2,mode=="full"?5:mode=="later"?1:0,
+     "invalidAbility","invalidType","benchChanged","benchGrew"}){
+     bool trainer=mode=="trainer"||mode=="later"||mode=="full"||mode.StartsWith("bench");
+     new Snapshot(trainer,mode=="full"?6:mode=="emptyParty"?0:2,mode=="full"?5:mode=="later"||mode.StartsWith("bench")?1:0,
       mode=="maxSpecies"?MaxSpecies:1).Run(mode,false);
     }
     foreach(string mode in new[]{"survivor","bothAlive","bothDown","revival","hpMismatch","maxChanged","levelChanged",

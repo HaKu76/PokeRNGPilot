@@ -68,7 +68,7 @@ def dp(data):
         data[0x7e].bit_count(), seen.bit_count(), caught.bit_count()] + [
         stats[i] for i in (20,21,22,25,26,27)] + [
         word(data,0x5fb8+2*(i-44)) for i in (46,63,64,65,66)] + [
-        stats[23],stats[28],word(data,0x5fb8+2*(67-44))]
+        stats[23],stats[28],word(data,0x5fb8+2*(67-44)),stats[19],stats[24]]
 
 def records4(block, hg):
     # GameRecords (Platinum) and GameStats (HGSS) keep one or two
@@ -90,7 +90,7 @@ def records4(block, hg):
     else:
         main=[1,0,4,7,8,9,10,11,19,21,22,29,24,26,27,35,40,45,58,68,69,12,15,60]
         extra=[41,47,48,49,52,53,54,56,57,61,62,63,64,65,70,73,76,78,79,
-               *range(90,101),114,115,116,117]
+               *range(90,101),114,115,116,117,20,25,23,28]
     return [fields[i] for i in main+extra]
 
 def trainer4(path, code, base, data):

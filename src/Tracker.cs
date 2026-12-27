@@ -1046,14 +1046,14 @@ public partial class Pilot {
    }
    RefreshRecordList5();
   }
-  PartyReader.RecordField5[] StatFields{get{return generation==6?PartyReader.ExtraFields6:generation==7?PartyReader.ExtraFields7:GbaTracker?GbaStatFields():records4?(dpRecords?PartyReader.AllDP:bikeRecords?PartyReader.ExtraHG:PartyReader.ExtraPt):PartyReader.ExtraFields5;}}
+  PartyReader.RecordField5[] StatFields{get{return generation==6?PartyReader.ExtraFields6:generation==7?PartyReader.ExtraFields7:GbaTracker?GbaStatFields():records4?(dpRecords?PartyReader.AllDP:bikeRecords?PartyReader.ExtraHG:PartyReader.AllPt):PartyReader.ExtraFields5;}}
   ListBox recordList5;
   Action updateCounterNavigation;
   int displayedRecordCount=-1;
   int hoveredRecord=-1;
   void RecordHint(int key){
    hoveredRecord=key;
-   string hint=key<0||details5==null||key>=details5.Length?"":StatFields[key].name+"   "+RecordValue(key);
+   string hint=key<0||details5==null||key>=details5.Length?"":StatFields[key].Label+"   "+RecordValue(key);
    if((tip.GetToolTip(recordList5)??"")!=hint)tip.SetToolTip(recordList5,hint);
   }
   string RecordValue(int key){
@@ -1114,8 +1114,8 @@ public partial class Pilot {
      using(var font=new Font(fonts.Families[0],px,FontStyle.Regular,GraphicsUnit.Pixel)){
       int n=TextRenderer.MeasureText(e.Graphics,value,font,Size.Empty,flags).Width;
       int room=r.Width-n-25;
-      if(px>10&&TextRenderer.MeasureText(e.Graphics,field.name,font,Size.Empty,flags).Width>room)continue;
-      TextRenderer.DrawText(e.Graphics,field.name,font,new Rectangle(8,r.Y,room,r.Height),Color.White,flags|TextFormatFlags.EndEllipsis);
+      if(px>10&&TextRenderer.MeasureText(e.Graphics,field.Label,font,Size.Empty,flags).Width>room)continue;
+      TextRenderer.DrawText(e.Graphics,field.Label,font,new Rectangle(8,r.Y,room,r.Height),Color.White,flags|TextFormatFlags.EndEllipsis);
       TextRenderer.DrawText(e.Graphics,value,font,new Rectangle(r.Right-n-10,r.Y,n+2,r.Height),selected?Color.White:Color.Gold,flags|TextFormatFlags.Right);
       break;
      }
@@ -1134,7 +1134,7 @@ public partial class Pilot {
      int start=prefix.Length>1?Math.Max(0,list.SelectedIndex):list.SelectedIndex+1;
      for(int i=0;i<list.Items.Count;i++){
       int at=(start+i)%list.Items.Count,key=(int)list.Items[at];
-      if(key<0||!StatFields[key].name.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))continue;
+      if(key<0||!StatFields[key].Label.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))continue;
       RecordHint(-1);list.SelectedIndex=at;return;
      }
      prefix=args.KeyChar.ToString();
@@ -1222,6 +1222,11 @@ public partial class Pilot {
    }
    return Array.Exists(values,v=>v>=0)?values:null;
   }
+  bool ValidRecordLength4(int count){
+   if(dpRecords)return count==12||count==18||count==18+PartyReader.ExtraDP.Length||
+    count==25||count==26||count==18+StatFields.Length;
+   return count==24||count==24+StatFields.Length||!bikeRecords&&count==24+PartyReader.ExtraPt.Length;
+  }
   bool ValidRecordGroups4(ref long[] values){
    // Trim only at complete report boundaries, in the same order as DiamondCounters.
    int main=dpRecords?12:24;
@@ -1234,7 +1239,10 @@ public partial class Pilot {
     }else limit=PartyReader.RecordLimit4(bikeRecords,i);
     if(values[i]>=0&&values[i]<=limit)continue;
     if(i<main)return false;
-    Array.Resize(ref values,!dpRecords?24:i<18?12:i<23?18:i<25?23:25);
+    int keep=main;
+    if(dpRecords)keep=i<18?12:i<23?18:i<25?23:i==25?25:26;
+    else if(!bikeRecords&&i>=24+PartyReader.ExtraPt.Length)keep=24+PartyReader.ExtraPt.Length;
+    Array.Resize(ref values,keep);
     break;
    }
    return true;
@@ -1249,7 +1257,7 @@ public partial class Pilot {
    }
    long[] values;
    if(line!=null&&line.StartsWith("stats ")&&Numbers(line.Substring(6).Split(' '),out values)&&
-      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):generation==7?(values.Length==5||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):dpRecords?(values.Length==12||values.Length==18||values.Length==18+PartyReader.ExtraDP.Length||values.Length==25||values.Length==18+StatFields.Length):records4?(values.Length==24||values.Length==24+StatFields.Length):values.Length==12)&&
+      (generation==5?(values.Length==6||values.Length==23||values.Length==28):generation==6?(values.Length==4||values.Length==12||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):generation==7?(values.Length==5||values.Length==24||values.Length==42||values.Length==42+StatFields.Length):records4?ValidRecordLength4(values.Length):values.Length==12)&&
       (records4?ValidRecordGroups4(ref values):Array.TrueForAll(values,v=>v>=0&&v<=(generation>=5?999999999:0xffffff)))&&
       (generation<6||(values[0]<65536L*3600&&values[1]<=9999999&&values[2]<=9999))&&
       (!dpRecords||(values[0]<=99999999&&values[7]<65536L*3600&&values[8]<=999999&&values[9]<=8&&values[10]<=493&&values[11]<=493))&&
@@ -1724,7 +1732,7 @@ public partial class Pilot {
     if(strip is TableLayoutPanel)foreach(Control tab in strip.Controls)tab.MouseUp+=dismiss;
    Controls.Add(view);view.BringToFront();
   }
-  bool HasRouteLocation{get{return GbaTracker||NdsRows||generation==6||CubeStats;}}
+  bool HasRouteLocation{get{return GbaTracker||ds||CubeStats;}}
   bool HasRoamers{get{return hoenn||kanto||generation==4||gameGroup=="IRB"||gameGroup=="IRA";}}
   long[] roaming;
   readonly List<long[]> roamers=new List<long[]>();
@@ -4534,7 +4542,7 @@ public partial class Pilot {
    string set=badgeFamily=group=="BPR"||group=="BPG"?"FRLG":generation==4?(group.StartsWith("IP")?"HGSS":"DPPT"):
     generation==5?(group=="IRE"||group=="IRD"?"BW2":"BW"):generation==6&&group.StartsWith("EK")?"XY":"RSE";
    ResizeRedraw=true;
-   if(hoenn||kanto||NdsRows){
+   if(hoenn||kanto||ds){
     trainerBalls[0]=Image.FromFile(Asset("pokeball_large.png"));
     trainerBalls[1]=Image.FromFile(Asset("pokeball_large_off.png"));
    }
@@ -5483,9 +5491,11 @@ public partial class Pilot {
     generation==5&&Array.IndexOf(data,"formation5 double")>=0||CubeStats&&pair!=null;
    int tile=ReadPlayerTile(Array.Find(data,line=>line.StartsWith("player-tile ")));
    bool knownTrainer=liveTrainer.HasValue;
-   bool wildEncounter=knownTrainer&&(NdsRows&&trainerParty==null||generation==6)&&Array.IndexOf(data,"wild-encounter")>=0;
+   bool wildEncounter=knownTrainer&&(NdsRows&&trainerParty==null||generation>=6)&&Array.IndexOf(data,"wild-encounter")>=0;
    string key=(CubeStats?String.Join(",",cubeSpecies)+"|":"")+cubeOrdinal+"/"+cubeCount+"|"+knownTrainer+"|"+wildEncounter+"|"+tile+"|"+multiFoeColumns+"|"+(tripleLayout?"triple":ordinaryDouble?"double":"")+String.Join("|",battlers)+resultLine+ecLine+genderLine+rivalLine+contents+delayed+effects+sideStatus+wrappedLine+escapeLine+terrainLine+fieldStatus+attack+usedLine+String.Join("|",data,2,8)+loc+pair+triple+layout+wins+areaLine+rodLine+fight+inventory+namesLine+roamLine+stones+location+trainerParty+"|"+trainerStats+"|"+trainerGear+"|"+trainerOrder+Array.Find(data,line=>line.StartsWith("foe-slots "));
    string kind3=GbaTracker?Array.Find(data,line=>line=="encounter3 W"||line=="encounter3 T"):null;
+   string ctrLine=generation>=6&&knownTrainer?Array.Find(data,line=>line.StartsWith("ctr-party ")):null;
+   if(ctrLine!=null)key+="|"+ctrLine;
    string cubeBattleLine=CubeStats?Array.Find(data,line=>line.StartsWith("cube-battle ")):null;
    if(CubeStats)key+="|"+cubeFainted+"|"+Array.Find(data,line=>line.StartsWith("cube-field "))+"|"+Array.Find(data,line=>line.StartsWith("cube-roster "))+"|"+cubeBattleLine;
    if(kind3!=null)key+="|"+kind3;
@@ -5524,7 +5534,7 @@ public partial class Pilot {
    }
    if(previousRoute!=currentRoute||previousRoom!=sharedRoom){
     previewRoute=0;
-    routePreviews.Clear();
+    routePreviews.Clear();routeCards.Clear();
     if(hover==56)SetRouteHint(currentRoute>0&&RouteView?RouteHint(0):"");
     if(currentRoute==0)routeSummary="";
     if(refreshRouteIndex!=null)refreshRouteIndex();
@@ -5684,6 +5694,7 @@ public partial class Pilot {
     redrawTeam|=ReadTrainerActive(NdsRows?trainerOrder:foeOrder,trainerGear);
     if(redrawTeam&&refreshTrainerView!=null)refreshTrainerView();
    }
+   if(generation>=6&&UpdateCtrTrainer(location,ctrLine)&&refreshTrainerView!=null)refreshTrainerView();
    if(CubeStats&&UpdateCubeTrainer(cubeBattleLine)&&refreshTrainerView!=null)refreshTrainerView();
    if(hiddenOwner!=null&&!SameEncounter(hiddenOwner,slots[pick])){hiddenPreview=0;hiddenOwner=null;hiddenLabelTimer.Stop();}
    if(!CanFocusFoe||focusedFoe>=6&&slots[focusedFoe]==null)focusedFoe=-1;
@@ -5776,7 +5787,7 @@ public partial class Pilot {
     HideRouteGrid();
     if(hover==NdsRouteHit){hover=-1;Cursor=Cursors.Default;}
    }else if(hover==NdsRouteHit&&previewRoute!=currentRoute)SetRouteHint(RouteHint(0));
-   if(hover==56&&(NdsRows||generation==6||CubeStats)){
+   if(hover==56&&(ds||CubeStats)){
     if(!RouteView||dexPanel!=null)HideRouteGrid();
     else if(previewRoute!=currentRoute)SetRouteHint(RouteHint(0));
    }

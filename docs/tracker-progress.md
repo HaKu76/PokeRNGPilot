@@ -44,16 +44,16 @@
 - [x] P06 XD · 地图与训练家读取 | tests/tracker_gc_battle.py 核对 XD 日、美版光盘的战斗编号、阵容表及场景栈。tests/tracker_gc_field.lua 检查训练家编号、场景切换和异常指针。动态队伍不匹配时隐藏入口。
 - [x] P07 X/Y · 对手及换人 | tests/tracker_battle67.py 核对 X/Y 的野生、训练家六个位置及 1.5 备用队伍。tests/TrackerCtrOpponent.cs 回放换人、同种冲突与数据失效。宝可梦数据来自 PKHeX，战斗状态为构造值。
 - [x] P08 X/Y · 徽章或对应进度与背包 | tests/tracker_records67.py 按 Citra-Tracker-v2、PKMN-NTR 和 PlayerBag6XY 核对徽章、药品和末格树果，tests/TrackerCtrRecords.cs 检查两版徽章回退和背包异常。
-- [ ] P09 X/Y · 地图与训练家读取
+- [x] P09 X/Y · 地图与训练家读取 | tests/tracker_ctr_maps.py 逐项核对原盘区域及地图编号边界。tests/TrackerCtrOpponent.cs 和 TrackerCtrField.cs 模拟位置、队伍过渡和退战。X/Y每版 228 支可唯一识别，3 支重合，不显示推测结果。
 - [x] P10 欧米伽红宝石／阿尔法蓝宝石 · 对手及换人 | tests/tracker_battle67.py 核对欧米伽红宝石、阿尔法蓝宝石的对手和 1.4 备用队伍。tests/TrackerCtrOpponent.cs 检查队伍中途重排、位置错配与退战。使用 PKHeX 样本和合成 RPC。
 - [x] P11 欧米伽红宝石／阿尔法蓝宝石 · 徽章或对应进度与背包 | tests/tracker_records67.py 按 Citra-Tracker-v2、PKMN-NTR 和 PlayerBag6AO 核对徽章和偏移 0x970 的药品栏，tests/TrackerCtrRecords.cs 检查两版徽章和背包。
-- [ ] P12 欧米伽红宝石／阿尔法蓝宝石 · 地图与训练家读取
+- [x] P12 欧米伽红宝石／阿尔法蓝宝石 · 地图与训练家读取 | tests/tracker_ctr_maps.py 逐项核对原盘区域及地图编号边界。tests/TrackerCtrOpponent.cs 和 TrackerCtrField.cs 模拟位置、队伍过渡和退战。欧米伽红宝石／阿尔法蓝宝石每版 373 支可唯一识别，16 支重合，不显示推测结果。
 - [x] P13 日月 · 对手及换人 | tests/tracker_battle67.py 对照 Citra-Tracker-v2 的日月地址及 PKHeX 样本。tests/TrackerCtrOpponent.cs 用合成 RPC 检查六个位置、同种复活、换人和异常 HP。
 - [x] P14 日月 · 徽章或对应进度与背包 | tests/tracker_records67.py 比对公开 SM Project 802 样本的 6 枚 Stamps 和 30 种回复道具。tests/TrackerCtrRecords.cs 核对日月两版、双语、300/355 宽度及丢失数据后的恢复。
-- [ ] P15 日月 · 地图与训练家读取
+- [x] P15 日月 · 地图与训练家读取 | tests/tracker_location7.py 离线回放原盘及更新版地图函数。tests/TrackerCtrOpponent.cs 和 TrackerCtrField.cs 模拟位置、队伍过渡和退战。太阳／月亮每版 180 支可唯一识别，0 支重合，不显示推测结果。
 - [x] P16 究极日月 · 对手及换人 | tests/tracker_battle67.py 对照究极日月的野生和训练家位置、PKHeX 样本及种类上限。tests/TrackerCtrOpponent.cs 用合成 RPC 检查换人和队伍复读冲突。
 - [x] P17 究极日月 · 徽章或对应进度与背包 | tests/tracker_records67.py 按 PKHeX Misc7、PlayerBag7USUM 及 PKMN-NTR 核对 15 位 Stamps、60 格药品与 67 格树果。tests/TrackerCtrRecords.cs 检查两版双语导航和异常降级。
-- [ ] P18 究极日月 · 地图与训练家读取
+- [x] P18 究极日月 · 地图与训练家读取 | tests/tracker_location7.py 离线回放原盘及更新版地图函数。tests/TrackerCtrOpponent.cs 和 TrackerCtrField.cs 模拟位置、队伍过渡和退战。究极之日／究极之月每版 233 支可唯一识别，6 支重合，不显示推测结果。
 
 ## 道路资料
 
@@ -61,14 +61,14 @@
 - [x] R02 圆形竞技场 · 当地训练家和队伍关联 | tests/tracker_gc6_teams.py 对照日、美版原盘核对 467 场、1,523 个队伍位置。255 场关联资料小节，212 场按区域列出。tests/TrackerCube.cs 核对 DOKEN 的队伍、地点、筛选返回与失效。
 - [x] R03 XD · 地图编号与当前位置关联 | tests/tracker_gc_rooms.py 核对日、美版 283 个房间编号，48 个房间覆盖 40/40 个资料小节。tests/tracker_gc_field.lua 检查四层场景栈和异常指针。
 - [x] R04 XD · 当地训练家和队伍关联 | tests/tracker_gxx_teams.py 核对日、美版 427 场、1,509 个队伍位置。172 场关联资料小节，184 场按区域列出，71 场无可靠房间编号。另核对 62 组模拟对战队伍及 136 个队伍位置。tests/TrackerCube.cs 检查 NEXIR、暗影招式、双语窄窗口与模拟战斗切换。
-- [ ] R05 X/Y · 地图编号与当前位置关联
-- [ ] R06 X/Y · 当地训练家和队伍关联
-- [ ] R07 欧米伽红宝石／阿尔法蓝宝石 · 地图编号与当前位置关联
-- [ ] R08 欧米伽红宝石／阿尔法蓝宝石 · 当地训练家和队伍关联
-- [ ] R09 日月 · 地图编号与当前位置关联
-- [ ] R10 日月 · 当地训练家和队伍关联
-- [ ] R11 究极日月 · 地图编号与当前位置关联
-- [ ] R12 究极日月 · 当地训练家和队伍关联
+- [x] R05 X/Y · 地图编号与当前位置关联 | tests/tracker_ctr_maps.py 核对每版 360 个编号，其中 53 个可关联遇敌页。tests/TrackerCtrRoutes.cs 验证中英文底栏、分区和返回。
+- [x] R06 X/Y · 当地训练家和队伍关联 | tests/tracker_ctr_teams.py 核对每版 784 支队伍，231 支有地点，其余供查询。tests/TrackerCtrRoutes.cs 验证当地队伍、队员、招式与编号检索。
+- [x] R07 欧米伽红宝石／阿尔法蓝宝石 · 地图编号与当前位置关联 | tests/tracker_ctr_maps.py 核对每版 536 个编号，其中 149 个可关联遇敌页。tests/TrackerCtrRoutes.cs 验证中英文底栏、分区和返回。
+- [x] R08 欧米伽红宝石／阿尔法蓝宝石 · 当地训练家和队伍关联 | tests/tracker_ctr_teams.py 核对每版 949 支队伍，389 支有地点，其余供查询。tests/TrackerCtrRoutes.cs 验证当地队伍、队员、招式与编号检索。
+- [x] R09 日月 · 地图编号与当前位置关联 | tests/tracker_ctr_maps.py 核对每版 295 个编号，其中 81 个可关联遇敌页。tests/TrackerCtrRoutes.cs 验证中英文底栏、分区和返回。
+- [x] R10 日月 · 当地训练家和队伍关联 | tests/tracker_ctr_teams.py 核对每版 484 支队伍，180 支有地点，其余供查询。tests/TrackerCtrRoutes.cs 验证当地队伍、队员、招式与编号检索。
+- [x] R11 究极日月 · 地图编号与当前位置关联 | tests/tracker_ctr_maps.py 核对每版 380 个编号，其中 88 个可关联遇敌页。tests/TrackerCtrRoutes.cs 验证中英文底栏、分区和返回。
+- [x] R12 究极日月 · 当地训练家和队伍关联 | tests/tracker_ctr_teams.py 核对每版 652 支队伍，239 支有地点，其余供查询。tests/TrackerCtrRoutes.cs 验证当地队伍、队员、招式与编号检索。
 - [x] R13 四代游走地点与异常数据清除 | tests/tracker_roamer_maps.py 对照 20 份四代 ROM 的 ARM9 地点表。tests/TrackerRoamers.cs 核对 37 组四代读取配置，验证神奥两处非道路地点、同路不同段、选择保留、槽失效、异常高位、换档和断开。
 - [x] R14 五代游走地点与异常数据清除 | 同一组测试核对 12 份黑白 ROM 中的 16 个有效游走地点及结束符。覆盖黑白七种语言、黑白 2 不套用、HP 与异常地点校验。四代和黑白详情均验证中英文、300/355 宽、异色、觉醒力量及重连。
 
@@ -88,7 +88,7 @@
 - [x] S12 六代记录区与版本差异 | tests/tracker_records67.py 按 PKHeX 核对 XY 和重制版各 200 个计数上限、各页字段、版本过滤及末尾 16 位项。tests/TrackerCtrRecords.cs 检查中英文列表与寄放屋切换。
 - [x] S13 七代记录区与版本差异 | tests/tracker_records67.py 覆盖日月和究极日月各 200 个计数上限、版本过滤和未消费圆庆币时的记录定位。公开 SM 样本在 0、84、168 三处对齐位置均通过，多解时仅保留概览。
 - [x] S14 NGC 统计字段与缺失值 | tests/tracker_gc_inventory.py 核对日、美版钱包上限、时钟、寄放和 Strategy Memo。tests/cube_stats.lua 和 tests/TrackerCube.cs 检查缺失、合法零值和逐项失效。
-- [ ] S15 累计对战等剩余记录
+- [x] S15 累计对战等剩余记录 | tests/tracker_records4.py 回放 20 份四代原盘，核对 1,014 项。钻石、珍珠补本地和网络交换。白金补本地和网络对战总数、平局与弃权。tests/TrackerNdsRecords.cs 覆盖旧报文与异常回退。
 
 ## 战斗分析
 
@@ -120,3 +120,4 @@
 | 08 圆形竞技场与 XD 的训练家、队伍与地点关联 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 4 | 0 |
 | 09 四至七代游戏统计、徽章、Stamps 和背包 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P08 P11 P14 P17 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 9 | 0 |
 | 10 3DS 对手、换人及战斗形态 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P07 P08 P10 P11 P13 P14 P16 P17 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 6 | 0 |
+| 11 3DS 地图与当地训练家、四代累计对战和交换 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 13 | 0 |

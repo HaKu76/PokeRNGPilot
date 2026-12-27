@@ -252,7 +252,9 @@ internal sealed class PartyReader {
  internal sealed class RecordField5 {
   internal readonly int id;
   internal readonly string name;
-  internal RecordField5(int key,string label){id=key;name=label;}
+  readonly string zh;
+  internal RecordField5(int key,string label,string chinese=null){id=key;name=label;zh=chinese;}
+  internal string Label{get{return zh==null?name:UI.T(zh,name);}}
   internal bool SequelOnly{get{return id>=48&&id<=51||id>=125;}}
  }
  // Named entries in PKHeX RecordList_5 beyond the original two pages.
@@ -418,7 +420,12 @@ internal sealed class PartyReader {
   // sub_02082630 sets r5 for a newly awarded ribbon (sub_0208341C,
   // MON_DATA 122..141). Record 67 uses the full u16 range, unlike 63..66.
   int ribbon=start+0xb0+2*(67-44);
-  return ribbon>ram.Length-2?results:results+" "+U16(ram,ribbon);
+  if(ribbon>ram.Length-2)return results;
+  results+=" "+U16(ram,ribbon);
+  // DP overlays 71 and 80 increment these separately. The trainer card
+  // (sub_02064E90) adds the two only when displaying a combined total.
+  var trades=Array.ConvertAll(TradesDP,f=>U32(ram,start+4*f.id));
+  return Array.Exists(trades,v=>v>999999999)?results:results+" "+String.Join(" ",trades);
  }
  static int[] Trainer4(byte[] ram,int team,bool pt,bool hg){
   // PKHeX SAV4DP, SAV4Pt, SAV4HGSS: General, Trainer1, Zukan4.
@@ -453,11 +460,16 @@ internal sealed class PartyReader {
   new RecordField5(23,"Local Link Battle Draws / Forfeits"),
   new RecordField5(28,"Wi-Fi Battle Draws / Forfeits"),
  };
+ internal static readonly RecordField5[] TradesDP={
+  new RecordField5(19,"Local trades","本地交换"),
+  new RecordField5(24,"Wi-Fi trades","网络交换"),
+ };
  internal static readonly RecordField5[] AllDP=JoinDP();
  static RecordField5[] JoinDP(){
   var fields=new List<RecordField5>(ExtraDP);
   fields.AddRange(DrawsDP);
   fields.Add(new RecordField5(67,"Ribbons Won"));
+  fields.AddRange(TradesDP);
   return fields.ToArray();
  }
  internal static readonly RecordField5[] ExtraPt={
@@ -496,6 +508,16 @@ internal sealed class PartyReader {
   new RecordField5(116,"Checked Footprints"),
   new RecordField5(117,"Honey Tree Pokemon Encountered"),
  };
+ // Platinum overlay 16 increments 20/25 at battle start and 23/28
+ // for draws and forfeits. Append to keep the previous wire order intact.
+ internal static readonly RecordField5[] AllPt=JoinPt();
+ static RecordField5[] JoinPt(){
+  var fields=new List<RecordField5>(ExtraPt);
+  fields.Add(new RecordField5(20,"Local battles","本地对战"));
+  fields.Add(new RecordField5(25,"Wi-Fi battles","网络对战"));
+  fields.AddRange(DrawsDP);
+  return fields.ToArray();
+ }
  internal static readonly RecordField5[] ExtraHG={
   new RecordField5(24,"Local Link Battle Draws / Forfeits"),
   new RecordField5(29,"Wi-Fi Battle Draws / Forfeits"),
@@ -526,7 +548,7 @@ internal sealed class PartyReader {
  // HGSS adds the cycling counter after total steps. Subsequent limits
  // use the Platinum numbering, including the special Trainer Score cap.
  internal static uint RecordLimit4(bool hg,int index){
-  int id=index<24?(hg?MainHG:MainPt)[index]:(hg?ExtraHG:ExtraPt)[index-24].id;
+  int id=index<24?(hg?MainHG:MainPt)[index]:(hg?ExtraHG:AllPt)[index-24].id;
   if(hg)id--;
   if(id==1)return 99999999;
   if(id==3||id>=9&&id<=11||id>=41&&id<=56||id==70)return 999999;
@@ -547,9 +569,13 @@ internal sealed class PartyReader {
   var values=Array.ConvertAll(indices,i=>U32(data,i*4));
   for(int i=0;i<values.Length;i++)if(values[i]>RecordLimit4(hg,i))return null;
   int words=hg?72:71;
-  var extra=Array.ConvertAll(hg?ExtraHG:ExtraPt,f=>f.id<words?U32(data,f.id*4):(uint)U16(data,words*4+(f.id-words)*2));
+  var extra=Array.ConvertAll(hg?ExtraHG:AllPt,f=>f.id<words?U32(data,f.id*4):(uint)U16(data,words*4+(f.id-words)*2));
   string report="stats "+String.Join(" ",values);
-  for(int i=0;i<extra.Length;i++)if(extra[i]>RecordLimit4(hg,i+values.Length))return report;
+  for(int i=0;i<extra.Length;i++)if(extra[i]>RecordLimit4(hg,i+values.Length)){
+   if(hg||i<ExtraPt.Length)return report;
+   Array.Resize(ref extra,ExtraPt.Length);
+   break;
+  }
   return report+" "+String.Join(" ",extra);
  }
  // Map IDs, not route numbers. Only the segments listed by the game can
@@ -2087,6 +2113,65 @@ internal sealed class PartyReader {
    return U16(vitals,16)==int.Parse(data[4])&&U16(vitals,18)==int.Parse(data[10])&&vitals[26]==int.Parse(data[2]);
   }
  }
+ // Validate Azahar's heap and linear heap ranges before following a field pointer.
+ static int CtrFieldPtr7(byte[] data,int at,int length){
+  uint p=U32(data,at);
+  uint end=p>=0x30000000?0x40000000u:p>=0x14000000?0x1c000000u:p>=0x08000000?0x10000000u:0u;
+  if((p&3)!=0||p>=end||end-p<length)throw new InvalidDataException();
+  return (int)p;
+ }
+ static byte[] CtrFieldRead7(Func<int,int,byte[]> read,int address,int length){
+  var packet=read(address,length);
+  if(packet==null||packet.Length!=16+length)throw new InvalidDataException();
+  return packet;
+ }
+ // PlayerGetZoneID selects a different field record during transitions.
+ // Zero is a valid zone. Neither LastZoneID nor a met location identifies it.
+ static int CtrMap7(string prefix,Func<int,int,byte[]> read){
+  bool ultra=prefix=="A2A"||prefix=="A2B";
+  if(!ultra&&prefix!="BND"&&prefix!="BNE")return -1;
+  try{
+   int root=0;
+   for(int version=0;version<2;version++){
+    bool update=version==0;
+    int command=ultra?(update?0x380a98:0x37fa38):(update?0x377138:0x3760fc);
+    uint branch=ultra?(update?0xeb0034c5u:0xeb003497u):(update?0xeb002595u:0xeb00256bu);
+    var op=CtrFieldRead7(read,command,44);
+    if(U32(op,16)!=0xe92d4010||U32(op,20)!=branch||U32(op,24)!=0xe590001c||
+       U32(op,28)!=0xe5900024||U32(op,32)!=(ultra?0xe5901124u:0xe5901108u)||
+       U32(op,48)!=(ultra?0x12800f72u:0x12800018u)||U32(op,52)!=0xe1d000b2)continue;
+    // Confirm that the chained accessor still points at this revision's global.
+    int accessor=command+12+4*(int)(branch&0xffffff);
+    int expected=ultra?(update?0x6713dc:0x66f3dc):(update?0x640290:0x63e290);
+    if(U32(CtrFieldRead7(read,accessor+0x30,4),16)!=expected)return -1;
+    root=expected;
+    break;
+   }
+   if(root==0)return -1;
+   int flag=ultra?0x124:0x108,secondary=ultra?0x15ca:0x141a,count=ultra?380:295;
+   int previous=-1,lastField=0,lastTable=0,lastPlace=0;
+   uint lastMode=0;
+   for(int pass=0;pass<2;pass++){
+    int context=CtrFieldPtr7(CtrFieldRead7(read,root,4),16,0x20);
+    int player=CtrFieldPtr7(CtrFieldRead7(read,context+0x1c,4),16,0x28);
+    int field=CtrFieldPtr7(CtrFieldRead7(read,player+0x24,4),16,secondary+2);
+    var state=CtrFieldRead7(read,field+0x54,flag+4-0x54);
+    uint mode=U32(state,16+flag-0x54);
+    int zone=mode==0?U16(state,16+0x62-0x54):U16(CtrFieldRead7(read,field+secondary,2),16);
+    if(zone>=count)return -1;
+    // GetPlaceNameIDFormZoneID checks this same 84-byte record table.
+    int loader=CtrFieldPtr7(state,16,0x1c);
+    var info=CtrFieldRead7(read,loader+0x14,8);
+    if(U32(info,20)!=count*84)return -1;
+    int table=CtrFieldPtr7(info,16,count*84);
+    int place=U16(CtrFieldRead7(read,table+zone*84+0x1c,2),16);
+    if(place<6||place>(ultra?232:192)||(place&1)!=0)return -1;
+    if(pass==1&&(zone!=previous||field!=lastField||table!=lastTable||mode!=lastMode||place!=lastPlace))return -1;
+    previous=zone;lastField=field;lastTable=table;lastMode=mode;lastPlace=place;
+   }
+   return previous;
+  }catch(SocketException){return -1;}catch(InvalidDataException){return -1;}
+ }
  // PKMN-NTR Bot_Breeding6 uses a four-byte map ID. These are field
  // map numbers, not the met-location IDs used in a Pokemon's summary.
  static int CtrMap6(string prefix,Func<int,int,byte[]> read){
@@ -2096,10 +2181,15 @@ internal sealed class PartyReader {
    var packet=read(address,4);
    if(packet==null||packet.Length<20)return -1;
    uint map=U32(packet,16);
-   return map>0&&map<=65535?(int)map:-1;
+   return map<(prefix.StartsWith("EK")?360u:536u)?(int)map:-1;
   }catch(SocketException){return -1;}catch(InvalidDataException){return -1;}
  }
  static string CtrOpponent(string prefix,Func<int,int,byte[]> read,string[] team,out int gender,out uint ec,out bool wild){
+  string roster;
+  return CtrBattleTeam(prefix,read,team,out gender,out ec,out wild,out roster);
+ }
+ static string CtrBattleTeam(string prefix,Func<int,int,byte[]> read,string[] team,out int gender,out uint ec,out bool wild,out string roster){
+  roster=null;
   wild=false;
   ec=0;
   int partyCount=0;
@@ -2112,6 +2202,7 @@ internal sealed class PartyReader {
   string tag=species+" ";
   int gen=group<2?6:7,mode=-1;
   var candidates=new List<CtrCandidate>();
+  var trainers=new List<CtrCandidate>();
   for(int kind=0;kind<2;kind++){
    if(read(addresses[3+kind],1)[16]>64)continue;
    for(int i=0;i<6;i++){
@@ -2119,12 +2210,14 @@ internal sealed class PartyReader {
     var block=read(addresses[kind]+484*i,366);
     var row=CtrSlot(block,group<2?6:7,out candidate);
     if(row=="-")break;
+    var member=new CtrCandidate{row=row,sex=candidate,ec=U32(block,16),
+     address=addresses[kind]+484*i,pp=addresses[3+kind]+(group<2?580*(partyCount+i):816*(12+i))};
+    if(kind==1)trainers.Add(member);
     if(!row.StartsWith(tag,StringComparison.Ordinal))continue;
     // Never combine the wild and trainer rosters across a transition.
     if(mode>=0&&mode!=kind)return "-";
     mode=kind;
-    candidates.Add(new CtrCandidate{row=row,sex=candidate,ec=U32(block,16),
-     address=addresses[kind]+484*i,pp=addresses[3+kind]+(group<2?580*(partyCount+i):816*(12+i))});
+    candidates.Add(member);
    }
   }
   if(candidates.Count==0)return "-";
@@ -2161,6 +2254,19 @@ internal sealed class PartyReader {
   // A failed or partial ally match can be leftover data from a previous
   // battle. Never add such an opponent to a route's encounter history.
   wild=mode==0&&allies!=team&&match.Split().Length==44;
+  if(mode==1&&allies!=team&&match.Split().Length==44){
+   // Include the bench only when a second pass confirms the entire party.
+   // A short read must never make the first slot look like a one-member team.
+   try{
+    int unused;
+    bool stable=trainers.TrueForAll(m=>candidates.Contains(m)||m.Verify(gen,false,read));
+    if(stable&&trainers.Count<6){
+     var next=read(addresses[1]+484*trainers.Count,366);
+     stable=CtrSlot(next,gen,out unused)=="-"&&U32(next,16)==0;
+    }
+    if(stable)roster="ctr-party "+trainers.IndexOf(selected)+"|"+String.Join("|",trainers.ConvertAll(m=>m.row));
+   }catch(InvalidDataException){}catch(SocketException){}
+  }
   gender=selected.sex;ec=selected.ec;
   return match;
  }
@@ -2196,7 +2302,7 @@ internal sealed class PartyReader {
   string prefix=code.Substring(0,3);
   var constants=new uint[7];
   var genders=new int[7];genders[6]=255;
-  string summary=null,care=null,location=null;
+  string summary=null,care=null,location=null,roster=null;
   bool wildEncounter=false;
   using(var client=new UdpClient()){
    client.Connect(IPAddress.Loopback,45987);
@@ -2208,16 +2314,17 @@ internal sealed class PartyReader {
     try{
      summary=CtrSummary(prefix,result,read);
     }catch(SocketException){}catch(InvalidDataException){}
-    int map=CtrMap6(prefix,read);
+    bool alola=prefix=="BND"||prefix=="BNE"||prefix=="A2A"||prefix=="A2B";
+    int map=alola?CtrMap7(prefix,read):CtrMap6(prefix,read);
     bool wild=false;
     try{
-     result[8]=CtrOpponent(prefix,read,result,out genders[6],out constants[6],out wild);
+     result[8]=CtrBattleTeam(prefix,read,result,out genders[6],out constants[6],out wild,out roster);
     }
     catch(SocketException){}catch(InvalidDataException){}
-    if(map>0&&(result[8]=="-"||map==CtrMap6(prefix,read))){
+    if(map>=0&&(result[8]=="-"||map==(alola?CtrMap7(prefix,read):CtrMap6(prefix,read)))){
      location="location "+map;
      wildEncounter=wild;
-    }
+    }else roster=null;
    }
    if(result[2]!="-"){
     try{care=CtrCare(prefix,read);}catch(SocketException){}catch(InvalidDataException){}
@@ -2231,10 +2338,11 @@ internal sealed class PartyReader {
     catch(SocketException){}catch(InvalidDataException){}
    }
    int last=11+(summary==null?0:1)+(care==null?0:1);
-   Array.Resize(ref result,last+1+(location==null?0:wildEncounter?2:1));
+   Array.Resize(ref result,last+1+(location==null?0:wildEncounter||roster!=null?2:1));
    result[last]="stones "+stones;
    if(location!=null)result[last+1]=location;
    if(wildEncounter)result[last+2]="wild-encounter";
+   else if(roster!=null)result[last+2]=roster;
   }
   if(care!=null)result[summary==null?11:12]=care;
   if(summary!=null)result[11]=summary;

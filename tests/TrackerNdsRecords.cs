@@ -81,6 +81,43 @@ static class TrackerNdsRecords {
    wire[pair.Key]--;
   }
  }
+ static void LinkCounters4(Array fields,ListBox list,int baseline){
+  if(code=="IPKJ"||code=="IPGJ")return;
+  bool dp=baseline==18;
+  int legacy=dp?26:58;
+  int[] appended=dp?new[]{19,24}:new[]{20,25,23,28};
+  string[] labels=dp?(en?new[]{"Local trades","Wi-Fi trades"}:new[]{"本地交换","网络交换"}):
+   (en?new[]{"Local battles","Wi-Fi battles"}:new[]{"本地对战","网络对战"});
+  var wire=new long[baseline+fields.Length];
+  Check(wire.Length==legacy+appended.Length,"link count");
+  for(int i=0;i<appended.Length;i++){
+   Check(baseline+FieldIndex(fields,appended[i])==legacy+i,"link record id "+appended[i]);
+   wire[legacy+i]=999999999-i;
+  }
+  Action load=()=>Call("ReadCounters","stats "+String.Join(" ",wire));
+  load();
+  var tip=(ToolTip)Get("tip");
+  for(int i=0;i<appended.Length;i++){
+   int key=legacy+i-baseline;
+   string label=i<2?labels[i]:i==2?"Local Link Battle Draws / Forfeits":"Wi-Fi Battle Draws / Forfeits";
+   list.TopIndex=key;
+   Paint();
+   Check(list.GetItemRectangle(key).Bottom<=list.ClientSize.Height,"last link record clipped");
+   Call("RecordHint",key);
+   Check(tip.GetToolTip(list)==label+"   "+wire[legacy+i].ToString("N0"),"link tooltip "+label);
+   wire[legacy+i]=1000000000;
+   load();
+   Check(list.Items.Count==legacy-baseline&&((long[])Get("gameCounters")).Length==legacy&&
+    String.IsNullOrEmpty(tip.GetToolTip(list)),"stale link record "+appended[i]);
+   wire[legacy+i]=999999999-i;
+   load();
+  }
+  Call("ReadCounters","stats "+String.Join(" ",wire.Take(legacy)));
+  Check(((long[])Get("gameCounters")).Length==legacy&&list.Items.Count==legacy-baseline,"legacy length");
+  load();
+  Check(list.Items.Count==fields.Length,"link recovery");
+  list.TopIndex=0;
+ }
  static void Completion5(Array fields,ListBox list){
   int index=FieldIndex(fields,2);
   Check(list.Items.Contains(index),"missing clear time");
@@ -109,6 +146,7 @@ static class TrackerNdsRecords {
   for(int i=0;i<4&&!list.Visible;i++)Click(more);
   Check(list.Visible&&list.Items.Count>5,"counter list "+list.Items.Count);
   if(gen==5)Completion5(fields,list);
+  else LinkCounters4(fields,list,baseline);
   foreach(int width in new[]{355,300}){
    panel.Width=width;Paint();Check(list.Bottom<=more.Top&&list.Right<=width,"counter layout "+list.Bounds+" "+more.Bounds+" width "+width);
   }

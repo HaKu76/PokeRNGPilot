@@ -455,7 +455,7 @@ function Test-StatsPages($p,$t,$f,$code){
   if($more4.Count){
    $click.Invoke($more4[0],@([EventArgs]::Empty))
    $list4=$statsView.Controls.Find("recordDetails4",$true)[0]
-   $expectedCount=if($code -eq 'CPUJ'){34}else{23}
+   $expectedCount=if($code -eq 'CPUJ'){38}else{23}
    if($list4.Items.Count -ne $expectedCount -or $list4.Bottom -gt $more4[0].Top){throw "Record details $code"}
    $statsView.DrawToBitmap($statsBitmap,$statsView.ClientRectangle)
    if($env:PRP_PREVIEW_DIR){$statsBitmap.Save("$env:PRP_PREVIEW_DIR/details4-$code.png")}
@@ -1867,7 +1867,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($mapCalls[0] -ne 1 -or $mapCalls[1] -ne @(0x081828ec,0x08187bd4)[$set] -or $mapCalls[2] -ne 4){throw "CTR location address $code"}
     $short=[Func[int,int,byte[]]]{param($addr,$size) return ,(New-Object byte[] 19)}
     if($mapReader.Invoke($null,@($code.Substring(0,3),$short)) -ne -1){throw "CTR short map read $code"}
-    foreach($mapValue in 0,65536,-1){
+    $mapValue=0
+    if($mapReader.Invoke($null,$mapArgs) -ne 0){throw "CTR first field $code"}
+    foreach($mapValue in @(360,536)[$set],65536,-1){
      if($mapReader.Invoke($null,$mapArgs) -ne -1){throw "CTR invalid map $code"}
     }
     $ctrMapPanel=[Activator]::CreateInstance($t,@($code))
@@ -1905,7 +1907,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      if($observations.Count){throw "Trainer logged as wild $code"}
      $ctrMapPanel.UpdateTeam([string[]]($battleRows+@($mapTag,'wild-encounter')),[uint32]125)
      if($observations.Count -ne 1){throw "CTR missing sighting $code"}
-     foreach($unknown in 'location 65536','location 0',('location '+@(265,391)[$set]),''){
+     foreach($unknown in 'location 65536','location -1',('location '+@(360,536)[$set]),''){
       $ctrMapPanel.UpdateTeam([string[]]($baseRows+@($mapTag)),[uint32]125)
       $ctrMapPanel.UpdateTeam([string[]]($baseRows+@($unknown)),[uint32]125)
       if($rIndex.GetValue($ctrMapPanel) -or $t.GetProperty('RouteView',$f).GetValue($ctrMapPanel)){throw "Stale location $code $unknown"}
@@ -6355,7 +6357,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $panelRead=$readerType.GetMethod('NdsPanel',$f)
    if($code -in 'ADAJ','APAJ'){
     $dpBase=$partyAt+0x5e70
-    foreach($index in 0,3,5,7,8,10,12,20,21,22,23,25,26,27,28){[BitConverter]::GetBytes([int](500000+$index)).CopyTo($ram,($dpBase+4*$index))}
+    foreach($index in 0,3,5,7,8,10,12,19,20,21,22,23,24,25,26,27,28){[BitConverter]::GetBytes([int](500000+$index)).CopyTo($ram,($dpBase+4*$index))}
     ([byte[]](1,2,0,0)).CopyTo($ram,($partyAt-32))
     $ram[$partyAt-26]=129
     ([byte[]](44,1,22,33)).CopyTo($ram,($partyAt-18))
@@ -6367,7 +6369,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $ram[$dpDex+128]=255
     foreach($idDP in 46,63,64,65,66){[BitConverter]::GetBytes([uint16](9000+$idDP)).CopyTo($ram,($dpBase+176+2*($idDP-44)))}
     [BitConverter]::GetBytes([uint16]65535).CopyTo($ram,($dpBase+176+46))
-    $dpExpected='stats 500000 500005 500003 500007 500008 500010 500012 1081353 513 2 3 2 500020 500021 500022 500025 500026 500027 9046 9063 9064 9065 9066 500023 500028 65535'
+    $dpExpected='stats 500000 500005 500003 500007 500008 500010 500012 1081353 513 2 3 2 500020 500021 500022 500025 500026 500027 9046 9063 9064 9065 9066 500023 500028 65535 500019 500024'
    }
    if($code -in 'CPUJ','IPGJ','IPKJ'){
     $recordAt=if($hg){$partyAt+0x4aa4}else{$partyAt+0x6110}
@@ -6382,7 +6384,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $readerType.GetMethod('Words',$flags).Invoke($null,@($buffer.PSObject.BaseObject,$first,($length-4-$first),[uint32]($sum+65536)))
     $buffer.CopyTo($ram,$recordAt)
     $expected=if($hg){'stats 3 1 2 9 10 11 12 13 21 23 24 31 26 28 29 37 42 47 60 70 71 6 22 27'}else{'stats 2 1 5 8 9 10 11 12 20 22 23 30 25 27 28 36 41 46 59 69 70 13 16 61'}
-    $extraIds=if($hg){24,29,42,50,51,74,77,79,80,91,92,93,94,95,96,97,98,99,100,101,115,116,120}else{41,47,48,49,52,53,54,56,57,61,62,63,64,65,70,73,76,78,79,90,91,92,93,94,95,96,97,98,99,100,114,115,116,117}
+    $extraIds=if($hg){24,29,42,50,51,74,77,79,80,91,92,93,94,95,96,97,98,99,100,101,115,116,120}else{41,47,48,49,52,53,54,56,57,61,62,63,64,65,70,73,76,78,79,90,91,92,93,94,95,96,97,98,99,100,114,115,116,117,20,25,23,28}
     $expected+=' '+(($extraIds|ForEach-Object {$_+1}) -join ' ')
     $records=$readerType.GetMethod('Records4',$flags)
     $ram[$recordAt+40]=$ram[$recordAt+40] -bxor 1
@@ -7269,7 +7271,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $stepsDP=$t.GetProperty('Steps',$f)
     if($stepsDP.GetValue($p) -ne 500005){throw "DP steps $code"}
     $readDp=$t.GetMethod('ReadCounters',$f)
-    foreach($fault in @(@(12,1000000000,12),@(22,10000,18),@(24,-1,23),@(25,65536,25))){
+    foreach($fault in @(@(12,1000000000,12),@(22,10000,18),@(24,-1,23),@(25,65536,25),@(26,1000000000,26),@(27,-1,26))){
      $parts=$dpExpected.Split(' ')
      $parts[1+$fault[0]]=[string]$fault[1]
      $readDp.Invoke($p,(,($parts -join ' ')))
@@ -7292,11 +7294,11 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $nextDP=$dpView.Controls.Find('moreStats4',$true)[0]
      $click.Invoke($nextDP,@([EventArgs]::Empty))
      $dpList=$t.GetField('recordList5',$f).GetValue($p)
-     if($dpList.Items.Count -ne 8 -or ($t.GetField('details5',$f).GetValue($p) -join ',') -ne '9046,9063,9064,9065,9066,500023,500028,65535'){throw "DP 16-bit stats $code"}
+     if($dpList.Items.Count -ne 10 -or ($t.GetField('details5',$f).GetValue($p) -join ',') -ne '9046,9063,9064,9065,9066,500023,500028,65535,500019,500024'){throw "DP 16-bit stats $code"}
      $dpView.DrawToBitmap($bitmap,$dpView.ClientRectangle)
      if($env:PRP_PREVIEW_DIR){$bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "extra-$code.png"))}
-     $dpList.TopIndex=7
-     if($dpList.GetItemRectangle(7).Bottom -gt $dpList.ClientSize.Height){throw "DP ribbon clipped $code"}
+     $dpList.TopIndex=9
+     if($dpList.GetItemRectangle(9).Bottom -gt $dpList.ClientSize.Height){throw "DP trade counter clipped $code"}
      if($env:PRP_PREVIEW_DIR){
       $dpView.DrawToBitmap($bitmap,$dpView.ClientRectangle)
       $bitmap.Save((Join-Path $env:PRP_PREVIEW_DIR "extra-bottom-$code.png"))
@@ -7307,7 +7309,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       $p.UpdateTeam($panelRead.Invoke($reader,@($badDraw.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
       if($dpList.Items.Count -ne 5 -or $t.GetField('gameCounters',$f).GetValue($p).Length -ne 23){throw "DP legacy record fallback $code $idDraw"}
       $p.UpdateTeam($liveRows,$null)
-      if($dpList.Items.Count -ne 8){throw "DP record recovery $code $idDraw"}
+      if($dpList.Items.Count -ne 10){throw "DP record recovery $code $idDraw"}
      }
      $badExtra=$ram.Clone()
      [BitConverter]::GetBytes([uint16]10000).CopyTo($badExtra,($dpBase+176+44))

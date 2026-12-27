@@ -1,9 +1,9 @@
 """Check the Gen IV statistics reader against the games' own record APIs.
 
 Run python -B tests/tracker_records4.py [--assembly dist/PokeRNGPilot.exe] [roms]
-with ndspy and unicorn. Only the .nds header and ARM9 image are read. Call
-individual size and record functions on an empty buffer, never the game entry
-point. These cover the native field layout and event counters, not playthroughs.
+with ndspy and unicorn. Inspect the .nds header, ARM9 and battle/trade
+overlays. Call only size and record functions on a scratch buffer, never the
+game entry point. This covers layout and event counters, not playthroughs.
 """
 from pathlib import Path
 from struct import pack, pack_into, unpack_from
@@ -18,16 +18,19 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_SP
 
 
+from tracker_field4 import OVERLAY, read_overlay
+
+
 BASE = 0x02000000
 BLOCK = BASE + 0x180000
 END = BASE + 0x1ff000
 
 # Wire order, independently indexed against pret/pokediamond, pokeplatinum
 # generated/game_records.txt and pokeheartgold include/constants/game_stats.h.
-DP = [0, 5, 3, 7, 8, 10, 12, 20, 21, 22, 25, 26, 27, 46, 63, 64, 65, 66, 23, 28, 67]
+DP = [0, 5, 3, 7, 8, 10, 12, 20, 21, 22, 25, 26, 27, 46, 63, 64, 65, 66, 23, 28, 67, 19, 24]
 PT = [1, 0, 4, 7, 8, 9, 10, 11, 19, 21, 22, 29, 24, 26, 27, 35, 40, 45, 58, 68, 69, 12, 15, 60,
       41, 47, 48, 49, 52, 53, 54, 56, 57, 61, 62, 63, 64, 65, 70, 73, 76, 78, 79,
-      *range(90, 101), 114, 115, 116, 117]
+      *range(90, 101), 114, 115, 116, 117, 20, 25, 23, 28]
 HG = [2, 0, 1, 8, 9, 10, 11, 12, 20, 22, 23, 30, 25, 27, 28, 36, 41, 46, 59, 69, 70, 5, 21, 26,
       24, 29, 42, 50, 51, 74, 77, 79, 80, *range(91, 102), 115, 116, 120]
 
@@ -63,6 +66,46 @@ def verify_calls(data, ids, increment):
         assert branch_target(data, site-16) == increment
         assert data[site-6:site] == bytes.fromhex("01 28 03 d1 20 1c")
     return events
+
+
+def link_events(path, header, data, ids, increment, getter):
+    # The HGSS record table inserts cycling after steps. Identify the same
+    # events from their actual call sites, not from neighboring field values.
+    shift = int(ids is HG)
+    local, wifi = (71, 80) if ids is DP else (88, 94) if ids is PT else (65, 70)
+    with path.open("rb") as rom:
+        battle, trade, network = [read_overlay(rom, header, i)
+                                  for i in (OVERLAY[header[12:15]], local, wifi)]
+
+    def calls(code, target):
+        # movs r1, #record; [optional load]; bl GameStats_Inc/GetCapped
+        return sorted((pos, i) for i in range(19, 29)
+                      for pos in locations(code, bytes([i + shift, 0x21]))
+                      if pos % 2 == 0 and pos + 8 <= len(code)
+                      and any(branch_target(code, pos + d) == target for d in (2, 4)))
+
+    def writes(overlay):
+        return calls(overlay.data, BASE + increment - overlay.ramAddress)
+
+    # Diamond/Pearl sub_02064E90 populates the trainer card with combined
+    # wins, losses and trades. The same getter sequence occurs in Pt/HGSS.
+    paired = [i for _, i in calls(data, getter)]
+    assert paired[-10:] == [25, 20, 24, 19, 21, 26, 22, 27, 19, 24], paired
+    assert {i for _, i in writes(trade)} == {19}
+    assert {i for _, i in writes(network)} == {24}
+    sites = writes(battle)
+    assert sorted(i for _, i in sites) == [20, 21, 22, 23, 25, 26, 27, 28], sites
+    results = [(p, i) for p, i in sites if i not in (20, 25)]
+    assert [i for _, i in results] == [21, 26, 22, 27, 23, 28]
+    # ov11_0222D5C0_3: cases 3 (draw) and 5 (forfeit) share the last
+    # pair of increments. Japanese DP uses a shorter load sequence.
+    short = ids is DP and header[15:16] == b"J"
+    jump = results[0][0] - (24 if short else 26)
+    offsets = unpack_from("<6H", battle.data, jump)
+    assert offsets[0] == offsets[4] and offsets[3] == offsets[5]
+    for case, (site, _) in enumerate(results[::2], 1):
+        assert jump + 2 + offsets[case] + (12 if short else 14) == site
+    return [i + shift for i in range(19, 29)]
 
 
 class Records:
@@ -140,7 +183,7 @@ def report(folder, native, ids, trainer=False):
 
 def verify(path, folder):
     with path.open("rb") as rom:
-        header = rom.read(0x40)
+        header = rom.read(0x58)
         if header[12:15] not in (b"ADA", b"APA", b"CPU", b"IPK", b"IPG"):
             return
         code = header[12:16].decode("ascii")
@@ -163,6 +206,7 @@ def verify(path, folder):
         functions = (-0x38, 0x1c, 0xb4, 0x144, 0x178)
     maximum, setter, increment, getter, special = [anchor + pos for pos in functions]
     events = verify_calls(data, ids, increment)
+    events += link_events(path, header, data, ids, increment, getter)
     width = 44 if ids is DP else 71 if ids is PT else 72
     limits = [native.call(maximum, i) for i in range(width + 77)]
     narrow = [2, 9, 10, 11, 41, 42, 43] if ids is DP else [
@@ -190,17 +234,29 @@ def verify(path, folder):
         expected[7:7] = native.trainer[:5]
     actual = report(folder, native, ids)
     assert actual == expected, (code, actual, expected)
-    if ids is not DP:
+    if ids is DP:
+        # An invalid trade count must preserve the earlier 26 fields.
+        for i in (19, 24):
+            at = BLOCK + 4*i
+            backup = bytes(native.cpu.mem_read(at, 4))
+            native.cpu.mem_write(at, pack("<I", limits[i] + 1))
+            assert report(folder, native, ids) == expected[:26], (code, i)
+            native.cpu.mem_write(at, backup)
+    else:
         # Test the reader's bounds independently of the block checksum. Invoke
         # the native update helpers on this synthetic buffer with an impossible
         # count. A bad extra should leave all 24 primary fields available.
         begin, put, finish = [branch_target(data, setter + off) for off in (0x14, 0x22, 0x38)]
         assert begin and put and finish and put == branch_target(data, setter + 0x2e)
-        for i in (events[0], 42 if ids is HG else 41, 10 if ids is HG else 9):
+        faults = [events[0], 42 if ids is HG else 41, 10 if ids is HG else 9]
+        if ids is PT:
+            faults += [20, 25, 23, 28]
+        for i in faults:
             native.call(begin, BLOCK, i)
             assert native.call(put, BLOCK, i, limits[i] + 1) == limits[i] + 1
             native.call(finish, BLOCK, i)
-            assert report(folder, native, ids) == (expected[:24] if ids.index(i) >= 24 else []), (code, i)
+            keep = 58 if ids is PT and ids.index(i) >= 58 else 24 if ids.index(i) >= 24 else 0
+            assert report(folder, native, ids) == expected[:keep], (code, i)
             native.call(setter, BLOCK, i, expected[ids.index(i)])
         # Trainer score's event-specific limit is lower than the generic one.
         native.call(setter, BLOCK, ids[0], 100000000)
