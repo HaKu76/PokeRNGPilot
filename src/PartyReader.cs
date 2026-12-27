@@ -802,7 +802,43 @@ internal sealed class PartyReader {
  }
  // Gen V field effect slots 1, 2, 6, 7. Read the active flag separately
  // from the duration union because expired entries may retain the old timer.
- static readonly int[] timedConditions5={11,13,23,30,32,19};
+ // Original six timed slots stay first. The rest are emitted only for a
+ // verified live battler. A permanent condition has no countdown.
+ static readonly int[] timedConditions5={11,13,23,30,32,19,14,15,20};
+ static readonly int[] turnLimits5={4,4,4,5,3,5,2,5,4};
+ static readonly int[] ongoing5={9,10,12,16,18,21,31,35,17,7,8};
+ internal static readonly int[] conditionMoves5={269,50,227,393,477,373,281,377,195,171,174,259,380,73,275,479,392,193,213,0};
+ static void OngoingConditions5(byte[] ram,int live,int offset,int[] effects){
+  for(int j=0;j<ongoing5.Length;j++){
+   int index=ongoing5[j];
+   uint word=U32(ram,live+0x1c+4*index);
+   int kind=(int)(word&7),value=1;
+   if(index==8){
+    // HandlerBind stores the trapping move above duration and source ID.
+    int move=(int)(word>>15&65535);
+    if(kind!=4||!BindingMove5(move))continue;
+    int duration=(int)(word>>3&63),left=duration-ram[live+0xac+index];
+    if(duration<5||duration>6||left<=0)continue;
+    value=left*1000+move;
+   }else if(index==7){
+    if(kind!=3)continue;
+   }else{
+    if(kind!=1)continue;
+    if(index==17){
+     // Foresight and Odor Sleuth store the Ghost type, Miracle Eye stores Dark.
+     value=(int)(word>>9&65535);
+     if(value!=7&&value!=16)continue;
+    }
+   }
+   // Condition_GetMonID: kind 3 uses bits 3..8, kind 4 bits 9..14.
+   // Keep this battle ID until every column has been validated.
+   if(index==7||index==8)value|=(1+(int)(word>>(kind==3?3:9)&63))<<16;
+   effects[offset+timedConditions5.Length+j]=value;
+  }
+ }
+ internal static bool BindingMove5(int move){
+  return move==20||move==35||move==83||move==128||move==250||move==328||move==463;
+ }
  // The battle overlay supplies its field pointer. Cache only the wrapper
  // location and validate it again on every snapshot, including state loads.
  int fieldWrapper5=-1;
@@ -920,7 +956,8 @@ internal sealed class PartyReader {
   // DP overlay 11: 0x180 -> 0x2d40. Pt/HGSS share the intervening layout.
   // root points to battleMons[0].statBoosts, not the start of BattleMon.
   int fieldAt=root-0x18-0x2bc0;
-  int[] timed5=four?null:new int[6*timedConditions5.Length];
+  int[] timed5=four?null:new int[6*conditionMoves5.Length];
+  int[] battleIds5=four?null:new[]{-1,-1,-1,-1,-1,-1};
   uint[] volatile4=four?new uint[4*Volatile4Width]:null;
   bool gravity=false,magicRoom=false;
   if(!four&&code.Length==4&&"JDFIOSK".IndexOf(code[3])>=0){
@@ -1072,15 +1109,20 @@ internal sealed class PartyReader {
      int item=U16(ram,live+0x12),form=ram[live+0x141];
      // Low three bits identify a timed condition. Its counter counts up.
      bool floating=false;
+     int effectOffset=position*conditionMoves5.Length;
+     if(fields[10]!="0"){
+      OngoingConditions5(ram,live,effectOffset,timed5);
+      if(ram[live+0x19]<24)battleIds5[position]=ram[live+0x19];
+     }
      for(int j=0;j<timedConditions5.Length;j++){
       int index=timedConditions5[j];
       uint word=U32(ram,live+0x1c+4*index);
       int duration=(int)(word>>3&63),move=(int)(word>>9&65535);
       int remaining=duration-ram[live+0xac+index];
       bool targeted=index==13||index==23;
-      if((word&7)!=2||duration>(index==30||index==19?5:4)||remaining<=0||
+      if((word&7)!=2||duration>turnLimits5[j]||remaining<=0||
          targeted&&(move==0||move>559))continue;
-      timed5[position*timedConditions5.Length+j]=remaining*1000+(targeted?move:0);
+      timed5[effectOffset+j]=remaining*1000+(targeted?move:0);
       if(index==30||index==32)floating=true;
      }
      // BattleMon conditions 16 and 19 use the low three bits of each word.
@@ -1189,7 +1231,17 @@ internal sealed class PartyReader {
   }
   lastBattle4=identities;
   result[9]=first+rows[9].Substring(rows[9].IndexOf(' '));
-  if(timed5!=null&&Array.Exists(timed5,v=>v>0))battlers.Add("volatile "+String.Join(" ",timed5));
+  if(timed5!=null&&Array.Exists(timed5,v=>v>0)){
+   // An ID is not a party slot. Resolve it only within this frame. On
+   // switches, missing partners or duplicate IDs keep just the effect.
+   for(int i=0;i<timed5.Length;i++)if(timed5[i]>=65536){
+    int id=(timed5[i]>>16)-1,pos=Array.IndexOf(battleIds5,id);
+    timed5[i]&=65535;
+    if(pos>=0&&pos!=i/conditionMoves5.Length&&pos==Array.LastIndexOf(battleIds5,id))
+     timed5[i]|=(pos+1)<<16;
+   }
+   battlers.Add("volatile5 "+String.Join(" ",timed5));
+  }
   if(fieldLine!=null&&battlers.Count>=2){
    int count=double4||second>=0?4:2;
    FieldEffects4(ram,fieldAt,count,battlers);

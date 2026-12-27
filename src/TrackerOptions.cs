@@ -370,6 +370,7 @@ public partial class Pilot {
     focusedFoe=-1;
     pinnedSlot=slot;
     pinnedVisit=VisitText(slot);
+    pinnedReveal=RevealedType(slots[slot]);
     pinnedOriginal=(long[])HistoryMember(slots[slot]).Clone();
     pinnedBattle=LiveData(slots[slot]);
     pinnedStats=(int[])MemberData(slots[slot]).Clone();
@@ -561,9 +562,15 @@ public partial class Pilot {
    return includeAbility&&!BypassesAbility(attacker)&&EffectiveAbility(target)==5;
   }
   double AttackMatchup(int move,int type,int attacker,int defender,int first,int second){
-   bool scrappy=includeAbility&&attacker==113&&(type==0||type==1);
-   double value=scrappy&&first==7?1:Factor(type,first);
-   if(first!=second&&!(scrappy&&second==7))value*=Factor(type,second);
+   return ResolveMatchup(move,type,attacker,defender,first,second,-1);
+  }
+  double ResolveMatchup(int move,int type,int attacker,int defender,int first,int second,int revealed){
+   // Only remove the identified type's immunity. The other type and
+   // defensive abilities still apply, including Wonder Guard.
+   int ignored=(type==0||type==1)&&(revealed==7||includeAbility&&attacker==113)?7:
+    type==13&&revealed==16?16:-1;
+   double value=first==ignored?1:Factor(type,first);
+   if(first!=second&&second!=ignored)value*=Factor(type,second);
    if(generation>=6){
     // Apply both modifiers before Wonder Guard and damage-reducing abilities.
     if(move==573&&(first==10||second==10))value*=2/Factor(type,10);
@@ -599,7 +606,7 @@ public partial class Pilot {
      if(second==2)second=first;
     }
    }
-   return AttackMatchup(move,type,attacker,skill,first,second);
+   return ResolveMatchup(move,type,attacker,skill,first,second,RevealedType(target));
   }
   sealed class TargetLine{
    public int slot;

@@ -349,34 +349,62 @@ public partial class Pilot {
   }
   void ReadVolatile5(string line){
    long[] values;
-   int[] ids={269,50,227,393,477,373};
-   if(line==null||!Numbers(line.Substring(9).Split(' '),out values)||values.Length!=6*ids.Length)return;
+   if(line==null)return;
+   bool full=line.StartsWith("volatile5 ");
+   int width=full?PartyReader.conditionMoves5.Length:6;
+   if(!Numbers(line.Substring(full?10:9).Split(' '),out values)||values.Length!=6*width)return;
    for(int i=0;i<values.Length;i++){
-    if(values[i]<1000||values[i]>5000)continue;
-    int target=(int)values[i]%1000,turns=(int)values[i]/1000,pos=i/ids.Length;
-    int id=ids[i%ids.Length];
-    if(target>559||(id==50||id==227)!=(target!=0))continue;
-    if(target!=0)TrackAffectedMove(target,turns);
-    string label=Position5(pos);
-    fieldMoves.Add(fieldEffects.Count,id);
-    AddEffect(pos<4?pos:pos+2,label+"    "+moves[id]+(target==0?"":" · "+moves[target])+
-     " · "+turns+UI.T(" 回合",turns==1?" turn":" turns"));
+    if(values[i]<=0||values[i]>((6<<16)+6559))continue;
+    int pos=i/width,id=PartyReader.conditionMoves5[i%width],value=(int)values[i]&65535;
+    int source=(int)(values[i]>>16)-1;
+    if(source>=0&&id!=0&&id!=213)continue;
+    int target=0,turns=0;
+    if(id==193){
+     if(value!=7&&value!=16)continue;
+     if(value==16)id=357;
+     RevealType(pos,value);
+    }else if(id==0){
+     id=value%1000;turns=value/1000;
+     if(turns==0||!PartyReader.BindingMove5(id))continue;
+    }else if(i%width<9){
+     turns=value/1000;target=value%1000;
+     if(turns<1||turns>5||target>559||(id==50||id==227)!=(target!=0))continue;
+     if(target!=0)TrackAffectedMove(target,turns);
+    }else if(value!=1)continue;
+    // Infatuation can also come from an ability. Avoid attributing it to Attract.
+    if(id!=213)fieldMoves.Add(fieldEffects.Count,id);
+    string name=id==213?UI.T("着迷","Infatuated"):moves[id];
+    string text=Position5(pos)+"    "+name+(target==0?"":" · "+moves[target])+
+     (turns==0?"":" · "+turns+UI.T(" 回合",turns==1?" turn":" turns"));
+    AddEffect(pos<4?pos:pos+2,FieldSource(text,source,pos,6));
    }
   }
   static readonly int[] statusMoves={116,144,0,99,164,194,0,171,174,193,111,259};
   readonly Dictionary<int,int> fieldSources=new Dictionary<int,int>();
   const int SourceHit=2000;
   string FieldSource(string effect,int source,int position,int count){
-   if((!GbaTracker&&generation!=4)||source<0||source>=count||source==position)return effect;
-   int slot=source==0?lead:source==1?6:source==2?partner:7;
+   if((!GbaTracker&&!NdsRows)||source<0||source>=count||source==position)return effect;
+   int slot=(source&1)!=0?6+source/2:source==0?lead:source==2?partner:thirdPartner;
    if(slot<0||slot>=slots.Length||slots[slot]==null)return effect;
    // The fourth-generation party may already contain a replacement
    // while its battle record is still absent or belongs to the old PID.
-   if(generation==4&&(LiveData(slots[slot])==null||FaintedTarget(slots[slot])))return effect;
+   if(NdsRows&&(LiveData(slots[slot])==null||FaintedTarget(slots[slot])))return effect;
    int dex=MemberData(slots[slot])[0];
    if(dex<=0||dex>species.Length)return effect;
    fieldSources[fieldEffects.Count]=slot;
    return effect+" ← "+species[dex-1];
+  }
+  readonly Dictionary<long[],int> revealedTypes=new Dictionary<long[],int>();
+  int pinnedReveal;
+  int RevealedType(long[] mon){
+   int type;
+   if(mon==null)return -1;
+   if(mon==pinnedFoe)return pinnedReveal;
+   return revealedTypes.TryGetValue(mon,out type)?type:-1;
+  }
+  void RevealType(int position,int type){
+   int slot=(position&1)!=0?6+position/2:position==0?lead:position==2?partner:thirdPartner;
+   if(slot>=0&&slot<slots.Length&&slots[slot]!=null)revealedTypes[slots[slot]]=type;
   }
   void ReadBattleStatus(long bits,int position,string[] positions,int wrapper=-1,int bindingMove=0,int trapper=-1){
     Action<string> add=text=>AddEffect(position,positions[position]+"    "+text);
@@ -384,6 +412,7 @@ public partial class Pilot {
      add(UI.T("混乱","Confusion"));
      if((position&1)==0)confusedAllies|=1<<(position/2);
     }
+    if((bits&(1L<<29))!=0)RevealType(position,7);
     if((bits&112)!=0){fieldMoves.Add(fieldEffects.Count,253);add(moves[253]);}
     if((bits&768)!=0)fieldMoves.Add(fieldEffects.Count,117);
     if((bits&768)!=0)add(moves[117]+" · "+((bits>>8)&3)+UI.T(" 回合"," turns"));
@@ -447,7 +476,7 @@ public partial class Pilot {
     if((bits&131072)!=0)add(346,"");
     if(generation==4){
      if((bits&(1<<21))!=0)add(380,"");
-     if((bits&(1<<22))!=0)add(357,"");
+     if((bits&(1<<22))!=0){RevealType(i,16);add(357,"");}
      if((bits&(1<<23))!=0)add(379,"");
      if((bits&(1<<24))!=0)add(392,"");
      if((bits&(1<<28))!=0)add(293,"");
@@ -501,6 +530,7 @@ public partial class Pilot {
   // Ironmon BattleDetailsScreen.Maps.TerrainToNameKey, including indoor variants.
   static readonly string[] gbaTerrains={"Grass","Long Grass","Sand","Underwater","Water","Pond","Mountain","Cave","Building"};
   void ReadField(string line,string sides,string effects,string delayed,string terrain=null,string wrapped=null,string escape=null){
+   revealedTypes.Clear();
    confusedAllies=0;
    for(int i=0;i<firstEffect.Length;i++)firstEffect[i]=-1;
    fieldMoves.Clear();pledgePartners.Clear();fieldSources.Clear();
@@ -4670,7 +4700,7 @@ public partial class Pilot {
    var terrainLine=GbaTracker?Array.Find(data,line=>line.StartsWith("battle-terrain ")):null;
    var fieldStatus=Array.Find(data,line=>line.StartsWith(generation==4?"field4 ":generation==5?"field5 ":"field-status "));
    var sideStatus=Array.Find(data,line=>line.StartsWith("side-status "));
-   var effects=Array.Find(data,line=>line.StartsWith("volatile ")||generation==4&&line.StartsWith("volatile4 "));
+   var effects=Array.Find(data,line=>line.StartsWith("volatile ")||generation==4&&line.StartsWith("volatile4 ")||generation==5&&line.StartsWith("volatile5 "));
    var delayed=Array.Find(data,line=>line.StartsWith("delayed "));
    string activePrefix="active"+generation+" ";
    var battlers=generation>=3&&generation<=5?Array.FindAll(data,line=>line.StartsWith(activePrefix)):new string[0];

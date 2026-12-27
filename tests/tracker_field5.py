@@ -10,11 +10,14 @@ from ndspy.narc import NARC
 import ndspy.codeCompression
 
 
+FIXED_REGIONS = "JDFIOS"
+
+
 def verify(path, profiles, folder=None):
     with path.open("rb") as f:
         code = f.read(16)[12:16].decode("ascii", errors="replace")
     if code not in profiles or code[:3] not in ("IRB", "IRA", "IRE", "IRD"):
-        return 0
+        return None
     bw = code[2] in "BA"
     key = 93 if bw else 167
     rom = ndspy.rom.NintendoDSRom.fromFile(str(path))
@@ -51,12 +54,36 @@ def verify(path, profiles, folder=None):
         if target in (5, 10) and record[33] & 8:
             target = 22
         assert ranges[move] == target, (code, move, ranges[move], target)
+    # Condition ID, kind and min/max duration in the Gen V move table.
+    for move, ident, kind, low, high in (
+        (213, 7, 3, 0, 0), (171, 9, 1, 0, 0), (259, 12, 1, 0, 0),
+        (281, 14, 2, 2, 2), (377, 15, 2, 5, 5), (73, 18, 1, 0, 0),
+        (195, 20, 2, 4, 4), (275, 21, 1, 0, 0),
+        *((m, 17, 1, 0, 0) for m in (193, 316, 357)),
+        *((m, 8, 4, 5, 6) for m in (20, 35, 83, 128, 250, 328, 463)),
+    ):
+        record = moves[move]
+        assert record[8:10] == bytes([ident, 0]) and record[11:14] == bytes([kind, low, high]), (code, move)
     overlays = rom.loadArm9Overlays([key,key+2])
     overlay = overlays[key]
     # SWAN IRDO HandlerPersimBerry and its use callback pass condition 6.
     # The default berry dispatcher calls CheckCondition, which indexes
     # BattleMon + 0x1c + 4 * condition and tests the low three bits.
     data = overlay.data
+    # SWAN IRDO SetMoveCondition writes the word and clears its elapsed byte.
+    # Condition_GetParam extracts bits 15..30 for binding (kind 4).
+    assert bytes.fromhex("a00029180698c86128190021ac300170") in data, code
+    assert bytes.fromhex("042905d14000000c0004000c") in data, code
+    # GetMonID and Condition_GetMonID (kinds 3 and 4 use different bit fields).
+    assert bytes.fromhex("407e704780897047") in data, code
+    assert bytes.fromhex("0fb4009a5007430fd005810e5004800e032b03d10806000e04b07047042b03d10006000e04b07047") in data, code
+    # HandlerForesight / HandlerMiracleEye pass Ghost / Dark to the same setter.
+    eye = data.index(bytes.fromhex("009000a8072100f084fc00991e20"))
+    assert data[eye+56:eye+70] == bytes.fromhex("009000a8102100f068fc00991e20"), code
+    # HandlerCurse, HandlerGastroAcid and HandlerSmackDown construct a
+    # permanent condition with IDs 10, 16 and 31. Aqua Ring uses 35.
+    for pattern in ("061cf7730a207060", "e57310206060", "061cf4731f207060", "23212327"):
+        assert bytes.fromhex(pattern) in data, (code, pattern)
     berry = bytes.fromhex("08b5062300f032f808bd000008b5062300f04ef808bd0000")
     check = bytes.fromhex("89004018c0694007400f01d00120704700207047")
     assert data.count(berry) == data.count(check) == 1, code
@@ -132,6 +159,8 @@ def verify(path, profiles, folder=None):
     assert data[wrapper:wrapper+8] == bytes.fromhex("011c0148014b1847"), code
     field, getter = struct.unpack_from("<II", data, wrapper+8)
     offset = getter - 1 - overlay.ramAddress
+    assert field % 4 == 0 and 0x02000000 <= field <= 0x02400000 - 0x168, code
+    assert getter & 1 and 0 <= offset <= len(data) - 12, code
     # The field flag table is indexed by four-byte words at field + 0x148.
     assert data[offset:offset+12] == bytes.fromhex("890041185220800008587047"), code
     if folder is not None:
@@ -139,12 +168,12 @@ def verify(path, profiles, folder=None):
         name = f"{code}_{overlay.ramAddress-0x2000000}_{profiles[code]-0x2000000}_{field-0x2000000}_{wrapper}.bin"
         (folder / name).write_bytes(data)
     delta = profiles[code] - field
-    if code[3] not in "JDFIOS":
-        print(code, "unverified region, observed delta", hex(delta))
-        return int(folder is not None)
-    expected = (0x3E600 if bw else 0x40AE4) if code[3] == "J" else (0x3E5C0 if bw else 0x40B04)
-    assert delta == expected, (code, hex(delta))
-    return 1
+    if code[3] in FIXED_REGIONS:
+        expected = (0x3E600 if bw else 0x40AE4) if code[3] == "J" else (0x3E5C0 if bw else 0x40B04)
+        assert delta == expected, (code, hex(delta))
+    else:
+        print(code, "dynamic locator, observed ROM delta", hex(delta))
+    return code
 
 
 if __name__ == "__main__":
@@ -153,9 +182,10 @@ if __name__ == "__main__":
     files = [Path(s) for s in sys.argv[1:] if s != "--reader"] or Path("roms").rglob("*.nds")
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) if "--reader" in sys.argv else None
-        count = sum(verify(path, profiles, folder) for path in files)
-        if folder and count:
+        verified = [code for path in files if (code := verify(path, profiles, folder))]
+        if not verified:
+            raise SystemExit("No supported local Gen V ROMs found")
+        print("Gen V ROM layouts checked:", len(verified), " ".join(sorted(verified)))
+        print("Fixed field offsets checked:", sum(code[3] in FIXED_REGIONS for code in verified), flush=True)
+        if folder:
             subprocess.run(["powershell", "-NoProfile", "-File", "tests/tracker_field_reader.ps1", tmp], check=True)
-    if not count:
-        raise SystemExit("No supported local Gen V ROMs found")
-    print("Verified Gen V field and weather layouts:", count)

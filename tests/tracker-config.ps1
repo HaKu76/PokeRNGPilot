@@ -5440,6 +5440,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if($weatherMove.Invoke($p,@(311,$team[0].PSObject.BaseObject)) -ne 0 -or $power.Invoke($p,@(311,$team[0].PSObject.BaseObject,0,'50')) -ne '50'){throw "Weather suppression $code $suppress"}
      CheckWeatherAccuracy $p $team[0].PSObject.BaseObject 0 @(87)
    }
+   $chart=$t.GetMethod('LiveMatchup',$f)
+   foreach($reveal in 0,536870912,0){
+    $p.UpdateTeam([string[]]($battle+@("double -1 $staged","field-status 0 0 0 0 0 $reveal")),$null)
+    foreach($idx in 6,7){
+     $identified=$idx -eq 7 -and $reveal
+     foreach($atk in 0,1){
+      $expected=if(!$identified){0}elseif($atk){0.5}else{1}
+      if($chart.Invoke($p,@($atk,0,$team[$idx].PSObject.BaseObject,[int[]]@(0,0,7,3))) -ne $expected){throw "GBA Foresight $code $idx $atk $reveal"}
+     }
+    }
+   }
    $p.UpdateTeam([string[]]($battle+@("double -1 $staged")),$null)
    if($weatherMove.Invoke($p,@(311,$team[0].PSObject.BaseObject)) -ne 0){throw "Stale weather $code"}
    $oldPick=$t.GetField('pick',$f).GetValue($p)
@@ -6115,6 +6126,15 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $activeSlots=$t.GetField('slots',$f).GetValue($p)
     $subRam=$battleRam.Clone()
     $baseSub=$rootAt+192-24
+    $chart=$t.GetMethod('LiveMatchup',$f)
+    $identify4=$subRam.Clone()
+    foreach($flag in 0,1,2,0){
+     $identify4[$baseSub+0x73]=if($flag -eq 1){32}else{0}
+     $identify4[$baseSub+0x82]=if($flag -eq 2){64}else{0}
+     $p.UpdateTeam($panelRead.Invoke($reader,@($identify4.PSObject.BaseObject,$plain.PSObject.BaseObject)),$null)
+     if($chart.Invoke($p,@(0,0,$activeSlots[6].PSObject.BaseObject,[int[]]@(0,0,7,7))) -ne [int]($flag -eq 1) -or
+        $chart.Invoke($p,@(13,0,$activeSlots[6].PSObject.BaseObject,[int[]]@(0,0,16,16))) -ne [int]($flag -eq 2)){throw "Gen4 identified immunity $code $flag"}
+    }
     $allyRam=$subRam.Clone()
     foreach($volatileState in 2,0){
      $allyRam[$rootAt-24+0x70]=$volatileState
@@ -7241,6 +7261,60 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $multiRam[$field5+0x148+28]=2
     $p.UpdateTeam($panelRead.Invoke($reader,@($multiRam.PSObject.BaseObject,$null)),$null)
     if($links5.Count -or $liveWeight.Invoke($p,(,$team5[6])) -ne 250 -or $versus5.Invoke($p,@(4,0,$team5[6].PSObject.BaseObject,[int[]]@(0,0,9,9))) -ne 0){throw "Expired Gen5 effects $code"}
+    foreach($case in @(@(9,1,171),@(10,1,174),@(12,1,259),@(16,1,380),@(18,1,73),@(21,1,275),@(31,1,479),@(35,1,392),
+       @(14,18,281),@(15,42,377),@(20,34,195),@(8,(44+35*32768),35),@(17,(1+7*512),193),@(17,(1+16*512),357),
+       @(17,1,0),@(14,42,0),@(8,(44+85*32768),0),@(9,0,0))){
+     $sampleRam=$multiRam.Clone()
+     [BitConverter]::GetBytes([int]$case[1]).CopyTo($sampleRam,($liveAt+0x1c+4*$case[0]))
+     $p.UpdateTeam($panelRead.Invoke($reader,@($sampleRam.PSObject.BaseObject,$null)),$null)
+     if($links5.Count -ne [int]($case[2] -gt 0) -or ($case[2] -and $links5[0] -ne $case[2])){throw "Gen5 condition $code $case"}
+     foreach($idx in 6,7){
+      if($versus5.Invoke($p,@(0,0,$team5[$idx].PSObject.BaseObject,[int[]]@(0,0,7,7))) -ne [int]($idx -eq 6 -and $case[2] -eq 193) -or
+         $versus5.Invoke($p,@(13,0,$team5[$idx].PSObject.BaseObject,[int[]]@(0,0,16,16))) -ne [int]($idx -eq 6 -and $case[2] -eq 357)){throw "Gen5 immunity $code $case $idx"}
+     }
+     if($case[2] -and $case[0] -in 8,14,15,20){
+      $sampleRam[$liveAt+0xac+$case[0]]=($case[1] -shr 3) -band 63
+      $p.UpdateTeam($panelRead.Invoke($reader,@($sampleRam.PSObject.BaseObject,$null)),$null)
+      if($links5.Count){throw "Expired Gen5 countdown $code $case"}
+     }
+    }
+    $fromRam=$multiRam.Clone()
+    $fromRam[0x300019]=3
+    $fromRam[0x30013e]=69
+    $fromRam[$liveAt+0x19]=9
+    $fromRam[$liveAt+0x38]=3+8*3
+    [BitConverter]::GetBytes([int](44+512*3+35*32768)).CopyTo($fromRam,($liveAt+0x3c))
+    $sourceLinks=$t.GetField('fieldSources',$f).GetValue($p)
+    foreach($sourceID in 3,4,3){
+     $fromRam[0x300019]=$sourceID
+     $p.UpdateTeam($panelRead.Invoke($reader,@($fromRam.PSObject.BaseObject,$null)),$null)
+     if($links5.Count -ne 1 -or $links5[1] -ne 35 -or $sourceLinks.Count -ne $(if($sourceID -eq 3){2}else{0})){throw "Gen5 condition source $code $sourceID $($sourceLinks.Count)"}
+    }
+    $view5=$t.GetField('page',$f)
+    $page5=$t.GetField('fieldPage',$f)
+    $saveView=$view5.GetValue($p)
+    $savePage=$page5.GetValue($p)
+    $saveWidth=$p.Width
+    try{
+     $view5.SetValue($p,[Enum]::Parse($view5.FieldType,'Battle'))
+     $page5.SetValue($p,1)
+     $linkTest=$t.GetMethod('Hit',$f)
+     $sourceHit=2000+$t.GetField('lead',$f).GetValue($p)
+     foreach($width in 300,355){
+      $p.Width=$width
+      $divide=[int][Math]::Floor($width*3/5)
+      if($linkTest.Invoke($p,@(20,70)) -ne $sourceHit -or $linkTest.Invoke($p,@(($divide-1),93)) -ne 1035 -or
+         $linkTest.Invoke($p,@($divide,93)) -ne $sourceHit){throw "Gen5 binding source hit $code $width"}
+      $image=[Drawing.Bitmap]::new($p.Width,$p.Height)
+      try{
+       $p.DrawToBitmap($image,$p.ClientRectangle)
+       if($env:PRP_PREVIEW_DIR){$image.Save("$env:PRP_PREVIEW_DIR/source-$code-$width.png")}
+      }finally{$image.Dispose()}
+     }
+    }finally{$view5.SetValue($p,$saveView);$page5.SetValue($p,$savePage);$p.Width=$saveWidth}
+    $fromRam[0x300619]=3
+    $p.UpdateTeam($panelRead.Invoke($reader,@($fromRam.PSObject.BaseObject,$null)),$null)
+    if($sourceLinks.Count){throw "Ambiguous Gen5 source $code"}
     $timedRam=$multiRam.Clone()
     foreach($idx in @(11,13,23)){
      [BitConverter]::GetBytes([int](2+3*8+85*512)).CopyTo($timedRam,($liveAt+0x1c+4*$idx))
@@ -7267,7 +7341,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       $airRam[$liveAt+0x98]=[byte]($root -eq 31)
       $p.UpdateTeam($panelRead.Invoke($reader,@($airRam.PSObject.BaseObject,$null)),$null)
       $expected=if($root -or $idx -eq 19){2}else{0}
-      if($links5.Count -ne 1 -or $links5[0] -ne $lift[1] -or $versus5.Invoke($p,@(4,0,$team5[6].PSObject.BaseObject,[int[]]@(0,0,9,9))) -ne $expected){throw "Floating $code $idx $root"}
+      $rootMove=if($root -eq 21){275}else{479}
+      if($links5.Count -ne (1+[int]($root -ne 0)) -or ($root -and $links5[1] -ne $rootMove) -or $links5[0] -ne $lift[1] -or $versus5.Invoke($p,@(4,0,$team5[6].PSObject.BaseObject,[int[]]@(0,0,9,9))) -ne $expected){throw "Floating $code $idx $root"}
      }
      $airRam[$liveAt+0xac+$idx]=$lift[2]
      $p.UpdateTeam($panelRead.Invoke($reader,@($airRam.PSObject.BaseObject,$null)),$null)
