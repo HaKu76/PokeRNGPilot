@@ -113,7 +113,7 @@ def ds_archive(f):
         return NARC(f.read(b-a)).files
     return header, archive
 
-def ds_rosters(archive, game, ids, learn):
+def ds_rosters(archive, game, ids, learn, other=None, variants=None):
     if game.startswith("IR"):
         n = 2 if game in ("IRA","IRB") else 1
         meta, teams = (archive("a/0/9/"+str(i)) for i in (n,n+1))
@@ -121,6 +121,10 @@ def ds_rosters(archive, game, ids, learn):
         meta, teams = archive("a/0/5/5"), archive("a/0/5/6")
     else:
         meta, teams = archive("poketool/trainer/trdata.narc"), archive("poketool/trainer/trpoke.narc")
+    if other is not None:
+        assert len(meta)==len(teams)
+        primary=set(ids)
+        ids=range(1,len(meta))
     for tid in ids:
         flags, count = meta[tid][0], meta[tid][3]
         assert flags <= 3 and 1 <= count <= 6, (game, tid, flags, count)
@@ -141,10 +145,17 @@ def ds_rosters(archive, game, ids, learn):
             pos += 8 if flags & 1 else 0
             if game.startswith("IP") or game == "CPU":
                 pos += 2
-            assert form == 0, (game, tid, mon, form)
+            assert 1 <= mon <= (649 if game.startswith("IR") else 493) and 1 <= level <= 100
             if not flags & 1:
-                moves = learned(learn[mon], 0, level, game.startswith("IR"))
-            yield tid, mon, level, item, difficulty*31//255, *filter(bool, moves)
+                index=(variants or {}).get(mon*32+form,mon)
+                moves = learned(learn[index], 0, level, game.startswith("IR"))
+            row=(tid, mon, level, item, difficulty*31//255, *filter(bool, moves))
+            if other is not None and tid not in primary:
+                assert all(1<=move<=(559 if game.startswith("IR") else 467) for move in row[5:])
+                other.append((form,*row))
+            else:
+                assert form == 0, (game, tid, mon, form)
+                yield row
         assert 0 <= len(data)-pos < 4, (game, tid, len(data), pos)
 
 def ds_learn(archive, game):
@@ -203,7 +214,10 @@ def ds_teams(f, game, ids):
         hidden = personal[index][26] if fifth else 0
         records.append(f"{key} {hidden} "+",".join(moves))
     (assets/f"variants{game}.txt").write_text("\n".join(records)+"\n",encoding="ascii",newline="\n")
-    yield from ds_rosters(archive, game, ids, learn)
+    other=[]
+    yield from ds_rosters(archive, game, ids, learn, other, variants)
+    text="".join(" ".join(map(str,row))+"\n" for row in other)
+    (assets/f"rosters{game}.gz").write_bytes(gzip.compress(text.encode(),mtime=0))
 
 def export(f, game):
     source = dict(APA="ADA", IPG="IPK", IRD="IRE").get(game, game)

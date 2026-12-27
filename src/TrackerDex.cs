@@ -483,6 +483,20 @@ public partial class Pilot {
   readonly Dictionary<int,string[]> trainerIdentities=new Dictionary<int,string[]>();
   readonly Dictionary<int,string> trainerGroups=new Dictionary<int,string>();
   readonly Dictionary<int,string> trainerPortraits=new Dictionary<int,string>();
+  readonly Dictionary<int[],int> rosterForms=new Dictionary<int[],int>();
+  RoutePage extraTeams;
+  IEnumerable<RoutePage> TrainerPages(){
+   foreach(var page in routes)yield return page;
+   if(extraTeams!=null)yield return extraTeams;
+  }
+  string RosterSpecies(int[] unit){
+   string name=species[unit[1]-1];
+   int key;
+   if(!rosterForms.TryGetValue(unit,out key))return name;
+   string[] labels;
+   if(appearanceNames.TryGetValue(unit[1],out labels)&&(key%32)<labels.Length)return name+" · "+labels[key%32];
+   return name+FormSuffix(key);
+  }
   void ReadTrainerTeams(){
    string portraits=Asset(@"trainerPortraits\"+gameGroup+".txt");
    if(!ds&&File.Exists(portraits))foreach(string line in File.ReadLines(portraits)){
@@ -523,6 +537,27 @@ public partial class Pilot {
      var mon=Array.ConvertAll(line.Split(' '),int.Parse);
      if(!trainerTeams.ContainsKey(mon[0]))trainerTeams.Add(mon[0],new List<int[]>());
      trainerTeams[mon[0]].Add(mon);
+    }
+   }
+   string extra=Asset("rosters"+gameGroup+".gz");
+   if(!NdsRows||!File.Exists(extra))return;
+   extraTeams=new RoutePage{title=UI.T("其他","Other")};
+   using(var zip=new GZipStream(File.OpenRead(extra),CompressionMode.Decompress))
+   using(var reader=new StreamReader(zip)){
+    string line;
+    while((line=reader.ReadLine())!=null){
+     int start=line.IndexOf(' ');
+     int form=int.Parse(line.Substring(0,start));
+     var unit=Array.ConvertAll(line.Substring(start+1).Split(' '),int.Parse);
+     int tid=unit[0];
+     if(form>0)rosterForms[unit]=VariantKey(unit[1],form);
+     if(!trainerTeams.ContainsKey(tid)){
+      trainerTeams.Add(tid,new List<int[]>());
+      trainerGroups[tid]="Other";
+      string lead=RosterSpecies(unit);
+      extraTeams.entries.Add(new[]{"D","Other",tid.ToString(),lead,"","","",extraTeams.title,"",lead,"","0"});
+     }
+     trainerTeams[tid].Add(unit);
     }
    }
   }
@@ -716,8 +751,9 @@ public partial class Pilot {
    var groupKeys=new[]{"","Rival","Gym","Elite4","Boss","Other"};
    var found=new List<GridEntry>();
    var seenIds=new HashSet<int>();
-   foreach(var route in routes)foreach(var entry in route.entries){
-    if(entry[0]!="T"||!CountTrainer(entry))continue;
+   foreach(var route in TrainerPages())foreach(var entry in route.entries){
+    bool nds=entry[0]=="D";
+    if(!nds&&(entry[0]!="T"||!CountTrainer(entry)))continue;
     int id=int.Parse(entry[2]);
     if(!seenIds.Add(id)||!trainerTeams.ContainsKey(id))continue;
     string group;
@@ -726,22 +762,31 @@ public partial class Pilot {
     string[] identity;
     string original=trainerIdentities.TryGetValue(id,out identity)?identity[4]+" "+identity[5]:"";
     string title=UI.English?entry[3].Replace('-',' '):entry[6];
+    if(nds){
+     title=entry[3]==""?route.title+" "+entry[10]:UI.English||entry[9]==""?entry[3]:entry[9];
+     original=(UI.English?entry[4]:entry[8])+(entry[11]=="0"?"":"   ["+entry[11]+"]");
+    }
     int picked=0;
     var team=trainerTeams[id];
     if(needle!=""){
      if(state.filter==0){
-      if(!contains(entry[3].Replace('-',' '))&&!contains(entry[6])&&!contains(original)&&id.ToString()!=needle)continue;
+      if(state.query.TrimStart().StartsWith("#")?id.ToString()!=needle:!contains(entry[3].Replace('-',' '))&&!contains(title)&&!contains(original)&&id.ToString()!=needle&&
+       !(nds?contains(entry[1])||contains(entry[7])||contains(entry[9])||contains(entry[4])||contains(entry[8]):contains(entry[6])))continue;
      }else{
       picked=-1;
       for(int i=0;i<team.Count;i++){
-       if(hideUnbeaten&&!Defeated(entry)&&!Fallen(id,i))continue;
+       if(!nds&&hideUnbeaten&&!Defeated(entry)&&!Fallen(id,i))continue;
        int dex=team[i][1];
        bool hit=false;
-       if(state.filter==1)hit=contains(species[dex-1]);
+       if(state.filter==1)hit=contains(nds?RosterSpecies(team[i]):species[dex-1]);
        else if(state.filter==2){
         for(int m=5;m<team[i].Length;m++)if(contains(moves[team[i][m]])){hit=true;break;}
        }else{
-        foreach(string token in book.pokemon[dex][6].Split(',')){
+        int variant;
+        int[] profile;
+        if(rosterForms.TryGetValue(team[i],out variant)&&formStats.TryGetValue(variant,out profile)){
+         hit=contains(abilities[profile[4]-1])||contains(abilities[profile[5]-1]);
+        }else foreach(string token in book.pokemon[dex][6].Split(',')){
          int ability;
          if(int.TryParse(token,out ability)&&ability>0&&ability<=abilities.Length&&contains(abilities[ability-1])){hit=true;break;}
         }
@@ -800,6 +845,11 @@ public partial class Pilot {
       }
       routes.Add(route);
      }else if(a[0]=="D"){
+      int trainerId=int.Parse(a[2]);
+      trainerPortraits[trainerId]=Asset(@"trainerPortraits\"+badgeFamily+"_"+(a[3]==""?a[1]:a[3])+".png");
+      trainerGroups[trainerId]=a[6]!=""?"Gym":a[1]=="Team Plasma"||a[1]=="N"||a[3]=="Archer"||
+       a[3]=="Petrel"||a[3]=="Ghetsis"||a[3]=="N"?"Boss":a[3]=="Red"?"Other":
+       a[1].StartsWith("Elite 4",StringComparison.Ordinal)?"Elite4":"Rival";
       string group=UI.English||a[7]==""?a[1]:a[7];
       if(route==null||route.title!=group){
        route=new RoutePage{title=group,search=a[1]+" "+a[7]};routes.Add(route);
@@ -1564,7 +1614,7 @@ public partial class Pilot {
        if(CubeStats||generation>=6)go("W",0);
        else FindWild(FindForm(),gameGroup);
       }).Name="RouteLookup";
-      if((hoenn||kanto)&&trainerTeams.Count>0){
+      if((hoenn||kanto||NdsRows)&&trainerTeams.Count>0){
        button(body,UI.T("训练家","Trainers"),98,0,76,()=>go("J",1)).Name="TrainerLookup";
        field.SetBounds(180,3,body.Width-187,24);
       }
@@ -2004,6 +2054,10 @@ public partial class Pilot {
       bool live=id==opposingTrainer&&trainerValues!=null;
       for(int i=0;live&&i<6;i++)live=trainerValues[from+i]>0&&trainerValues[from+i]<=999;
       var baseValues=book.pokemon[teamUnit[1]][4].Split();
+      int variant;
+      int[] profileData;
+      if(rosterForms.TryGetValue(teamUnit,out variant)&&formStats.TryGetValue(variant,out profileData))
+       for(int j=0;j<6;j++)baseValues[j]=profileData[6+j].ToString();
       string hintText=live?UI.T("能力值","Stats"):UI.T("能力值估算","Estimated stats");
       if(anchor==null){
        if(ds)hintText+="    "+UI.T("个体值 ","IV ")+teamUnit[4];
@@ -2024,7 +2078,7 @@ public partial class Pilot {
       if(anchor!=null)tip.SetToolTip(anchor,hintText);
      };
      if(ds){
-      foreach(var group in routes){
+      foreach(var group in TrainerPages()){
        var entry=group.entries.Find(a=>a[0]=="D"&&int.Parse(a[2])==id);
        if(entry==null)continue;
        // Retain the chosen starter branch across shared battles and wraparound.
@@ -2060,7 +2114,7 @@ public partial class Pilot {
        string title=entry[3]==""?group.title+(entry.Length>=12?" "+entry[10]:""):UI.English?entry[3]:entry[9];
        int pickIndex;
        trainerPicks.TryGetValue(id,out pickIndex);
-       var caption=button(body,"↗ "+title+"  #"+id,left+edge,0,space-2*edge,()=>go("R",destination));
+       var caption=button(body,"↗ "+title+"  #"+id,left+edge,0,space-2*edge,()=>go(group==extraTeams?"J":"R",group==extraTeams?1:destination));
        caption.Name="TrainerName";caption.ForeColor=link;caption.AutoEllipsis=true;
        caption.AccessibleDescription=entry[4]==""?group.title:(UI.English||entry[8]==""?entry[4]:entry[8]);
        tip.SetToolTip(caption,caption.AccessibleDescription);
@@ -2074,7 +2128,8 @@ public partial class Pilot {
        for(int i=0;i<team.Count;i++){
         int target=i;
         var ball=button(body,"",startBalls+i*step,30,step-1,()=>selectMember(target));
-        ball.Name="Member"+i;ball.AccessibleName=species[team[i][1]-1];
+        ball.Name="Member"+i;ball.AccessibleName=RosterSpecies(team[i]);
+        tip.SetToolTip(ball,ball.AccessibleName);
         if(i==pickIndex)ball.BackColor=active;
         bool lit=id==opposingTrainer?!Fallen(id,i):i==pickIndex;
         var icon=Image.FromFile(Asset(lit?"pokeball_large.png":"pokeball_large_off.png"));
@@ -2082,7 +2137,10 @@ public partial class Pilot {
        }
        var selectedMon=team[pickIndex];
        int speciesId=selectedMon[1],level=selectedMon[2];
-       var speciesButton=button(body,"Lv."+level+"  "+species[speciesId-1]+"  ›",left,60,space*3/5,()=>go("P",speciesId));
+       int variantId;
+       bool formPage=rosterForms.TryGetValue(selectedMon,out variantId)&&formLevels.ContainsKey(variantId);
+       var speciesButton=button(body,"Lv."+level+"  "+RosterSpecies(selectedMon)+"  ›",left,60,space*3/5,()=>go(formPage?"F":"P",formPage?variantId:speciesId));
+       tip.SetToolTip(speciesButton,speciesButton.Text);
        speciesButton.AutoEllipsis=true;speciesButton.ForeColor=link;speciesButton.Name="TeamSpecies";
        long heldId=TeamItem(id,pickIndex,selectedMon[3]);
        var held=new Label{Name="TeamItem",Text=heldId<0?"":heldId>0?Item(heldId):UI.T("无携带物","No item"),ForeColor=muted,
@@ -2713,7 +2771,7 @@ public partial class Pilot {
      if(NdsRows&&(k=="M"||k=="A")){
       var results=new List<Tuple<int,List<int>>>();
       var labels=new List<string>();
-      foreach(var group in routes)foreach(var battle in group.entries){
+      foreach(var group in TrainerPages())foreach(var battle in group.entries){
        if(battle[0]!="D")continue;
        if(!allBranches&&observedBranch!=null&&battle.Length>=12&&battle[11]!="0"&&battle[11]!=observedBranch)continue;
        int trainer=int.Parse(battle[2]);
@@ -2723,7 +2781,9 @@ public partial class Pilot {
        for(int slot=0;slot<team.Count;slot++){
         var mon=team[slot];
         // Use this battle's four moves, not the species' entire learnset.
-        if(k=="M"?Array.IndexOf(mon,id,5)>=0:matches.Contains(mon[1]))found.Add(slot);
+        int variant;
+        int dexKey=rosterForms.TryGetValue(mon,out variant)&&formStats.ContainsKey(variant)?variant:mon[1];
+        if(k=="M"?Array.IndexOf(mon,id,5)>=0:matches.Contains(dexKey))found.Add(slot);
        }
        if(found.Count==0)continue;
        string title=battle[3]==""?group.title+(battle.Length>=12?" "+battle[10]:""):
@@ -2754,7 +2814,7 @@ public partial class Pilot {
         args.DrawFocusRectangle();
        };
        foreach(var result in results){
-        var memberNames=result.Item2.ConvertAll(slot=>species[trainerTeams[result.Item1][slot][1]-1]);
+        var memberNames=result.Item2.ConvertAll(slot=>RosterSpecies(trainerTeams[result.Item1][slot]));
         trainersList.Items.Add(labels[trainersList.Items.Count]+"   "+String.Join(", ",memberNames.ToArray()));
        }
        int hoverTrainer=-1;

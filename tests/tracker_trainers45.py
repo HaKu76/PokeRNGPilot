@@ -18,11 +18,27 @@ def verify(path):
         with gzip.open(assets/f"teams{game}.gz","rt") as rows:
             expected = [tuple(map(int,row.split())) for row in rows]
         ids = sorted({row[0] for row in expected})
-        actual = list(ds_rosters(archive,game,ids,ds_learn(archive,game)))
+        with gzip.open(assets/f"rosters{game}.gz","rt") as rows:
+            supplemental = [tuple(map(int,row.split())) for row in rows]
+        variants={}
+        if game.startswith("IR"):
+            personal=archive("a/0/1/6")
+            for form,_,dex,*_rest in supplemental:
+                if form:
+                    start=int.from_bytes(personal[dex][28:30],"little")
+                    if start:
+                        variants[dex*32+form]=start+form-1
+        elif game=="CPU":
+            variants[413*32+1]=499
+        extra=[]
+        actual = list(ds_rosters(archive,game,ids,ds_learn(archive,game),extra,variants))
+        assert len(extra)==len(supplemental),(code,len(extra),len(supplemental))
+        for got,want in zip(extra,supplemental):
+            assert got==want,(code,header[30],got,want)
         assert len(actual)==len(expected),(code,len(actual),len(expected))
         for got,want in zip(actual,expected):
             assert got==want,(code,header[30],got,want)
-        return code,header[30],len(ids),len(actual)
+        return code,header[30],len(ids)+len({row[1] for row in extra}),len(actual)+len(extra)
 
 if __name__=="__main__":
     files = [Path(s) for s in sys.argv[1:]] or Path("roms").rglob("*.nds")

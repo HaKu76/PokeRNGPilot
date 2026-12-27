@@ -4759,7 +4759,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    if($code -match '^(ADA|APA|CPU|IPK|IPG|IR.)' -and $t.GetField('mapRoutes',$f).GetValue($p).Count -lt 70){throw "NDS missing wild locations $code"}
    if(!$routes.Count){throw "$code missing routes"}
    $teams=$t.GetField('trainerTeams',$f).GetValue($p)
-   if($code -match '^(AXV|AXP|BPE|BPR|BPG)'){
+   if($code -match '^(AXV|AXP|BPE|BPR|BPG|ADA|APA|CPU|IPK|IPG|IRA|IRB|IRE|IRD)'){
     $open.Invoke($p,@('R',0))
     $gridHost=$t.GetField('dexPanel',$f).GetValue($p)
     $pressGrid=[Windows.Forms.Control].GetMethod('OnClick',$f)
@@ -4770,6 +4770,20 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $queryBox=$gridHost.Controls.Find('TrainerQuery',$true)[0]
     $groups=$t.GetField('trainerGroups',$f).GetValue($p)
     if($groups.Count -ne $teams.Count -or $grid.Controls.Count -lt 6){throw "Trainer grid $code"}
+    if($code -match '^(ADA|APA|CPU|IPK|IPG|IRA|IRB|IRE|IRD)'){
+     $counts=@{ADA=849;APA=849;CPU=927;IPK=737;IPG=737;IRA=615;IRB=615;IRE=813;IRD=813}
+     if($teams.Count -ne $counts[$code.Substring(0,3)]){throw "Incomplete rosters $code $($teams.Count)"}
+     $groupBox.SelectedIndex=5
+     $queryBox.Text='#2'
+     if($grid.Controls.Count -ne 1 -or $grid.Controls[0].Tag -ne 2){throw "Extra team $code"}
+     $pressGrid.Invoke($grid.Controls[0],@([EventArgs]::Empty))
+     if(!$gridHost.Controls.Find('TeamSpecies',$true).Length){throw "Extra team details $code"}
+     $t.GetField('dexBack',$f).GetValue($p).Invoke()
+     foreach($pair in @{'grid'='TrainerGrid';'groupBox'='TrainerGroup';'filterBox'='TrainerFilter';'queryBox'='TrainerQuery'}.GetEnumerator()){
+      Set-Variable -Name $pair.Key -Value ($gridHost.Controls.Find($pair.Value,$true)[0])
+     }
+     $queryBox.Clear()
+    }
     $groupBox.SelectedIndex=2
     foreach($card in $grid.Controls){
      if($groups[$card.Tag] -ne 'Gym' -or $card.Right -gt $grid.Width -or $card.Bottom -gt $grid.Height){throw "Gym grid $code"}
@@ -4786,6 +4800,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
      $filterBox.SelectedIndex=$filter
      $queryBox.Text=$lookups[$filter-1]
      if(!$grid.Controls["TrainerCard$first"]){throw "Trainer filter $code $filter $first"}
+     if($code -match '^(ADA|APA|CPU|IPK|IPG|IRA|IRB|IRE|IRD)'){continue}
      $conceal=$t.GetField('hideUnbeaten',$f)
      $conceal.SetValue($p,$true)
      try{
@@ -4812,6 +4827,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $t.GetField('dexBack',$f).GetValue($p).Invoke()
     if($gridHost.Controls.Find('TrainerGrid',$true)[0].Controls[0].Tag -ne $nextId){throw "Trainer grid return $code"}
     $gridHost.Dispose()
+   }
+   if($code -match '^(AXV|AXP|BPE|BPR|BPG)'){
     $open.Invoke($p,@('P',0))
     $gridHost=$t.GetField('dexPanel',$f).GetValue($p)
     $pg=$gridHost.Controls.Find('PokemonGrid',$true)[0]
