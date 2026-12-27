@@ -606,7 +606,7 @@ public partial class Pilot {
      if(!stats[mon[0]-1].StartsWith(expected[1]+" ")||mon[2]!=expected[2])continue;
      if(trainerActive[index]!=null){Array.Clear(trainerActive,0,6);key="";break;}
      trainerActive[index]=mon;
-     key+=index+" "+String.Join(" ",Array.ConvertAll(mon,n=>n.ToString()),12,9)+"|";
+     key+=index+" "+String.Join(" ",Array.ConvertAll(mon,n=>n.ToString()),11,10)+"|";
     }
    }
    // Rebuild from this snapshot only. A rewind or switch must never inherit
@@ -631,6 +631,25 @@ public partial class Pilot {
    var mon=trainer==opposingTrainer?trainerActive[index]:null;
    return mon==null||mon[20]<0||mon[20]>=items.Length?original:mon[20];
   }
+  int[] TeamMoves(int trainer,int index,int[] member){
+   var mon=trainer==opposingTrainer?trainerActive[index]:null;
+   var result=new int[4];
+   // Transform can replace the entire moveset, including the number of moves.
+   // Never splice old moves into empty slots of a valid battle snapshot.
+   if(mon!=null){
+    bool valid=true,any=false;
+    for(int i=0;i<4;i++){
+     long move=mon[12+2*i];
+     if(move==0)continue;
+     if(move<0||move>info.Length||move>=moves.Length||String.IsNullOrEmpty(moves[move])){valid=false;break;}
+     result[i]=(int)move;any=true;
+    }
+    if(valid&&any)return result;
+    Array.Clear(result,0,4);
+   }
+   Array.Copy(member,5,result,0,Math.Min(4,member.Length-5));
+   return result;
+  }
   string TeamMoveText(int trainer,int index,int slot,int move){
    string pp=info[move-1].Split()[2];
    var mon=trainer==opposingTrainer?trainerActive[index]:null;
@@ -638,6 +657,26 @@ public partial class Pilot {
    if(actualPP&&mon!=null&&mon[pos]==move&&mon[pos+1]>=0&&mon[pos+1]<=64)
     pp=mon[pos+1]+"/"+pp;
    return moves[move]+"  PP "+pp;
+  }
+  List<int> TeamAbilities(int trainer,int slot,out bool known){
+   var live=trainer==opposingTrainer?trainerActive[slot]:null;
+   known=live!=null&&live[11]>0&&live[11]<=abilities.Length;
+   if(known)return new List<int>{(int)live[11]};
+   var member=trainerTeams[trainer][slot];
+   int variant;
+   int[] data;
+   var result=new List<int>();
+   Action<int> add=value=>{if(value>0&&value<=abilities.Length&&!result.Contains(value))result.Add(value);};
+   if(rosterForms.TryGetValue(member,out variant)&&formStats.TryGetValue(variant,out data)){
+    add(data[4]);add(data[5]);
+   }else{
+    var options=book.pokemon[member[1]][6].Split(',');
+    for(int i=0;i<Math.Min(2,options.Length);i++){
+     int ability;
+     if(int.TryParse(options[i],out ability))add(ability);
+    }
+   }
+   return result;
   }
   string observedBranch;
   int branchTrainer,branchRevision;
@@ -2102,7 +2141,22 @@ public partial class Pilot {
       if(anchor==null){
        if(ds)hintText+="    "+UI.T("个体值 ","IV ")+teamUnit[4];
        var source=new Label{Name="TeamStatsSource",Text=hintText,ForeColor=gold,TextAlign=ContentAlignment.MiddleCenter};
-       source.SetBounds(6,top,width,17);body.Controls.Add(source);
+       bool abilityKnown;
+       var skillIds=TeamAbilities(id,statIndex,out abilityKnown);
+       int labelWidth=skillIds.Count==0?width:Math.Min(width*3/5,TextRenderer.MeasureText(hintText,body.Font).Width+4);
+       source.AutoEllipsis=true;source.SetBounds(6,top,labelWidth,17);body.Controls.Add(source);
+       tip.SetToolTip(source,hintText);
+       for(int n=0;n<skillIds.Count;n++){
+        int skill=skillIds[n],skillWidth=(width-labelWidth)/skillIds.Count;
+        string skillText=abilities[skill-1];
+        var abilityLink=new LinkLabel{Name="TeamAbility"+n,Text=skillText+(abilityKnown?"":" ?"),Tag=skill,
+         AutoEllipsis=true,UseMnemonic=false,LinkColor=link,LinkBehavior=LinkBehavior.HoverUnderline,
+         TextAlign=ContentAlignment.MiddleCenter};
+        abilityLink.SetBounds(6+labelWidth+n*skillWidth,top,skillWidth,17);
+        abilityLink.LinkClicked+=(sender,args)=>go("A",skill);
+        tip.SetToolTip(abilityLink,skillText+(abilityKnown?"":UI.T("   可能拥有此特性","   Possible ability"))+"\n"+DexHint("A",skill,""));
+        body.Controls.Add(abilityLink);
+       }
       }
       for(int i=0;i<6;i++){
        int value=((2*int.Parse(baseValues[i])+teamUnit[4])*teamUnit[2]+50)/100+(i==0?teamUnit[2]+10:5);
@@ -2186,16 +2240,22 @@ public partial class Pilot {
        bool formPage=rosterForms.TryGetValue(selectedMon,out variantId)&&formLevels.ContainsKey(variantId);
        var speciesButton=button(body,"Lv."+level+"  "+RosterSpecies(selectedMon)+"  ›",left,60,space*3/5,()=>go(formPage?"F":"P",formPage?variantId:speciesId));
        tip.SetToolTip(speciesButton,speciesButton.Text);
+       speciesButton.Padding=new Padding(26,0,0,0);
+       speciesButton.Paint+=(sender,args)=>Sprite(args.Graphics,book.slot[speciesId],1,0,28,false,null,variantId);
        speciesButton.AutoEllipsis=true;speciesButton.ForeColor=link;speciesButton.Name="TeamSpecies";
        long heldId=TeamItem(id,pickIndex,selectedMon[3]);
        var held=new Label{Name="TeamItem",Text=heldId<0?"":heldId>0?Item(heldId):UI.T("无携带物","No item"),ForeColor=muted,
         AutoEllipsis=true,TextAlign=ContentAlignment.MiddleCenter};
        held.SetBounds(left+space*3/5+1,60,space*2/5-1,28);body.Controls.Add(held);
+       tip.SetToolTip(held,held.Text);
        showTeamStats(pickIndex,89,null);
-       for(int j=5;j<selectedMon.Length;j++){
-        int move=selectedMon[j],column=(j-5)%2;
-        var action=button(body,TeamMoveText(id,pickIndex,j-5,move),6+column*(width/2+1),141+(j-5)/2*30,width/2-1,()=>go("M",move));
-        action.Name="TeamMove"+(j-5);action.AutoEllipsis=true;
+       var dsMoves=TeamMoves(id,pickIndex,selectedMon);
+       for(int j=0;j<4;j++){
+        int move=dsMoves[j],column=j%2;
+        if(move==0)continue;
+        var action=button(body,TeamMoveText(id,pickIndex,j,move),6+column*(width/2+1),141+j/2*30,width/2-1,()=>go("M",move));
+        action.Name="TeamMove"+j;action.Tag=move;action.AutoEllipsis=true;
+        tip.SetToolTip(action,action.Text+"\n"+DexHint("M",move,""));
        }
        body.ResumeLayout();return;
       }
@@ -2314,11 +2374,13 @@ public partial class Pilot {
      var memberIv=new Label{Name="MemberIV",Text="IV "+current[4],ForeColor=gold,TextAlign=ContentAlignment.MiddleCenter};
      memberIv.SetBounds(6+width/2-24,y,48,28);body.Controls.Add(memberIv);
      heldItem.SetBounds(7+width/2+24,y,width/2-25,28);body.Controls.Add(heldItem);y+=30;
-     for(int j=5;j<current.Length;j++){
-      int move=current[j],col=(j-5)%2;
-      var action=button(body,TeamMoveText(id,selectedSlot,j-5,move),6+col*(width/2+1),y,width/2-2,()=>go("M",move));
-      action.Name="TeamMove"+(j-5);action.AutoEllipsis=true;
-      if(col==1)y+=30;
+     var gbaMoves=TeamMoves(id,selectedSlot,current);
+     for(int j=0;j<4;j++){
+      int move=gbaMoves[j],col=j%2;
+      if(move==0)continue;
+      var action=button(body,TeamMoveText(id,selectedSlot,j,move),6+col*(width/2+1),y+j/2*30,width/2-2,()=>go("M",move));
+      action.Name="TeamMove"+j;action.Tag=move;action.AutoEllipsis=true;
+      tip.SetToolTip(action,action.Text+"\n"+DexHint("M",move,""));
      }
      showTeamStats(selectedSlot,0,memberIv);
      body.ResumeLayout();return;

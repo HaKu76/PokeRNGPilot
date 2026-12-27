@@ -1543,6 +1543,35 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $moveLabel=$hostPanel.Controls.Find('TeamMove0',$true)[0].Text
     if(($heldLabel -eq $itemName) -ne ($heldNow -gt 0) -or $moveLabel.Contains("PP $ppNow/") -ne ($stepGear -ne 2)){throw "Trainer gear $code $stepGear $heldLabel $moveLabel"}
    }
+   $otherMove=if($roster[5] -eq 1){2}else{1}
+   foreach($countNow in 4,1,4){
+    $movesNow=if($countNow -eq 4){'1 5 2 4 3 3 4 2'}else{'1 5 0 0 0 0 0 0'}
+    $rows[8]="$slotCode 456 $($roster[2]) 0 40 12 12 12 12 12 40 0 $movesNow 25"
+    $panel.UpdateTeam($rows,$null)
+    for($pos=0;$pos -lt 4;$pos++){
+     $buttonsNow=$hostPanel.Controls.Find("TeamMove$pos",$true)
+     if($pos -ge $countNow){
+      if($buttonsNow.Count){throw "Stale move $code $pos"}
+     }elseif($buttonsNow.Count -ne 1 -or $buttonsNow[0].Tag -ne ($pos+1) -or !$buttonsNow[0].Text.Contains("PP $(5-$pos)/")){
+      throw "Trainer move slot $code $pos"
+     }
+    }
+   }
+   foreach($changed in $otherMove,99999,0){
+    $rows[8]="$slotCode 456 $($roster[2]) 0 40 12 12 12 12 12 40 0 $changed 3 0 0 0 0 0 0 25"
+    $panel.UpdateTeam($rows,$null)
+    $actionNow=$hostPanel.Controls.Find('TeamMove0',$true)[0]
+    $expectedId=if($changed -eq $otherMove){$changed}else{$roster[5]}
+    if($actionNow.Tag -ne $expectedId -or $actionNow.Text.Contains('PP 3/') -ne ($changed -eq $otherMove)){throw "Changed move $code $changed $actionNow"}
+   }
+   if($positionLine -like 'trainer-active *'){
+    foreach($skill in 1,2,0){
+     $rows[8]="$slotCode 456 $($roster[2]) 0 40 12 12 12 12 12 40 $skill $moveNow $ppNow 0 0 0 0 0 0 $heldNow"
+     $panel.UpdateTeam($rows,$null)
+     $link=$hostPanel.Controls.Find('TeamAbility0',$true)[0]
+     if(!$link -or ($skill -and $link.Tag -ne $skill) -or $link.Text.EndsWith('?') -ne ($skill -eq 0)){throw "Trainer ability $code $skill $link"}
+    }
+   }
    $teamFields=($rows|Where-Object {$_ -like 'trainer-party *'}).Split()
    $gearLine="trainer-gear $($teamFields[1])"+(' 0 0 0 0 0 0 0 0 0'*(($teamFields.Length-3)/2))
    $partsGear=$gearLine.Split()
