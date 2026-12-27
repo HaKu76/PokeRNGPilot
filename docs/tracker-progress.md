@@ -36,11 +36,11 @@
 
 ## NGC 和 3DS 面板
 
-- [ ] P01 圆形竞技场 · 对手及换人
-- [ ] P02 圆形竞技场 · 徽章或对应进度与背包
+- [x] P01 圆形竞技场 · 对手及换人 | tests/tracker_gc_opponent.py 核对 GC6J、GC6E 光盘中的双方队伍、战斗副本和出战位。tests/tracker_gc_field.lua 与 tests/TrackerCube.cs 复测换人、同种对手、左右交换、后备浏览和锁定。
+- [x] P02 圆形竞技场 · 徽章或对应进度与背包 | tests/tracker_gc_inventory.py 核对日、美版的道具袋和 Strategy Memo。tests/cube_snapshot.py 只读回放四份日版快照，核对八种道具和两条登记记录。进度用登记种数。
 - [ ] P03 圆形竞技场 · 地图与训练家读取
-- [ ] P04 XD · 对手及换人
-- [ ] P05 XD · 徽章或对应进度与背包
+- [x] P04 XD · 对手及换人 | tests/tracker_gc_opponent.py 核对 GXXJ、GXXE 出战位和副本。tests/tracker_gc_field.lua 与 tests/TrackerCube.cs 复测双打换位、残留指针、队伍浏览和旧脚本。
+- [x] P05 XD · 徽章或对应进度与背包 | tests/tracker_gc_inventory.py 核对日、美版运行时道具袋及 Strategy Memo。tests/cube_stats.lua 检查树果、进化石、Sun Shard 与 Moon Shard、异常数量和重复记录。进度用登记种数。
 - [ ] P06 XD · 地图与训练家读取
 - [ ] P07 X/Y · 对手及换人
 - [ ] P08 X/Y · 徽章或对应进度与背包
@@ -57,9 +57,9 @@
 
 ## 道路资料
 
-- [ ] R01 圆形竞技场 · 地图编号与当前位置关联
+- [x] R01 圆形竞技场 · 地图编号与当前位置关联 | tests/tracker_gc_rooms.py 核对日、美版 195 个房间编号，47 个房间覆盖 29/29 个资料小节。tests/TrackerCube.cs 复测同房多地点、跨区域名称及离开后清空。
 - [ ] R02 圆形竞技场 · 当地训练家和队伍关联
-- [ ] R03 XD · 地图编号与当前位置关联
+- [x] R03 XD · 地图编号与当前位置关联 | tests/tracker_gc_rooms.py 核对日、美版 283 个房间编号，48 个房间覆盖 40/40 个资料小节。tests/tracker_gc_field.lua 检查四层场景栈和异常指针。
 - [ ] R04 XD · 当地训练家和队伍关联
 - [ ] R05 X/Y · 地图编号与当前位置关联
 - [ ] R06 X/Y · 当地训练家和队伍关联
@@ -87,7 +87,7 @@
 - [ ] S11 五代其他地区与后期事件
 - [ ] S12 六代记录区与版本差异
 - [ ] S13 七代记录区与版本差异
-- [ ] S14 NGC 统计字段与缺失值
+- [x] S14 NGC 统计字段与缺失值 | tests/tracker_gc_inventory.py 核对日、美版钱包上限、时钟、寄放和 Strategy Memo。tests/cube_stats.lua 和 tests/TrackerCube.cs 检查缺失、合法零值和逐项失效。
 - [ ] S15 累计对战等剩余记录
 
 ## 战斗分析
@@ -99,7 +99,7 @@
 - [x] B05 GBA 战斗形态切换还原 | tests/tracker_forms3.py 核对 36 组版本的飘浮泡泡形态。tests/TrackerForms3.cs 检查五版的变身、特性变化、天气抑制、代欧奇希斯版本差异和离场恢复。
 - [x] B06 四代战斗形态切换还原 | tests/tracker_forms4.py 校验 20 份 ROM 的变身复制范围及形态位。tests/TrackerForms4.cs 验证变身、锁定对手、换人和解除后还原，个体记录保留原本的形态、能力值、道具、特性与招式。
 - [x] B07 五代战斗形态切换还原 | tests/tracker_forms5.py 核对 24 份非韩版 ROM 的形态写入。tests/TrackerForms5.cs 核对 28 个配置的合成数据，验证达摩狒狒、美洛耶塔、飘浮泡泡、樱花儿、洛托姆、队伍副本同步变化和退战还原。
-- [ ] B08 NGC 战斗形态与状态失效
+- [x] B08 NGC 战斗形态与状态失效 | tests/tracker_gc_opponent.py 读取四版光盘的转换例程和出战位。tests/tracker_gc_field.lua 与 tests/TrackerCube.cs 检查六种状态、变身、能力和招式还原、临时属性及失效。双打测试使用模拟数据。
 - [ ] B09 六代战斗形态与状态失效
 - [ ] B10 七代战斗形态与状态失效
 - [x] B11 动态威力与原版标记逐项核对 | tests/tracker_move_data.py 读取两套原版 MoveData.lua。核对 GBA 25 项、四代 18 个和五代 23 个动态威力标记。tests/TrackerPower3.cs、tests/TrackerPowerNds.cs 复测开关、未见目标、换位、濒死、亲密度阈值、异常个体值与 PP，以及列表、悬停和详情。
@@ -116,3 +116,4 @@
 | 04 GBA 地形、站位与 NDS 游走 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 | 81 | 5 | 0 |
 | 05 记录、场上状态与形态切换 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 B01 B02 B04 B05 B06 B07 | 81 | 7 | 0 |
 | 06 招式威力和特性免疫 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 B01 B02 B04 B05 B06 B07 B11 B12 | 81 | 2 | 0 |
+| 07 圆形竞技场与 XD 的出战位、地点和统计 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P04 P05 R01 R03 R13 R14 S01 S02 S03 S04 S05 S06 S08 S09 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 8 | 0 |

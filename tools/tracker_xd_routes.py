@@ -7,6 +7,8 @@ from pathlib import Path
 import struct
 import sys
 
+from tracker_gc_rooms import ROOMS, room_ids
+
 data = Path(sys.argv[1] if len(sys.argv)>1 else "work/g3/xd.bin").read_bytes()
 assert len(data)==42
 lines=[]
@@ -67,10 +69,11 @@ for version,code,game in (("19","GC6","Colosseum"),("20","GXX","Gales")):
             lo=hi=str(entry["level"])
         lock="never" if entry and entry.get("shiny")=="Shiny::Never" else ""
         routes[location].append(f"W\t{lock}\t{slots[slot]}\t{dex}\t{lo}\t{hi}\t")
+    assert ROOMS[code].keys() <= routes.keys()
     output=[]
     for area,entries in routes.items():
         zh={"Rock":"岩石","Oasis":"绿洲","Cave":"洞窟"}.get(area,area)
-        output.append(f"A\t{area}\t{zh}\t")
+        output.append(f"A\t{area}\t{zh}\t{room_ids(code, area)}")
         output.extend(entries)
     print(code,len(routes),len(output)-len(routes),len({r.split("\t")[3] for r in output if r.startswith("W")}))
     Path(f"assets/ironmon/wild{code}.gz").write_bytes(gzip.compress(("\n".join(output)+"\n").encode(),mtime=0))

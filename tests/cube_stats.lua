@@ -19,12 +19,12 @@ do
   local wide=xd and code~="GXXJ"
   local base=0x2000
   local id=base+(xd and (wide and 0x16c or 0x15c) or 0xa4)
-  local config=base+(xd and 0xa8 or 8)
+  local config=base+(xd and (code=="GXXP" and 0xa8 or 0xa0) or 8)
   local wallet=id+(xd and 0x8b8 or 0xa58)
   local data={[config]=0x01010101,[wallet]=321,[wallet+4]=99,[wallet+8]=500}
   local function read(a)return data[a] or 0 end
-  local care=assert(load("local xd,u32,ReadValue16,ReadValue8,map=... "..block.." return cubeCare"))(xd,read,read,read,{0,0,0,wide and 16 or 0})
-  local at=xd and id-0x2c+0xc620 or base+0x8170
+  local care=assert(load("local xd,u32,ReadValue16,ReadValue8,map,code=... "..block.." return cubeCare"))(xd,read,read,read,{0,0,0,wide and 16 or 0},code)
+  local at=base+(({GXXJ=0xc740,GXXE=0xc790,GXXP=0xc760})[code] or 0x8170)
   assert(care(id)=="care 0 0 0 0\n")
   local function fill(start)
    data[start],data[start+1],data[start+4]=1,10,1200
@@ -36,7 +36,7 @@ do
   assert(care(id)=="")
   data[at+1],data[at+4]=10,2020
   assert(care(id)=="")
-  if xd then
+  if code=="GXXP" then
    data[base+0x44],data[base+0x50],data[base+0x28]=0x80,0xc6b0,0xcc
    fill(at+16)
    assert(care(id)=="care 25 10 12 810\n")
@@ -62,7 +62,7 @@ do
   check(0/0,"")
   check(math.huge,"")
   check(65536*3600,"")
-  if xd then
+  if code=="GXXP" then
    data[config+8]=data[config]
    check(3723,"")
    data[config]=0
@@ -71,6 +71,23 @@ do
   end
   data[config]=0
   check(3600,"")
+  if code~="GXXP" then
+   local memo=base+(({GXXJ=0xc820,GXXE=0xc870})[code] or 0x82b0)
+   data[memo],data[memo+4],data[memo+16]=2,0x80c5,0x40c4
+   check(3600," -1 2")
+   data[config]=0x01010101
+   local limit=({GC6J=360000,GXXJ=359940,GXXE=3599940,GC6E=359940})[code]
+   if limit then
+    check(limit," "..limit.." 2")
+    check(limit+1," -1 2")
+   end
+   for _,bad in ipairs{0,197,252,276,412,0xffff} do
+    data[memo+16]=bad
+    check(3723," 3723")
+   end
+   data[memo]=501
+   check(3723," 3723")
+  end
  end
  for _,xd in ipairs{false,true} do
   local id=0x2000
@@ -97,7 +114,12 @@ do
   data[bag+2]=1000
   assert(supplies(id)=="")
   data[wallet]=0xffffffff
-  assert(select(2,supplies(id))=="")
+  assert(select(2,supplies(id)):find("stats -1 99",1,true))
+  assert(select(2,supplies(id)):find("stones 32\n",1,true))
+  data[bag+2]=4
+  assert(supplies(id)==items)
+  data[wallet],data[wallet+4],data[wallet+8]=9999999,10000000,10000000
+  assert(select(2,supplies(id)):find("stats 9999999 -1"..(xd and "" or " -1").."\n",1,true))
  end
 end
 
@@ -121,13 +143,13 @@ for _,xd in ipairs{false,true} do
  env.onScriptStart()
  env.onScriptUpdate()
  assert(out:find("-1 -1 1 13 4 20\nstats 123 456"..(xd and "" or " 789").."\n",1,true),out)
- local care=xd and id-0x2c+0xc620 or id+0x80cc
+ local care=xd and id+0xc5e4 or id+0x80cc
  data[care],data[care+1],data[care+4]=1,10,1200
  data[care+8],data[care+8+(xd and 0x11 or 0x60)],data[care+8+(xd and 0x20 or 0x5c)]=25,12,2010
  data[wallet]=10000000
  out=""
  for i=1,6 do env.onScriptUpdate() end
- assert(out:find("care 25 10 12 810\n",1,true) and not out:find("stats ",1,true),out)
+ assert(out:find("care 25 10 12 810\n",1,true) and out:find("-1 -1 1 13 4 20\nstats -1 456",1,true),out)
  data[wallet]=123
  -- Rewind from gameplay to a temporary team and back without restarting.
  local field=false

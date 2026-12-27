@@ -52,14 +52,19 @@ function onScriptStart()
   end
  end
 end
-local function member(pidAddress)
+local function invalidSlot(addr)
+ -- Eggs and invalidated slots can retain a complete member after a switch.
+ if xd then return ReadValue8(addr+0x1d)&0xa0~=0 end
+ return ReadValue8(addr+0xcb)~=0 or ReadValue8(addr+0xcd)~=0 or ReadValue8(addr+0xcc)>1
+end
+local function member(pidAddress,owner)
  local addr=(pidAddress-(xd and 0x28 or 4))&0x1ffffff
  if addr<0x1000 or addr>0x17ffe00 then return "-" end
  local function word(off) return ReadValue16(addr+off) end
  local function byte(off) return ReadValue8(addr+off) end
  local species,level=word(0),byte(xd and 0x11 or 0x60)
- if species<1 or species>411 or level==0 or level>100 then return "-" end
- if xd and byte(0x1d)&128~=0 or not xd and byte(0xcb)~=0 then return "-" end
+ if species<1 or species>411 or (species>251 and species<277) or level==0 or level>100 then return "-" end
+ if invalidSlot(addr) then return "-" end
  local stats=xd and 0x90 or 0x8c
  local hp=word(xd and 4 or 0x8a)
  if word(stats)<1 or hp>word(stats) then return "-" end
@@ -88,12 +93,33 @@ local function member(pidAddress)
  row[31]=math.min(255,word(xd and 0x06 or 0xb0))
  -- PKHeX XK3 / CK3 EXP. Separate shadow EXP is not yet applied.
  row[32]=u32(addr+(xd and 0x20 or 0x5c))
- -- CK3 purification -100 marks completion. XK3 stores this outside the party.
+ -- CK3 purification -100 marks completion. In XD, resolve a party member
+ -- only against its own ShadowInfo entry, never the opponent's or a stale ID.
  local shadow=word(xd and 0xba or 0xd8)
  if shadow>0 then
   row[33]=shadow
   row[34]=xd and 0 or (u32(addr+0xdc)==0xffffff9c and 2 or 1)
   row[35]=row[34]==1 and u32(addr+0xc0) or 0
+  if xd and owner and shadow<128 and (code=="GXXJ" or code=="GXXE") then
+   local entry=owner+(code=="GXXJ" and 0xe2b0-0x15c+shadow*60 or 0xe380-0x16c+shadow*72)
+   if entry>=0x1000 and entry<0x17fffb8 and ReadValue16(entry+0x1a)==species and u32(entry+0x1c)==row[2] then
+    local flags=ReadValue8(entry)
+    if flags&0x80~=0 then row[34]=2
+    elseif flags&0x40~=0 then row[34],row[35]=1,u32(entry+4)>>12 end
+   end
+  end
+ end
+ -- The games' GC-to-GBA converters use status IDs, not GBA bit flags.
+ -- Keep the shadow fields in place when adding a temporary condition.
+ local condition=xd and byte(0x16) or word(0x64)
+ local status=({[3]=8,[4]=128,[5]=64,[6]=16,[7]=32})[condition]
+ if condition==8 then
+  local turns=byte(xd and 0x18 or 0x68)
+  if turns>=1 and turns<=7 then status=turns end
+ end
+ if status then
+  if shadow==0 then row[33],row[34],row[35]=0,0,0 end
+  row[36]=status
  end
  return table.concat(row," ")
 end
@@ -157,19 +183,25 @@ end
 local heals={[14]=0,[15]=0,[16]=0,[17]=0,[18]=0,[23]=0,[32]=0,[34]=0,[35]=0,[36]=0,[37]=0,[38]=0,
  [133]=0,[134]=0,[135]=0,[136]=0,[137]=0,[138]=0,[140]=0,[141]=0,[13]=20,[19]=-8,[20]=-8,[21]=200,[22]=50,[26]=50,[27]=60,[28]=80,
  [29]=100,[30]=50,[31]=200,[44]=20,[139]=10,[142]=30,[143]=-1,[144]=-1,[145]=-1,[146]=-1,[147]=-1}
--- PKHeX SAV3Colosseum/SAV3XD: time in seconds from the configuration
--- block. XD's longer overseas configuration also shifts Trainer1 by 16.
+-- Retail XD dispatches its live blocks independently of the card directory.
+-- Trainer1 is at +0x130 (JP) or +0x140 (US), followed by ID at +0x2c.
+local function xdBase(id)
+ if code=="GXXJ" then return id-0x15c end
+ if code=="GXXE" then return id-0x16c end
+end
+local clockLimit={GC6J=360000,GC6E=359940,GXXJ=359940,GXXE=3599940}
 local function playClock(id)
  if not code or not string.unpack or not string.pack then return "" end
  local wide=xd and code~="GXXJ"
- local config=id-(xd and (wide and 0xbc or 0xac) or 0x9c)
+ local base=xdBase(id)
+ local config=base and base+0xa0 or id-(xd and (wide and 0xbc or 0xac) or 0x9c)
  local function valid(at)
   local header=u32(at)
   local region,origin,language=(header>>16)&255,(header>>8)&255,header&255
   return region>=1 and region<=3 and origin>=1 and origin<=3 and language>=1 and language<=7
  end
  -- XD save data begins at 0xA8, or 0xB0 when aligned to 16 bytes.
- if xd and valid(config-8) then
+ if xd and not base and valid(config-8) then
   if valid(config) then return "" end
   config=config-8
  elseif not valid(config) then return "" end
@@ -179,14 +211,37 @@ local function playClock(id)
  else
   seconds=string.unpack(">f",string.pack(">I4",u32(config+0x20)))
  end
- if not ((seconds==0 or seconds>=1/120) and seconds<65536*3600) then return "" end
+ if not ((seconds==0 or seconds>=1/120) and seconds<65536*3600 and
+   (not clockLimit[code] or seconds<=clockLimit[code])) then return "" end
  return " "..math.floor(seconds)
+end
+-- Count distinct Strategy Memo entries. The top two bits are flags and
+-- have different meanings across titles. Neither is a capture counter.
+local function memoCount(id)
+ local at
+ if not xd then at=id-0xa4+0x82b0
+ elseif code=="GXXJ" then at=xdBase(id)+0xc820
+ elseif code=="GXXE" then at=xdBase(id)+0xc870
+ else return end
+ if at<0x1000 or at+4+500*12>0x1800000 then return end
+ local n=ReadValue16(at)
+ if n==0 or n>500 then return end
+ local known={}
+ for i=0,n-1 do
+  local mon=ReadValue16(at+4+i*12)&0x3fff
+  if mon<1 or mon>411 or (mon>251 and mon<277) or known[mon] then return end
+  known[mon]=true
+ end
+ return n
 end
 -- PKHeX SAV3Colosseum/SAV3XD: one daycare slot, followed by CK3/XK3.
 local function cubeCare(id)
  if not id then return "" end
  local at=id+0x8170-0xa4
- if xd then
+ local live=xdBase(id)
+ if live then
+  at=live+(code=="GXXJ" and 0xc740 or 0xc790)
+ elseif xd then
   -- Trainer1 is sub-block 1, daycare is sub-block 4. The saved directory
   -- stores each offset as two big-endian halfwords, low half first.
   local base=id-0x15c-map[4]
@@ -221,10 +276,15 @@ local function supplies(id)
  local wallet=id+(xd and 0x8b8 or 0xa58)
  local money,coupons=u32(wallet),u32(wallet+4)
  local total=not xd and u32(wallet+8) or 0
- if money>9999999 or coupons>9999999 or total>99999999 then return "","" end
- local stats="stats "..money.." "..coupons..(xd and "" or " "..total)..playClock(id).."\n"
+ -- Keep a bad field local. A missing balance is distinct from zero.
+ if money>9999999 then money=-1 end
+ if coupons>9999999 then coupons=-1 end
+ if total>9999999 then total=-1 end
+ local clock,memo=playClock(id),memoCount(id)
+ if memo then clock=(clock=="" and " -1" or clock).." "..memo end
+ local stats="stats "..money.." "..coupons..(xd and "" or " "..total)..clock.."\n"
  local items,seen={},{}
- local stones=0
+ local stones,validBag=0,true
  local function scan(start,count,limit)
   for slot=0,count-1 do
    local at=start+4*slot
@@ -233,15 +293,14 @@ local function supplies(id)
     stones=stones|(1<<(item-93))
    end
    if heals[item] and qty>0 then
-    if seen[item] or qty>limit then return false end
+    if seen[item] or qty>limit then validBag=false end
     seen[item]=true
     items[#items+1]=item.." "..qty.." "..heals[item]
    end
   end
-  return true
  end
- if not scan(pouch,xd and 30 or 20,xd and 999 or 99)
-  or not scan(pouch+(xd and 0x264 or 0x23c),46,999) then return "",stats end
+ scan(pouch,xd and 30 or 20,xd and 999 or 99)
+ scan(pouch+(xd and 0x264 or 0x23c),46,999)
  if xd then
   -- XD key items: Sun Shard and Moon Shard are in the Bag, not held.
   for slot=0,42 do
@@ -252,7 +311,82 @@ local function supplies(id)
    end
   end
  end
- return " "..#items..(#items>0 and " "..table.concat(items," ") or ""),stats.."stones "..stones.."\n"
+ local bag=validBag and " "..#items..(#items>0 and " "..table.concat(items," ") or "") or ""
+ return bag,stats.."stones "..stones.."\n"
+end
+-- Field scenes in Colosseum and XD have different owners. In XD the
+-- current room belongs to one of four scene stack entries.
+local roomRoots={GXXJ=0x4c8640,GXXE=0x4eb150}
+local function cubeLocation(owner)
+ if not owner then return "" end
+ local room
+ if code=="GC6J" or code=="GC6E" then
+  room=u32(map[1]-0x178)
+ elseif roomRoots[code] then
+  local function ptr(at,bytes)
+   local p=u32(at)-0x80000000
+   if p>=0x1000 and p+bytes<=0x1800000 and p%4==0 then return p end
+  end
+  local scene=ptr(roomRoots[code],8)
+  local stack=scene and ptr(scene+4,8)
+  local rows=stack and ptr(stack,4*0x224)
+  if not rows then return "" end
+  local index=u32(stack+4)
+  if index>=4 then return "" end
+  room=u32(rows+index*0x224+4)
+ end
+ return room and room>0 and room<900 and "location "..room.."\n" or ""
+end
+-- The order of T's party, battle copies and active positions is independent.
+-- Follow position -> copy -> party, checking both pointers against T's own
+-- arrays. Never decode an arbitrary pointer during a switch or a load.
+local battleMode={GC6J=0x466c78,GC6E=0x47b5d8,GXXJ=0x4c8dee,GXXE=0x4eb90e}
+local function fieldMember(t,side,owner)
+ local lane=t+(xd and 0x1b7c+side*0x894 or 0x1314+side*0x6e0)
+ local copy=u32(lane)-0x80000000
+ local start=t+(xd and 0x97c or 0xb1c)
+ local size=xd and 0x300 or 0x154
+ if copy<start or copy>=start+6*size or (copy-start)%size~=0 then return "-" end
+ local current=u32(lane+4)-0x80000000
+ if current~=copy and current~=lane+8 then return "-" end
+ if ReadValue8(lane+(xd and 0x860 or 0x6ac))==1 or ReadValue8(copy+(xd and 0xdd or 0x151))==1
+   or ReadValue16(copy+(xd and 0xd8 or 0x14c))>=0x8000 then return "-" end
+ local source=u32(copy)-0x80000000
+ local offset=source-t-0x34
+ if offset<0 or offset>=6*stride or offset%stride~=0 then return "-" end
+ local slot=offset//stride
+ local pid=xd and 0x28 or 4
+ local mon=copy+4
+ if invalidSlot(source) or u32(mon+pid)~=u32(source+pid) or ReadValue16(mon)~=ReadValue16(source) then return "-" end
+ local row=member(mon+pid,owner)
+ if row=="-" or ReadValue16(mon+(xd and 4 or 0x8a))==0 then return "-" end
+ local attrs=lane+(xd and 0x808 or 0x65c)
+ local a,b,ability=ReadValue16(attrs),ReadValue16(attrs+2),ReadValue16(attrs+4)
+ if a>17 or b>17 or a==9 or b==9 or ability==0 or ability==76 or ability>77 then return "-" end
+ local details={a>9 and a-1 or a,b>9 and b-1 or b,0,ability==77 and 76 or ability}
+ if current~=copy then
+  -- The embedded copy supplies appearance, stats and moves only. Preserve
+  -- the user's HP, PID, IVs, trainer, experience and status above.
+  local temp=current+4
+  details[5]=ReadValue16(temp)
+  local stats=temp+(xd and 0x90 or 0x8c)
+  for i=1,5 do details[5+i]=ReadValue16(stats+2*i) end
+  for i=0,3 do
+   local move=temp+(xd and 0x80 or 0x78)+i*4
+   details[11+2*i],details[12+2*i]=ReadValue16(move),ReadValue8(move+2)
+  end
+ end
+ return slot..";"..row..";"..table.concat(details," ")
+end
+local function cubeField(owner)
+ local mode=battleMode[code]
+ if not owner or not mode or ReadValue16(mode)==1 then return "" end
+ local foe=map[3]-(xd and 0x28 or 4)-0x34
+ local ally=foe-(xd and 0x6ef0 or 0x5230)
+ local left,right=fieldMember(foe,0),fieldMember(foe,1)
+ if left=="-" and right=="-" then return "" end
+ local first,second=fieldMember(ally,0,owner),fieldMember(ally,1,owner)
+ return "cube-field "..table.concat({first,second,left,right},"|").."\n"
 end
 local phase,remaining,goal,press,steps,rollback,active=0,0,nil,nil,0,nil,false
 local reward,tgtReward,dialogue,pressSeed,stalled
@@ -844,16 +978,17 @@ function onScriptUpdate()
   end
  end
  local hasTeam=false
+ local owner=visible and visible-(xd and 0x2c or 8) or nil
  for i=0,5 do
-  local row=visible and member(visible+i*stride) or "-"
+  local row=visible and member(visible+i*stride,owner) or "-"
   if row~="-" then hasTeam=true end
   file:write(row.."\n")
  end
- local owner=hasTeam and party-(xd and 0x2c or 8) or nil
+ if not hasTeam then owner=nil end
  local bag,stats=supplies(owner)
- stats=stats..cubeCare(owner)
+ stats=stats..cubeCare(owner)..cubeLocation(owner)
  local enemy,roster=enemyRows(visible)
- file:write(enemy.."\n-1 -1"..bag.."\n"..stats..roster)
+ file:write(enemy.."\n-1 -1"..bag.."\n"..stats..roster..cubeField(owner))
  file:close()
 
 end

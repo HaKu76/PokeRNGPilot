@@ -296,7 +296,7 @@ public partial class Pilot {
      var flags=TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
      Action<string,int,int,int,Color,bool> text=(s,x,y,width,color,right)=>
       TextRenderer.DrawText(g,s,font,new Rectangle(x,y,width,23),color,flags|(right?TextFormatFlags.Right:0));
-     text(routes[currentRoute-1].title,9,2,w-82,gold,false);
+     text(CurrentRouteTitle,9,2,w-82,gold,false);
      text((previewIndex+1)+" / "+routeCards.Count,w-74,2,64,ink,true);
      text(card.title,9,24,w-18,ink,false);
      g.DrawLine(pen,1,48,w-2,48);
@@ -319,7 +319,7 @@ public partial class Pilot {
   string RouteHint(int step){
    if(currentRoute<=0||currentRoute>routes.Count)return "";
    var here=routes[currentRoute-1];
-   string heading=here.title+UI.T(" · 查看道路资料"," · Route details");
+   string heading=CurrentRouteTitle+UI.T(" · 查看道路资料"," · Route details");
    if(previewRoute!=currentRoute){
     previewRoute=currentRoute;
     previewIndex=0;
@@ -329,15 +329,17 @@ public partial class Pilot {
     var pool=new HashSet<int>();
     SortedDictionary<int,WildSightings> observed;
     wildByMap.TryGetValue(EncounterMap(here),out observed);
-    foreach(var entry in here.entries){
+    foreach(int section in sharedRoom??new List<int>{currentRoute})
+    foreach(var entry in routes[section-1].entries){
      if(entry[0]!="W")continue;
      int dex;
      if(!int.TryParse(entry[3],out dex)||dex<1||dex>species.Length)continue;
      pool.Add(dex);
      List<RoutePreviewRow> rows;
-     if(!groups.TryGetValue(entry[2],out rows)){
-      methods.Add(entry[2]);
-      groups.Add(entry[2],rows=new List<RoutePreviewRow>());
+     string method=sharedRoom==null?entry[2]:routes[section-1].title+" · "+EncounterName(entry[2]);
+     if(!groups.TryGetValue(method,out rows)){
+      methods.Add(method);
+      groups.Add(method,rows=new List<RoutePreviewRow>());
      }
      var sightings=GbaTracker?MethodSightings(EncounterMap(here),entry[2]):observed;
      string detail=EncounterSummary(entry);
@@ -351,7 +353,7 @@ public partial class Pilot {
     }
     previewLastObserved=0;
     previewLastTable=previewObservedPages=routePreviews.Count;
-    foreach(string method in methods)AddRoutePages(EncounterName(method)+(GbaTracker&&observed!=null?"  "+MethodProgress(here,method):""),groups[method]);
+    foreach(string method in methods)AddRoutePages((sharedRoom!=null?method:EncounterName(method))+(GbaTracker&&observed!=null?"  "+MethodProgress(here,method):""),groups[method]);
    }
    int count=routePreviews.Count;
    if(count==0)return heading;
@@ -362,16 +364,36 @@ public partial class Pilot {
    return heading+Environment.NewLine+routePreviews[previewIndex]+(count==1?"":
     Environment.NewLine+UI.T("滚轮切换","Scroll to switch")+"    "+(previewIndex+1)+" / "+count);
   }
+  // A single outdoor room may cover several exits. Never infer which
+  // trainer is nearby from the order of the encounter table.
+  readonly Dictionary<int,List<int>> sharedRooms=new Dictionary<int,List<int>>();
+  List<int> sharedRoom;
+  string CurrentRouteTitle{get{
+   if(sharedRoom==null)return routes[currentRoute-1].title;
+   var names=new List<string>();
+   foreach(int section in sharedRoom){
+    var name=WildTitlePart(routes[section-1].title,false);
+    if(!names.Contains(name))names.Add(name);
+   }
+   return String.Join(" / ",names);
+  }}
   void ReadMappedLocation(string line){
    int map,index;
+   var previousRoom=sharedRoom;
+   sharedRoom=null;
    if(line==null||!int.TryParse(line.Substring(9),out map)||map<0||map>65535){currentRoute=0;return;}
    ReadRoutes();
    if(!mapRoutes.TryGetValue(map,out index)){currentRoute=0;return;}
-   if(currentRoute==index)return;
+   if(sharedRooms.TryGetValue(map,out sharedRoom)){
+    currentRoute=index;
+    routeSummary=UI.T("地点 ","Locations ")+sharedRoom.Count+"  ›";
+    return;
+   }
+   if(currentRoute==index&&previousRoom==null)return;
    currentRoute=index;
    var wild=new HashSet<string>();
    foreach(var entry in routes[index-1].entries)if(entry[0]=="W")wild.Add(entry[3]);
-   routeSummary=UI.T("野生 ","Wild ")+wild.Count+UI.T(" 种  ›"," species  ›");
+   routeSummary=CubeStats?UI.T("宝可梦 ","Pokémon ")+wild.Count+"  ›":UI.T("野生 ","Wild ")+wild.Count+UI.T(" 种  ›"," species  ›");
   }
   static string EncounterRestriction(string[] entry){
    return entry[1]=="never"?UI.T("不能异色","Never shiny"):"";
@@ -445,7 +467,12 @@ public partial class Pilot {
       foreach(string key in a[3].Split(',')){
        int map;if(int.TryParse(key,out map)){
         if(route.encounterMap<0)route.encounterMap=map;
-        mapRoutes[map]=routes.Count;
+        int first;
+        if(CubeStats&&mapRoutes.TryGetValue(map,out first)){
+         List<int> shared;
+         if(!sharedRooms.TryGetValue(map,out shared))sharedRooms.Add(map,shared=new List<int>{first});
+         shared.Add(routes.Count);
+        }else mapRoutes[map]=routes.Count;
        }
       }
      }else if(route!=null){
@@ -1818,7 +1845,7 @@ public partial class Pilot {
         text=route.title;
         if(ds&&route.entries.Count!=0)
          text=(route.entries[0][0]=="D"?UI.T("训练家  ","Trainer  "):UI.T("遇敌    ","Wild  "))+text;
-        if(currentRoute==i){
+        if(currentRoute==i||sharedRoom!=null&&sharedRoom.Contains(i)){
          ids.Insert(0,i);list.Items.Insert(0,UI.T("当前位置  ","Here  ")+route.title);continue;
         }
        }else if(text.IndexOf(needle,StringComparison.OrdinalIgnoreCase)<0)continue;

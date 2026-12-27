@@ -2178,9 +2178,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $shadowRow[33]=1
    $shadowRow[34]=900
    $shadowText=$shadowHint.Invoke($p,(,$shadowRow))
-   if($shadowText -notmatch 'Shadow ID 12' -or ($shadowText -match 'Shadow EXP 900') -ne ($code -eq 'GC6J')){throw "Shadow EXP $code"}
+   if($shadowText -notmatch 'Shadow ID 12' -or $shadowText -notmatch 'Shadow EXP 900'){throw "Shadow EXP $code"}
    $shadowRow[33]=2
-   if(($shadowHint.Invoke($p,(,$shadowRow)) -match 'Purified') -ne ($code -eq 'GC6J')){throw "Shadow state $code"}
+   if($shadowHint.Invoke($p,(,$shadowRow)) -notmatch 'Purified'){throw "Shadow state $code"}
    $gcReport=if($code -eq 'GC6J'){'stats 321 99 500'}else{'stats 321 99'}
    $gcRows=[string[]]@('10 0 0 0 0 0 0 0','','1 123 5 0 20 10 10 10 10 10 20 0 1 10 45 10 52 10 242 10','-','-','-','-','-','-','-1 -1 2 13 4 20 139 11 10',$gcReport)
    $p.UpdateTeam($gcRows,$null)

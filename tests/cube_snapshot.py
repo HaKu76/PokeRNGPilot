@@ -86,7 +86,12 @@ def replay(ram, script):
     assert {bag[i]: bag[i + 1] for i in range(3, len(bag), 3)} == pouch
     seconds = struct.unpack_from(">f", ram, base + 0x28)[0]
     wallet = struct.unpack_from(">III", ram, base + 0xAFC)
-    assert rows[10].split() == ["stats", *map(str, wallet), str(int(seconds))]
+    count = env.ReadValue16(base + 0x82B0)
+    entries = {env.ReadValue16(base + 0x82B4 + i * 12) & 0x3fff for i in range(count)}
+    assert entries == {196, 197} and count == 2
+    assert rows[10].split() == ["stats", *map(str, wallet), str(int(seconds)), str(count)]
+    scene = env.ReadValue32(0x464360 - 0x178)
+    assert [line for line in rows if line.startswith("location ")] == (["location 1"] if scene == 1 else [])
     assert ram[base + 0x8170] == 0 and rows[12] == "care 0 0 0 0"
     return "intro" if seconds < 1 else "field"
 
