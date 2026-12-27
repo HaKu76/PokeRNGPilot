@@ -1,6 +1,6 @@
 import ctypes as c
 import os, pathlib, struct
-lib=c.CDLL(os.environ.get('PILOT_DLL','build/Release/pilot_desktop.dll'))
+lib=c.CDLL(os.environ.get('PILOT_DLL','build/Nds/pilot_desktop.dll'))
 script=pathlib.Path('scripts/capture/capture.lua').read_bytes()
 assert lib.loadCapture(script,len(script))==1
 lib.predictPlatinum.restype=c.c_char_p
@@ -26,7 +26,12 @@ assert predict()=="busy"
 put(ctx+8,5)
 s=predict()
 assert 'Poke|X0|23301' in s and '53714 21931 41785 65428' in s,s
-assert len(s.splitlines())==14
+rows=[line.split('|') for line in s.splitlines()[4:]]
+assert [r[0] for r in rows]==['Poke','Great','Ultra','Quick','Timer','Net','Nest','Repeat',
+                              'DuskNight','DiveWater','DuskDay','DiveLand','Luxury','Premier','Heal','Master']
+assert all(len(r)==7 and int(r[5]) in range(5) and r[6]=='0' for r in rows)
+assert rows[0][3]=='4' and len(rows[0][4])==256 and rows[0][5]=='1'
+assert rows[-1]==['Master','AUTO','65536','0','','1','0']
 put(bs+0x2c,1)
 assert predict()=="unsupported"
 lib.endCapture()

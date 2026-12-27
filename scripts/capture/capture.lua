@@ -73,12 +73,12 @@ local function balls(m)
   local one = g4 and 10 or 4096
   local water = g4 and 11 or 10
   local net = m.type1 == water or m.type2 == water or m.type1 == 6 or m.type2 == 6
-  local nest = max(10, (g4 and 40 or 41) - m.level)
+  local nest = g4 and max(10,40-m.level) or (m.level>=30 and one or floor((41-m.level)*one/10))
   local list = {
     {"Poke", one}, {"Great", one * 1.5}, {"Ultra", one * 2},
     {"Quick", t == 0 and one * (g4 and 4 or 5) or one},
     {"Timer", min(4 * one, one + t * (g4 and 1 or 1229))},
-    {"Net", net and 3 * one or one}, {"Nest", round(nest * one / 10)},
+    {"Net", net and 3 * one or one}, {"Nest", nest},
     {"Repeat", m.caught and 3 * one or one},
     {"DuskNight", one * 3.5}, {"DiveWater", one * 3.5},
     {"DuskDay",one}, {"DiveLand",one}, {"Luxury",one}, {"Premier",one},
@@ -86,7 +86,7 @@ local function balls(m)
   }
   if m.hg then
     local function add(name, multiplier)
-      list[#list+1]={name,one*multiplier}
+      list[#list+1]={name,one*multiplier,false,nil,true}
     end
     add("Friend",1)
     add("Fast",1); add("Fast100",4)
@@ -100,8 +100,12 @@ local function balls(m)
 end
 M.balls = balls
 
-local function threshold4(m, bonus, adjustment)
+local function threshold4(m, bonus, adjustment, apricorn)
   local rate = max(1,min(255,rates[m.species]+(adjustment or 0)))
+  if apricorn then
+    rate = min(255, floor(rate * bonus / 10))
+    bonus = 10
+  end
   if m.safari then
     local stage = m.stage - 6
     rate = floor(rate * (2 + max(0, stage)) / (2 - min(0, stage)))
@@ -146,20 +150,21 @@ M.generate = generate
 -- Index starts at the first RNG call available for the capture procedure.
 -- With <=30 caught species the G5 game skips the critical capture roll.
 local function evaluate(gen, rolls, first, threshold, cc)
+  local start = first
   local critical = false
   if gen == 5 and cc ~= nil then
     critical = floor(rolls[first] / 256) < cc
     first = first + 1
   end
-  if threshold >= U16 then return true, critical, 0 end
+  if threshold >= U16 then return true, critical, 0, first - start end
   local checks = gen == 4 and 4 or critical and 1 or 3
   for i = 0, checks - 1 do
     if rolls[first + i] >= threshold then
-      if critical then return false, true, 1 end
-      return false, false, (gen == 5 and i == 2) and 3 or i
+      if critical then return false, true, 1, first - start + 1 end
+      return false, false, (gen == 5 and i == 2) and 3 or i, first - start + i + 1
     end
   end
-  return true, critical, critical and 1 or 3
+  return true, critical, critical and 1 or 3, first - start + checks
 end
 M.evaluate = evaluate
 
@@ -172,14 +177,20 @@ function M.predict(m, extra, power)
     local threshold, cc
     if ball[3] then threshold = U16
     elseif m.gen == 4 then
-      threshold = threshold4(m, ball[2],ball[4])
+      threshold = threshold4(m, ball[2],ball[4],ball[5])
     else
       threshold, cc = threshold5(m, ball[2], power)
       if m.dex <= 30 then cc = nil end
     end
-    local hit, critical, shakes = evaluate(m.gen, rolls, skip + 1, threshold, cc)
+    local hit, critical, shakes, calls = evaluate(m.gen, rolls, skip + 1, threshold, cc)
+    -- Gen IV forces success only after the shake loop with multiplier 0
+    -- (minimum threshold 16643). Gen V skips the procedure for Master Balls.
+    if ball[3] and m.gen == 4 then
+      local _, _, _, used = evaluate(4, rolls, skip + 1, threshold4(m, 0))
+      calls = used
+    end
     results[i] = {name=ball[1], threshold=threshold, cc=cc, hit=hit,
-                  critical=critical, shakes=shakes, bonus=ball[2]}
+                  critical=critical, shakes=shakes, bonus=ball[2], calls=calls}
   end
   return results, rolls, skip
 end
@@ -258,6 +269,121 @@ M.identify = identify
 
 local function ram(p)
   return p >= 0x02000000 and p < 0x02400000 and p % 4 == 0
+end
+-- Gen IV battle bag task callbacks by cartridge code and ROM revision.
+-- tests/tracker_capture_menu4.py derives these from the bag overlay.
+local bagTasks4 = {
+  ADAE={[5]=0x0221878d}, APAE={[5]=0x0221878d},
+  ADAJ={[0]=0x0221ab9d}, APAJ={[6]=0x0221ad0d},
+  CPUJ={[0]=0x0222595d}, CPUE={[0]=0x02226591},
+  IPKJ={[0]=0x02221b8d}, IPGJ={[0]=0x02221b8d},
+  IPKD={[0]=0x02222651}, IPGD={[0]=0x02222651},
+  IPKI={[0]=0x02222611}, IPGI={[0]=0x02222611},
+  IPKE={[0]=0x02222671,[10]=0x02222671}, IPGE={[0]=0x02222671,[10]=0x02222671},
+  IPKF={[0]=0x02222691}, IPGF={[0]=0x02222691},
+  IPKS={[0]=0x02222691}, IPGS={[0]=0x022226b1}
+}
+local function fits4(p,len) return p and ram(p) and p<=0x02400000-len end
+local function space4(bs,hg,r)
+  local party=r(bs+0x68)
+  if not fits4(party,8) then return false end
+  local count=r(party+4)
+  if count~=6 then return count>=1 and count<6 end
+  -- With a full party, only trust a canonical empty boxed record. Its
+  -- header is zero and the encrypted zero payload starts with 0000 E97E.
+  local pc=r(bs+0x64)
+  if not fits4(pc,0x12004) or r(pc+(hg and 0x12000 or 0))>=18 then return false end
+  local base,stride=hg and pc or pc+4,hg and 0x1000 or 0xff0
+  for box=0,17 do
+    for slot=0,29 do
+      local p=base+stride*box+136*slot
+      if r(p)==0 and r(p+4)==0 and r(p+8)==0xe97e0000 then return true end
+    end
+  end
+  return false
+end
+function M.menu4(g,r,w,b)
+  local versions=bagTasks4[g.code]
+  local callback=versions and versions[b(0x02fffe1e)]
+  if not callback then return nil end
+  local signature=(g.code=="ADAJ" or g.code=="APAJ") and 0x1c0cb510 or 0x4a3db510
+  if r(callback-1)~=signature then return 0 end
+  local bs,mgr=r(g.pointer),r(g.pointer+0x14)
+  if not fits4(bs,0x6c) or r(bs+0x44)~=2 then return 0 end
+  local kind,ctx=r(bs+0x2c),r(bs+0x30)
+  if (kind~=0 and kind~=256) or not fits4(ctx,12) or r(ctx+8)~=5 or (g.dp and b(ctx)~=7) then return 0 end
+  if not fits4(mgr,0x34+160*32) or w(mgr)~=160 or r(mgr+0x20)~=mgr+0x34 then return 0 end
+  local count,first=w(mgr+2),r(mgr+0x24)
+  if count<1 or count>160 or first~=mgr+0x34+160*4 then return 0 end
+  local prev,task,ui=mgr+4,r(mgr+0x0c)
+  for _=1,count do
+    if task<first or task>=first+160*0x1c or (task-first)%0x1c~=0 or
+       r(task)~=mgr or r(task+4)~=prev then return 0 end
+    if r(task+0x14)==callback then
+      if ui or r(task+0x0c)~=100 or r(task+0x18)~=0 then return 0 end
+      ui=r(task+0x10)
+    end
+    prev,task=task,r(task+8)
+  end
+  if task~=mgr+4 or not fits4(ui,0x115c) or b(ui+0x114a)~=3 or b(ui+0x114d)~=2 then return 0 end
+  local args,cursor=r(ui),r(ui+0x34)
+  if not fits4(args,0x31) or r(args)~=bs or r(args+0x10)~=0 or b(args+0x26)~=0 then return 0 end
+  if b(args+0x22)~=0 or b(args+0x23)~=0 or b(args+0x24)~=0 then return 0 end
+  if not fits4(cursor,10) or b(cursor+8)~=1 or b(cursor+9)~=0 then return 0 end
+  -- The result and last-used item in args are stale until confirmation.
+  local col,page,size=b(args+0x29),b(args+0x2e),b(ui+0x1151)
+  local index=col+page*6
+  if size>36 or col>=6 or index>=size or b(ui+0x1156)~=floor((size-1)/6) then return 0 end
+  local slot=ui+0x15c+4*index
+  local item,quantity=w(slot),w(slot+2)
+  local hg=g.name=="HG" or g.name=="SS"
+  if quantity<1 or quantity>999 or not ((item>=1 and item<=16) or (hg and item>=492 and item<=499)) then return 0 end
+  return space4(bs,hg,r) and item or 0
+end
+
+-- Gen V battle bag tasks, verified by tests/tracker_capture_menu5.py.
+-- The last item used is written after confirmation. Only trust an active
+-- two-choice prompt with Use selected, a live stack and no restrictions.
+local bagTasks = {
+  IRB={F=0x220aea0,D=0x220ae60,I=0x220ae20,S=0x220aee0,O=0x220af20,J=0x220ad20},
+  IRA={F=0x220aec0,D=0x220ae80,I=0x220ae40,S=0x220aee0,O=0x220af40,J=0x220ad40},
+  IRE={F=0x21f4260,D=0x21f4180,I=0x21f4140,S=0x21f4200,O=0x21f4240,J=0x21f3bc0},
+  IRD={F=0x21f4280,D=0x21f41a0,I=0x21f4180,S=0x21f4220,O=0x21f4280,J=0x21f3be0}
+}
+function M.menu5(g,r,w,b)
+  local game,lang=g.code:sub(1,3),g.code:sub(4)
+  local address=bagTasks[game] and bagTasks[game][lang]
+  if not address then return nil end
+  local function fits(p,len) return p and ram(p) and p<=0x02400000-len end
+  local ptr=r(address)
+  if not fits(ptr,4) then return 0 end
+  local mgr=r(ptr)
+  if not fits(mgr,0xb8+32*0x1c) or r(mgr)~=32 or r(mgr+0x28)~=mgr+0xb8 then return 0 end
+  local count=r(mgr+4)
+  if count<1 or count>32 then return 0 end
+  local callback=address+((game=="IRB" or game=="IRA") and 0x19f5 or 0x1a05)-(lang=="J" and 4 or 0)
+  local task=r(mgr+0x10)
+  for _=1,count do
+    if not task or task<mgr+0xb8 or task>=mgr+0xb8+32*0x1c or
+       (task-mgr-0xb8)%0x1c~=0 or r(task)~=mgr then return 0 end
+    if r(task+0x14)==callback and r(task+0x0c)==100 then
+      local ui=r(task+0x10)
+      if not fits(ui,0x53c) or b(ui+0x530)~=6 or b(ui+0x533)~=2 or r(task+0x18)~=0 then return 0 end
+      local args,cursor=r(ui),r(ui+0x144)
+      if not fits(args,0x3e) or not fits(cursor,14) or b(cursor+13)~=0 then return 0 end
+      if b(args+0x28)~=0 or r(args+0x20)~=0 or r(args+0x24)~=0 then return 0 end
+      local col,page=w(args+0x34),w(args+0x3c)
+      local size=b(ui+0x537)
+      if size>36 or col>=6 or col+6*page>=size or b(ui+0x53b)~=floor((size-1)/6) then return 0 end
+      local slot=ui+0x270+4*(col+6*page)
+      local item,quantity=w(slot),w(slot+2)
+      if not ((item>=1 and item<=16) or (item>=492 and item<=500) or item==576) or
+         quantity<1 or quantity>999 then return 0 end
+      return item
+    end
+    task=r(task+8)
+  end
+  return 0
 end
 local function validMon(m)
   return m.species >= 1 and m.species <= (m.gen == 4 and 493 or 649)
@@ -425,7 +551,7 @@ function M.hitMap(m, selected, power, skip)
     local ball=balls(future)[selected]
     if not ball then return "" end
     local threshold,cc
-    if m.gen==4 then threshold=threshold4(m,ball[2],ball[4])
+    if m.gen==4 then threshold=threshold4(m,ball[2],ball[4],ball[5])
     else
       threshold,cc=threshold5(m,ball[2],power)
       if m.dex<=30 then cc=nil end
@@ -458,11 +584,12 @@ function M.capture(read8,read16,read32,selected,offset,power,dpSkip)
   if not p then return "calibrate" end
   local lines = {fmt("#%03d    Lv.%d    HP %d / %d    T%d",m.species,m.level,m.hp,m.maxhp,m.turns+1),
                  p.seed.."    +"..p.skip,p.target,p.rolls}
-  for _,row in ipairs(p.rows) do
-    lines[#lines+1] = row.name.."|"..M.resultText(row).."|"..row.threshold.."|"..row.advance
-  end
-  if not p.chosen.hit and not m.safari and p.rows[selected] then
-    lines[4+selected]=lines[4+selected].."|"..M.hitMap(m,selected,power,p.skip)
+  local check = g.gen == 5 and M.menu5 or M.menu4
+  local menu = check(g,read32,read16,read8) or -1
+  for i,row in ipairs(p.rows) do
+    local map = i == selected and not row.hit and not m.safari and M.hitMap(m,selected,power,p.skip) or ""
+    local fields={row.name,M.resultText(row),row.threshold,row.advance,map,row.calls,menu}
+    lines[#lines+1] = table.concat(fields,"|")
   end
   return table.concat(lines,"\n")
 end

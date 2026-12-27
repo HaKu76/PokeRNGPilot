@@ -235,34 +235,111 @@ path.write_text(s,'utf8')
 # Hold the planned DS keys until the game builds its initial PID seed.
 path = qt / "EmuThread.cpp"
 s = '#include <QFile>\n' + path.read_text('utf8')
-s="#include <QSaveFile>\n#include <QDateTime>\n#include <QSharedMemory>\n#include <QCoreApplication>\n#include <atomic>\n#include <new>\n"+s
+s="#include <QSaveFile>\n#include <QDateTime>\n#include <QSharedMemory>\n#include <QCoreApplication>\n#include <QMutexLocker>\n#include <atomic>\n#include <cstddef>\n#include <new>\n"+s
+anchor = 'using namespace melonDS;'
+assert s.count(anchor)==1
+s=s.replace(anchor,anchor+'''
+
+namespace {
+struct PilotHistory {
+    std::atomic<quint64> latest{}, cursor{}, samples[4096]{}, delays[4096]{}, speedTag{0x49444634}, speed{}, rtcTag{0x52544334}, rtcShift{}, rtcEdge{}, sides{};
+    std::atomic<quint64> stepTag{0x43545031}, stepReady{}, stepRequest{};
+
+    enum Step { Idle, Advance, Confirm };
+    void disarm() {
+        stepReady.store(0);
+        stepRequest.exchange(0);
+    }
+
+    Step poll(bool paused, quint32 ticks, quint32 now) {
+        const quint64 published=cursor.load(std::memory_order_acquire);
+        if (!paused || (published>>48)!=0x4454 || quint32(published)!=ticks) {
+            disarm();
+            return Idle;
+        }
+        // Do not accept a request written before the first paused snapshot
+        // or during the preceding step, even when the tick happens to match.
+        if (stepReady.load()!=published) {
+            stepRequest.exchange(0);
+            stepReady.store(published);
+            return Idle;
+        }
+        const quint64 request=stepRequest.exchange(0);
+        const quint32 stamp=quint32(request>>32);
+        if (!request || quint32(request)!=ticks || ((now-stamp)&0x7fffffffu)>=250)
+            return Idle;
+        stepReady.store(0);
+        return (stamp & 0x80000000u) ? Confirm : Advance;
+    }
+};
+static_assert(std::atomic<quint64>::is_always_lock_free);
+static_assert(offsetof(PilotHistory,stepTag)==8200*8);
+static_assert(offsetof(PilotHistory,stepReady)==8201*8);
+static_assert(offsetof(PilotHistory,stepRequest)==8202*8);
+static_assert(sizeof(PilotHistory)==8203*8);
+thread_local PilotHistory* pilotHistory=nullptr;
+thread_local bool pilotCurrent=false;
+}
+''')
+anchor='    while (emuStatus != emuStatus_Exit)'
+assert s.count(anchor)==1
+s=s.replace(anchor,'''    unsigned pilotTicks=0;
+    quint32 previousFrame=0;
+    bool pilotGuard=qEnvironmentVariableIsSet("PRP_DS5") && qEnvironmentVariableIsSet("PRP_BOOT_CLOCK") && qEnvironmentVariableIntValue("PRP_SEED_ADDR") > 0;
+''' + anchor)
+anchor='        if (emuStatus == emuStatus_Running || emuStatus == emuStatus_FrameStep)'
+assert s.count(anchor)==1
+s=s.replace(anchor,'''        PilotHistory::Step pilotStep=PilotHistory::Idle;
+        if (pilotHistory) {
+            // Sample input and queued commands first. Never step over a modal
+            // pause, a load/reset, manual input or a native frame-step.
+            QMutexLocker lock(&msgMutex);
+            const bool ready=emuStatus==emuStatus_Paused && emuPauseStack==1 &&
+                emuActive && pilotCurrent && !pilotGuard && msgQueue.empty() &&
+                emuInstance->inputMask==0xfff && !emuInstance->isTouching && !emuInstance->hotkeyMask &&
+                emuInstance->nds && emuInstance->nds->IsRunning() && !emuInstance->nds->IsLidClosed() &&
+                emuInstance->nds->NumFrames==previousFrame && !videoSettingsDirty &&
+                !emuInstance->nds->GPU.GetRenderer3D().NeedsShaderCompile();
+            pilotStep=pilotHistory->poll(ready,pilotTicks,ready ? quint32(QDateTime::currentMSecsSinceEpoch()) : 0);
+            if (pilotStep!=PilotHistory::Idle) emuStatus=emuStatus_FrameStep;
+        }
+
+''' + anchor)
+anchor='        Message msg = msgQueue.dequeue();'
+assert s.count(anchor)==1
+s=s.replace(anchor,anchor+'''
+        if (pilotHistory) {
+            pilotHistory->disarm();
+            // A loaded state may have exactly the same NumFrames. Require
+            // a fresh native frame before accepting the next Pilot step.
+            if (msg.type==msg_EmuReset || msg.type==msg_EmuStop || msg.type==msg_LoadState ||
+                msg.type==msg_UndoStateLoad || msg.type==msg_ImportSavefile || msg.type==msg_BootROM ||
+                msg.type==msg_BootFirmware || msg.type==msg_InsertCart || msg.type==msg_EjectCart)
+                pilotCurrent=false;
+        }''')
 anchor = 'emuInstance->nds->SetKeyMask(emuInstance->inputMask);'
 assert s.count(anchor)==1
 s=s.replace(anchor,'''static thread_local unsigned pilotHeld = qEnvironmentVariableIntValue("PRP_BOOT_KEYS") & 4095;
-            static thread_local unsigned pilotTicks = 0;
             bool pilotFast = false;
-            static thread_local bool pilotGuard = qEnvironmentVariableIsSet("PRP_DS5") && qEnvironmentVariableIsSet("PRP_BOOT_CLOCK") && qEnvironmentVariableIntValue("PRP_SEED_ADDR") > 0;
-            const bool pilotTouch = !pilotGuard && emuInstance->isTouching;
-            const unsigned pilotInput = pilotGuard ? (0xfffu & ~pilotHeld) : emuInstance->inputMask;
+            const bool pilotTouch = !pilotGuard && pilotStep==PilotHistory::Idle && emuInstance->isTouching;
+            const unsigned pilotInput = pilotStep==PilotHistory::Confirm ? 0xffeu :
+                pilotStep==PilotHistory::Advance ? 0xfffu :
+                pilotGuard ? (0xfffu & ~pilotHeld) : emuInstance->inputMask;
             emuInstance->nds->SetKeyMask(pilotInput);''')
 s=s.replace('if (emuInstance->isTouching)', 'if (pilotTouch)')
 anchor='nlines = emuInstance->nds->RunFrame();'
 assert s.count(anchor)==1
 s=s.replace(anchor,anchor+'''
+                if (pilotStep==PilotHistory::Confirm) emuInstance->nds->SetKeyMask(0xfffu);
                 static thread_local const int addr = qEnvironmentVariableIntValue("PRP_SEED_ADDR");
                 static thread_local const QString logPath = qEnvironmentVariable("PRP_FRAME_LOG");
                 ++pilotTicks;
                 // The pilot requests a lower-screen sample only during a save sequence.
                 static thread_local const QString session=qEnvironmentVariable("PRP_DS_SESSION");
                 // Slot zero keeps the legacy snapshot. Publish the history cursor last.
-                struct PilotHistory {
-                    std::atomic<quint64> latest{}, cursor{}, samples[4096]{}, delays[4096]{}, speedTag{0x49444634}, speed{}, rtcTag{0x52544334}, rtcShift{}, rtcEdge{}, sides{};
-                };
-                static_assert(sizeof(PilotHistory)==8200*8);
                 if (!session.isEmpty()) {
                     static thread_local QSharedMemory block;
-                    static thread_local PilotHistory* history=nullptr;
-                    static thread_local quint32 previousFrame=0;
+                    auto& history=pilotHistory;
                     static thread_local quint16 epoch=0;
                     if (pilotTicks==1) {
                         block.setNativeKey(QStringLiteral("PokeRNGPilot.NDS.%1").arg(QCoreApplication::applicationPid()));
@@ -305,7 +382,7 @@ s=s.replace(anchor,anchor+'''
                         }
                         const quint64 keys=((~pilotInput)&4095)|(pilotTouch?4096:0);
                         const quint32 frame=emuInstance->nds->NumFrames;
-                        if (frame!=previousFrame+1) ++epoch;
+                        if (frame!=previousFrame+1 || (!pilotCurrent && pilotTicks>1)) ++epoch;
                         previousFrame=frame;
                         const quint64 value=(keys<<32)|frame;
                         history->samples[pilotTicks&4095].store((quint64(pilotTicks&65535)<<48)|value,
@@ -360,6 +437,7 @@ s=s.replace(anchor,anchor+'''
                         }
                         history->cursor.store((quint64(0x4454)<<48)|(quint64(epoch)<<32)|pilotTicks,
                                               std::memory_order_release);
+                        pilotCurrent=true;
                     }
                 }
                 if (addr>0 && !session.isEmpty() && pilotTicks%8==0 && QFile::exists(session+".sample")) {
@@ -403,4 +481,11 @@ s=s.replace(anchor,anchor+'''
 anchor='bool enablefastforward = emuInstance->hotkeyDown(HK_FastForward) | emuInstance->fastForwardToggled;'
 assert s.count(anchor)==1
 s=s.replace(anchor,anchor[:-1]+' | pilotFast;')
+anchor='if (emuInstance->doAudioSync && !(fastforward || slowmo))'
+assert s.count(anchor)==1
+# The audio device stays paused. Waiting for its callback can stall for
+# 500 ms, and queued audio would otherwise play upon manual resume.
+s=s.replace(anchor,'''if (pilotStep!=PilotHistory::Idle)
+                emuInstance->nds->SPU.DrainOutput();
+            else ''' + anchor)
 path.write_text(s,'utf8')

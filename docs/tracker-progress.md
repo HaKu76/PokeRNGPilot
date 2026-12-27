@@ -30,9 +30,9 @@
 - [x] N06 训练家反查及分支切换 | tests/TrackerTrainerBranches.cs，对照 SearchScreen、RivalOverviewScreen，九版核对自动及全部分支、跨档隔离、招式和特性反查、多头像跳转和返回。
 - [x] N07 背包与徽章页 | tests/TrackerNdsBag.cs，对照 MainScreen、Program 和 MemoryAddresses，九版检查药品、树果、翻页、窄窗和徽章。心金魂银以合成内存验证联盟事件和地区切换，未作实机验证。
 - [x] N08 统计记录与设置页 | tests/TrackerNdsRecords.cs，对照 StatisticsScreen、TrackedPokemonScreen 和设置页。九版中英文、300/355 宽验证记录前缀查找、悬停更新、统计图翻页和下钻、图鉴返回、设置缩放与取消、TSV 去重和训练家切换。
-- [ ] N09 四代捕捉操作与实际 RNG 调用次数核对
-- [ ] N10 五代捕捉操作与实际 RNG 调用次数核对
-- [ ] N11 捕捉自动过帧与误操作保护
+- [x] N09 四代捕捉操作与实际 RNG 调用次数核对 | tests/tracker_capture4.py 和 tracker_capture_menu4.py 核对 20 个原盘修订版，29,524 个投球用例，含后续位置、圆柑球和大师球。TrackerCapture.cs 回放白金连续三次变化及中断重试。仅测投球函数和菜单，整回合以实测为准。
+- [x] N10 五代捕捉操作与实际 RNG 调用次数核对 | tests/tracker_capture5.py 和 tracker_capture_menu5.py 核对 24 个非韩版原盘的 1,536 个投球用例、暴击分支、菜单光标和库存。战斗参数为构造值。未核对的版本只提示玩家手动确认。
+- [x] N11 捕捉自动过帧与误操作保护 | tests/tracker_capture_step.py 检查暂停单步、输入互斥、读档与过期请求。tests/TrackerCapture.cs 回放钻石珍珠逐帧复核和停手，九版中英文检查投球前球种、对手、未捕获及入队。仅钻石珍珠在使用画面自动过帧，投球另行确认。
 
 ## NGC 和 3DS 面板
 
@@ -121,3 +121,4 @@
 | 09 四至七代游戏统计、徽章、Stamps 和背包 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P08 P11 P14 P17 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 B01 B02 B04 B05 B06 B07 B08 B11 B12 | 81 | 9 | 0 |
 | 10 3DS 对手、换人及战斗形态 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P07 P08 P10 P11 P13 P14 P16 P17 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 6 | 0 |
 | 11 3DS 地图与当地训练家、四代累计对战和交换 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 13 | 0 |
+| 12 四五代捕捉判定与投球保护 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 N09 N10 N11 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 3 | 0 |

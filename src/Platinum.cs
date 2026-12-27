@@ -2,6 +2,7 @@
 using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.IO;
+using System.IO.MemoryMappedFiles;
 using System.Windows.Forms;
 using System.Drawing;
 
@@ -137,6 +138,46 @@ internal sealed class CaptureHistory {
  }
 }
 
+// In Diamond and Pearl the bag can keep advancing the RNG. After pausing,
+// require the exact next emulator tick and check the remaining RNG distance.
+// A frame step never carries a key. Only the separate confirmation requests A.
+internal sealed class CaptureSteps {
+ public enum Result { Wait,Step,Hit,Stop }
+ public readonly string Target;
+ public int Remaining{get;private set;}
+ ulong previous;
+ uint seed;
+ int idle,frames;
+ DateTime deadline=DateTime.UtcNow.AddSeconds(2);
+ public CaptureSteps(string target){Target=target;}
+ public Result Poll(string target,ulong frame,uint state,int needed,bool hit){
+  if(target==null||Target!=target||DateTime.UtcNow>deadline||needed<0||needed>1024||hit!=(needed==0))return Result.Stop;
+  if(frame==0||frame==previous)return Result.Wait;
+  if(frame>>48!=0x4454||++frames>4096)return Result.Stop;
+  if(previous!=0){
+   if(frame>>32!=previous>>32||(uint)frame!=unchecked((uint)previous+1)||needed>Remaining)return Result.Stop;
+   if(needed==Remaining){if(++idle>24)return Result.Stop;}
+   else idle=0;
+   for(int n=needed;n<Remaining;n++)seed=Pilot.NextSeed(seed);
+   if(seed!=state)return Result.Stop;
+  }
+  deadline=DateTime.UtcNow.AddSeconds(1);
+  previous=frame;seed=state;Remaining=needed;
+  return hit?Result.Hit:Result.Step;
+ }
+ public static ulong Cursor(MemoryMappedViewAccessor view){
+  if(view==null||view.Capacity<8203*8||view.ReadUInt64(8200*8)!=0x43545031)return 0;
+  ulong frame=view.ReadUInt64(8201*8);
+  return frame>>48==0x4454&&frame==view.ReadUInt64(8)?frame:0;
+ }
+ public static bool Send(MemoryMappedViewAccessor view,ulong frame,bool confirm){
+  if(frame==0||frame!=Cursor(view)||view.ReadUInt64(8202*8)!=0)return false;
+  ulong ms=(ulong)(DateTime.UtcNow.Ticks/TimeSpan.TicksPerMillisecond-62135596800000L);
+  view.Write(8202*8,((ms&0x7fffffffu)<<32)|(uint)frame|(confirm?1UL<<63:0));
+  return true;
+ }
+}
+
 internal sealed class CapturePanel:DsTool {
  readonly CaptureStability stable=new CaptureStability();
  readonly CaptureHistory history=new CaptureHistory();
@@ -188,16 +229,17 @@ internal sealed class CapturePanel:DsTool {
   lastGap=reason;
   LogCapture("gap","",0,previousSeed,reason,null);
  }
- void RecordChange(string identity,int turn,ulong state,string[] rows,string[] snapshot){
+ bool RecordChange(string identity,int turn,ulong state,string[] rows,string[] snapshot){
   lastGap=null;
-  if(!stable.Ready(identity,turn,state)&&!manualSample){
-   if(!Program.DebugMode)return;
+  bool ready=stable.Ready(identity,turn,state);
+  if(!ready&&!manualSample){
+   if(!Program.DebugMode)return false;
    string signature=identity+" "+turn+" "+state;
    if(signature!=lastSample){
     LogCapture("sample",identity,turn,state.ToString(gen5?"X16":"X8"),"",snapshot);
     lastSample=signature;
    }
-   return;
+   return false;
   }
   measured=advances.Observe(identity,turn,state,gen5);
   var text=history.Compare(identity,turn,state,measured,rows,tracker.CaptureMove,tracker.Item);
@@ -205,11 +247,11 @@ internal sealed class CapturePanel:DsTool {
    measured=0;text=UI.T("读数未变","Unchanged");
   }
   manualSample=false;
-  if(text==null)return;
+  if(text==null)return ready;
   string seedHex=state.ToString(gen5?"X16":"X8");
   if(text==""){
    lastTurn=turn;LogCapture("start",identity,turn,seedHex,"",snapshot);previousSeed=seedHex;
-   changes.Items.Clear();actionTag.SelectedIndex=0;sentBall=null;return;
+   changes.Items.Clear();actionTag.SelectedIndex=0;sentBall=null;return ready;
   }
   if(sentBall!=null){
    text=UI.T("投球按键 · ","Throw input · ")+sentBall+" · "+text;
@@ -223,6 +265,7 @@ internal sealed class CapturePanel:DsTool {
   changes.Items.Insert(0,item);
   if(changes.Items.Count>128)changes.Items.RemoveAt(128);
   changes.EnsureVisible(0);
+  return ready;
  }
  int lastTurn;
  internal static string Plan(string map,ListView.ListViewItemCollection samples){
@@ -244,7 +287,8 @@ internal sealed class CapturePanel:DsTool {
     string path=prior.Value+(step==1?"":" → ")+action.Replace("投球按键 · ","投 ").Replace("Throw input · ","Throw ").Replace("标记 · ","").Replace("Tag · ","").Split('·')[0].Trim()+" +"+delta;
     next[key]=path;
     int index=(map.Length==256?0:turns*256)+(total-1)/4;
-    if(("0123456789ABCDEF".IndexOf(map[index])&(1<<((total-1)%4)))!=0)return path;
+    int hits="0123456789ABCDEF".IndexOf(map[index]);
+    if(hits>=0&&(hits&(1<<((total-1)%4)))!=0)return path;
    }
    paths=next;
   }
@@ -300,15 +344,29 @@ internal sealed class CapturePanel:DsTool {
   Reflow();previous=Rectangle.Empty;
  }
  readonly Process game;
- string last;
+ string last,lastFoe;
+ bool sampled;
+ int commandTurn,throwTurn;
  bool docking=true;
  readonly Label caption=new Label{Text=UI.T("偏移值","Offset")};
  readonly string[] names={UI.T("精灵球","Poké Ball"),UI.T("超级球","Great Ball"),UI.T("高级球","Ultra Ball"),UI.T("先机球","Quick Ball"),UI.T("计时球","Timer Ball"),UI.T("捕网球","Net Ball"),UI.T("巢穴球","Nest Ball"),UI.T("重复球","Repeat Ball"),UI.T("黑暗球 · 夜间或洞穴","Dusk · night/cave"),UI.T("潜水球 · 水上或钓鱼","Dive · water"),
   UI.T("黑暗球 · 其他","Dusk · other"),UI.T("潜水球 · 其他","Dive · other"),UI.T("豪华球","Luxury"),UI.T("纪念球","Premier"),UI.T("治愈球","Heal"),UI.T("大师球","Master"),
   UI.T("友友球","Friend"),UI.T("速度球 · 种速<100","Fast · base <100"),UI.T("速度球 · 种速≥100","Fast · base ≥100"),
-  UI.T("等级球 · 不高于对手","Level · ≤ foe"),UI.T("等级球 · 高于且<2倍","Level · higher <2×"),UI.T("等级球 · 2至不足4倍","Level · 2–<4×"),UI.T("等级球 · ≥4倍","Level · ≥4×"),
+  UI.T("等级球 · ×1","Level · ×1"),UI.T("等级球 · ×2","Level · ×2"),UI.T("等级球 · ×4","Level · ×4"),UI.T("等级球 · ×8","Level · ×8"),
   UI.T("诱饵球 · 非钓鱼","Lure · other"),UI.T("诱饵球 · 钓鱼","Lure · fishing"),UI.T("沉重球","Heavy"),UI.T("甜蜜球 · 其他","Love · other"),UI.T("甜蜜球 · 同种异性","Love · pair"),UI.T("月亮球 · 其他","Moon · other"),UI.T("月亮球 · 月之石家族","Moon · family")};
  int selection;
+ // The two Dusk and Dive rows share item IDs but retain separate field conditions.
+ static readonly int[] ballItems={4,3,2,15,10,6,8,9,13,7,13,7,11,12,14,1,
+  497,492,492,493,493,493,493,494,494,495,496,496,498,498};
+ internal string Channel;
+ readonly Button advance=new Button{Text=UI.T("自动过帧","Advance"),FlatStyle=FlatStyle.Flat,Enabled=false};
+ readonly Library.AutoSound sound=new Library.AutoSound();
+ MemoryMappedViewAccessor frames;
+ CaptureSteps aim;
+ string target;
+ int needed;
+ uint menuSeed;
+ bool advanceHit;
  readonly CheckBox follow=new CheckBox{Text=UI.T("跟随窗口","Follow window"),Checked=true,AutoSize=true};
  internal CapturePanel(Process game,Icon icon,string id){
   this.game=game;keyA=Pilot.SharedMap()[0];code=id;reader=new PlatinumRam(game,id);
@@ -411,7 +469,12 @@ internal sealed class CapturePanel:DsTool {
   steps.ParametersAt(124);
   confirm.SetBounds(16,190,296,42);confirm.Anchor=detail.Anchor;
   tracker.Dock=DockStyle.Bottom;tracker.Height=234;
-  showTeam.SetBounds(16,196,120,32);steps.PinActions(confirm);
+  showTeam.SetBounds(16,196,120,32);
+  if(dp){
+   tools.Controls.Add(advance);
+   advance.Click+=(o,e)=>ToggleAdvance();
+   steps.PinActions(confirm,advance,showTeam);
+  }else steps.PinActions(confirm);
   Shown+=(o,e)=>tools.Show(this);
   tools.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;BeginInvoke(new Action(Close));}};
   showTeam.Click+=(o,e)=>ToggleTeam(true);tracker.ClosePanel=()=>ToggleTeam(false);
@@ -429,6 +492,56 @@ internal sealed class CapturePanel:DsTool {
   }
   tick.Tick+=(o,e)=>RefreshBattle();tick.Start();
   FormClosed+=(o,e)=>{tick.Dispose();endCapture();};
+  Disposed+=(o,e)=>{CancelStep();sound.Dispose();if(frames!=null)frames.Dispose();};
+ }
+ bool ConnectFrames(){
+  if(frames==null&&game!=null&&!game.HasExited){
+   try{
+    using(var map=MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+game.Id,MemoryMappedFileRights.ReadWrite))
+     frames=map.CreateViewAccessor(0,0,MemoryMappedFileAccess.ReadWrite);
+   }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+  }
+  return frames!=null&&frames.Capacity>=8203*8&&frames.ReadUInt64(8200*8)==0x43545031;
+ }
+ void CancelStep(){
+  if(aim!=null&&frames!=null)frames.Write(8202*8,0UL);
+  aim=null;
+ }
+ void EndAdvance(bool hit){
+  CancelStep();
+  table.Enabled=offset.Enabled=option.Enabled=true;
+  advance.Text=UI.T("自动过帧","Advance");
+  advance.Enabled=false;tick.Interval=125;last=null;
+  if(hit){
+   sound.Hit(this,code,null);
+   detail.Text=UI.T("已暂停，请核对球种后确认投球。","Paused. Check the ball before confirming.");
+  }else{
+   sound.Dispose();
+   detail.Text=UI.T("过帧已停止，请核对投球画面。","Stopped. Check the throw prompt.");
+  }
+ }
+ void ToggleAdvance(){
+  if(aim!=null){EndAdvance(false);return;}
+  if(!dp||pending||last==null||target==null||needed<1||needed>1024)return;
+  if(!ConnectFrames()||String.IsNullOrEmpty(Channel)){
+   detail.Text=UI.T("请更新 melonDS","Update melonDS.");return;
+  }
+  try{
+   if(CaptureSteps.Cursor(frames)==0)File.WriteAllText(Channel+".pause","1");
+  }catch(IOException){return;}catch(UnauthorizedAccessException){return;}
+  aim=new CaptureSteps(target);
+  advance.Text=UI.T("停止","Stop");
+  table.Enabled=offset.Enabled=option.Enabled=actionTag.Enabled=finishSample.Enabled=confirm.Enabled=false;
+  tick.Interval=20;
+  sound.Start(this,game);
+ }
+ void ContinueAdvance(ulong frame){
+  if(aim==null)return;
+  var result=aim.Poll(target,frame,menuSeed,needed,advanceHit);
+  if(result==CaptureSteps.Result.Step){
+   detail.Text=UI.T("距离目标还需 ","Remaining RNG calls  ")+needed+UI.T(" 次 RNG 调用","");
+   if(!CaptureSteps.Send(frames,frame,false))EndAdvance(false);
+  }else if(result!=CaptureSteps.Result.Wait)EndAdvance(result==CaptureSteps.Result.Hit);
  }
  void SaveSettings(){
   last=null;confirm.Enabled=false;
@@ -479,8 +592,9 @@ internal sealed class CapturePanel:DsTool {
   return n;
  }
  async void ConfirmThrow(){
-  if(!confirm.Enabled||pending||game.HasExited||last==null)return;
+  if(!confirm.Enabled||pending||aim!=null||game.HasExited||last==null)return;
   confirm.Enabled=false;
+  ulong paused=ConnectFrames()?CaptureSteps.Cursor(frames):0;
   game.Refresh();
   var h=game.MainWindowHandle;
   if(h==IntPtr.Zero||IsIconic(h)||!SetForegroundWindow(h)||GetForegroundWindow()!=h||
@@ -488,14 +602,21 @@ internal sealed class CapturePanel:DsTool {
    last=null;detail.Text=UI.T("战斗状态已变，请重新选择。","Battle state changed.");return;
   }
   members=party.Nds(ram);previousCount=PartyCount();expected=Person(members[8]);
-  if(expected!=null&&!last.StartsWith("#"+int.Parse(expected.Split()[0]).ToString("D3")+" "))expected=null;
+  if((!dp&&!sampled)||expected==null||expected!=lastFoe||commandTurn<1){
+   last=null;detail.Text=UI.T("对手已变，请重新核对。","Check the new opponent.");return;
+  }
   int scan=1|((int)MapVirtualKey((uint)keyA,0)<<16);
-  if(game.HasExited||game.MainWindowHandle!=h||GetForegroundWindow()!=h||!PostMessage(h,0x100,(IntPtr)keyA,(IntPtr)scan)){
+  if(game.HasExited||game.MainWindowHandle!=h||GetForegroundWindow()!=h||
+     (paused!=0?!CaptureSteps.Send(frames,paused,true):!PostMessage(h,0x100,(IntPtr)keyA,(IntPtr)scan))){
    detail.Text=UI.T("按键发送失败","Key unavailable");last=null;return;
   }
   sentBall=safari?UI.T("狩猎球","Safari Ball"):names[selection];
-  pending=true;verified=null;sent=DateTime.UtcNow;
+  pending=true;verified=null;sent=DateTime.UtcNow;throwTurn=commandTurn;
   string[] throwSnapshot=last.Split('\n');
+  if(paused!=0){
+   LogCapture("input",expected,0,throwSnapshot[1].Split(' ')[0],"A",throwSnapshot);
+   return;
+  }
   try{await System.Threading.Tasks.Task.Delay(52);}
   finally{
    if(!game.HasExited)PostMessage(h,0x101,(IntPtr)keyA,new IntPtr(unchecked(scan|(int)0xc0000000)));
@@ -519,74 +640,130 @@ internal sealed class CapturePanel:DsTool {
  }
  void UpdateReadings(){
   readings.Text=seed.Text+"\n"+UI.T("偏移值  ","Offset  ")+offset.Value+
-   UI.T("     上帧  ","     Last RNG change  ")+(measured<0?"—":"+"+measured);
+   UI.T("     RNG 调用次数  ","     RNG calls  ")+(measured<0?"—":"+"+measured);
  }
  void RefreshBattle(){
   if(game.HasExited){Close();return;}
   if(docking)Place(game,follow,tools);
+  ulong frame=CaptureSteps.Cursor(frames);
   string[] battleRows=null;
   string result="connecting";
   if(reader.Snapshot(ram)){
-   tick.Interval=125;
+   tick.Interval=aim==null?125:20;
    members=party.Nds(ram);
    battleRows=party.NdsPanel(ram,members);
    if(tracker.Visible)tracker.UpdateNdsTeam(battleRows,game);
    uint ids;
    trainer.Text=uint.TryParse(members[1],out ids)&&ids!=0?String.Format("TID {0:D5}   SID {1:D5}",ids&65535,ids>>16):code;
    result=Predict();
-   if(pending){
-    bool found=false;
-    if(expected!=null&&previousCount>0&&PartyCount()>previousCount)
-     for(int j=2;j<=7;j++)if(Person(members[j])==expected)found=true;
-    if(found||DateTime.UtcNow-sent>TimeSpan.FromSeconds(35)){
-     LogCapture(found?"caught":"unverified",expected,0,"","",null);
-     pending=false;last=null;
-     verified=found?UI.T("捕捉成功，已核对队伍 PID","Party PID verified"):UI.T("未能核对队伍，请检查游戏结果","Check the outcome in game");
-    }
-   }
-  }else{tick.Interval=900;tracker.UpdateNdsTeam(PartyReader.Empty(),game);trainer.Text=code;pending=false;verified=null;}
-  if(last==result&&!pending)return;
-  last=result;
+  }else{
+   tick.Interval=900;tracker.UpdateNdsTeam(PartyReader.Empty(),game);trainer.Text=code;
+  }
+  if(aim!=null&&frame!=0&&CaptureSteps.Cursor(frames)!=frame){EndAdvance(false);return;}
+  ApplyPrediction(result,battleRows);
+  ContinueAdvance(frame);
+ }
+ void VerifyThrow(bool connected){
+  bool found=false;
+  if(connected&&expected!=null&&previousCount>0&&PartyCount()>previousCount)
+   for(int j=2;j<=7;j++)if(Person(members[j])==expected)found=true;
+  if(!found&&connected&&CaptureSteps.Cursor(frames)!=0){sent=DateTime.UtcNow;return;}
+  if(!found&&DateTime.UtcNow-sent<=TimeSpan.FromSeconds(35))return;
+  LogCapture(found?"caught":"unverified",expected,0,"","",null);
+  pending=false;last=null;
+  verified=found?UI.T("捕捉成功，已核对队伍 PID","Party PID verified"):UI.T("未能核对队伍，请检查游戏结果","Check the outcome in game");
+ }
+ // HGSS compares floor(ally / 2) and floor(ally / 4) strictly against the foe.
+ int LevelRows(string header){
+  int start=header.IndexOf("Lv."),level;
+  if(start<0||!int.TryParse(header.Substring(start+3).Split(' ')[0],out level)||level<1||level>100)return -1;
+  int[] bounds={1,level+1,2*(level+1),4*(level+1),101};
+  int lastPossible=19;
+  for(int i=0;i<4;i++){
+   int lo=bounds[i],hi=Math.Min(100,bounds[i+1]-1);
+   if(lo<=100)lastPossible=19+i;
+   names[19+i]=UI.T("等级球 · 我方 ","Level · Ally ")+(lo>100?"—":lo==hi?lo.ToString():lo+"–"+hi);
+  }
+  return lastPossible;
+ }
+ void ApplyPrediction(string result,string[] battleRows){
+  if(pending)VerifyThrow(battleRows!=null);
+  // A repeated command snapshot is the confirmation sample. Coalesce paints
+  // only after recording it. Identical Lua predictions can belong to different PIDs.
+  string foe=battleRows==null?null:Person(members[8]);
+  if(foe!=null&&battleRows[8]!="-"&&Person(battleRows[8])!=foe)foe=null;
+  if(last==result&&lastFoe==foe&&sampled&&!pending&&!manualSample)return;
+  last=result;lastFoe=foe;
   string[] lines=result.Split('\n');
   bool valid=lines.Length==table.Rows.Count+4||lines.Length==5&&lines[4].StartsWith("Safari|");
-  finishSample.Enabled=valid&&!pending&&actionTag.SelectedIndex>0;
-  actionTag.Enabled=valid&&!pending;
   safari=valid&&lines.Length==5;
   if(safari)selection=0;
+  int lastLevel=valid&&!safari&&code.StartsWith("IP")?LevelRows(lines[0]):22;
+  bool identityOk=valid&&foe!=null&&lines[0].StartsWith("#"+int.Parse(foe.Split()[0]).ToString("D3")+" ");
+  sampled=false;
+  if(identityOk){
+   ulong state;
+   if(int.TryParse(lines[0].Substring(lines[0].LastIndexOf('T')+1),out commandTurn)&&
+      ulong.TryParse(lines[1].Split(' ')[0],System.Globalization.NumberStyles.HexNumber,System.Globalization.CultureInfo.InvariantCulture,out state)){
+    sampled=RecordChange(foe,commandTurn,state,battleRows,lines);
+    if(pending&&(sampled||dp)&&foe==expected&&commandTurn>throwTurn){
+     LogCapture("still-wild",expected,commandTurn,lines[1].Split(' ')[0],"",lines);
+     pending=false;
+    }
+   }else{identityOk=false;Gap("parse");}
+  }else{
+   // Interrupt the pair, keeping the last stable baseline across menu changes.
+   Gap(valid?"identity":result.StartsWith("#")?"invalid rows "+lines.Length:result);
+   if(result!="busy"&&result!="bag")measured=-1;
+   sampled=!valid;
+  }
+  // In Diamond/Pearl the menu itself advances the RNG. Recheck at input
+  // time rather than requiring an idle state that only occurs while paused.
+  bool ready=identityOk&&(sampled||dp);
+  finishSample.Enabled=identityOk&&!pending&&aim==null&&actionTag.SelectedIndex>0;
+  actionTag.Enabled=identityOk&&!pending&&aim==null;
   title.Text=valid?lines[0]:result=="waiting"?UI.T("等待野生宝可梦出现","Waiting for wild encounter"):result=="busy"?UI.T("等待战斗指令","Waiting for command"):
    result=="bag"?UI.T("请在背包中选择精灵球","Select a ball in the bag"):
    result=="unsupported"?UI.T("当前战斗无法投球","Unsupported battle"):result=="connecting"?UI.T("等待游戏启动","Waiting for game"):UI.T("无法计算","Unavailable");
   seed.Text=valid?"Seed  "+lines[1]:result=="connecting"||members==null||members[0]==""?code:"Seed  "+members[0];
-  if(valid){
-   int turn;
-   ulong state;
-   if(int.TryParse(lines[0].Substring(lines[0].LastIndexOf('T')+1),out turn)&&
-      ulong.TryParse(lines[1].Split(' ')[0],System.Globalization.NumberStyles.HexNumber,System.Globalization.CultureInfo.InvariantCulture,out state)){
-    RecordChange(Person(members[8])??lines[0].Split(' ')[0],turn,state,battleRows,lines);
-   }else Gap("parse");
-  }else{
-   // A missed snapshot is not proof of a new battle. Compare identity, turn
-   // and RNG continuity on the next stable command menu instead.
-   Gap(result.StartsWith("#")?"invalid rows "+lines.Length:result);
-   if(result!="busy"&&result!="bag")measured=-1;
-  }
   UpdateReadings();
   if(valid&&!pending)verified=null;
   steps.Index=pending||verified!=null?2:valid?1:0;
-  detail.Text=pending?UI.T("已按 A，等待核对队伍","A pressed. Checking party"):verified??(valid?Explain(lines[2])+"\n"+Explain(lines[3]):
+  detail.Text=pending?(CaptureSteps.Cursor(frames)!=0?UI.T("已按 A，解除暂停后核对结果","A pressed. Resume to check the result."):UI.T("已按 A，等待核对队伍","A pressed. Checking party")):verified??(valid&&!identityOk?UI.T("等待核对野生宝可梦","Waiting for the wild Pokémon"):valid?Explain(lines[2])+"\n"+Explain(lines[3]):
    result.StartsWith("Lua:")?result:result=="bag"?UI.T("停在使用精灵球前","Wait at Use"):UI.T("进入战斗后，在背包中选好精灵球","Choose a ball in the Bag."));
   confirm.Enabled=false;
-  route.Text="";
-  if(valid&&!pending){
+  route.Text="";route.AccessibleDescription="";
+  target=null;
+  bool menuMatches=false;
+  if(ready&&!pending){
    string[] selected=lines[selection+4].Split('|');
+   if(safari)detail.Text=UI.T("请在游戏中确认狩猎球。","Confirm the Safari Ball in game.");
+   else if(selection>=19&&selection<=22&&selection>lastLevel)
+    detail.Text=UI.T("请按我方等级选择等级球。","Select the Level Ball row for your Pokémon's level.");
+   else{
+    int item;
+    if(selected.Length<7||!int.TryParse(selected[6],out item)||item<0)
+     detail.Text=UI.T("此版本还不能核对球种，请在游戏中确认。","Confirm in game. Ball check unavailable.");
+    else if(item==0)
+     detail.Text=UI.T("请选好精灵球，把光标停在「使用」。","Choose a ball and highlight Use.");
+    else if(item!=ballItems[selection])
+     detail.Text=UI.T("游戏中选的是","")+tracker.Item(item)+UI.T("，请核对球种。"," is selected in game. Check the ball.");
+    else menuMatches=true;
+   }
+   if(dp&&!safari&&menuMatches&&int.TryParse(selected[3],out needed)&&
+      uint.TryParse(lines[1].Split(' ')[0],System.Globalization.NumberStyles.HexNumber,System.Globalization.CultureInfo.InvariantCulture,out menuSeed)){
+    target=foe+"|"+lines[0]+"|"+selected[0]+"|"+selected[2]+"|"+lines[1].Substring(8);
+    advanceHit=Hit(selected[1]);
+   }
    string plan=selected.Length>4?Plan(selected[4],changes.Items):null;
-   if(plan!=null&&plan.Length>0)route.AccessibleDescription=plan;
-   else route.AccessibleDescription="";
-   route.Text=(safari?UI.T("狩猎球","Safari"):names[selection])+" · "+
+   string usage=selected.Length>5?UI.T(" · 捕捉判定消耗 "," · Catch check uses ")+selected[5]+UI.T(" 次 RNG"," RNG calls"):"";
+   route.Text=(safari?UI.T("狩猎球","Safari"):names[selection])+usage+"\n"+
     (Hit(selected[1])?UI.T("当前预测命中，请核对球种和条件","Hit now. Check ball and conditions"):
      plan!=null?UI.T("试行，每步复核 ","Trial, recheck each step ")+plan+" → "+names[selection]:
      UI.T("暂无匹配路线，先记录操作","No matching route. Measure actions first."));
+   route.AccessibleDescription=route.Text;
   }
+  advance.Enabled=aim!=null||target!=null&&needed>0&&needed<=1024;
   writing=true;
   try{
    foreach(DataGridViewRow row in table.Rows){
@@ -595,7 +772,7 @@ internal sealed class CapturePanel:DsTool {
     var parts=show?lines[i+4].Split('|'):null;
     string pred=show?parts[1]:"—";
     bool hit=Hit(pred);
-    if(selection==i&&hit&&!pending&&parts.Length>3&&parts[3]=="0"){
+    if(selection==i&&hit&&ready&&menuMatches&&aim==null&&!pending&&parts.Length>3&&parts[3]=="0"){
      confirm.Enabled=true;
      confirm.Text=UI.T("确认投球","Confirm throw");
     }
@@ -739,7 +916,7 @@ public sealed partial class Library {
  void ShowCapture(){
   if(!RunningPt)return;
   try{
-   if(panel==null||panel.IsDisposed){panel=new CapturePanel(nds,Icon,ptCode);panel.Show();}
+   if(panel==null||panel.IsDisposed){panel=new CapturePanel(nds,Icon,ptCode){Channel=DsChannel};panel.Show();}
    else{panel.WindowState=FormWindowState.Normal;panel.Activate();}
   }catch(Exception ex){MessageBox.Show(this,ex.Message);}
  }
