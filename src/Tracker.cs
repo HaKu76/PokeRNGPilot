@@ -2689,7 +2689,11 @@ public partial class Pilot {
    if(!variablePower)return PowerMarker(move)??(original=="0"?"-":original);
    // A species record is not evidence of this opponent's Hidden Power.
    if(move==237&&TrackedGbaFoe(mon))return PowerMarker(move);
-   if(move==67&&GbaTracker&&pick<6&&FirstFoe<0&&ghostLevel==0)return PowerMarker(move);
+   if(move==67&&GbaTracker&&pick<6){
+    // Ironmon Utils.calculateWeightBasedDamage uses zero for unidentified ghosts.
+    if(ghostLevel>0&&pinnedFoe==null)return "0";
+    if(FirstFoe<0&&ghostLevel==0)return PowerMarker(move);
+   }
    if(pick>=6&&!enemyVitalsPower&&(move==175||move==179||move==284||move==323||move==216||move==218))
     return PowerMarker(move)??"—";
    if((move==175||move==179||move==284||move==323)&&(mon[4]<=0||mon[10]<=0||mon[10]>mon[4]))return "—";
@@ -2732,7 +2736,11 @@ public partial class Pilot {
        powers[i]=(generation==4?rounded+1:Math.Max(1,rounded)).ToString();
       }
      }
-     else if(move==386)powers[i]=StagePower(target,true);
+     else if(move==386){
+      // MoveUtils.calculatePunishmentPower falls back to base power for
+      // a known opponent without stages. Reject partial or corrupt stages.
+      powers[i]=NdsRows&&target!=null&&target.Length<=32?"60":StagePower(target,true);
+     }
      else if(WeightMove(move))powers[i]=WeightPower(move,user,target==null?0:Weight(target));
      else{
       int condition=Status(target);

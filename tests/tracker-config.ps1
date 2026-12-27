@@ -3150,11 +3150,24 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $powerSlots[6]=$sample.Clone()
     $powerSlots[6][1]=456
     $powerSlots[6][10]=24
+    if($gen -in 4,5){
+     $unstaged=$powerSlots[6]
+     foreach($state in @(@(31,0,'60'),@(32,0,'60'),@(35,0,[string][char]0x2014),@(39,13,[string][char]0x2014),@(39,6,'60'),@(39,7,'200'))){
+      $opponent=New-Object long[] $state[0]
+      [Array]::Copy($unstaged,$opponent,31)
+      for($stage=32;$stage -lt $opponent.Length;$stage++){$opponent[$stage]=$state[1]}
+      $powerSlots[6]=$opponent
+      $shown=$power.Invoke($p,@(386,$sample.PSObject.BaseObject,0,'0'))
+      if($shown -ne $state[2]){throw "Punishment stages $code $state got $shown"}
+     }
+     $powerSlots[6]=$unstaged
+    }
     $expectedHalf=if($gen -eq 4){'61'}else{'60'}
     foreach($id in 378,462){
      if($power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,'0')) -ne $expectedHalf){throw "Replacement target $code $id"}
     }
     $powerSlots[6]=$null
+    if($gen -in 4,5 -and $power.Invoke($p,@(386,$sample.PSObject.BaseObject,0,'0')) -cne 'STA'){throw "Punishment out of battle $code"}
     foreach($id in 362,378,462){
      $afterExit=if($gen -in 4,5 -and $id -in 378,462){'>HP'}else{[string][char]0x2014}
      if($power.Invoke($p,@($id,$sample.PSObject.BaseObject,0,'0')) -cne $afterExit){throw "Departed target $code $id"}

@@ -107,6 +107,14 @@ try{
     if((Get-PanelProperty GhostCaption) -notlike '*Lv.31' -or !(Get-PanelProperty ViewingGhost)){throw "$code ghost level change"}
     $t.GetMethod('CycleView',$f).Invoke($p,@())
     if((Get-PanelField pick) -ne 0){throw "$code ghost to party"}
+    $dynamic=Get-PanelField variablePower
+    $ghostUser=Get-PanelProperty ViewedMember
+    foreach($case in @(@($true,'0'),@($false,'WT'))){
+     Set-PanelField variablePower $case[0]
+     $shown=$t.GetMethod('MovePower',$f).Invoke($p,@(67,$ghostUser.PSObject.BaseObject,0,'0'))
+     if($shown -cne $case[1]){throw "$code ghost weight $shown"}
+    }
+    Set-PanelField variablePower $dynamic
     $t.GetMethod('CycleView',$f).Invoke($p,@())
     if(!(Get-PanelProperty ViewingGhost)){throw "$code party to ghost"}
     $rows[10]='egg-slots 0'
