@@ -4761,7 +4761,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    $teams=$t.GetField('trainerTeams',$f).GetValue($p)
    if($code -match '^(IRD|IRE)'){
     $links=$t.GetField('trainerDestination',$f).GetValue($p)
-    if($links.Count -ne 250 -or !$links[164]){throw "Trainer locations $code"}
+    if($links.Count -ne 343 -or !$links[164]){throw "Trainer locations $code"}
     $open.Invoke($p,@('R',[int]$links[164]))
     $localHost=$t.GetField('dexPanel',$f).GetValue($p)
     $clickLocal=[Windows.Forms.Control].GetMethod('OnClick',$f)
@@ -4853,6 +4853,23 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     if(!$gridHost.Controls.Find('TeamSpecies',$true).Length){throw "Trainer grid jump $code"}
     $t.GetField('dexBack',$f).GetValue($p).Invoke()
     if($gridHost.Controls.Find('TrainerGrid',$true)[0].Controls[0].Tag -ne $nextId){throw "Trainer grid return $code"}
+    $gridHost.Dispose()
+    $targetSpecies=[int]$teams[$first][-1][1]
+    $targetName=$t.GetField('species',$f).GetValue($p)[$targetSpecies-1]
+    $open.Invoke($p,@('P',$targetSpecies))
+    $gridHost=$t.GetField('dexPanel',$f).GetValue($p)
+    $pressGrid.Invoke($gridHost.Controls.Find('SpeciesTrainers',$true)[0],@([EventArgs]::Empty))
+    $grid=$gridHost.Controls.Find('TrainerGrid',$true)[0]
+    if(!$grid.Controls.Count -or $gridHost.Controls.Find('TrainerFilter',$true)[0].SelectedIndex -ne 1 -or
+       $gridHost.Controls.Find('TrainerQuery',$true)[0].Text -ne $targetName){throw "Species trainer lookup $code"}
+    foreach($card in $grid.Controls){
+     if(!($teams[$card.Tag] | Where-Object {$_[1] -eq $targetSpecies})){throw "Wrong species $code"}
+    }
+    $pressGrid.Invoke($grid.Controls[0],@([EventArgs]::Empty))
+    if(!$gridHost.Controls.Find('TeamSpecies',$true)[0].Text.Contains($targetName)){throw "Wrong member $code"}
+    $t.GetField('dexBack',$f).GetValue($p).Invoke()
+    $t.GetField('dexBack',$f).GetValue($p).Invoke()
+    if(!$gridHost.Controls.Find('SpeciesTrainers',$true).Count){throw "Species trainer back $code"}
     $gridHost.Dispose()
    }
    if($code -match '^(AXV|AXP|BPE|BPR|BPG)'){

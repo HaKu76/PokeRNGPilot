@@ -7,11 +7,13 @@ assets = Path(__file__).resolve().parents[1] / "assets" / "ironmon"
 groups_checked = 0
 for game in "ADA APA CPU IPK IPG IRB IRA IRE IRD".split():
     groups = defaultdict(dict)
+    places = {}
     with gzip.open(assets / f"wild{game}.gz", "rt", encoding="utf8") as stream:
         for line in stream:
             fields = line.rstrip("\n").split("\t")
             if fields[0] == "A":
                 title = fields[1]
+                places[title] = fields[2]
                 continue
             _, area, key, dex, lo, hi, rate = fields
             method, periods, flag = key.split(":")
@@ -56,5 +58,26 @@ for game in "ADA APA CPU IPK IPG IRB IRA IRE IRD".split():
     if game in ("IRB", "IRA"):
         assert morning("Route 1") == {(dex, level, level):rate for dex in (504,506)
                                       for level,rate in ((2,20),(3,10),(4,20))}
+    index = {"APA":"ADA","IPG":"IPK"}.get(game,game)
+    roster_ids = {int(row.split()[1]) for row in gzip.open(assets / f"rosters{game}.gz")}
+    linked = {}
+    with gzip.open(assets / f"trainerNames{index}.gz", "rt", encoding="utf8") as names:
+        for row in names:
+            trainer, name, en, zh, place = row.rstrip("\n").split("\t")
+            if not place:
+                continue
+            trainer = int(trainer)
+            assert trainer in roster_ids and trainer not in linked and name
+            assert en.endswith(" · " + place) and zh.endswith(" · " + places[place]), (game, trainer, en, zh)
+            linked[trainer] = place
+    if index in ("ADA", "CPU"):
+        assert linked[1] == linked[2] == linked[3] == "Route 202"
+    elif index == "IPK":
+        assert linked[8] == linked[47] == "Route 30"
+    elif index in ("IRA", "IRB"):
+        assert linked[1] == linked[2] == linked[85] == "Route 2"
+    else:
+        assert linked[164] == "Route 20" and linked[646] == "Pinwheel Forest (Interior)"
+        assert 598 not in linked and 599 not in linked
     groups_checked += len(groups)
 print(f"NDS encounter rates OK: {groups_checked} groups across 9 games")

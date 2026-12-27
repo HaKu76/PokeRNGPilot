@@ -51,12 +51,17 @@ try{
    # Choose a real mapped section with duplicate encounters and several species.
    $location=$null
    $routes=Get-PanelField routes
-   if($code -match '^IR[DE]'){
+   if($code -match '^(ADA|APA|CPU|IPK|IPG|IR[ABDE])'){
     $destinations=Get-PanelField trainerDestination
     $open=$t.GetMethod('OpenDex',$f)
     $click=[Windows.Forms.Control].GetMethod('OnClick',$f)
     $places=@($destinations.Values | Sort-Object -Unique)
-    if($places.Count -ne 49 -or $destinations.Count -ne 250){throw "$code trainer coverage"}
+    $expected=if($code -match '^IR[DE]'){67,343}elseif($code -match '^IR'){54,231}elseif($code -match '^IP'){53,265}else{59,332}
+    if($places.Count -ne $expected[0] -or $destinations.Count -ne $expected[1]){throw "$code trainer coverage $($places.Count) / $($destinations.Count)"}
+    $anchor=if($code -match '^IR[DE]'){646,'Pinwheel Forest (Interior)'}elseif($code -match '^IR'){2,'Route 2'}elseif($code -match '^IP'){8,'Route 30'}else{2,'Route 202'}
+    $area=$routes[$destinations[$anchor[0]]-1]
+    if($area.GetType().GetField('wildLocation',$f).GetValue($area) -ne $anchor[1] -and
+       !$area.GetType().GetField('search',$f).GetValue($area).StartsWith($anchor[1]+' ')){throw "$code wrong trainer location"}
     foreach($place in $places){
      $open.Invoke($p,@('R',[int]$place))
      $window=Get-PanelField dexPanel

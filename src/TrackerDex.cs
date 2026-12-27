@@ -716,6 +716,7 @@ public partial class Pilot {
   Action refreshTrainerView,refreshRouteIndex;
   sealed class GridState{
    internal int group,filter,sort,page;
+   internal int exactSpecies;
    internal string query="";
    internal GridState Snapshot(){return (GridState)MemberwiseClone();}
   }
@@ -805,7 +806,7 @@ public partial class Pilot {
        if(!nds&&hideUnbeaten&&!Defeated(entry)&&!Fallen(id,i))continue;
        int dex=team[i][1];
        bool hit=false;
-       if(state.filter==1)hit=contains(nds?RosterSpecies(team[i]):species[dex-1]);
+       if(state.filter==1)hit=state.exactSpecies>0?dex==state.exactSpecies:contains(nds?RosterSpecies(team[i]):species[dex-1]);
        else if(state.filter==2){
         for(int m=5;m<team[i].Length;m++)if(contains(moves[team[i][m]])){hit=true;break;}
        }else{
@@ -1567,6 +1568,10 @@ public partial class Pilot {
     var previousTrainers=trainerGrid.Snapshot();
     var previousPokemon=pokemonGrid.Snapshot();
     string prev=kind;int old=selected;int pos=-body.AutoScrollPosition.Y;
+    int oldSlot;
+    trainerPicks.TryGetValue(old,out oldSlot);
+    if(k=="J"&&prev=="P"&&old>0)
+     trainerGrid=new GridState{filter=1,query=species[old-1],exactSpecies=old};
     string search;query.TryGetValue(prev,out search);
     var positions=new Dictionary<string,DexListPosition>();
     foreach(Control child in body.Controls){
@@ -1576,7 +1581,8 @@ public partial class Pilot {
     }
     backStack.Push(()=>{
      detailOrder=oldOrder;
-     if(prev=="J")trainerGrid=previousTrainers;
+     if(prev=="T")trainerPicks[old]=oldSlot;
+     if(prev=="J"||k=="J")trainerGrid=previousTrainers;
      if(prev=="P"&&old==0)pokemonGrid=previousPokemon;
      if(old==0&&search!=null)query[prev]=search;
      render(prev,old);
@@ -2026,6 +2032,7 @@ public partial class Pilot {
      };
      EventHandler change=(sender,args)=>{
       if(groupBox!=null)browser.group=groupBox.SelectedIndex;
+      if(sender==filterBox||sender==searchBox)browser.exactSpecies=0;
       browser.sort=sortBox.SelectedIndex;
       browser.filter=filterBox.SelectedIndex;browser.query=searchBox.Text;browser.page=0;
       refreshGrid();
@@ -2724,6 +2731,10 @@ public partial class Pilot {
      if(locations!=null){
       var lookup=button(body,UI.T("遇敌查询","Encounter Lookup")+"    "+locations.Count+"   ›",6,y,width,()=>go("W",id));
       lookup.Name="SpeciesEncounters";lookup.ForeColor=link;y+=31;
+     }
+     if((hoenn||kanto||NdsRows)&&trainerTeams.Count>0){
+      var lookup=button(body,UI.T("训练家","Trainers")+"   ›",6,y,width,()=>go("J",1));
+      lookup.Name="SpeciesTrainers";lookup.ForeColor=link;y+=31;
      }
      if(machineList.Count>0){
       var tm=button(body,UI.T("招式学习器","TM / HM")+"   "+machineList.FindAll(mach=>mach.Accepts(id)).Count+"   ›",6,y,width,()=>go("L",id));

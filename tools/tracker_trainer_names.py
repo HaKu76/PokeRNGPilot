@@ -13,10 +13,23 @@ import gzip
 import json
 import re
 from pathlib import Path
+from tracker_trainer_locations import verified_links
 
 base = Path("work/trainer-index")
 dp = Path("work/pokediamond-master/include/constants")
 assets = Path("assets/ironmon")
+events = verified_links()
+
+
+def location(code, trainer, detail, fallback="", translated=""):
+    choices = events[code].get(trainer, set())
+    if len(choices) == 1:
+        en, zh = next(iter(choices))
+        # Field scripts identify the section even when the text index only
+        # names the entire dungeon. Keep the trainer class and replace the area.
+        label = detail.partition(" · ")[0]
+        return f"{label} · {en}\t{label} · {zh}\t{en}"
+    return f"{detail}\t{translated or detail}\t{fallback}"
 
 
 def defines(path, prefix):
@@ -72,7 +85,7 @@ for code, count, table in (
             continue
         short, full = labels(symbol)
         assert short and not short.isdigit(), (code, trainer, symbol)
-        lines.append(f"{trainer}\t{short}\t{full}\n")
+        lines.append(f"{trainer}\t{short}\t{location(code, trainer, full)}\n")
     print(code, len(lines), "of", len(ids))
     (assets / f"trainerNames{code}.gz").write_bytes(gzip.compress("".join(lines).encode(), mtime=0))
 
@@ -113,6 +126,6 @@ for code, filename, count in (
         located += bool(local)
         detail = label + (" · " + place if place else "")
         translated = label + " · " + places[local][0] if local else detail
-        lines.append(f"{trainer}\t{name}\t{detail}\t{translated}\t{local}\n")
-    print(code, len(lines), "of", len(ids), "linked", located)
+        lines.append(f"{trainer}\t{name}\t{location(code, trainer, detail, local, translated)}\n")
+    print(code, len(lines), "of", len(ids), "indexed locations", located)
     (assets / f"trainerNames{code}.gz").write_bytes(gzip.compress("".join(lines).encode(),mtime=0))

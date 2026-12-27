@@ -107,7 +107,10 @@ def ds_archive(f):
     f.seek(off)
     tree = load(f.read(size))
     def archive(name):
-        f.seek(fat+8*tree.idOf(name))
+        number = tree.idOf(name)
+        if number is None:
+            raise FileNotFoundError(name)
+        f.seek(fat+8*number)
         a, b = unpack_from("<II", f.read(8))
         f.seek(a)
         return NARC(f.read(b-a)).files
