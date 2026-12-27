@@ -31,6 +31,7 @@ public partial class Pilot {
    internal string wildLocation;
    internal List<string[]> localTeams;
    internal string search;
+   internal List<KeyValuePair<string[],string>> encounterSearch;
    internal readonly List<string[]> entries=new List<string[]>();
   }
   readonly List<RoutePage> routes=new List<RoutePage>();
@@ -446,10 +447,6 @@ public partial class Pilot {
       }
      }else if(route!=null){
       route.entries.Add(a);
-      route.search+=" "+species[int.Parse(a[3])-1];
-      string restriction=EncounterRestriction(a);
-      if(restriction!="")route.search+=" "+restriction;
-      if(route.entries.Count==1||route.entries[route.entries.Count-2][2]!=a[2])route.search+=" "+EncounterName(a[2]);
      }
    }
   }
@@ -879,8 +876,37 @@ public partial class Pilot {
    });
    return found;
   }
+  string[] MatchingEncounter(RoutePage route,string needle){
+   if(route.encounterSearch==null){
+    route.encounterSearch=new List<KeyValuePair<string[],string>>();
+    foreach(var row in route.entries){
+     if(row[0]!="W")continue;
+     string text=species[int.Parse(row[3])-1]+" "+EncounterName(row[2])+" "+EncounterRestriction(row);
+     route.encounterSearch.Add(new KeyValuePair<string[],string>(row,text));
+    }
+   }
+   if(route.encounterSearch.Count==0)return null;
+   var words=needle.Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
+   string[] fallback=null;
+   foreach(var pair in route.encounterSearch){
+    bool matches=true;
+    foreach(string word in words){
+     if(pair.Value.IndexOf(word,StringComparison.OrdinalIgnoreCase)>=0||
+        route.title.IndexOf(word,StringComparison.OrdinalIgnoreCase)>=0)continue;
+     matches=false;break;
+    }
+    if(!matches)continue;
+    // A condition can contain the species name too (Feebas Tile).
+    // Prefer the actual species over another fish sharing the same tile.
+    string pokemon=species[int.Parse(pair.Key[3])-1];
+    if(needle.IndexOf(pokemon,StringComparison.OrdinalIgnoreCase)>=0)return pair.Key;
+    if(fallback==null)fallback=pair.Key;
+   }
+   return fallback;
+  }
   bool RouteMatches(RoutePage route,string needle){
    if(route.search.IndexOf(needle,StringComparison.OrdinalIgnoreCase)>=0)return true;
+   if(MatchingEncounter(route,needle)!=null)return true;
    foreach(var entry in route.entries){
     if(entry[0]!="D"&&entry[0]!="T")continue;
     if(entry[0]=="T"&&!CountTrainer(entry))continue;
@@ -935,11 +961,10 @@ public partial class Pilot {
         other[6]=(decimal.Parse(normal[6],culture)/2).ToString("0.##",culture);
         route.entries.Add(other);
        }
-       a[2]=tile;a[6]="50";route.search+=" "+tile;
+       a[2]=tile;a[6]="50";
       }
       route.entries.Add(a);
-      if(a[0]=="W")route.search+=" "+species[int.Parse(a[3])-1];
-      else route.search+=" "+a[2]+" "+a[6]+" "+a[3].Replace('-',' ');
+      if(a[0]!="W")route.search+=" "+a[2]+" "+a[6]+" "+a[3].Replace('-',' ');
      }
     }
    }
@@ -1555,6 +1580,8 @@ public partial class Pilot {
    var link=Color.FromArgb(147,209,253);
    var backStack=new Stack<Action>();
    int routeDisplay=1;
+   string[] highlightedEncounter=null;
+   var lastEncounterBySpecies=new Dictionary<int,string[]>();
    var routeFilters=new Dictionary<int,string>();
    if(methodFilter!=null)routeFilters[selected]=methodFilter;
    var trainerGrid=new GridState();
@@ -1629,6 +1656,23 @@ public partial class Pilot {
      body.AutoScrollPosition=new Point(0,pos);
     });
     render(k,id);
+   };
+   Action<int,string[]> openEncounter=(destination,encounter)=>{
+    string before;
+    bool restore=routeFilters.TryGetValue(destination,out before);
+    var previousEncounter=highlightedEncounter;
+    int previousDisplay=routeDisplay;
+    highlightedEncounter=encounter;
+    if(routeDisplay==0)routeDisplay=1;
+    routeFilters[destination]=encounter[2];
+    go("R",destination);
+    var returnToMatches=backStack.Pop();
+    backStack.Push(()=>{
+     highlightedEncounter=previousEncounter;
+     routeDisplay=previousDisplay;
+     if(restore)routeFilters[destination]=before;else routeFilters.Remove(destination);
+     returnToMatches();
+    });
    };
    Func<string,int,string> name=(k,i)=>k=="R"?routes[i-1].title:k=="P"?species[i-1]+(i==386?FormSuffix(i):""):k=="A"?abilities[i-1]:moves[i];
    var keys=routes.Count==0?new[]{"P","M","A"}:new[]{"P","M","A","R"};
@@ -1733,7 +1777,16 @@ public partial class Pilot {
      Action choose=()=>{
       if(list.SelectedIndex<0)return;
       overviewOrder=new List<int>(ids);
-      go(k,ids[list.SelectedIndex]);
+      int chosen=ids[list.SelectedIndex];
+      if(routeList){
+       var destination=routes[chosen-1];
+       string term=field.Text.Trim().TrimStart('#');
+       if(term.Length>0&&destination.search.IndexOf(term,StringComparison.OrdinalIgnoreCase)<0){
+        var match=MatchingEncounter(destination,term);
+        if(match!=null){openEncounter(chosen,match);return;}
+       }
+      }
+      go(k,chosen);
      };
      list.MouseClick+=(o,e)=>{if(list.IndexFromPoint(e.Location)>=0)choose();};
      KeyEventHandler navigate=(o,e)=>{
@@ -1768,9 +1821,12 @@ public partial class Pilot {
      l.Location=new Point(6,y);body.Controls.Add(l);y+=Math.Max(16,l.GetPreferredSize(new Size(width,0)).Height)+5;
     };
     int jumpHeight=28;
+    Button jumpButton=null;
     Action<string,int,string> jump=(target,index,prefix)=>{
+     jumpButton=null;
      if(index<1||(target=="P"?!book.pokemon.ContainsKey(index):!book.text.ContainsKey(target+index)))return;
      var b=button(body,prefix+name(target,index)+"   ›",6,y,width,()=>go(target,index));
+     jumpButton=b;
      b.Height=jumpHeight;b.TextAlign=ContentAlignment.MiddleLeft;b.ForeColor=link;y+=jumpHeight+2;
     };
     int levelScroll=-1;
@@ -1850,19 +1906,17 @@ public partial class Pilot {
       if(lastArea!=destination){row(routes[destination-1].title,Color.White);lastArea=destination;}
       string caption=EncounterName(encounter[2])+"    "+EncounterSummary(encounter)+"   ›";
       var targetButton=button(body,caption,6,y,width,()=>{
-       string before;
-       bool restore=routeFilters.TryGetValue(destination,out before);
-       routeFilters[destination]=encounter[2];
-       go("R",destination);
-       var returnToMatches=backStack.Pop();
-       backStack.Push(()=>{
-        if(restore)routeFilters[destination]=before;else routeFilters.Remove(destination);
-        returnToMatches();
-       });
+       lastEncounterBySpecies[id]=encounter;
+       openEncounter(destination,encounter);
       });
       targetButton.Name="EncounterDestination";
       targetButton.Tag=destination;
       targetButton.ForeColor=link;
+      string[] lastSelection;
+      if(lastEncounterBySpecies.TryGetValue(id,out lastSelection)&&lastSelection==encounter){
+       targetButton.BackColor=active;
+       targetButton.ForeColor=gold;
+      }
       targetButton.TextAlign=ContentAlignment.MiddleLeft;
       targetButton.Height=Math.Max(29,TextRenderer.MeasureText(caption,host.Font,new Size(width-14,0),
        TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height+10);
@@ -2393,6 +2447,7 @@ public partial class Pilot {
      open.AutoEllipsis=true;y+=30;
     };
     int scrollTo=-1;
+    Button selectedEncounter=null;
     int last=k=="R"?routes.Count:k=="P"?book.pokemon.Count:k=="M"?info.Length:abilities.Length;
     while(last>0&&k!="P"&&k!="R"&&!book.text.ContainsKey(k+last))last--;
     int end=last;
@@ -2642,6 +2697,13 @@ public partial class Pilot {
       WildTitlePart(route.title,true)==EncounterName(methods[1]);
      if(sectionIsMethod&&route.entries.Count<=5)jumpHeight=Math.Min(28,Math.Max(22,body.Font.Height+6));
      string area="",lastHorde="";
+     Action<Button,string[]> markEncounter=(control,entry)=>{
+      if(control==null||entry!=highlightedEncounter)return;
+      control.BackColor=active;
+      control.ForeColor=gold;
+      control.Tag=entry;
+      selectedEncounter=control;
+     };
      int tileIndex=0,tileColumns=Math.Max(1,width/71);
      if(!specific||routeDisplay!=0)foreach(var a in route.entries)if(a[0]=="W"&&(filterKey==""||a[2]==filterKey)){
       if(area!=a[2]){
@@ -2665,6 +2727,7 @@ public partial class Pilot {
         var cell=button(body,name("P",number)+" ×"+member[8],6+pad+(stack?0:n*span),y,span-2,()=>go("P",number));
         cell.Name="HordeMember"+lastHorde+"_"+number;
         cell.ForeColor=link;
+        markEncounter(cell,member);
         if(stack)y+=31;
        }
        if(!stack)y+=31;
@@ -2686,6 +2749,7 @@ public partial class Pilot {
        tile.TextAlign=ContentAlignment.BottomCenter;
        bool seen=seenHere!=null&&seenHere.ContainsKey(dexNumber);
        tile.ForeColor=seen?gold:Color.White;
+       markEncounter(tile,a);
        tile.Paint+=(sender,args)=>{
         Sprite(args.Graphics,spriteSlot,(tile.Width-32)/2,0,32);
         if(seen)using(var mark=new Pen(gold,2))
@@ -2695,6 +2759,7 @@ public partial class Pilot {
        continue;
       }
       jump("P",dexNumber,WildMark(seenHere,dexNumber)+details+"   ");
+      markEncounter(jumpButton,a);
       string requirement=CubeRequirement(gameGroup,dexNumber,species);
       if(requirement!="")row(requirement,muted);
      }
@@ -3040,7 +3105,17 @@ public partial class Pilot {
      }
     }
     body.ResumeLayout();
-    if(scrollTo>=0)body.AutoScrollPosition=new Point(0,scrollTo);
+    if(scrollTo>=0||selectedEncounter!=null){
+     // WinForms ignores AutoScrollPosition until the scrollable panel exists.
+     if(!body.Created)body.CreateControl();
+     body.PerformLayout();
+     if(selectedEncounter!=null){
+      int top=selectedEncounter.Top-body.AutoScrollPosition.Y;
+      scrollTo=top+selectedEncounter.Height<=body.ClientSize.Height?0:
+       Math.Max(0,top-(body.ClientSize.Height-selectedEncounter.Height)/2);
+     }
+     body.AutoScrollPosition=new Point(0,scrollTo);
+    }
    };
    if(hoenn||kanto||NdsRows)refreshTrainerView=()=>{
     if(refreshGrid!=null&&kind=="J"){refreshGrid();return;}
