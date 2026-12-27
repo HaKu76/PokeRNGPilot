@@ -611,6 +611,28 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
     if($checkStar.Invoke($histPanel,@($speciesRows,0,$foeSample.PSObject.BaseObject))){throw "Current move starred $sampleCode"}
     $foeSample[12]=0
     if(!$checkStar.Invoke($histPanel,@($speciesRows,0,$foeSample.PSObject.BaseObject))){throw "Missing history star $sampleCode"}
+    # Equal observation levels share a rank. Two moves learned on one level
+    # must each count towards displacing earlier entries (MoveUtils.getStars).
+    $rankRows=[Activator]::CreateInstance($speciesRows.GetType())
+    foreach($ageRow in $speciesRows){$rankRows.Add($ageRow.Snapshot())}
+    foreach($ageRow in $rankRows){$ageRow.lastLevel=8}
+    $rankRows[0].lastLevel=5
+    $rankMon=$foeSample.Clone()
+    for($mi=12;$mi -le 18;$mi+=2){$rankMon[$mi]=0}
+    $levelsForRank=$t.GetField('moveLevels',$f).GetValue($histPanel)
+    $realLevels=$levelsForRank.ToArray()
+    try{
+     $levelsForRank.Clear()
+     $levelsForRank.Add(8)
+     $levelsForRank.Add(9)
+     foreach($indexForRank in 1,2,3){
+      if($checkStar.Invoke($histPanel,@($rankRows,$indexForRank,$rankMon.PSObject.BaseObject))){throw "Premature replacement $sampleCode"}
+     }
+     $levelsForRank.Add(9)
+     foreach($indexForRank in 1,2,3){
+      if(!$checkStar.Invoke($histPanel,@($rankRows,$indexForRank,$rankMon.PSObject.BaseObject))){throw "Tied replacement $sampleCode"}
+     }
+    }finally{$levelsForRank.Clear();$levelsForRank.AddRange($realLevels)}
     $liveHistory=$t.GetProperty('ViewedMember',$f).GetValue($histPanel)
     $priorLevel=$liveHistory[2]
     $priorMove=$liveHistory[12]
@@ -647,6 +669,10 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
      $historyMethod=$t.GetMethod('HistoryRows',$f)
      $groupFlag=$t.GetField('speciesHistory',$f)
      $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'History'))
+     $speciesLink=$t.GetMethod('HistoryLink',$f)
+     for($slotIndex=0;$slotIndex -lt 4;$slotIndex++){
+      if($speciesLink.Invoke($histPanel,@($slotIndex)) -ne $shownMove.Invoke($histPanel,@($slotIndex))){throw "Species history order $sampleCode $slotIndex"}
+     }
      $groupFlag.SetValue($histPanel,$false)
      $individualLive=$historyMethod.Invoke($histPanel,@())
      $individualSize=$individualLive.Count
@@ -661,6 +687,10 @@ foreach($sampleCode in 'BPEJ','CPUJ','IREJ','EKJJ','A2AJ'){
       $speciesRows.Add($savedList[1])
       $hv.SetValue($histPanel,[Enum]::Parse($hv.FieldType,'History'))
       $lockedRows=$historyMethod.Invoke($histPanel,@())
+      for($slotIndex=0;$slotIndex -lt 4;$slotIndex++){
+       if($speciesLink.Invoke($histPanel,@($slotIndex)) -ne $savedList[$slotIndex].id){throw "Locked history order $sampleCode $slotIndex"}
+      }
+      if($speciesLink.Invoke($histPanel,@(4)) -ne 0){throw "Empty history row $sampleCode"}
       if($lockedRows.Count -ne 4 -or $lockedRows[0].lastLevel -ne $savedLevel){throw "Frozen species history $sampleCode"}
       $groupFlag.SetValue($histPanel,$false)
       $individualLive.Add($savedList[0])
@@ -1367,6 +1397,14 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     foreach($move3 in 1,45,52,242){
      $battle3[8]=$battle3[8].Replace(" $move3 10"," $move3 9")
      $probe3.UpdateTeam($battle3,$null)
+     if($move3 -eq 52){
+      $probePage.SetValue($probe3,[Enum]::Parse($probePage.FieldType,'History'))
+      $link3=$t.GetMethod('HistoryLink',$f)
+      for($mi=0;$mi -lt 3;$mi++){
+       if($link3.Invoke($probe3,@($mi)) -ne $moves3.Invoke($probe3,@($mi))){throw "GBA history order $code $mi"}
+      }
+      $probePage.SetValue($probe3,[Enum]::Parse($probePage.FieldType,'Home'))
+     }
      if($move3 -ne 242 -and $moves3.Invoke($probe3,@(0)) -ne $move3){throw "GBA move order $code $move3"}
     }
     if($moves3.Invoke($probe3,@(0)) -ne 1 -or ($seen3[[long]4].id -join ',') -ne '242,52,45,1'){throw "GBA all four moves $code"}

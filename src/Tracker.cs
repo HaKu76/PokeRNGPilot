@@ -3668,10 +3668,9 @@ public partial class Pilot {
   List<HistoryEntry> HistoryRows(){
    if(page==ViewPage.Seen)return seen;
    List<HistoryEntry> rows;
-   if(CanGroupMoves&&speciesHistory||GbaSpeciesHistory){
+   if(SpeciesMoveList){
     rows=DisplayMoves(ViewedMember);
     if(rows==null)return new List<HistoryEntry>();
-    if(GbaSpeciesHistory){rows=new List<HistoryEntry>(rows);rows.Reverse();}
     return rows;
    }
    if(pinnedFoe!=null&&ViewedMember==pinnedFoe)return pinnedIndividual??new List<HistoryEntry>();
@@ -3701,9 +3700,13 @@ public partial class Pilot {
     label(value,x+(end-x-width)/2,y,next?gold:level<=mon[2]?green:dim);
    }
   }
+  bool SpeciesMoveList{get{return GbaSpeciesHistory||CanGroupMoves&&speciesHistory;}}
+  // Both trackers already store the four visible species moves in screen order.
+  // Individual and encounter logs append new entries at the end.
+  int HistoryIndex(int count,int row){return SpeciesMoveList?scroll+row:count-1-scroll-row;}
   int HistoryLink(int row){
    var entries=HistoryRows();
-   int i=entries.Count-1-scroll-row;
+   int i=HistoryIndex(entries.Count,row);
    return row>=0&&row<HistorySize&&i>=0&&i<entries.Count?entries[i].id:0;
   }
   static bool KnowsMove(long[] mon,int move){
@@ -5518,17 +5521,18 @@ public partial class Pilot {
       DrawMoveLevels(g,font,label,box,a);
      }
      for(int i=0;i<size&&i+scroll<entries.Count;i++){
-      var entry=entries[entries.Count-1-scroll-i];
+      int index=HistoryIndex(entries.Count,i);
+      var entry=entries[index];
       int y=HistoryTop+(IronHistory?1:3)+i*HistoryPitch;
       if(hover==150+i)box(6,HistoryTop+i*HistoryPitch,w-12,HistoryPitch-1,"34343A");
       var savedHistory=g.Save();
       g.SetClip(new Rectangle(8,y-1,w-(movesPage?96:30),21),System.Drawing.Drawing2D.CombineMode.Intersect);
-      bool star=(GbaSpeciesHistory||CanGroupMoves&&speciesHistory)&&MoveMayBeReplaced(entries,entries.Count-1-scroll-i,a);
+      bool star=SpeciesMoveList&&MoveMayBeReplaced(entries,index,a);
       label(entry.text,10,y,white);
       g.Restore(savedHistory);
       if(movesPage){
        bool current=KnowsMove(a,entry.id);
-       label(current?UI.T("当前","Current"):(GbaSpeciesHistory||CanGroupMoves&&speciesHistory)?(star?"*":"—"):UI.T("已替换","Replaced"),w-85,y,current?green:star?gold:dim);
+       label(current?UI.T("当前","Current"):SpeciesMoveList?(star?"*":"—"):UI.T("已替换","Replaced"),w-85,y,current?green:star?gold:dim);
       }
       label("›",w-20,y,gold);
      }
