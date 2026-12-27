@@ -47,4 +47,24 @@ for field in (303,304,305,306,307,308,313,314,315,316,317,322,324,326,327,328):
 assert not set(oras).intersection((191,206,207,463,466,112,176,19,14))
 assert 343 not in xy
 assert all(not maps(game) for game in ("BND","BNE","A2A","A2B"))
-print("Gen VI XY 48 maps / ORAS 74 maps, four Gen VII tables unmodified OK")
+for game in ("BND","BNE","A2A","A2B"):
+    school=[]
+    scans={}
+    with gzip.open(root/f"wild{game}.gz","rt",encoding="utf-8") as stream:
+        for line in stream:
+            row=line.rstrip("\n").split("\t")
+            if row[0]=="A":
+                location=row[4]
+                assert location not in ("196","446"),(game,row)
+            elif row[0]=="W" and row[2].startswith("Island Scan"):
+                assert row[3] not in scans
+                scans[row[3]]=row[2].split(" · ")[1]
+            elif row[0]=="W" and row[2]=="Static" and row[3] in ("92","425") and row[4:6]==["19","19"]:
+                school.append((location,row[3]))
+    assert sorted(school)==([("711","425"),("711","92")] if game.startswith("A2") else []),(game,school)
+    assert len(scans)==28 and all(list(scans.values()).count(day)==4 for day in
+        "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split())
+    assert scans["4" if game.startswith("A2") else "155"]=="Sunday"
+    assert scans["1" if game.startswith("A2") else "152"]=="Friday"
+    assert scans["610"]=="Saturday" and scans["468" if game.startswith("BN") else "479"]=="Tuesday"
+print("Gen VI XY 48 maps / ORAS 74 maps, Gen VII region and school encounters OK")

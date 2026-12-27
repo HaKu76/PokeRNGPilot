@@ -4093,7 +4093,7 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
   if($code -match '^(GC6|GXX|EK|EC|BN|A2)'){
    $t.GetMethod('ReadRoutes',$f).Invoke($p,@())
    $ctrRoutes=$t.GetField('routes',$f).GetValue($p)
-   $total=@{GC6=29;GXX=40;EKJ=79;EK2=79;ECR=124;ECL=124;BND=100;BNE=99;A2A=123;A2B=123}
+   $total=@{GC6=29;GXX=40;EKJ=79;EK2=79;ECR=124;ECL=124;BND=99;BNE=99;A2A=122;A2B=122}
    if($ctrRoutes.Count -ne $total[$code.Substring(0,3)]){throw "XD/3DS routes $code $($ctrRoutes.Count)"}
    $clusters=$t.GetField('wildSections',$f).GetValue($p)
    $expectedSections=@{GC6=27;GXX=34;EKJ=39;EK2=39;ECR=79;ECL=79;BND=49;BNE=48;A2A=69;A2B=69}

@@ -866,6 +866,12 @@ public partial class Pilot {
   }
   const string FeebasSuffix=" · Feebas Tile";
   static string WildMethod(string key){
+   const string scan="Island Scan · ";
+   if(key.StartsWith(scan,StringComparison.Ordinal)){
+    DayOfWeek day;
+    if(Enum.TryParse(key.Substring(scan.Length),out day)&&Enum.IsDefined(typeof(DayOfWeek),day))
+     return scan+System.Globalization.CultureInfo.GetCultureInfo(UI.English?"en-US":"zh-CN").DateTimeFormat.GetDayName(day);
+   }
    if(key.EndsWith(FeebasSuffix,StringComparison.Ordinal))
     return WildMethod(key.Substring(0,key.Length-FeebasSuffix.Length))+UI.T(" · 丑丑鱼钓点",FeebasSuffix);
    if(key.StartsWith("SOS · ",StringComparison.Ordinal)||key.StartsWith("Sos From Bubbling Spot · ",StringComparison.Ordinal)){

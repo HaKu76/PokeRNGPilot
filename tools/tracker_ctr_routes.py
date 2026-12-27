@@ -21,6 +21,7 @@ def names(name, language="9"):
 english = {k:tag.replace("-"," ").title() for k,_,tag in read("locations")}; english.update(names("location_names"))
 chinese = names("location_names","12")
 areas = {k:(loc,tag) for k,loc,_,tag in read("location_areas")}
+regions = {k:region for k,region,_ in read("locations")}
 sections = names("location_area_prose")
 methods = {k:key.replace("-"," ").title() for k,key,_ in read("encounter_methods")}
 methods.update({"1":"Walking","5":"Surfing","6":"RockSmash","20":"Static","33":"SOS"})
@@ -35,6 +36,7 @@ for eid, cid in read("encounter_condition_value_map"):
 versions = dict(enumerate("EKJ EK2 ECR ECL BND BNE A2A A2B".split(),23))
 tables = defaultdict(lambda:defaultdict(set))
 groups = defaultdict(list)
+school_duplicates = []
 for eid, v, area, slot, mon, low, high in read("encounters"):
     v=int(v)
     if v not in versions:
@@ -44,6 +46,15 @@ for eid, v, area, slot, mon, low, high in read("encounters"):
         key+=" · "+" / ".join(sorted(by_id[eid]))
     assert 0<int(low)<=int(high)<=100 and 0<species[mon]<=(721 if v<=26 else 802 if v<=28 else 807), (v,mon,low,high)
     entry=(key,species[mon],int(low),int(high),eid in never)
+    # Sun's area 388 entries are Hoenn's New Mauville. USUM area 1194
+    # points at Sinnoh's school and duplicates Alola area 1038.
+    if v==27 and area=="388" and eid in {"62497","62500","62503","62505","62507"}:
+        continue
+    if v in (29,30) and area=="1194":
+        school_duplicates.append((v,entry))
+        continue
+    expected_region="6" if v<=24 else "3" if v<=26 else "7"
+    assert regions[areas[area][0]]==expected_region,(eid,v,area,entry)
     # SM LocationTable7 splits the two grass areas merged in PokéAPI.
     # Reuse the USUM school area id, but never its encounters or levels.
     if v in (27,28) and area=="1036" and key=="Walking" and (low,high)==("6","8"):
@@ -51,6 +62,9 @@ for eid, v, area, slot, mon, low, high in read("encounters"):
         area="1038"
     tables[v][area].add(entry)
     groups[v,area,methods[slots[slot]]].append((entry,slot))
+
+for v,entry in school_duplicates:
+    assert entry in tables[v]["1038"],(v,entry)
 
 # A slot weight describes the species within one method, not the probability
 # of triggering the encounter. Do not combine conditional or shared rolls.
@@ -366,8 +380,20 @@ def route_maps(version,lines):
         titles[title][3]=",".join(ids)
 
 names_en,names_zh=location_names("en"),location_names("zh")
+# PKMW7 lists each island's seven encounters Sunday first, SM then USUM.
+# Cross-checked against https://bulbapedia.bulbagarden.net/wiki/QR_Scanner
+scan_blocks=(ref.parent/"PKMW7.cs").read_text(encoding="utf-8-sig").split('Text = "Island Scan"')[1:]
+assert len(scan_blocks)==2
+week="Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split()
 for version, code in versions.items():
     lines=[]
+    scan_days={}
+    if version>=27:
+        scan_block=scan_blocks[int(version>=29)].split("Text =",1)[0]
+        scan_ids=[int(x) for x in re.findall(r"Species = (\d+)",scan_block) if int(x)]
+        assert len(scan_ids)==len(set(scan_ids))==28
+        scan_days={dex:week[i%7] for i,dex in enumerate(scan_ids)}
+        assert {e[1] for rows in tables[version].values() for e in rows if e[0]=="Island Scan"}==set(scan_ids)
     for area in sorted(tables[version],key=int):
         loc,tag=areas[area]
         section=sections.get(area,tag.replace("-"," "))
@@ -393,6 +419,8 @@ for version, code in versions.items():
                         lines.append(["W","never" if e[4] else "",e[0],str(e[1]),str(e[2]),str(e[3]),"",str(weight),str(count)])
                 continue
             method,dex,lo,hi,locked=entry
+            if method=="Island Scan":
+                method+=" · "+scan_days[dex]
             lines.append(["W","never" if locked else "",method,str(dex),str(lo),str(hi),str(rates.get((version,area,entry),""))])
     route_maps(version,lines)
     assert lines and all(not any(c in field for c in "\t\n\r") for row in lines for field in row)
