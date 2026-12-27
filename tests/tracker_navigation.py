@@ -11,11 +11,11 @@ suites = (
     "GbaParty", "GbaBag", "GbaDex", "GbaTrainers", "NdsBattlers",
     "NdsMoves", "NdsHover", "NdsDex", "NdsBag", "TrainerBranches",
     "RouteViews", "EncounterNavigation", "Roamers", "NdsRecords",
-    "Weather", "Field4", "Field5", "Forms3", "Forms4", "Forms5",
+    "Weather", "Field4", "Field5", "Forms3", "Forms4", "Forms5", "Immunity",
 )
 
 
-def run(name):
+def run(name, *args):
     source = tests / ("Tracker" + name + ".cs")
     compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     with TemporaryDirectory(prefix="prp-nav-") as folder:
@@ -24,7 +24,7 @@ def run(name):
                         source], check=True, timeout=60)
         # Each process initializes its own language and isolated record directory.
         for language in ("zh", "en"):
-            result = subprocess.run([binary, language], stdout=subprocess.PIPE, timeout=180)
+            result = subprocess.run([binary, language, *args], stdout=subprocess.PIPE, timeout=180)
             if result.returncode:
                 raise RuntimeError(f"{name} {language} failed after {result.stdout!r}")
             print(name, language, "OK", flush=True)

@@ -2971,9 +2971,15 @@ public partial class Pilot {
    return enemy&&!actualPP?basePP:mon[13+index*2].ToString();
   }
   string MovePower(int move,long[] mon,int index,string original){
+   // ndstracker's MainScreen handles the player's Return before the
+   // variable-damage toggle. Its Frustration label remains a marker.
+   if(NdsRows&&pick<6&&nearMaxFriendshipPower&&(move==216||move==218)){
+    if(mon.Length<=30||mon[30]<0||mon[30]>255)return "—";
+    return move==216&&mon[30]>=250?(mon[30]*2/5).ToString():PowerMarker(move);
+   }
    if(!variablePower)return PowerMarker(move)??(original=="0"?"-":original);
    // A species record is not evidence of this opponent's Hidden Power.
-   if(move==237&&TrackedOpponent(mon))return PowerMarker(move);
+   if(move==237&&(TrackedOpponent(mon)||GbaTracker&&!ValidHiddenIvs(mon)))return PowerMarker(move);
    if(move==67&&GbaTracker&&pick<6){
     // Ironmon Utils.calculateWeightBasedDamage uses zero for unidentified ghosts.
     if(ghostLevel>0&&pinnedFoe==null)return "0";
@@ -3061,7 +3067,8 @@ public partial class Pilot {
      if(pick>=6&&(!actualPP||TrackingFoe)){
       if(!NdsRows||move>info.Length||!long.TryParse(ScreenPP(mon,index,info[move-1].Split()[2]),out pp))return PowerMarker(move)??"—";
      }else pp=mon[13+index*2];
-     return pp<=0?"0":pp==1?"200":pp==2?"80":pp==3?"60":pp==4?"50":"40";
+     if(pp<0)return PowerMarker(move)??"—";
+     return pp==0?"0":pp==1?"200":pp==2?"80":pp==3?"60":pp==4?"50":"40";
    }
    return PowerMarker(move)??(original=="0"?"-":original);
   }
@@ -3095,6 +3102,9 @@ public partial class Pilot {
    return (preview?"~":"")+moves[237];
   }
   long[] hiddenOwner;
+  static bool ValidHiddenIvs(long[] mon){
+   return mon!=null&&mon.Length>3&&mon[3]>=0&&mon[3]<=0x3fffffff;
+  }
   static int ActualHiddenType(long iv){
    int bits=0;
    for(int j=0;j<6;j++)bits|=(int)((iv>>(j*5))&1)<<j;
@@ -3133,7 +3143,7 @@ public partial class Pilot {
    if(id==546&&generation>=5&&item>=116&&item<=119)return driveTypes[item-116];
    if(id==718&&generation==7&&item>=904&&item<=920)return (int)item-903;
    if(id==237){
-    if(TrackedOpponent(mon)||hideValues&&(mon==pinnedFoe||Array.IndexOf(slots,mon)>=6))return -1;
+    if(GbaTracker&&!ValidHiddenIvs(mon)||TrackedOpponent(mon)||hideValues&&(mon==pinnedFoe||Array.IndexOf(slots,mon)>=6))return -1;
     return PreviewingHidden(mon)?hiddenPreview:ActualHiddenType(mon[3]);
    }
    return Array.IndexOf(types,baseType);

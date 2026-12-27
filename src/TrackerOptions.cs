@@ -594,6 +594,36 @@ public partial class Pilot {
   double AttackMatchup(int move,int type,int attacker,int defender,int first,int second){
    return ResolveMatchup(move,type,attacker,defender,first,second,-1);
   }
+  // PokeAPI move_flag_map: sound (9) and ballistics (18). Self and
+  // party moves do not target the opposing side.
+  bool SoundStatus(int move){
+   switch(move){
+    case 45:case 46:case 47:case 48:case 103:case 195:case 319:case 320:return true;
+    case 568:case 575:case 590:return generation>=6;
+    default:return false;
+   }
+  }
+  bool BlockedAttack(int move,int defender){
+   if(defender==43){
+    if(SoundStatus(move))return true;
+    switch(move){
+     case 173:case 253:case 304:return true;
+     case 405:case 448:return generation>=4;
+     case 496:case 497:case 547:case 555:return generation>=5;
+     case 574:case 586:return generation>=6;
+     case 664:case 691:case 728:return generation>=7;
+    }
+   }
+   if(defender==171&&generation>=6){
+    switch(move){
+     case 121:case 140:case 188:case 190:case 192:case 247:case 296:case 301:
+     case 311:case 331:case 350:case 360:case 396:case 402:case 411:case 412:
+     case 426:case 439:case 443:case 486:case 491:case 545:return true;
+     case 676:case 690:return generation>=7;
+    }
+   }
+   return false;
+  }
   double ResolveMatchup(int move,int type,int attacker,int defender,int first,int second,int revealed){
    // Only remove the identified type's immunity. The other type and
    // defensive abilities still apply, including Wonder Guard.
@@ -610,6 +640,7 @@ public partial class Pilot {
    // Mold Breaker, Turboblaze and Teravolt bypass defensive abilities
    // except Prism Armor. Keep the generic defense page attacker-independent.
    bool bypass=BypassesAbility(attacker);
+   if(includeAbility&&!bypass&&BlockedAttack(move,defender))return 0;
    if(!bypass||defender==232)value=DefenseMultiplier(type,defender,value);
    return value;
   }
@@ -651,9 +682,8 @@ public partial class Pilot {
   }
   const int TargetRowHit=160, TargetRowsY=168;
   static int TargetRowHeight(int count){return count==3?15:18;}
-  bool DsStatusMatchup(int move){
-   // Glare can affect Ghost types on DS.
-   return NdsRows&&move!=137&&StatusImmunities(move)!=0;
+  bool StatusMatchup(int move){
+   return SoundStatus(move)||(GbaTracker||NdsRows)&&StatusImmunities(move)!=0;
   }
   static bool FixedDamage(int move){
    switch(move){
@@ -662,9 +692,28 @@ public partial class Pilot {
     default:return false;
    }
   }
+  bool StatusBlocked(int move,int attacker,long[] target,int[] data){
+   // Type immunities are independent of ability suppression and Mold Breaker.
+   if((move!=137||GbaTracker)&&BlockedByType(move,data[2],data[3]))return true;
+   if(!includeAbility||BypassesAbility(attacker))return false;
+   int skill=EffectiveAbility(target);
+   if(skill==43&&SoundStatus(move))return true;
+   switch(move){
+    case 46:return skill==21;
+    case 47:case 320:return skill==15||skill==72;
+    case 48:return skill==20;
+    case 73:return generation>=5&&skill==157;
+    case 77:case 92:case 139:return skill==17;
+    case 137:return skill==7; // Ghost types are immune to Glare only on GBA.
+    case 86:return skill==7||generation>=4&&(skill==10||skill==78)||generation>=5&&skill==31;
+    case 261:return skill==18||skill==41;
+    default:return false;
+   }
+  }
   double MoveFactor(int move,int type,int attacker,long[] target,int[] data){
+   if(StatusMatchup(move))
+    return StatusBlocked(move,attacker,target,data)?0:1;
    if(OneHitKO(move)&&SturdyBlocks(attacker,target))return 0;
-   if(DsStatusMatchup(move))return BlockedByType(move,data[2],data[3])?0:1;
    if(TypelessDamage(move))return 1;
    double factor=LiveAttack(move,type,attacker,target,data);
    // Ironmon Utils.netEffectiveness: fixed damage retains immunity only.
@@ -674,7 +723,7 @@ public partial class Pilot {
    if((generation!=4&&generation!=5)||ViewedMember==null||move<1||move>info.Length||
       pinnedFoe!=null||TargetCount==1&&ViewedTarget(TargetSlot(0))==null)return false;
    int type=MoveType(move,ViewedMember);
-   return DsStatusMatchup(move)||type>=0&&DamageClass(move,type)!=0;
+   return StatusMatchup(move)||type>=0&&DamageClass(move,type)!=0;
   }
   List<TargetLine> MoveTargets(int move,int index){
    var lines=new List<TargetLine>();
@@ -743,13 +792,8 @@ public partial class Pilot {
    int attack=MoveType(move,ViewedMember);
    long[] other=ViewedTarget(target);
    if(other==null||FaintedTarget(other))return;
-   bool gba=hoenn||kanto;
-   if(attack<0&&!gba&&!DsStatusMatchup(move))return;
+   if(attack<0&&!StatusMatchup(move))return;
    var data=MemberData(other);
-   if(attack<0&&gba){
-    if(BlockedByType(move,data[2],data[3]))DrawMultiplier(g,0,x,y);
-    return;
-   }
    var user=ViewedMember;
    int attacker=EffectiveAbility(user);
    double factor=MoveFactor(move,attack,attacker,other,data);
@@ -1612,6 +1656,7 @@ public partial class Pilot {
      toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);
      toggle(hoenn||kanto?UI.T("按战况计算威力与一击必杀命中率","Dynamic power and OHKO accuracy"):UI.T("按当前战况计算招式威力","Calculate variable move power"),variablePower,b=>variablePower=b);
      if(hoenn||kanto)toggle(UI.T("报恩和迁怒仅显示 100 以上的威力","Return / Frustration: show only 100+"),nearMaxFriendshipPower,b=>nearMaxFriendshipPower=b);
+     if(NdsRows)toggle(UI.T("我方报恩仅显示 100 以上的威力，迁怒显示 <FR","Party Return only at 100+ power, Frustration as <FR"),nearMaxFriendshipPower,b=>nearMaxFriendshipPower=b);
      toggle(UI.T("按对手 HP 和亲密度计算其招式威力","Use foe HP and friendship for power"),enemyVitalsPower,b=>enemyVitalsPower=b);
      toggle(UI.T("显示招式属性克制","Show type effectiveness"),showEffect,b=>showEffect=b);
     }else if(index==2){

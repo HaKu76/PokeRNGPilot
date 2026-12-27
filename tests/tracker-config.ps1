@@ -3220,7 +3220,8 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }finally{$readyField.SetValue($p,$true);$modeField.SetValue($p,$false);$sample[30]=255}
   }
   foreach($case in @(@(175,'200'),@(179,'200'),@(284,'3'),@(323,'3'),@(216,'102'),@(218,'1'),@(376,'200'))){
-   if($power.Invoke($p,@($case[0],$sample.PSObject.BaseObject,0,'0')) -ne $case[1]){throw "move $case"}
+   $expectedPower=if($gen -in 4,5 -and $case[0] -eq 218){'<FR'}else{$case[1]}
+   if($power.Invoke($p,@($case[0],$sample.PSObject.BaseObject,0,'0')) -ne $expectedPower){throw "move $case"}
   }
   if($code -match '^(AX|BP)'){
    $moveFactor=$t.GetMethod('MoveFactor',$f)
@@ -3809,6 +3810,35 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
    }
   }finally{$canvas.Dispose();$tile.Dispose()}
   $matchup=$t.GetMethod('MoveMatchup',$f)
+  $checkAttack=$t.GetMethod('AttackMatchup',$f)
+  $passives=$t.GetField('includeAbility',$f)
+  $beforePassive=$passives.GetValue($p)
+  try{
+   $passives.SetValue($p,$true)
+   $generationNow=$t.GetField('generation',$f).GetValue($p)
+   if($generationNow -eq 4 -or $generationNow -eq 5){
+    $factorNow=$t.GetMethod('MoveFactor',$f)
+    $soundTarget=[long[]]::new(41)
+    $soundTarget[0]=1
+    $soundTarget[11]=43
+    foreach($soundId in 45,46,47,48,103,319,320,173,253,304,405,448){
+     $elementNow=if($soundId -in 45,46,47,48,103,319,320){-1}else{0}
+     foreach($sourceSkill in 0,104){
+      $valueNow=$factorNow.Invoke($p,@($soundId,$elementNow,$sourceSkill,$soundTarget.PSObject.BaseObject,[int[]]@(1,0,0,0)))
+      if($valueNow -ne [int]($sourceSkill -eq 104)){throw "Sound immunity $code $soundId $sourceSkill"}
+     }
+    }
+   }
+   foreach($pairNow in @(@(304,43,3),@(405,43,4),@(555,43,5),@(586,43,6),@(664,43,7),@(247,171,6),@(676,171,7))){
+    $moveId,$defenderId,$introduced=$pairNow
+    $expectedFactor=if($generationNow -ge $introduced){0}else{1}
+    if($checkAttack.Invoke($p,@($moveId,0,0,$defenderId,0,0)) -ne $expectedFactor){throw "Attack immunity $code $moveId"}
+    if($checkAttack.Invoke($p,@(33,0,0,$defenderId,0,0)) -ne 1 -or $checkAttack.Invoke($p,@($moveId,0,104,$defenderId,0,0)) -ne 1){throw "Attack immunity bypass $code $moveId"}
+    $passives.SetValue($p,$false)
+    if($checkAttack.Invoke($p,@($moveId,0,0,$defenderId,0,0)) -ne 1){throw "Attack types only $code $moveId"}
+    $passives.SetValue($p,$true)
+   }
+  }finally{$passives.SetValue($p,$beforePassive)}
   if($code -match '^(AD|AP|CP|IP|IR|EK|EC|BN|A2)'){
    if($matchup.Invoke($p,@(4,0,26,12,12)) -ne 0 -or $matchup.Invoke($p,@(4,104,26,12,12)) -ne 2){throw "Mold Breaker $code"}
    if($matchup.Invoke($p,@(1,113,0,7,16)) -ne 2 -or $matchup.Invoke($p,@(0,113,0,7,7)) -ne 1){throw "Scrappy $code"}
@@ -8137,10 +8167,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     }finally{
      $team5[7][10]=$originalHP[0];$team5[7][4]=$originalHP[1];$team5[8][10]=$originalHP[2];$team5[8][4]=$originalHP[3]
     }
-    foreach($statusID in 73,86,261,137){
+    foreach($statusID in 73,86,261,137,45,47,103,319,320){
      $statusRows=$t.GetMethod('MoveTargets',$f).Invoke($p,@($statusID,0))
-     if($statusID -eq 137){if($statusRows.Count){throw "Glare gen3 exception leaked $code"}}
-     elseif($statusRows.Count -ne 3 -or !$statusRows[0].notice -or !$statusRows[1].accuracy){throw "Status targets $code $statusID"}
+     if($statusRows.Count -ne 3 -or !$statusRows[0].notice -or !$statusRows[1].accuracy){throw "Status targets $code $statusID"}
     }
     $poisonRows=$t.GetMethod('MoveTargets',$f).Invoke($p,@(92,0))
     if($poisonRows.Count -ne 3 -or !$poisonRows[0].notice -or $poisonRows[1].accuracy -ne '90'){throw "Toxic targets $code"}
