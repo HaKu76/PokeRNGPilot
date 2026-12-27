@@ -286,6 +286,24 @@ public partial class Pilot {
    if(index<0||index>=fieldEffects.Count)return "";
    return fieldEffects[index].Split(new[]{"    "},StringSplitOptions.None)[0];
   }
+  // Mirror the two sides around the scope menu. Keep the same hit boxes
+  // when an effect expires so another battler cannot slide under the mouse.
+  int ScopeColumns{get{return FoeColumns==3||firstEffect[6]>=0||firstEffect[7]>=0?3:
+   FoeColumns==2||firstEffect[2]>=0||firstEffect[3]>=0?2:1;}}
+  int ScopeCell{get{return ScopeColumns==3?18:ScopeColumns==2?22:28;}}
+  int ScopeEdge{get{return 64+ScopeCell*ScopeColumns;}}
+  Rectangle ScopeBox(int scope){
+   bool foe=(scope&1)!=0,team=scope==4||scope==5;
+   int column=scope>=6?2:scope/2;
+   if(foe&&!team)column=ScopeColumns-1-column;
+   int x=team?26:64+column*ScopeCell;
+   int width=team?36:ScopeCell;
+   if(!team&&column>=ScopeColumns)return Rectangle.Empty;
+   return new Rectangle(foe?Width-x-width:x,205,width,28);
+  }
+  int ScopeSlot(int scope){
+   return scope==4||scope==5?-1:BattleSlotAt(scope>=6?scope-2:scope);
+  }
   void SelectScope(int scope){
    fieldScope=scope;
    fieldPage=1;
@@ -4259,6 +4277,11 @@ public partial class Pilot {
      }
     }
     if(hit==77)msg=FieldSummary+UI.T(" · 查看场上状态"," · View effects");
+    if(hit>FieldScopeHit&&hit<=FieldScopeHit+8){
+     int scope=hit-FieldScopeHit-1,slot=ScopeSlot(scope);
+     msg=ScopeName(scope);
+     if(slot>=0&&slot<slots.Length&&slots[slot]!=null)msg+=" · "+MemberName(slot,slots[slot],BattleSpecies(slots[slot]));
+    }
     if(hit==FieldScopeHit)msg=ScopeName(fieldScope)+UI.T(" · 场上状态"," · Effects");
     if(hit==76)msg=UI.T("切换招式与场上状态","Cycle moves and field effects");
     if(hit==78)msg=UI.T("查看训练家队伍  #","View trainer team  #")+opposingTrainer;
@@ -4323,6 +4346,11 @@ public partial class Pilot {
     HideHoverGrids();
     Focus();
     int hit=Hit(e.X,e.Y);
+    if(hit>FieldScopeHit&&hit<=FieldScopeHit+8){
+     int scope=hit-FieldScopeHit-1;
+     SelectScope(scope==fieldScope?-1:scope);
+     return;
+    }
     if(hit==FieldScopeHit){
      var menu=ScopeMenu();
      menu.Closed+=(sender,args)=>{if(IsHandleCreated&&!IsDisposed)BeginInvoke(new Action(menu.Dispose));else menu.Dispose();};
@@ -4732,9 +4760,11 @@ public partial class Pilot {
     return y<55&&x>=Width-60?74:-1;
    }
    if(page==ViewPage.Battle&&fieldPage>0&&y>=205&&y<234){
-    if(x>=0&&x<94&&fieldPage>1)return 41;
-    if(x>=Width-94&&x<Width&&fieldPage<EffectPages)return 42;
-    if(x>=94&&x<Width-94&&fieldEffects.Count>0)return FieldScopeHit;
+    for(int scope=0;scope<8;scope++)
+     if(firstEffect[scope]>=0&&ScopeBox(scope).Contains(x,y))return FieldScopeHit+1+scope;
+    if(x>=0&&x<26&&fieldPage>1)return 41;
+    if(x>=Width-26&&x<Width&&fieldPage<EffectPages)return 42;
+    if(x>=ScopeEdge&&x<Width-ScopeEdge&&fieldEffects.Count>0)return FieldScopeHit;
     return -1;
    }
    if(page==ViewPage.Battle&&fieldPage>0&&y>=66&&y<204){
@@ -5574,11 +5604,33 @@ public partial class Pilot {
         if(clickable)label("›",w-23,y,gold);
        }
        if(fieldEffects.Count>0){
-        if(fieldPage>1)label(UI.T("‹ 上一页","‹ Prev"),10,211,gold);
+        box(0,204,w,1,"41414A");
+        if(fieldPage>1)label("‹",9,211,gold);
+        for(int scope=0;scope<8;scope++){
+         Rectangle tab=ScopeBox(scope);
+         if(tab.IsEmpty)continue;
+         bool enabled=firstEffect[scope]>=0;
+         int memberIndex=ScopeSlot(scope);
+         if(enabled&&(fieldScope==scope||hover==FieldScopeHit+1+scope))box(tab.X,205,tab.Width,26,"41414A");
+         if(scope==4||scope==5)
+          fieldLabel(scope==4?UI.T("我方","Ally"):UI.T("对手","Foe"),tab.X+3,tab.Right,211,enabled?white:dim);
+         else if(memberIndex>=0&&memberIndex<slots.Length&&slots[memberIndex]!=null){
+          var battler=slots[memberIndex];
+          var clip=g.Save();
+          try{
+           g.SetClip(tab,System.Drawing.Drawing2D.CombineMode.Intersect);
+           int iconSize=Math.Min(28,tab.Width+6);
+           Sprite(g,(int)battler[0],tab.X+(tab.Width-iconSize)/2,217-iconSize/2,iconSize,IsShiny(battler),battler);
+          }finally{g.Restore(clip);}
+         }else if(enabled)label((scope>=6?3:1+scope/2).ToString(),tab.X+5,211,white);
+         if(enabled)box(tab.X+2,230,tab.Width-4,2,fieldScope==scope?gold:white);
+        }
         string scopeText=ScopeName(fieldScope)+(lastPage>1?" "+fieldPage+"/"+lastPage:"")+" ▾";
         int scopeWidth=(int)Math.Ceiling(g.MeasureString(scopeText,font).Width);
-        fieldLabel(scopeText,Math.Max(94,(w-scopeWidth)/2),w-94,211,hover==FieldScopeHit?white:gold);
-        if(fieldPage<lastPage)label(UI.T("下一页 ›","Next ›"),w-78,211,gold);
+        if(scopeWidth>w-2*ScopeEdge)scopeText=(lastPage>1?fieldPage+"/"+lastPage:ScopeName(fieldScope))+" ▾";
+        scopeWidth=(int)Math.Ceiling(g.MeasureString(scopeText,font).Width);
+        fieldLabel(scopeText,Math.Max(ScopeEdge,(w-scopeWidth)/2),w-ScopeEdge,211,hover==FieldScopeHit?white:gold);
+        if(fieldPage<lastPage)label("›",w-16,211,gold);
        }
        return;
       }

@@ -1180,6 +1180,28 @@ foreach($scopeCode in 'ADAJ','APAJ','CPUJ','IPKJ','IPGJ','IRBJ','IRAJ','IREJ','I
   $scopePopup=$t.GetMethod('ScopeMenu',$f).Invoke($scopePanel,@())
   try{
    if($scopePopup.Items.Count -ne $scopeCount+1){throw $scopeCode}
+   $scopeSlots=$t.GetField('slots',$f).GetValue($scopePanel)
+   $scopeSlots[0]=[long[]]::new(34)
+   $scopeSlots[0][0]=1
+   $scopeView=$t.GetField('page',$f)
+   $scopeView.SetValue($scopePanel,[Enum]::Parse($scopeView.FieldType,'Battle'))
+   $t.GetField('fieldPage',$f).SetValue($scopePanel,1)
+   foreach($narrow in 300,355){
+    $scopePanel.Width=$narrow
+    $scopeHit=$t.GetMethod('Hit',$f)
+    foreach($posIndex in 0..($scopeCount-1)){
+     $r=$t.GetMethod('ScopeBox',$f).Invoke($scopePanel,@($posIndex))
+     if($posIndex -in 2,3,6,7){
+      $prevIndex=if($posIndex -gt 5){$posIndex-4}else{$posIndex-2}
+      $prevRect=$t.GetMethod('ScopeBox',$f).Invoke($scopePanel,@($prevIndex))
+      if($prevRect.Right -gt $r.Left){throw "Battler order $scopeCode $posIndex $narrow"}
+     }
+     foreach($xCoord in $r.Left,($r.Right-1)){
+      if($scopeHit.Invoke($scopePanel,@($xCoord,218)) -ne (981+$posIndex)){throw "Scope edges $scopeCode $posIndex $narrow"}
+     }
+    }
+    if($scopeHit.Invoke($scopePanel,@([int]($narrow/2),218)) -ne 980){throw "Scope center $scopeCode $narrow"}
+   }
    $scopeIndices=foreach($item in $scopePopup.Items){
     if(!$item.Checked){$item.PerformClick();$t.GetMethod('FieldEffectAt',$f).Invoke($scopePanel,@(70))}
    }
@@ -5673,8 +5695,17 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       $p.UpdateTeam([string[]]($battle+@('field-status 32 4 4294967295 0','side-status 4 2 0 0 0 0 0 3 5 1')),$null)
       $scopeMenu.Items[0].PerformClick()
      }finally{$scopeMenu.Dispose()}
-     if($hit.Invoke($p,@(20,218)) -ne -1 -or $hit.Invoke($p,@(($p.Width-40),218)) -ne 42){throw "Field first page $code"}
-     $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,($p.Width-40),218,0)))
+     foreach($scopeTarget in 4,5){
+      $tabRect=$t.GetMethod('ScopeBox',$f).Invoke($p,@($scopeTarget))
+      $tabX=$tabRect.Left+8
+      if($hit.Invoke($p,@($tabX,218)) -ne (981+$scopeTarget)){throw "Field tab $code $scopeTarget"}
+      foreach($desired in $scopeTarget,-1){
+       $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,$tabX,218,0)))
+       if($t.GetField('fieldScope',$f).GetValue($p) -ne $desired){throw "Toggle field tab $code $desired"}
+      }
+     }
+     if($hit.Invoke($p,@(20,218)) -ne -1 -or $hit.Invoke($p,@(($p.Width-14),218)) -ne 42){throw "Field first page $code"}
+     $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,($p.Width-14),218,0)))
      if($t.GetField('fieldPage',$f).GetValue($p) -ne 2 -or $hit.Invoke($p,@(20,218)) -ne 41){throw "Field next $code"}
      $clickField.Invoke($p,@([Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::Left,1,20,218,0)))
      if($hit.Invoke($p,@(20,70)) -ne 1115 -or $hit.Invoke($p,@(20,116)) -ne 1191){throw "Side links $code"}
