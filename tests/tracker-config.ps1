@@ -307,12 +307,12 @@ $cd=$lib.GetMethod('CreditsDialog',$flags).Invoke($null,@($cf.PSObject.BaseObjec
 try{
  $cl=$cd.Controls.Find('sources',$true)[0]
  $urls=@($cl.Controls.Find('project',$true)|ForEach-Object {$_.Tag})
- if($cl.Controls.Find('contributor',$true).Count -ne 6 -or $cd.Controls.Find('filter',$true).Count){throw 'Credits roster'}
+ if($cl.Controls.Find('contributor',$true).Count -ne 7 -or $cd.Controls.Find('filter',$true).Count){throw 'Credits roster'}
  $yuName=[string][char]0x4f59+[char]0x88d5
  $members=@($cl.Controls.Find('contributor',$true)|Where-Object {$_.Text -eq $yuName})
  if($members.Count -ne 1){throw 'Special thanks contributor missing or repeated'}
  $reason=$cl.Controls[$cl.Controls.IndexOf($members[0])+2]
- if($reason.Text -notmatch 'AI Token' -or $reason.Text -notmatch 'NGC' -or $reason.PreferredWidth -gt 630){throw "Special thanks layout $($reason.Text)"}
+ if($reason.Text -notmatch 'AI Token' -or $reason.Text -notmatch 'Colosseum|\u5706\u5f62\u7ade\u6280\u573a' -or $reason.PreferredWidth -gt 630){throw "Special thanks layout $($reason.Text)"}
  $expected=[regex]::Matches([IO.File]::ReadAllText("$PWD/CREDITS.md"),'https://github\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+')|ForEach-Object {$_.Value}|Sort-Object -Unique
  if($expected.Count -lt 34 -or ($expected|Where-Object {$_ -notin $urls}) -or ($urls|Sort-Object -Unique).Count -ne $urls.Count){throw "Missing or duplicate project"}
  if($env:PRP_PREVIEW_DIR){

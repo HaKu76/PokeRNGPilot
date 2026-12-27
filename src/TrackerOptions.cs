@@ -436,7 +436,7 @@ public partial class Pilot {
   readonly Dictionary<int,PalSheet> palSheets=new Dictionary<int,PalSheet>();
   readonly Dictionary<long,int> faintStart=new Dictionary<long,int>();
   int palKeys,lastInput=Environment.TickCount;
-  bool allowWalking=true,friendshipReadiness=true;
+  bool allowWalking=true,friendshipReadiness=true,showPreEvolutions=true;
   static int WalkRow(int keys){
    bool right=(keys&16)!=0,left=(keys&32)!=0,up=(keys&64)!=0,down=(keys&128)!=0;
    if(right)return down?1:up?3:2;
@@ -784,6 +784,7 @@ public partial class Pilot {
   }
   string[] ExportOptions(){
    var rows=new List<string>();
+   if(GbaTracker)rows.Add("showPreEvolutions="+(showPreEvolutions?1:0));
    if(GbaTracker)rows.Add("showEggData="+(showEggData?1:0));
    if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
    if(gameGroup=="CPU")rows.Add("showFirstFight="+(showFirstFight?1:0));
@@ -876,6 +877,7 @@ public partial class Pilot {
    pedometer=get("pedometer",0,1)>0;rotation=get("rotation",2,5);stepGoal=get("stepGoal",0,999999);
    badgeSpacer=get("badgeSpacer",1,1)>0;
    badgeLayout=get("badgeLayout",0,TwoRegions?5:3);badgeRegion=get("badgeRegion",0,3);
+   showPreEvolutions=get("showPreEvolutions",1,1)>0;
    friendshipReadiness=get("friendshipReadiness",1,1)>0;
    allowWalking=get("allowWalking",1,1)>0;
    iconSet=get("icon",0,hoenn||kanto?7:6);badgeStyle=get("badges",0,2);direction=get("direction",0,3);
@@ -951,7 +953,7 @@ public partial class Pilot {
   IEnumerable<string> EntriesWithMarks(){
    if(branchTrainer>0)yield return "RIVAL\t"+branchTrainer;
    foreach(string line in orderedLog)yield return line;
-   foreach(string line in wildLog)yield return line;
+   foreach(string line in wildLog.Keys)yield return line;
    foreach(int slot in bookmarks)yield return "B\t"+slot;
    foreach(var pair in marks)yield return "M\t"+pair.Key+"\t"+new string(pair.Value).Replace('\0','.').Replace('−','-');
   }

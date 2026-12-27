@@ -2,6 +2,7 @@
 from pathlib import Path
 import struct
 import subprocess
+from tracker_reader import reader
 import tempfile
 import sys
 
@@ -188,4 +189,4 @@ if __name__ == "__main__":
         print("Gen V ROM layouts checked:", len(verified), " ".join(sorted(verified)))
         print("Fixed field offsets checked:", sum(code[3] in FIXED_REGIONS for code in verified), flush=True)
         if folder:
-            subprocess.run(["powershell", "-NoProfile", "-File", "tests/tracker_field_reader.ps1", tmp], check=True)
+            subprocess.run([reader(), "field", tmp], check=True)

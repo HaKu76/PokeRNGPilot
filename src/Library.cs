@@ -1255,10 +1255,12 @@ public sealed partial class Library:Form {
   y+=26;
   heading(UI.T("特别鸣谢","Special thanks"));
   // Use the intended pronunciation of each nickname, independent of Windows locale.
+  string colosseum=UI.T("提供圆形竞技场存档，协助测试","Provided Pokémon Colosseum saves for testing");
   var people=new SortedDictionary<string,string[]>(StringComparer.Ordinal){
-   {"tu",new[]{"图图犬",UI.T("提供 NGC 存档，协助测试","Provided NGC saves and helped with testing")}},
+   {"tian",new[]{"天地间的小草",colosseum}},
+   {"tu",new[]{"图图犬",colosseum}},
    {"xuan",new[]{"炫夜鳞",UI.T("提供五代存档测试","Provided Gen 5 saves for testing"),""}},
-   {"yu",new[]{"余裕",UI.T("提供 NGC 存档，协助测试并提供 AI Token 支持","AI token support, NGC saves and testing assistance")}},
+   {"yu",new[]{"余裕",colosseum+UI.T("，并提供 AI Token 支持"," and AI token support")}},
    {"cha",new[]{"差生文具多",UI.T("提供存档测试","Provided saves for testing")}},
    {"li",new[]{"厉害啊",UI.T("AI Token 支持","AI token support")}},
    {"qian",new[]{"千一",UI.T("AI Token 支持","AI token support")}}

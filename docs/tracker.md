@@ -1,5 +1,7 @@
 # 战斗面板核对表
 
+[剩余六项的分项进度和每轮记录](tracker-progress.md)
+
 GBA 对照 Ironmon Tracker 41e6711，NDS 对照 ndstracker 05a0be0。NGC、3DS 共用面板和资料入口，分别核对 Dolphin 和 Azahar 的数据。排除挑战专属玩法和笔记，保留旧笔记文件。
 
 ## 接入顺序

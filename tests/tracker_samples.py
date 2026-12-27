@@ -6,10 +6,14 @@ copied to the test tree. Empty slots and unsupported layouts are not passes.
 from binascii import crc_hqx
 from pathlib import Path
 import re
-import json
+from tracker_reader import reader
 import subprocess
 import struct
 import sys
+from collections import Counter, defaultdict
+
+checked_fields = Counter()
+nonzero_fields = defaultdict(set)
 
 def word(data, at):
     return struct.unpack_from("<H", data, at)[0]
@@ -20,40 +24,40 @@ def number(data, at):
 def dex(data, at, size):
     return int.from_bytes(data[at:at+size], "little")
 
+GAME_CODE = re.compile(r'(?:ADA|APA|CPU|IPK|IPG|IRB|IRA|IRE|IRD)[JEFIDSK]')
+
 def game(path):
-    match = re.search(r'(ADA|APA|CPU|IPK|IPG|IRB|IRA|IRE|IRD)[JEFIDSK]',path.name.upper())
-    return match[0] if match else ''
+    match = GAME_CODE.search(path.name.upper())
+    if not re.fullmatch(r'\.ml[0-9]+', path.suffix.lower()):
+        return match[0] if match else ''
+    # The RAM header identifies the actual game even when the snapshot was
+    # renamed. IPKJ and IPGJ share the party pointer, so an apparently valid
+    # team or record checksum cannot distinguish HeartGold from SoulSilver.
+    with path.open('rb') as file:
+        header = file.read(36)
+        if header[:6] != b'MELN\r\0' or header[16:20] != b'NDSG':
+            return ''
+        file.seek(36+0x3ffe0c)
+        code = file.read(4).decode('ascii', errors='replace')
+    if not GAME_CODE.fullmatch(code):
+        return ''
+    if match and match[0] != code:
+        raise AssertionError(f"Snapshot game mismatch: filename {match[0]}, RAM {code}")
+    return code
 
 def check(path, method, offset, expected):
-    # Pass the input path separately from the script. The program's reader
-    # operates on a private byte array, never on the emulator process.
-    request = json.dumps([str(path.resolve()), method, offset, expected, game(path)[:3] in ("IPK","IPG","IRE","IRD"), game(path).startswith("CPU")])
-    result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", """
-$ErrorActionPreference='Stop'
-$r=ConvertFrom-Json ([Console]::ReadLine())
-$a=[Reflection.Assembly]::LoadFile((Resolve-Path dist/PokeRNGPilot.exe).Path)
-$m=$a.GetType('PartyReader').GetMethod($r[1],[Reflection.BindingFlags]'Static,NonPublic')
-$b=[IO.File]::ReadAllBytes($r[0])
-$v=@($b.PSObject.BaseObject,[int]$r[2])
-if($r[1] -in 'Records4','Stats5'){$v+=[bool]$r[4]}
-if($r[1] -eq 'Trainer4'){$v+=[bool]$r[5];$v+=[bool]$r[4]}
-$row=$m.Invoke($null,$v)
-if(!$row){exit 2}
-if($r[1] -eq 'Stats5'){
- $extra=$a.GetType('PartyReader').GetMethod('Records5',[Reflection.BindingFlags]'Static,NonPublic')
- $record=$extra.Invoke($null,$v)
- if(!$record -or $record.Split(' ').Length -ne 87){exit 4}
- $row+=' '+$record.Substring(8)
-}
-$parts=if($r[1] -eq 'Trainer4'){@('trainer4')+$row}else{$row.Split(' ')}
-for($i=0;$i -lt $r[3].Count;$i++){
- if($null -ne $r[3][$i] -and $parts[$i+1] -ne [string]$r[3][$i]){exit (10+$i)}
-}
-"""], input=request+"\n", text=True, capture_output=True)
-    if result.returncode:
-        if result.returncode >= 10:
-            raise AssertionError(f"{game(path)} {method}: mismatched field {result.returncode-10}")
-        raise AssertionError(f"{method} at {offset:x}: reader failed ({result.returncode})")
+    code = game(path)[:3]
+    result = subprocess.run([reader(), method, path.resolve(), str(offset),
+                             str(code in ("IPK","IPG","IRE","IRD")), str(code == "CPU")],
+                            text=True, stdout=subprocess.PIPE, check=True)
+    parts = result.stdout.strip().split()[1:]
+    if len(parts) != len(expected):
+        raise AssertionError(f"{game(path)} {method}: expected {len(expected)} fields, got {len(parts)}")
+    for i, value in enumerate(expected):
+        if value is not None and parts[i] != str(value):
+            raise AssertionError(f"{game(path)} {method}: mismatched field {i}")
+    checked_fields[game(path)] += len(expected)
+    nonzero_fields[game(path),method].update(i for i,value in enumerate(expected) if value)
 
 def dp(data):
     stats = struct.unpack_from("<44I", data, 0x5f08)
@@ -61,7 +65,33 @@ def dp(data):
     caught = dex(data, 0x12e0, 62) & ((1 << 493)-1)
     return [stats[i] for i in (0,5,3,7,8,10,12)] + [
         word(data,0x86)*3600+data[0x88]*60+data[0x89], number(data,0x78),
-        data[0x7e].bit_count(), seen.bit_count(), caught.bit_count()]
+        data[0x7e].bit_count(), seen.bit_count(), caught.bit_count()] + [
+        stats[i] for i in (20,21,22,25,26,27)] + [
+        word(data,0x5fb8+2*(i-44)) for i in (46,63,64,65,66)] + [
+        stats[23],stats[28],word(data,0x5fb8+2*(67-44))]
+
+def records4(block, hg):
+    # GameRecords (Platinum) and GameStats (HGSS) keep one or two
+    # movement counters before the packed section. Check its byte sum
+    # before using any field as a reference for the desktop reader.
+    start,plain,width = (0x4b3c,8,72) if hg else (0x61b0,4,71)
+    body = start+plain
+    seed = number(block,body+436)
+    decoded = bytearray()
+    for stored in struct.unpack_from('<218H',block,body):
+        seed=(seed*0x41c64e6d+0x6073)&0xffffffff
+        decoded.extend(struct.pack('<H',stored^(seed>>16)))
+    if sum(decoded)&65535 != word(block,body+436) or decoded[-2:]!=b'\0\0':
+        raise AssertionError('Invalid Gen IV statistics block')
+    fields=struct.unpack_from(f'<{width}I76H',block[start:body]+decoded)
+    if hg:
+        main=[2,0,1,8,9,10,11,12,20,22,23,30,25,27,28,36,41,46,59,69,70,5,21,26]
+        extra=[24,29,42,50,51,74,77,79,80,*range(91,102),115,116,120]
+    else:
+        main=[1,0,4,7,8,9,10,11,19,21,22,29,24,26,27,35,40,45,58,68,69,12,15,60]
+        extra=[41,47,48,49,52,53,54,56,57,61,62,63,64,65,70,73,76,78,79,
+               *range(90,101),114,115,116,117]
+    return [fields[i] for i in main+extra]
 
 def trainer4(path, code, base, data):
     hg = code[:3] in ('IPK','IPG')
@@ -110,19 +140,23 @@ def gen4(path, block, base, code):
     pt=code.startswith('CPU')
     team=base+(0xa0 if pt else 0x98)
     trainer4(path,code,team,block)
-    if pt:
-        check(path,'Records4',team,[None,number(block,0x61b0)])
-    elif code.startswith('IP'):
-        check(path,'Records4',team,[None,number(block,0x4b3c),number(block,0x4b40)])
+    if pt or code.startswith('IP'):
+        check(path,'Records4',team,records4(block,not pt))
     else:
         check(path,'RecordsDP',team,dp(block))
 
 def verify(path):
     code=game(path)
     snapshot=re.fullmatch(r'\.ml[0-9]+',path.suffix.lower())
-    if not code or not (snapshot or path.suffix.lower()=='.sav'):
+    if not code or not (snapshot or path.suffix.lower() in ('.sav','.dsv')):
         return 0
     data=path.read_bytes()
+    if path.suffix.lower()=='.dsv':
+        # DeSmuME appends metadata after the cartridge save. Keep file
+        # offsets unchanged for the independent PartyReader comparison.
+        if len(data)!=0x80000+122 or not data.endswith(b'|-DESMUME SAVE-|'):
+            return 0
+        data=data[:0x80000]
     pt,hg=code.startswith('CPU'),code.startswith('IP')
     sequel=code[:3] in ('IRE','IRD')
     if snapshot:
@@ -147,7 +181,11 @@ def verify(path):
     if len(data)!=0x80000:
         return 0
     if code.startswith('IR'):
-        return gen5(path,data,0,sequel)
+        # Validate each copy independently. A mirror can be blank, damaged,
+        # identical to the first copy, or from an earlier in-game save.
+        size=0x26000 if sequel else 0x24000
+        return sum(gen5(path,data[base:base+size],base,sequel)
+                   for base in (0,size))
     total=0
     for base in (0,0x40000):
         block=data[base:base+(0xf628 if hg else 0xcf2c if pt else 0xc100)]
@@ -160,12 +198,15 @@ def verify(path):
 if __name__=='__main__':
     root=Path(sys.argv[1]) if len(sys.argv)>1 else Path("dist")
     total=0
-    for folder,pattern in (('saves','*.sav'),('states','*.ml[0-9]*')):
+    for folder,pattern in (('saves','*.sav'),('saves','*.dsv'),('states','*.ml[0-9]*')):
         for path in (root/folder/'NDS').glob(pattern):
             count=verify(path)
             if count:
-                print(folder, game(path), count)
+                print(folder, path.suffix, game(path), count)
                 total+=count
     if not total:
         raise SystemExit("No supported local samples")
     print("Read-only statistical checks:",total)
+    print("Compared fields:", sum(checked_fields.values()), dict(sorted(checked_fields.items())))
+    for (code,method),positions in sorted(nonzero_fields.items()):
+        print(code,method,"fields observed nonzero:",len(positions))

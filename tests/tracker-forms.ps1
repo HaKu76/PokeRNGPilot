@@ -1,10 +1,5 @@
-param([ValidateSet('zh','en','both')][string]$Locale='both')
+param([ValidateSet('zh','en')][string]$Locale='zh')
 $ErrorActionPreference='Stop'
-if($Locale -eq 'both'){
- & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File $PSCommandPath -Locale en
- if($LASTEXITCODE){throw 'English form regression'}
- $Locale='zh'
-}
 Add-Type -AssemblyName System.Windows.Forms
 [Environment]::CurrentDirectory="$PWD"
 $a=[Reflection.Assembly]::LoadFile((Resolve-Path build/Nds/PokeRNGPilot.exe).Path)

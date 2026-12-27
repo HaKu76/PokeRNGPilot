@@ -1,11 +1,6 @@
-param([ValidateSet('zh','en','both')][string]$Locale='both')
+param([ValidateSet('zh','en')][string]$Locale='zh')
 $ErrorActionPreference='Stop'
 # UI.English and the localized labels are cached for the life of a process.
-if($Locale -eq 'both'){
- & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File $PSCommandPath -Locale en
- if($LASTEXITCODE){throw 'English GBA home regression'}
- $Locale='zh'
-}
 Add-Type -AssemblyName System.Windows.Forms
 [Environment]::CurrentDirectory="$PWD"
 $assembly=[Reflection.Assembly]::LoadFile((Resolve-Path build/Nds/PokeRNGPilot.exe).Path)

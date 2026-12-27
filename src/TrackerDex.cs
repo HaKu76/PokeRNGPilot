@@ -66,7 +66,8 @@ public partial class Pilot {
     EncounterWeight(entry);
   }
   // The route list is sorted for display. Persist a map number, never its list position.
-  readonly HashSet<string> wildLog=new HashSet<string>();
+  // Save in encounter order. A HashSet can reuse a removed legacy row's index.
+  readonly System.Collections.Specialized.OrderedDictionary wildLog=new System.Collections.Specialized.OrderedDictionary();
   readonly Dictionary<int,SortedDictionary<int,WildSightings>> wildByMap=new Dictionary<int,SortedDictionary<int,WildSightings>>();
   int EncounterMap(RoutePage route){return GbaTracker?route.layout:route.encounterMap;}
   readonly HashSet<string> wildIdentities=new HashSet<string>();
@@ -83,7 +84,7 @@ public partial class Pilot {
   }
   static void CountSighting(SortedDictionary<int,WildSightings> group,int dex,int level){
    WildSightings info;
-   if(!group.TryGetValue(dex,out info))group[dex]=info=new WildSightings();
+   if(!group.TryGetValue(dex,out info))group[dex]=info=new WildSightings{order=group.Count};
    int index=info.levels.BinarySearch(level);
    if(index<0)info.levels.Insert(~index,level);
    info.count++;
@@ -99,13 +100,15 @@ public partial class Pilot {
    bool first=wildIdentities.Add(line),upgrade=false;
    if(!String.IsNullOrEmpty(method)&&GbaTracker&&method.Length<=64){
     method=method.Replace(" · 丑丑鱼钓点",FeebasSuffix);
-    upgrade=wildLog.Remove(line);
+    upgrade=wildLog.Contains(line);
+    if(upgrade)wildLog.Remove(line);
     line+="\t"+method;
    }else{
     if(!first)return;
     method=null;
    }
-   if(!wildLog.Add(line))return;
+   if(wildLog.Contains(line))return;
+   wildLog.Add(line,null);
    SortedDictionary<int,WildSightings> group;
    if(!wildByMap.TryGetValue(map,out group))wildByMap[map]=group=new SortedDictionary<int,WildSightings>();
    if(!upgrade)CountSighting(group,dex,level);
@@ -148,13 +151,13 @@ public partial class Pilot {
    return seen+"/"+pool.Count;
   }
   sealed class WildSightings{
-
    internal readonly List<int> levels=new List<int>();
-   internal int count;
+   internal int count,order;
   }
   List<int> WildOrder(SortedDictionary<int,WildSightings> group){
    var keys=new List<int>(group.Keys);
    keys.Sort((a,b)=>{
+    if(GbaTracker)return group[a].order.CompareTo(group[b].order);
     var x=group[a].levels;
     var y=group[b].levels;
     for(int i=0;i<Math.Min(x.Count,y.Count);i++)
@@ -307,9 +310,9 @@ public partial class Pilot {
       text(species[row.dex-1],36,y+2,split-36,row.seen?gold:ink,false);
       text(row.detail,split,y+2,w-split-9,ink,true);
      }
-     if(routeCards.Count>1)text(UI.T("滚轮切换","Scroll to switch"),9,h-25,118,ink,false);
+     if(routeCards.Count>1)text(UI.T("滚轮切换","Scroll"),9,h-25,75,ink,false);
      bool toggle=previewObservedPages>0&&previewObservedPages<routeCards.Count;
-     text(toggle?(hover==NdsRouteHit?UI.T("左键切换 · 右键查看道路","Left switch · Right details"):UI.T("右键切换记录与遇敌表","Right-click to switch")):UI.T("查看道路资料","Route details"),125,h-25,w-134,gold,true);
+     text(toggle?(hover==NdsRouteHit?UI.T("左键切换 · 右键查看道路","Left: switch · Right: details"):UI.T("右键切换记录与遇敌表","Right-click to switch")):UI.T("查看道路资料","Route details"),88,h-25,w-97,gold,true);
     }
    }finally{drawingPartyTheme=previous;}
   }
@@ -2571,8 +2574,6 @@ public partial class Pilot {
       }
       y+=31;
       row(EncounterName(filterKey)+"    "+MethodProgress(route,filterKey),gold);
-      if(routeDisplay==0&&observed!=null)
-       foreach(int seenDex in WildOrder(observed))jump("P",seenDex,WildCaption(observed[seenDex])+"    ");
      }
      if(filterKey==""||filterKey=="@trainers"){
      if(route.localTeams!=null&&filterKey==""){
@@ -2728,7 +2729,45 @@ public partial class Pilot {
       selectedEncounter=control;
      };
      int tileIndex=0,tileColumns=Math.Max(1,width/71);
-     if(!specific||routeDisplay!=0)foreach(var a in route.entries)if(a[0]=="W"&&(filterKey==""||a[2]==filterKey)){
+     // The GBA record, level and rate tabs use the same grid. Unknown
+     // cells never carry the identity of an unseen encounter.
+     Action<int,string,string[],bool> routeTile=(dex,caption,entry,seen)=>{
+      int col=tileIndex%tileColumns,left=6+col*width/tileColumns;
+      int top=y+tileIndex/tileColumns*54,span=6+(col+1)*width/tileColumns-left-2;
+      tileIndex++;
+      if(dex==0){
+       var unknown=new Label{Name="RouteUnknown",Text="?",ForeColor=muted,BackColor=normal,TextAlign=ContentAlignment.MiddleCenter};
+       unknown.SetBounds(left,top,span,52);body.Controls.Add(unknown);
+       return;
+      }
+      int spriteSlot=book.slot[dex];
+      var tile=button(body,caption,left,top,span,()=>go("P",dex));
+      tile.Name="RouteSpecies"+dex;
+      tile.AccessibleName=name("P",dex)+" "+caption;
+      tip.SetToolTip(tile,name("P",dex)+"   "+(entry==null?caption:EncounterSummary(entry)));
+      tile.Disposed+=(sender,args)=>tip.SetToolTip(tile,null);
+      tile.Height=52;
+      tile.TextAlign=ContentAlignment.BottomCenter;
+      if(entry==null&&TextRenderer.MeasureText(caption,tile.Font).Width>span-6){
+       string compact=caption.Replace("    "," ");
+       if(TextRenderer.MeasureText(compact,tile.Font).Width>span-6)compact=compact.Substring(3);
+       tile.Text=TextRenderer.MeasureText(compact,tile.Font).Width<=span-6?compact:"×"+observed[dex].count;
+      }
+      tile.ForeColor=seen?gold:Color.White;
+      if(entry!=null)markEncounter(tile,entry);
+      tile.Paint+=(sender,args)=>{
+       Sprite(args.Graphics,spriteSlot,(tile.Width-32)/2,0,32);
+       if(seen)using(var mark=new Pen(gold,2))
+        args.Graphics.DrawLines(mark,new[]{new Point(5,9),new Point(8,12),new Point(13,5)});
+      };
+     };
+     if(specific&&routeDisplay==0){
+      var pool=new HashSet<int>();
+      foreach(var entry in route.entries)if(entry[0]=="W"&&entry[2]==filterKey)pool.Add(int.Parse(entry[3]));
+      if(observed!=null)foreach(int dex in WildOrder(observed))
+       if(pool.Remove(dex)&&book.slot.ContainsKey(dex))routeTile(dex,WildCaption(observed[dex]),null,true);
+      for(int n=0;n<pool.Count;n++)routeTile(0,null,null,false);
+     }else foreach(var a in route.entries)if(a[0]=="W"&&(filterKey==""||a[2]==filterKey)){
       if(area!=a[2]){
        area=a[2];
        if(filterKey==""&&!sectionIsMethod)row(EncounterName(area)+(GbaTracker?"    "+MethodProgress(route,area):""),gold);
@@ -2760,25 +2799,8 @@ public partial class Pilot {
       string details=EncounterSummary(a);
       if(specific&&routeDisplay==1)details="Lv."+a[4]+(a[4]==a[5]?"":"–"+a[5]);
       if(specific&&routeDisplay==2)details=a[6]==""?"—":(a[6].EndsWith(".0")?a[6].Substring(0,a[6].Length-2):a[6])+"%";
-      int spriteSlot;
-      if(specific&&(routeDisplay==1||routeDisplay==2)&&book.slot.TryGetValue(dexNumber,out spriteSlot)){
-       int col=tileIndex%tileColumns,left=6+col*width/tileColumns;
-       var tile=button(body,details,left,y+tileIndex/tileColumns*54,6+(col+1)*width/tileColumns-left-2,()=>go("P",dexNumber));
-       tile.Name="RouteSpecies"+dexNumber;
-       tile.AccessibleName=name("P",dexNumber)+" "+details;
-       tip.SetToolTip(tile,name("P",dexNumber)+"   "+EncounterSummary(a));
-       tile.Disposed+=(sender,args)=>tip.SetToolTip(tile,null);
-       tile.Height=52;
-       tile.TextAlign=ContentAlignment.BottomCenter;
-       bool seen=seenHere!=null&&seenHere.ContainsKey(dexNumber);
-       tile.ForeColor=seen?gold:Color.White;
-       markEncounter(tile,a);
-       tile.Paint+=(sender,args)=>{
-        Sprite(args.Graphics,spriteSlot,(tile.Width-32)/2,0,32);
-        if(seen)using(var mark=new Pen(gold,2))
-         args.Graphics.DrawLines(mark,new[]{new Point(5,9),new Point(8,12),new Point(13,5)});
-       };
-       tileIndex++;
+      if(specific&&(routeDisplay==1||routeDisplay==2)&&book.slot.ContainsKey(dexNumber)){
+       routeTile(dexNumber,details,a,seenHere!=null&&seenHere.ContainsKey(dexNumber));
        continue;
       }
       jump("P",dexNumber,WildMark(seenHere,dexNumber)+details+"   ");
@@ -2928,8 +2950,63 @@ public partial class Pilot {
       jump("A",int.Parse(skills[i]),i==2?UI.T("隐藏特性   ","Hidden   "):UI.T("特性   ","Ability   "));
      int parent=int.Parse(p[3]);
      if(jumpToEvolution)scrollTo=y;
+     int headerTop=y;
      row(UI.T("进化路线","Evolution"),gold);
-     if(parent>0){
+     bool showParent=parent>0&&(!GbaTracker||showPreEvolutions);
+     if(GbaTracker){
+      if(parent>0){
+       var preSwitch=new CheckBox{Name="ShowPreEvolutions",Checked=showPreEvolutions,AutoSize=true,
+        ForeColor=link,Cursor=Cursors.Hand,Text=UI.T("进化前","Show Pre Evolutions")};
+       body.Controls.Add(preSwitch);
+       var size=preSwitch.GetPreferredSize(Size.Empty);
+       int top=size.Width+96>width?y:headerTop;
+       preSwitch.Location=new Point(6+width-size.Width,top);
+       y=Math.Max(y,top+size.Height+4);
+       preSwitch.Click+=(sender,args)=>{
+        showPreEvolutions=preSwitch.Checked;
+        try{SavePanelOptions();}
+        catch(IOException ex){logError=ex.Message;}
+        catch(UnauthorizedAccessException ex){logError=ex.Message;}
+        int pos=-body.AutoScrollPosition.Y;
+        render("P",id);
+        body.AutoScrollPosition=new Point(0,pos);
+       };
+      }
+      var chain=new List<int>();
+      if(showParent)chain.Add(parent);
+      chain.Add(id);
+      foreach(var pair in book.pokemon)if(pair.Value[3]==p[1])chain.Add(pair.Key);
+      if(chain.Count>1){
+       int x=6;
+       for(int n=0;n<chain.Count;n++){
+        int dex=chain[n];
+        bool current=dex==id;
+        if(n>0&&(current||chain[n-1]==id)){
+         var arrow=new Label{Text="›",TextAlign=ContentAlignment.MiddleCenter,ForeColor=muted};
+         arrow.SetBounds(x,y,14,36);body.Controls.Add(arrow);x+=14;
+        }
+        if(x+36>width+6){x=6;y+=40;}
+        int slot=book.slot[dex];
+        var icon=button(body,"",x,y,36,()=>{if(!current)go("P",dex);});
+        icon.Name="EvolutionIcon"+dex;icon.AccessibleName=name("P",dex);
+        icon.Height=36;
+        if(current){
+         icon.BackColor=active;icon.FlatAppearance.BorderSize=1;icon.FlatAppearance.BorderColor=gold;
+         icon.TabStop=false;icon.Cursor=Cursors.Default;
+        }
+        icon.Paint+=(sender,args)=>Sprite(args.Graphics,slot,2,2,32);
+        int evolved=dex==parent?id:dex;
+        string rule;
+        string hint=icon.AccessibleName;
+        if(!current&&book.text.TryGetValue("E"+evolved,out rule))hint+=Environment.NewLine+EvolutionRule(evolved,rule,null);
+        tip.SetToolTip(icon,hint);
+        icon.Disposed+=(sender,args)=>tip.SetToolTip(icon,null);
+        x+=40;
+       }
+       y+=40;
+      }
+     }
+     if(showParent){
       jump("P",parent,UI.T("进化前   ","From   "));
       string previous;
       if(book.text.TryGetValue("E"+id,out previous))row(EvolutionRule(id,previous,null),muted);
