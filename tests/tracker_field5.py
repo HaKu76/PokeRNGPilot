@@ -43,10 +43,13 @@ def korean_cartridges(paths):
             print(code, "skipped non-catalog ROM", path.name)
             continue
         found[code] = path
-    missing = sorted(KOREAN.keys() - found.keys())
+    return found.values()
+
+
+def require_all_korean(verified):
+    missing = sorted(KOREAN.keys() - set(verified))
     if missing:
         raise SystemExit("Korean field verification incomplete. Missing original ROMs: " + " ".join(missing))
-    return found.values()
 
 
 def verify_field_references(overlay, tick, field, code):
@@ -260,17 +263,21 @@ if __name__ == "__main__":
     args = parser.parse_args()
     lines = Path("assets/ironmon/nds.txt").read_text().splitlines()
     profiles = {s.split()[0]: int(s.split()[2]) for s in lines if s.startswith("IR")}
-    files = args.roms or Path("roms").rglob("*.nds")
+    files = args.roms or (path for root in (Path("roms"), Path("dist/roms"))
+                          for path in root.rglob("*.nds") if path.is_file())
     if args.require_korean:
         files = korean_cartridges(files)
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) if args.reader or args.require_korean else None
         verified = [code for path in files if (code := verify(path, profiles, folder))]
-        if args.require_korean and set(verified) != KOREAN.keys():
-            raise SystemExit("Missing Korean tracker profiles: " + " ".join(sorted(KOREAN.keys() - set(verified))))
         if not verified:
+            if args.require_korean:
+                require_all_korean(verified)
             raise SystemExit("No supported local Gen V ROMs found")
         print("Gen V ROM layouts checked:", len(verified), " ".join(sorted(verified)))
         print("Fixed field offsets checked:", sum(code[3] in FIXED_REGIONS for code in verified), flush=True)
         if folder:
             subprocess.run([reader(), "field", tmp], check=True)
+        if args.require_korean:
+            print("Verified Korean cartridges:", len(verified), "/ 4", *sorted(verified), flush=True)
+            require_all_korean(verified)

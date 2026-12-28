@@ -25,10 +25,11 @@ static class TrackerCatch3 {
   Check((int)Call("Hit",x,y)==hit,"hit "+hit);
   Call("OnMouseDown",new MouseEventArgs(MouseButtons.Left,1,x,y,0));
  }
- static void Frame(int hp,int max,int status,int count,int turn=4,int safari=0,string remaining=null){
+ static void Frame(int hp,int max,int status,int count,int turn=4,int safari=0,string remaining=null,int pid=123){
   string mon="1 123 100 0 "+max+" 10 10 10 10 10 "+hp+" 0 1 10 0 0 0 0 0 0 0 0 5 0 0 0 0 0 0 123 255 210 12 0 5 7 4 6 11";
   string data="battle 123 1 "+hp+" "+max+" 100 "+status+" 12 3 "+turn+" 4 0 "+safari+" 1 0 01"+new string('0',96);
-  Call("UpdateTeam",new[]{"","42",mon,"-","-","-","-","-",mon,safari>0?"-1 0":"0 0",
+  data=data.Replace("battle 123 ","battle "+pid+" ");
+  Call("UpdateTeam",new[]{"","42",mon,"-","-","-","-","-",mon.Replace("1 123 ","1 "+pid+" "),safari>0?"-1 0":"0 0",
    "balls 1 999 5 "+count+" 23 4 0 0 0 12 0 1",data,remaining==null?"":"safari-balls "+remaining},null);
  }
  static void Test(int w){
@@ -77,10 +78,23 @@ static class TrackerCatch3 {
    int expected=value=="29"?29:value=="1"?1:value=="0"?0:-1;
    Check((int)Get("safariBalls")==expected,"Safari remaining "+value);
   }
+  Frame(20,25,0,12,7,3,"14");
+  Click(w-140,60,71);
+  Frame(20,25,0,12,7,4,"14");
+  Check(Preview==20,"Safari factor changed");
+  Click(w-140,60,71);
   Frame(20,25,0,12,7,0,"14");
+  Check(Preview==20,"Safari estimate leaked");
+  Click(w-140,60,71);
+  Frame(20,25,0,12,7,0,null,124);
+  Check(Preview==20,"different foe with identical HP");
   Check((int)Get("safariBalls")==-1&&Get("stock")!=null,"Safari state leaked into ordinary battle");
   Click(w-18,42,74);
   Check(Get("page").ToString()=="Home","back");
+  Click(w-115,219,70);
+  Frame(20,25,0,12,8,3,"12");
+  Call("UpdateTeam",new[]{"","42","-","-","-","-","-","-","-","-1 0","battle -"},null);
+  Check(Get("page").ToString()=="Home"&&Get("catchState")==null&&(int)Get("safariBalls")==-1,"battle ended");
  }
  [STAThread] static int Main(string[] args){
   var app=Assembly.LoadFrom(Path.GetFullPath(Path.Combine(args.Length>1?args[1]:"build/Nds","PokeRNGPilot.exe")));

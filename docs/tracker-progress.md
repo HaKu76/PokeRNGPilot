@@ -97,7 +97,7 @@
 
 - [x] B01 GBA 场地与天气失效 | tests/tracker_gba_weather.py 核对 38 份 GBA ROM、36 组版本和四个出战位置。tests/TrackerWeather.cs 验证气闸、无关天气、天气球与命中变化、永久天气清计时及鼠标停留时提示刷新。
 - [x] B02 四代场地及剩余回合 | tests/tracker_field4.py 与 tests/TrackerField4.cs，20 份 ROM、37 个配置。检查天气、雾、重力、戏法空间、无效组合、双打只剩右侧对手时的回合数。
-- [ ] B03 五代韩版场地地址 | 第 13 轮交叉核对四处天气引用。非韩版 24 份战斗模块与韩版模拟数据通过错位和恢复测试。缺 IRBK、IRAK、IREK、IRDK 原盘，未计通过。
+- [ ] B03 五代韩版场地地址 | 第 13 轮交叉核对四处天气引用。非韩版 24 份战斗模块与韩版模拟数据通过错位和恢复测试。第 16 轮用 `python tests/tracker_field5.py --require-korean` 检查 `roms` 和 `dist/roms`，已找到的韩版原盘逐版核对战斗模块与编译后的读取器。缺 IRBK、IRAK、IREK、IRDK 原盘，未计通过。
 - [x] B04 五代其他地区场地失效 | tests/tracker_field5.py --reader 校验 24 份非韩版 ROM 的倒计时与场地更新。tests/TrackerField5.cs 验证场地过期、中途覆盖与恢复。韩版仅验证合成数据，B03 保持未勾选。
 - [x] B05 GBA 战斗形态切换还原 | tests/tracker_forms3.py 核对 36 组版本的飘浮泡泡形态。tests/TrackerForms3.cs 检查五版的变身、特性变化、天气抑制、代欧奇希斯版本差异和离场恢复。
 - [x] B06 四代战斗形态切换还原 | tests/tracker_forms4.py 校验 20 份 ROM 的变身复制范围及形态位。tests/TrackerForms4.cs 验证变身、锁定对手、换人和解除后还原，个体记录保留原本的形态、能力值、道具、特性与招式。
@@ -107,7 +107,7 @@
 - [x] B10 七代战斗形态与状态失效 | tests/tracker_forms67.py 核对日月、究极日月 1,609 条基础资料及 606 条形态声明。tests/TrackerCtrBattle.cs 检查 Totem、谜拟丘、换人失效与记录回读。
 - [x] B11 动态威力与原版标记逐项核对 | tests/tracker_move_data.py 读取两套原版 MoveData.lua。核对 GBA 25 项、四代 18 个和五代 23 个动态威力标记。tests/TrackerPower3.cs、tests/TrackerPowerNds.cs 复测开关、未见目标、换位、濒死、亲密度阈值、异常个体值与 PP，以及列表、悬停和详情。
 - [x] B12 特性免疫、失效与逐目标详情核对 | tests/TrackerImmunity.cs 在十四款 GBA、NDS 游戏的中英文界面和 300/355 宽度下检查属性免疫、特性生效与失效、无视特性、双打两侧及逐目标详情。tests/TrackerMoveFlags.cs 另对 24 款游戏逐招核对 PokeAPI 声音和球类标记。
-- [x] B13 GBA 捕获率预估和实际 HP 切换 | tests/TrackerCatch3.cs 核对 1 HP、百分比步进、库存变化、异常状态和新回合重置。
+- [x] B13 GBA 捕获率预估和实际 HP 切换 | tests/TrackerCatch3.cs 核对 1 HP、百分比步进、库存变化、异常状态和新回合重置。第 15 轮追加同 HP 换对手、狩猎区捕获系数变化、切回普通战斗及战斗结束后自动返回。
 - [x] B14 狩猎区剩余球数 | tests/tracker_gba_terrain.py 在 38 份 GBA 原盘核对发放和投球地址，回放有无我方出战位、过期对手。tests/TrackerCatch3.cs 验证计数单独变化、零值、异常值、旧脚本和退出狩猎区。
 
 ## 每轮记录
@@ -129,3 +129,5 @@
 | 12 四五代捕捉判定与投球保护 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 N09 N10 N11 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 3 | 0 |
 | 13 对战记录多窗口、等级和特性（新增两项） | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 N09 N10 N11 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 S16 S17 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 83 | 2 | 0 |
 | 14 GBA 打击面、HP 预估和狩猎球（新增三项） | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 G12 N01 N02 N03 N04 N05 N06 N07 N08 N09 N10 N11 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 S16 S17 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 | 86 | 3 | 0 |
+| 15 捕获率预估重置回归 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 G12 N01 N02 N03 N04 N05 N06 N07 N08 N09 N10 N11 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 S16 S17 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 | 86 | 0 | 0 |
+| 16 五代场地逐版核验 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 G12 N01 N02 N03 N04 N05 N06 N07 N08 N09 N10 N11 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 S16 S17 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 | 86 | 0 | 0 |

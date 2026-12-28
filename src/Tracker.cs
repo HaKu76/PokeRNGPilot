@@ -122,7 +122,8 @@ public partial class Pilot {
    if(!byte.TryParse(fields[15].Substring((dex-1)/8*2,2),System.Globalization.NumberStyles.HexNumber,null,out bits))return;
    alreadyCaught=(bits&(1<<((dex-1)%8)))!=0;
    rateBase=catchRates[dex];
-   if(old!=null&&SameEncounter(previousFoe,slots[6])&&old[2]==values[2]&&old[3]==values[3]&&old[5]==values[5]&&old[8]==values[8]){
+   if(old!=null&&SameEncounter(previousFoe,slots[6])&&old[2]==values[2]&&old[3]==values[3]
+      &&old[5]==values[5]&&old[8]==values[8]&&old[11]==values[11]){
     hpAdjust=preview;hpAnchor=anchor;
    }
    catchState=values;
