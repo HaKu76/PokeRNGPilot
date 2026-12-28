@@ -100,18 +100,18 @@ foreach($code in 'IRBK','IRAK','IREK','IRDK'){
   $ram[$field+4*$slot+0x28]=42
   $ram[$field+4*$slot+0x48]=@{1=0;2=1;6=3;7=4}[$slot]
  }
- Assert-PanelField 'field5 5 4 2 1 2 5' 6
+ Assert-PanelField ''
  # Expired gravity and inactive Magic Room must stop affecting both sides.
  $ram[$field+8+0x48]=5
  $ram[$field+28+0x148]=0
- Assert-PanelField 'field5 5 0 2 0 2 5'
+ Assert-PanelField ''
  $ram[$getter]=0
  Assert-PanelField ''
  $ram[$getter]=0x89
  $ram[0x400]=0
  Set-FieldWrapper 0x600 ($field+0x800)
  $ram[$field+0x800]=4;$ram[$field+0x804]=255
- Assert-PanelField 'field5 0 0 0 0 4 255'
+ Assert-PanelField ''
  $ram[$team-0x50000]=3;$ram[$team-0x50000+4]=6
  Set-RamWord 0x608 (0x02000000+$team-0x50000)
  Assert-PanelField ''

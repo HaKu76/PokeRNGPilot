@@ -56,6 +56,8 @@ static class TrackerField5 {
  }
  static void Frame(string step,string expected,int flags=0,int weatherType=0,bool active=true){
   stage=step;
+  // Even a matching synthetic overlay must not enable unsupported Korean fields.
+  if(code[3]=='K'){expected="";flags=weatherType=0;}
   var rows=(string[])readerType.GetMethod("NdsPanel",Instance).Invoke(reader,new object[]{ram,null});
   var fieldLines=Array.FindAll(rows,s=>s.StartsWith("field5 "));
   Check(String.Join(";",fieldLines)==(expected==""?"":"field5 "+expected),"field data "+String.Join(";",fieldLines));
@@ -167,7 +169,7 @@ static class TrackerField5 {
     if(code[3]=='K')korean++;else fixedCount++;
    }
    Check(fixedCount==24&&korean==4,"missing profiles");
-   Console.WriteLine(args[0]+" field UI OK (300/355): "+fixedCount+" fixed, "+korean+" synthetic dynamic profiles");
+   Console.WriteLine(args[0]+" field UI OK (300/355): "+fixedCount+" fixed, "+korean+" unsupported Korean profiles");
   }catch(Exception error){
    Console.Error.WriteLine(code+" "+stage+" "+error.GetBaseException());return 1;
   }finally{scratch.Delete(true);}

@@ -1094,9 +1094,10 @@ internal sealed class PartyReader {
   int[] battleIds5=four?null:new[]{-1,-1,-1,-1,-1,-1};
   uint[] volatile4=four?new uint[4*Volatile4Width]:null;
   bool gravity=false,magicRoom=false;
-  if(!four&&code.Length==4&&"JDFIOSK".IndexOf(code[3])>=0){
+  // Korean field offsets are unverified. Keep LocateField5 for offline checks only.
+  if(!four&&code.Length==4&&"JDFIOS".IndexOf(code[3])>=0){
    bool jp=code[3]=='J';
-   int field=code[3]=='K'?LocateField5(ram,team):team-(bw?(jp?0x3e600:0x3e5c0):(jp?0x40ae4:0x40b04));
+   int field=team-(bw?(jp?0x3e600:0x3e5c0):(jp?0x40ae4:0x40b04));
    int[] turns5=Array.ConvertAll(new[]{1,2,6,7},id=>FieldTurns5(ram,field,id));
    gravity=turns5[1]!=0;magicRoom=turns5[3]!=0;
    // Weather and remaining turns precede the room tables. 255 never ticks down.

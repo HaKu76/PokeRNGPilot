@@ -4,6 +4,7 @@ import re
 
 text = (Path(__file__).resolve().parents[1]/"docs/tracker-progress.md").read_text("utf8")
 items = {}
+unsupported = []
 group = ""
 for line in text.splitlines():
     if line.startswith("## "):
@@ -14,6 +15,8 @@ for line in text.splitlines():
     if key in items or state == "x" and " | " not in label:
         raise ValueError(line)
     items[key] = (group, state == "x")
+    if state == " " and label.startswith("空缺（暂未适配）"):
+        unsupported.append(key)
 done = {key for key, (_, passed) in items.items() if passed}
 for group in dict.fromkeys(g for g, _ in items.values()):
     values = [passed for g, passed in items.values() if g == group]
@@ -33,6 +36,8 @@ for row in text.split("## 每轮记录")[1].splitlines():
 if history[-1] != (done, len(items)):
     raise ValueError("Update round history: " + str(sorted(done ^ history[-1][0])))
 previous, total = history[-2]
+if unsupported:
+    print("暂未适配", ", ".join(unsupported), "待验收", len(items)-len(done)-len(unsupported))
 print("New", sorted(done-previous), "Reopened", sorted(previous-done))
 if total != len(items):
     print("Scope", total, "->", len(items))
