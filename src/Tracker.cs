@@ -98,15 +98,17 @@ public partial class Pilot {
   double BallPercent(uint[] model,int id){
    return Math.Pow(Math.Min(1,BattleWindow.CatchThreshold(model,id,alreadyCaught,rateBase)/65536.0),4)*100;
   }
-  int rateBase,hpAdjust;
+  int rateBase,hpAdjust,hpAnchor;
   bool alreadyCaught;
+  int safariBalls=-1;
   long[] stock;
   void ClearCatch(){
-   catchState=null;stock=null;alreadyCaught=false;rateBase=0;hpAdjust=0;
+   catchState=null;stock=null;safariBalls=-1;alreadyCaught=false;rateBase=0;hpAdjust=hpAnchor=0;
   }
-  void ReadCatch(string line,string inventory,long[] previousFoe){
+  const string SafariPrefix="safari-balls ";
+  void ReadCatch(string line,string inventory,long[] previousFoe,string safari){
    var old=catchState;
-   int preview=hpAdjust;
+   int preview=hpAdjust,anchor=hpAnchor;
    ClearCatch();
    if(line==null||slots[6]==null)return;
    var fields=line.Split(' ');
@@ -120,18 +122,41 @@ public partial class Pilot {
    if(!byte.TryParse(fields[15].Substring((dex-1)/8*2,2),System.Globalization.NumberStyles.HexNumber,null,out bits))return;
    alreadyCaught=(bits&(1<<((dex-1)%8)))!=0;
    rateBase=catchRates[dex];
-   if(old!=null&&SameEncounter(previousFoe,slots[6])&&old[2]==values[2]&&old[3]==values[3]&&old[5]==values[5]&&old[8]==values[8])hpAdjust=preview;
+   if(old!=null&&SameEncounter(previousFoe,slots[6])&&old[2]==values[2]&&old[3]==values[3]&&old[5]==values[5]&&old[8]==values[8]){
+    hpAdjust=preview;hpAnchor=anchor;
+   }
    catchState=values;
+   if(values[11]>0){
+    int count;
+    if(safari!=null&&int.TryParse(safari.Substring(SafariPrefix.Length),out count)&&count>=0&&count<=30)safariBalls=count;
+    return;
+   }
    long[] counts;
    if(inventory!=null&&Numbers(inventory.Substring(6).Split(' '),out counts)&&counts.Length==12&&Array.TrueForAll(counts,n=>n>=0&&n<=999))stock=counts;
   }
   const int CatchOneHp=240;
-  const int MinimumHpPreview=-100;
+  // Keep an exact HP anchor. Converting 1 HP to a whole percent before
+  // applying the next step throws away up to 1% of the target's maximum HP.
+  int PreviewHp(){
+   int max=(int)catchState[3];
+   int start=hpAnchor==0?(int)catchState[2]:hpAnchor;
+   int change=(int)Math.Round(max*hpAdjust/100.0,MidpointRounding.AwayFromZero);
+   return Math.Max(1,Math.Min(max,start+change));
+  }
+  void AdjustCatchHp(int hit){
+   if(hit==72){hpAdjust=hpAnchor=0;return;}
+   if(hit==CatchOneHp){hpAnchor=1;hpAdjust=0;return;}
+   hpAdjust+=(hit-72)*10;
+   int hp=PreviewHp();
+   if(hp==1||hp==catchState[3]){hpAnchor=hp;hpAdjust=0;}
+  }
   uint[] CatchPreview(){
    var model=(uint[])catchState.Clone();
-   int max=(int)model[3];
-   model[2]=(uint)Math.Max(1,Math.Min(max,(int)model[2]+(int)Math.Round(max*hpAdjust/100.0,MidpointRounding.AwayFromZero)));
+   model[2]=(uint)PreviewHp();
    return model;
+  }
+  static string CatchStatus(uint raw){
+   return raw==128?UI.T("剧毒","TOX"):UI.T("正常|麻痹|睡眠|冰冻|灼伤|中毒","OK|PAR|SLP|FRZ|BRN|PSN").Split('|')[GbaStatus(raw)];
   }
   static string CatchButton(int hit){
    return hit==CatchOneHp?"1 HP":hit==71?"-10%":hit==73?"+10%":UI.T("实际","Live");
@@ -142,12 +167,19 @@ public partial class Pilot {
    Func<string,int> measure=value=>(int)Math.Ceiling(g.MeasureString(value,font,1000,StringFormat.GenericTypographic).Width);
    string white="FFFFFF",gold="FFE464",dim="B9B9C0";
    text(species[int.Parse(stats[model[1]-1].Split()[0])-1]+"  Lv."+model[4],8,38,gold);
-   text(UI.T("回合 ","Turn ")+(model[8]+1),w/2,38,dim);
+   string turn=UI.T("回合 ","Turn ")+(model[8]+1);
+   text(turn,w-95-measure(turn),38,dim);
+   text(CatchStatus(model[5]),w-81,38,model[5]==0?dim:white);
    text(UI.T("返回","Back"),w-42,38,gold);
-   text((hpAdjust==0?"":UI.T("预估 ","Est. "))+"HP "+model[2]+"/"+max+"  "+UI.T("正常|麻痹|睡眠|冰冻|灼伤|中毒|濒死","OK|PAR|SLP|FRZ|BRN|PSN|FNT").Split('|')[GbaStatus(model[5])],8,60,hpAdjust==0?white:gold);
+   bool live=model[2]==catchState[2];
+   string hp=(live?"":UI.T("预估 ","Est. "))+"HP "+model[2]+"/"+max;
+   int percentHp=(int)Math.Round(model[2]*100.0/max);
+   string fraction=percentHp==0?"<1%":percentHp==100&&model[2]<max?">99%":percentHp+"%";
+   text(hp,8,60,live?white:gold);
+   if(measure(hp)+measure(fraction)+18<=w-160)text(fraction,w-166-measure(fraction),60,dim);
    for(int i=0;i<4;i++){
     int x=w-160+i*39,hit=i==3?CatchOneHp:71+i;
-    bool selected=hit==72&&hpAdjust==0||hit==CatchOneHp&&hpAdjust==MinimumHpPreview;
+    bool selected=hit==72&&live||hit==CatchOneHp&&!live&&model[2]==1;
     box(x,55,37,22,hover==hit||selected?"41414A":"28282B");
     string caption=CatchButton(hit);
     text(caption,x+(37-measure(caption))/2,60,selected?gold:white);
@@ -173,16 +205,17 @@ public partial class Pilot {
      text(quantity,amountEdge-measure(quantity),81,dim);
      text(percent,edge-measure(percent),81,dim);
     }
-    bool owned=stock!=null&&stock[id-1]>0;
+    long remaining=id==5?safariBalls:stock==null?-1:stock[id-1];
+    bool owned=remaining>0;
     box(x,y,w/2-8,21,owned?"30363A":"212123");
-    string amount=id==5||stock==null?"—":stock[id-1].ToString();
+    string amount=remaining<0?"—":remaining.ToString();
     string chance=rates[id].ToString("0.00")+"%";
     int amountX=amountEdge-measure(amount);
     string ball=Item(id);
     if(measure(ball)>amountX-x-5&&ball.EndsWith(" Ball",StringComparison.Ordinal))ball=ball.Substring(0,ball.Length-5);
     text(ball,x+2,y+4,owned?white:dim);
     text(amount,amountX,y+4,dim);
-    text(chance,edge-measure(chance),y+4,owned?gold:white);
+    text(chance,edge-measure(chance),y+4,owned?(rates[id]>=100?"7CF65A":gold):white);
    }
   }
   bool showNickname;
@@ -1943,7 +1976,8 @@ public partial class Pilot {
    char v=matchup[attack][defense];
    return v=='h'?0.5:v-'0';
   }
-  readonly HashSet<int> customTypes=new HashSet<int>();
+  // Preserve the order of the four moves and of later manual selections.
+  readonly List<int> customTypes=new List<int>();
   bool includeAbility=true;
   const int DefenseToggle=239;
   string DefenseToggleText(){
@@ -2228,6 +2262,9 @@ public partial class Pilot {
   readonly Dictionary<int,int[]> coverageData=new Dictionary<int,int[]>();
   readonly HashSet<int> coverageParents=new HashSet<int>();
   bool coverageList,finalOnly,manualCoverage;
+  enum CoverageView { Summary, ChooseType, TypeChart }
+  CoverageView coverageView;
+  const int CoverageChoose=138,CoverageChart=139;
   int coverageGroup,coverageStart,coverageAnchor;
   bool expandedRows;
   bool NdsRows{get{return generation==4||generation==5;}}
@@ -2587,7 +2624,7 @@ public partial class Pilot {
   void SyncCoverage(bool force){
    if(manualCoverage||page!=ViewPage.Coverage)return;
    var mon=ViewedMember;
-   int mask=0,ability=0;
+   int mask=0,ability=0,next=0;
    if(includeAbility&&mon!=null){
     int skill=EffectiveAbility(mon);
     if(skill==104||skill==113||skill==163||skill==164)ability=skill;
@@ -2598,14 +2635,15 @@ public partial class Pilot {
     if(generation>=6&&(coverageMoves[i]!=move||coverageTypes[i]!=type)){
      coverageMoves[i]=move;coverageTypes[i]=type;force=true;
     }
-    if(type>=0&&type<(generation>=6?18:17))mask|=1<<type;
+    if(type<0||type>=(generation>=6?18:17)||(mask&(1<<type))!=0)continue;
+    mask|=1<<type;
+    if(next>=customTypes.Count){customTypes.Add(type);force=true;}
+    else if(customTypes[next]!=type){customTypes[next]=type;force=true;}
+    next++;
    }
-   int old=0;
-   foreach(int type in customTypes)old|=1<<type;
-   if(!force&&mask==old&&ability==coverageAbility)return;
+   if(next<customTypes.Count){customTypes.RemoveRange(next,customTypes.Count-next);force=true;}
+   if(!force&&ability==coverageAbility)return;
    coverageAbility=ability;
-   customTypes.Clear();
-   for(int i=0;i<18;i++)if((mask&(1<<i))!=0)customTypes.Add(i);
    BuildCoverage();
   }
   int coverageDrag=-1;
@@ -2630,7 +2668,100 @@ public partial class Pilot {
    coverageAnchor=coverageStart=first;
    Invalidate();
   }
+  // CoverageCalcScreen.lua: the GBA overview, add-type picker and Pokémon
+  // matchups are separate screens. The single-type chart stays accessible.
+  Rectangle CoverageCell(int index,int columns,int top,int height){
+   int col=index%columns;
+   int left=5+(Width-8)*col/columns,right=5+(Width-8)*(col+1)/columns;
+   return new Rectangle(left,top+index/columns*height,right-left-2,height-2);
+  }
+  Rectangle CoverageSlot(int i){
+   // The six overview slots use Ironmon's 3 × 2 layout. The quick
+   // filters in Matchups can add more without losing earlier selections.
+   if(customTypes.Count<=6)return CoverageCell(i,3,85,27);
+   return CoverageCell(i,6,85,customTypes.Count>12?18:27);
+  }
+  int GbaCoverageHit(int x,int y){
+   if(y<58){
+    if(x>=Width-50)return 16;
+    return coverageView==CoverageView.Summary&&x<85&&customTypes.Count!=0?130:-1;
+   }
+   if(coverageView==CoverageView.ChooseType){
+    for(int i=0;i<17;i++)
+     if(CoverageCell(i,3,60,28).Contains(x,y)&&!customTypes.Contains(i))return 100+i;
+    return -1;
+   }
+   if(CoverageCell(0,3,58,25).Contains(x,y))return customTypes.Count<6?CoverageChoose:-1;
+   if(CoverageCell(1,3,58,25).Contains(x,y))return 131;
+   if(CoverageCell(2,3,58,25).Contains(x,y))return customTypes.Count>0?133:-1;
+   for(int i=0;i<Math.Max(6,customTypes.Count);i++)
+    if(CoverageSlot(i).Contains(x,y))return i<customTypes.Count?100+customTypes[i]:CoverageChoose;
+   for(int i=0;i<6;i++)
+    if(CoverageCell(i,6,160,42).Contains(x,y)&&coverageGroups[i].Count!=0)return 120+i;
+   if(CoverageCell(0,2,205,28).Contains(x,y))return 132;
+   if(CoverageCell(1,2,205,28).Contains(x,y))return CoverageChart;
+   return -1;
+  }
+  void DrawGbaCoverage(Graphics g,Font font,Action<string,int,int,string> label,Action<int,int,int,int,string> box){
+   const string white="FFFFFF",gold="FFE464",dim="B9B9C0";
+   Action<Rectangle,string,string> center=(r,s,color)=>{
+    int size=(int)Math.Ceiling(g.MeasureString(s,font,1000,StringFormat.GenericTypographic).Width);
+    label(s,r.Left+(r.Width-size)/2,r.Top+(r.Height-15)/2,color);
+   };
+   Action<Rectangle,int,string,string> button=(r,hit,s,color)=>{
+    box(r.X,r.Y,r.Width,r.Height,hit>=0&&hover==hit?"41414A":"29292F");
+    center(r,s,hit>=0?color:dim);
+   };
+   label(UI.T("返回","Back"),Width-44,40,gold);
+   if(coverageView==CoverageView.ChooseType){
+    label(UI.T("请选择攻击属性","Select attack types"),8,40,white);
+    for(int i=0;i<17;i++){
+     Rectangle r=CoverageCell(i,3,60,28);
+     bool picked=customTypes.Contains(i);
+     box(r.X,r.Y,r.Width,r.Height,picked?"212123":hover==100+i?"41414A":"29292F");
+     if(picked)label("✓",r.X+5,r.Y+5,dim);
+     else box(r.X,r.Y,3,r.Height,colors[i]);
+     if(!DrawTypeIcon(g,i,r.Left+(r.Width-32)/2,r.Top+7))center(r,typeNames[i],picked?dim:colors[i]);
+    }
+    return;
+   }
+   int count=customTypes.Count;
+   label(UI.T("宝可梦 ›","Matchups ›"),8,40,count>0?gold:dim);
+   center(new Rectangle(0,34,Width,23),pages[3],white);
+   button(CoverageCell(0,3,58,25),count<6?CoverageChoose:-1,UI.T("+ 属性","+ Type"),gold);
+   button(CoverageCell(1,3,58,25),131,UI.T("当前招式","Moves"),manualCoverage?white:gold);
+   button(CoverageCell(2,3,58,25),count>0?133:-1,UI.T("清空","Clear"),white);
+   for(int i=0;i<Math.Max(6,count);i++){
+    var r=CoverageSlot(i);
+    if(i>=count){button(r,CoverageChoose,i==count||r.Contains(memberPointer)?"+":"",dim);continue;}
+    int type=customTypes[i];
+    bool over=hover==100+type;
+    box(r.X,r.Y,r.Width,r.Height,over?"41414A":"212123");
+    if(count<=6){
+     box(r.X,r.Y,3,r.Height,colors[type]);
+     center(new Rectangle(r.Right-19,r.Y,18,r.Height),"×",over?gold:dim);
+     r.Width-=14;
+    }
+    if(!DrawTypeIcon(g,type,r.Left+(r.Width-32)/2,r.Top+(r.Height-12)/2))center(r,typeNames[type],colors[type]);
+   }
+   label(UI.T("最佳攻击倍率","Best effectiveness"),7,141,dim);
+   int totalCount=0;
+   foreach(var group in coverageGroups)totalCount+=group.Count;
+   string totalText=UI.T("宝可梦 ","Pokémon ")+totalCount;
+   label(totalText,Width-7-(int)Math.Ceiling(g.MeasureString(totalText,font,1000,StringFormat.GenericTypographic).Width),141,dim);
+   string[] factors={"0×","¼×","½×","1×","2×","4×"};
+   for(int i=0;i<6;i++){
+    int total=coverageGroups[i].Count;
+    var r=CoverageCell(i,6,160,42);
+    box(r.X,r.Y,r.Width,r.Height,hover==120+i?"41414A":"29292F");
+    center(new Rectangle(r.X,r.Y+1,r.Width,17),factors[i],dim);
+    center(new Rectangle(r.X,r.Y+18,r.Width,18),total==0?"—":total.ToString(),total==0?dim:i>3?"7CF65A":white);
+   }
+   button(CoverageCell(0,2,205,28),132,(finalOnly?"☑ ":"☐ ")+UI.T("最终进化","Final only"),finalOnly?gold:white);
+   button(CoverageCell(1,2,205,28),CoverageChart,UI.T("属性表 ›","Types ›"),white);
+  }
   int CoverageHit(int x,int y){
+   if(GbaTracker&&!coverageList&&coverageView!=CoverageView.TypeChart)return GbaCoverageHit(x,y);
    if(y<59){
     if(x>=Width-50)return 16;
     if(expandedRows)return 136;
@@ -2655,8 +2786,8 @@ public partial class Pilot {
    }
    if(generation>=6&&x>=Width/2-60&&x<Width/2)return 133;
    if(NdsRows&&count>0&&x>=Width/3&&x<Width*2/3)return 136;
-   if(x<Width/3&&coverageStart>0)return 134;
-   if(x>=Width*2/3&&coverageStart+RowCount<count)return 135;
+   if(x<Width/3&&(coverageStart>0||GbaTracker&&count>RowCount))return 134;
+   if(x>=Width*2/3&&(coverageStart+RowCount<count||GbaTracker&&count>RowCount))return 135;
    return -1;
   }
   void CoverageClick(int hit){
@@ -2668,8 +2799,18 @@ public partial class Pilot {
     try{OpenDex("P",coverageData[key][0]);}finally{jumpToForm=0;}
     return;
    }
-   if(hit==136){expandedRows=!expandedRows;coverageStart=Math.Min(CoverageLast,coverageAnchor/RowCount*RowCount);}
-   else if(hit>=134){coverageStart+=hit==134?-RowCount:RowCount;if(NdsRows)coverageStart=Math.Max(0,Math.Min(CoverageLast,coverageStart));coverageAnchor=coverageStart;}
+   if(hit==CoverageChoose)coverageView=CoverageView.ChooseType;
+   else if(hit==CoverageChart)coverageView=CoverageView.TypeChart;
+   else if(hit==136){expandedRows=!expandedRows;coverageStart=Math.Min(CoverageLast,coverageAnchor/RowCount*RowCount);}
+   else if(hit==134||hit==135){
+    int count=coverageGroups[coverageGroup].Count;
+    coverageStart+=hit==134?-RowCount:RowCount;
+    if(GbaTracker){
+     if(coverageStart<0)coverageStart=Math.Max(0,count-1)/RowCount*RowCount;
+     if(coverageStart>=count)coverageStart=0;
+    }else coverageStart=Math.Max(0,Math.Min(NdsRows?CoverageLast:Math.Max(0,count-1)/RowCount*RowCount,coverageStart));
+    coverageAnchor=coverageStart;
+   }
    else if(hit==133){customTypes.Clear();manualCoverage=true;BuildCoverage();}
    else if(hit==132){
     finalOnly=!finalOnly;BuildCoverage();
@@ -2678,18 +2819,21 @@ public partial class Pilot {
    else if(hit==131)CurrentCoverage();
    else if(hit==130){
     coverageList=!coverageList;
+     coverageView=CoverageView.Summary;
     // Like Ironmon, open a populated group. An explicit choice of an empty group stays put while browsing.
     if(GbaTracker&&coverageList&&coverageGroups[coverageGroup].Count==0){
      int group=Array.FindIndex(coverageGroups,rows=>rows.Count>0);
      if(group>=0){coverageGroup=group;coverageAnchor=coverageStart=0;}
     }
    }
-   else if(hit>=120){coverageGroup=hit-120;coverageAnchor=coverageStart=0;}
+   else if(hit>=120){coverageList=true;coverageGroup=hit-120;coverageAnchor=coverageStart=0;}
    else{
     manualCoverage=true;
     if(!customTypes.Remove(hit-100))customTypes.Add(hit-100);
+    coverageView=CoverageView.Summary;
     BuildCoverage();
    }
+   hover=-1;tip.SetToolTip(this,"");
    Invalidate();
   }
   bool CoveragePreview{
@@ -2701,6 +2845,8 @@ public partial class Pilot {
   }
   string CoverageTip(int hit){
    if(hit==137)return "";
+   if(hit==CoverageChoose)return UI.T("请选择攻击属性","Select attack types");
+   if(hit==CoverageChart)return UI.T("属性表","Types");
    if(hit==131&&CoveragePreview)return moves[237]+"  "+typeNames[ActualHiddenType(ViewedMember[3])]+Environment.NewLine+UI.T("试算","Preview")+"  "+typeNames[hiddenPreview];
    if(hit==136)return expandedRows?UI.T("显示筛选","Show filters"):UI.T("展开列表","Expand list");
    if(hit>=140){
@@ -2720,7 +2866,7 @@ public partial class Pilot {
     label(UI.T("‹ 筛选","‹ Filters")+(CoveragePreview?"  ~ ":"   ")+coverageFactors[coverageGroup]+"×   "+coverageGroups[coverageGroup].Count,8,39,gold);
     label(UI.T("返回","Back"),w-44,39,gold);
    }else{
-    label(UI.T("属性表","Types")+" ›",8,39,gold);
+    label(GbaTracker?UI.T("‹ 打击面","‹ Coverage"):UI.T("属性表","Types")+" ›",8,39,gold);
     label((CoveragePreview?"~":"")+UI.T("当前招式","Moves"),81,39,manualCoverage?dim:gold);
     label((finalOnly?"☑ ":"☐ ")+UI.T("最终进化","Final only"),w-140,39,finalOnly?gold:white);
     label(UI.T("返回","Back"),w-44,39,gold);
@@ -2740,7 +2886,7 @@ public partial class Pilot {
     for(int i=0;i<6;i++){
      int x=4+((w-8)*i+5)/6,cw=4+((w-8)*(i+1)+5)/6-x;
      box(x,116,cw-2,32,coverageGroup==i?"41414A":"212123");
-     string count=coverageGroups[i].Count.ToString();
+     string count=coverageGroups[i].Count>0?coverageGroups[i].Count.ToString():"—";
      label(names[i],x+cw/2-7,116,i<3?"FF6161":i>3?"7CF65A":white);
      label(count,x+cw/2-1-count.Length*3,131,coverageGroup==i?gold:white);
      if(coverageGroup==i)box(x,146,cw-2,2,gold);
@@ -2779,10 +2925,10 @@ public partial class Pilot {
     Sprite(g,book.slot[coverageData[key][0]],x+(w-8)/12-15,y,30,false,null,key);
    }
    if(rows.Count==0)label(customTypes.Count==0?UI.T("请选择攻击属性","Select attack types"):UI.T("该倍率下没有宝可梦","No matches at this multiplier"),12,169,dim);
-   if(coverageStart>0)label(UI.T("‹ 上一页","‹ Prev"),9,214,gold);
+   if(coverageStart>0||GbaTracker&&rows.Count>RowCount)label(UI.T("‹ 上一页","‹ Prev"),9,214,gold);
    if(generation>=6)label(UI.T("清空","Clear"),w/2-54,214,gold);
    if(rows.Count>0)label((NdsRows?(expandedRows?UI.T("收起 ","Less "):UI.T("展开 ","More ")):"")+(NdsRows?(coverageStart+1)+"–"+Math.Min(rows.Count,coverageStart+RowCount)+"/"+rows.Count:(coverageStart/RowCount+1)+" / "+((rows.Count+RowCount-1)/RowCount)),w/2-(NdsRows?36:generation>=6?0:20),214,white);
-   if(coverageStart+RowCount<rows.Count)label(UI.T("下一页 ›","Next ›"),w-63,214,gold);
+   if(coverageStart+RowCount<rows.Count||GbaTracker&&rows.Count>RowCount)label(UI.T("下一页 ›","Next ›"),w-63,214,gold);
   }
   readonly Image[] emptyTypes=new Image[17];
   static readonly int[][] growth=Array.ConvertAll(File.ReadAllLines(Asset("growth.txt")),s=>Array.ConvertAll(s.Split(),int.Parse));
@@ -4848,18 +4994,10 @@ public partial class Pilot {
      else OpenFilteredDex("R",sharedRoom!=null?0:currentRoute,null);
      return;
     }
-    if(hit==CatchOneHp){hpAdjust=MinimumHpPreview;Invalidate();return;}
-    if(hit>=70&&hit<=74){
-     if(hit==70){returnToMenu=false;page=ViewPage.Catch;hpAdjust=0;}
+    if(hit==CatchOneHp||hit>=70&&hit<=74){
+     if(hit==70){returnToMenu=false;page=ViewPage.Catch;hpAdjust=hpAnchor=0;}
      else if(hit==74)page=ViewPage.Home;
-     else if(hit==72)hpAdjust=0;
-     else if(catchState!=null){
-      int max=(int)catchState[3],hp=(int)catchState[2];
-      if(hpAdjust==MinimumHpPreview&&hit==71)return;
-      int proposed=hpAdjust==MinimumHpPreview?10-(hp-1)*100/max:hpAdjust+(hit-72)*10;
-      if(proposed>=-100*(hp-1)/max-9&&proposed<=100*(max-hp)/max+9)
-       hpAdjust=Math.Max(-90,Math.Min(90,proposed));
-     }
+     else if(catchState!=null)AdjustCatchHp(hit);
      Invalidate();return;
     }
     if(hit==54){ChooseGoal();return;}
@@ -4954,7 +5092,9 @@ public partial class Pilot {
   void BackPanel(){
    if(counterPanel!=null){counterPanel.Dispose();return;}
    HideHoverGrids();
-   if(GbaTracker&&page==ViewPage.Coverage&&coverageList)coverageList=false;
+   if(GbaTracker&&page==ViewPage.Coverage&&(coverageList||coverageView!=CoverageView.Summary)){
+    coverageList=false;coverageView=CoverageView.Summary;
+   }
    else if(partyReturnSlot>=0&&(page==ViewPage.Defense||
            page==ViewPage.Home&&!statsOpen&&!bagOpen&&detail<0)){
     if(ViewedTarget(partyReturnSlot)!=null)pick=partyReturnSlot;
@@ -4987,7 +5127,7 @@ public partial class Pilot {
    if(hit==29){fieldScope=-1;fieldPage=0;}
    detail=-1;bagOpen=false;statsOpen=hit==21;
    page=next;
-   if(page==ViewPage.Coverage){expandedRows=false;coverageList=ds;coverageGroup=0;CurrentCoverage();}
+   if(page==ViewPage.Coverage){expandedRows=false;coverageList=ds;coverageGroup=0;coverageView=CoverageView.Summary;CurrentCoverage();}
    Invalidate();
   }
   string CatchCaption(){return showCatchRate?BallPercent(catchState,catchState[11]>0?5:4).ToString("0.00")+"% ›":UI.T("捕获率 ›","Catch ›");}
@@ -5502,6 +5642,7 @@ public partial class Pilot {
    var rodLine=Array.Find(data,line=>line.StartsWith("fishing-rod "));
    var fight=Array.Find(data,line=>line.StartsWith("battle "));
    var inventory=Array.Find(data,line=>line.StartsWith("balls "));
+   var safari=GbaTracker?Array.Find(data,line=>line.StartsWith(SafariPrefix,StringComparison.Ordinal)):null;
    var stones=Array.Find(data,line=>line.StartsWith("stones "));
    if(!(hoenn||kanto||CubeStats||ds)||stones==null||!int.TryParse(stones.Substring(7),out stoneMask)||stoneMask<0||stoneMask>(generation==7?1023:ds?511:gameGroup=="GXX"?255:63))stoneMask=0;
    var pair=Array.Find(data,line=>line.StartsWith("double "));
@@ -5553,6 +5694,7 @@ public partial class Pilot {
    string cubeBattleLine=CubeStats?Array.Find(data,line=>line.StartsWith("cube-battle ")):null;
    if(CubeStats)key+="|"+cubeFainted+"|"+Array.Find(data,line=>line.StartsWith("cube-field "))+"|"+Array.Find(data,line=>line.StartsWith("cube-roster "))+"|"+cubeBattleLine;
    if(kind3!=null)key+="|"+kind3;
+   if(safari!=null)key+="|"+safari;
    if(TwoRegions){
     kantoUnlocked=ReadMarker(data,"league4 ",255)>=3;
     key+="|"+kantoUnlocked;
@@ -5802,7 +5944,7 @@ public partial class Pilot {
    }
    if(hoenn||kanto){
     if(IsShiny(slots[6])&&!SameEncounter(previousFoe,slots[6]))StartSparkle(slots[6]);
-    ReadCatch(fight,inventory,previousFoe);
+    ReadCatch(fight,inventory,previousFoe,safari);
     terrainMethod=catchState==null||areaLine==null?null:areaLine.Substring(10);
     fishingMethod=catchState==null?null:rodLine=="fishing-rod 262"?"Old Rod":
      rodLine=="fishing-rod 263"?"Good Rod":rodLine=="fishing-rod 264"?"Super Rod":null;
@@ -6060,6 +6202,7 @@ public partial class Pilot {
     };
     if(page==ViewPage.Catch&&catchState!=null){DrawCatch(g,font,label,box,w);return;}
     if(page==ViewPage.Coverage&&coverageList){DrawCoverage(g,label,box);return;}
+    if(page==ViewPage.Coverage&&GbaTracker&&coverageView!=CoverageView.TypeChart){DrawGbaCoverage(g,font,label,box);return;}
     if(page==ViewPage.Map){DrawMap(label,w);return;}
     if(page==ViewPage.Menu){
      if(HasRoamers){
@@ -6351,7 +6494,7 @@ public partial class Pilot {
        else foreach(int attack in attacks)if(attack>=0)factor=Math.Max(factor,CoverageFactor(attack,0,i,i));
        int x=6+i%3*(w/3),y=65+i/3*24;
        box(x,y,w/3-8,22,"212123");
-       label(typeNames[i],x+3,y+5,colors[i]);
+       if(!DrawTypeIcon(g,i,x+5,y+5))label(typeNames[i],x+3,y+5,colors[i]);
        label(!defense&&Array.TrueForAll(attacks,v=>v<0)?"-":factor==0.25?"¼":factor==0.5?"½":factor+"x",x+w/3-46,y+5,
         factor==1?dim:(factor>1)==defense?red:green);
       }

@@ -1558,7 +1558,7 @@ function fishing:sample(frame,owner,count,item,pid)
 end
 -- Verified against the ROM's special variable table and terrain readers.
 -- Restrict both addresses to the region/revision pairs checked offline.
-local rockResult,terrainAddr
+local rockResult,terrainAddr,safariBallAddr
 do
  local lang=code>>24
  local eu=lang==68 or lang==70 or lang==73 or lang==83 -- D, F, I, S
@@ -1568,7 +1568,17 @@ do
    or frlg and (jp and 0x2037004 or 0x20370d0)
    or (jp and 0x2037290 or 0x20375f0)
   terrainAddr=rs and (jp and 0x30041d0 or en and 0x300428c or 0x300429c) or flagsAddr+4
+  -- The Safari Zone gives 30 balls on entry. Throwing item 5 decrements
+  -- this byte, not the encrypted quantity in the ordinary bag.
+  safariBallAddr=rs and (jp and 0x2038504 or 0x2038808)
+   or frlg and (jp and 0x203990c or 0x2039994)
+   or (jp and 0x2039d18 or 0x203a04c)
  end
+end
+local function safariStock()
+ if not safariBallAddr or read(flagsAddr)&128==0 then return end
+ local count=emu:read8(safariBallAddr)
+ if count<=30 then return "safari-balls "..count end
 end
 function fishing:area(frame,owner,hooks,rocks,item,pid)
  local edge=rocks and self.rocks and rocks==self.rocks+1 and self.owner==owner and
@@ -1943,6 +1953,10 @@ local function update()
     local own,foe=-1,-1
     if (battlers==2 or battlers==4) and battleResult==0 and emu:read16(mons)>0 then
      own,foe=emu:read16(mons-22),emu:read16(mons-20)
+    elseif battlers==2 and battleResult==0 and read(flagsAddr)&0x8b==0x80
+     and emu:read16(mons-20)==0 and emu:read16(mons+88)>0 and read(mons+88+0x48)==read(enemy) then
+     -- The Safari trainer can face a wild Pokémon without sending out a lead.
+     foe=0
     end
     local partner,right=-1,-1
     if battlers==4 and own>=0 then
@@ -1980,11 +1994,11 @@ local function update()
      second=right>=0 and member(enemy+100*right,mons+264) or "-"
      f:write("double "..partner.." "..second.."\n")
     end
-    if own>=0 and (opponent~="-" or second~="-") then
+    if opponent~="-" or second~="-" then
      -- Ironmon Battle.beginCurrentBattle uses the trainer flag, including
      -- battles where no catch data or named trainer roster is available.
      f:write(read(flagsAddr)&8==0 and "encounter3 W\n" or "encounter3 T\n")
-     if own<count then f:write(battleTypes(mons,own,party+100*own)) end
+     if own>=0 and own<count then f:write(battleTypes(mons,own,party+100*own)) end
      if opponent~="-" then f:write(battleTypes(mons+88,6,enemy+100*foe)) end
      if partner>=0 then f:write(battleTypes(mons+176,partner,party+100*partner)) end
      if second~="-" then f:write(battleTypes(mons+264,7,enemy+100*right)) end
@@ -2016,7 +2030,14 @@ local function update()
    if not (rs or frlg) then
     f:write(string.format("emerald-seed %d %d\n",namedTid or initial,emu:read16(jp and 0x03002384 or 0x030022e4)))
    end
-   if showBattle or tracking then f:write(battleText().."\n") end
+   if showBattle or tracking then
+    local snapshot=battleText()
+    f:write(snapshot.."\n")
+    if tracking and snapshot~="battle -" then
+     local remaining=safariStock()
+     if remaining then f:write(remaining.."\n") end
+    end
+   end
    if showBattle then
     if fieldKind==21 and capture then
      f:write(string.format("capture-offset %d %d %08X\n",sampleDelay or capture.offset,capture.tries,capture.goal))

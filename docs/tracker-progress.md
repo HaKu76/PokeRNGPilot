@@ -19,6 +19,7 @@
 - [x] G09 日版红蓝宝石地形识别 | tests/tracker_gba_terrain.py，在 36 组 GBA 游戏和修订版中分别用两处地形跳转表核对地址。日版红蓝宝石读取 0x030041D0。模拟步行、冲浪、潜水与钓鱼优先级。
 - [x] G10 日版红蓝绿宝石碎岩识别 | 同一脚本按原版特殊变量表核对碎岩结果。日版红蓝宝石为 0x0202E630，日版绿宝石为 0x02037290，日版火红叶绿初版为 0x02037004。覆盖成功、失败、回退、计数跳变、跨档及未核验修订版。
 - [x] G11 地区版本训练家出战位置核验 | tests/tracker_gba_positions.py，36 组地区版本共核对 470 处原版出战位置读取，分别验证原脚本回调的单打、双打、换位、重复与越界位置。
+- [x] G12 打击面总览、选择属性与逐层返回 | tests/TrackerCoverage.cs 对照 GBA 和 NDS 两套页面，覆盖 24 款游戏、中英文、三种宽度，核对六格编辑、组别、翻页和返回。
 
 ## NDS 主屏和导航
 
@@ -106,6 +107,8 @@
 - [x] B10 七代战斗形态与状态失效 | tests/tracker_forms67.py 核对日月、究极日月 1,609 条基础资料及 606 条形态声明。tests/TrackerCtrBattle.cs 检查 Totem、谜拟丘、换人失效与记录回读。
 - [x] B11 动态威力与原版标记逐项核对 | tests/tracker_move_data.py 读取两套原版 MoveData.lua。核对 GBA 25 项、四代 18 个和五代 23 个动态威力标记。tests/TrackerPower3.cs、tests/TrackerPowerNds.cs 复测开关、未见目标、换位、濒死、亲密度阈值、异常个体值与 PP，以及列表、悬停和详情。
 - [x] B12 特性免疫、失效与逐目标详情核对 | tests/TrackerImmunity.cs 在十四款 GBA、NDS 游戏的中英文界面和 300/355 宽度下检查属性免疫、特性生效与失效、无视特性、双打两侧及逐目标详情。tests/TrackerMoveFlags.cs 另对 24 款游戏逐招核对 PokeAPI 声音和球类标记。
+- [x] B13 GBA 捕获率预估和实际 HP 切换 | tests/TrackerCatch3.cs 核对 1 HP、百分比步进、库存变化、异常状态和新回合重置。
+- [x] B14 狩猎区剩余球数 | tests/tracker_gba_terrain.py 在 38 份 GBA 原盘核对发放和投球地址，回放有无我方出战位、过期对手。tests/TrackerCatch3.cs 验证计数单独变化、零值、异常值、旧脚本和退出狩猎区。
 
 ## 每轮记录
 
@@ -125,3 +128,4 @@
 | 11 3DS 地图与当地训练家、四代累计对战和交换 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 13 | 0 |
 | 12 四五代捕捉判定与投球保护 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 N09 N10 N11 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 3 | 0 |
 | 13 对战记录多窗口、等级和特性（新增两项） | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 N09 N10 N11 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 S16 S17 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 83 | 2 | 0 |
+| 14 GBA 打击面、HP 预估和狩猎球（新增三项） | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 G12 N01 N02 N03 N04 N05 N06 N07 N08 N09 N10 N11 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 S16 S17 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 | 86 | 3 | 0 |

@@ -252,7 +252,8 @@ public partial class Pilot {
     scroll=size*(IronHistory?((next%count)+count)%count:Math.Max(0,Math.Min(count-1,next)));
    }
    else if(page==ViewPage.Coverage&&coverageList){
-    if(step<0?coverageStart>0:coverageStart+RowCount<coverageGroups[coverageGroup].Count)CoverageClick(step<0?134:135);
+    int count=coverageGroups[coverageGroup].Count;
+    if(GbaTracker?count>RowCount:step<0?coverageStart>0:coverageStart+RowCount<count)CoverageClick(step<0?134:135);
    }else if(page==ViewPage.Battle&&weatherCaption!=null)
     fieldPage=Math.Max(0,Math.Min(EffectPages,fieldPage+step));
    else return;

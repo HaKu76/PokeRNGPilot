@@ -385,12 +385,16 @@ do
  local f=assert(io.open("scripts/dolphin.lua"))
  local script=f:read("*a")
  f:close()
- local body=assert(script:match("(local function member.-)local phase"))
+ local body=assert(script:match("(local function invalidSlot.-)local phase"))
  for _,xd in ipairs{false,true} do
   local base=0x2000
   local data={[0]=1,[xd and 0x11 or 0x60]=5,[xd and 0x90 or 0x8c]=20}
   local function read(a) return data[a-base] or 0 end
   local member=assert(load("local xd,ReadValue16,ReadValue8,u32=... "..body.." return member"))(xd,read,read,read)
+  local marker=xd and 0x1d or 0xcb
+  data[marker]=xd and 0x80 or 1
+  assert(member(base+(xd and 0x28 or 4))=="-", "CK3/XK3 stale party slot")
+  data[marker]=0
   for _,case in ipairs{{0,0,0},{0,3,0},{0x83,2,0x32},{3,0xff,0x30},{3,0,0x30},{15,4,0xf4}} do
    data[xd and 0x13 or 0xca],data[xd and 0x15 or 0xd0]=case[1],case[2]
    local fields={}
