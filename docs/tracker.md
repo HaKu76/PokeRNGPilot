@@ -10,7 +10,8 @@ GBA 对照 Ironmon Tracker 41e6711，NDS 对照 ndstracker 05a0be0。NGC、3DS �
 - GBA 飘浮泡泡跟随当前出战属性切换头像。四、五代的「遇见记录」按种类展示最近见到的形态。双击「对战记录」中的对手可以单看这个个体，变身复制来的招式和临时形态不会替换它的原始记录。
 - 「遇敌统计」用左右方向键切换统计项目，Page Up 和 Page Down 翻页。点击属性或种族值分组可以查看对应宝可梦。Esc 逐层返回。
 - 设置页用 Ctrl+Tab 切换分组，Ctrl+Shift+Tab 反向切换。取消会还原本次修改。
-- 「对战记录」可按名称、PID 或已见招式搜索。导出的 TSV 保留收藏和标记，重复导入相同记录只计一次。切换训练家时会关闭旧记录窗口。
+- 「对战记录」可按名称、PID、特性或已见招式搜索。等级和特性分别列出。旧记录未写入特性时显示「—」。切换训练家时会关闭旧记录窗口。
+- 同一版本、同一 TID/SID 的多个面板共用记录。打开列表、导出、合并或保存标记时读取其他窗口的最新记录。不同能力的标记可以分别修改，同一项以最后保存的修改为准。导出的 TSV 保留收藏和标记。重复导入相同记录只计一次，不会把同一个体的等级或形态退回旧值。
 
 ## 接入顺序
 
@@ -320,6 +321,8 @@ GBA 使用脚本校验通过的单打捕捉数据。NDS 参考 ndstracker 的 en
 
 - GBA、NDS 的道路列表打开期间同步「当前位置」，离开已知道路时清除旧标记。保留手动选择、搜索词和滚动位置，详情页保持在用户选中的地点。14 款游戏均已验证中英文列表的地点丢失、恢复和空筛选。
 
+- `tests/TrackerSharedRecords.cs` 随 `python tests/tracker_navigation.py` 在临时目录里为 24 个版本分别打开两套面板。核对交错写入、同一个体的等级变化、标记和收藏的增删、锁定恢复、重复导入、匿名队伍和两种语言下 708、920 像素宽的列表。对照 Ironmon 的 TrackAbility、TrackStatMarking 以及 ndstracker 的 getAbilities 和 bookmarkedIDs。
+- 五代场地动态定位会核对天气类型、持续时间、设置及倒计时四处引用。任一地址失效时隐藏场地效果。24 份非韩版原盘分别测试错位和恢复，韩版仅用构造数据测试。核对原盘可运行 `python tests/tracker_field5.py --reader --require-korean`。
 - `python tests/tracker_capture4.py` 和 `python tests/tracker_capture5.py` 在临时内存回放原版投球函数，对照 Lua 的判定、RNG 调用次数和 Seed。四代 20 份原盘、29,524 个用例，五代 24 份原盘、1,536 个用例。五代用构造的战斗数据代替存档，按种类提供捕获率。另用 `tests/tracker_capture_menu4.py` 和 `tests/tracker_capture_menu5.py` 核对背包菜单、球种、库存、使用和取消。需要 ndspy、Unicorn 和 lupa。
 - `python tests/tracker_capture_step.py` 编译并检查 melonDS 暂停单步代码，可在命令末尾指定 g++ 路径。`tests/TrackerCapture.cs` 随中英文导航检查回放稳定采样、菜单中断、误操作拦截、未捕获重试和入队核对。离线回放不覆盖真实按键时机及整场战斗。
 - `python tests/tracker_records4.py` 和 `python tests/tracker_records5.py` 从本地原版 ROM 取出统计函数，只在临时缓冲区调用。四代 20 份原盘核对 1,014 个值，含魂银七版和名人堂、大赛、奖章等事件。五代 24 份原盘按每日结转前后各比对 86 项，共 4,128 个值，另核对通关用时、垂钓、跃起和挣扎等事件。两项均可通过 `--assembly dist/PokeRNGPilot.exe` 指定程序，运行时需要 ndspy 和 Unicorn。
@@ -429,8 +432,8 @@ GBA 使用脚本校验通过的单打捕捉数据。NDS 参考 ndstracker 的 en
 ## 已接入
 
 - [x] 队员切换、能力值、个体值、努力值、招式和属性
-- [x] 对战记录按名称、PID、来源和招式检索，支持 TSV 导入和导出
-- [x] 记录按游戏代号和训练家 ID 保存。Azahar 八版使用完整 TID/SID 区分队伍记录。未读到身份时仅在内存显示，恢复后重新载入对应记录。旧 console.tsv 保留，可手动导入，不自动归属任一训练家。离线测试覆盖同游戏更换训练家、匿名断开及恢复
+- [x] 对战记录按名称、PID、特性、来源和招式检索，支持 TSV 导入和导出
+- [x] 记录按游戏代号和 TID/SID 保存。读取到身份不明的队伍时，各平台均与上一份记录分开。Azahar 八版使用完整 TID/SID 区分队伍记录。未读到身份时仅在内存显示，恢复后重新载入对应记录。旧 console.tsv 保留，可手动导入，不自动归属任一训练家。离线测试覆盖同游戏更换训练家、匿名断开及恢复
 - [x] 截图键默认 F12，跟随按键设置
 
 ## 仍需核对和补齐

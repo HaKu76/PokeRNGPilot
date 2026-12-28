@@ -949,11 +949,19 @@ internal sealed class PartyReader {
  // The battle overlay supplies its field pointer. Cache only the wrapper
  // location and validate it again on every snapshot, including state loads.
  int fieldWrapper5=-1;
+ // The weather kind, duration, setter and countdown use the same object
+ // as the field flags. Check their callbacks as well as the shared pointer.
+ static readonly int[] weatherLiterals5={-0xbc,-0xac,-0x98,-0x88};
+ static readonly int[] weatherRoutines5={0x60,0x68,0x78,0x88};
  static int CheckField5(byte[] ram,int pos,int team){
-  if(pos<0||pos>ram.Length-0xa8||U32(ram,pos)!=0x48011c01||U32(ram,pos+4)!=0x47184b01)return -1;
+  if(pos<0xbc||pos>ram.Length-0xa8||U32(ram,pos)!=0x48011c01||U32(ram,pos+4)!=0x47184b01)return -1;
   int field=Pointer(ram,pos+8+0x2000000);
   int getter=Pointer(ram,pos+12+0x2000000)-1;
   if(field<0||(field&3)!=0||field>ram.Length-0x168||Math.Abs(team-field-0x40000)>0x4000)return -1;
+  for(int i=0;i<weatherLiterals5.Length;i++){
+   int at=pos+weatherLiterals5[i];
+   if(U32(ram,at)!=0x02000000+field||U32(ram,at+4)!=0x02000001+pos+weatherRoutines5[i])return -1;
+  }
   if(getter<0||(getter&1)!=0||getter>ram.Length-12||U32(ram,getter)!=0x18410089||
      U32(ram,getter+4)!=0x00802052||U32(ram,getter+8)!=0x47705808)return -1;
   // Verify the entire weather countdown, including the decrement and clear.

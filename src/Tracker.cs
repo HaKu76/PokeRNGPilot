@@ -4195,6 +4195,12 @@ public partial class Pilot {
    string last=UI.T("上次  ",NdsRows?"Last level  ":"Last seen  ")+(v.last==0?"—":"Lv."+v.last);
    return new[]{count,last};
   }
+  void ResetObservedHistory(){
+   encounterStats=new[]{new EncounterStats(),new EncounterStats()};
+   records.Clear();history.Clear();foeMoves.Clear();seen.Clear();encountered.Clear();
+   encounterForms.Clear();levelBySpecies.Clear();
+   speciesRevision++;
+  }
   void SwitchLog(string key){
    string file=key==null?null:Path.Combine(recordRoot,key+".tsv");
    if(recordFile==file)return;
@@ -4205,12 +4211,12 @@ public partial class Pilot {
    ClearPadStat();previousPad=-1;
    focusedFoe=-1;pinnedFoe=null;pinnedMoves=pinnedIndividual=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
    firstFightStarted=firstFightComplete=false;
-   encounterStats=new[]{new EncounterStats(),new EncounterStats()};
+   ResetObservedHistory();
    wildLog.Clear();wildIdentities.Clear();wildByMap.Clear();wildByMethod.Clear();previewRoute=0;routePreviews.Clear();routeCards.Clear();HideRouteGrid();
-   records.Clear();history.Clear();foeMoves.Clear();ClearBattleMoves();speciesHistory=false;seen.Clear();encountered.Clear();marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
+   ClearBattleMoves();speciesHistory=false;marks.Clear();bookmarks.Clear();logged.Clear();orderedLog.Clear();logError="";
    trainerEndFrame=null;trainerBattleRoute=0;
    ReadRepel(null);stepsBase=0;footerPage=1;recordFile=file;last=null;scroll=0;
-   recordReadFailed=false;
+   recordReadFailed=false;RememberChoices();
    if(file!=null&&File.Exists(file))ReadRecords(file,false);
   }
   void ReadRecords(string file,bool merge){
@@ -4218,13 +4224,29 @@ public partial class Pilot {
    // A merge is a replay too. Preserve unknown ability markers and never
    // append rows while reading. Publish one replacement after a complete read.
    if(recordReadFailed)return;
-   string[] lines;
-   try{lines=File.ReadAllLines(file);}
+   try{
+    WithRecordLock(()=>{
+     string[] lines=File.ReadAllLines(file);
+     if(merge)RefreshSharedRecords();
+     ReplayRows(lines,merge);
+     if(merge&&recordFile!=null)CommitRecords();
+     else RememberChoices();
+     logError="";
+    });
+   }
    catch(IOException e){recordReadFailed=!merge;logError=e.Message;return;}
    catch(UnauthorizedAccessException e){recordReadFailed=!merge;logError=e.Message;return;}
+   if(merge){
+    speciesRevision++;
+    if(refreshSpecies!=null)refreshSpecies();
+    Invalidate();
+   }
+  }
+  void ReplayRows(string[] lines,bool merge){
    loadingLog=true;
    try{
     foreach(var line in lines){
+     if(logged.Contains(line)||wildLog.Contains(line))continue;
      var fields=line.Split('\t');
      if(fields[0]=="RIVAL"){
       int trainer;
@@ -4267,11 +4289,6 @@ public partial class Pilot {
      Observe(mon,fields[0]=="1");
     }
    }finally{loadingLog=false;}
-   if(merge){
-    WriteMarks();speciesRevision++;
-    if(refreshSpecies!=null)refreshSpecies();
-    Invalidate();
-   }
   }
   string logError="";
   int RecordForm(long[] mon){
@@ -4290,7 +4307,7 @@ public partial class Pilot {
     return " · "+labels[form];
    return form==0?"":FormSuffix(VariantKey(dex,form));
   }
-  void LogMember(long[] mon,bool foe){
+  bool LogMember(long[] mon,bool foe){
    int used=(GbaTracker||NdsRows)&&foe?ObservedMoveMask(mon):0;
    long[] before=null;
    if(NdsRows&&foe&&!loadingLog){
@@ -4298,7 +4315,7 @@ public partial class Pilot {
     previousMoves.TryGetValue(key,out before);
     previousMoves[key]=mon;
    }
-   if(recordFile==null){if(used!=0)TrackSpeciesMoves(mon,RepeatedMoves(mon,used,before));return;}
+   if(recordFile==null){if(used!=0)TrackSpeciesMoves(mon,RepeatedMoves(mon,used,before));return true;}
    var entry=new long[mon.Length>=30?30:20];
    if(entry.Length==30)entry[29]=mon[29];
    Array.Copy(mon,entry,3);
@@ -4323,9 +4340,12 @@ public partial class Pilot {
     }
    }
    if(!logged.Add(line)){
-    if(loadingLog||used==0)return;
+    // A replayed duplicate must not roll back the latest level or form.
+    // A live duplicate may still carry newer HP, PP or other live stats.
+    if(loadingLog)return false;
+    if(used==0)return true;
     used=RepeatedMoves(mon,used,before);
-    if(used==0)return;
+    if(used==0)return true;
     var values=new long[]{mon[0],mon[2],0,0,0,0};
     for(int i=0;i<4;i++)if((used&(1<<i))!=0)values[i+2]=mon[12+i*2];
     line="U\t"+Guid.NewGuid().ToString("N")+"\t"+String.Join(" ",values);
@@ -4334,24 +4354,49 @@ public partial class Pilot {
    orderedLog.Add(line);
    if(used!=0)TrackSpeciesMoves(entry,used);
    AppendRecord(line);
+   return true;
   }
   void AppendRecord(string line){
    if(loadingLog||recordReadFailed||recordFile==null)return;
    try{
-    Directory.CreateDirectory(recordRoot);
-    File.AppendAllText(recordFile,line+Environment.NewLine);
+    WithRecordLock(()=>{
+     Directory.CreateDirectory(recordRoot);
+     // An imported TSV may not end with a newline.
+     using(var stream=new FileStream(recordFile,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.Read)){
+      if(stream.Length>0){
+       stream.Seek(-1,SeekOrigin.End);
+       if(stream.ReadByte()!=10)line=Environment.NewLine+line;
+      }
+      var bytes=System.Text.Encoding.UTF8.GetBytes(line+Environment.NewLine);
+      stream.Write(bytes,0,bytes.Length);
+     }
+    });
     logError="";
    }catch(IOException e){logError=e.Message;}catch(UnauthorizedAccessException e){logError=e.Message;}
   }
   event Action logChanging;
+  int RecordAbility(long[] mon){
+   // Compact rows use index 10 for presence. A live row has a positive
+   // maximum HP instead. Never infer the first ability in a legacy row.
+   if(mon[4]==0&&mon[10]!=1||mon[11]<0||mon[11]>(ds?abilities.Length:1))return 0;
+   // Use the original species and slot, not a transient ability from battle.
+   int id=ds?(int)mon[11]:int.Parse(stats[mon[0]-1].Split()[4+mon[11]]);
+   return id>0&&id<=abilities.Length?id:0;
+  }
   void BrowseRecords(){
    using(var dialog=RecordBrowser())dialog.ShowDialog(this);
   }
   Form RecordBrowser(){
+    try{WithRecordLock(RefreshSharedRecords);}
+    catch(IOException e){logError=e.Message;}
+    catch(UnauthorizedAccessException e){logError=e.Message;}
     var owner=FindForm();
     var dialog=new Form{Text=UI.T("对战记录","Battle log"),Icon=owner==null?null:owner.Icon,StartPosition=FormStartPosition.CenterParent,Font=Font,ClientSize=new Size(708,405)};
-    var search=new TextBox{Name="RecordSearch",AccessibleName=UI.T("搜索名字、PID 或招式","Search name, PID or move")};
-    var list=new ListView{Name="RecordRows",View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false};
+    var search=new TextBox{Name="RecordSearch",AccessibleName=UI.T("搜索名字、PID、特性或招式","Search name, PID, ability or move")};
+    var list=new ListView{Name="RecordRows",View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,ShowItemToolTips=true};
+    var searchTip=new ToolTip();
+    searchTip.SetToolTip(search,search.AccessibleName);
+    dialog.Disposed+=(o,e)=>searchTip.Dispose();
     var only=new CheckBox{Text=UI.T("只看收藏","Favorites"),AutoSize=true,Anchor=AnchorStyles.Right|AnchorStyles.Top};
     var shiny=new CheckBox{Text=UI.T("异色","Shiny"),AutoSize=true,Anchor=AnchorStyles.Right|AnchorStyles.Top};
     var filters=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,WrapContents=false,FlowDirection=FlowDirection.RightToLeft,Anchor=AnchorStyles.Right|AnchorStyles.Top};
@@ -4362,8 +4407,10 @@ public partial class Pilot {
     search.SetBounds(14,14,filters.Left-26,28);list.SetBounds(14,52,680,292);
     search.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
     list.Anchor=search.Anchor|AnchorStyles.Bottom;
-    list.Columns.Add(UI.T("宝可梦","Pokémon"),108);list.Columns.Add("PID",94);list.Columns.Add(UI.T("异色","Shiny"),78);
-    list.Columns.Add(UI.T("个体值","IVs"),145);list.Columns.Add(UI.T("来源","Source"),65);list.Columns.Add(UI.T("已见招式","Observed moves"),148);
+    list.Columns.Add(UI.T("宝可梦","Pokémon"),108);list.Columns.Add(UI.T("等级","Level"),55);
+    list.Columns.Add("PID",94);list.Columns.Add(UI.T("异色","Shiny"),78);
+    list.Columns.Add(UI.T("特性","Ability"),96);list.Columns.Add(UI.T("个体值","IVs"),145);
+    list.Columns.Add(UI.T("来源","Source"),65);list.Columns.Add(UI.T("已见招式","Observed moves"),148);
     var load=new Button{Name="ImportLog",Text=UI.T("导入","Import"),Enabled=recordFile!=null&&!recordReadFailed};
     var save=new Button{Name="ExportLog",Text=UI.T("导出","Export")};
     var count=new Label{AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft};
@@ -4392,21 +4439,25 @@ public partial class Pilot {
      };
     }
     Action populate=()=>{
-     int nameWidth=108;
+     int nameWidth=108,abilityWidth=96;
      list.BeginUpdate();list.Items.Clear();
      try{
       foreach(var pair in records){
        var mon=pair.Value;
        bool marked=bookmarks.Contains((int)mon[0]);
        if(only.Checked&&!marked||shiny.Checked&&!IsShiny(mon))continue;
-       string[] cols={(marked?"♥ ":"")+species[int.Parse(stats[mon[0]-1].Split()[0])-1]+(ds?RecordSuffix((int)mon[0],RecordForm(mon)):""),mon[1].ToString("X8"),RecordShiny(mon),hideValues&&encountered.Contains(pair.Key)?"—":IvText(mon[3]),
+       int ability=RecordAbility(mon);
+       string[] cols={(marked?"♥ ":"")+species[int.Parse(stats[mon[0]-1].Split()[0])-1]+(ds?RecordSuffix((int)mon[0],RecordForm(mon)):""),
+        mon[2].ToString(),mon[1].ToString("X8"),RecordShiny(mon),ability==0?"—":abilities[ability-1],hideValues&&encountered.Contains(pair.Key)?"—":IvText(mon[3]),
         encountered.Contains(pair.Key)?UI.T("对手","Foe"):UI.T("队伍","Party"),String.Join("  ",history[pair.Key])};
        if(String.Join(" ",cols).IndexOf(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0){
-        if(NdsRows)nameWidth=Math.Max(nameWidth,TextRenderer.MeasureText(cols[0],list.Font).Width+12);
-        list.Items.Add(new ListViewItem(cols){Name=pair.Key,Tag=encountered.Contains(pair.Key)?mon:null});
+        nameWidth=Math.Max(nameWidth,TextRenderer.MeasureText(cols[0],list.Font).Width+12);
+        abilityWidth=Math.Max(abilityWidth,TextRenderer.MeasureText(cols[4],list.Font).Width+12);
+        list.Items.Add(new ListViewItem(cols){Name=pair.Key,Tag=encountered.Contains(pair.Key)?mon:null,ToolTipText=String.Join("   ",cols)});
        }
       }
-      if(NdsRows)list.Columns[0].Width=Math.Min(260,nameWidth);
+      list.Columns[0].Width=Math.Min(260,nameWidth);
+      list.Columns[4].Width=Math.Min(180,abilityWidth);
       count.Text=logError.Length>0?logError:list.Items.Count+UI.T(" 条记录"," records");
      }finally{list.EndUpdate();}
     };
@@ -4436,6 +4487,7 @@ public partial class Pilot {
     // A file picker can pump a trainer change while the log is open.
     logChanging+=dialog.Dispose;
     dialog.Disposed+=(o,e)=>logChanging-=dialog.Dispose;
+    dialog.ClientSize=new Size(Math.Max(708,Math.Min(920,Screen.FromControl(this).WorkingArea.Width-60)),405);
     return dialog;
   }
   const int ExtrasStart=200;
@@ -4483,7 +4535,7 @@ public partial class Pilot {
    }
   }
   void Observe(long[] mon,bool foe){
-   LogMember(mon,foe);
+   if(!LogMember(mon,foe))return;
    string id=Identity(mon);records[id]=mon;
    List<HistoryEntry> events;
    if(!history.TryGetValue(id,out events))history[id]=events=new List<HistoryEntry>();
@@ -5437,7 +5489,9 @@ public partial class Pilot {
    uint id;
    uint? liveTrainer=trainer??(uint.TryParse(data[1],out id)?id:(uint?)null);
    if(liveTrainer.HasValue)SwitchLog(liveTrainer.Value.ToString("X8"));
-   else if(generation>=6)SwitchLog(null); // Never append unidentified teams to the previous trainer's log.
+   // Empty snapshots can interrupt a battle briefly. A team without a
+   // trainer, however, must never append to the previous owner's file.
+   else if(generation>=6||Array.FindIndex(data,2,7,line=>line!="-")>=0)SwitchLog(null);
    if(hoenn||kanto||records4||generation>=5||CubeStats)ReadCounters(Array.Find(data,line=>line.StartsWith("stats ")));
    if(TotalSteps>=0&&TotalSteps<stepsBase)stepsBase=0;
    ReadRepel(Array.Find(data,line=>line.StartsWith("repel ")));

@@ -1023,8 +1023,86 @@ public partial class Pilot {
    foreach(int slot in bookmarks)yield return "B\t"+slot;
    foreach(var pair in marks)yield return "M\t"+pair.Key+"\t"+new string(pair.Value).Replace('\0','.').Replace('−','-');
   }
-  void ExportRecords(string file){
+  // A calculator, the capture window and another running instance can all
+  // share a trainer. Serialize appends with the read/replace operation.
+  void WithRecordLock(Action action){
+   if(recordFile==null){action();return;}
+   string name=@"Local\PokeRNGPilot.Record."+gameGroup+"."+Path.GetFileName(recordFile).ToUpperInvariant();
+   using(var gate=new System.Threading.Mutex(false,name)){
+    try{
+     if(!gate.WaitOne(500))throw new IOException(UI.T("对战记录正在使用中。","Battle log is busy."));
+    }catch(System.Threading.AbandonedMutexException){} // The caller now owns the mutex.
+    try{action();}finally{gate.ReleaseMutex();}
+   }
+  }
+  readonly HashSet<int> savedBookmarks=new HashSet<int>();
+  readonly Dictionary<int,char[]> savedMarks=new Dictionary<int,char[]>();
+  void RememberChoices(){
+   savedBookmarks.Clear();savedBookmarks.UnionWith(bookmarks);
+   savedMarks.Clear();
+   foreach(var pair in marks)savedMarks.Add(pair.Key,(char[])pair.Value.Clone());
+  }
+  static bool HistoryRow(string line){
+   return line.Length>=2&&line[1]=='\t'&&"01UF".IndexOf(line[0])>=0;
+  }
+  void RefreshSharedRecords(){
+   if(recordFile==null||recordReadFailed)return;
+   string[] lines;
+   try{lines=File.ReadAllLines(recordFile);}
+   catch(FileNotFoundException){return;}
+   catch(DirectoryNotFoundException){return;}
+   // Keep local edits relative to the last snapshot. Changes to separate
+   // stats of the same species are independent, as are explicit removals.
+   var removed=new HashSet<int>(savedBookmarks);removed.ExceptWith(bookmarks);
+   var added=new HashSet<int>(bookmarks);added.ExceptWith(savedBookmarks);
+   var flags=new Dictionary<int,char[]>(marks);
+   var original=new Dictionary<int,char[]>(savedMarks);
+   bookmarks.Clear();marks.Clear();
+   // Another window can append between two observations of the same PID.
+   // Replay changes in file order, then any still-unsaved local observations.
+   // Keep visit tokens and live battle positions so no entry is counted twice.
+   List<string> prior=null;
+   if(Array.Exists(lines,line=>HistoryRow(line)&&!logged.Contains(line))){
+    prior=orderedLog.FindAll(HistoryRow);
+    orderedLog.RemoveAll(HistoryRow);
+    logged.RemoveWhere(HistoryRow);
+    ResetObservedHistory();
+   }
+   ReplayRows(lines,false);
+   if(prior!=null)ReplayRows(prior.ToArray(),false);
+   // An export refreshes the view without committing pending local edits.
+   // Use the disk version as the next baseline even in that case.
+   RememberChoices();
+   bookmarks.ExceptWith(removed);bookmarks.UnionWith(added);
+   var ids=new HashSet<int>(original.Keys);ids.UnionWith(flags.Keys);
+   foreach(int id in ids){
+    char[] before,after,merged;
+    original.TryGetValue(id,out before);
+    flags.TryGetValue(id,out after);
+    if(!marks.TryGetValue(id,out merged))merged=new char[6];
+    for(int i=0;i<6;i++){
+     char value=after==null?'\0':after[i];
+     if(value!=(before==null?'\0':before[i]))merged[i]=value;
+    }
+    if(Array.TrueForAll(merged,c=>c==0))marks.Remove(id);
+    else marks[id]=merged;
+   }
+  }
+  void WriteRecordFile(string file){
    Atomic(file,System.Text.Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,EntriesWithMarks())+Environment.NewLine));
+  }
+  void CommitRecords(){
+   WriteRecordFile(recordFile);
+   RememberChoices();
+  }
+  void ExportRecords(string file){
+   WithRecordLock(()=>{
+    bool same=String.Equals(file,recordFile,StringComparison.OrdinalIgnoreCase);
+    if(same&&recordReadFailed)return;
+    RefreshSharedRecords();
+    if(same)CommitRecords();
+    else WriteRecordFile(file);
+   });
   }
   void WriteMarks(){
    if(recordFile==null||recordReadFailed)return;
@@ -1284,8 +1362,7 @@ public partial class Pilot {
    }
    if(IsShiny(mon))counts.shiny.Add(identity);
    for(int i=12;i<20;i+=2)if(mon[i]>0&&mon[i]<moves.Length)counts.Add(2,(int)mon[i],identity);
-   if(mon[10]!=1||mon[11]<0||mon[11]>(ds?abilities.Length:1))return;
-   int ability=ds?(int)mon[11]:data[4+mon[11]];
+   int ability=RecordAbility(mon);
    if(ability>0&&ability<=abilities.Length)counts.Add(3,ability,identity);
   }
   void ShowEncounterStats(){

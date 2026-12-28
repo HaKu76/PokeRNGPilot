@@ -89,12 +89,14 @@
 - [x] S13 七代记录区与版本差异 | tests/tracker_records67.py 覆盖日月和究极日月各 200 个计数上限、版本过滤和未消费圆庆币时的记录定位。公开 SM 样本在 0、84、168 三处对齐位置均通过，多解时仅保留概览。
 - [x] S14 NGC 统计字段与缺失值 | tests/tracker_gc_inventory.py 核对日、美版钱包上限、时钟、寄放和 Strategy Memo。tests/cube_stats.lua 和 tests/TrackerCube.cs 检查缺失、合法零值和逐项失效。
 - [x] S15 累计对战等剩余记录 | tests/tracker_records4.py 回放 20 份四代原盘，核对 1,014 项。钻石、珍珠补本地和网络交换。白金补本地和网络对战总数、平局与弃权。tests/TrackerNdsRecords.cs 覆盖旧报文与异常回退。
+- [x] S16 多窗口对战记录合并与训练家隔离 | tests/TrackerSharedRecords.cs 在 24 个版本交错记录两套面板的遭遇、收藏和标记，核对 TSV 导出、旧文件重新导入、文件解锁后重试以及匿名队伍隔离。
+- [x] S17 对战记录的等级和特性 | tests/TrackerSharedRecords.cs 核对同一个体最新等级和特性检索，旧数据缺特性显示「—」。中英文列表分别在 708 和 920 像素宽下检查。
 
 ## 战斗分析
 
 - [x] B01 GBA 场地与天气失效 | tests/tracker_gba_weather.py 核对 38 份 GBA ROM、36 组版本和四个出战位置。tests/TrackerWeather.cs 验证气闸、无关天气、天气球与命中变化、永久天气清计时及鼠标停留时提示刷新。
 - [x] B02 四代场地及剩余回合 | tests/tracker_field4.py 与 tests/TrackerField4.cs，20 份 ROM、37 个配置。检查天气、雾、重力、戏法空间、无效组合、双打只剩右侧对手时的回合数。
-- [ ] B03 五代韩版场地地址
+- [ ] B03 五代韩版场地地址 | 第 13 轮交叉核对四处天气引用。非韩版 24 份战斗模块与韩版模拟数据通过错位和恢复测试。缺 IRBK、IRAK、IREK、IRDK 原盘，未计通过。
 - [x] B04 五代其他地区场地失效 | tests/tracker_field5.py --reader 校验 24 份非韩版 ROM 的倒计时与场地更新。tests/TrackerField5.cs 验证场地过期、中途覆盖与恢复。韩版仅验证合成数据，B03 保持未勾选。
 - [x] B05 GBA 战斗形态切换还原 | tests/tracker_forms3.py 核对 36 组版本的飘浮泡泡形态。tests/TrackerForms3.cs 检查五版的变身、特性变化、天气抑制、代欧奇希斯版本差异和离场恢复。
 - [x] B06 四代战斗形态切换还原 | tests/tracker_forms4.py 校验 20 份 ROM 的变身复制范围及形态位。tests/TrackerForms4.cs 验证变身、锁定对手、换人和解除后还原，个体记录保留原本的形态、能力值、道具、特性与招式。
@@ -122,3 +124,4 @@
 | 10 3DS 对手、换人及战斗形态 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P07 P08 P10 P11 P13 P14 P16 P17 R01 R02 R03 R04 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 6 | 0 |
 | 11 3DS 地图与当地训练家、四代累计对战和交换 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 13 | 0 |
 | 12 四五代捕捉判定与投球保护 | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 N09 N10 N11 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 81 | 3 | 0 |
+| 13 对战记录多窗口、等级和特性（新增两项） | G01 G02 G03 G04 G05 G06 G07 G08 G09 G10 G11 N01 N02 N03 N04 N05 N06 N07 N08 N09 N10 N11 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 P17 P18 R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15 S16 S17 B01 B02 B04 B05 B06 B07 B08 B09 B10 B11 B12 | 83 | 2 | 0 |

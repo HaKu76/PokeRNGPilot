@@ -40,6 +40,11 @@ function Set-FieldWrapper([int]$At,[int]$Field){
  Set-RamWord ($At+4) 0x47184b01
  Set-RamWord ($At+8) (0x02000000+$Field)
  Set-RamWord ($At+12) (0x02000001+$getter)
+ foreach($call in -0xbc,-0xac,-0x98,-0x88){
+  $entry = if($call -eq -0xbc){0x60}elseif($call -eq -0xac){0x68}elseif($call -eq -0x98){0x78}else{0x88}
+  Set-RamWord ($At+$call) (0x02000000+$Field)
+  Set-RamWord ($At+$call+4) (0x02000001+$At+$entry)
+ }
  $tick=[int[]](0x2a006802,0x6841d00b,0xd00829ff,0x60411e49,
                0x0611d105,0x21000e0a,0x1c106001,0x20004770)
  [Buffer]::BlockCopy($tick,0,$ram,($At+0x88),32)

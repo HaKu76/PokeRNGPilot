@@ -116,10 +116,7 @@ public partial class Pilot {
    if(!upgrade)CountSighting(group,dex,level);
    if(method!=null)CountSighting(MethodSightings(map,method,true),dex,level);
    previewRoute=0;
-   if(!fromFile&&recordFile!=null&&!recordReadFailed){
-    try{Directory.CreateDirectory(recordRoot);File.AppendAllText(recordFile,line+Environment.NewLine);}
-    catch(IOException ex){logError=ex.Message;}catch(UnauthorizedAccessException ex){logError=ex.Message;}
-   }
+   if(!fromFile)AppendRecord(line);
   }
   void ReadWild(string[] fields){
    int map,dex,level;uint pid,iv;
@@ -1067,12 +1064,7 @@ public partial class Pilot {
     if(row==null)continue;
     if(row[11]==observedBranch)return;
     observedBranch=row[11];branchTrainer=trainer;branchRevision++;
-    if(!replay&&recordFile!=null&&!recordReadFailed){
-     try{
-      Directory.CreateDirectory(recordRoot);
-      File.AppendAllText(recordFile,"RIVAL\t"+key+Environment.NewLine);
-     }catch(IOException ex){logError=ex.Message;}catch(UnauthorizedAccessException ex){logError=ex.Message;}
-    }
+    if(!replay)AppendRecord("RIVAL\t"+key);
     return;
    }
   }

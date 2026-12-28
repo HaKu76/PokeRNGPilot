@@ -12,7 +12,7 @@ suites = (
     "NdsMoves", "NdsHover", "NdsDex", "NdsBag", "TrainerBranches",
     "RouteViews", "EncounterNavigation", "Roamers", "NdsRecords", "Cube", "CtrRecords",
     "Weather", "Field4", "Field5", "Forms3", "Forms4", "Forms5", "Immunity",
-    "CtrOpponent", "CtrBattle", "CtrField", "CtrRoutes", "Capture",
+    "CtrOpponent", "CtrBattle", "CtrField", "CtrRoutes", "Capture", "SharedRecords",
 )
 
 

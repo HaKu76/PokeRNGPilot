@@ -24,10 +24,22 @@ class TrackerReader {
                         throw new InvalidDataException(parts[0] + " expected " + value);
                 };
                 check(expected);
+                // Redirect only one valid, aligned address inside the old search
+                // window. Neither the cached nor the fresh locator may trust it.
+                foreach(int offsetInCode in new[]{8,-0xbc,-0xac,-0x98,-0x88,-0x84}){
+                    ram[at+offsetInCode]^=4;
+                    check(-1);
+                    ram[at+offsetInCode]^=4;
+                    check(expected);
+                }
                 ram[at+136] = 0;
                 check(-1);
                 ram[at+136] = 2;
-                Array.Copy(ram, at, ram, 512, 168);
+                Array.Copy(ram, at-0xbc, ram, 512-0xbc, 168+0xbc);
+                foreach(int loc in new[]{-0xbc,-0xac,-0x98,-0x88}){
+                    int dest=512+loc+4;
+                    BitConverter.GetBytes(BitConverter.ToInt32(ram,dest)+512-at).CopyTo(ram,dest);
+                }
                 ram[at] = 0;
                 check(expected);
                 ram[523] = 255;

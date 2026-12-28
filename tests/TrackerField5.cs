@@ -32,6 +32,11 @@ static class TrackerField5 {
   Word(getter,0x18410089);Word(getter+4,0x00802052);Word(getter+8,0x47705808);
   Word(at,0x48011c01);Word(at+4,0x47184b01);
   Word(at+8,RamBase+field);Word(at+12,RamBase+getter+1);
+  foreach(int call in new[]{-0xbc,-0xac,-0x98,-0x88}){
+   int entry=call==-0xbc?0x60:call==-0xac?0x68:call==-0x98?0x78:0x88;
+   Word(at+call,RamBase+field);
+   Word(at+call+4,RamBase+at+entry+1);
+  }
   int[] tick={0x2a006802,0x6841d00b,unchecked((int)0xd00829ff),0x60411e49,
    0x0611d105,0x21000e0a,0x1c106001,0x20004770};
   Buffer.BlockCopy(tick,0,ram,at+0x88,32);
@@ -130,13 +135,16 @@ static class TrackerField5 {
    ram[0x800]=0;Frame("bad getter","");ram[0x800]=0x89;
    Word(0x400,0);field+=0x800;Dynamic(0x600);Weather(1,6);
    Frame("relocated field","0 0 0 0 1 6",0,9);
+   Word(0x608,RamBase+field-0x800);
+   Frame("valid but stale field pointer","");
+   Word(0x608,RamBase+field);Frame("pointer restored","0 0 0 0 1 6",0,9);
    ram[0x600+0x94]^=1;Frame("partial overlay unload","");ram[0x600+0x94]^=1;
    Frame("weather overlay recovered","0 0 0 0 1 6",0,9);
    Word(0x608,RamBase+field+1);Frame("unaligned field","");
   }
  }
  [STAThread] static int Main(string[] args){
-  var app=Assembly.LoadFrom(Path.GetFullPath("build/Nds/PokeRNGPilot.exe"));
+  var app=Assembly.LoadFrom(Path.GetFullPath(Path.Combine(args.Length>1?args[1]:"build/Nds","PokeRNGPilot.exe")));
   panelType=app.GetType("Pilot+TeamPanel");readerType=app.GetType("PartyReader");
   app.GetType("UI").GetField("English",Static).SetValue(null,args[0]=="en");
   var scratch=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"prp-field5-"+Guid.NewGuid()));
