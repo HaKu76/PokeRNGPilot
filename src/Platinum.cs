@@ -58,10 +58,10 @@ internal abstract class DsTool:Form {
  protected Rectangle previous;
  protected readonly Pilot.ToolGroup group=new Pilot.ToolGroup();
  [DllImport("user32.dll")]protected static extern bool IsIconic(IntPtr h);
- protected void Place(Process game,CheckBox follow,Form companion=null){
+ protected void Place(Process game,CheckBox follow,Form companion=null,bool arrange=true){
   if(game==null||game.HasExited)return;
   game.Refresh();
-  group.Update(game.MainWindowHandle,this,companion,follow.Checked);
+  group.Update(game.MainWindowHandle,this,companion,follow.Checked,arrange);
  }
 }
 
@@ -644,7 +644,7 @@ internal sealed class CapturePanel:DsTool {
  }
  void RefreshBattle(){
   if(game.HasExited){Close();return;}
-  if(docking)Place(game,follow,tools);
+  Place(game,follow,tools,docking);
   ulong frame=CaptureSteps.Cursor(frames);
   string[] battleRows=null;
   string result="connecting";
@@ -891,10 +891,14 @@ public sealed partial class Library {
   if(dsIds!=null&&!dsIds.IsDisposed)dsIds.Close();
   pilot.OpenDsField(nds,ptCode,ptGame,mode);
  }
+ internal Pilot.DsIds CreateDsIds(Process child,string path,string code){
+  return new Pilot.DsIds(child,code,Icon,at=>StartPlannedDs(path,at),
+   (time,buttons)=>StartPlannedDs(path,time,buttons),()=>DsChannel);
+ }
  void ShowDsIds(){
   if(!RunningPt||!pilot.CloseDsField())return;
   if(panel!=null&&!panel.IsDisposed)panel.Close();
-  if(dsIds==null||dsIds.IsDisposed){var path=ptGame;dsIds=new Pilot.DsIds(nds,ptCode,Icon,at=>StartPlannedDs(path,at),(time,buttons)=>StartPlannedDs(path,time,buttons),()=>DsChannel);}
+  if(dsIds==null||dsIds.IsDisposed){var path=ptGame;dsIds=CreateDsIds(nds,path,ptCode);}
   if(!dsIds.Visible)dsIds.Show();
   dsIds.WindowState=FormWindowState.Normal;dsIds.Activate();
  }
@@ -951,7 +955,7 @@ public sealed partial class Library {
     if(mode==1){
      if(!pilot.CloseDsField())return;
      var path=Current;
-     dsIds=new Pilot.DsIds(null,codes[path],Icon,at=>StartPlannedDs(path,at),(time,buttons)=>StartPlannedDs(path,time,buttons),()=>DsChannel);dsIds.Show();
+     dsIds=CreateDsIds(null,path,codes[path]);dsIds.Show();
     }else pilot.OpenDsField(null,codes[Current],Current,mode);
     return;
    }

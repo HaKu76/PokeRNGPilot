@@ -28,7 +28,7 @@ try{
  $ink=$t.GetMethod('HpInk',$f)
  $hit=$t.GetMethod('Hit',$f)
  $record=$t.GetMethod('TrackSpeciesMoves',$f)
- foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','CPUJ','IRBJ','EKJJ'){
+ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','CPUJ','IPKJ','IRBJ','EKJJ'){
   $panel=[Activator]::CreateInstance($t,@($code))
   try{
    Set-HomeField recordRoot (Join-Path $tmp $code)
@@ -38,6 +38,74 @@ try{
    $team=Get-HomeField slots
    $team[0]=[long[]](1,123,10,0,100,10,10,10,10,10,50,0,33,30,45,30,0,0,0,0)
    $team[6]=[long[]](19,456,10,0,100,10,10,10,10,10,50,0,33,30,45,30,1,30,52,20)
+   if($code -in 'CPUJ','IPKJ','IRBJ'){
+    $names=Get-HomeField species
+    $priorName=$names[0]
+    $team[6]=$null
+    Set-HomeField mask 255
+    Set-HomeField badgeStyle 0
+    try{
+     $names[0]=if($english){'Feraligatr Long Name Regression'}else{([string][char]0x5999)*18}
+     Set-HomeField badgeRegion 0
+     foreach($layout in 2,3,4){
+      Set-HomeField badgeLayout $layout
+      foreach($w in 300,328,355){
+       $panel.Size=[Drawing.Size]::new($w,234)
+       $body=$t.GetMethod('BadgeBody',$f).Invoke($panel,(,$null))
+       if($body.Width -ge $w){throw "Missing rail $code"}
+       $image=[Drawing.Bitmap]::new($w,234)
+       $plain=[Drawing.Bitmap]::new($w,234)
+       try{
+        Set-HomeField displayGender $false
+        $panel.DrawToBitmap($plain,$panel.ClientRectangle)
+        Set-HomeField displayGender $true
+        $panel.DrawToBitmap($image,$panel.ClientRectangle)
+        if($env:PRP_PREVIEW_DIR){$image.Save("$env:PRP_PREVIEW_DIR/$Locale-rail-$code-$layout-$w.png")}
+        $nameX=$body.Left+[int](72*$body.Width/$w)
+        $nameMove=[Windows.Forms.MouseEventArgs]::new([Windows.Forms.MouseButtons]::None,0,$nameX,43,0)
+        $t.GetMethod('OnMouseMove',$f).Invoke($panel,@($nameMove))
+        if(!(Get-HomeField tip).GetToolTip($panel).Contains($names[0])){throw "Full name hover $code $w $layout"}
+        $longName=$names[0]
+        try{
+         $names[0]='New name'
+         $t.GetMethod('RefreshMemberHover',$f).Invoke($panel,@())
+         if(!(Get-HomeField tip).GetToolTip($panel).Contains('New name')){throw "Stale name $code $w $layout"}
+        }finally{$names[0]=$longName}
+        $t.GetMethod('OnMouseLeave',$f).Invoke($panel,@([EventArgs]::Empty))
+        if((Get-HomeField tip).GetToolTip($panel)){throw "Stale hover after leave $code"}
+        $diff=0
+        for($x=$body.Left;$x -lt $body.Right;$x++){
+         for($y=35;$y -lt 85;$y++){
+          if($image.GetPixel($x,$y).ToArgb() -eq $plain.GetPixel($x,$y).ToArgb()){continue}
+          if($x -gt $body.Left+60*$body.Width/$w -or $y -lt 65){throw "Name or gear displaced by gender $code $w $layout"}
+          $diff++
+         }
+        }
+        if($diff -lt 5){throw "Missing portrait gender $code $w $layout"}
+        # A final evolution has no badge. The level prefix must be the
+        # same at level 10 and 11, even with the narrowest badge rail.
+        try{
+         $team[0][0]=3
+         $panel.DrawToBitmap($plain,$panel.ClientRectangle)
+         if($env:PRP_PREVIEW_DIR){$plain.Save("$env:PRP_PREVIEW_DIR/$Locale-final-$code-$layout-$w.png")}
+         $team[0][2]=11
+         $panel.DrawToBitmap($image,$panel.ClientRectangle)
+         $first=$body.Left+[int](63*$body.Width/$w)
+         $changed=0
+         for($x=$first;$x -lt $first+35;$x++){
+          for($y=53;$y -lt 64;$y++){
+           if($image.GetPixel($x,$y).ToArgb() -eq $plain.GetPixel($x,$y).ToArgb()){continue}
+           if($x -lt $first+15){throw "Missing level prefix $code $w $layout"}
+           $changed++
+          }
+         }
+         if(!$changed){throw "Missing level digits $code $w $layout"}
+        }finally{$team[0][0]=1;$team[0][2]=10}
+       }finally{$image.Dispose();$plain.Dispose()}
+      }
+     }
+    }finally{$names[0]=$priorName}
+   }
    if($code -notmatch '^(AX|BP)'){
     if($ink.Invoke($panel,(,$team[0])) -ne 'FFFFFF' -or $progress.GetValue($panel) -ne $edge){throw "$code changed outside GBA"}
     continue
@@ -107,7 +175,7 @@ try{
    }finally{$image.Dispose()}
   }finally{$panel.Dispose()}
  }
- Write-Output "GBA home HP, move history and gender ($Locale) OK"
+ Write-Output "GBA home HP, move history and GBA/NDS badge rail labels ($Locale) OK"
 }finally{
  if([IO.Path]::GetDirectoryName($tmp) -eq [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') -and [IO.Path]::GetFileName($tmp) -like 'prp-gba-home-*'){
   [IO.Directory]::Delete($tmp,$true)

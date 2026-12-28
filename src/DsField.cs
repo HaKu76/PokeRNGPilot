@@ -177,41 +177,20 @@ public partial class Pilot {
     });
     return;
    }
-   if(cachedMac!=bootMac||cachedTimer!=bootTimer||cachedHardware!=bootHardware){
-    summary.Text=UI.T("启动参数已更改，请重新检索","Boot settings changed. Search again.");return;
-   }
-   var date=bootTimes[row/11].Date;
-   int lang="EFDIJKS".IndexOf(code[3]);
-   int keys=bootButtons[row/11];
-   ulong[] seeds;
-   if(!daySeeds.TryGetValue(date.AddTicks(keys),out seeds)){
-    seeds=new ulong[86400];
-    if(lang<0||dsBootKeys((uint)keys,version,(uint)lang,bootMac,bootTimer,bootHardware,(uint)(2451545+(date-new DateTime(2000,1,1)).Days),0,86400,seeds)!=86400)return;
-   }
-   int margin=code=="IRBJ"||code=="IRAJ"?1:0;
-   int best=100,chosen=-1;
-   uint match=0;
-   for(int second=0;second<seeds.Length&&best>margin;second++){
-    ulong state=seeds[second];
-    int intro=DsTrainer.Intro(state,version>=7);
-    for(int i=0;i<intro+margin;i++)state=DsTrainer.Next(state);
-    for(int i=margin;i<best;i++,state=DsTrainer.Next(state)){
-     uint pair=DsTrainer.Pair5(state);
-     int type=ShinyType(pid,pair);
-     if(type==0||kind>0&&kind<3&&type!=kind)continue;
-     chosen=second;best=i;match=pair;break;
-    }
-   }
-   if(chosen>=0){
-    DateTime at=date.AddSeconds(chosen);
-    var ids=new DsIds(null,code,Icon,clock=>pilot.Home.StartPlannedDs(GamePath,clock??at,keys),(time,buttons)=>pilot.Home.StartPlannedDs(GamePath,time,buttons),()=>pilot.Home.DsChannel);
-    ids.Show();ids.SetStarterPlan(pid,match,seeds[chosen],at,BootKeyText(keys));
-    plannedTrainer=match;
+   var selectedQuery=query;
+   var selectedData=data;
+   var ids=pilot.Home.CreateDsIds(null,GamePath,code);
+   ids.PlanPid5(pid,kind,bootTimes[row/11].Date,pair=>{
+    if(IsDisposed||!reverse||query!=selectedQuery||data!=selectedData||order==null)return;
+    plannedTrainer=identity=pair;query[7]=pair;
+    foreach(int j in order)data[j+8]=(uint)ShinyType(data[j+1],pair);
     pidFirst.Checked=false;
-    summary.Text="PID "+pid.ToString("X8")+"    TID "+(match&65535).ToString("D5")+"    SID "+(match>>16).ToString("D5");
-    return;
-   }
-   summary.Text=UI.T("当天未找到匹配的 TID/SID","No matching IDs that day");
+    int index=Array.IndexOf(order,row);
+    if(index>=0&&index<table.RowCount)table.CurrentCell=table[0,index];
+    table.Invalidate();
+    summary.Text="PID "+pid.ToString("X8")+"    TID "+(pair&65535).ToString("D5")+"    SID "+(pair>>16).ToString("D5");
+   });
+   ids.Show();
   }
   volatile bool cancelBoot;
   bool searchingBoot;
@@ -897,13 +876,13 @@ public partial class Pilot {
   void SetupGearPictures(){
    if(code!="IRBJ")return;
    string[] images={Resource(@"assets\guides\IRBJ\communication.png"),Resource(@"assets\guides\IRBJ\cgear.png")};
-   if(!Array.TrueForAll(images,File.Exists))return;
+   if(!Array.TrueForAll(images,GuideImages.Exists))return;
    gearPictures=new Panel{Visible=false};
    Steps.Controls.Add(gearPictures);
    for(int i=0;i<2;i++){
     string caption=i==0?UI.T("1. 否（いいえ）","1. No (いいえ)"):UI.T("2. 是（はい）","2. Yes (はい)");
     var picture=new WaitingImage{AccessibleName=caption};
-    using(var source=new Bitmap(images[i]))
+    using(var source=GuideImages.Load(images[i]))
      picture.Image=source.Clone(new Rectangle(0,0,source.Width,source.Height/2),source.PixelFormat);
     picture.Disposed+=(o,e)=>picture.Image.Dispose();
     picture.SetBounds(i*138,22,135,80);
@@ -927,11 +906,11 @@ public partial class Pilot {
    if(DsStatic&&Five){
     SetupGearPictures();
     string image=Resource(@"assets\guides\"+code+@"\starter.png");
-    if(File.Exists(image)){
-     using(var source=Image.FromFile(image))starterPicture.Image=new Bitmap(source);
+    if(GuideImages.Exists(image)){
+     using(var source=GuideImages.Load(image))starterPicture.Image=new Bitmap(source);
      starterGuide5=starterPicture.Image;
      string gift=Resource(@"assets\guides\"+code+@"\pansage.png");
-     if(code=="IRBJ"&&File.Exists(gift))using(var source=new Bitmap(gift)){
+     if(code=="IRBJ"&&GuideImages.Exists(gift))using(var source=GuideImages.Load(gift)){
       int height=source.Height*2==source.Width*3?source.Height/2:source.Height;
       pansageGuide5=source.Clone(new Rectangle(0,0,source.Width,height),source.PixelFormat);
      }
@@ -1571,7 +1550,7 @@ public partial class Pilot {
    if(ds.Child==null){if(Visible){if(waitingForExit!=(dsClock.HasValue&&pilot.Home.DsRunning))RefreshDs();group.Plan(this,Steps,dsFollow.Checked);}return;}
    if(ds.Child.HasExited){Working=false;Close();return;}
    if(!Visible)return;
-   if(!Working)Place(ds.Child,dsFollow,Steps);
+   Place(ds.Child,dsFollow,Steps,!Working);
    if(continue4!=null&&!continue4.Matched){
     if(Working){
      try{

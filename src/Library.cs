@@ -217,7 +217,7 @@ public sealed partial class Library:Form {
  readonly ToolTip tip=new ToolTip();
  readonly string index=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","library.txt");
  readonly Pilot pilot;
- Button catch3,virus,wild,egg,newStarter,starter,remove,empty,play,ids,seedTime,capture,tracker;
+ Button catch3,virus,wild,egg,newStarter,starter,remove,empty,play,ids,seedTime,capture,tracker,ctrFinder,ctrSaves;
  bool sessions;
  string active;
  List<IntPtr> windows=new List<IntPtr>();
@@ -372,7 +372,7 @@ public sealed partial class Library:Form {
    if(!memo.ContainsKey(f[0]))memo[f[0]]=new Dictionary<string,string>();
    memo[f[0]][f[2]]=f[1]+"|"+f[3];
   }
-  foreach(var dir in Directory.GetDirectories(root)){
+  foreach(var dir in GuideImages.Entries(root,true)){
    var id=Path.GetFileName(dir);if(!memo.ContainsKey(id))memo[id]=new Dictionary<string,string>();
   }
   if(memo.ContainsKey("IPKJ")&&!memo.ContainsKey("IPGJ"))memo["IPGJ"]=new Dictionary<string,string>();
@@ -394,18 +394,18 @@ public sealed partial class Library:Form {
    rows.SelectedIndexChanged+=(o,e)=>{
     clear();pic.Hide();if(rows.SelectedItems.Count==0)return;
     string path=(string)rows.SelectedItems[0].Tag;
-    if(path!=null&&File.Exists(path)){pic.Image=Image.FromFile(path);pic.Show();}
+    if(path!=null&&GuideImages.Exists(path)){pic.Image=GuideImages.Load(path);pic.Show();}
    };
    var ids=new List<string>(memo.Keys);ids.Sort();
    foreach(var id in ids)pick.Items.Add(GameName(id.Substring(0,3))+"    "+Lang(id));
    pick.SelectedIndexChanged+=(o,e)=>{
     clear();pic.Hide();rows.Items.Clear();if(pick.SelectedIndex<0)return;string id=ids[pick.SelectedIndex];var notes=memo[id];
     var used=new HashSet<string>();
-    foreach(string item in new[]{"name-confirmation|TID/SID（确认名字）|TID/SID (confirm name)|","bayleef|月桂叶|Bayleef|","quilava|火岩鼠|Quilava|","croconaw|蓝鳄|Croconaw|","makuhita|幕下力士|Makuhita|","swablu-before|青绵鸟（对话前）|Swablu (before dialogue)|","swablu|青绵鸟|Swablu|","yanma|蜻蜻蜓|Yanma|","communication|通信设置|Communication|","cgear|C-Gear|C-Gear|","starter|御三家|Starters|","pansage|花椰猴|Pansage|","birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","seed|Seed Bot|Seed Bot|","1-1|妙蛙种子|Bulbasaur|1-11001","1-4|小火龙|Charmander|4-11001","1-7|杰尼龟|Squirtle|7-11001","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
+    foreach(string item in new[]{"name-confirmation|TID/SID（确认名字）|TID/SID (confirm name)|","bayleef|月桂叶|Bayleef|","quilava|火岩鼠|Quilava|","croconaw|蓝鳄|Croconaw|","makuhita|幕下力士|Makuhita|","swablu-before|青绵鸟（对话前）|Swablu (before dialogue)|","swablu|青绵鸟|Swablu|","yanma|蜻蜻蜓|Yanma|","communication|通信设置|Communication|","cgear|C-Gear|C-Gear|","starter|御三家|Starters|","pansage|花椰猴|Pansage|","birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","seed|Seed Bot|Seed Bot|","roamer|游走|Roamers|245-31001","1-1|妙蛙种子|Bulbasaur|1-11001","1-4|小火龙|Charmander|4-11001","1-7|杰尼龟|Squirtle|7-11001","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
      var f=item.Split('|');var path=Path.Combine(root,id,f[0]+".png");
      if(f[0]=="birch"&&id.StartsWith("GC6"))continue;
-     if(id=="IPGJ"&&f[0]=="tid"&&!File.Exists(path))path=Path.Combine(root,"IPKJ","tid.png");
-     if(id=="AXPJ"&&f[0]=="birch"&&!File.Exists(path))path=Path.Combine(root,"AXVJ","birch.png");
+     if(id=="IPGJ"&&f[0]=="tid"&&!GuideImages.Exists(path))path=Path.Combine(root,"IPKJ","tid.png");
+     if(id=="AXPJ"&&f[0]=="birch"&&!GuideImages.Exists(path))path=Path.Combine(root,"AXVJ","birch.png");
      if(f[0].StartsWith("1-")){
       bool kanto=id.StartsWith("BPR")||id.StartsWith("BPG");
       if(kanto!=(int.Parse(f[0].Substring(2))<10))continue;
@@ -430,12 +430,13 @@ public sealed partial class Library:Form {
       }
      }
      bool hasLocal=value!="—",hasMeasured=false;
+     if(!hasLocal&&id=="BPGJ"&&f[0]=="roamer"){value=Pilot.DefaultOffset(id,0,245,31001);hasMeasured=true;}
      if(!hasLocal&&f[0].StartsWith("1-")){
       string measured=Pilot.DefaultOffset(id,0,int.Parse(f[0].Substring(2)),11001);
       if(measured!=""){value=measured;hasMeasured=true;}
      }
      if(value=="—"&&notes.ContainsKey(key))value=notes[key].Split('|')[1];
-     if(!File.Exists(path)&&value=="—")continue;
+     if(!GuideImages.Exists(path)&&value=="—")continue;
      bool dynamicId=id.StartsWith("GC6")&&f[0]=="name-confirmation";
      if(dynamicId)value=UI.T("动态校准","Dynamic");
      string detail=value;
@@ -446,7 +447,7 @@ public sealed partial class Library:Form {
     var shown=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach(ListViewItem row in rows.Items)if(row.Tag is string)shown.Add((string)row.Tag);
     string folder=Path.Combine(root,id);
-    if(Directory.Exists(folder))foreach(var file in Directory.GetFiles(folder,"*.png")){
+    foreach(var file in GuideImages.Entries(folder,false)){
      if(!shown.Add(file))continue;
      string caption=Path.GetFileNameWithoutExtension(file);
      if(id.StartsWith("GC6")&&caption=="tid")continue;
@@ -680,7 +681,7 @@ public sealed partial class Library:Form {
    tray.ShowBalloonTip(5000,title,game,ToolTipIcon.None);
   }
  }
- void WatchDolphinMenu(Process child,string path,string folder){
+ void WatchPilotMenu(Process child,string path,string folder,bool ctr){
   var poll=new Timer{Interval=100};
   IntPtr audio=IntPtr.Zero;
   string advancing=Path.Combine(folder,"advancing"),hit=Path.Combine(folder,"hit");
@@ -690,6 +691,7 @@ public sealed partial class Library:Form {
   poll.Tick+=(o,e)=>{
    if(IsDisposed||external!=child||active!=path||child.HasExited){poll.Dispose();return;}
    try{
+    if(!ctr){
     bool advancingNow=File.Exists(advancing);
     if(!advancingNow)release();
     if(advancingNow||File.Exists(hit)){
@@ -704,6 +706,7 @@ public sealed partial class Library:Form {
       NotifyHit(this,externalTitle,result=="12");
      }
     }
+    }
     bool shown=monitor!=null&&!monitor.IsDisposed&&monitor.Game==child&&monitor.Visible;
     if(shown!=File.Exists(visible)){
      if(shown)File.WriteAllText(visible,"1");else File.Delete(visible);
@@ -713,6 +716,8 @@ public sealed partial class Library:Form {
     File.Delete(request);
     if(action=="party"){
      if(shown)monitor.Close();else ShowConsole();
+    }else if(ctr){
+     if(action=="timefinder"&&CtrTimeFinder.Supports(GroupOf(path)))OpenCtrFinder(path);
     }else if(action=="ids")RubyPairs(path);
     else if(action=="static"||action=="spot"&&GroupOf(path)=="GXX")
      OpenDolphinField(path,action=="spot");
@@ -867,7 +872,7 @@ public sealed partial class Library:Form {
    return true;
   }
  }
- void LaunchExternal(int mode,uint? rtc=null,uint origin=0,string launchPath=null){
+ void LaunchExternal(int mode,uint? rtc=null,uint origin=0,string launchPath=null,DateTime? ctrTime=null){
   string gamePath=launchPath??Current;
   try{
    if(external!=null&&!external.HasExited){
@@ -878,7 +883,10 @@ public sealed partial class Library:Form {
    string root=Path.GetDirectoryName(index);
    string setting=Path.Combine(root,name+".path");
    string exe=File.Exists(setting)?File.ReadAllText(setting).Trim():Path.Combine(Pilot.Resource(name),name+".exe");
-   if(platform=="3DS")exe=AzaharExe();
+   if(platform=="3DS"){
+    if(CtrStorage.Portable)CtrStorage.Prepare(Path.GetDirectoryName(DefaultAzaharExe()),CtrStorage.Runtime);
+    exe=AzaharExe();
+   }
    string packaged=Path.Combine(Pilot.Resource("Dolphin"),"Dolphin.exe");
    if(platform=="GC"&&File.Exists(packaged))exe=packaged;
    if(!File.Exists(exe)){
@@ -893,7 +901,18 @@ public sealed partial class Library:Form {
    var start=new ProcessStartInfo(exe,args){WorkingDirectory=dir,UseShellExecute=false};
    string shotSource=null;
    dolphinFolder=null;
+   string ctrMenu=null;
    if(platform=="3DS"){
+    if(File.Exists(Path.Combine(dir,@"plugins\generic\prppilot.dll"))){
+     ctrMenu=Path.Combine(root,"sessions",Guid.NewGuid().ToString("N"));
+     Directory.CreateDirectory(ctrMenu);
+     start.EnvironmentVariables["PRP_SESSION"]=ctrMenu;
+     start.EnvironmentVariables["PRP_AZAHAR"]="1";
+     start.EnvironmentVariables["QT_QPA_GENERIC_PLUGINS"]="prppilot";
+     if(UI.English)start.EnvironmentVariables["PRP_EN"]="1";
+     if(CtrTimeFinder.Supports(GroupOf(gamePath)))start.EnvironmentVariables["PRP_TIMEFINDER"]="1";
+    }
+    CtrStorage.ResetClock(Pilot.AzaharUser(dir));
     try{Pilot.ApplyAzaharScreenshot(dir);shotSource=AzaharShots(Pilot.AzaharUser(dir));}
     catch(Exception error){MessageBox.Show(this,error.Message,UI.T("未同步截图键","Screenshot shortcut unchanged"));}
    }
@@ -938,11 +957,23 @@ public sealed partial class Library:Form {
     catch(Exception error){MessageBox.Show(this,error.Message,UI.T("无法归档截图","Cannot archive screenshots"));}
    }
    Process proc;
-   try{proc=Process.Start(start);}catch{if(shots!=null)shots.Dispose();throw;}
+   string clockUser=ctrTime.HasValue?Pilot.AzaharUser(dir):null;
+   try{
+    if(clockUser!=null){CtrStorage.RequireClosed();CtrStorage.SetClock(clockUser,ctrTime.Value);}
+    proc=Process.Start(start);
+   }catch{
+    if(shots!=null)shots.Dispose();
+    if(clockUser!=null)CtrStorage.ResetClock(clockUser);
+    throw;
+   }
+   if(clockUser!=null)proc.Exited+=(o,e)=>{
+    try{CtrStorage.ResetClock(clockUser);}catch(Exception error){if(!IsDisposed)MessageBox.Show(this,error.Message);}
+   };
    if(shots!=null)proc.Exited+=(o,e)=>shots.Dispose();
    external=proc;externalTitle=GameName(GroupOf(gamePath));active=gamePath;
    if(platform=="GC"&&start.EnvironmentVariables["QT_QPA_GENERIC_PLUGINS"]=="prppilot")
-    WatchDolphinMenu(proc,active,dolphinFolder);
+    WatchPilotMenu(proc,active,dolphinFolder,false);
+   if(ctrMenu!=null)WatchPilotMenu(proc,active,ctrMenu,true);
    proc.SynchronizingObject=this;
    proc.Exited+=(o,e)=>{
     if(!IsDisposed&&monitor!=null&&!monitor.IsDisposed&&monitor.Game==proc)monitor.Close();
@@ -950,7 +981,7 @@ public sealed partial class Library:Form {
     proc.Dispose();
    };
    proc.EnableRaisingEvents=true;UpdateState();if(mode==5)ShowConsole();
-  }catch(Exception e){MessageBox.Show(this,e.Message);}
+  }catch(Exception e){if(ctrTime.HasValue)throw;MessageBox.Show(this,e.Message);}
  }
  internal static string ShotFolder(string code){
   string dir=GameFolder("screenshots",code);
@@ -1077,23 +1108,21 @@ public sealed partial class Library:Form {
  }
  static bool Installed3ds(string path){return String.Equals(Path.GetExtension(path),".app",StringComparison.OrdinalIgnoreCase);}
  string AzaharExe(){
+  return CtrStorage.Portable?Path.Combine(CtrStorage.Runtime,"azahar.exe"):DefaultAzaharExe();
+ }
+ string DefaultAzaharExe(){
   string setting=Path.Combine(Path.GetDirectoryName(index),"azahar.path");
   if(File.Exists(setting)){
    string exe=File.ReadAllText(setting).Trim();
    if(File.Exists(exe))return exe;
   }
-  return Path.Combine(Pilot.Resource("azahar"),"azahar.exe");
+  string package=Path.Combine(Pilot.Resource("azahar"),"azahar.exe");
+  if(!File.Exists(package)&&File.Exists(Pilot.Resource("CMakeLists.txt")))
+   package=Pilot.Resource(Path.Combine("dist","azahar","azahar.exe"));
+  return package;
  }
  static IEnumerable<string> InstalledTitles(string user){
-  string sd=Path.Combine(user,"sdmc"),ini=Path.Combine(user,"config","qt-config.ini");
-  if(File.Exists(ini)){
-   var lines=File.ReadAllLines(ini);
-   if(Array.IndexOf(lines,@"sdmc_directory\default=true")<0)
-    foreach(var line in lines)if(line.StartsWith("sdmc_directory=",StringComparison.Ordinal)){
-     var dir=line.Substring("sdmc_directory=".Length).Trim().Trim('"').Replace(@"\\",@"\");
-     if(Path.IsPathRooted(dir))sd=dir;
-    }
-  }
+  string sd=CtrStorage.Sd(user);
   string root=Path.Combine(sd,"Nintendo 3DS");
   if(!Directory.Exists(root))yield break;
   foreach(var id0 in Directory.GetDirectories(root))
@@ -1281,7 +1310,7 @@ public sealed partial class Library:Form {
  static bool IsCia(string path){return String.Equals(Path.GetExtension(path),".cia",StringComparison.OrdinalIgnoreCase);}
  async System.Threading.Tasks.Task InstallCias(string[] files){
   string exe=AzaharExe();
-  if(!File.Exists(exe))throw new FileNotFoundException(exe);
+  if(!CtrStorage.Portable&&!File.Exists(exe))throw new FileNotFoundException(exe);
   var running=Process.GetProcessesByName("azahar");
   foreach(var process in running)process.Dispose();
   if(running.Length!=0){
@@ -1289,6 +1318,8 @@ public sealed partial class Library:Form {
   }
   if(MessageBox.Show(this,UI.T("使用 Azahar 安装以下游戏或更新？原 CIA 文件将保留。","Install these titles or updates with Azahar? Original CIA files will be kept.")+
      "\n\n"+String.Join("\n",Array.ConvertAll(files,Path.GetFileName))+"\n\n"+exe,"Azahar",MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
+  if(CtrStorage.Portable)CtrStorage.Prepare(Path.GetDirectoryName(DefaultAzaharExe()),CtrStorage.Runtime);
+  CtrStorage.ResetClock(CtrUser());
   installingCia=true;
   try{
    var errors=new List<string>();
@@ -1296,10 +1327,16 @@ public sealed partial class Library:Form {
     Text=Program.Title+"   "+UI.T("正在安装  ","Installing  ")+Path.GetFileName(file);
     var start=new ProcessStartInfo(exe,"--install \""+file+"\""){WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false};
     int result=await System.Threading.Tasks.Task.Run(()=>{
-     using(var child=Process.Start(start)){child.WaitForExit();return child.ExitCode;}
+     // On Windows Azahar displays a modal result dialog without a stdout handle.
+     start.RedirectStandardOutput=true;
+     using(var child=Process.Start(start)){
+      child.StandardOutput.ReadToEnd();
+      child.WaitForExit();
+      return child.ExitCode;
+     }
     });
     if(IsDisposed)return;
-    if(result!=0)errors.Add(Path.GetFileName(file)+"  (Azahar "+result+")");
+    if(result!=0)errors.Add(Path.GetFileName(file)+(result==7?UI.T("  (CIA 已加密)","  (CIA is encrypted)"):"  (Azahar "+result+")"));
    }
    nextInstalledScan=DateTime.MinValue;
    var current=Current;
@@ -1442,6 +1479,8 @@ public sealed partial class Library:Form {
   list.Visible=!blank&&list.Items.Count>0;
   version.Visible=!blank&&Current!=null;
   manageSaves.Visible=!sessions;
+  bool ctr=Current!=null&&Platform(GroupOf(Current))=="3DS";
+  ctrFinder.Visible=ctrSaves.Visible=ctr;
   if(blank)catch3.Visible=virus.Visible=wild.Visible=egg.Visible=tracker.Visible=play.Visible=remove.Visible=ids.Visible=starter.Visible=seedTime.Visible=capture.Visible=false;
   AcceptButton=blank?empty:play;
   if(blank){Invalidate(true);return;}
@@ -1626,6 +1665,14 @@ public sealed partial class Library:Form {
     catch(Exception error){MessageBox.Show(this,error.Message);}
    });
    if(DsGame&&RunningPt&&Current==ptGame)menu.Items.Add(UI.T("自动驾驶","Autopilot"),null,(sender,args)=>DsToolsMenu());
+   if(Current!=null&&Platform(GroupOf(Current))=="3DS"){
+    string rom=Current,game=codes[rom].Substring(0,3);
+    menu.Items.Add(UI.T("存档管理…","Manage saves…"),null,(sender,args)=>BeginInvoke(new Action(()=>CtrManager(this,game))));
+    if(CtrTimeFinder.Supports(game))
+     menu.Items.Add("3DSTimeFinder…",null,(sender,args)=>BeginInvoke(new Action(()=>{
+      OpenCtrFinder(rom);
+     })));
+   }
    if(Current!=null&&Platform(GroupOf(Current))=="3DS")
     menu.Items.Add(UI.T("安装 CIA 更新…","Install CIA update…"),null,(sender,args)=>BeginInvoke(new Action(()=>PickGames(true))));
    menu.Items.Add(UI.T("从游戏列表移除    Del","Remove from library    Del"),null,(sender,args)=>RemoveGame());
@@ -1696,6 +1743,8 @@ public sealed partial class Library:Form {
    if(active==Current)pilot.ApplyStarterPlan(item);
   },"plan");
   capture=Action(UI.T("捕捉乱数","Capture RNG"),626,433,318,45,Color.White,ink,()=>Launch(5),UI.T("野生单打  各球种捕获预测","Wild singles"));
+  ctrFinder=Action("3DSTimeFinder",290,478,318,45,Color.White,ink,()=>OpenCtrFinder(Current),"seed");
+  ctrSaves=Action(UI.T("3DS 存档管理","3DS saves"),626,478,318,45,Color.White,ink,()=>CtrManager(this,GroupOf(Current)));
   tracker=Action(UI.T("队伍面板","Party tracker"),290,433,654,45,Color.White,ink,()=>Launch(5),"tracker");
   manageSaves=Action(UI.T("存档管理","Saves"),16,554,112,44,Color.White,ink,ManageSaves);
   remove=Action(UI.T("移除版本","Remove"),138,554,112,44,Color.White,ink,RemoveGame);

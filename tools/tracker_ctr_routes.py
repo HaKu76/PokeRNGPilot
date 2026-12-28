@@ -174,6 +174,7 @@ ref6=ref.parents[1]/"Gen6"/"Gen6Encounter"
 horde_maps=(ref6/"LocationTable6.cs").read_text(encoding="utf-8-sig").split("#region Horde")[1].split("#endregion")[0]
 horde_data=(ref6/"HordeArea6.cs").read_text(encoding="utf-8-sig")
 hordes={}
+oras_horde_rates=defaultdict(list)
 for family,first,left,right in (("XY",23,"XList","YList"),("ORAS",25,"ORList","ASList")):
     source=horde_data.split("public class HordeArea_"+family)[1].split("public class")[0]
     def dex_list(field):
@@ -195,6 +196,26 @@ for family,first,left,right in (("XY",23,"XList","YList"),("ORAS",25,"ORList","A
                     composition[rate,n]=members.count(n)
             if len(composition)==4:
                 hordes[version,tuple(sorted(composition))]=composition
+            elif family=="ORAS" and loc in ("230","300"):
+                weights=defaultdict(int)
+                for (weight,n),count in composition.items():
+                    assert count==5
+                    weights[n]+=weight
+                oras_horde_rates[version,loc].append(dict(weights))
+
+# PokéAPI duplicates Swablu's 5% slot in its combined 65% and omits
+# Spheal's last 5% on two cave floors. Require a unique matching table
+# with the same species, level and at least one corroborating weight.
+for area,location,level in (("406","230",9),("386","300",17),("1205","300",17)):
+    for v in (25,26):
+        rows=groups[v,area,"Horde"]
+        assert all(e[0]=="Horde" and e[2]==e[3]==level for e,_ in rows)
+        observed={(e[1],rarity[s]) for e,s in rows}
+        candidates=[table for table in oras_horde_rates[v,location]
+                    if set(table)=={n for n,_ in observed} and observed.intersection(table.items())]
+        assert len(candidates)==1 and sum(candidates[0].values())==100
+        for entry,_ in rows:
+            rates[v,area,entry]=candidates[0][entry[1]]
 horde_rows={}
 for (v,area,method),rows in groups.items():
     if method!="Horde" or v>26 or len(rows)!=4:

@@ -124,6 +124,9 @@ jobs:
           Copy-Item work/menu-build/Release/generic/prppilot.dll dist/Dolphin/QtPlugins/generic/
       - name: Check package
         run: |
+          foreach ($private in 'saves/3DS','saves/Backups/3DS','profiles/3DS','azahar/user') {
+            if (Test-Path "dist/$private") { throw "User data in package: $private" }
+          }
           if (!(Test-Path dist/mGBA/mGBA.exe)) { throw "Missing mGBA" }
           foreach ($item in 'Dolphin/Dolphin.exe','Dolphin/QtPlugins/generic/prppilot.dll','Dolphin/Sys/Scripts/_Pilot.lua','melonDS/melonDS.exe','docs/platinum.md','PokeRNGPilot.exe','pilot_desktop.dll','pilot_pf3.dll') {
             if (!(Test-Path -LiteralPath "dist/$item")) { throw "Missing $item" }
@@ -131,7 +134,27 @@ jobs:
       - name: Bundle latest stable Azahar and check RPC compatibility
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python tools/bundle_azahar.py
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python tools/bundle_azahar.py
+          New-Item -ItemType Directory -Force dist/azahar/plugins/generic
+          Copy-Item work/menu-build/Release/generic/prppilot.dll dist/azahar/plugins/generic/
+          $env:QT_QPA_PLATFORM="offscreen"
+          $env:PRP_AZAHAR="1"
+          & work/menu-build/Release/menu_check.exe
+          $env:PRP_TIMEFINDER="1"
+          $env:PRP_EN="1"
+          & work/menu-build/Release/menu_check.exe
+      - name: Verify embedded guides and exclude local data
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($private in 'assets/guides','roms','saves','states','screenshots','profiles','offsets','azahar/user','Dolphin/User') {
+            if (Test-Path "dist/$private") { throw "Unexpected package directory: $private" }
+          }
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:build\GuideImages.exe tests\GuideImages.cs
+          & .\build\GuideImages.exe dist\PokeRNGPilot.exe
       - name: Check packaged covers
         shell: pwsh
         run: |

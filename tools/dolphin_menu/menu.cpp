@@ -65,6 +65,13 @@ class PilotSession final : public QObject {
         if(file.open(QIODevice::WriteOnly)&&file.write(command)==command.size())file.commit();
     }
     void install(QMainWindow* window,QWidget* render){
+        const bool ctr=!render;
+        auto bar=window->menuBar();
+        auto menu=new QMenu(en?"Autopilot":"自动驾驶",bar);
+        if(ctr&&!bar->actions().isEmpty())bar->insertMenu(bar->actions().last(),menu);
+        else bar->addMenu(menu);
+        populate(menu,ctr);
+        if(ctr)return;
         host=window;
         window->installEventFilter(this);
         connect(&speed,&QTimer::timeout,render,[this,window,render]{
@@ -82,7 +89,9 @@ class PilotSession final : public QObject {
             if(want!=(saved>=0))limit(window);
         });
         speed.start(100);
-        auto menu=window->menuBar()->addMenu(en?"Autopilot":"自动驾驶");
+        installFit(window,render);
+    }
+    void populate(QMenu* menu,bool ctr){
         menu->setObjectName("PilotMenu");
         auto action=[this,menu](QString title,QByteArray key){
             auto item=menu->addAction(title);
@@ -90,15 +99,25 @@ class PilotSession final : public QObject {
             connect(item,&QAction::triggered,this,[this,key]{send(key);});
             return item;
         };
+        if(ctr){
+            if(qEnvironmentVariableIsSet("PRP_TIMEFINDER")){
+                action("3DSTimeFinder","timefinder");
+                menu->addSeparator();
+            }
+        }else{
         action(en?"TID/SID":"TID/SID 乱数","ids");
         action(en?"Static encounters":"定点乱数","static");
         if(xd)action("Poké Spot","spot");
         menu->addSeparator();
-        auto party=action(en?"Battle panel":"战斗面板","party");
+        }
+        auto party=action(ctr?(en?"Party tracker":"队伍面板"):(en?"Battle panel":"战斗面板"),"party");
         party->setCheckable(true);
         connect(menu,&QMenu::aboutToShow,this,[this,party]{
             party->setChecked(QFile::exists(folder+"/party.visible"));
         });
+    }
+    void installFit(QMainWindow* window,QWidget* render){
+        auto menu=window->findChild<QMenu*>("PilotMenu");
         auto fit=menu->addAction(en?"Fit window to game (4:3)":"窗口适配画面（4∶3）");
         fit->setCheckable(true);fit->setChecked(true);
         auto timer=new QTimer(render);
@@ -135,6 +154,10 @@ public:
             for(auto widget:QApplication::topLevelWidgets()){
                 auto window=qobject_cast<QMainWindow*>(widget);
                 if(!window||!window->isVisible()||!window->menuWidget())continue;
+                if(qEnvironmentVariableIsSet("PRP_AZAHAR")){
+                    if(!window->inherits("GMainWindow"))continue;
+                    install(window,nullptr);scan.stop();return;
+                }
                 for(auto render:window->findChildren<QWidget*>()){
                     if(!render->inherits("RenderWidget")||!render->isVisible()||render->window()!=window)continue;
                     install(window,render);scan.stop();return;

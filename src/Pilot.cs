@@ -246,3 +246,44 @@ public partial class Pilot:Form {
   timer.Interval=16;timer.Tick+=Tick;RefreshButtons();
  }
 }
+internal static class GuideImages {
+ static readonly System.Reflection.Assembly assembly=typeof(GuideImages).Assembly;
+ static readonly System.Collections.Generic.Dictionary<string,string> names=new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+ static GuideImages(){
+  foreach(string name in assembly.GetManifestResourceNames())
+   if(name.StartsWith("guides/",StringComparison.Ordinal))names[name.Substring(7)]=name;
+ }
+ static string Embedded(string path){
+  if(String.IsNullOrEmpty(path))return null;
+  string key=System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path))+"/"+System.IO.Path.GetFileName(path),name;
+  return names.TryGetValue(key,out name)?name:null;
+ }
+ internal static bool Exists(string path){
+  if(Embedded(path)!=null)return true;
+  if(!System.IO.File.Exists(path))return false;
+  using(var external=Load(path))return external!=null;
+ }
+ internal static Bitmap Load(string path){
+  if(System.IO.File.Exists(path)){
+   try{using(var image=Image.FromFile(path))return new Bitmap(image);}
+   catch(System.IO.IOException){}
+   catch(UnauthorizedAccessException){}
+   catch(ArgumentException){}
+   catch(OutOfMemoryException){} // GDI+ returns this for invalid image data.
+  }
+  string key=Embedded(path);
+  if(key==null)return null;
+  using(var stream=assembly.GetManifestResourceStream(key))
+  using(var image=Image.FromStream(stream))return new Bitmap(image);
+ }
+ internal static string[] Entries(string folder,bool directories){
+  var paths=new System.Collections.Generic.SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+  if(System.IO.Directory.Exists(folder))paths.UnionWith(directories?System.IO.Directory.GetDirectories(folder):System.IO.Directory.GetFiles(folder,"*.png"));
+  foreach(string key in names.Keys){
+   string[] parts=key.Split('/');
+   if(directories||String.Equals(parts[0],System.IO.Path.GetFileName(folder),StringComparison.OrdinalIgnoreCase))
+    paths.Add(System.IO.Path.Combine(folder,parts[directories?0:1]));
+  }
+  string[] entries=new string[paths.Count];paths.CopyTo(entries);return entries;
+ }
+}

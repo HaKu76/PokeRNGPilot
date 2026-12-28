@@ -1472,16 +1472,37 @@ internal sealed class PartyReader {
   battlers.Add("trainer-stats "+trainer+" "+String.Join(" ",values));
   return "trainer-party "+trainer+" "+fainted+" "+String.Join(" ",roster);
  }
- // Azahar RPC v2, local read requests only. No global process/target changes.
- static byte[] Read(UdpClient client,int id,int address,int length){
-  var request=new byte[24];
-  Buffer.BlockCopy(new[]{2,id,1,8,address,length},0,request,0,24);
-  client.Send(request,request.Length);
-  IPEndPoint source=null;
-  var response=client.Receive(ref source);
-  if(response.Length!=length+16||U32(response,0)!=2||U32(response,4)!=id||U32(response,8)!=1||U32(response,12)!=length)
-   throw new InvalidDataException();
-  return response;
+ // Both RPC versions use the same local read packet. Negotiate once per socket.
+ internal sealed class AzaharReader {
+  readonly UdpClient client;
+  int version,id;
+  internal AzaharReader(UdpClient client){this.client=client;}
+  byte[] Packet(int protocol,int address,int length){
+   var request=new byte[24];
+   Buffer.BlockCopy(new[]{protocol,++id,1,8,address,length},0,request,0,24);
+   client.Send(request,request.Length);
+   IPEndPoint source=null;
+   var response=client.Receive(ref source);
+   if(response.Length!=length+16||U32(response,0)!=protocol||U32(response,4)!=id||U32(response,8)!=1||U32(response,12)!=length)
+    throw new InvalidDataException();
+   version=protocol;
+   return response;
+  }
+  internal byte[] Read(int address,int length){
+   if(version==0){
+    try{return Packet(2,address,length);}
+    catch(SocketException ex){if(ex.SocketErrorCode!=SocketError.TimedOut)throw;}
+    catch(InvalidDataException){}
+    return Packet(1,address,length);
+   }
+   if(version==2||length<=1024)return Packet(version,address,length);
+   var result=new byte[16+length];
+   for(int offset=0;offset<length;offset+=1024){
+    int count=Math.Min(1024,length-offset);
+    Buffer.BlockCopy(Packet(1,address+offset,count),16,result,16+offset,count);
+   }
+   return result;
+  }
  }
  // PKMN-NTR LookupTable and PKHeX PlayerBag6/7. RPC payload starts at byte 16.
  // PKMN-NTR DayCare1Offset points to the stored Pokemon, not the occupied flag.
@@ -2316,8 +2337,7 @@ internal sealed class PartyReader {
   using(var client=new UdpClient()){
    client.Connect(IPAddress.Loopback,45987);
    client.Client.ReceiveTimeout=250;
-   int request=0;
-   Func<int,int,byte[]> read=(addr,len)=>Read(client,++request,addr,len);
+   Func<int,int,byte[]> read=new AzaharReader(client).Read;
    CtrTeam(prefix,read,result,genders,constants);
    if(result[2]!="-"){
     try{
@@ -2388,11 +2408,20 @@ public partial class Pilot {
    Controls.AddRange(new Control[]{state,ids,follow,tracker});
    state.SetBounds(12,10,210,27);state.Text=UI.T("连接中","Connecting");
    follow.Location=new Point(228,10);ids.SetBounds(12,39,337,26);
+   if(platform=="3DS"){
+    ids.TextChanged+=(o,e)=>FitHeader();
+    FitHeader();
+   }
    poll.Tick+=(o,e)=>RefreshParty();
    FormClosed+=(o,e)=>poll.Dispose();
    Shown+=(o,e)=>{poll.Start();RefreshParty();};
   }
   readonly ToolGroup group=new ToolGroup();
+  void FitHeader(){
+   ids.Visible=ids.Text.Length!=0;
+   int height=(ids.Text.Length==0?state.Bottom:ids.Bottom)+6+tracker.Height;
+   if(ClientSize.Height!=height)ClientSize=new Size(ClientSize.Width,height);
+  }
   void AttachWindow(){
    if(platform!="GC")Game.Refresh();
    var h=platform=="GC"?Library.DolphinWindow(Game,code):Game.MainWindowHandle;

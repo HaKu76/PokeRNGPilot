@@ -206,13 +206,13 @@ public partial class Pilot {
    rail.Describe(()=>target.Text,()=>rail.Index==1?status.Text:UI.T("在确认名字前停下，等待自动确认。","Stop before confirming the name."),()=>rail.Index==2?status.Text:UI.T("核对游戏中的 TID/SID。","Check the in-game TID/SID."));
    var pic=new WaitingImage();
    string image=Resource(@"assets\guides\"+code+(gc?@"\tid.png":@"\birch.png"));
-   if(code=="AXPJ"&&!File.Exists(image))image=Resource(@"assets\guides\AXVJ\birch.png");
-   if(File.Exists(image)){using(var original=Image.FromFile(image))pic.Image=new Bitmap(original);pic.Disposed+=(o,e)=>pic.Image.Dispose();}
+   if(code=="AXPJ"&&!GuideImages.Exists(image))image=Resource(@"assets\guides\AXVJ\birch.png");
+   if(GuideImages.Exists(image)){using(var original=GuideImages.Load(image))pic.Image=new Bitmap(original);pic.Disposed+=(o,e)=>pic.Image.Dispose();}
    // Keep only the emulator viewport visible in both the rail and zoom view.
    string prompt=Resource(@"assets\guides\"+code+@"\name-confirmation.png");
-   promptPreview=Library.ColoRtc(code)&&pic.Image==null&&File.Exists(prompt);
+   promptPreview=Library.ColoRtc(code)&&pic.Image==null&&GuideImages.Exists(prompt);
    if(promptPreview){
-    using(var screen=new Bitmap(prompt))pic.Image=new Bitmap(screen);
+    using(var screen=GuideImages.Load(prompt))pic.Image=new Bitmap(screen);
     pic.AccessibleName=code=="GC6E"?UI.T("取名确认 · 停在 Yes","Name confirmation · Wait on Yes"):UI.T("取名确认 · 停在「はい」","Name confirmation · Wait on Yes");
     pic.Disposed+=(o,e)=>pic.Image.Dispose();
    }
@@ -222,7 +222,7 @@ public partial class Pilot {
     party=new TeamPanel(code){Dock=DockStyle.Bottom};
     party.ClosePanel=()=>party.Hide();Steps.Controls.Add(party);
    }
-   if(promptPreview){pic.SetBounds(163,55,149,112);Steps.Controls.Add(pic);y+=58;}
+   if(promptPreview){pic.SetBounds(14,55,143,112);Steps.Controls.Add(pic);y+=58;}
    else if(pic.Image!=null){pic.SetBounds(14,y,298,145);Steps.Controls.Add(pic);y+=156;}
    else pic.Dispose();
    if(!gc){
@@ -235,7 +235,7 @@ public partial class Pilot {
    rail.ParametersAt(y+54);
    offset.SetBounds(144,y+60,168,30);
    if(promptPreview){
-    target.SetBounds(14,66,146,90);
+    target.SetBounds(167,55,145,112);
     rail.ParametersAt(173);
    }
    int value;

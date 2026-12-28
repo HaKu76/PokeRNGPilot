@@ -189,7 +189,22 @@ public partial class Pilot {
    label(UI.T("最大帧数","Max Advances"),12,138,117);put(findMax,130,138,91);
    var find=new Button();Style(find,UI.T("查找","Find"));put(find,233,137,132);find.Height=34;
    host=options;
-   var note=new Label{TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};put(note,16,287,770);
+   var note=new Label{TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};put(note,16,287,555);
+   var shiny5=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Enabled=false};
+   shiny5.Items.AddRange(UI.T("星星/方块|星星|方块","Star/Square|Star|Square").Split('|'));
+   shiny5.SelectedIndex=0;
+   label(UI.T("异色","Shiny"),578,287,60);put(shiny5,638,287,148);
+   useP.CheckedChanged+=(o,e)=>shiny5.Enabled=useP.Checked;
+   uint? sourcePid=null;
+   Action<uint> accept=null;
+   PlanPid5=(value,kind,date,callback)=>{
+    sourcePid=value;accept=callback;
+    from.Value=to.Value=date.Date;
+    pid.Text=value.ToString("X8");
+    shiny5.SelectedIndex=kind==1||kind==2?kind:0;
+    xor.Checked=false;
+    Text+="    PID "+pid.Text;
+   };
    var list=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,GridLines=true};
    f.Controls.Add(list);list.SetBounds(16,320,802,220);list.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
    ResultExport.Attach(list);
@@ -206,11 +221,16 @@ public partial class Pilot {
     list.SelectedIndexChanged+=(o,e)=>apply.Enabled=!busy&&list.SelectedItems.Count==1;
     bool updatingFinder=false;
     apply.Click+=(o,e)=>{if(list.SelectedItems.Count==1){var hit=(IdHit5)list.SelectedItems[0].Tag;
-     ApplyHit5(hit);ShowSearch5(false);
+     ApplyHit5(hit);
+     if(accept!=null&&sourcePid.HasValue&&useP.Checked&&pid.Text==sourcePid.Value.ToString("X8")&&
+        Match5(hit.Id,sourcePid,xor.Checked)&&(shiny5.SelectedIndex==0||ShinyType(sourcePid.Value,hit.Id)==shiny5.SelectedIndex))
+      accept(hit.Id);
+     ShowSearch5(false);
      updatingFinder=true;observedDay.Value=hit.When;hour.Value=hit.When.Hour;minute.Value=hit.When.Minute;actualT.Value=hit.Id&65535;updatingFinder=false;}};
     list.DoubleClick+=(o,e)=>apply.PerformClick();
     foreach(Control group5 in new Control[]{options,left,right})foreach(Control c in group5.Controls){
      EventHandler clear=(o,e)=>{if(updatingFinder)return;list.Items.Clear();note.Text="";if(group5==options&&choice5!=null)ClearRows();};
+     if(c==shiny5)shiny5.SelectedIndexChanged+=clear;
      if(c is NumericUpDown)((NumericUpDown)c).ValueChanged+=clear;
      if(c is CheckBox)((CheckBox)c).CheckedChanged+=clear;
      if(c is TextBox)c.TextChanged+=clear;
@@ -272,7 +292,7 @@ public partial class Pilot {
      if(mask==0||o!=save&&(days<=0||finder&&low.Value>high.Value)){note.Text=UI.T("请检查日期、秒数范围和启动按键数","Check date, seconds and button counts.");return;}
      if(o!=save&&!finder&&useP.Checked&&!uint.TryParse(pid.Text,NumberStyles.HexNumber,null,out pv)){note.Text=UI.T("请输入十六进制 PID","Enter a hexadecimal PID.");return;}
      int wantT=finder?(int)actualT.Value:useT.Checked?(int)t.Value:-1,wantS=!finder&&useS.Checked?(int)s.Value:-1;
-     uint? wantP=!finder&&useP.Checked?(uint?)pv:null;bool check=xor.Checked;
+     uint? wantP=!finder&&useP.Checked?(uint?)pv:null;bool check=xor.Checked;int shinyKind=shiny5.SelectedIndex;
      int start=finder?(int)(hour.Value*3600+minute.Value*60+low.Value):0;
      int seconds=finder?(int)(high.Value-low.Value+1):86400,limit=(int)(finder?findMax:max).Value;
      int version=Array.IndexOf("IRB IRA IRE IRD".Split(),code.Substring(0,3))+5,lang="EFDIJKS".IndexOf(code[3]);
@@ -310,6 +330,7 @@ public partial class Pilot {
            if((a&1023)==0&&token.IsCancellationRequested)return rows;
            uint pair=DsTrainer.Pair5(state);
            if(wantT>=0&&(pair&65535)!=wantT||wantS>=0&&(pair>>16)!=wantS||!Match5(pair,wantP,check))continue;
+           if(wantP.HasValue&&shinyKind!=0&&ShinyType(wantP.Value,pair)!=shinyKind)continue;
            rows.Add(new IdHit5{Seed=boot,State=state,First=first,Frame=first+a,Id=pair,Timer=tm,Keys=k,When=date.AddSeconds(start+sec)});
            if(rows.Count==5000)return rows;
           }
@@ -335,7 +356,7 @@ public partial class Pilot {
        busy=false;
        if(!f.IsDisposed){
         foreach(Control group5 in new Control[]{options,left,right})foreach(Control c in group5.Controls)c.Enabled=true;
-        xor.Enabled=useP.Checked;search5.Text=caption;
+        shiny5.Enabled=xor.Enabled=useP.Checked;search5.Text=caption;
        }
       }
      }
@@ -730,13 +751,13 @@ public partial class Pilot {
    tools=new Form{Text=UI.T("脚本与自动化","Automation"),Icon=icon,Font=Font,BackColor=Color.White,
     ClientSize=new Size(328,515),ShowInTaskbar=false,MinimizeBox=false,MaximizeBox=false};
    string guide=Pilot.Resource(@"assets\guides\"+code+@"\tid.png");
-   if(code=="IPGJ"&&!System.IO.File.Exists(guide))guide=Pilot.Resource(@"assets\guides\IPKJ\tid.png");
-   int extra=System.IO.File.Exists(guide)?140:0;
+   if(code=="IPGJ"&&!GuideImages.Exists(guide))guide=Pilot.Resource(@"assets\guides\IPKJ\tid.png");
+   int extra=GuideImages.Exists(guide)?140:0;
    if(extra>0){
     tools.ClientSize=new Size(328,515+extra);
     var picture=Pilot.StepPicture(tools,()=>five?UI.T("确认主角名字","Confirm your name"):UI.T("等待画面","Final dialogue"));
     picture.SetBounds(16,50,296,extra);picture.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
-    using(var source=new Bitmap(guide)){
+    using(var source=GuideImages.Load(guide)){
      // Native DS screenshots stack both 256 x 192 screens vertically.
      picture.Image=source.Clone(new Rectangle(0,0,source.Width,source.Width==256&&source.Height==384?192:source.Height),source.PixelFormat);
     }
@@ -974,17 +995,7 @@ public partial class Pilot {
   bool MatchPid4(uint pair){
    return CharmMatch(pair,charmStart,charmNature)&&(!shinyPid4.HasValue||pidMatches4[Xor4(pair)]!=null);
   }
-  internal void SetStarterPlan(uint pid,uint pair,ulong boot,DateTime date,string buttons){
-   ShowSearch5(false);
-
-   initial.Checked=true;seed.Text=boot.ToString("X16");
-   ft.Checked=fs.Checked=true;tid.Value=pair&65535;sid.Value=pair>>16;
-   FindIds();
-   plannedBoot=boot;
-   if(grid.Items.Count>0)grid.Items[0].Selected=true;
-   Text+="   PID "+pid.ToString("X8");
-   hint.Text=Pair(pair)+"\n"+date.ToString("yyyy-MM-dd HH:mm:ss")+UI.T("\n启动按键  ","\nBoot buttons  ")+buttons;
-  }
+  internal Action<uint,int,DateTime,Action<uint>> PlanPid5;
   void ClearRows(){if(armed==null){choice5=null;plannedBoot=null;hasOrigin=false;currentFrame=-1;frameInfo.Text="";grid.Items.Clear();Selected();}}
   string IdPrompt(){
    if(grid.Items.Count>0)return UI.T("请选择一组 TID/SID","Select a TID/SID pair");
@@ -1330,7 +1341,7 @@ public partial class Pilot {
     return;
    }
    if(game.HasExited){if(five){if(armed!=null)Stop(UI.T("已停止","Stopped"));game=null;connected=false;ResetLua();Selected();UpdateLaunch();return;}CloseHistory();game=null;armed=null;sent=false;Lock(false);Selected();return;}
-   if(armed==null)Place(game,follow,tools);
+   Place(game,follow,tools,armed==null);
    if(!Sample()){
     if(!five){boundary=0;phase.Reset();RenderParity4();}
     if(armed!=null)Stop(UI.T("游戏状态已变。","Game state changed."));

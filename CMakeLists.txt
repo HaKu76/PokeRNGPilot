@@ -48,11 +48,20 @@ target_compile_definitions(pilot_live PRIVATE $<TARGET_PROPERTY:mgba,COMPILE_DEF
 set_target_properties(pilot_live PROPERTIES OUTPUT_NAME pilot_desktop)
 if(WIN32)
   set(CSC "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319/csc.exe")
+  file(GLOB guide_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/assets/guides" "assets/guides/*/*.png")
+  if(NOT guide_files)
+    message(FATAL_ERROR "Missing guide images")
+  endif()
+  set(guide_args "")
+  foreach(guide IN LISTS guide_files)
+    string(APPEND guide_args "/resource:\"assets/guides/${guide}\",guides/${guide}\n")
+  endforeach()
+  file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/guides.rsp" CONTENT "${guide_args}")
   add_custom_target(desktop ALL
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${mgba_SOURCE_DIR}/res/nointro.dat" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat"
-    COMMAND "${CSC}" /nologo /reference:System.IO.Compression.dll /target:winexe /platform:x64 /optimize+ "/define:$<IF:$<CONFIG:Debug>,DEBUG,RELEASE>"
+    COMMAND "${CSC}" "@${CMAKE_BINARY_DIR}/guides.rsp" /nologo /reference:System.IO.Compression.dll /target:winexe /platform:x64 /optimize+ "/define:$<IF:$<CONFIG:Debug>,DEBUG,RELEASE>"
       /win32icon:assets\\PokeRNGPilot.ico "/out:$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe"
-      src\\StarterPlan.cs src\\Tracker.cs src\\TrackerDex.cs src\\TrackerOptions.cs src\\TrackerInput.cs src\\Field.cs src\\DsIds.cs src\\DsField.cs src\\Cube.cs src\\PfTools.cs src\\Battle.cs src\\Pairs.cs src\\PartyReader.cs src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Guide.cs src\\UI.cs src\\RomCheck.cs src\\Library.cs src\\SaveManager.cs src\\CubeSaves.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
+      src\\StarterPlan.cs src\\Tracker.cs src\\TrackerDex.cs src\\TrackerOptions.cs src\\TrackerInput.cs src\\Field.cs src\\DsIds.cs src\\DsField.cs src\\Cube.cs src\\PfTools.cs src\\Battle.cs src\\Pairs.cs src\\PartyReader.cs src\\CtrTimeFinder.cs src\\CtrStorage.cs src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Guide.cs src\\UI.cs src\\RomCheck.cs src\\Library.cs src\\SaveManager.cs src\\CubeSaves.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
   add_dependencies(desktop pilot_live pilot_pf3)
 endif()
@@ -66,7 +75,7 @@ if(WIN32)
   add_custom_target(portable
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_SOURCE_DIR}/dist"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe" "$<TARGET_FILE:pilot_live>" "$<TARGET_FILE:pilot_pf3>" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat" README.md CREDITS.md "${CMAKE_SOURCE_DIR}/dist"
-    COMMAND "${CMAKE_COMMAND}" -E ${copy_tree} assets dist/assets
+    COMMAND "${CMAKE_COMMAND}" -P tools/copy_assets.cmake
     COMMAND "${CMAKE_COMMAND}" -E ${copy_tree} scripts dist/scripts
     COMMAND "${CMAKE_COMMAND}" -P tools/sync_dolphin.cmake
     COMMAND "${CMAKE_COMMAND}" -E ${copy_tree} licenses dist/licenses

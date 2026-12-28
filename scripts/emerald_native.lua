@@ -168,12 +168,12 @@ local function distance(x,y)
  local n,p,m,b=0,1,0x41c64e6d,0x6073
  for _=1,32 do
   if x==y then break end
-  if math.floor(x/p)%2~=math.floor(y/p)%2 then
-   x=(x*m+b)%4294967296
+  if ((x~y)&p)~=0 then
+   x=(x*m+b)&0xffffffff
    n=n+p
   end
-  b=(b*(m+1))%4294967296
-  m=(m*m)%4294967296
+  b=(b*(m+1))&0xffffffff
+  m=(m*m)&0xffffffff
   p=p*2
  end
  return n
@@ -189,7 +189,21 @@ local function restoreNaming(searching)
  local frame=emu:currentFrame()
  local jumped=not lastNamingFrame or frame~=lastNamingFrame+1
  lastNamingFrame=frame
- if not jumped or searching or namingTimer then return end
+ if not jumped or searching then return end
+ -- A post-intro state has a complete trainer pair. Restore only the RNG
+ -- origin, never the temporary naming flag (which hides that pair).
+ local current,pair=seed(),ids()
+ local trainer=pair&65535
+ local limit=math.min(frame*2+120,10000000)
+ local fromZero=distance(0,current)
+ if fromZero<=limit then
+  initial=0
+ elseif pair~=0 and trainer~=0 and distance(trainer,current)<=limit then
+  initial=trainer
+  namedTid,namedPair=nil,nil
+  return
+ end
+ if namingTimer then return end
  local v=tid()
  if read(0x02020000)~=v then return end
  local gap=distance(v,seed())
@@ -300,7 +314,7 @@ end
 local function expectedIV(v)
  local x=nextSeed(nextSeed(nextSeed(v)))
  local y=nextSeed(x)
- if source==3 and (frlg or rs) then return (x>>16)&255 end
+ -- The saved roamer retains all IVs. RS/FRLG truncate only on encounter.
  if method==4 then y=nextSeed(y) end
  return ((x>>16)&32767) | (((y>>16)&32767)<<15)
 end
@@ -492,7 +506,7 @@ local function fieldStart(kind,goal,pid,iv,trainer,offset,button,specie,redraws)
   pickupTrial={parents={a,b},probe=offset==0 or left<2 or left>1000000,value=offset,seen={},index=0}
   attempt=pickupTrial.probe and -1 or 0
   if pickupTrial.probe then left=gap end
- elseif left>1000000 then stage=-4 return end
+ elseif kind==18 and left>distance(origin,goal) or kind~=18 and left>1000000 then stage=-4 return end
  start=emu:saveStateBuffer(0)
  if not start then finish(-3) return end
  stage=8
@@ -876,7 +890,7 @@ local function retryWild()
   if v>=0 and v<=10000 then
    local nextPress=beforeRoll(target,v)
    local remaining=distance(origin,nextPress)
-   if remaining>0 and remaining<=1000000 then
+   if remaining>0 and remaining<=distance(origin,target) then
     if not replayPrompt(nextPress) then
      if w.saved then keepWild() else start=nil finish(-3) end
      return
@@ -996,6 +1010,7 @@ local function staticStep()
  if stage==8 then
   if pickupTrial and pickupTrial.probe then press=seed() end
   if autoProbe or fieldKind==21 and capture.probe or wildTrial and wildTrial.probe then press=seed() end
+  local previous=left
   left=distance(seed(),press)
   if heldTrial and fieldKind==20 then
    if left>1000000 then retryHeld() return end
@@ -1009,7 +1024,12 @@ local function staticStep()
    end
    rememberPrompt()
   end
-  if wildTrial and left>1000000 then retryWild() return end
+  -- A skipped input wraps the remaining distance upward. No timeout
+  -- based on elapsed frames: a valid long wait can cross the old cap.
+  if left>previous and (not fieldKind or fieldKind==18) then
+   if wildTrial then retryWild() else finish(-1) end
+   return
+  end
   if (wildTrial and not wildTrial.probe) or (fieldKind==21 and not capture.probe) then
    rememberPrompt()
   end
@@ -1062,7 +1082,7 @@ local function staticStep()
    end
    if not fieldKind then pressFrame=emu:currentFrame() end
    emu:setKeys(key) stage,n=fieldKind==21 and 16 or 10,0
-  elseif left>1000000 or n>1001000 then finish(-1) end
+  elseif fieldKind and fieldKind~=18 and (left>1000000 or n>1001000) then finish(-1) end
  else
   if fieldKind==21 or fieldKind==22 then battleStep() return end
   if fieldKind==20 then
@@ -1766,6 +1786,7 @@ local function update()
   if f then
    local k,a,b,c,d,offset,button,specie,job,alternate=f:read("*n","*n","*n","*n","*n","*n","*n","*n","*n","*n")
    local accepted
+   local submitted=k==18 and f:read("*n")
    if k==19 and job then accepted={[0]=job,alternate,f:read("*n"),f:read("*n")} end
    f:close()
    if d and os.remove(dir.."request") then
@@ -1808,7 +1829,8 @@ local function update()
      fieldStart(18,seed(),0,0,d,0,button,1)
      if stage==8 then wildTrial.probe=true speciesId=0 end
     elseif not start and (k==18 or k==19 or k==20) then
-     fieldStart(k,a,b,c,d,offset,button,specie,job)
+     if submitted and distance(seed(),a)>submitted then stage=-4
+     else fieldStart(k,a,b,c,d,offset,button,specie,job) end
      if k==19 and pickupTrial then pickupTrial.accepted=accepted end
      if wildTrial then
       wildTrial.retryShiny=job==1
@@ -1823,7 +1845,7 @@ local function update()
      slot=emu:read8(countAddress)
      previousPid=nil
      if source==2 then previousPid=read(enemy) end
-     if ids()~=owner or not trainerReady(owner) or (k==7 and (not offset or offset< -1 or offset>1024 or distance(origin,target)>1000000 or distance(origin,target)<=offset)) or
+     if ids()~=owner or not trainerReady(owner) or (k==7 and (not offset or offset< -1 or offset>1024 or (button and distance(origin,target)>button) or distance(origin,target)<=offset)) or
         source<1 or source>3 or (method~=1 and method~=4) or
         (source==1 and slot>=6) or (source==3 and encounter()) then stage=-4
      elseif k==8 then
@@ -1937,6 +1959,14 @@ local function update()
    local count=emu:read8(countAddress)
    local ours=count>0 and count<=6 and pokemon(party+100*(count-1)) or "-"
    f:write(ours.."|"..pokemon(enemy).."\n")
+   local home=rs and block1 or read(block1)
+   if home>=0x02000000 and home<0x0203ce00 then
+    local addr=home+roamer
+    if emu:read8(addr+19)==1 then
+     local iv=read(addr)&((rs or frlg) and 255 or 0x3fffffff)
+     f:write(string.format("roamer %d %d %d %d 0 0 0 0 0 0\n",emu:read16(addr+8),read(addr+4),emu:read8(addr+12),iv))
+    end
+   end
    if now>=check then
     check=now+0.3
     local flag=io.open(dir.."team","r")

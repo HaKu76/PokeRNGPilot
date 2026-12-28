@@ -90,15 +90,15 @@ public partial class Pilot {
    guide.Text=virus?UI.T("请停在此画面\n然后点击自动确认","Wait at the last EXP message.\nClick Auto confirm without pressing A."):
     UI.T("光标停在「使用」，不要按 A\n点击自动投球，挣脱后自动回退重试","Highlight Use without pressing A.\nAuto throw retries on breakout.");
    string image=Resource(@"assets\guides\"+p.romCode+(virus?@"\pokerus.png":@"\capture.png"));
-   bool hasGuide=File.Exists(image);
+   bool hasGuide=GuideImages.Exists(image);
    if(hasGuide&&!virus)guide.Text=UI.T("光标停在 つかう，不要按 A\n点击自动投球，挣脱后自动重试","Highlight Use without pressing A.\nAuto throw retries on breakout.");
    if(virus&&!hasGuide)guide.Text=UI.T("请停在获得经验值的画面\n然后点击自动确认","Wait at the EXP message.\nClick Auto confirm.");
    if(hasGuide){
     var pic=new WaitingImage();
-    using(var bitmap=Image.FromFile(image))pic.Image=new Bitmap(bitmap);
+    using(var bitmap=GuideImages.Load(image))pic.Image=new Bitmap(bitmap);
     pic.Disposed+=(o,e)=>pic.Image.Dispose();
     Put(Steps,pic,16,50,294,108);
-    goal.SetBounds(16,159,294,23);guide.SetBounds(16,182,294,43);
+    ArrangeLesson(pic,guide,16,50,294,143);goal.SetBounds(16,197,294,28);
    }
    int y=hasGuide?237:196;
    rail.ParametersAt(y-7);

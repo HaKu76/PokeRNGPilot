@@ -181,28 +181,67 @@ public partial class Pilot {
  static extern IntPtr ActiveGameWindow();
  [DllImport("user32.dll",EntryPoint="ShowWindowAsync")]
  static extern bool RevealTool(IntPtr hwnd,int mode);
- internal static void SyncFocus(IntPtr game,ref bool active,params Form[] tools){
-  var current=ActiveGameWindow();
-  bool front=game!=IntPtr.Zero&&current==game;
-  if(!front&&game!=IntPtr.Zero)foreach(var tool in tools){
-   if(tool==null||tool.IsDisposed||!tool.Visible||tool.Handle!=current)continue;
-   front=true;
-   if(!active){
-    if(IsIconic(game))RevealTool(game,4);
-    SetWindowPos(game,IntPtr.Zero,0,0,0,0,0x13);
+ // A visible tool can join an already active group or recreate its HWND
+ // when ShowInTaskbar changes. Track the actual windows, not just activation.
+ sealed class FocusGroup {
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window,uint command);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  long nextCheck;
+  // Fast Alt+Tab round trips can happen entirely between two bridge ticks.
+  bool Covered(IntPtr game){
+   long now=System.Diagnostics.Stopwatch.GetTimestamp();
+   if(now<nextCheck)return false;
+   nextCheck=now+System.Diagnostics.Stopwatch.Frequency/3;
+   foreach(var tool in handles){
+    if(tool==IntPtr.Zero)continue;
+    var above=tool;
+    bool blocked=false;
+    for(int i=0;i<64;i++){
+     above=GetWindow(above,3); // GW_HWNDPREV
+     if(above==game&&blocked)return true;
+     if(above==game||above==IntPtr.Zero)break;
+     if(Array.IndexOf(handles,above)>=0||!IsWindowVisible(above)||IsIconic(above))continue;
+     if(GetWindow(above,4)==IntPtr.Zero)blocked=true; // skip owned popups
+    }
    }
-   break;
+   return false;
   }
-  if(front&&!active)foreach(var tool in tools){
-   if(tool==null||tool.IsDisposed||!tool.Visible)continue;
-   if(tool.Handle==current)continue;
-   if(IsIconic(tool.Handle))RevealTool(tool.Handle,4);
-   SetWindowPos(tool.Handle,IntPtr.Zero,0,0,0,0,0x13);
+  IntPtr gameHandle,foreground;
+  IntPtr[] last=new IntPtr[0],handles=new IntPtr[0];
+  internal void Reset(){foreground=IntPtr.Zero;}
+  internal bool NeedsSync(IntPtr game,IntPtr current,IntPtr[] windows){
+   if(game==IntPtr.Zero||current==IntPtr.Zero||
+      current!=game&&Array.IndexOf(windows,current)<0){Reset();return false;}
+   if(gameHandle==game&&foreground==current&&last.Length==windows.Length){
+    int i=0;
+    while(i<last.Length&&last[i]==windows[i])i++;
+    if(i==last.Length)return false;
+   }
+   gameHandle=game;foreground=current;
+   if(last.Length!=windows.Length)last=new IntPtr[windows.Length];
+   Array.Copy(windows,last,windows.Length);
+   return true;
   }
-  active=front;
+  internal void Sync(IntPtr game,params Form[] tools){
+   if(handles.Length!=tools.Length)handles=new IntPtr[tools.Length];
+   for(int i=0;i<tools.Length;i++){
+    var tool=tools[i];
+    handles[i]=tool!=null&&!tool.IsDisposed&&tool.Visible&&tool.IsHandleCreated?tool.Handle:IntPtr.Zero;
+   }
+   var current=ActiveGameWindow();
+   if(!NeedsSync(game,current,handles)&&(game==IntPtr.Zero||current!=game||!Covered(game)))return;
+   // Keep keyboard focus and the active window in front. Never use TOPMOST.
+   for(int i=-1;i<handles.Length;i++){
+    var window=i<0?game:handles[i];
+    if(window==IntPtr.Zero||window==current)continue;
+    if(IsIconic(window))RevealTool(window,4);
+    if(ActiveGameWindow()!=current||!SetWindowPos(window,current,0,0,0,0,0x13)){Reset();break;}
+   }
+  }
  }
  internal sealed class ToolGroup {
-  bool active,minimized;
+  readonly FocusGroup focus=new FocusGroup();
+  bool minimized;
   Rectangle gameRect,calcRect,toolRect;
   public void Plan(Form calc,Form tools,bool linked){
    if(calc.Visible&&!calc.ShowInTaskbar)Update(IntPtr.Zero,calc,tools,false);
@@ -220,26 +259,25 @@ public partial class Pilot {
     calcRect=BoundsOf(calc.Handle,true);toolRect=BoundsOf(tools.Handle,true);
    }finally{SetThreadDpiAwarenessContext(old);}
   }
-  public void Update(IntPtr h,Form calc,Form tools,bool linked){
-   if(!calc.Visible)return;
+  public void Update(IntPtr h,Form calc,Form tools,bool linked,bool arrange=true){
+   if(!calc.Visible){focus.Reset();return;}
    bool standalone=!linked||h==IntPtr.Zero;
    if(calc.ShowInTaskbar!=standalone){
     calc.ShowInTaskbar=standalone;
     calc.MinimizeBox=standalone;
    }
    if(tools!=null&&!tools.IsDisposed&&tools.ShowInTaskbar)tools.ShowInTaskbar=false;
-   if(h==IntPtr.Zero)return;
-   if(!linked){gameRect=Rectangle.Empty;active=false;return;}
+   if(standalone){gameRect=Rectangle.Empty;focus.Reset();return;}
    if(IsIconic(h)){
     if(minimized&&(calc.ContainsFocus||tools!=null&&tools.ContainsFocus)){
      RevealTool(h,4);minimized=false;return;
     }
     if(!minimized){RevealTool(calc.Handle,6);minimized=true;}
-    active=false;return;
+    focus.Reset();return;
    }
    if(minimized){RevealTool(calc.Handle,4);minimized=false;}
-   SyncFocus(h,ref active,calc,tools);
-   if(IsZoomed(h)||calc.WindowState!=FormWindowState.Normal)return;
+   focus.Sync(h,calc,tools);
+   if(!arrange||IsZoomed(h)||calc.WindowState!=FormWindowState.Normal)return;
    var old=SetThreadDpiAwarenessContext(new IntPtr(-4));
    try{
     var a=BoundsOf(h,true);var b=BoundsOf(calc.Handle,true);
@@ -268,7 +306,7 @@ public partial class Pilot {
    }finally{SetThreadDpiAwarenessContext(old);}
   }
  }
- bool frontGame;
+ readonly FocusGroup frontGame=new FocusGroup();
  internal static void JoinEdges(IntPtr h,Form first,Form next){
   var dpi=SetThreadDpiAwarenessContext(new IntPtr(-4));
   try{
@@ -308,7 +346,8 @@ public partial class Pilot {
   LocateGameWindow();
   string file;
   linked.Checked=!File.Exists(Path.Combine(bridgeDir,"detached"));
-  if(linked.Checked)SyncFocus(gameWindow,ref frontGame,this,calculator,automation,starterWindow,staticTools,pairs,pairs==null?null:pairs.Steps,field,field==null?null:field.Steps,battle,battle==null?null:battle.Steps,trackerHost);
+  if(!linked.Checked)frontGame.Reset();
+  else frontGame.Sync(gameWindow,this,calculator,automation,starterWindow,staticTools,pairs,pairs==null?null:pairs.Steps,field,field==null?null:field.Steps,battle,battle==null?null:battle.Steps,trackerHost);
   file=Path.Combine(bridgeDir,"tracker");
   if(File.Exists(file)){
    File.Delete(file);
@@ -417,6 +456,7 @@ public partial class Pilot {
   Label active=busy?status:starterActive?starterStatus:PairBusy?pairs.RunStatus:
    battle!=null&&!battle.IsDisposed&&battle.Working?battle.RunStatus:
    field!=null&&!field.IsDisposed&&field.Working?field.RunStatus:null;
+  if(active!=null&&File.Exists(Path.Combine(bridgeDir,"frame.paused")))waitEstimate.Reset();
   if(active==null||!File.Exists(Path.Combine(bridgeDir,"frame.paused"))){
    if(pauseTarget!=null&&!pauseTarget.IsDisposed&&pauseTarget.Text==ResumeHint)pauseTarget.Text=beforePause;
    pauseTarget=null;return;
@@ -462,6 +502,33 @@ public partial class Pilot {
  long lastTries;
  string rateText="";
  readonly Stopwatch tryTimer=new Stopwatch();
+ sealed class WaitEstimate {
+  long previous=-1,at;
+  double rate;
+  public void Reset(){previous=-1;rate=0;}
+  public string Sample(long left,long ms){
+   long elapsed=ms-at;
+   if(left>previous||elapsed>3000||elapsed<0){
+    Reset();previous=left;at=ms;
+   }else if(elapsed>=750){
+    double current=(previous-left)*1000.0/elapsed;
+    rate=rate==0?current:rate*0.75+current*0.25;
+    if(previous==left)rate=0;
+    previous=left;at=ms;
+   }
+   if(left==0)return "00:00";
+   if(rate<=0)return "—";
+   long seconds=(long)Math.Ceiling(left/rate);
+   return (seconds>=3600?(seconds/3600).ToString()+":":"")+(seconds/60%60).ToString("D2")+":"+(seconds%60).ToString("D2");
+  }
+ }
+ readonly WaitEstimate waitEstimate=new WaitEstimate();
+ string TimedWait(long left){
+  if(nativeAudio==2){waitEstimate.Reset();return NativeWait(left);}
+  string eta=waitEstimate.Sample(left,(long)(System.Diagnostics.Stopwatch.GetTimestamp()*(1000.0/System.Diagnostics.Stopwatch.Frequency)));
+  return UI.T("剩余 ","Remaining ")+left.ToString("N0")+UI.T(" 帧"," advances")+"\n"+
+   UI.T("预计等待 ","Est. wait ")+eta+(nativeAudio==1?UI.T("    已静音","    Muted"):"");
+ }
  string NativeWait(long left){
   if(nativeAudio==2)return UI.T("已暂停","Paused");
   return (nativeAudio==1?UI.T("已静音运行    ","Muted    "):"")+UI.T("剩余 ","Remaining ")+left.ToString("N0")+UI.T(" 帧"," advances");
@@ -567,7 +634,8 @@ public partial class Pilot {
    telemetry.Text=String.Format(UI.T("模拟帧 {0:N0}    RNG 帧数 {1:N0}\n当前 Seed  {2:X8}","Frame {0:N0}    RNG {1:N0}\nSeed  {2:X8}"),nativeFrame,GbaAdvances,data[0]);
    if(field!=null&&!field.IsDisposed)field.UpdateRiver(report);
    if(team!=null&&!team.IsDisposed&&report.Length>=8)team.UpdateTeam(report,(uint)x[4]);
-   UpdateStaticLive(GbaAdvances,report.Length>1?report[1]:"");
+   string roaming=Array.Find(report,line=>line.StartsWith("roamer "));
+   UpdateStaticLive(GbaAdvances,report.Length>1?report[1]+(roaming==null?"":"|"+roaming.Substring(7)):"");
    if(!loaded){loaded=true;if(calculator!=null&&!calculator.IsDisposed)calculator.SetConnected(true);progress.Text=UI.T("已连接 mGBA","Connected");status.Text=UI.T("在取名界面生成 TID。","Generate TID at the name screen.");RefreshButtons();}
    if(battle!=null&&!battle.IsDisposed&&battle.Visible)battle.Report(x,report);
    if(field!=null&&!field.IsDisposed&&field.Visible){
@@ -579,6 +647,7 @@ public partial class Pilot {
    if(waitingReply&&(File.Exists(Path.Combine(bridgeDir,"tid-pending"))||File.Exists(Path.Combine(bridgeDir,"request"))||(starterActive&&x[5]==0)))return;
    waitingReply=false;
    int stage=(int)x[5];
+   if(stage!=8)waitEstimate.Reset();
    if(PairBusy)return;
    if(starterActive){
     StarterProgress(stage,x[7]);

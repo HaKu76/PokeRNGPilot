@@ -4285,6 +4285,10 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
       try{$lookupPanel.DrawToBitmap($shot,$lookupPanel.ClientRectangle);$shot.Save("$env:PRP_PREVIEW_DIR/lookup-$code.png")}finally{$shot.Dispose()}
      }
      $lookupClick.Invoke($destinations[0],@([EventArgs]::Empty))
+     $expectedEntry=$t.GetMethod('EncountersFor',$f).Invoke($p,@($firstDex))[0].Value
+     $markedRows=@($lookupPanel.Controls | ForEach-Object {$_.Controls} | Where-Object {[object]::ReferenceEquals($_.Tag,$expectedEntry)})
+     if($markedRows.Count -ne 1){throw "Encounter highlight $code $firstDex $($markedRows.Count)"}
+     if($markedRows[0].Top -lt 0 -or $markedRows[0].Bottom -gt $markedRows[0].Parent.ClientSize.Height){throw "Encounter outside viewport $code"}
      $lookupFilter=$lookupPanel.Controls.Find('RouteMethod',$true)
      if($lookupFilter.Count -and $lookupFilter[0].SelectedIndex -lt 1){throw "Route filter $code"}
      $lookupBack=$t.GetField('dexBack',$f).GetValue($p)
@@ -4474,9 +4478,9 @@ foreach($code in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ','GC6J','GXXJ','ADAJ','APAJ',
     $expectedPeriods=if($code -match "^BN"){41}elseif($code -match "^A2"){23}else{0}
     if($timedAreas -ne $expectedPeriods){throw "Encounter periods $code $timedAreas"}
     $expectedLocks=@{EKJ=6;EK2=6;ECR=2;ECL=2;BND=14;BNE=14;A2A=8;A2B=8}
-    $expectedRates=@{EKJ=1088;EK2=1087;ECR=969;ECL=969;BND=673;BNE=684;A2A=592;A2B=592}
+    $expectedRates=@{EKJ=1088;EK2=1087;ECR=975;ECL=975;BND=673;BNE=684;A2A=592;A2B=592}
     if($code -match '^EK' -and ($hordeRates -ne 72 -or $ambushRates -ne 38 -or $mixedAreas -ne 10 -or $unratedHordes -ne 0)){throw "XY rates $code"}
-    if($code -match '^EC' -and ($hordeRates -ne 111 -or $mixedAreas -ne 3 -or $unratedHordes -ne 6)){throw "ORAS rates $code"}
+    if($code -match '^EC' -and ($hordeRates -ne 117 -or $mixedAreas -ne 3 -or $unratedHordes -ne 0)){throw "ORAS rates $code"}
     if($marked -ne $expectedLocks[$code.Substring(0,3)] -or $ratesFound -ne $expectedRates[$code.Substring(0,3)]){throw "Encounter details $code $marked $ratesFound"}
     $routeChecks+=$lockedRoute
    }

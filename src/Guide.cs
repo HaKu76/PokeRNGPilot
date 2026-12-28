@@ -151,12 +151,13 @@ public partial class Pilot {
   if(HasTrainerIds)monLine.Text=String.Format("{0}    TID {1:D5}    SID {2:D5}",romCode,data[1]&65535,data[1]>>16);
  }
  static string GuideFile(string code,Encounter item){
+  if(code=="BPGJ"&&item.Source==3)return Path.Combine(Resource(@"assets\guides"),code,"roamer.png");
   string name=code=="BPRJ"&&item.Source==1&&(item.Species==1||item.Species==4||item.Species==7)
    ?"starters.png":item.Source+"-"+item.Species+".png";
   string file=Path.Combine(Resource(@"assets\guides"),code,name);
   return file;
  }
- void AddGuide(Form form,ListView grid,ComboBox species,Button run,Label offsetTitle,Encounter[] entries,Func<int> plannedShiny){
+ void AddGuide(Form form,ListView grid,ComboBox species,Button run,Label offsetTitle,Encounter[] entries,Func<int> plannedShiny,Func<bool> searchFlow,Func<bool> needsSeed){
   var tools=staticTools=new Form{Text=UI.T("脚本与自动化","Scripts and Automation")+sessionTag,
    Icon=Icon,Font=form.Font,BackColor=Color.White,ClientSize=new Size(302,650),
    StartPosition=FormStartPosition.Manual,MaximizeBox=false};
@@ -173,7 +174,7 @@ public partial class Pilot {
   staticRtc=RubySapphire||Frlg?new RsStep(this,tools,steps):null;
   var previous=ActionBtn(tools,UI.T("上一步","Back"),()=>{
    if(starterActive||guidePage==0)return;
-   if(guidePage==1&&(RubySapphire||Frlg)&&grid.SelectedItems.Count==1){
+   if(guidePage==1&&staticRtc!=null&&searchFlow()&&grid.SelectedItems.Count==1){
     uint targetSeed=(uint)grid.SelectedItems[0].Tag;
     guideStep(0);ChooseRs(form,targetSeed,false,setStaticOrigin);
    }else guideStep(guidePage-1);
@@ -185,10 +186,12 @@ public partial class Pilot {
   summary.Font=new Font(form.Font,FontStyle.Bold);
   var target=label(pages[0],"",0,54,278,178);target.TextAlign=ContentAlignment.TopLeft;
   Action refreshTarget=()=>{
+   if(staticRtc!=null&&!staticRtc.Visible)steps.ShowSeedStep(searchFlow()||needsSeed());
+   string nextText=staticRtc!=null&&needsSeed()?(Frlg?UI.T("选择 Seed","Select seed"):UI.T("选择 RTC","RTC")):UI.T("下一步","Next");
    int wanted=plannedShiny();
    if(guidePage==0){
     run.Enabled=grid.SelectedItems.Count==1;
-    run.Text=wanted!=0?UI.T("查 TID/SID","Find IDs"):(RubySapphire||Frlg)&&grid.Columns[0].Text==UI.T("Seed","Seed")?(Frlg?UI.T("选择 Seed","Select seed"):UI.T("选择 RTC","RTC")):UI.T("下一步","Next");
+    run.Text=wanted!=0?UI.T("查 TID/SID","Find IDs"):nextText;
    }
    summary.Text=species.Text;
    if(grid.SelectedItems.Count==0){target.Text=UI.T("请在左侧选择目标。","Select a result on the left.");return;}
@@ -198,7 +201,7 @@ public partial class Pilot {
     int kind=pair.HasValue?ShinyType(Convert.ToUInt32(cells[1].Text,16),pair.Value):0;
     bool match=MatchesShiny(wanted,kind);
     cells[4].Text=match?(kind==2?UI.T("方块","Square"):UI.T("星星","Star")):UI.T("待定","TBD");
-    if(match&&guidePage==0)run.Text=Frlg?UI.T("选择 Seed","Select seed"):RubySapphire?UI.T("选择 RTC","RTC"):UI.T("下一步","Next");
+    if(match&&guidePage==0)run.Text=nextText;
    }
    target.Text="PID    "+cells[1].Text+"\n\n"+cells[2].Text+"    "+cells[3].Text+"    "+cells[4].Text+
     "\n\n"+cells[11].Text+"    "+cells[12].Text;
@@ -228,6 +231,7 @@ public partial class Pilot {
    monitorButton.ForeColor=color;
    prompt.Text=instruction+"\n"+(!connected?UI.T("请先启动游戏。","Start the game first."):
     monitoring?UI.T("请在游戏里按键。","Press the key in game."):
+    starterActive?UI.T("请勿按键","Auto confirm active. Do not press A."):
     missing||Program.DebugMode?UI.T("自动试按并回退，再按目标确认","Probe, restore, then confirm."):
     UI.T("然后点击自动确认","Click Auto confirm."));
   };
@@ -239,17 +243,20 @@ public partial class Pilot {
    bool bag=item.Species==277||item.Species==280||item.Species==283;
    var file=GuideFile(romCode,item);
    if(picture.Image!=null){picture.Image.Dispose();picture.Image=null;}
-   if(File.Exists(file))try{using(var img=Image.FromFile(file))picture.Image=new Bitmap(img);}catch(ArgumentException){}catch(IOException){}
+   if(GuideImages.Exists(file))try{using(var img=GuideImages.Load(file))picture.Image=new Bitmap(img);}catch(ArgumentException){}catch(IOException){}
    string text=Frlg&&item.Source==1&&(item.Species==1||item.Species==4||item.Species==7)?
-    UI.T("选好精灵后停在图中博士的对话，不要按 A","Stop at Oak’s dialogue after choosing. Do not press A."):
-    bag||item.Category==UI.T("御三家","Starters")?(romCode.EndsWith("J")?UI.T("请停在此画面，光标停在 はい","Highlight はい. Do not press A."):UI.T("请停在此画面，光标停在确认选项","Highlight Yes. Do not press A.")):
+    UI.T("停在博士对话，勿按 A","Stop at Oak’s line. Don’t press A."):
+    bag||item.Category==UI.T("御三家","Starters")?(romCode.EndsWith("J")?UI.T("光标停在 はい","Highlight はい. Do not press A."):UI.T("光标停在确认选项","Highlight Yes. Do not press A.")):
     item.Source==2?UI.T("停在触发战斗前的最后一步。","Stop one input before battle."):UI.T("停在最后一次确认前。","Stop before confirming.");
+   if(Frlg&&item.Source==3)text=romCode=="BPGJ"?
+    UI.T("交出蓝宝石后停在\n「ゆめが かなった のは…」","After the Sapphire, stop at\nゆめが かなった のは…"):
+    UI.T("交出蓝宝石后，停在感谢你的对话","After the Sapphire, stop when Celio thanks you.");
    layoutStatic();
    instruction=text;updatePrompt();
   };
   var result=pages[2];
   var slots=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
-  slots.Items.AddRange(new[]{UI.T("队伍末位","Last party member"),UI.T("对手","Opponent")});
+  slots.Items.AddRange(new[]{UI.T("队伍末位","Last party member"),UI.T("对手","Opponent"),UI.T("游走","Roamers")});
   slots.SetBounds(0,0,278,30);result.Controls.Add(slots);
   var name=label(result,"",0,36,278,32);name.Font=new Font(form.Font.FontFamily,12,FontStyle.Bold);
   var info=label(result,"",0,70,278,28);info.ForeColor=muted;
@@ -262,7 +269,8 @@ public partial class Pilot {
    else if(row%2==0)l.BackColor=Color.FromArgb(247,249,250);
   }
   renderStats=()=>{
-   var v=ParsePokemon(livePokemon.Split('|')[slots.SelectedIndex]);
+   var parts=livePokemon.Split('|');
+   var v=slots.SelectedIndex>=0&&slots.SelectedIndex<parts.Length?ParsePokemon(parts[slots.SelectedIndex]):null;
    var item=v==null?null:Array.Find(entries,c=>c.Species==v[0]);
    string title=item==null?"":item.Name.Split(new[]{" Lv.","   "},StringSplitOptions.None)[0];
    name.Text=v==null?UI.T("暂无数据","No data"):(item==null?"#"+v[0]:title)+"    Lv."+v[2];
@@ -271,12 +279,12 @@ public partial class Pilot {
    for(int i=0;i<6;i++){
     values[i+1,1].Text=v==null?"—":iv[i].ToString();
     values[i+1,1].ForeColor=v!=null&&iv[i]==31?color:Color.Black;
-    values[i+1,2].Text=v==null?"—":v[4+i].ToString();
+    values[i+1,2].Text=v==null||slots.SelectedIndex==2?"—":v[4+i].ToString();
    }
   };
   slots.SelectedIndexChanged+=(o,e)=>renderStats();
   slots.SelectedIndex=0;
-  Action selectSlot=()=>{var item=species.SelectedItem as Encounter;if(item!=null)slots.SelectedIndex=item.Source==2?1:0;};
+  Action selectSlot=()=>{var item=species.SelectedItem as Encounter;if(item!=null)slots.SelectedIndex=item.Source-1;};
   selectSlot();
   monLine=label(tools,saveText,12,454,278,26);
   liveLine=label(tools,"",12,484,278,46);
@@ -289,26 +297,34 @@ public partial class Pilot {
    if(tools.IsDisposed||tools.WindowState==FormWindowState.Minimized)return;
    bool compact=HasTracker(tools);
    int h=tools.ClientSize.Height-(compact?TrackerHeight:0),width=tools.ClientSize.Width-24;
-   int end=h-50,body=compact?232:384;
+   int end=h-50;
+   int body=compact?232:384;
+   int fieldTop=compact?158:294;
+   if(guidePage==1){
+    // Reserve the action, two lines of timing and three lines of game data first.
+    int footer=3*(liveLine.Font.Height+3)+2*(statusLine.Font.Height+3)+16;
+    body=Math.Min(286,end-56-footer);
+    fieldTop=body-78;
+   }
    for(int j=0;j<3;j++){
 
     pages[j].SetBounds((tools.ClientSize.Width-278)/2,56,278,body);
    }
    steps.GuideNavigation(12,width,guidePage==0?run:previous);
-   picture.Height=compact?96:185;
-   int hintTop=picture.Image==null?8:picture.Bottom+4;
-   int fieldTop=compact?158:294;
    steps.ParametersAt(pages[0].Top+(guidePage==1?fieldTop-5:guidePage==0?46:compact?81:104));
-   prompt.SetBounds(0,hintTop,278,fieldTop-hintTop-7);
+   ArrangeLesson(picture,prompt,0,0,278,fieldTop-10);
    offsetTitle.Top=offsetField.Top=fieldTop;
-   monitorButton.SetBounds(0,compact?192:334,278,compact?32:38);
+   monitorButton.SetBounds(0,fieldTop+35,278,34);
    name.SetBounds(0,compact?30:36,278,compact?25:32);
    info.SetBounds(0,compact?55:70,278,compact?23:28);
    for(int r=0;r<7;r++)for(int c=0;c<3;c++)
     values[r,c].SetBounds(c*92,(compact?85:110)+r*(compact?21:35),92,compact?21:35);
-   monLine.SetBounds(12,compact?288:454,width,compact?20:24);
-   liveLine.SetBounds(12,compact?308:484,width,compact?36:46);
-   statusLine.SetBounds(12,compact?344:535,width,compact?end-344:48);
+   int top=guidePage==1?pages[1].Bottom:compact?288:454;
+   int row=liveLine.Font.Height+3;
+   monLine.SetBounds(12,top,width,row);
+   liveLine.SetBounds(12,monLine.Bottom,width,2*row);
+   int statusTop=liveLine.Bottom+5;
+   statusLine.SetBounds(12,statusTop,width,Math.Max(1,end-statusTop-4));
    if(guidePage==0)return;
    int actionWidth=width;
    run.SetBounds(12+width-actionWidth,end,actionWidth,38);
@@ -322,7 +338,8 @@ public partial class Pilot {
   tools.VisibleChanged+=(o,e)=>{if(tools.Visible)FollowTracker(tools);};
   layoutStatic();
   guideStep=i=>{
-   guidePage=i;steps.Index=(RubySapphire||Frlg)&&i>0?i+1:i;previous.Visible=i>0;previous.Enabled=!starterActive;run.Enabled=true;statusLine.Text="";layoutStatic();
+   if(staticRtc!=null&&!staticRtc.Visible)steps.ShowSeedStep(searchFlow()||needsSeed());
+   guidePage=i;steps.Index=steps.HasSeedStep&&i>0?i+1:i;previous.Visible=i>0;previous.Enabled=!starterActive;run.Enabled=true;statusLine.Text=starterActive&&i==1?starterStatus.Text:"";layoutStatic();
    if(!starterActive){
     if(i==2)run.Text=UI.T("返回目标","Back to targets");
     else if(i==1)run.Text=NativeRunning?UI.T("自动确认","Auto confirm"):UI.T("启动游戏","Start game");

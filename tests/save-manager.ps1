@@ -200,10 +200,47 @@ public static class SavePromptTest {
 }finally{$form.Dispose()}
 
 $import=$lib.GetMethod('ImportBattery',$flags)
+$matcher=$lib.GetMethod('MatchBattery',$flags)
+$ids=[Func[string,string]]{param($f) [IO.Path]::GetFileNameWithoutExtension($f).Split('-')[0]}
+$targets=[string[]]@("$root/GBA/BPGJ00-leaf.sav","$root/GBA/BPGJ01-leaf.sav","$root/NDS/IRBJ00-black.sav")
+foreach($case in @(
+ @('POKEMON_LEAF_BPGJ00.sav',131072,'GBA',0),
+ @('leaf_bpgj01.SAV',131072,'GBA',1),
+ @('leaf_BPGJ00 (2).sav',131072,'GBA',0),
+ @('leaf_BPGJ.sav',131072,'GBA',-1),
+ @('pokemon_IRBJ.sav',524288,'NDS',2),
+ @('IRBJ00-black.sav',524288,'NDS',2),
+ @('leaf_BPGJ00.sav',524288,$null,-1),
+ @('unknown.sav',524288,'NDS',-1),
+ @('unknown.sav',131072,'GBA',-1)
+)){
+ $inputPath=[string](Join-Path $root $case[0])
+ [IO.File]::WriteAllBytes($inputPath,[byte[]]::new($case[1]))
+ $arguments=[object[]]@($inputPath,[string]$root,$targets,$ids,$null)
+ $matched=$matcher.Invoke($null,$arguments)
+ $expected=if($case[3] -ge 0){$targets[$case[3]]}else{$null}
+ if($matched -ne $expected -or $arguments[4] -ne $case[2]){throw "Match failed $inputPath $matched $($arguments[4])"}
+}
+'Battery platform, filename and game revision matching OK'
 $copy=[string](Join-Path $root 'NDS/renamed.sav')
 $import.Invoke($null,@($legacy,$copy))
 if([IO.File]::ReadAllText($copy) -ne 'legacy' -or !(Test-Path -LiteralPath $legacy)){throw 'Copy failed'}
-foreach($bad in @(@($legacy,$copy),@([string]$instant,($copy+'2.sav')))){
+foreach($platform in 'GBA','NDS'){
+ $current=[string](Join-Path $root "$platform/active.sav")
+ [IO.File]::WriteAllText($current,'active')
+ $previous=$null
+ foreach($value in 'first','second'){
+  $external=[string](Join-Path $root "$value.sav")
+  [IO.File]::WriteAllText($external,$value)
+  $result=$import.Invoke($null,@($external,$current))
+  if($result -eq $previous -or [IO.File]::ReadAllText($current) -ne 'active' -or
+     [IO.File]::ReadAllText($result) -ne $value -or [IO.File]::ReadAllText("$result.txt") -ne "$value.sav"){
+   throw "Import backup $platform"
+  }
+  $previous=$result
+ }
+}
+foreach($bad in ,@([string]$instant,($copy+'2.sav'))){
  $blocked=$false
  try{$import.Invoke($null,$bad)}catch{$blocked=$true}
  if(!$blocked){throw 'Unsafe import'}

@@ -90,21 +90,66 @@ public sealed partial class Library {
    }
  }
  Button manageSaves;
- static void ImportBattery(string source,string save){
+ static string ImportBattery(string source,string save){
   if(!String.Equals(Path.GetExtension(source),".sav",StringComparison.OrdinalIgnoreCase)||new FileInfo(source).Length==0)
    throw new IOException(UI.T("请选择非空的 .sav 文件。","Select a non-empty .sav file."));
   using(new SaveLease(save,true)){
-   if(File.Exists(save))throw new IOException(UI.T("已有同名存档，请先在存档管理中删除旧档。","Delete the existing save in the manager first."));
+   if(File.Exists(save))return StoreBatteryBackup(save,source,Path.GetFileName(source));
    CopyNew(source,save);
+   return save;
   }
  }
- static string ChooseImport(Form owner,string root,string[] known,Func<string,string> label,string preset,string home){
+ static string MatchBattery(string source,string root,string[] known,Func<string,string> identity,out string platform){
+  long size=new FileInfo(source).Length;
+  platform=size==131072?"GBA":size==524288?"NDS":null;
+  string name=Path.GetFileName(source);
+  var match=System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(name).ToUpperInvariant(),
+   @"(?:^|[^A-Z0-9])([A-Z0-9]{3})([A-Z])([0-9]{2})?(?:\s*[(（][0-9]+[)）])?$");
+  string group=match.Groups[1].Value;
+  string code=catalog.ContainsKey(group)?group+match.Groups[2].Value:null;
+  if(code!=null){
+   string system=Platform(group);
+   if((system!="GBA"&&system!="NDS")||(platform!=null&&platform!=system)){platform=null;return null;}
+   platform=system;
+  }
+  string detected=platform;
+  var candidates=known.Where(f=>detected==null||Path.GetFileName(Path.GetDirectoryName(f))==detected).ToArray();
+  var exact=candidates.Where(f=>String.Equals(Path.GetFileName(f),name,StringComparison.OrdinalIgnoreCase)).ToArray();
+  if(exact.Length==1){
+   platform=Path.GetFileName(Path.GetDirectoryName(exact[0]));
+   return exact[0];
+  }
+  if(code!=null&&identity!=null){
+   string key=code+match.Groups[3].Value;
+   var linked=candidates.Where(f=>identity(f).StartsWith(key,StringComparison.OrdinalIgnoreCase)).ToArray();
+   if(linked.Length==1)return linked[0];
+   if(linked.Length>1)return null;
+  }
+  return platform!=null&&candidates.Length==0?Path.Combine(root,platform,name):null;
+ }
+ static string ChooseImport(Form owner,string root,string[] known,Func<string,string> label,string preset,string home,Func<string,string> identity){
   using(var picker=new OpenFileDialog{Title=UI.T("导入游戏内存档","Import in-game save"),Filter=preset=="NGC"?CubeFilter:home!=null&&preset!="GBA"&&preset!="NDS"?"GBA / NDS / NGC|*.sav;*.gci;*.gcs;*.raw;*.gcp":"*.sav|*.sav",CheckFileExists=true}){
+   picker.Multiselect=preset!="NGC";
    if(picker.ShowDialog(owner)!=DialogResult.OK)return null;
-   string source=picker.FileName;
+   string last=null;
+   var errors=new System.Collections.Generic.List<string>();
+   foreach(string source in picker.FileNames){
+    try{
+     string result=ImportOneSave(owner,root,known,label,preset,home,identity,source,picker.Title);
+     if(result!=null)last=result;
+    }catch(Exception error){errors.Add(Path.GetFileName(source)+"  "+error.Message);}
+   }
+   if(errors.Count>0)MessageBox.Show(owner,String.Join(Environment.NewLine,errors),picker.Title,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+   return last;
+  }
+ }
+ static string ImportOneSave(Form owner,string root,string[] known,Func<string,string> label,string preset,string home,Func<string,string> identity,string source,string title){
    if(preset=="NGC"||!Path.GetExtension(source).Equals(".sav",StringComparison.OrdinalIgnoreCase)||CubeSav(source))
     return ImportCard(owner,home,source);
-   using(var d=new Form{Font=owner.Font,Icon=owner.Icon,Text=picker.Title,BackColor=Color.White,StartPosition=FormStartPosition.CenterParent,
+   string detected;
+   string matched=MatchBattery(source,root,known,identity,out detected);
+   if(matched!=null)return ImportBattery(source,matched);
+   using(var d=new Form{Font=owner.Font,Icon=owner.Icon,Text=title,BackColor=Color.White,StartPosition=FormStartPosition.CenterParent,
     FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,ClientSize=new Size(550,226)}){
     var name=new Label{Text=Path.GetFileName(source),AutoEllipsis=true,UseMnemonic=false};
     name.SetBounds(18,16,514,26);
@@ -127,6 +172,7 @@ public sealed partial class Library {
      if(idx<0)return;
      dest=idx==0?Path.Combine(root,platform.Text,Path.GetFileName(source)):options[idx-1];
      target.Text=dest;ok.Enabled=true;
+     ok.Text=File.Exists(dest)?UI.T("导入为备份","Import as backup"):UI.T("复制到存档目录","Copy to saves");
     };
     platform.SelectedIndexChanged+=(s,e)=>{
      game.Items.Clear();
@@ -135,14 +181,18 @@ public sealed partial class Library {
      foreach(string f in options)game.Items.Add(label(f));
      game.SelectedIndex=0;
     };
-    platform.SelectedItem=preset;
+    platform.SelectedItem=detected??preset;
+    if(detected!=null){
+     platform.Visible=false;
+     name.Text=detected+"   ·   "+name.Text;
+     game.SetBounds(18,52,514,30);
+    }
     ok.Click+=(s,e)=>{
-     try{ImportBattery(source,dest);d.DialogResult=DialogResult.OK;}
+     try{dest=ImportBattery(source,dest);d.DialogResult=DialogResult.OK;}
      catch(Exception ex){MessageBox.Show(d,ex.Message,d.Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
     };
     return d.ShowDialog(owner)==DialogResult.OK?dest:null;
    }
-  }
  }
  static string[] ScanBatteries(string root){
   var files=new System.Collections.Generic.List<string>();
@@ -160,9 +210,17 @@ public sealed partial class Library {
    if(platform=="GBA"||platform=="NDS")known[Battery(rom,codes[rom])]=rom;
   }
   Func<string,string> label=file=>known.ContainsKey(file)?GameName(GroupOf(known[file]))+"    "+VariantLabel(known[file]):Path.GetFileNameWithoutExtension(file);
-  using(var dlg=SaveLibraryWithCards(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"saves"),known.Keys.ToArray(),label,Font,Icon,Path.GetDirectoryName(index)))
+  Func<string,string> identity=file=>codes[known[file]]+revisions[known[file]].ToString("D2");
+  using(var dlg=SaveLibraryWithCards(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"saves"),known.Keys.ToArray(),label,Font,Icon,Path.GetDirectoryName(index),identity))
   {
    var rows=(ListView)dlg.Controls.Find("AllSaves",true)[0];
+   var platforms=dlg.Controls.OfType<ComboBox>().Single();
+   platforms.Items.Add("3DS");
+   platforms.SelectedIndexChanged+=(s,e)=>{
+    if(platforms.Text!="3DS")return;
+    platforms.SelectedIndex=0;
+    CtrManager(dlg,Current==null?null:GroupOf(Current));
+   };
    var menu=rows.ContextMenuStrip;
    var profile=new ToolStripMenuItem(UI.T("存档信息管理","Profile Manager"));
    menu.Items.Insert(0,profile);
@@ -271,9 +329,12 @@ public sealed partial class Library {
   return Path.Combine(platform.Parent.FullName,"Backups",platform.Name,Path.GetFileName(save));
  }
  static string SnapshotBattery(string save,string note){
+  return StoreBatteryBackup(save,save,note);
+ }
+ static string StoreBatteryBackup(string save,string source,string note){
   string folder=BatteryBackups(save);
-  byte[] bytes=File.ReadAllBytes(save);
-  if(bytes.Length==0)throw new InvalidDataException(save);
+  byte[] bytes=File.ReadAllBytes(source);
+  if(bytes.Length==0)throw new InvalidDataException(source);
   Directory.CreateDirectory(folder);
   string file=Path.Combine(folder,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N").Substring(0,6)+".sav");
   string tmp=file+".tmp";
@@ -336,7 +397,7 @@ public sealed partial class Library {
    return d.ShowDialog(owner)==DialogResult.OK;
   }
  }
- static Form SaveLibraryWithCards(string root,string[] known,Func<string,string> label,Font font,Icon icon,string home){
+ static Form SaveLibraryWithCards(string root,string[] known,Func<string,string> label,Font font,Icon icon,string home,Func<string,string> identity=null){
   var dlg=new Form{Text=UI.T("存档管理","Manage saves"),Font=font,Icon=icon,BackColor=Color.White,
    StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,AutoScaleMode=AutoScaleMode.Dpi,ClientSize=new Size(910,460)};
   dlg.MinimumSize=new Size(dlg.Width-150,dlg.Height);
@@ -525,9 +586,13 @@ public sealed partial class Library {
   };
   import.Click+=(s,e)=>{
    string dest;
-   try{dest=ChooseImport(dlg,root,known,label,filter.Text,home);}
+   try{dest=ChooseImport(dlg,root,known,label,filter.Text,home,identity);}
    catch(Exception error){MessageBox.Show(dlg,error.Message,dlg.Text);return;}
    if(dest==null)return;
+   if(filter.Text=="GBA"||filter.Text=="NDS"){
+    var folder=Directory.GetParent(dest);
+    filter.SelectedItem=folder.Name.EndsWith(".sav",StringComparison.OrdinalIgnoreCase)?folder.Parent.Name:folder.Name;
+   }
    query.Clear();load();
    foreach(ListViewItem row in rows.Items)if(String.Equals((string)row.Tag,dest,StringComparison.OrdinalIgnoreCase)){
     rows.SelectedItems.Clear();row.Selected=true;row.EnsureVisible();break;

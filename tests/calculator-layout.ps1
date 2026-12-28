@@ -199,9 +199,23 @@ foreach($id in 'GC6J','GXXJ'){
   if(!$spot){
    $category=$type.GetField('terrain',$f).GetValue($window)
    $species=$type.GetField('species',$f).GetValue($window)
-   $counts=if($id -eq 'GC6J'){@(48,1,8)}else{@(21,1,69)}
-   foreach($i in 0,1,2,0){
+   $counts=if($id -eq 'GC6J'){@(48,1,8,12,14,2,2)}else{@(21,1,69)}
+   foreach($i in (0..($counts.Count-1))+@(0)){
     $category.SelectedIndex=$i
+    if($id -eq 'GC6J'){
+     $dexIds=$type.GetField('dex',$f).GetValue($window)
+     $expected=@{3='175,179,185,206,207,212,215,221,234,237,244,245';4='153,156,159,162,164,166,180,188,195,200,211,218,307,333';5='193,223';6='226,296'}
+     if($i -ge 3){
+      if((@($dexIds | Sort-Object) -join ',') -ne $expected[$i]){throw "GC group $i"}
+      for($j=0;$j -lt $dexIds.Count;$j++){
+       $species.SelectedIndex=$j
+       $type.GetMethod("LayoutSteps",$f).Invoke($window,@())
+       if(!$type.GetField("scent",$f).GetValue($window).Image){throw "GC guide $i $j"}
+       $native=$type.GetProperty('CubeCategory' ,$f).GetValue($window)
+       if($native -ne [int]($dexIds[$j] -in 175,179,207,212,296)){throw "GC template $i $j"}
+      }
+     }
+    }
     if($species.Items.Count -ne $counts[$i] -or ($species.Items -match '#[0-9]')){throw "GC species list $id $i"}
     if($i -eq 1 -and $type.GetField('dex',$f).GetValue($window)[0] -ne 385){throw "Channel $id"}
    }

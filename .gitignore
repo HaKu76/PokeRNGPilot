@@ -10,6 +10,10 @@ roms/
 /states/
 /screenshots/
 /dist/
+# Local release packages and emulator updates
+/*.zip
+/*.7z
+/*.rar
 /PokeRNGPilot (Debug).lnk
 *.nds
 *.dsv
@@ -17,3 +21,4 @@ roms/
 *.state
 *.ds?
 __pycache__/
+/profiles/3DS/

@@ -216,7 +216,17 @@ public partial class Pilot {
  readonly CheckBox searchFast=new CheckBox{Text=UI.T("加速搜索","Fast search"),AutoSize=false,TabStop=false};
  Action layoutIds,layoutStatic;
  internal sealed class StepRail:Control{
-  readonly string[] labels;
+  string[] labels;
+  readonly string[] fullSteps;
+  internal bool HasSeedStep{get{return labels.Length==4;}}
+  internal void ShowSeedStep(bool show){
+   if(fullSteps.Length!=4||HasSeedStep==show)return;
+   if(menu!=null&&menu.Visible)menu.Close();
+   reviewing=hot=-1;
+   int page=current==0?0:show?current+1:Math.Max(0,current-1);
+   labels=show?fullSteps:new[]{fullSteps[0],fullSteps[2],fullSteps[3]};
+   AccessibleName=null;Index=page;
+  }
   internal void SetStepBounds(int x,int width){
    SetBounds(x,12,width,34);
   }
@@ -286,7 +296,7 @@ public partial class Pilot {
   public StepRail(Control host,string game,params string[] titles){
    SetTheme(game);
    host.Controls.Add(split);split.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
-   labels=titles;DoubleBuffered=true;ResizeRedraw=true;TabStop=true;Cursor=Cursors.Hand;AccessibleRole=AccessibleRole.ButtonMenu;
+   fullSteps=labels=titles;DoubleBuffered=true;ResizeRedraw=true;TabStop=true;Cursor=Cursors.Hand;AccessibleRole=AccessibleRole.ButtonMenu;
    host.Controls.Add(this);BackColor=Color.White;Index=0;
   }
   Color accent,pale,line,surface,hoverTint,selectedTint;
@@ -461,14 +471,36 @@ public partial class Pilot {
   next.Enabled=loaded&&HasTid&&!busy;
   tid.Visible=!second&&!busy;sid.Visible=second&&!busy;
  }
+ internal static void ArrangeLesson(PictureBox image,Label text,int x,int y,int width,int height){
+  int w=image.Image==null?0:Math.Min(width*42/100,height*3/2);
+  image.SetBounds(x,y,w,height);
+  int inset=w==0?0:w+10;
+  text.SetBounds(x+inset,y,width-inset,height);
+ }
  sealed class StepHint:Label {
   readonly string[] accents={"あまいかおり","つかう","自动投球","Auto throw","はい","おわる","自动确认","监控偏移值","生成 TID","生成 SID","Generate SID","Auto confirm","Monitor offset","Generate TID","Yes"};
   public StepHint(){AutoSize=false;ForeColor=Color.FromArgb(38,53,63);BackColor=Color.White;}
   protected override void OnPaint(PaintEventArgs e){
-   string[] lines=Text.Split('\n');
+   if(Width<=0||Height<=0)return;
+   var lines=new System.Collections.Generic.List<string>();
+   foreach(string paragraph in Text.Split('\n')){
+    string rest=paragraph;
+    while(rest.Length>1&&TextRenderer.MeasureText(e.Graphics,rest,Font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width>Width){
+     int cut=rest.Length-1;
+     while(cut>1&&TextRenderer.MeasureText(e.Graphics,rest.Substring(0,cut),Font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width>Width)cut--;
+     int space=rest.LastIndexOf(' ',cut);
+     if(space>0&&space>=cut/2)cut=space;
+     foreach(string word in accents){
+      int at=rest.IndexOf(word,StringComparison.Ordinal);
+      if(at>0&&at<cut&&at+word.Length>cut)cut=at;
+     }
+     lines.Add(rest.Substring(0,cut));rest=rest.Substring(cut).TrimStart();
+    }
+    lines.Add(rest);
+   }
    const TextFormatFlags flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|
     TextFormatFlags.VerticalCenter|TextFormatFlags.PreserveGraphicsClipping;
-   int h=Math.Min(Font.Height+4,Height/Math.Max(lines.Length,1)),y=(Height-h*lines.Length)/2;
+   int h=Math.Min(Font.Height+4,Height/Math.Max(lines.Count,1)),y=(Height-h*lines.Count)/2;
    foreach(string line in lines){
     // Keep kana and CJK on the same baseline. Repaint the very same glyph run
     // through a clip so that emphasis never changes weight or positioning.
@@ -539,7 +571,7 @@ public partial class Pilot {
   foreach(var box in new[]{tidGuide,sidGuide}){
    string path=Resource(@"assets\guides\"+code+(box==tidGuide?@"\tid.png":@"\sid.png"));
    var old=box.Image;
-   box.Image=File.Exists(path)?Image.FromFile(path):null;
+   box.Image=GuideImages.Exists(path)?GuideImages.Load(path):null;
    if(old!=null)old.Dispose();
   }
   sidSetting=Path.Combine(root,"offsets",code+"-"+rev+"-sid.txt");
@@ -600,12 +632,8 @@ public partial class Pilot {
    card.SetBounds(12,56,inner,pic+99);
    stepTitle.Visible=false;
    foreach(var p in new[]{page1,page2})p.SetBounds(0,0,inner,h-56);
-   tidGuide.SetBounds(0,0,inner,pic);
-   sidGuide.SetBounds(0,0,inner,pic);
-   nameHint.SetBounds(0,pic+4,inner,36);
-   dialogHint.SetBounds(0,pic+4,inner,36);
-   if(tidGuide.Image==null)nameHint.SetBounds(0,8,inner,pic+32);
-   if(sidGuide.Image==null)dialogHint.SetBounds(0,8,inner,pic+32);
+   ArrangeLesson(tidGuide,nameHint,0,0,inner,pic+38);
+   ArrangeLesson(sidGuide,dialogHint,0,0,inner,pic+38);
    int line=pic+48;
    idSteps.ParametersAt(card.Top+line-4);
    tl.SetBounds(0,line,inner,21);sl.SetBounds(0,line,d,21);offsetLabel.SetBounds(d+8,line,d-8,21);

@@ -4,6 +4,7 @@ Add-Type -AssemblyName System.Windows.Forms
 $asm=[Reflection.Assembly]::LoadFile((Resolve-Path dist/PokeRNGPilot.exe).Path)
 $env:PATH="$pwd/dist;"+$env:PATH
 $lib=$asm.GetType('Library')
+$guides=$asm.GetType('GuideImages').GetMethod('Exists',[Reflection.BindingFlags]'Static,NonPublic')
 $libraryForm=[Activator]::CreateInstance($lib)
 $timer=New-Object Windows.Forms.Timer
 $timer.Interval=150
@@ -18,7 +19,7 @@ $timer.add_Tick({
   for($i=0;$i -lt $pick.Items.Count;$i++){
    $pick.SelectedIndex=$i
    foreach($row in $rows.Items){
-    if(!$row.Tag -or ![IO.File]::Exists($row.Tag)){continue}
+    if(!$row.Tag -or !$guides.Invoke($null,@([string]$row.Tag))){continue}
     $row.Selected=$true
     $found[$row.Tag]=$true
     if($row.Tag -match 'AX[VP]J.+tid.png' -and $row.Text -cne 'TID'){throw 'Raw TID filename'}
@@ -26,7 +27,11 @@ $timer.add_Tick({
     if($row.Tag -match 'GC6.+name-confirmation' -and $row.SubItems[1].Text -match '\d'){throw 'Fixed Colosseum offset'}
    }
   }
-  foreach($pic in Get-ChildItem dist/assets/guides -Recurse -Filter '*.png'){if(!$found[$pic.FullName]){throw "Missing $pic"}}
+  foreach($name in $asm.GetManifestResourceNames()){
+   if($name -notlike 'guides/*'){continue}
+   $path=[IO.Path]::GetFullPath("assets/"+$name)
+   if(!$found[$path]){throw "Missing $name"}
+  }
   $script:count=$found.Count
  }catch{$script:issue=$_}finally{$win.Close()}
 })

@@ -444,8 +444,10 @@ local kind,desiredPid,desiredIvs,desiredSpecies
 local bird,fieldTrainer
 local function birdTarget(b)
  local row=b.rows[b.index]
+ b.tried,b.replayGap,b.summaryFire=nil,nil,nil
  press,desiredPid,desiredIvs=row[1],row[2],row[3]
- b.last,b.edge,b.fire=nil,nil,nil
+ b.last,b.edge,b.fire,b.corrected=nil,nil,nil,nil
+ b.readerRetry,b.readerLead=nil,nil
 end
 local function checkTeam(base)
  if not base then return false end
@@ -562,7 +564,22 @@ local function measure(trainer)
  end
  return found
 end
+local readerSpecies={[175]=true,[179]=true,[212]=true}
+local readerLimit=2000000
+local stairs={[207]=true,[215]=true,[221]=true,[234]=true}
+local function walkDuration(polls) return (polls*6+2)//5 end
+local menuScene={[185]=30,[237]=39,[244]=76,[245]=55}
+local menuBattle={[185]=206,[206]=206,[237]=209,[244]=217,[245]=212}
+for dex in pairs(stairs) do menuScene[dex],menuBattle[dex]=58,213 end
+for dex in pairs(readerSpecies) do menuScene[dex],menuBattle[dex]=128,14 end
+local function menuStart(dex,scene)
+ if stairs[dex] and scene==0xffffffff then return true end
+ if dex==206 then return scene==0xffffffff or (scene>0 and scene<200) end
+ return menuScene[dex] and scene==menuScene[dex]
+end
 local function restore(again)
+ if bird and (desiredSpecies==206 or menuScene[desiredSpecies]) then ReleaseButton("X") ReleaseButton("D-Down") end
+ if bird and (desiredSpecies==206 or menuScene[desiredSpecies]) then ReleaseButton("B") end
  retry=again
  ReleaseButton("A")
  phase,steps=7,0
@@ -609,21 +626,123 @@ local function finishBird(b)
 end
 -- Observe the actual field RNG jumps, then replay from the nearby state.
 -- On GC6J the last dialogue input precedes the transition by 21 input polls.
+local pyriteDialogue={[162]=true,[164]=true,[180]=true,[188]=true,[195]=true,[200]=true,[211]=true,[218]=true}
+local snagExit={}
+for _,gap in ipairs({13845,14061,14066,14067,14229,14231,14283,14288,14324,14325,14360,14504,14546}) do snagExit[gap]=true end
+-- Pyrite Cave: calibrate against the frozen field before walking forward.
+local treeExit={}
+for _,gap in ipairs({13888,14068,14289,14532,14753,14881,14878,15176,14936,14883,14815,14799,14875}) do treeExit[gap]=true end
+for gap in pairs(snagExit) do treeExit[gap-4]=true end
 local function advanceBird(seed,trainer)
  local b=bird
+ if phase==3 and code=="GC6J" and menuStart(desiredSpecies,b.scene) then
+  local scene=u32(map[1]-0x178)
+  local key=(steps-1)//240
+  if (desiredSpecies==206 or stairs[desiredSpecies] or desiredSpecies==245 or readerSpecies[desiredSpecies]) and trainer==b.owner and key>=2 and scene==911 and not b.menuRetry then
+   -- Wrong cursor: restore the field once, then try the other menu position.
+   b.menuRetry,b.next,near=true,true,rollback
+   restore(true) return
+  end
+  if trainer~=b.owner or (scene~=b.scene and scene~=0xffffffff and scene~=914)
+     or (key>=3 and scene~=914) then b.sceneFailed=true restore() return end
+  if key<5 then
+   -- Returning from the Snag List leaves the PDA highlighted.
+   if key==1 and (desiredSpecies==206 or stairs[desiredSpecies] or desiredSpecies==245 or readerSpecies[desiredSpecies]) and ((b.scene==0xffffffff and not stairs[desiredSpecies])~=(b.menuRetry==true)) then return end
+   local input=key==0 and "X" or key==1 and "D-Down" or "A"
+   if (steps-1)%240<12 then PressButton(input) else ReleaseButton(input) end
+  else
+   b.scene,steps=914,0
+  end
+  return
+ end
+ local ereader=code=="GC6J" and readerSpecies[desiredSpecies] and b.scene==914
+ local tree=code=="GC6J" and menuScene[desiredSpecies] and b.scene==914
+ local exitGap=(tree and desiredSpecies~=215 and desiredSpecies~=221 and desiredSpecies~=234) and 4 or 8
+ local dun=tree or (code=="GC6J" and desiredSpecies==206 and b.scene==914)
+ local ledian=code=="GC6J" and desiredSpecies==166 and b.scene==47
+ local meditite=code=="GC6J" and desiredSpecies==356 and b.scene==31
+ local pyrite=code=="GC6J" and pyriteDialogue[desiredSpecies] and b.scene==15
+ local mantine=code=="GC6J" and desiredSpecies==226 and b.scene==0xffffffff
+ local fish=code=="GC6J" and desiredSpecies==223 and b.scene==15
  local yan=code=="GC6J" and desiredSpecies==193 and b.scene==15
  if phase==3 then
   remaining=distance(seed,press)
   if trainer~=b.owner or u32(map[1]-0x178)~=b.scene or steps>2000000 then restore() return end
   b.idle=b.idleSeed==seed and (b.idle or 0)+1 or 0
   b.idleSeed=seed
-  if b.idle>1200 then restore() return end
+  if b.idle>(dun and 240 or 1200) then
+   if dun then b.sceneFailed=true end
+   restore() return
+  end
   if b.empty then
    if remaining<=1000 or remaining>1000000 then phase,steps=13,0 end
    return
   end
+  if ereader then
+   -- Setup varies with the room animation. Re-use the measured delay
+   -- from B to the enemy trainer ID; five calls per Snag List update.
+   local lead=b.readerLead or b.readerDelay or 531
+   while remaining<lead or remaining>readerLimit do
+    if not b.rows[b.index+1] then near=nil finishBird(b) return end
+    b.index=b.index+1
+    birdTarget(b)
+    remaining=distance(seed,press)
+   end
+   if remaining>1800 then near=nil return end
+   if not near then
+    saving=rollback..".near.sav"
+    phase,steps=1,0
+    SaveState(false,saving)
+    return
+   end
+   if remaining>lead+4 and (b.readerLead or b.readerDelay or remaining~=543) then return end
+   -- Adjacent lock frames often map to the same PID. Do not repeat the
+   -- same B input after restoring the near checkpoint.
+   if b.lastExit and (seed==b.lastExit or distance(seed,b.lastExit)<1800) then return end
+   b.lastExit=seed
+   b.prior={}
+   for i=0,5 do b.prior[i]=u32(map[3]+i*stride) end
+   PressButton("B")
+   phase,steps=6,0
+   return
+  end
+  if dun then
+   -- GC6J animated Snag List, measured from B to the encounter seed.
+   -- Use the lead summary only while it advances one call at a time.
+   while remaining<13800 or remaining>1000000 do
+    if not b.rows[b.index+1] then near=nil finishBird(b) return end
+    b.index=b.index+1
+    birdTarget(b)
+    remaining=distance(seed,press)
+    if near and remaining<=16500 then restore(true) return end
+    near=nil
+   end
+   if remaining>16500 then near=nil return end
+   if not near then
+    saving=rollback..".near.sav"
+    phase,steps=1,0
+    SaveState(false,saving)
+    return
+   end
+   local plausible=(not b.noFine and remaining>=14800 and remaining<=15150) or (exitGap==4 and treeExit or snagExit)[remaining] or (b.exits and b.exits[remaining])
+   if b.replayGap and remaining>b.replayGap then return end
+   if remaining==b.replayGap then
+    b.replayGap=nil
+   else
+    b.replayGap,b.summaryFire=nil,nil
+    if not plausible or (b.tried and remaining>=b.tried) then return end
+   end
+   b.fine,b.menu,b.closeAt,b.slowSeed=nil,nil,nil,nil
+   b.exitSeed=seed
+   b.tried=remaining
+   b.prior={}
+   for i=0,5 do b.prior[i]=u32(map[3]+i*stride) end
+   PressButton("B")
+   phase,steps=6,0
+   return
+  end
   local johto=code=="GC6J" and b.scene==3 and (desiredSpecies==153 or desiredSpecies==156 or desiredSpecies==159)
-  local window=yan and 8500 or johto and 3000 or 1400
+  local window=meditite and 680 or yan and 8500 or johto and 3000 or 1400
   if not near and remaining<=window then
    saving=rollback..".near.sav"
    phase,steps=1,0
@@ -633,8 +752,11 @@ local function advanceBird(seed,trainer)
   poll=poll+1
   if b.fire then
    if poll>=b.fire then
-    PressButton("A")
-    b.frozen=nil
+    if fish then
+     b.entered=nil
+     SetMainStickY(255)
+    else PressButton("A") end
+    b.frozen,b.probe=nil,nil
     b.prior={}
     for i=0,5 do b.prior[i]=u32(map[3]+i*stride) end
     phase,steps=6,0
@@ -657,13 +779,21 @@ local function advanceBird(seed,trainer)
     match=match or (remaining>=536 and remaining<=652)
    end
   end
-  local minimum=yan and 8 or johto and math.min(554,(b.delay or 516)+38) or 9
-  if match or remaining<minimum or remaining>1000000 then
+  -- Pyrite Square (Quagsire, Flaaffy, Furret, Misdreavus, Slugma, Skiploom, Noctowl) and Qwilfish: the update 23 polls after A is followed by
+  -- 11, 19 or 27 more calls to the target, depending on the field cycle.
+  local qEdge=pyrite and b.last~=seed and (remaining==11 or remaining==19 or remaining==27)
+  local minimum=ledian and 4 or mantine and 5 or fish and 9 or yan and 8 or johto and math.min(554,(b.delay or 516)+38) or 9
+  local ledianEdge=ledian and b.last~=seed and remaining<=20
+  if ledianEdge or qEdge or match or remaining<minimum or remaining>1000000 then
    -- The field advances twice per input window. In fallback mode avoid
    -- loading a battle when the measured midpoint is far from the target.
    local jump=b.last and distance(b.last,seed) or 0
    local gap=b.last and distance(b.last,press) or 0
-   local unlikely=b.rows[b.index+1] and math.abs(gap-8-jump/2)>4
+   -- GC6J Meditite: estimate the half-update from the observed jump.
+   -- Keep single-target attempts unconditional. Widen if a replay drifts.
+   local tolerance=meditite and (b.tolerance or 2) or 4
+   local unlikely=b.rows[b.index+1] and math.abs(gap-8-jump/2)>tolerance
+   if meditite then b.midpoint=jump/2+8 end
    local edge=b.edge
    if johto then
     edge=poll
@@ -673,6 +803,27 @@ local function advanceBird(seed,trainer)
    -- Yanma: waiting and advancing the dialogue consume the same calls
    -- until the interior freezes four calls before the generation seed.
    local lead=yan and 1309 or 21
+   -- Remoraid: room 28 freezes 68 polls after entry, eight calls before the target.
+   if fish then
+    b.expectedWalk=b.walk or 5
+    lead=68+b.expectedWalk
+    edge=poll
+    unlikely=remaining~=8
+   end
+   -- The second fight freezes four calls before Mantine. Observe the
+   -- exact field update, then replay the dialogue 261 input polls earlier.
+   if pyrite then
+    edge=poll
+    lead=23
+    unlikely=not qEdge
+   end
+   if ledian then
+    -- The transition freezes on a partial field update, four calls before generation.
+    edge=poll
+    lead=24
+    unlikely=not ledianEdge or (b.rows[b.index+1] and remaining<6)
+   end
+   if mantine then lead=261 edge=poll unlikely=remaining~=4 end
    if yan then edge=poll unlikely=remaining>7 end
    if near and edge and edge>lead and not unlikely then
     b.fire=edge-lead
@@ -683,7 +834,7 @@ local function advanceBird(seed,trainer)
     if not b.rows[b.index] then b.index=b.index-1 finishBird(b) return end
     birdTarget(b)
     if remaining>1000000 then remaining=distance(seed,press) end
-    if yan and near and distance(seed,press)<=window then
+    if (yan or fish or mantine or pyrite or ledian) and near and distance(seed,press)<=window then
      b.next=true
      restore(true)
     elseif distance(seed,press)>window then near=nil end
@@ -692,17 +843,150 @@ local function advanceBird(seed,trainer)
   end
   if b.last~=seed then b.edge,b.last=poll,seed end
  elseif phase==6 then
-  if yan then
+  if ereader then
+   local scene=u32(map[1]-0x178)
+   if trainer~=b.owner or (scene~=914 and scene~=0xffffffff and scene~=14)
+      or (scene==914 and steps>600) or steps>1800 then
+    b.sceneFailed=true restore() return
+   end
+   if steps<704 and steps%64<12 then PressButton("B") else ReleaseButton("B") end
+   if scene==0xffffffff and steps>=900 and steps%60<12 then PressButton("A") else ReleaseButton("A") end
+  elseif dun then
+   local scene=u32(map[1]-0x178)
+   if trainer==b.owner and not b.noFine and not b.closeAt then
+    remaining=distance(seed,press)
+    if not b.menu and scene==0xffffffff and remaining>=60 and remaining<=1600 then b.menu=steps end
+    if b.menu then
+     local t=steps-b.menu
+     ReleaseButton("B")
+     if (scene~=0xffffffff and scene~=911) or (t>=660 and scene~=911) or t>13000 then
+      b.noFine=true restore(true) return
+     end
+     if t>=220 and t<232 then SetMainStickY(255) end
+     if t>=440 and t<1100 and t%220<12 then PressButton("A") else ReleaseButton("A") end
+     if t<1100 then return end
+     if not b.slowSeed then b.slowSeed,b.slowAt=seed,t end
+     if seed~=b.slowSeed then
+      if distance(b.slowSeed,seed)>1 then b.noFine=true restore(true) return end
+      b.slowSeed,b.slowAt=seed,t
+     elseif t-b.slowAt>240 then b.noFine=true restore(true) return end
+     -- Blinks interrupt the slow summary. Observe the actual final call,
+     -- then replay the same exit and press B 47 polls before the freeze.
+     if not b.summaryFire then
+      local targetGap=exitGap
+      if remaining>1600 or remaining<targetGap then restore(true) return end
+      if remaining==targetGap then
+       b.summaryFire,b.replayGap=t-47,b.tried
+       restore(true)
+      end
+      return
+     end
+     if t<b.summaryFire then return end
+     b.summaryFire=nil
+     b.closeAt=true
+     steps=0
+    end
+   end
+   if trainer~=b.owner or (scene~=914 and scene~=0xffffffff and scene~=menuBattle[desiredSpecies] and not (scene==911 and b.closeAt))
+      or (scene==914 and steps>600) or steps>(tree and 4200 or 1600) then
+    b.sceneFailed=true restore() return
+   end
+   -- Gligar uses a team seed (+4); Stantler and Piloswine use the individual seed (+8). Retry an adjacent
+   -- input if the exit differed from the measured animation phase.
+   remaining=distance(seed,press)
+   if remaining>1000000 then remaining=0 end
+   if scene==0xffffffff and steps>=360 and remaining~=exitGap then
+    if not b.closeAt and b.exitSeed then
+     local gap=distance(b.exitSeed,seed)+exitGap
+     if gap>=13800 and gap<16500 then
+      b.exits=b.exits or {}
+      b.exits[gap]=true
+     end
+    end
+    local actual=seed
+    for i=1,exitGap do actual=nextSeed(actual) end
+    local matched=false
+    for i=b.index+1,#b.rows do
+     if b.rows[i][1]==actual then
+      b.index=i
+      birdTarget(b)
+      matched=true
+      break
+     end
+    end
+    if not matched then restore(true) return end
+   end
+   if steps<704 and steps%64<12 then PressButton("B") else ReleaseButton("B") end
+   if tree and desiredSpecies~=245 and steps>=900 then
+    if stairs[desiredSpecies] then
+     if steps<900+walkDuration(160) then SetMainStickY(desiredSpecies==215 and 255 or 1) end
+    elseif steps<900+walkDuration(48) then SetMainStickY(255) end
+   end
+   if scene==0xffffffff and steps>=(tree and 1100 or 900) and steps%(tree and 60 or 40)<12 then PressButton("A") else ReleaseButton("A") end
+  elseif pyrite or meditite or ledian then
+   local battle=ledian and 211 or meditite and 206 or 205
+   local scene=u32(map[1]-0x178)
+   if trainer~=b.owner or (scene~=b.scene and scene~=battle) or (scene==b.scene and steps>100) or steps>480 then
+    b.sceneFailed=true restore() return
+   end
+   if steps<12 then PressButton("A") elseif steps==12 then ReleaseButton("A") end
+  elseif mantine then
+   local scene=u32(map[1]-0x178)
+   if trainer~=b.owner or (scene~=0xffffffff and scene~=207) or steps>2100 then
+    b.sceneFailed=true restore() return
+   end
+   if scene==0xffffffff and steps%32<12 then PressButton("A") else ReleaseButton("A") end
+  elseif yan or fish then
    local scene=u32(map[1]-0x178)
    -- The RNG intentionally stalls during dialogue. Use scene deadlines instead.
-   if trainer~=b.owner or (scene~=15 and scene~=25 and scene~=207)
-      or (scene==15 and steps>1750) or (scene==25 and steps>3650) or steps>4200 then
+   local room=fish and 28 or 25
+   if trainer~=b.owner or (scene~=15 and scene~=room and scene~=207)
+      or (scene==15 and (b.entered or steps>(fish and walkDuration(60) or 1750))) or (scene==room and steps>3650) or steps>4200 then
     b.sceneFailed=true
     restore()
     return
    end
+   if fish then
+    if scene==15 then SetMainStickY(255) return end
+    if not b.entered then
+     if scene~=room then b.sceneFailed=true restore() return end
+     b.entered=steps
+     b.walk=steps
+    end
+    -- Correct for distance to the threshold before starting dialogue.
+    if steps==b.entered+140 and distance(seed,press)~=8 and not b.corrected then
+     local earlier=b.fire+b.expectedWalk-b.walk
+     if earlier>0 and earlier~=b.fire then
+      b.corrected=true
+      b.fire=earlier
+      restore(true)
+      return
+     end
+    end
+    if steps<b.entered+215 then return end
+   end
    if scene~=207 and steps%32<12 then PressButton("A") else ReleaseButton("A") end
   elseif steps<10 then PressButton("A") elseif steps==10 then ReleaseButton("A") end
+  if (meditite or ledian) and steps==36 then b.probe=seed end
+  if (meditite or ledian) and steps==48 and seed==b.probe and u32(map[1]-0x178)==(ledian and 211 or 206) then
+   local goal=nextSeed(nextSeed(nextSeed(nextSeed(seed))))
+   if meditite then
+    local drift=math.abs(distance(b.last,goal)-b.midpoint)
+    if drift>2 then b.tolerance=math.min(4,math.ceil(drift)) end
+   end
+   -- A stable transition seed rules out a miss before battle animation.
+   -- Only short-circuit non-shinies, and always verify possible hits in RAM.
+   if b.rolling and goal~=press and b.rows[b.index+1] then
+    local a=nextSeed(nextSeed(nextSeed(nextSeed(goal))))
+    if ((a>>16 ~ nextSeed(a)>>16 ~ b.owner ~ (b.owner>>16))&65535)>=8 then
+     b.index=b.index+1
+     birdTarget(b)
+     b.next=true
+     restore(true)
+     return
+    end
+   end
+  end
   if steps==60 then b.frozen=seed end
   local pid
   for i=0,5 do
@@ -713,6 +997,17 @@ local function advanceBird(seed,trainer)
     if iv then
      if current==desiredPid and tonumber(iv)==desiredIvs then
       ReleaseButton("A") phase,active=11,false return
+     end
+     if ereader and b.lastExit then
+      local owner=u32(a+0x10)
+      local x=b.lastExit
+      for calls=1,750 do
+       x=nextSeed(x)
+       if ((nextSeed(x)&0xffff0000)|(x>>16))==owner then
+        b.readerDelay=math.max(400,math.min(550,calls-5))
+        break
+       end
+      end
      end
      if current~=0 then pid=current end
     end
@@ -731,17 +1026,29 @@ local function advanceBird(seed,trainer)
    if ((pid~(pid>>16)~b.owner~(b.owner>>16))&65535)<8 then
     phase,active=12,false return
    end
+   if ereader and near and b.readerDelay and (b.readerRetry or 0)<3 then
+    -- The Togepi locked PID can cover hundreds of alternating frames.
+    -- Move one Snag List update first to switch parity, then use calibration.
+    local gap=distance(b.lastExit,press)
+    if gap>=410 and gap<=600 then
+     b.readerRetry=(b.readerRetry or 0)+1
+     b.readerLead=gap-5
+     if b.readerRetry==2 then b.readerLead=math.min(b.readerLead,b.readerDelay) end
+     restore(true)
+     return
+    end
+   end
    if b.rows[b.index+1] then
     b.index=b.index+1
     birdTarget(b)
     b.next=true
     restore(true)
    else finishBird(b) end
-  elseif not yan and steps>480 then restore() end
+  elseif not dun and not mantine and not fish and not yan and steps>480 then restore() end
  end
 end
 local function control(seed,trainer)
- if tick%6==1 or active then
+ if tick%6==1 or (active and not (bird and phase==3)) then
   local path=dir.."/request"
   local f=io.open(path,"r")
   if f then
@@ -765,7 +1072,7 @@ local function control(seed,trainer)
     elseif (k==28 or k==29) and active and phase==13 and bird and bird.rolling then
      if dex~=desiredSpecies or trainer~=bird.owner or trainer~=offset or u32(map[1]-0x178)~=bird.scene then restore()
      else
-      bird={scene=bird.scene,delay=bird.delay,skips=bird.skips,rows=candidates,index=1,owner=trainer,rolling=true,empty=k==29}
+      bird={scene=bird.scene,noFine=bird.noFine,exits=bird.exits,tolerance=bird.tolerance,walk=bird.walk,delay=bird.delay,skips=bird.skips,rows=candidates,index=1,owner=trainer,rolling=true,empty=k==29}
       phase,steps,near,poll,nearTries=3,0,nil,0,0
       press=t
       if k==28 then birdTarget(bird) end
@@ -785,8 +1092,12 @@ local function control(seed,trainer)
      local invalidReward=reward and (code~="GC6J" or dex~=335 or u32(map[1]-0x178)~=204
        or ReadValue16(map[3]-4)~=370 or ReadValue16(map[3]+stride-4)~=295)
      if bird then bird.scene=u32(map[1]-0x178) end
-     if bird and ((code~="GC6J" and code~="GC6E") or not party or bird.scene==0 or bird.scene>=900
-       or (code=="GC6J" and dex==193 and bird.scene~=15)
+     if bird and ((code~="GC6J" and code~="GC6E") or not party or bird.scene==0 or (bird.scene>=900 and not (code=="GC6J" and ((dex==226 and bird.scene==0xffffffff) or ((dex==206 or menuScene[dex]) and (bird.scene==914 or menuStart(dex,bird.scene))))))
+       or (code=="GC6J" and (dex==206 or menuScene[dex]) and bird.scene~=914 and not menuStart(dex,bird.scene))
+       or (code=="GC6J" and dex==226 and bird.scene~=0xffffffff)
+       or (code=="GC6J" and (dex==193 or dex==223 or pyriteDialogue[dex]) and bird.scene~=15)
+       or (code=="GC6J" and dex==166 and bird.scene~=47)
+       or (code=="GC6J" and dex==356 and bird.scene~=31)
        or (code=="GC6J" and dex==358 and bird.scene~=32)) then phase=-9
      elseif invalidReward or not dex or dex<1 or dex>411 or offset~=trainer or button~=1 or adjust<0 or adjust>10000
         or checkTeam(party) or checkTeam(map[3]) then phase=-4
@@ -794,7 +1105,9 @@ local function control(seed,trainer)
       press=t
       for i=1,adjust do press=((press-0x269ec3)*0xb9b33155)&0xffffffff end
       remaining=distance(seed,press)
-      if remaining>(reward and 10000000 or 1000000) then phase=-4
+      -- A running Snag List may already have passed the first row in transit.
+      local rollingList=bird and bird.rolling and code=="GC6J" and (dex==206 or menuScene[dex]) and bird.scene==914
+      if remaining>(reward and 10000000 or code=="GC6J" and readerSpecies[dex] and readerLimit or 1000000) and not (rollingList and remaining>0x80000000) then phase=-4
       else
        phase,active,steps=1,true,0
        rollback="Pilot-"..dir:match("(%x+)$")..".sav"
@@ -943,7 +1256,7 @@ function onScriptCancel()
  if dir then os.remove(dir.."/advancing") end
  if trace then trace:close() trace=nil end
  if map then
-  if active then ReleaseButton("A") end
+  if active then ReleaseButton("A") if bird and (desiredSpecies==206 or menuScene[desiredSpecies]) then ReleaseButton("B") end end
   os.remove(dir.."/frame")
  end
 end
@@ -997,12 +1310,12 @@ function onScriptUpdate()
  elseif wasActive and not active then
   os.remove(dir.."/advancing")
  end
- if tick%6~=1 and old==phase then return end
+ if old==phase and wasActive==active and tick%(bird and active and phase==3 and 24 or 6)~=1 then return end
  local path=dir.."/frame"
  local file=io.open(path,"w")
  if not file then return end
  local predicted=0
- if phase==3 and rate and rate>0 and remaining<=1000000 then
+ if phase==3 and rate and rate>0 and remaining<=(bird and readerSpecies[desiredSpecies] and readerLimit or 1000000) then
   predicted=frame+math.ceil(remaining/rate)
  end
  local shown=phase
@@ -1023,7 +1336,7 @@ function onScriptUpdate()
    visible,fieldTrainer=nil,nil
   elseif scene==0xffffffff then
    if trainer~=fieldTrainer then visible=nil end
-  elseif scene>0 and scene<900 and trainer~=0 and member(party)~="-" then
+  elseif scene>0 and scene<900 and (trainer~=0 or scene==128) and member(party)~="-" then
    fieldTrainer=trainer
   end
  end

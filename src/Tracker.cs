@@ -6560,10 +6560,10 @@ public partial class Pilot {
     string displayed=(IsPartyEgg(pick)?UI.T("蛋·","Egg "):"")+BattleName(a,meta[0]);
     int gender=displayGender?MonGender(a):255;
     // Badge rails scale the icons, but labels stay at their original pixel size.
-    float nameScale=GbaTracker&&!bodyFrame.IsEmpty?bodyFrame.Width/(float)w:1;
+    float nameScale=!bodyFrame.IsEmpty?bodyFrame.Width/(float)w:1;
     float nameWidth=g.MeasureString(displayed,font,1000,StringFormat.GenericTypographic).Width;
     int nameSpace=split-(GbaTracker?86:ds?82:67);
-    bool genderOnPortrait=GbaTracker&&gender!=255&&nameWidth>(nameSpace-12)*nameScale;
+    bool genderOnPortrait=gender!=255&&nameWidth>(nameSpace-12)*nameScale;
     if(gender!=255&&!genderOnPortrait)nameSpace-=12;
     if(nameWidth>nameSpace*nameScale){
      string suffix=MemberSuffix(a);
@@ -6589,17 +6589,31 @@ public partial class Pilot {
     label("HP "+a[10]+"/"+a[4],63,ds?66:52,HpInk(a));
     string levelText="Lv."+a[2]+"  "+natures[nature];
     bool foeEvolution=NdsRows&&pick>=6;
-    float levelScale=!bodyFrame.IsEmpty?bodyFrame.Width/(float)w:1;
-    if(foeEvolution||levelScale<1){
-     int span=split-69-20;
-     if(g.MeasureString(levelText,font,1000,StringFormat.GenericTypographic).Width+18>span*levelScale)
-      levelText=levelText.Replace("  "," ");
-     levelText=fitText(levelText,span-(int)Math.Ceiling(9/levelScale));
+    float levelScale=nameScale;
+    bool friendshipRow=(!(hoenn||kanto)||friendshipReadiness)&&HasFriendship(a)&&UsesFriendship(meta[0],a);
+    bool badgeReady=false;
+    string levelBadge="";
+    if(!friendshipRow&&(foeEvolution||pick<6||meta[0]==265&&PersonalBranch(265,a)!=0))
+     levelBadge=foeEvolution?NdsFoeEvolutionBadge(meta[0],a):EvolutionBadge(meta[0],a,out badgeReady);
+    // Use the same right edge for measuring and painting. The bookmark only
+    // occupies this row on DS. Reserve space for the next level when possible.
+    int levelEnd=split-(foeEvolution?20:ds?18:4);
+    Func<string,int> measureLevelRow=text=>(int)Math.Ceiling(g.MeasureString(text,font,1000,StringFormat.GenericTypographic).Width/levelScale);
+    int levelRoom=levelEnd-63;
+    string shortBadge=levelBadge.StartsWith("Lv.",StringComparison.Ordinal)?"›"+levelBadge.Substring(3):levelBadge;
+    int reserve=friendshipRow?10:levelBadge==""?0:measureLevelRow(shortBadge);
+    if(reserve>0){
+     levelRoom-=6;
+     if(measureLevelRow(a[2]+" "+natures[nature])+reserve>levelRoom)reserve=friendshipRow?10:measureLevelRow("›");
+     levelRoom-=reserve;
     }
+    if(measureLevelRow(levelText)>levelRoom)levelText=levelText.Replace("  "," ");
+    if(measureLevelRow(levelText)>levelRoom)levelText=a[2]+" "+natures[nature];
+    levelText=fitText(levelText,levelRoom);
     label(levelText,63,ds?52:66,white);
-    if((!(hoenn||kanto)||friendshipReadiness)&&HasFriendship(a)&&UsesFriendship(meta[0],a)){
-     int left=69+(int)Math.Ceiling(g.MeasureString(levelText,font,1000,StringFormat.GenericTypographic).Width/levelScale);
-     int space=split-(ds?18:4)-left;
+    if(friendshipRow){
+     int left=69+measureLevelRow(levelText);
+     int space=levelEnd-left;
      int ready=FriendshipProgress(meta[0],(int)a[30]);
      bool eligible=ready==100;
      string status=eligible?UI.T("达标","Ready"):"♥";
@@ -6618,17 +6632,11 @@ public partial class Pilot {
       if(ready>0)box(left,ds?56:70,Math.Max(1,space*ready/100),4,eligible?green:gold);
      }
     }
-    else if(foeEvolution||pick<6||meta[0]==265&&PersonalBranch(265,a)!=0){
-     bool ready=false;
-     string badge=foeEvolution?NdsFoeEvolutionBadge(meta[0],a):EvolutionBadge(meta[0],a,out ready);
-     if(badge!=""){
-      int left=69+(int)Math.Ceiling(g.MeasureString(levelText,font,1000,StringFormat.GenericTypographic).Width/levelScale);
-      int space=(int)((split-(foeEvolution?20:ds?18:4)-left)*levelScale);
-      if((foeEvolution||levelScale<1)&&badge.StartsWith("Lv.",StringComparison.Ordinal)&&g.MeasureString(badge,font,1000,StringFormat.GenericTypographic).Width>space)
-       badge="›"+badge.Substring(3);
-      if(g.MeasureString(badge,font,1000,StringFormat.GenericTypographic).Width>space)badge="›";
-      if(space>=8)label(badge,left,ds?52:66,ready?green:gold);
-     }
+    else if(levelBadge!=""){
+     int left=69+measureLevelRow(levelText);
+     int space=levelEnd-left;
+     string badge=measureLevelRow(levelBadge)<=space?levelBadge:measureLevelRow(shortBadge)<=space?shortBadge:"›";
+     if(measureLevelRow(badge)<=space)label(badge,left,ds?52:66,badgeReady?green:gold);
     }
     if(ShowLevelBar(pick,hover)){
      long remaining;

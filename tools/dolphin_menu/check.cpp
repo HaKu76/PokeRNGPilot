@@ -5,6 +5,9 @@
 #include <QToolBar>
 #include <QTemporaryDir>
 #include <QTimer>
+class GMainWindow : public QMainWindow {
+ Q_OBJECT
+};
 class RenderWidget : public QWidget {
  Q_OBJECT
 };
@@ -22,6 +25,27 @@ int main(int argc,char** argv){
     qputenv("PRP_SESSION",folder.path().toUtf8());
     qputenv("QT_QPA_GENERIC_PLUGINS","prppilot");
     QApplication app(argc,argv);
+    if(qEnvironmentVariableIsSet("PRP_AZAHAR")){
+        GMainWindow host;
+        host.setAttribute(Qt::WA_DontShowOnScreen);
+        host.menuBar()->addMenu("Tools");
+        host.menuBar()->addMenu("Help");
+        host.show();
+        QTimer::singleShot(450,[&]{
+            auto menu=host.findChild<QMenu*>("PilotMenu");
+            if(!menu||host.menuBar()->actions().at(1)!=menu->menuAction())return app.exit(11);
+            if(menu->title()!=(qEnvironmentVariableIsSet("PRP_EN")?"Autopilot":"自动驾驶"))return app.exit(12);
+            if(menu->actions().size()!=(qEnvironmentVariableIsSet("PRP_TIMEFINDER")?3:1))return app.exit(13);
+            for(auto item:menu->actions()){
+                if(item->isSeparator())continue;
+                item->trigger();
+                QFile result(folder.path()+"/menu.request");
+                if(!result.open(QIODevice::ReadOnly)||result.readAll()!=item->objectName().toUtf8())return app.exit(14);
+            }
+            app.exit(0);
+        });
+        return app.exec();
+    }
     QMainWindow window;
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.menuBar()->addMenu("Help");

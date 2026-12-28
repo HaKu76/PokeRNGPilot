@@ -46,14 +46,21 @@ for field in (303,304,305,306,307,308,313,314,315,316,317,322,324,326,327,328):
 
 for game in ("ECR","ECL"):
     encounters={}
+    hordes={}
     with gzip.open(root/f"wild{game}.gz","rt",encoding="utf-8") as stream:
         for line in stream:
             row=line.rstrip("\n").split("\t")
             if row[0]=="A":
+                title=row[1]
                 fields=[int(k) for k in row[3].split(",") if k]
             else:
+                if row[2]=="Horde" and title in ("Route 114","Shoal Cave · B1F","Shoal Cave · b2f"):
+                    hordes.setdefault(title,[]).append(tuple(map(int,row[3:7])))
                 for field in fields:
                     encounters.setdefault(field,{}).setdefault(row[2],[]).append(row[3:7])
+    assert hordes["Route 114"]==[(273 if game=="ECR" else 270,9,9,35),(333,9,9,65)]
+    for title in ("Shoal Cave · B1F","Shoal Cave · b2f"):
+        assert hordes[title]==[(41,17,17,60),(363,17,17,40)]
     underwater={65,66,68,69,70}
     surface={8,12,13,14,18,19,20,21,41,42,44,45,46,48,49,51,52,132,145,146,162,164,165,210,*range(53,64)}
     for field in surface|underwater:

@@ -121,7 +121,7 @@ public partial class Pilot {
   readonly Button back,launch,apply;
   Action<uint,uint> transfer;
   uint goal,expected;
-  int previous;
+  int previous;bool previousSeed;
   bool exact,pending;
   readonly bool bot;
   readonly NumericUpDown cap=new NumericUpDown{Name="SeedCap",Minimum=3,Maximum=1000000,Value=100000,ThousandsSeparator=true};
@@ -139,9 +139,9 @@ public partial class Pilot {
     Controls.AddRange(new Control[]{multiple,cap,capTitle});
     cap.ValueChanged+=(o,e)=>{if(!pending&&!exact)FillOrigins();};
     var image=Resource(@"assets\guides\"+p.romCode+@"\seed.png");
-    if(File.Exists(image)){
+    if(GuideImages.Exists(image)){
      seedImage=StepPicture(this,()=>"Seed Bot");
-     using(var original=Image.FromFile(image))seedImage.Image=new Bitmap(original);
+     using(var original=GuideImages.Load(image))seedImage.Image=new Bitmap(original);
      seedImage.Disposed+=(o,e)=>seedImage.Image.Dispose();
     }
     multiple.CheckedChanged+=(o,e)=>RefreshChoice();
@@ -177,9 +177,10 @@ public partial class Pilot {
     int top=exact?30:63;
     seeds.SetBounds(16,top,w,exact?62:Math.Max(55,seedBottom-top));
     multiple.SetBounds(16,seedBottom+3,w,26);
-    int inset=small&&preview?108:0;
-    if(preview)seedImage.SetBounds(16,small?textTop:textTop-pic,small?99:w,pic);
-    hint.SetBounds(16+inset,textTop,w-inset,textHeight);
+    if(preview){
+     int y=small?textTop:textTop-pic;
+     ArrangeLesson(seedImage,hint,16,y,w,footer-y);
+    }else hint.SetBounds(16,textTop,w,textHeight);
     if(exact||!preview){
      details.Visible=time.Visible=exact;
      details.SetBounds(16,98,w,22);time.SetBounds(16,122,w,32);
@@ -215,7 +216,8 @@ public partial class Pilot {
   public void Open(uint target,bool manual,Action<uint,uint> use){
    if(pending)return;
    goal=target;transfer=use;exact=manual;capTitle.Visible=cap.Visible=multiple.Visible=bot&&!exact;
-   if(!Visible)previous=rail.Index;
+   if(!Visible){previous=rail.Index;previousSeed=rail.HasSeedStep;}
+   rail.ShowSeedStep(true);
    title.Text=manual?UI.T("初始 Seed","Initial seed"):UI.T("目标 Seed   ","Target seed   ")+target.ToString("X8");
    apply.Visible=!manual;
    if(!host.Visible)host.Show();
@@ -300,7 +302,7 @@ public partial class Pilot {
   }
   public void Dismiss(){
    if(bot&&pending){CancelSeed();return;}
-   if(Visible)rail.Index=previous;
+   if(Visible){rail.ShowSeedStep(previousSeed);rail.Index=previous;}
    Hide();pending=false;transfer=null;
    seeds.Enabled=apply.Enabled=launch.Enabled=back.Enabled=true;
   }
@@ -561,12 +563,13 @@ public partial class Pilot {
    yield return PrevSeed(PrevSeed(PrevSeed(v)));
   }
  }
- static IEnumerable<uint> ForwardSeeds(uint seed,uint start,int count){
+ static IEnumerable<uint> ForwardSeeds(uint seed,uint start,uint count){
   seed=AdvanceSeed(seed,start);
-  for(int i=0;i<count;i++,seed=NextSeed(seed))yield return seed;
+  for(uint i=0;i<count;i++,seed=NextSeed(seed))yield return seed;
  }
  // Local AXVJ, AXPJ and BPEJ rev 0 bag confirmations, all three starters.
  internal static string DefaultOffset(string code,int revision,int species,int options){
+  if(code=="BPGJ"&&revision==0&&species>=243&&species<=245&&options==31001)return "2";
   if(revision!=0||options!=11001)return "";
   if(code=="BPRJ"&&(species==1||species==4||species==7))return "2";
   return (code=="BPEJ"||code=="AXVJ"||code=="AXPJ")&&(species==277||species==280||species==283)?"2":"";
@@ -664,7 +667,7 @@ public partial class Pilot {
   seedLabel.SetBounds(16,54,54,29);seedBox.SetBounds(72,55,142,30);
   fromGame.SetBounds(228,53,174,31);trainerLabel.SetBounds(404,54,278,29);
   var initial=new NumericUpDown{Name="InitialAdvances",Maximum=uint.MaxValue};
-  var maximum=new NumericUpDown{Name="MaxAdvances",Minimum=1,Maximum=10000000,Value=10000000};
+  var maximum=new NumericUpDown{Name="MaxAdvances",Minimum=1,Maximum=uint.MaxValue,Value=10000000};
   bool syncInitial=true,updatingInitial=false;
   initial.ValueChanged+=(o,e)=>{if(!updatingInitial){syncInitial=false;invalidate(o,e);}};
   maximum.ValueChanged+=invalidate;
@@ -744,7 +747,7 @@ public partial class Pilot {
    species.Enabled=method.Enabled=trigger.Enabled=nature.Enabled=shiny.Enabled=find.Enabled=grid.Enabled=enabled;
   };
   run.TextChanged+=(o,e)=>enableInputs(!starterActive);
-  uint trainer=0,origin=0;
+  uint trainer=0,origin=0;bool searchTarget=false;
   bool known=false;int plannedShiny=0;
   gen.CheckedChanged+=(o,e)=>{
    foreach(var control in seedControls)control.Visible=gen.Checked;
@@ -793,7 +796,7 @@ public partial class Pilot {
   };
   EventHandler search=async (o,e)=>{
    if(busy||starterActive||fetching)return;
-   bool reverse=all.Checked;
+   bool reverse=all.Checked;searchTarget=false;
    ResultOrder.Reset(grid);
    grid.Columns[0].Text=reverse?UI.T("Seed","Seed"):UI.T("帧数","Advances");
    int[] low=new int[6],high=new int[6];
@@ -828,7 +831,7 @@ public partial class Pilot {
     if(plannedShiny!=0)shinyFilter=0;
     trainerLabel.Text=known?String.Format("TID {0:D5}    SID {1:D5}",trainer&65535,trainer>>16):
      plannedShiny!=0?UI.T("新档 · 目标","New game · ")+shiny.Text:"";
-    cursor=(reverse?(bugged?RoamerSeeds(low,high):StaticSeeds(low,high,method4,required)):ForwardSeeds(origin,(uint)initial.Value,(int)maximum.Value)).GetEnumerator();
+    cursor=(reverse?(bugged?RoamerSeeds(low,high):StaticSeeds(low,high,method4,required)):ForwardSeeds(origin,(uint)initial.Value,(uint)maximum.Value)).GetEnumerator();
    }
    if(cursor==null)return;
    guideStep(0);
@@ -875,7 +878,7 @@ public partial class Pilot {
    uint target=(uint)row.Tag;
    gen.Checked=true;shiny.SelectedIndex=0;
    if(RubySapphire||Frlg){fromGame.Checked=false;initial.Value=advance;}
-   origin=boot;showSeed(origin);
+   searchTarget=true;origin=boot;showSeed(origin);
    known=StaticTrainer.HasValue;trainer=StaticTrainer.GetValueOrDefault();
    row.Text=idDistance(origin,target).ToString();
    row.SubItems[4].Text=known?labels[ShinyType(Convert.ToUInt32(row.SubItems[1].Text,16),trainer)]:"—";
@@ -976,17 +979,17 @@ public partial class Pilot {
       if(Frlg){ChooseRs(f,origin,true,null);return;}
       note.Text=UI.T("初始 Seed 不符，请返回目标设时重启","Wrong initial seed. Restart via RTC.");return;
      }
-     uint remaining=idDistance(data[0],(uint)grid.SelectedItems[0].Tag);
-     if(remaining<=offset){note.Text=UI.T("已错过按键时机","Input time has passed");return;}
-     if(remaining>1000000){note.Text=UI.T("目标距当前 ","Target is ")+remaining+UI.T(" 帧，自动确认范围为 100 万。"," advances away. Auto limit 1,000,000.");return;}
+     uint goal=(uint)grid.SelectedItems[0].Tag;
+     uint remaining=idDistance(data[0],goal);
+     if(remaining>idDistance(origin,goal)||remaining<=offset){note.Text=UI.T("已错过按键时机","Input time has passed");return;}
     }
     string path=Path.Combine(bridgeDir,"request");
     var choice=(Encounter)species.SelectedItem;
     int options=optionsFor();
     if(!starterActive&&autoMeasuring)offset=-1;
-    string command=starterActive?"9 0 0 0 0":"7 "+grid.SelectedItems[0].Tag+" "+data[1]+" "+choice.Species+" "+options+" "+offset;
+    string command=starterActive?"9 0 0 0 0":"7 "+grid.SelectedItems[0].Tag+" "+data[1]+" "+choice.Species+" "+options+" "+offset+" "+idDistance(data[0],(uint)grid.SelectedItems[0].Tag);
     File.WriteAllText(path+".tmp",command,Encoding.ASCII);File.Move(path+".tmp",path);
-    starterActive=waitingReply=true;run.Text=monitoring?UI.T("停止监控","Stop monitor"):UI.T("停止并回退","Stop and restore");note.Text=WaitForGame;
+    waitEstimate.Reset();starterActive=waitingReply=true;run.Text=monitoring?UI.T("停止监控","Stop monitor"):UI.T("停止并回退","Stop and restore");note.Text=WaitForGame;
    }catch(IOException ex){note.Text=ex.Message;}
   };
   f.FormClosing+=(o,e)=>{
@@ -995,7 +998,10 @@ public partial class Pilot {
    if((starterActive||seedSearch!=null)&&NativeRunning){note.Text=UI.T("请先停止当前任务。","Stop the current task first.");return;}
    f.Hide();DockVisible();
   };
-  AddGuide(f,grid,species,run,offsetTitle,entries,()=>plannedShiny);
+  AddGuide(f,grid,species,run,offsetTitle,entries,()=>plannedShiny,
+   ()=>!gen.Checked||searchTarget,
+   ()=>!gen.Checked||grid.SelectedItems.Count==1&&origin<=65535&&(!loaded||GbaOrigin!=origin));
+  gen.CheckedChanged+=(o,e)=>{searchTarget=false;if(!starterActive)guideStep(0);};
   var attachedTools=staticTools;
   // Gen III party species are internal IDs. Route data uses National Dex numbers.
   var internalNames=File.ReadAllLines(Resource(@"assets\ironmon\species.txt"));
@@ -1161,7 +1167,7 @@ public partial class Pilot {
    return;
   }
   if(stage==8||stage==10){
-   starterStatus.Text=stage==8?NativeWait(left):UI.T("核对 PID 与个体值","Checking PID and IVs");
+   starterStatus.Text=stage==8?TimedWait(left):UI.T("核对 PID 与个体值","Checking PID and IVs");
    return;
   }
   if(autoMeasuring&&stage==11&&left>=0&&left<=1024){
