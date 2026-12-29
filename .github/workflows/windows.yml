@@ -131,6 +131,7 @@ jobs:
           foreach ($item in 'Dolphin/Dolphin.exe','Dolphin/QtPlugins/generic/prppilot.dll','Dolphin/Sys/Scripts/_Pilot.lua','melonDS/melonDS.exe','docs/platinum.md','PokeRNGPilot.exe','pilot_desktop.dll','pilot_pf3.dll') {
             if (!(Test-Path -LiteralPath "dist/$item")) { throw "Missing $item" }
           }
+          ./tests/portable_native.ps1 dist
       - name: Bundle latest stable Azahar and check RPC compatibility
         env:
           GITHUB_TOKEN: ${{ github.token }}

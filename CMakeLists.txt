@@ -72,9 +72,13 @@ if(WIN32)
   if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26)
     set(copy_tree copy_directory_if_different)
   endif()
+  if(MSVC)
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+    include(InstallRequiredSystemLibraries)
+  endif()
   add_custom_target(portable
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_SOURCE_DIR}/dist"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe" "$<TARGET_FILE:pilot_live>" "$<TARGET_FILE:pilot_pf3>" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat" README.md CREDITS.md "${CMAKE_SOURCE_DIR}/dist"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe" "$<TARGET_FILE:pilot_live>" "$<TARGET_FILE:pilot_pf3>" "$<TARGET_FILE_DIR:pilot_live>/nointro.dat" README.md CREDITS.md ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} "${CMAKE_SOURCE_DIR}/dist"
     COMMAND "${CMAKE_COMMAND}" -P tools/copy_assets.cmake
     COMMAND "${CMAKE_COMMAND}" -E ${copy_tree} scripts dist/scripts
     COMMAND "${CMAKE_COMMAND}" -P tools/sync_dolphin.cmake
