@@ -14,7 +14,7 @@ local function run(game,mode)
  local saves,loads,inputs={},{},{}
  local callback
  local request=rs and {16,rng[1002]>>16,rng[1001]>>16,rng[1000],0}
-  or wild and {18,rng[1000],456,10,123,75,1,1,1}
+  or wild and {18,rng[1000],456,10,123,75,1,1,1,0,1000}
   or ball and {21,rng[1000],5678,10,123,75,5,0,1}
   or {3,1234,rng[1001]>>16,1000,70}
  pilotDir="mock/"
@@ -54,7 +54,12 @@ local function run(game,mode)
  }
  io.open=function(path)
   if path=="mock/request" and request then
-   return {read=function()return table.unpack(request) end,close=function()end}
+   local cursor=1
+   return {read=function(_,...)
+    local first=cursor
+    cursor=cursor+select("#",...)
+    return table.unpack(request,first,cursor-1)
+   end,close=function()end}
   elseif path=="mock/frame" then
    return {write=function(_,s)
     local v=s:match("^%d+ %d+ %d+ %d+ %d+ (%-?%d+) ")

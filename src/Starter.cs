@@ -8,15 +8,32 @@ using System.Threading.Tasks;
 
 public partial class Pilot {
  // PokéFinder Gen III static templates. Source IDs and revisions in CREDITS.md.
- sealed class Encounter {
+ internal sealed class Encounter {
   public readonly string Category,Name;
   public readonly int Species,Ratio,Source;
+  public readonly string Site;
   public readonly string[] Abilities;
-  public Encounter(string category,string name,int species,int ratio,int source,string first,string second){
+  public Encounter(string category,string name,int species,int ratio,int source,string first,string second,string site=null){
+   Site=site;
    Abilities=new[]{"1  "+first,"2  "+second};
    Category=category;Name=name;Species=species;Ratio=ratio;Source=source;}
+  public bool FieldKecleon{get{return Species==317&&Site!=null;}}
+  public string SiteSuffix{get{return Site==null||Site=="1"?"":"-"+Site;}}
+  public string OffsetKey(int options){
+   return Species+"-"+options+(FieldKecleon?"-field":SiteSuffix);
+  }
+  public bool StepUp(string code){
+   return Species==250||code.StartsWith("BPE")&&(Species==404||Species==405);
+  }
   public override string ToString(){return Name.Split(new[]{" Lv."},StringSplitOptions.None)[0].TrimEnd();}
   public string Gender(uint pid){return Ratio==255?"—":Ratio==254||(pid&255)<Ratio?"♀":"♂";}
+ }
+ internal static readonly string[] KecleonSites={"119-1","119-2","120-1","120-2","120-3","120-4","120-5"};
+ internal static string KecleonSiteName(string site){
+  return UI.T(site.Substring(0,3)+" 号道路 ","Route "+site.Substring(0,3)+" ")+site.Substring(4);
+ }
+ internal static string FieldKecleonOffset(string code,int revision,int options){
+  return options==21001&&(MeasuredEmerald(code)&&revision==0||MeasuredRS(code,revision))?"143":"";
  }
  static readonly Encounter[] encounters={
   new Encounter(UI.T("御三家","Starters"),UI.T("菊草叶   Lv.5","Chikorita Lv.5"),152,31,1,UI.T("茂盛","Overgrow"),UI.T("茂盛","Overgrow")),
@@ -30,7 +47,7 @@ public partial class Pilot {
   new Encounter(UI.T("礼物","Gifts"),UI.T("飘浮泡泡   Lv.25","Castform Lv.25"),385,127,1,UI.T("阴晴不定","Forecast"),UI.T("阴晴不定","Forecast")),
   new Encounter(UI.T("礼物","Gifts"),UI.T("铁哑铃   Lv.5","Beldum Lv.5"),398,255,1,UI.T("恒净之躯","Clear Body"),UI.T("恒净之躯","Clear Body")),
   new Encounter(UI.T("礼物","Gifts"),UI.T("小果然的蛋   Lv.5","Wynaut Egg Lv.5"),360,127,1,UI.T("踩影","Shadow Tag"),UI.T("踩影","Shadow Tag")),
-  new Encounter(UI.T("定点","Stationary"),UI.T("变隐龙   Lv.30","Kecleon Lv.30"),317,127,2,UI.T("变色","Color Change"),UI.T("变色","Color Change")),
+  new Encounter(UI.T("定点","Stationary"),UI.T("变隐龙（大吾）   Lv.30","Kecleon (Steven) Lv.30"),317,127,2,UI.T("变色","Color Change"),UI.T("变色","Color Change")),
   new Encounter(UI.T("定点","Stationary"),UI.T("霹雳电球   Lv.25","Voltorb Lv.25"),100,255,2,UI.T("隔音","Soundproof"),UI.T("静电","Static")),
   new Encounter(UI.T("定点","Stationary"),UI.T("顽皮雷弹   Lv.30","Electrode Lv.30"),101,255,2,UI.T("隔音","Soundproof"),UI.T("静电","Static")),
   new Encounter(UI.T("定点","Stationary"),UI.T("树才怪   Lv.40","Sudowoodo Lv.40"),185,127,2,UI.T("结实","Sturdy"),UI.T("坚硬脑袋","Rock Head")),
@@ -123,26 +140,33 @@ public partial class Pilot {
   uint goal,expected;
   int previous;bool previousSeed;
   bool exact,pending;
-  readonly bool bot;
+  readonly bool bot,painting;
   readonly NumericUpDown cap=new NumericUpDown{Name="SeedCap",Minimum=3,Maximum=1000000,Value=100000,ThousandsSeparator=true};
   readonly Label capTitle=new Label{Text=UI.T("最大帧数","Max Advances"),TextAlign=ContentAlignment.MiddleLeft};
   readonly PictureBox seedImage;
+  bool Tower{get{return painting&&host==pilot.staticTools&&pilot.FieldTrip&&pilot.TravelId==4061;}}
+  bool Travel{get{return Tower||travel.Checked;}}
+  readonly CheckBox travel=new CheckBox{Name="AutoTravel",Text=UI.T("自动前往","Auto travel"),Checked=true,Visible=false};
   readonly CheckBox multiple=new CheckBox{Text=UI.T("匹配列表中任一 Seed","Match any listed seed"),Checked=true};
   Form source;
   byte[] mask;
   bool stopping;
   string runningText;
   public RsStep(Pilot p,Form parent,StepRail steps){
-   pilot=p;host=parent;rail=steps;bot=p.Frlg;Name=bot?"SeedStep":"RtcStep";
+   pilot=p;host=parent;rail=steps;painting=p.EmeraldGenerator;bot=p.Frlg||painting;if(painting){multiple.Checked=false;cap.Value=1000000;}Name=bot?"SeedStep":"RtcStep";
    ResultExport.Attach(seeds);
    if(bot){
     Controls.AddRange(new Control[]{multiple,cap,capTitle});
     cap.ValueChanged+=(o,e)=>{if(!pending&&!exact)FillOrigins();};
-    var image=Resource(@"assets\guides\"+p.romCode+@"\seed.png");
+    var image=Resource(@"assets\guides\"+p.romCode+(painting?@"\painting.png":@"\seed.png"));
     if(GuideImages.Exists(image)){
-     seedImage=StepPicture(this,()=>"Seed Bot");
+     seedImage=StepPicture(this,()=>painting?UI.T("绘画乱数","Painting RNG"):"Seed Bot");
      using(var original=GuideImages.Load(image))seedImage.Image=new Bitmap(original);
      seedImage.Disposed+=(o,e)=>seedImage.Image.Dispose();
+    }
+    if(painting){
+     Controls.Add(travel);
+     travel.CheckedChanged+=(o,e)=>{if(!pending&&Visible)FillOrigins();};
     }
     multiple.CheckedChanged+=(o,e)=>RefreshChoice();
    }
@@ -168,19 +192,23 @@ public partial class Pilot {
    int w=Width-32;
    title.SetBounds(16,0,w,26);
    if(bot){
-    bool small=h<465,preview=seedImage!=null;
-    int footer=h-(exact?55:101),textHeight=small?72:62;
-    int pic=preview?(small?66:Math.Min(158,h-405)):0;
-    int textTop=footer-textHeight;
-    int seedBottom=textTop-(small?0:pic)-(exact?6:34);
+    bool preview=seedImage!=null;
+    bool offer=!Tower&&painting&&host==pilot.staticTools&&(pilot.VoltorbTarget||pilot.FieldTrip||pilot.HasPaintingRoute);
+    int footer=h-(exact?55:101);
+    int controls=exact&&!offer?0:34;
+    int lessonHeight=Math.Min(preview?140:76,Math.Max(60,footer-controls-(exact?156:118)));
+    int seedBottom=exact?156:footer-controls-lessonHeight;
     capTitle.SetBounds(16,29,w-132,28);cap.SetBounds(Width-142,29,126,28);
     int top=exact?30:63;
     seeds.SetBounds(16,top,w,exact?62:Math.Max(55,seedBottom-top));
-    multiple.SetBounds(16,seedBottom+3,w,26);
-    if(preview){
-     int y=small?textTop:textTop-pic;
-     ArrangeLesson(seedImage,hint,16,y,w,footer-y);
-    }else hint.SetBounds(16,textTop,w,textHeight);
+    travel.Visible=offer;
+    multiple.Text=offer?UI.T("匹配任一 Seed","Any seed"):UI.T("匹配列表中任一 Seed","Match any listed seed");
+    multiple.SetBounds(16,seedBottom+3,offer?w/2:w,26);
+    travel.SetBounds(16+(exact?0:w/2),seedBottom+3,w/2,26);
+    int lessonTop=seedBottom+controls;
+    hint.TextAlign=ContentAlignment.MiddleLeft;
+    if(preview)ArrangeLesson(seedImage,hint,16,lessonTop,w,lessonHeight);
+    else hint.SetBounds(16,lessonTop,w,lessonHeight);
     if(exact||!preview){
      details.Visible=time.Visible=exact;
      details.SetBounds(16,98,w,22);time.SetBounds(16,122,w,32);
@@ -198,7 +226,7 @@ public partial class Pilot {
   void FillOrigins(){
    seeds.BeginUpdate();seeds.Items.Clear();
    // The title transition has already consumed two advances on readback.
-   foreach(uint s in exact?(IEnumerable<uint>)new[]{goal}:BootOrigins(goal,!bot,bot?3u:0u)){
+   foreach(uint s in exact?(IEnumerable<uint>)new[]{goal}:BootOrigins(goal,!bot,painting&&host==pilot.staticTools&&travel.Checked&&pilot.VoltorbTarget?(pilot.VoltorbSite==3?7500u:pilot.VoltorbSite==2?7000u:6000u):painting&&host==pilot.staticTools&&Travel&&pilot.FieldTrip?pilot.RouteMinimum:ChainPickup&&pilot.FossilTrip?4500u:painting?3000u:bot?3u:0u)){
     if(s>65535||(!bot&&RsTimes.Value[s]==default(DateTime)))continue;
     uint frames=exact?0:idDistance(s,goal);
     if(bot&&!exact&&frames>cap.Value)break;
@@ -224,6 +252,62 @@ public partial class Pilot {
    Arrange();Show();BringToFront();rail.Index=1;host.Activate();
    FillOrigins();seeds.Focus();
   }
+  bool ChainPickup{get{return Travel&&painting&&host==pilot.staticTools&&MeasuredEmerald(pilot.romCode)&&pilot.romRevision==0&&(Tower||pilot.HasPaintingRoute);}}
+  string VoltorbHint(){
+   if(pilot.VoltorbGone)return UI.T("这只霹雳电球已不在，请返回选择其他点位。","This Voltorb is gone. Choose another site.");
+   if(!travel.Checked)return UI.T("命中 Seed 后暂停。按 P 恢复，手动到对应精灵球前。","Paused on hit. Press P and travel to the Poké Ball.");
+   int steps=pilot.VoltorbSteps;
+   int n;
+   string row=pilot.latestGbaReport==null?null:Array.Find(pilot.latestGbaReport,s=>s.StartsWith("painting-repel "));
+   if(row==null||!int.TryParse(row.Substring(15),out n)||n==0)
+    return UI.T("先在画前使用黄金喷雾。\n菜单选宝可梦，面向画。","Use Max Repel at the painting. Highlight Pokémon and face the painting.");
+   if(n<=steps)return String.Format(UI.T("喷雾剩 {0} 步，自动前往至少需 {1} 步。","Repel left: {0}. Auto travel needs {1} steps."),n,steps+1);
+   if(!ChainPickup)return UI.T("检查入口。队首 Lv.36 以上，秘传仅飞翔、冲浪（按此顺序）。","Check door. Lead Lv.36+, HMs Fly then Surf.");
+   return String.Format(UI.T("喷雾剩 {0} 步，路线约 {1} 步。\n菜单选宝可梦，面向画。","Repel: {0} left, route: {1}. Highlight Pokémon. Face painting."),n,steps);
+  }
+  string FieldHint(){
+   if(Tower)return UI.T("出馆后暂停。进塔前走完旧喷雾，到 1 楼入口再用黄金喷雾。","Pauses outside. Let Repel wear off before entering. Use Max Repel at the 1F entrance.");
+   if(!Travel)return UI.T("命中 Seed 后暂停，按 P 后自行前往。","Pauses on a match. Press P and travel manually.");
+   if(pilot.LegendTrip)return LegendHint();
+   if(pilot.IslandTrip&&!pilot.FieldReady)return UI.T("请检查航线和船票。首次出示船票时，取消自动前往，手动乘船。","Check the route and tickets. For first-time ticket dialogue, turn off Auto travel and board manually.");
+   if(pilot.TravelId==1511)return UI.T("自动选择航线并追踪梦幻，请勿按键。","Automatically sails and chases Mew. Do not press buttons.");
+   if(pilot.IslandTrip)return UI.T("自动选择航线并前往目标。请勿按键。","Chooses the ferry and travels to the target. Do not press buttons.");
+   if(pilot.TravelId==1851)return UI.T("登录吼吼鲸喷壶，解锁对战开拓区。首位秘传仅飞翔，菜单选宝可梦。","Register Wailmer Pail. Unlock Battle Frontier. Lead HM Fly only. Highlight Pokémon.");
+   if(pilot.routeSpecies()==101)return UI.T("先清水舰队基地。画前用黄金喷雾，首位 Lv.36 以上，队伍带冲浪。","Clear Aqua Hideout. Use Max Repel. Lead Lv.36+. Bring Surf.");
+   if(pilot.JohtoTrip)return UI.T("研究所可领取，队伍留空位。首位秘传仅飞翔，菜单选宝可梦。","Unlock the lab gift. Leave a slot. Lead HM Fly only. Highlight Pokémon.");
+   if(pilot.TravelSite==5||pilot.TravelSite==7)return UI.T("画前使用黄金喷雾，首位 Lv.36 以上。步行前往，先清沿途训练家。","Use Max Repel. Lead Lv.36+. Clear trainers on the walking route.");
+   return (pilot.TravelSite==1?"":UI.T("画前用黄金喷雾，首位 Lv.36 以上。","Max Repel, lead Lv.36+. "))+UI.T("首位秘传仅飞翔，菜单选宝可梦。","Lead HM Fly only. Highlight Pokémon.");
+  }
+  string LegendHint(){
+   int id=pilot.TravelId;
+   if(pilot.FieldReady)return id==4031?UI.T("步行前往古代坟墓。先清沿途训练家。","Walk to Ancient Tomb. Clear trainers first."):
+    UI.T("菜单光标停在宝可梦，面向画，勿按 A。","Highlight Pokémon. Face the painting. Do not press A.");
+   string[] log=pilot.latestGbaReport??new string[0];
+   int loc=0;
+   if(id==4041||id==4051){
+    var info=Array.Find(log,s=>s.StartsWith("weather-route "));
+    if(info!=null)int.TryParse(info.Split(' ')[1],out loc);
+    if(loc==0||(loc<=8)!=(id==4051))return UI.T("先到天气研究所确认目标天气，再回画前。","Check the weather at the Weather Institute before returning.");
+   }
+   if(Array.IndexOf(log,"painting-repel 250")<0)return UI.T("画前使用黄金喷雾。先清沿途训练家。","Use Max Repel here. Clear trainers first.");
+   switch(id){
+    case 4011:return UI.T("解开机关，带ＧＯＧＯ护目镜。首位会飞翔。","Solve the puzzle. Bring Go-Goggles and lead with Fly.");
+    case 4021:return UI.T("解开机关。首位按顺序带飞翔、冲浪。","Solve the puzzle. Lead with Fly then Surf.");
+    case 4031:return UI.T("先解开古代坟墓机关。首位 Lv.36 以上。","Open Ancient Tomb. Lead Lv.36+.");
+
+   }
+   if(loc==4)return UI.T("登录音速自行车。首位飞翔、冲浪。","Register Mach Bike. Lead with Fly then Surf.");
+   if(loc==5)return UI.T("检查 116 号道路的特殊强化是否已拾取。","Collect X Special on Route 116 first.");
+   if(loc==1)return UI.T("首位带飞翔、冲浪、攀瀑。检查天气。","Lead with Fly, Surf and Waterfall. Check weather.");
+   return loc>8?UI.T("首位带飞翔、冲浪、潜水。检查天气。","Lead with Fly, Surf and Dive. Check weather."):
+    UI.T("检查天气。首位带飞翔、冲浪。","Check weather. Lead with Fly then Surf.");
+  }
+  string lastTravelHint;
+  internal void RefreshTravel(){
+   if(!Visible||pending||!painting||host!=pilot.staticTools||!pilot.VoltorbTarget&&!pilot.FieldTrip)return;
+   var text=pilot.FieldTrip?FieldHint()+pilot.FieldReady:VoltorbHint();
+   if(lastTravelHint!=text){lastTravelHint=text;RefreshChoice();}
+  }
   void RefreshChoice(){
    apply.Enabled=launch.Enabled=!pending&&seeds.SelectedItems.Count==1;
    if(!launch.Enabled)return;
@@ -231,8 +315,9 @@ public partial class Pilot {
    if(bot){
     details.Text=UI.T("当前选择   初始 Seed","Selected initial seed");
     time.Text=expected.ToString("X4")+(exact?"":"    "+seeds.SelectedItems[0].SubItems[1].Text+UI.T(" 帧"," advances"));
-    hint.Text=UI.T("在「继续游戏」菜单或标题画面开始。自动尝试按 A，命中即暂停。","Start at Continue or the title screen. The bot presses A and pauses on a match.");
-    launch.Text=!pilot.NativeRunning?UI.T("启动游戏","Start game"):UI.T("开始刷 Seed","Start Seed Bot");
+    hint.Text=painting&&host==pilot.staticTools&&pilot.VoltorbTarget?VoltorbHint():painting&&host==pilot.staticTools&&pilot.FieldTrip?FieldHint():ChainPickup?UI.T("面向画，首位只带飞翔一项秘传招式。菜单选宝可梦，队伍留空位。","Face the painting. Lead with Fly as the only HM. Highlight Pokémon. Leave a slot."):painting?UI.T("在画前存档，面向画，勿按 A。\n选帧数足够赶路的 Seed。","Save facing the painting. Don’t press A. Allow time to travel."):UI.T("在「继续游戏」菜单或标题画面开始。自动尝试按 A，命中即暂停。","Start at Continue or the title screen. The bot presses A and pauses on a match.");
+    if(pilot.NativeRunning&&painting&&host==pilot.staticTools&&(pilot.VoltorbGone||Travel&&(pilot.FieldTrip&&!Tower&&!pilot.FieldReady||pilot.VoltorbTarget&&!pilot.VoltorbTrip)))launch.Enabled=false;
+    launch.Text=!pilot.NativeRunning?UI.T("启动游戏","Start game"):Tower?UI.T("查看画作并出会场","View painting and exit"):ChainPickup&&(pilot.FieldBattle||pilot.VoltorbTrip)?UI.T("查看画作并遇敌","View painting and encounter"):ChainPickup?UI.T("查看画作并领取","View painting and collect"):painting?UI.T("查看画作","View painting"):UI.T("开始刷 Seed","Start Seed Bot");
     return;
    }
    details.Text=UI.T("模拟器启动时间","Emulator boot time");
@@ -256,15 +341,15 @@ public partial class Pilot {
    try{
     if(File.Exists(Path.Combine(dir,"request"))||File.Exists(Path.Combine(dir,"tid-pending")))return;
     Atomic(Path.Combine(dir,"seed-"+job+".mask"),mask);
-    Atomic(Path.Combine(dir,"tid-pending"),Encoding.ASCII.GetBytes("23 "+job+" 0 0 0"));
+    Atomic(Path.Combine(dir,"tid-pending"),Encoding.ASCII.GetBytes("23 "+job+(ChainPickup?" 1 "+pilot.routeSpecies()+" 0":" 0 0 0")));
    }catch(IOException ex){hint.Text=ex.Message;return;}
    source=host==pilot.staticTools?pilot.starterWindow:(Form)pilot.field;
    source.Enabled=false;pilot.seedSearch=this;pilot.busy=pending=true;stopping=false;
    pilot.RefreshButtons();
-   seeds.Enabled=apply.Enabled=launch.Enabled=cap.Enabled=multiple.Enabled=false;
+   travel.Enabled=seeds.Enabled=apply.Enabled=launch.Enabled=cap.Enabled=multiple.Enabled=false;
    back.Text=UI.T("停止回退","Restore");launch.Text=UI.T("正在刷 Seed","Searching");
-   runningText=UI.T("正在识别标题或继续游戏菜单…","Checking title or Continue…");PauseHint();
-   pilot.StartWorkers(job,0,pilot.staticPath,dir,mask);
+   runningText=painting?UI.T("正在试按并回退…","Calibrating…"):UI.T("正在识别标题或继续游戏菜单…","Checking title or Continue…");PauseHint();
+   if(!painting)pilot.StartWorkers(job,0,pilot.staticPath,dir,mask);
   }
   void CancelSeed(){
    if(stopping)return;
@@ -280,7 +365,7 @@ public partial class Pilot {
   }
   public void ProgressSeed(long tries,uint last){
    if(stopping)return;
-   runningText=UI.T("前台尝试 ","Live attempts ")+tries.ToString("N0")+"    Seed "+last.ToString("X4");
+   runningText=Tower&&last==uint.MaxValue?UI.T("已命中 Seed，正在出会场…","Seed matched. Leaving the hall…"):painting?UI.T("距按 A 还剩 ","Until A: ")+last.ToString("N0")+UI.T(" 模拟帧"," frames"):UI.T("前台尝试 ","Live attempts ")+tries.ToString("N0")+"    Seed "+last.ToString("X4");
    PauseHint();
   }
   public void EndSeed(int phase,uint hit){
@@ -288,14 +373,31 @@ public partial class Pilot {
    if(!source.IsDisposed)source.Enabled=true;
    pilot.RefreshButtons();
    if(IsDisposed)return;
-   back.Text=UI.T("上一步","Back");cap.Enabled=multiple.Enabled=seeds.Enabled=true;RefreshChoice();
+   back.Text=UI.T("上一步","Back");travel.Enabled=cap.Enabled=multiple.Enabled=seeds.Enabled=true;RefreshChoice();
+   if(phase==-25){hint.Text=UI.T("未能走出会场，已回退。请在图示位置面向画。","Exit failed. Restored. Face the painting as shown.");return;}
+   if(phase==-24){hint.Text=UI.T("请先把对应化石交给得文公司研究员，暂不领取。","Give the matching fossil to Devon first. Leave it unclaimed.");return;}
    if(phase==-3){hint.Text=UI.T("即时状态不可用，请重新进入继续游戏菜单。","State unavailable. Return to Continue.");return;}
-   if(phase!=24||hit>65535||mask[hit]==0||pilot.GbaOrigin!=hit){
-    hint.Text=phase==-2?UI.T("已回退到开始前的画面","Starting state restored"):
+   if((phase!=24&&phase!=32)||hit>65535||mask[hit]==0||pilot.GbaOrigin!=hit){
+    hint.Text=painting&&phase!=-2?UI.T("未确认 Seed 已重置，已回退。请面向画。","No reseed. Restored. Face the painting."):phase==-2?UI.T("已回退到开始前的画面","Starting state restored"):
      UI.T("未确认初始 Seed，请从标题或继续游戏菜单重试。","No seed confirmed. Retry at the title or Continue.");return;
    }
+   bool tower=Tower;
    expected=hit;FinishChoice();
    string msg="Seed "+hit.ToString("X4")+String.Format(UI.T(" 已命中，游戏已暂停。按 {0} 恢复后选择「继续游戏」"," matched. Paused. Press {0}, then select Continue."),BindForm.DisplayKey(pilot.keys[11]));
+   if(painting)msg=String.Format(UI.T("Seed {0:X4} 已命中，游戏已暂停。\n按 {1} 继续赶路，勿软复位。","Seed {0:X4} matched. Paused.\nPress {1} to travel. Do not reset."),hit,BindForm.DisplayKey(pilot.keys[11]));
+   pilot.paintingTrip=phase==32&&ChainPickup;
+   pilot.towerSegment=pilot.paintingTrip&&tower?2:0;
+   if(pilot.towerSegment==2){
+    pilot.towerStart=hit;
+    pilot.guideStep(1);
+    pilot.starterStatus.Text=pilot.towerPause=String.Format(UI.T("已出馆并暂停，按 {0} 继续。勿软复位。","Outside. Paused. Press {0} to resume. Do not reset."),BindForm.DisplayKey(pilot.keys[11]));
+    return;
+   }
+   if(pilot.paintingTrip){
+    pilot.guideStep(1);
+    pilot.startPaintingTrip();
+    return;
+   }
    pilot.seedNotice=msg;
    if(host==pilot.staticTools){pilot.guideStep(1);pilot.starterStatus.Text=msg;}
    else pilot.field.RunStatus.Text=msg;
@@ -333,6 +435,88 @@ public partial class Pilot {
    if(host==pilot.staticTools)pilot.guideStep(1);
   }
  }
+ // Both Emerald searchers opt in. Unknown progress still allows offline planning.
+ static CheckBox PaintingChoice(){
+  return new CheckBox{Name="UsePainting",Text=UI.T("绘画乱数","Painting RNG"),Checked=true,AutoSize=true,Visible=false};
+ }
+ bool PaintingAvailable(int species){
+  if(species==317&&(routeSite==null||routeSite()==null))return false;
+  if(species==277||species==280||species==283||species==385)return false;
+  if(latestGbaReport==null)return true;
+  string progress=Array.Find(latestGbaReport,line=>line.StartsWith("emerald-progress "));
+  if(species==317&&(AtStevenBridge()||progress!=null&&progress.EndsWith(" 0")))return false;
+  return progress==null||progress.StartsWith("emerald-progress 1 ")||Array.IndexOf(latestGbaReport,"layout 105")>=0;
+ }
+ uint CurrentSearchOrigin(uint goal){
+  if(!loaded)return 0;
+  return idDistance(data[0],goal)>idDistance(GbaOrigin,goal)?data[0]:GbaOrigin;
+ }
+ bool paintingTrip;
+ string towerPause;
+ Action refreshTower;
+ int towerSegment;
+ uint towerTarget,towerStart;
+ int TowerRepel{
+  get{
+   string row=latestGbaReport==null?null:Array.Find(latestGbaReport,line=>line.StartsWith("painting-repel "));
+   int n;
+   return row!=null&&int.TryParse(row.Substring(15),out n)?n:-1;
+  }
+ }
+ string TowerHint(){
+  var entry=latestGbaReport==null?null:Array.Find(latestGbaReport,line=>line.StartsWith("tower-entry "));
+  int steps=TowerRepel;
+  if(entry=="tower-entry 0")return UI.T("关闭菜单，保持原位。点击自动爬塔。","Close the menu. Stay here and click Auto climb.");
+  if(entry=="tower-entry 4")return UI.T("队首需达到 Lv.40。","Lead must be Lv.40+.");
+  if(entry=="tower-entry 2"||entry=="tower-entry 3"){
+   if(steps==0)return UI.T("在这里使用黄金喷雾，再骑音速自行车。","Use Max Repel here, then ride the Mach Bike.");
+   if(steps<177)return UI.T("爬塔至少需 177 步。先到塔外走完旧喷雾，再回图中位置用黄金喷雾。","Need 177 steps. Walk off Repel outside, then return here and use Max Repel.");
+   return UI.T("喷雾步数足够，骑上音速自行车。","Repel is sufficient. Ride the Mach Bike.");
+  }
+  return UI.T("前往天空之柱。进塔前走完旧喷雾，到 1 楼地垫左格再用黄金喷雾。","Go to Sky Pillar. Walk off Repel outside. Use Max Repel on the left entrance tile on 1F.");
+ }
+
+ Func<int> routeSpecies;
+ Func<string> routeSite;
+ bool VoltorbTarget{get{return routeSpecies!=null&&routeSpecies()==100&&MeasuredEmerald(romCode)&&romRevision==0;}}
+ int VoltorbSite{get{return routeSite()!=null&&routeSite()=="3"?3:routeSite()=="2"?2:1;}}
+ int VoltorbSteps{get{return VoltorbSite==3?210:VoltorbSite==2?184:177;}}
+ bool VoltorbGone{get{return VoltorbTarget&&latestGbaReport!=null&&Array.IndexOf(latestGbaReport,"voltorb-gone "+VoltorbSite)>=0;}}
+ bool VoltorbTrip{get{return VoltorbTarget&&latestGbaReport!=null&&Array.IndexOf(latestGbaReport,"voltorb-ready "+VoltorbSite)>=0;}}
+ int TravelSite{get{
+  string site=routeSite==null?null:routeSite();
+  if(routeSpecies!=null&&routeSpecies()==317)return Array.IndexOf(KecleonSites,site)+1;
+  return site=="3"?3:site=="2"?2:1;
+ }}
+ int TravelId{get{return routeSpecies==null?0:routeSpecies()*10+TravelSite;}}
+ bool KecleonTrip{get{return TravelId>=3171&&TravelId<=3177;}}
+ bool JohtoTrip{get{return TravelId==1521||TravelId==1551||TravelId==1581;}}
+ bool IslandTrip{get{return TravelId==1511||TravelId==4071||TravelId==4081||TravelId==4101||TravelId==2491||TravelId==2501;}}
+ uint RouteMinimum{get{
+  switch(TravelId){
+   case 4011:return 5300;
+   case 4021:return 5500;
+   case 4031:return 5000;
+   case 4041:case 4061:return 9500;
+   case 4051:return 6000;
+   case 4071:case 4081:return 4800;
+   case 4101:return 6200;
+   case 2491:return 9000;
+   case 2501:return 7500;
+   case 1511:return 5500;
+   case 1851:return 4300;
+   case 1011:case 1012:return 7000;
+  }
+  return JohtoTrip?3500u:TravelSite>=3?6000u:3000u;
+ }}
+ bool LegendTrip{get{return TravelId>=4011&&TravelId<=4061;}}
+ bool FieldBattle{get{return LegendTrip||KecleonTrip||IslandTrip||TravelId==1851||TravelId==1011||TravelId==1012;}}
+ bool FieldTrip{get{return MeasuredEmerald(romCode)&&romRevision==0&&(FieldBattle||JohtoTrip);}}
+ bool FieldReady{get{return FieldTrip&&latestGbaReport!=null&&Array.IndexOf(latestGbaReport,"travel "+TravelId)>=0;}}
+ bool AtStevenBridge(){return latestGbaReport!=null&&Array.IndexOf(latestGbaReport,"layout 36")>=0&&Array.Exists(latestGbaReport,line=>line.StartsWith("player-tile 13 16 "));}
+ bool FossilTrip{get{return routeSpecies!=null&&(routeSpecies()==388||routeSpecies()==390);}}
+ bool HasPaintingRoute{get{return routeSpecies!=null&&(FieldReady||VoltorbTrip||MeasuredEmerald(romCode)&&romRevision==0&&(routeSpecies()==398||routeSpecies()==360||FossilTrip));}}
+ Action startPaintingTrip;
  RsStep staticRtc;
  void ChooseRs(Form owner,uint target,bool exact,Action<uint,uint> apply){
   var panel=owner==starterWindow?staticRtc:((FieldWindow)owner).rtc;
@@ -345,8 +529,28 @@ public partial class Pilot {
    }
    ChooseRs(owner,value,true,null);
  }
- Encounter[] StaticTable(){
-  if(!Frlg&&!RubySapphire)return encounters;
+ internal static Encounter[] StaticTableFor(string romCode){
+  if(romCode.StartsWith("BPE")){
+   var list=new List<Encounter>();
+   foreach(var item in encounters){
+    if(item.Species==101){
+     foreach(string site in new[]{"1","2"})
+      list.Add(new Encounter(item.Category,UI.T("顽皮雷弹 ","Electrode ")+site+"   Lv.30",101,255,2,UI.T("隔音","Soundproof"),UI.T("静电","Static"),site));
+     continue;
+    }
+    if(item.Species==100){
+     string name=UI.T("霹雳电球","Voltorb");
+     foreach(string site in new[]{"1","2","3"})
+      list.Add(new Encounter(name,name+" "+site+"   Lv.25",100,255,2,UI.T("隔音","Soundproof"),UI.T("静电","Static"),site));
+     continue;
+    }
+    list.Add(item);
+    if(item.Species==317)foreach(string site in KecleonSites)
+     list.Add(new Encounter(UI.T("变隐龙","Kecleon"),KecleonSiteName(site)+"   Lv.30",317,127,2,UI.T("变色","Color Change"),UI.T("变色","Color Change"),site));
+   }
+   return list.ToArray();
+  }
+  if(!romCode.StartsWith("BPR")&&!romCode.StartsWith("BPG")&&!romCode.StartsWith("AX"))return encounters;
   string dir=Resource(@"assets\gen3");
   string suffix=UI.English?"_en.txt":"_zh.txt";
   var names=File.ReadAllLines(Path.Combine(dir,"species"+suffix));
@@ -357,8 +561,17 @@ public partial class Pilot {
    var fields=line.Split();
    if(!fields[0].Contains(romCode.Substring(0,3)))continue;
    int cat=int.Parse(fields[1]),n=int.Parse(fields[2]);
-   result.Add(new Encounter(categories[cat],names[n-1]+"   Lv."+fields[4],int.Parse(fields[3]),int.Parse(fields[5]),
-    cat<4?1:cat==7?3:2,abilities[int.Parse(fields[6])-1],abilities[int.Parse(fields[7])-1]));
+   int count=cat==4&&n==100?3:cat==4&&(n==101||n==143)?2:1;
+   for(int site=1;site<=count;site++){
+    string label=names[n-1]+(count==1?"":" "+site);
+    if(n==143)label=names[n-1]+UI.T(site==1?"（12 号道路）":"（16 号道路）",site==1?" (Route 12)":" (Route 16)");
+    if(n==352)label+=UI.T("（大吾）"," (Steven)");
+    result.Add(new Encounter(n==100&&count>1?names[n-1]:categories[cat],label+"   Lv."+fields[4],int.Parse(fields[3]),int.Parse(fields[5]),
+     cat<4?1:cat==7?3:2,abilities[int.Parse(fields[6])-1],abilities[int.Parse(fields[7])-1],count==1?null:site.ToString()));
+   }
+   if(n==352)foreach(string site in KecleonSites)
+    result.Add(new Encounter(names[n-1],KecleonSiteName(site)+"   Lv."+fields[4],317,int.Parse(fields[5]),2,
+     abilities[int.Parse(fields[6])-1],abilities[int.Parse(fields[7])-1],site));
   }
   return result.ToArray();
  }
@@ -567,12 +780,80 @@ public partial class Pilot {
   seed=AdvanceSeed(seed,start);
   for(uint i=0;i<count;i++,seed=NextSeed(seed))yield return seed;
  }
- // Local AXVJ, AXPJ and BPEJ rev 0 bag confirmations, all three starters.
+ // Only revisions with measured waiting positions have built-in offsets.
+ static bool MeasuredRS(string code,int revision){
+  return code!=null&&code.Length==4&&(code.StartsWith("AXP")||code.StartsWith("AXV"))&&
+   "JEDFSI".IndexOf(code[3])>=0&&revision>=0&&revision<=(code[3]=='E'?2:0);
+ }
+ internal static bool MeasuredEmerald(string code){
+  return code!=null&&code.Length==4&&code.StartsWith("BPE")&&"JEDFSI".IndexOf(code[3])>=0;
+ }
  internal static string DefaultOffset(string code,int revision,int species,int options){
-  if(code=="BPGJ"&&revision==0&&species>=243&&species<=245&&options==31001)return "2";
+  if(code!=null&&code.Length==4&&"JEDFSI".IndexOf(code[3])>=0&&revision>=0){
+   bool kanto=code.StartsWith("BPR")||code.StartsWith("BPG");
+   if(MeasuredRS(code,revision)){
+    bool ruby=code.StartsWith("AXV");
+    if(options==11001){
+     if(species==277||species==280||species==283)return "2";
+     if(species==360||species==385||species==388||species==390||species==398)return code[3]=='J'?"164":"166";
+    }
+    if(options==31001&&species==(ruby?408:407))return "2";
+    if(options==21001){
+     if(species==100||species==101||species==406)return "3";
+     if(species>=401&&species<=403)return "56";
+     if(species==317)return "146";
+     if(species==(ruby?405:404))return "654";
+     if(species==(ruby?407:408))return ruby?"404":"431";
+    }
+   }
+   if(kanto&&revision<=(code[3]=='E'?1:0)){
+    if(options==11001){
+     switch(species){
+      case 106:case 107:return "5";
+      case 133:return "3";
+      case 1:case 4:case 7:case 129:case 131:case 138:case 140:case 142:case 175:
+      case 35:case 63:case 137:case 147:return "2";
+     }
+     if(species==(code.StartsWith("BPR")?123:127))return "2";
+    }
+    if(options==31001&&species>=243&&species<=245)return "2";
+    if(species==250&&options==21064)return "377";
+    if(options==21001){
+     if(species==101||species>=144&&species<=146)return "3";
+     if(species==143||species==150)return "2";
+     if(species==97)return "85";
+     if(species==410)return "500";
+     if(species==249)return "275";
+    }
+   }
+  }
+  if(MeasuredEmerald(code)&&revision==0){
+   if(species==101&&options==21001)return "3";
+   if(species==401&&options==21001)return "102";
+   if(species==402&&options==21001)return "102";
+   if(species==403&&options==21001)return "78";
+   if(species==406&&options==21001)return "95";
+   if(species==407&&options==31001)return "2";
+   if(species==408&&options==31001)return "2";
+   if(species==152&&options==11001)return "2";
+   if(species==155&&options==11001)return "2";
+   if(species==158&&options==11001)return "2";
+   if(species==404&&options==21064)return "283";
+   if(species==405&&options==21064)return "287";
+   if(species==185&&options==21001)return "51";
+   if(species==407&&options==21001)return "404";
+   if(species==408&&options==21001)return "431";
+   if(species==151&&options==21001)return "108";
+   if(species==410&&options==21001)return "500";
+   if(species==249&&options==21001)return "275";
+   if(species==250&&options==21064)return "377";
+  }
+  if(MeasuredEmerald(code)&&revision==0&&species==100&&options==21001)return "3";
+  if(MeasuredEmerald(code)&&revision==0&&species==317&&options==21001)return "146";
   if(revision!=0||options!=11001)return "";
-  if(code=="BPRJ"&&(species==1||species==4||species==7))return "2";
-  return (code=="BPEJ"||code=="AXVJ"||code=="AXPJ")&&(species==277||species==280||species==283)?"2":"";
+  if(MeasuredEmerald(code)&&species==360)return "164";
+  if(MeasuredEmerald(code)&&(species==385||species==388||species==390||species==398))return "2";
+  return MeasuredEmerald(code)&&(species==277||species==280||species==283)?"2":"";
  }
  internal void OpenStarter(){
   if(PairBusy||seedSearch!=null)return;
@@ -594,7 +875,7 @@ public partial class Pilot {
   Attach(starterWindow);starterWindow.Show();staticTools.Show();DockVisible();
  }
  void BuildStarter(){
-  var entries=StaticTable();
+  var entries=StaticTableFor(romCode);
   var f=starterWindow=new Form{Text=Library.GameName(romCode.Substring(0,3))+UI.T("定点乱数"," Static Encounters"),Icon=Icon,ClientSize=new Size(700,650),Font=new Font("Microsoft YaHei UI",10),BackColor=Color.White,StartPosition=FormStartPosition.CenterScreen};
   f.MinimumSize=new Size(590,f.Height);
   var category=new ComboBox{Name="Category",DropDownStyle=ComboBoxStyle.DropDownList};
@@ -603,7 +884,7 @@ public partial class Pilot {
   species.Name="Species";
   var method=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
   method.Items.AddRange(new[]{"Method 1","Method 4"});method.SelectedIndex=0;
-  var trigger=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+  var trigger=new ComboBox{Name="Trigger",DropDownStyle=ComboBoxStyle.DropDownList};
   trigger.Items.AddRange(new[]{UI.T("按 A","Press A"),UI.T("向上","Up"),UI.T("向下","Down"),UI.T("向左","Left"),UI.T("向右","Right")});trigger.SelectedIndex=0;
   int[] keys={1,64,128,32,16};
   var shiny=new ComboBox{Name="Shiny",AccessibleName=UI.T("异色","Shiny"),DropDownStyle=ComboBoxStyle.DropDownList};
@@ -698,6 +979,9 @@ public partial class Pilot {
    syncInitial=fromGame.Checked;seedBox.ReadOnly=fromGame.Checked;invalidate(o,e);refreshSeed();
    if(!fromGame.Checked){seedBox.Focus();seedBox.SelectAll();}
   };
+  fromGame.Click+=async (o,e)=>{
+   if(fromGame.Checked&&loaded&&await ReadGbaFrame(f)&&fromGame.Checked)refreshSeed();
+  };
   var genderFilter=new ComboBox{Name="Gender",DropDownStyle=ComboBoxStyle.DropDownList,DropDownWidth=150};
   genderFilter.Items.AddRange(new[]{UI.T("任意","Any"),"♂","♀",UI.T("无性别","Genderless")});
   genderFilter.SelectedIndex=0;genderFilter.SelectedIndexChanged+=invalidate;
@@ -715,6 +999,8 @@ public partial class Pilot {
   minPower.ValueChanged+=invalidate;maxPower.ValueChanged+=invalidate;
   species.SelectedIndexChanged+=(o,e)=>{
    var selected=species.SelectedItem as Encounter;
+   if(selected!=null&&(MeasuredEmerald(romCode)&&romRevision==0||Frlg||RubySapphire))
+    trigger.SelectedIndex=selected.StepUp(romCode)?1:0;
    level.Text=selected==null?"":selected.Name.Substring(selected.Name.LastIndexOf("Lv.",StringComparison.Ordinal)+3);
    ability.Items.Clear();ability.Items.Add(UI.T("任意","Any"));
    if(selected!=null)ability.Items.AddRange(selected.Abilities);
@@ -748,6 +1034,18 @@ public partial class Pilot {
   };
   run.TextChanged+=(o,e)=>enableInputs(!starterActive);
   uint trainer=0,origin=0;bool searchTarget=false;
+  var paint=PaintingChoice();
+  Func<bool> canPaint=()=>EmeraldGenerator&&species.SelectedItem is Encounter&&((Encounter)species.SelectedItem).Source!=3&&PaintingAvailable(((Encounter)species.SelectedItem).Species);
+  Func<bool> usePaint=()=>paint.Checked&&canPaint();
+  Action updatePainting=()=>{
+   if(!EmeraldGenerator||starterActive||seedSearch!=null)return;
+   bool available=canPaint();
+   paint.Visible=available&&(all.Checked||searchTarget);
+
+  };
+  all.CheckedChanged+=(o,e)=>updatePainting();
+  species.SelectedIndexChanged+=(o,e)=>updatePainting();
+  refreshSeed+=updatePainting;
   bool known=false;int plannedShiny=0;
   gen.CheckedChanged+=(o,e)=>{
    foreach(var control in seedControls)control.Visible=gen.Checked;
@@ -790,13 +1088,14 @@ public partial class Pilot {
    if(grid.SelectedItems.Count!=1||starterActive||fetching||!all.Checked)return;
    uint target=(uint)grid.SelectedItems[0].Tag;
    if(plannedShiny!=0){note.Text=UI.T("双击结果检索目标 TID/SID","Double-click to find IDs");return;}
+   if(usePaint()){note.Text=UI.T("双击目标选择初始 Seed","Double-click to choose an initial seed");return;}
    if(Frlg){note.Text=UI.T("双击目标选择初始 Seed 并自动刷取","Double-click to choose an initial seed and run Seed Bot");return;}
    if(RubySapphire){note.Text=UI.T("双击结果选择初始 Seed 和启动时间","Double-click to select initial seed and RTC");return;}
    note.Text=UI.T("帧数 ","Advances ")+idDistance(loaded?GbaOrigin:0,target)+(loaded?UI.T("    距当前 ","    Remaining ")+idDistance(data[0],target):"");
   };
   EventHandler search=async (o,e)=>{
    if(busy||starterActive||fetching)return;
-   bool reverse=all.Checked;searchTarget=false;
+   bool reverse=all.Checked;searchTarget=false;updatePainting();
    ResultOrder.Reset(grid);
    grid.Columns[0].Text=reverse?UI.T("Seed","Seed"):UI.T("帧数","Advances");
    int[] low=new int[6],high=new int[6];
@@ -870,22 +1169,41 @@ public partial class Pilot {
    note.Text=(reverse?(known?String.Format("TID {0:D5}    SID {1:D5}    ",trainer&65535,trainer>>16):UI.T("未指定 ID    ","No IDs    ")):"")+
     (done?rows.Count+UI.T(" 条"," results"):UI.T("仅显示前 10,000 条","First 10,000 only"));
   };
-  find.Click+=search;
+  find.Click+=async (o,e)=>{
+   if(!all.Checked&&fromGame.Checked&&loaded&&!fetching&&!await ReadGbaFrame(f))return;
+   search(o,e);
+  };
   grid.SelectedIndexChanged+=(o,e)=>{if(staticRtc!=null&&staticRtc.Visible)staticRtc.Dismiss();};
   setStaticOrigin=(boot,advance)=>{
    if(grid.SelectedItems.Count!=1)return;
    var row=(ListViewItem)grid.SelectedItems[0].Clone();
    uint target=(uint)row.Tag;
    gen.Checked=true;shiny.SelectedIndex=0;
-   if(RubySapphire||Frlg){fromGame.Checked=false;initial.Value=advance;}
-   searchTarget=true;origin=boot;showSeed(origin);
+   if(RubySapphire||Frlg||EmeraldGenerator){fromGame.Checked=false;initial.Value=advance;}
+   searchTarget=!EmeraldGenerator||usePaint();origin=boot;showSeed(origin);updatePainting();
    known=StaticTrainer.HasValue;trainer=StaticTrainer.GetValueOrDefault();
    row.Text=idDistance(origin,target).ToString();
    row.SubItems[4].Text=known?labels[ShinyType(Convert.ToUInt32(row.SubItems[1].Text,16),trainer)]:"—";
    ResultOrder.Reset(grid);grid.Items.Clear();grid.Items.Add(row);row.Selected=true;
-   if(Frlg)note.Text="Seed "+origin.ToString("X4")+"    "+UI.T("帧数 ","Advances ")+advance.ToString("N0");
+   if(Frlg||EmeraldGenerator)note.Text="Seed "+origin.ToString("X4")+"    "+UI.T("帧数 ","Advances ")+advance.ToString("N0");
    else if(RubySapphire)note.Text="RTC  "+RsTimes.Value[origin].ToString("yyyy-MM-dd HH:mm")+"    "+UI.T("帧数 ","Advances ")+advance.ToString("N0");
    else note.Text=loaded?UI.T("距当前 ","Remaining ")+idDistance(data[0],target)+UI.T(" 帧"," advances"):UI.T("已定位目标","Target selected");
+  };
+  Action useCurrent=()=>{
+   if(grid.SelectedItems.Count!=1)return;
+   uint goal=(uint)grid.SelectedItems[0].Tag;
+   uint current=CurrentSearchOrigin(goal);
+   setStaticOrigin(current,idDistance(current,goal));
+   if(loaded)note.Text=UI.T("距当前 ","Remaining ")+idDistance(data[0],goal).ToString("N0")+UI.T(" 帧"," advances");
+   guideStep(1);
+  };
+  paint.CheckedChanged+=(o,e)=>{
+   if(staticRtc==null||starterActive||seedSearch!=null)return;
+   if(staticRtc.Visible)staticRtc.Dismiss();
+   if(!paint.Checked&&searchTarget&&grid.SelectedItems.Count==1){useCurrent();return;}
+   if(grid.SelectedItems.Count==1&&all.Checked)
+    note.Text=usePaint()?UI.T("双击目标选择初始 Seed","Double-click to choose an initial seed"):UI.T("双击结果带入生成器","Double-click to use in generator");
+   guideStep(0);
   };
   Func<bool> planSelected=()=>{
    if(plannedShiny==0||grid.SelectedItems.Count!=1||fetching||starterActive)return false;
@@ -903,7 +1221,8 @@ public partial class Pilot {
   Action useResult=()=>{
    if(planSelected()||!all.Checked||fetching||starterActive)return;
    if(grid.SelectedItems.Count!=1){note.Text=UI.T("请先选择目标","Select a result");return;}
-   if(RubySapphire||Frlg)ChooseRs(f,(uint)grid.SelectedItems[0].Tag,false,setStaticOrigin);
+   if(EmeraldGenerator&&!usePaint()){useCurrent();return;}
+   if(RubySapphire||Frlg||EmeraldGenerator)ChooseRs(f,(uint)grid.SelectedItems[0].Tag,false,setStaticOrigin);
    else setStaticOrigin(loaded?GbaOrigin:0,0);
   };
   grid.DoubleClick+=(o,e)=>useResult();
@@ -921,12 +1240,17 @@ public partial class Pilot {
 
   Func<int> optionsFor=()=>((Encounter)species.SelectedItem).Source*10000+(method.SelectedIndex==0?1000:4000)+keys[trigger.SelectedIndex];
 
+  routeSite=()=>species.SelectedItem is Encounter?((Encounter)species.SelectedItem).Site:null;
+
   EventHandler refreshOffset=(o,e)=>{
    if(species.SelectedItem==null)return;
    var item=(Encounter)species.SelectedItem;
-   offsetPath=Path.Combine(root,"offsets",romCode+"-"+romRevision+"-"+item.Species+"-"+optionsFor()+".txt");
-   string fallback=DefaultOffset(romCode,romRevision,item.Species,optionsFor());
-   offsetField.Text=File.Exists(offsetPath)?File.ReadAllText(offsetPath).Trim():fallback;
+   offsetPath=Path.Combine(root,"offsets",romCode+"-"+romRevision+"-"+item.OffsetKey(optionsFor())+".txt");
+   string fallback=item.FieldKecleon?FieldKecleonOffset(romCode,romRevision,optionsFor()):DefaultOffset(romCode,romRevision,item.Species,optionsFor());
+   // Older builds persisted a blank field even when the player never calibrated it.
+   int saved;
+   offsetField.Text=File.Exists(offsetPath)&&int.TryParse(File.ReadAllText(offsetPath),out saved)&&saved>=0&&saved<=1024
+    ?saved.ToString():fallback;
   };
   species.SelectedIndexChanged+=refreshOffset;method.SelectedIndexChanged+=refreshOffset;trigger.SelectedIndexChanged+=refreshOffset;
   refreshOffset(null,null);
@@ -946,7 +1270,7 @@ public partial class Pilot {
     run.Text=UI.T("停止监控","Stop monitor");note.Text=UI.T("正在连接","Connecting");
    }catch(IOException ex){note.Text=ex.Message;}
   };
-  run.Click+=(o,e)=>{
+  EventHandler runTarget=(o,e)=>{
    if(!starterActive&&guidePage==2){guideStep(0);return;}
    if(!NativeRunning&&guidePage==1){
     if(RubySapphire&&!fromGame.Checked&&origin<=65535)UseRsSeed(f,seedBox);
@@ -955,14 +1279,15 @@ public partial class Pilot {
    }
    if(!starterActive&&guidePage==0){
     if(planSelected())return;
-    if((RubySapphire||Frlg)&&all.Checked){useResult();return;}
-    if(grid.SelectedItems.Count==1&&(RubySapphire||Frlg)&&origin<=65535&&(!loaded||GbaOrigin!=origin)){
+    if((RubySapphire||Frlg||EmeraldGenerator)&&all.Checked){useResult();return;}
+    if(grid.SelectedItems.Count==1&&(RubySapphire||Frlg||EmeraldGenerator&&searchTarget)&&origin<=65535&&(!loaded||GbaOrigin!=origin)){
      ChooseRs(f,origin,true,null);return;
     }
     if(grid.SelectedItems.Count==1)guideStep(1);
     else note.Text=UI.T("请选择目标","Select a target");
     return;
    }
+   if(!starterActive&&VoltorbGone){starterStatus.Text=UI.T("这只霹雳电球已不在，请选择其他点位。","This Voltorb is gone. Choose another site.");return;}
    if(!starterActive&&(!NativeRunning||!loaded||!HasTrainerIds)){note.Text=UI.T("尚未读取游戏 ID","Waiting for trainer IDs");return;}
    if(!starterActive&&plannedShiny!=0&&grid.SelectedItems.Count==1&&!MatchesShiny(plannedShiny,ShinyType(Convert.ToUInt32(grid.SelectedItems[0].SubItems[1].Text,16),data[1]))){
     note.Text=UI.T("当前 TID/SID 与目标异色不符","IDs do not match the requested shiny type");return;
@@ -971,12 +1296,12 @@ public partial class Pilot {
    try{
     int offset=0;
     if(!starterActive){
-     autoMeasuring=Program.DebugMode||offsetField.Text=="";
+     autoMeasuring=offsetField.Text=="";
      if(!autoMeasuring&&(!Int32.TryParse(offsetField.Text,out offset)||offset<0||offset>1024)){
       note.Text=UI.T("请先监控或填写偏移值（0–1024）","Monitor or enter an offset (0–1024)");return;
      }
-     if((RubySapphire||Frlg)&&origin<=65535&&origin!=GbaOrigin){
-      if(Frlg){ChooseRs(f,origin,true,null);return;}
+     if((RubySapphire||Frlg||EmeraldGenerator&&searchTarget)&&origin<=65535&&origin!=GbaOrigin){
+      if(Frlg||EmeraldGenerator){ChooseRs(f,origin,true,null);return;}
       note.Text=UI.T("初始 Seed 不符，请返回目标设时重启","Wrong initial seed. Restart via RTC.");return;
      }
      uint goal=(uint)grid.SelectedItems[0].Tag;
@@ -987,10 +1312,22 @@ public partial class Pilot {
     var choice=(Encounter)species.SelectedItem;
     int options=optionsFor();
     if(!starterActive&&autoMeasuring)offset=-1;
-    string command=starterActive?"9 0 0 0 0":"7 "+grid.SelectedItems[0].Tag+" "+data[1]+" "+choice.Species+" "+options+" "+offset+" "+idDistance(data[0],(uint)grid.SelectedItems[0].Tag);
+    if(!starterActive&&towerSegment==2){
+     if(latestGbaReport==null||Array.IndexOf(latestGbaReport,"tower-entry 0")<0){return;}
+     uint frames=idDistance(data[0],(uint)grid.SelectedItems[0].Tag);
+     if(frames>idDistance(towerStart,towerTarget)||frames<4200+offset){starterStatus.Text=UI.T("爬塔时间不足，请重选目标","Not enough time to climb. Reselect target.");return;}
+    }
+    string command=starterActive?"9 0 0 0 0":(paintingTrip&&(towerSegment!=0||HasPaintingRoute)?"31 ":"7 ")+grid.SelectedItems[0].Tag+" "+data[1]+" "+choice.Species+" "+options+" "+offset+" "+idDistance(data[0],(uint)grid.SelectedItems[0].Tag);
+    if(!starterActive&&paintingTrip&&(VoltorbTarget||FieldTrip))command+=" "+TravelSite;
+    if(!starterActive&&paintingTrip&&towerSegment!=0)command+=" "+towerSegment;
     File.WriteAllText(path+".tmp",command,Encoding.ASCII);File.Move(path+".tmp",path);
     waitEstimate.Reset();starterActive=waitingReply=true;run.Text=monitoring?UI.T("停止监控","Stop monitor"):UI.T("停止并回退","Stop and restore");note.Text=WaitForGame;
    }catch(IOException ex){note.Text=ex.Message;}
+  };
+  run.Click+=runTarget;
+  startPaintingTrip=()=>{
+   runTarget(run,EventArgs.Empty);
+   if(!starterActive)starterStatus.Text=note.Text;
   };
   f.FormClosing+=(o,e)=>{
    if(e.CloseReason!=CloseReason.UserClosing)return;
@@ -998,10 +1335,12 @@ public partial class Pilot {
    if((starterActive||seedSearch!=null)&&NativeRunning){note.Text=UI.T("请先停止当前任务。","Stop the current task first.");return;}
    f.Hide();DockVisible();
   };
-  AddGuide(f,grid,species,run,offsetTitle,entries,()=>plannedShiny,
-   ()=>!gen.Checked||searchTarget,
-   ()=>!gen.Checked||grid.SelectedItems.Count==1&&origin<=65535&&(!loaded||GbaOrigin!=origin));
-  gen.CheckedChanged+=(o,e)=>{searchTarget=false;if(!starterActive)guideStep(0);};
+  routeSpecies=()=>species.SelectedItem is Encounter?((Encounter)species.SelectedItem).Species:0;
+  AddGuide(f,paint,grid,species,run,offsetTitle,entries,()=>plannedShiny,
+   ()=>(!gen.Checked||searchTarget)&&(!EmeraldGenerator||usePaint()),
+   ()=>(!EmeraldGenerator||usePaint())&&(!gen.Checked||(!EmeraldGenerator||searchTarget)&&grid.SelectedItems.Count==1&&origin<=65535&&(!loaded||GbaOrigin!=origin)));
+  gen.CheckedChanged+=(o,e)=>{searchTarget=false;updatePainting();if(!starterActive)guideStep(0);};
+  updatePainting();
   var attachedTools=staticTools;
   // Gen III party species are internal IDs. Route data uses National Dex numbers.
   var internalNames=File.ReadAllLines(Resource(@"assets\ironmon\species.txt"));
@@ -1013,6 +1352,17 @@ public partial class Pilot {
     if(candidate.Source!=2||candidate.Species<1||candidate.Species>internalNames.Length||
        !internalNames[candidate.Species-1].StartsWith(record[3]+" ",StringComparison.Ordinal)||
        !candidate.Name.EndsWith("Lv."+record[4],StringComparison.Ordinal))continue;
+    if(candidate.Site!=null){
+     if(candidate.Species==317&&!location.Contains(candidate.Site.Substring(0,3)))continue;
+     if(candidate.Species==143&&!location.Contains(candidate.Site=="1"?"12":"16"))continue;
+     var site=candidate;
+     actions.Add(new KeyValuePair<string,Func<bool>>(site.ToString(),()=>{
+      if(f.IsDisposed||starterWindow!=f||!HasTracker(attachedTools)||starterActive||busy||seedSearch!=null||cursor!=null)return false;
+      category.SelectedItem=site.Category;species.SelectedItem=site;return species.SelectedItem==site;
+     }));
+     continue;
+    }
+    if(candidate.Species==317&&!location.Contains("120"))continue;
     if(match!=null)return actions;
     match=candidate;
    }
@@ -1062,7 +1412,9 @@ public partial class Pilot {
      l.Visible=!(c==trigger&&category.SelectedIndex==0)&&(!(c==initial||c==maximum||c==seedBox)||gen.Checked);
     }
    };
-   trainerLabel.SetBounds(248,8,available-232,32);
+   int trainerLeft=248;
+   trainerLabel.SetBounds(trainerLeft,8,available+16-trainerLeft,32);
+
    int right=16+available;
    int leftWidth=(available-22)/2;
    int rightStart=16+leftWidth+22;
@@ -1153,6 +1505,16 @@ public partial class Pilot {
   };
 
  }
+ string RouteFailure(long reason){
+  switch(reason){
+   case 10001:return UI.T("目标帧已过，已回退","Target passed. Restored.");
+   case 10002:return UI.T("TID/SID 变化，已回退","TID/SID changed. Restored.");
+   case 10003:return UI.T("未选中黄金喷雾，已回退","Max Repel not selected. Restored.");
+   case 10004:return UI.T("黄金喷雾未生效，已回退","Max Repel inactive. Restored.");
+   case 10005:return UI.T("飞翔未到达目标，已回退","Fly missed destination. Restored.");
+   default:return String.Format(UI.T("路线第 {0} 步未到位，已回退","Route step {0} failed. Restored."),reason);
+  }
+ }
  void StarterProgress(int stage,long left){
   if(monitoring){
    if(stage==13||stage==14){
@@ -1166,6 +1528,12 @@ public partial class Pilot {
    }else starterStatus.Text=stage==-2?UI.T("监控已停止","Monitor stopped"):stage==-6?UI.T("日志写入失败","Log unavailable"):UI.T("未匹配，请检查定点和方法","No match. Check encounter and method.");
    return;
   }
+  if(stage==31){
+   if(towerSegment!=0){starterStatus.Text=UI.T("正在自动爬塔","Climbing Sky Pillar");return;}
+   starterStatus.Text=VoltorbTarget?UI.T("正在前往新紫堇，请勿按键","Travelling to New Mauville. Do not press buttons."):FieldTrip?UI.T("正在前往目标，请勿按键","Travelling to the target. Do not press buttons."):routeSpecies!=null&&routeSpecies()==360?UI.T("正在前往釜炎镇，请勿按键","Travelling to Lavaridge. Do not press buttons."):FossilTrip?UI.T("正在前往得文公司二楼，请勿按键","Travelling to Devon 2F. Do not press buttons."):UI.T("正在前往大吾家，请勿按键","Travelling to Steven’s house. Do not press buttons.");
+   return;
+  }
+  if(paintingTrip&&stage==8){towerSegment=0;paintingTrip=false;guideStep(1);}
   if(stage==8||stage==10){
    starterStatus.Text=stage==8?TimedWait(left):UI.T("核对 PID 与个体值","Checking PID and IVs");
    return;
@@ -1177,6 +1545,6 @@ public partial class Pilot {
   }
   autoMeasuring=false;
   starterActive=false;guideStep(stage==11?2:1);
-  starterStatus.Text=stage==11?UI.T("PID 与个体值已核对","PID and IVs verified"):stage==-5?UI.T("自动监控未匹配，已回退","No match. Restored."):stage==-3?UI.T("回退失败，请检查游戏","Restore failed"):stage==-4?UI.T("目标过期或游戏状态不符","Target passed or game state mismatch"):UI.T("已回退","Restored");
+  starterStatus.Text=stage==11?UI.T("PID 与个体值已核对","PID and IVs verified"):stage==-26?UI.T("请重新确认入口位置和骑车状态","Recheck the entrance and bike"):stage==-21?UI.T("请检查飞翔、跑步鞋、徽章和事件","Check Fly, Running Shoes, badges and events"):stage==-22?RouteFailure(left):stage==-5?UI.T("自动监控未匹配，已回退","No match. Restored."):stage==-3?UI.T("回退失败，请检查游戏","Restore failed"):stage==-4?UI.T("目标过期或游戏状态不符","Target passed or game state mismatch"):UI.T("已回退","Restored");
  }
 }

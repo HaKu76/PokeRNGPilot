@@ -46,7 +46,15 @@ Set-Prop loaded $true
  if($buttons.Count -ne 2){throw "missing wild tabs"}
  $click=[Windows.Forms.Button].GetMethod('OnClick',$f)
  $click.Invoke($buttons[1],@([EventArgs]::Empty))
- if($code -eq 'BPEJ'){Check-Step '1/3'}else{Check-Step '1/4'}
+ Check-Step '1/4'
+ if($code -eq 'BPEJ'){
+  $paint=$type.GetField('wildPainting',$f).GetValue($wild)
+  if(!$paint.Checked){throw 'Wild painting should default on'}
+  $paint.Checked=$false
+  Check-Step '1/3'
+  $paint.Checked=$true
+  Check-Step '1/4'
+ }
  $click.Invoke($buttons[0],@([EventArgs]::Empty))
  Check-Step '1/3'
  $type.GetField('Steps',$f).GetValue($wild).Dispose()

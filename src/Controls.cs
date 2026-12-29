@@ -70,6 +70,45 @@ public partial class Pilot {
    (k>=Keys.OemSemicolon&&k<=Keys.OemQuestion)||k==Keys.OemOpenBrackets||k==Keys.OemCloseBrackets;
  }
  static string AlertFile{get{return Path.Combine(root,"automation-alerts.txt");}}
+ internal static bool PauseOnRead{get{return Alerts().PadRight(5,'1')[4]!='0';}}
+ // Only explicit reads enter here. The emulator consumes the request after
+ // publishing its final frame, so refresh before copying calculator inputs.
+ static readonly HashSet<string> reading=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+ internal static async System.Threading.Tasks.Task<bool> PauseForRead(Form owner,string dir,Action refresh){
+  if(!PauseOnRead||String.IsNullOrEmpty(dir)||!Directory.Exists(dir))return true;
+  if(!reading.Add(dir))return false;
+  string request=Path.Combine(dir,"read-pause");
+  try{
+   if(File.Exists(Path.Combine(dir,"request"))||File.Exists(Path.Combine(dir,"tid-pending"))||
+      File.Exists(Path.Combine(dir,"advancing")))return false;
+   if(!File.Exists(Path.Combine(dir,"frame.paused"))){
+    var stamp=File.GetLastWriteTimeUtc(Path.Combine(dir,"frame"));
+    Atomic(request,new byte[]{49});
+    var timer=System.Diagnostics.Stopwatch.StartNew();
+    while(File.Exists(request)&&timer.ElapsedMilliseconds<1200){
+     await System.Threading.Tasks.Task.Delay(16);
+     if(owner.IsDisposed||!owner.Visible)return false;
+     if(File.Exists(Path.Combine(dir,"frame.paused")))break;
+    }
+    // A manually paused Dolphin stops publishing frames. Never accept a moving snapshot on timeout.
+    if(File.Exists(request)&&!File.Exists(Path.Combine(dir,"frame.paused"))&&
+       File.GetLastWriteTimeUtc(Path.Combine(dir,"frame"))!=stamp)return false;
+   }
+   if(!File.Exists(Path.Combine(dir,"frame"))||owner.IsDisposed)return false;
+   refresh();
+   return !owner.IsDisposed;
+  }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+  finally{
+   try{File.Delete(request);}catch(IOException){}catch(UnauthorizedAccessException){}
+   reading.Remove(dir);
+  }
+ }
+ internal async System.Threading.Tasks.Task<bool> ReadGbaFrame(Form owner){
+  if(!NativeRunning)return true;
+  if(busy||starterActive||PairBusy||FieldBusy)return false;
+  string session=bridgeDir;
+  return await PauseForRead(owner,session,()=>{if(session==bridgeDir&&NativeRunning)BridgeTick(null,EventArgs.Empty);})&&session==bridgeDir&&NativeRunning;
+ }
  static readonly string HitWave=Path.Combine(root,"hit.wav");
  static readonly System.Media.SoundPlayer hitPlayer=new System.Media.SoundPlayer(HitWave);
  internal static void PlayHit(){
@@ -83,8 +122,26 @@ public partial class Pilot {
   try{if(File.Exists(AlertFile))return File.ReadAllText(AlertFile).Trim();}catch(IOException){}catch(UnauthorizedAccessException){}
   return "110";
  }
+ internal static string NgcLogPath{get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"logs","ngc-auto.log");}}
+ static string PrepareLogFolder(){
+  string folder=Path.GetDirectoryName(NgcLogPath);
+  try{
+   Directory.CreateDirectory(folder);
+   using(File.Open(NgcLogPath,FileMode.OpenOrCreate,FileAccess.Write,FileShare.ReadWrite)){}
+   return folder;
+  }catch(UnauthorizedAccessException){}catch(IOException){}
+  folder=Path.Combine(root,"logs");Directory.CreateDirectory(folder);return folder;
+ }
+ static string NgcLogFlag{get{return Path.Combine(root,"sessions","ngc-auto.enabled");}}
  class BindForm:Form {
+  public readonly CheckBox ngcLog=new CheckBox();
+  public readonly ComboBox language=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+  public bool originalLanguage;
+  static GroupBox Section(Control page,string title,int y,int height){
+   var box=new GroupBox{Text=title};box.SetBounds(14,y,410,height);page.Controls.Add(box);return box;
+  }
   public readonly CheckBox quiet=new CheckBox(),sound=new CheckBox(),popup=new CheckBox(),notice=new CheckBox();
+  public readonly CheckBox pauseRead=new CheckBox();
   public Keys[] map;
   public readonly ComboBox shot=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
   Button[] buttons=new Button[14];int pending=-1;
@@ -128,19 +185,60 @@ public partial class Pilot {
    }
    var ok=new Button(){Text=UI.T("保存","Save"),DialogResult=DialogResult.OK};ok.SetBounds(300,338,120,36);Controls.Add(ok);
    if(shared){
-    Text=UI.T("设置","Settings");ClientSize=new Size(440,540);
-    reset.Top=ok.Top=492;
-    foreach(Control c in Controls)if(c is Button&&c.Top==338)c.Top=492;
+    Text=UI.T("设置","Settings");ClientSize=new Size(472,478);
+    MaximizeBox=MinimizeBox=false;
+    var tabs=new TabControl{ItemSize=new Size(110,34),SizeMode=TabSizeMode.Fixed};
+    tabs.SetBounds(12,12,448,402);
+    foreach(string title in new[]{UI.T("常规","General"),UI.T("按键设置","Controls"),UI.T("自动化","Automation"),UI.T("日志","Logs")})
+     tabs.TabPages.Add(new TabPage(title){BackColor=Color.White});
+    var general=tabs.TabPages[0];var keysPage=tabs.TabPages[1];
+    var automation=tabs.TabPages[2];var logs=tabs.TabPages[3];
+    var inputs=new List<Control>();
+    foreach(Control c in Controls)if(c!=ok)inputs.Add(c);
+    foreach(Control c in inputs){
+     if(c.Top==338){c.Top=324;c.Height=30;}
+     keysPage.Controls.Add(c);
+    }
+    tabs.SelectedIndexChanged+=(o,e)=>{pending=-1;Sync();};
+    Controls.Add(tabs);
+    ok.SetBounds(340,428,120,36);UI.PrimaryButton(ok);
+    var cancel=new Button{Text=UI.T("取消","Cancel"),DialogResult=DialogResult.Cancel};
+    cancel.SetBounds(224,428,104,36);Controls.Add(cancel);CancelButton=cancel;
+    var display=Section(general,UI.T("语言","Language"),12,124);
+    language.Items.AddRange(new[]{"简体中文","English"});
+    originalLanguage=UI.SavedEnglish;language.SelectedIndex=originalLanguage?1:0;
+    language.SetBounds(16,32,378,32);display.Controls.Add(language);
+    var hint=new Label{Text=UI.T("更改语言后将重启应用。游戏运行时，下次启动生效。","Changing language restarts the app. During a game, changes apply on next launch."),ForeColor=Color.DimGray};
+    hint.SetBounds(16,70,378,48);display.Controls.Add(hint);
+    var reading=Section(automation,"GBA / NGC",12,70);
+    pauseRead.Text=UI.T("读取游戏时自动暂停","Pause when reading game data");
+    pauseRead.Checked=PauseOnRead;pauseRead.SetBounds(16,26,376,30);reading.Controls.Add(pauseRead);
+    var audio=Section(automation,UI.T("自动过帧","Automatic advances"),92,70);
+    var hits=Section(automation,UI.T("击中目标后","On hit"),172,158);
+    var ngc=Section(logs,"NGC · Dolphin",12,202);
+    ngcLog.Text=UI.T("记录自动确认日志","Log automatic confirmation");
+    ngcLog.Checked=File.Exists(NgcLogFlag);ngcLog.SetBounds(16,28,378,32);ngc.Controls.Add(ngcLog);
+    var note=new Label{Text=UI.T("复现问题前开启并保存。关闭后保留已有日志。","Enable and save before reproducing an issue. Disabling keeps the existing log.")+"\nlogs\\ngc-auto.log",ForeColor=Color.DimGray};
+    note.SetBounds(16,66,378,80);ngc.Controls.Add(note);
+    var open=new Button{Text=UI.T("打开日志目录","Open log folder")};
+    open.SetBounds(16,150,168,36);ngc.Controls.Add(open);
+    open.Click+=(o,e)=>{
+     try{
+      string folder=PrepareLogFolder();
+      System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder){UseShellExecute=true});
+     }catch(Exception ex){MessageBox.Show(this,ex.Message);}
+    };
     var flags=Alerts().PadRight(4,'1');
     int i=0;
     foreach(var check in new[]{quiet,sound,popup,notice}){
-     check.Text=new[]{UI.T("自动过帧时静音","Mute during automatic advances"),UI.T("击中目标后播放提示音","Play a sound on hit"),UI.T("击中目标后显示 Windows 通知","Show a Windows notification on hit"),UI.T("击中目标后显示应用提示窗","Show an in-app alert on hit")}[i];
-     check.Checked=flags[i]=='1';check.SetBounds(16,338+34*i++,check==sound?300:408,30);Controls.Add(check);
+     check.Text=new[]{UI.T("静音","Mute"),UI.T("播放提示音","Play a sound"),UI.T("显示 Windows 通知","Show a Windows notification"),UI.T("显示应用提示窗","Show an in-app alert")}[i];
+     check.Checked=flags[i]=='1';check.SetBounds(16,28+38*Math.Max(0,i-1),check==sound?254:376,30);
+     (i++==0?audio:hits).Controls.Add(check);
     }
     var preview=new Button{Text=UI.T("试听","Preview")};
-    preview.SetBounds(320,sound.Top,104,30);
+    preview.SetBounds(290,sound.Top,104,30);
     preview.Click+=(s,e)=>PlayHit();
-    Controls.Add(preview);
+    hits.Controls.Add(preview);
    }
    Sync();
   }
@@ -162,15 +260,21 @@ public partial class Pilot {
    throw new InvalidDataException(UI.T("公共按键配置有误。","Invalid key bindings"));
   return map;
  }
- internal void Keyboard(){
+ internal void Keyboard(Action languageChanged){
   try{
    using(var dialog=new BindForm(SharedMap(),true)){
     if(dialog.ShowDialog(Home)!=DialogResult.OK)return;
-    Atomic(AlertFile,System.Text.Encoding.ASCII.GetBytes((dialog.quiet.Checked?"1":"0")+(dialog.sound.Checked?"1":"0")+(dialog.popup.Checked?"1":"0")+(dialog.notice.Checked?"1":"0")));
+    if(dialog.ngcLog.Checked){
+     PrepareLogFolder();
+     Atomic(NgcLogFlag,new byte[]{49});
+    }else if(File.Exists(NgcLogFlag))File.Delete(NgcLogFlag);
+    Atomic(AlertFile,System.Text.Encoding.ASCII.GetBytes((dialog.quiet.Checked?"1":"0")+(dialog.sound.Checked?"1":"0")+(dialog.popup.Checked?"1":"0")+(dialog.notice.Checked?"1":"0")+(dialog.pauseRead.Checked?"1":"0")));
     Atomic(ShotFile,System.Text.Encoding.ASCII.GetBytes(dialog.shot.Text));
     Atomic(SharedFile,System.Text.Encoding.UTF8.GetBytes(string.Join(",",dialog.map)));
     LoadSharedKeys(dialog.map);
     SyncAutoSound();
+    bool english=dialog.language.SelectedIndex==1;
+    if(english!=dialog.originalLanguage){UI.SelectLanguage(english);languageChanged();}
    }
   }catch(Exception ex){MessageBox.Show(Home,ex.Message);}
  }

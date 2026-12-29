@@ -881,7 +881,7 @@ public sealed partial class Library {
   menu.Items.Add(UI.T("野生乱数","Wild encounters"),null,(o,e)=>ShowDsField(18));
   menu.Items.Add(UI.T("孵蛋乱数","Eggs"),null,(o,e)=>ShowDsField(19));
   menu.Items.Add(UI.T("捕捉乱数","Capture RNG"),null,(o,e)=>ShowDsPanel());
-  if(!ptCode.StartsWith("IR"))menu.Items.Add("Seed to Time",null,(o,e)=>new SeedTimeWindow().Show(this));
+  if(!ptCode.StartsWith("IR"))menu.Items.Add(UI.SeedTimeName,null,(o,e)=>new SeedTimeWindow().Show(this));
   menu.Closed+=(o,e)=>BeginInvoke(new Action(menu.Dispose));
   menu.Show(Cursor.Position);
  }
@@ -905,7 +905,6 @@ public sealed partial class Library {
  string ptGame,ptCode;
  bool DsGame{get{return Current!=null&&Platform(GroupOf(Current))=="NDS";}}
  bool RunningPt{get{return nds!=null&&!nds.HasExited;}}
- string PtDir{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",codes[Current]);}}
  string PtSaveDir{get{return GameFolder("saves",codes[Current]);}}
  void OpenSaves(){
   Directory.CreateDirectory(PtSaveDir);
@@ -925,20 +924,25 @@ public sealed partial class Library {
   }catch(Exception ex){MessageBox.Show(this,ex.Message);}
  }
  internal bool DsRunning {get{return RunningPt;}}
+ bool DsPlanAvailable(string path){
+  return path!=null&&codes.ContainsKey(path)&&Platform(GroupOf(path))=="NDS"&&File.Exists(path);
+ }
  internal bool CanRestartDs(Process child,string path){
-  return child==nds&&RunningPt&&ptGame==path&&Current==path&&!sessions;
+  // The session owns the ROM. A selection in the library may be a
+  // different variant, or null when the Sessions tab is open.
+  return child==nds&&RunningPt&&ptGame==path&&DsPlanAvailable(path)&&codes[path]==ptCode;
  }
  internal bool DsClosing {get{return DsChannel!=null&&!RunningPt;}}
  internal Process StartPlannedDs(string path,DateTime? clock,int keys=0){
-  if(RunningPt)return ptGame==path&&!clock.HasValue?nds:null;
-  if(!sessions&&Current!=path&&codes.ContainsKey(path))SelectRom(path);
-  if(Current!=path)return null;
-  OpenPlatinum(6,clock,keys);
+  if(RunningPt)return !clock.HasValue&&CanRestartDs(nds,path)?nds:null;
+  if(!DsPlanAvailable(path)||active!=null&&active!=path)return null;
+  OpenPlatinum(6,clock,keys,path);
   return RunningPt&&ptGame==path?nds:null;
  }
- void OpenPlatinum(int mode,DateTime? clock=null,int keys=0){
+ void OpenPlatinum(int mode,DateTime? clock=null,int keys=0,string plannedRom=null){
   try{
-   if(RunningPt&&ptGame!=Current){MessageBox.Show(this,UI.T("请新建实例启动另一款游戏。","Start a new instance."));return;}
+   string rom=plannedRom??Current;
+   if(RunningPt&&ptGame!=rom){MessageBox.Show(this,UI.T("请新建实例启动另一款游戏。","Start a new instance."));return;}
    if(!RunningPt&&mode==0){
     var menu=new ContextMenuStrip{Font=Font,ShowImageMargin=false};
     string[] names=UI.T("TID/SID 乱数|定点乱数|野生乱数|孵化乱数|捕捉乱数","TID/SID|Static encounters|Wild encounters|Eggs|Capture RNG").Split('|');
@@ -954,18 +958,20 @@ public sealed partial class Library {
     if(dsIds!=null&&!dsIds.IsDisposed)dsIds.Close();
     if(mode==1){
      if(!pilot.CloseDsField())return;
-     var path=Current;
-     dsIds=CreateDsIds(null,path,codes[path]);dsIds.Show();
-    }else pilot.OpenDsField(null,codes[Current],Current,mode);
+     dsIds=CreateDsIds(null,rom,codes[rom]);dsIds.Show();
+    }else pilot.OpenDsField(null,codes[rom],rom,mode);
     return;
    }
    if(!RunningPt){
     if(panel!=null&&!panel.IsDisposed)panel.Close();
-    Directory.CreateDirectory(PtDir);
-    Directory.CreateDirectory(PtSaveDir);
-    string exe=Path.Combine(PtDir,"melonDS.exe");
-    string config=Path.Combine(PtDir,"melonDS.toml");
-    var guard=new FileStream(Path.Combine(PtDir,"launch.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+    string gameCode=codes[rom];
+    string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",gameCode);
+    string saves=GameFolder("saves",gameCode);
+    Directory.CreateDirectory(folder);
+    Directory.CreateDirectory(saves);
+    string exe=Path.Combine(folder,"melonDS.exe");
+    string config=Path.Combine(folder,"melonDS.toml");
+    var guard=new FileStream(Path.Combine(folder,"launch.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
     try{
      foreach(var proc in Process.GetProcessesByName("melonDS"))using(proc){
       if(!proc.HasExited&&String.Equals(proc.MainModule.FileName,exe,StringComparison.OrdinalIgnoreCase))
@@ -974,39 +980,39 @@ public sealed partial class Library {
      string bundled=Path.Combine(Pilot.Resource("melonDS"),"melonDS.exe");
      if(!File.Exists(bundled))throw new IOException(UI.T("请先构建随包版 melonDS","Build the bundled melonDS first."));
      exe=bundled;
-     using(var saveLease=new SaveLease(Battery(Current,codes[Current]),false)){
-     var states=PrepareStorage(Current,codes[Current]);
+     using(var saveLease=new SaveLease(Battery(rom,gameCode),false)){
+     var states=PrepareStorage(rom,gameCode);
      string content=File.Exists(config)?File.ReadAllText(config):"[Instance0]\n\n[Instance0.Window0]\nScreenLayout = 0\n";
      var section=System.Text.RegularExpressions.Regex.Match(content,@"(?ms)^\[Instance0\][ \t]*\r?\n(?<body>.*?)(?=^\[|\z)");
      if(!section.Success)throw new IOException(UI.T("无法读取 melonDS 配置","Invalid melonDS configuration"));
      var body=section.Groups["body"];
      string rest=System.Text.RegularExpressions.Regex.Replace(body.Value,@"(?m)^[ \t]*(SaveFilePath|SavestatePath)[ \t]*=.*(\n|\z)","");
-     string paths="SaveFilePath = \""+PtSaveDir.Replace('\\','/')+"\"\nSavestatePath = \""+states.Replace('\\','/')+"\"\n";
+     string paths="SaveFilePath = \""+saves.Replace('\\','/')+"\"\nSavestatePath = \""+states.Replace('\\','/')+"\"\n";
      string updated=content.Remove(body.Index,body.Length).Insert(body.Index,paths+rest);
      if(updated!=content)Pilot.Atomic(config,new System.Text.UTF8Encoding(false).GetBytes(updated));
-     string sav=Path.Combine(PtSaveDir,Path.GetFileNameWithoutExtension(Current)+".sav");
+     string sav=Battery(rom,gameCode);
      if(File.Exists(sav)){
       if(new FileInfo(sav).Length!=524288)throw new InvalidDataException(UI.T("电池存档不是 512 KiB，已取消启动。请核对 ","Expected a 512 KiB save: ")+sav);
-      string dir=Path.Combine(PtDir,"Backups");Directory.CreateDirectory(dir);
+      string dir=Path.Combine(folder,"Backups");Directory.CreateDirectory(dir);
       File.Copy(sav,Path.Combine(dir,Path.GetFileNameWithoutExtension(sav)+"-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".sav"),false);
      }
      Pilot.ApplyKeyboard(config,true);
-     var start=new ProcessStartInfo(exe,"\""+Current+"\""){WorkingDirectory=PtDir,UseShellExecute=false};
-     var channel=Path.Combine(PtDir,"menu-"+Guid.NewGuid().ToString("N"));
+     var start=new ProcessStartInfo(exe,"\""+rom+"\""){WorkingDirectory=folder,UseShellExecute=false};
+     var channel=Path.Combine(folder,"menu-"+Guid.NewGuid().ToString("N"));
      start.EnvironmentVariables["PRP_DS_SESSION"]=channel;
      start.EnvironmentVariables["PRP_SHOT"]=Pilot.ShotKey();
-     start.EnvironmentVariables["PRP_SHOT_PATH"]=Path.Combine(ShotFolder(codes[Current]),Path.GetFileNameWithoutExtension(Current));
+     start.EnvironmentVariables["PRP_SHOT_PATH"]=Path.Combine(ShotFolder(gameCode),Path.GetFileNameWithoutExtension(rom));
      if(UI.English)start.EnvironmentVariables["PRP_EN"]="1";
      start.EnvironmentVariables.Remove("PRP_FRAME_LOG");
      start.EnvironmentVariables.Remove("PRP_BOOT_KEYS");
-     if(codes[Current].StartsWith("IR")){
+     if(gameCode.StartsWith("IR")){
       start.EnvironmentVariables["PRP_DS5"]="1";
-      start.EnvironmentVariables["PRP_SEED_ADDR"]=new PartyReader(codes[Current]).SeedAddress(false).ToString();
+      start.EnvironmentVariables["PRP_SEED_ADDR"]=new PartyReader(gameCode).SeedAddress(false).ToString();
       start.EnvironmentVariables["PRP_BOOT_KEYS"]=keys.ToString();
       if(Program.DebugMode)start.EnvironmentVariables["PRP_FRAME_LOG"]=channel+".frames.tsv";
      }
-     if(!codes[Current].StartsWith("IR")){
-      var idCode=codes[Current];
+     if(!gameCode.StartsWith("IR")){
+      var idCode=gameCode;
       var profile=new PartyReader(idCode);
       start.EnvironmentVariables["PRP_ID_DELAY"]=DsTrainer.DelayAddress(profile,idCode,false).ToString();
       if(idCode=="ADAJ"||idCode=="APAJ")
@@ -1014,20 +1020,20 @@ public sealed partial class Library {
      }
      if(clock.HasValue)start.EnvironmentVariables["PRP_BOOT_CLOCK"]=clock.Value.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
      start.EnvironmentVariables.Remove("PRP_DS_MAC");
-     var macFile=Path.Combine(PtDir,"mac.txt");
-     if(codes[Current].StartsWith("IR")&&File.Exists(macFile))
+     var macFile=Path.Combine(folder,"mac.txt");
+     if(gameCode.StartsWith("IR")&&File.Exists(macFile))
       start.EnvironmentVariables["PRP_DS_MAC"]=File.ReadAllText(macFile).Trim();
      nds=Process.Start(start);
      saveLease.Track(nds);
      DsChannel=channel;
-     WatchDsMenu(nds,channel,PtSaveDir,Current,guard);
+     WatchDsMenu(nds,channel,saves,rom,guard);
      }
     }catch{guard.Dispose();throw;}
-    active=ptGame=Current;ptCode=codes[Current];
+    active=ptGame=rom;ptCode=gameCode;
     nds.SynchronizingObject=this;
     nds.Exited+=(o,e)=>{if(!IsDisposed&&o==nds){active=ptGame=null;if(sessions)Populate(true);else UpdateState();}};
     nds.EnableRaisingEvents=true;
-    UpdateState();
+    if(sessions)Populate(true);else UpdateState();
    }else{
     if(nds.MainWindowHandle!=IntPtr.Zero){ShowWindow(nds.MainWindowHandle,9);SetForegroundWindow(nds.MainWindowHandle);}
    }

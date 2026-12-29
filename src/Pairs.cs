@@ -132,8 +132,10 @@ public partial class Pilot {
    filter.SetBounds(245,33,214,146);filter.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
    seed.SetBounds(114,33,115,29);first.SetBounds(114,69,115,29);count.SetBounds(114,105,115,29);
    Setup(this,find,UI.T("生成","Generate"),16,143,213,36,()=>Generate(false));owner.Primary(find);
-   Setup(this,read,gc?UI.T("读取当前 Seed","Read seed"):UI.T("读取初始 Seed","Read initial seed"),16,187,213,34,()=>{
-    if(!valid)return;
+   Setup(this,read,gc?UI.T("读取当前 Seed","Read seed"):UI.T("读取初始 Seed","Read initial seed"),16,187,213,34,async ()=>{
+    if(!valid||Working)return;
+    string session=dir;
+    if(!await PauseForRead(this,session,Poll)||session!=dir||!valid||Working)return;
     if(!gc)first.Maximum=uint.MaxValue;
     seed.Text=AdvanceSeed(current,unchecked(0u-currentAdvance)).ToString("X8");
     first.Value=currentAdvance;Generate(false);

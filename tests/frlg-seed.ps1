@@ -1,4 +1,4 @@
-﻿param([string]$Exe="build/Nds/PokeRNGPilot.exe")
+﻿param([string]$Exe="build/Nds/PokeRNGPilot.exe",[switch]$LeafGreen)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 $env:PATH="$pwd\dist;"+$env:PATH
@@ -7,7 +7,7 @@ $a=[Reflection.Assembly]::LoadFile((Resolve-Path $Exe).Path)
 $f=[Reflection.BindingFlags]"Instance,NonPublic,Public"
 $t=$a.GetType("Pilot")
 $p=[Activator]::CreateInstance($t)
-$t.GetField('romCode',$f).SetValue($p,'BPRJ')
+$t.GetField('romCode',$f).SetValue($p,$(if($LeafGreen){"BPGJ"}else{"BPRJ"}))
 $t.GetMethod('BuildStarter',$f).Invoke($p,$null)
 $w=$t.GetField('starterWindow',$f).GetValue($p)
 $grid=$w.Controls | Where-Object {$_ -is [Windows.Forms.ListView]}
@@ -22,6 +22,9 @@ try{
  $grid.GetType().GetMethod('OnDoubleClick',$f).Invoke($grid,@([EventArgs]::Empty))
  $tools=$t.GetField('staticTools',$f).GetValue($p)
  $panel=$tools.Controls['SeedStep']
+ $preview=$panel.GetType().GetField('seedImage',$f).GetValue($panel)
+ if(!$preview.Visible -or !$preview.Image -or $preview.Height -le 0){throw 'Missing Seed Bot title image'}
+ if($LeafGreen){'BPGJ Seed Bot title image OK';return}
  $list=$panel.Controls['Origins']
  $cap=$panel.Controls['SeedCap']
  if($cap.Value -ne 100000 -or $list.Items.Count -ne 0 -or $panel.Controls['Launch'].Enabled){throw 'Max Advances failed'}
@@ -90,6 +93,9 @@ $t.GetField('staticPath',$f).SetValue($p,$rom)
  $go.PerformClick()
  $panel=$wt.GetField("rtc",$f).GetValue($wild)
  if(!$panel.Visible){throw "no wild seed panel"}
+ $preview=$panel.GetType().GetField('seedImage',$f).GetValue($panel)
+ if(!$preview.Visible -or !$preview.Image -or $preview.Height -le 0){throw 'Missing Seed Bot title image'}
+
  $list=$panel.Controls['Origins']
  $panel.Controls['SeedCap'].Value=1000000
  $origin=$list.SelectedItems[0].Text

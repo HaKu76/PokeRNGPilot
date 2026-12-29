@@ -18,9 +18,133 @@ public partial class Pilot {
   internal int Revision;
   internal bool Ready,Spot;
  }
+ Form catchWindow;
+ bool catching;
+ internal void OpenSnag(CubeSession session){
+  if(session.Code!="GC6J")return;
+  if(catchWindow!=null&&!catchWindow.IsDisposed){catchWindow.Activate();return;}
+  if(PairBusy||FieldBusy||busy||starterActive)return;
+  HidePairs();HideField();
+  var dock=new ToolGroup();
+  var w=catchWindow=new Form{Text=Library.GameName("GC6")+UI.T("捕捉乱数"," Capture RNG"),Icon=Icon,
+   Font=new Font("Microsoft YaHei UI",10),BackColor=Color.White,ForeColor=UI.Primary,ClientSize=new Size(480,524),
+   FormBorderStyle=FormBorderStyle.FixedSingle,MaximizeBox=false,StartPosition=FormStartPosition.CenterScreen};
+  Func<string,int,int,int,int,Label> label=(text,x,y,width,height)=>{
+   var l=new Label{Text=text,Bounds=new Rectangle(x,y,width,height),TextAlign=ContentAlignment.MiddleLeft};
+   w.Controls.Add(l);return l;
+  };
+  var heading=label(UI.T("捕捉目标","Capture target"),18,12,320,26);
+  heading.Font=new Font(w.Font,FontStyle.Bold);
+  var target=label("",18,42,444,50);
+  target.BackColor=Color.FromArgb(240,245,248);target.Padding=new Padding(10,0,0,0);
+  var pic=new PictureBox{Bounds=new Rectangle(18,110,242,194),SizeMode=PictureBoxSizeMode.Zoom};
+  pic.Image=GuideImages.Load(Resource(@"assets\guides\GC6J\capture.png"));
+  w.Controls.Add(pic);
+  if(pic.Image!=null){
+   pic.Cursor=Cursors.Hand;
+   pic.Click+=(o,e)=>{
+    using(var view=new Form{Text=w.Text,Icon=Icon,StartPosition=FormStartPosition.CenterParent,ClientSize=pic.Image.Size,BackColor=Color.Black})
+    using(var full=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,Image=pic.Image}){
+     view.Controls.Add(full);full.Click+=(a,b)=>view.Close();view.ShowDialog(w);
+    }
+   };
+  }
+  label(UI.T("① 第一只选择球，对准暗影宝可梦并确认。","1. Choose a ball and confirm the Shadow target."),276,100,188,68);
+  label(UI.T("② 第二只停在右下角「呼唤」，先别按 A。","2. Highlight Call for your second Pokémon. Do not press A."),276,168,188,74);
+  label(UI.T("③ 点击自动确认。失败后读档重试，捕捉成功后暂停。","3. Auto confirm retries from a checkpoint and pauses on success."),276,242,188,78);
+  label(UI.T("最多尝试次数","Attempt limit"),18,326,180,30);
+  var limit=new NumericUpDown{Minimum=1,Maximum=100,Value=30,Bounds=new Rectangle(204,327,88,30)};
+  w.Controls.Add(limit);
+  var progress=new ProgressBar{Bounds=new Rectangle(18,392,444,6),Visible=false};
+  w.Controls.Add(progress);
+  var live=label("",18,363,444,27);
+  var note=label("",18,401,444,54);
+  var start=new Button{Bounds=new Rectangle(18,462,444,44)};
+  UI.PrimaryButton(start);w.Controls.Add(start);
+  var timer=new Timer{Interval=120};
+  string folder=session.Directory,request=Path.Combine(folder,"request"),result=Path.Combine(folder,"capture");
+  var species=File.ReadAllLines(Resource(@"assets\ironmon\species.txt"));
+  var names=File.ReadAllLines(Resource(@"assets\gen3\species"+UI.T("_zh","_en")+".txt"));
+  int token=0,raw=0;uint pid=0,owner=0;
+  bool pending=false,stopping=false,ready=false,finished=false;
+  string confirm=UI.T("自动确认","Auto confirm");
+  start.Text=confirm;start.Enabled=false;
+  Func<string,bool> send=cmd=>{
+   string tmp=Path.Combine(folder,"capture-"+Guid.NewGuid().ToString("N"));
+   try{File.WriteAllText(tmp,cmd);File.Move(tmp,request);return true;}
+   catch(IOException){if(File.Exists(tmp))File.Delete(tmp);return false;}
+  };
+  start.Click+=(o,e)=>{
+   if(pending){
+    stopping=true;start.Enabled=false;
+    note.Text=UI.T("正在回退。若已暂停，请恢复游戏。","Restoring. Resume Dolphin if paused.");return;
+   }
+   if(!ready||FieldBusy||PairBusy||File.Exists(Path.Combine(folder,"advancing")))return;
+   token=Environment.TickCount&int.MaxValue;
+   if(!send(String.Format("31 {0} {1} 0 {2} {3} 0 {4}",token,pid,owner,limit.Value,raw)))return;
+   progress.Value=0;progress.Maximum=(int)limit.Value;progress.Visible=true;
+   catching=pending=true;finished=false;limit.Enabled=false;
+   start.Text=UI.T("停止并回退","Stop and restore");
+   note.Text=UI.T("等待游戏响应，若已暂停请按 P 恢复。","Waiting for Dolphin. Press P to resume if paused.");
+  };
+  timer.Tick+=(o,e)=>{
+   try{
+    if(session.Child.HasExited){pending=false;w.Close();return;}
+    dock.Update(Library.DolphinWindow(session.Child,session.Code),w,null,linked.Checked);
+    if(pending){
+     if(stopping&&!File.Exists(request)&&send("32 "+token+" 0 0 0"))stopping=false;
+     if(!File.Exists(result))return;
+     var r=File.ReadAllText(result).Trim().Split();
+     if(r.Length!=5||r[0]!=token.ToString())return;
+     int state=int.Parse(r[1]);
+     progress.Value=Math.Min(progress.Maximum,int.Parse(r[2]));
+     live.Text=UI.T("尝试 ","Attempt ")+r[2]+" / "+limit.Value+"     Seed  "+r[4];
+     if(state==1||state==2){
+      if(start.Enabled)note.Text=state==1?UI.T("正在准备即时存档","Preparing checkpoint"):UI.T("正在核对队伍和电脑盒子中的 PID","Checking the PID in the party and PC.");
+      return;
+     }
+     progress.Visible=false;finished=true;catching=pending=stopping=false;limit.Enabled=true;start.Text=confirm;start.Enabled=false;
+     note.Text=state==3?UI.T("捕捉成功，PID 已核对。游戏已暂停。","Caught and PID verified. Game paused."):
+      state==-3?UI.T("请核对暗影目标和「呼唤」位置后重试。","Check the Shadow target and Call position."):
+      state==-2?UI.T("已停止并回退","Stopped and restored."):UI.T("已达到尝试上限，已回退","Attempt limit reached. Restored.");
+     return;
+    }
+    var lines=File.ReadAllLines(Path.Combine(folder,"frame"));
+    if(!PartyReader.CubeFrame(lines))return;
+    if(lines.Length<2)return;
+    var h=lines[0].Split();
+    if(h.Length<6||h[3]!="GC6J"||!uint.TryParse(lines[1],out owner))return;
+    if(!finished)live.Text="Seed  "+h[0]+"     "+UI.T("模拟帧 ","Frame ")+h[1];
+    var row=Array.Find(lines,x=>x.StartsWith("cube-field "));
+    ready=false;
+    if(row!=null){
+     var lanes=row.Substring(11).Split('|');
+     for(int j=2;j<lanes.Length;j++){
+      var entry=lanes[j].Split(';');if(entry.Length<2)continue;
+      var a=entry[1].Split();
+      if(a.Length<33||a[32]=="0"||a[10]=="0")continue;
+      if(finished&&pid.ToString()!=a[1])finished=false;
+      raw=int.Parse(a[0]);pid=uint.Parse(a[1]);
+      if(raw<1||raw>species.Length)continue;
+      int dex=int.Parse(species[raw-1].Split()[0]);
+      if(dex<1||dex>names.Length)continue;
+      target.Text=names[dex-1]+"   Lv."+a[2]+"    HP "+a[10]+"/"+a[4]+"    PID "+pid.ToString("X8");
+      ready=true;break;
+     }
+    }
+    if(!ready&&!finished)target.Text=UI.T("等待暗影宝可梦上场","Waiting for a Shadow Pokémon");
+    start.Enabled=ready&&!File.Exists(Path.Combine(folder,"advancing"));
+    if(!finished)note.Text=UI.T("请先确认站位和指令。自动重试期间不要操作游戏。","Check the cursor before starting. Leave the game controls untouched while retrying.");
+   }catch(IOException){}catch(FormatException){}catch(InvalidOperationException){pending=false;w.Close();}
+  };
+  w.FormClosing+=(o,e)=>{if(pending&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;start.PerformClick();}};
+  w.FormClosed+=(o,e)=>{catching=false;timer.Dispose();if(pic.Image!=null)pic.Image.Dispose();};
+  timer.Start();w.Show();dock.Update(Library.DolphinWindow(session.Child,session.Code),w,null,linked.Checked);
+ }
  internal void OpenCube(CubeSession session){
   if(PairBusy||FieldBusy||busy||starterActive)return;
   HidePairs();
+  if(catchWindow!=null&&!catchWindow.IsDisposed)catchWindow.Close();
   foreach(Form f in new Form[]{calculator,automation,starterWindow,staticTools})
    if(f!=null&&!f.IsDisposed)f.Hide();
   if(field!=null&&!field.IsDisposed&&(!field.Cube||field.Spot!=session.Spot||field.GamePath!=session.Path||field.CubeEnded))field.Close();
@@ -47,8 +171,10 @@ public partial class Pilot {
    Input(pickupSeed,UI.T("遇敌 Seed","Encounter seed"),16,72,138);
    Input(pickup,UI.T("遇敌起始帧","Encounter start"),164,72,145);
    Input(pickupCount,UI.T("遇敌数量","Count"),319,72,130);
-   ButtonAt(this,readSpot,UI.T("读取遇敌 Seed","Read encounter seed"),459,91,223,()=>{
-    if(Connected){pickupSeed.Text=cube.Seed.ToString("X8");pickup.Value=0;}
+   ButtonAt(this,readSpot,UI.T("读取遇敌 Seed","Read encounter seed"),459,91,223,async ()=>{
+    if(Connected&&!Working&&await PauseForRead(this,cube.Directory,PollCube)&&Connected&&!Working){
+     pickupSeed.Text=cube.Seed.ToString("X8");pickup.Value=0;
+    }
    });
    count.Value=100;pickupCount.Value=100;pickupSeed.Text="";
    place.SelectedIndexChanged+=(o,e)=>{Species();if(direction.SelectedIndex>=0)LoadOffset();};
@@ -61,18 +187,19 @@ public partial class Pilot {
   // UI groups can mix PF categories. Keep native IDs on each row for generation and lookup.
   readonly List<int> cubeSources=new List<int>();
   const int NoiselessIndex=3,DialogueIndex=4,TransitionIndex=5,ChainIndex=6;
-  static bool IsStairEncounter(int id){return id==207||id==215||id==221||id==234;}
+  static bool IsDirectionalEncounter(int id){return id==190||id==198||id==205||id==207||id==214||id==215||id==221||id==227||id==234||id==241;}
   static bool IsEReader(int id){return id==175||id==179||id==212;}
   int CubeGroup(int source,int id){
    if(code=="GC6J"){
-    if((source==0||source==1)&&IsStairEncounter(id)||source==1&&IsEReader(id))return NoiselessIndex;
+    if((source==0||source==1)&&IsDirectionalEncounter(id)||source==1&&IsEReader(id))return NoiselessIndex;
+    if(source==1&&id==217)return DialogueIndex;
     if(source==1&&id==296)return ChainIndex;
     if(source==0)switch(id){
-     case 185:case 206:case 237:case 244:case 245:return NoiselessIndex;
-     case 153:case 156:case 159:case 162:case 164:case 166:case 180:case 188:case 195:
-     case 200:case 211:case 218:case 307:case 333:return DialogueIndex;
+     case 192:case 225:case 185:case 206:case 237:case 244:case 245:return NoiselessIndex;
+     case 153:case 156:case 159:case 162:case 164:case 166:case 168:case 180:case 188:case 195:
+     case 200:case 210:case 211:case 218:case 235:case 243:case 307:case 329:case 333:return DialogueIndex;
      case 193:case 223:return TransitionIndex;
-     case 226:return ChainIndex;
+     case 213:case 226:case 229:case 248:case 357:case 359:case 376:return ChainIndex;
     }
    }
    return source==2?1:source==1?2:0;
@@ -91,6 +218,7 @@ public partial class Pilot {
    return filter==0||EvolutionIndex(pid)==filter;
   }
   void CubeInputs(){
+   if(!Spot){count.Maximum=1000000;count.Value=1000000;}
    Input(terrain,UI.T("分类","Category"),16,8,198);
    StaticSpecies(224,458);
    var formLabel=new Label{Text=UI.T("土龙节节","Dudunsparce"),TextAlign=ContentAlignment.MiddleLeft};
@@ -123,12 +251,12 @@ public partial class Pilot {
     species.Items.Clear();templates.Clear();dex.Clear();levels.Clear();secondShadow.Clear();cubeSources.Clear();
     int group=terrain.SelectedIndex;
     for(int source=0;source<=2;source++){
-     if(group!=NoiselessIndex&&group!=ChainIndex&&source!=(group==1?2:group==2?1:0))continue;
-     if((group==NoiselessIndex||group==ChainIndex)&&source==2)continue;
+     if(group<NoiselessIndex&&source!=(group==1?2:group==2?1:0))continue;
+     if(group>=NoiselessIndex&&source==2)continue;
      int n=cubeList(version,(uint)source,entries,512);
      for(int i=0;i<n*4;i+=4){
       uint id=entries[i+1];
-      if(id==0||id>386||(group>=NoiselessIndex&&CubeGroup(source,(int)id)!=group))continue;
+      if(id==0||id>386||(group>=NoiselessIndex&&!(code=="GC6J"&&group==NoiselessIndex&&source==0&&id==156)&&CubeGroup(source,(int)id)!=group))continue;
       cubeSources.Add(source);dex.Add(id);templates.Add(entries[i]);secondShadow.Add(entries[i+3]!=0);
       levels.Add(entries[i+2]);species.Items.Add(names[id-1]);
      }
@@ -199,7 +327,7 @@ public partial class Pilot {
     int[] iv=Values(data[k+5]);uint packed=0;
     for(int j=0;j<6;j++)packed|=(uint)iv[powerOrder[j]]<<(j*5);
     cmd.AppendFormat(" {0} {1} {2}",data[k+4],data[k+1],packed);
-    if(chosen.Count==0)cmd.AppendFormat(" {0} 0 1 {1}",identity,internalId[data[k+2]]);
+    if(chosen.Count==0)cmd.AppendFormat(" {0} 0 {2} {1}",identity,internalId[data[k+2]],StillQuilava?2:1);
     chosen.Add(i);
     if(chosen.Count==512)break;
    }
@@ -225,7 +353,7 @@ public partial class Pilot {
     uint elapsed=CubeDistance(query[4],last);
     foreach(int k in rows)buffer[k]=unchecked(buffer[k]+elapsed);
     query[5]=unchecked(elapsed+1);query[6]=q[6];
-    first.Maximum=uint.MaxValue;first.Value=query[5];count.Value=100000;
+    first.Maximum=uint.MaxValue;first.Value=query[5];
     data=buffer;order=rows.ToArray();
     table.RowCount=order.Length;table.CurrentCell=table[0,0];
     summary.Text=order.Length.ToString("N0")+UI.T(" 条"," results");
@@ -248,28 +376,75 @@ public partial class Pilot {
   const uint ReaderLimit=2000000;
   uint CubeRange{get{return Makuhita?10000000u:EReaderShadow?ReaderLimit:1000000u;}}
   bool EReaderShadow{get{return Cube&&!Spot&&code=="GC6J"&&CubeCategory==1&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&IsEReader((int)dex[species.SelectedIndex]);}}
-  bool StairEncounter{get{return Cube&&!Spot&&code=="GC6J"&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&IsStairEncounter((int)dex[species.SelectedIndex]);}}
-  bool ShadowBattle{get{return StairEncounter||EReaderShadow||(Cube&&!Spot&&Library.ColoRtc(code)&&CubeCategory==0&&species.SelectedIndex>=0&&species.SelectedIndex<templates.Count&&templates[species.SelectedIndex]>=9);}}
-  bool Mantine{get{return ShadowBattle&&code=="GC6J"&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==226;}}
-  bool NoiselessGuide{get{return ShadowBattle&&code=="GC6J"&&species.SelectedIndex<dex.Count&&CubeGroup(CubeCategory,(int)dex[species.SelectedIndex])==NoiselessIndex;}}
+  bool DirectionalEncounter{get{return Cube&&!Spot&&code=="GC6J"&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&IsDirectionalEncounter((int)dex[species.SelectedIndex]);}}
+  bool ShadowBattle{get{return DirectionalEncounter||EReaderShadow||(Cube&&!Spot&&code=="GC6J"&&CubeCategory==1&&species.SelectedIndex>=0&&dex[species.SelectedIndex]==217)||(Cube&&!Spot&&Library.ColoRtc(code)&&CubeCategory==0&&species.SelectedIndex>=0&&species.SelectedIndex<templates.Count&&templates[species.SelectedIndex]>=9);}}
+  bool ShuckleChain{get{return ShadowBattle&&code=="GC6J"&&dex[species.SelectedIndex]==213;}}
+  string ChainPrize{get{
+   if(!ShadowBattle||code!="GC6J"||species.SelectedIndex>=dex.Count)return null;
+   switch(dex[species.SelectedIndex]){
+    case 226:return "660";
+    case 359:return "1,152";
+    case 229:return "480";
+    case 357:return "1,920";
+    case 376:return "1,960";
+    case 248:return "5,600";
+    default:return null;
+   }
+  }}
+  bool StillQuilava{get{return ShadowBattle&&code=="GC6J"&&(terrain.SelectedIndex==NoiselessIndex||returnStarter==156||returnStarter==-1)&&dex[species.SelectedIndex]==156;}}
+  bool NoiselessGuide{get{return StillQuilava||ShadowBattle&&code=="GC6J"&&species.SelectedIndex<dex.Count&&CubeGroup(CubeCategory,(int)dex[species.SelectedIndex])==NoiselessIndex;}}
   bool WalkFromMenu{get{return ShadowBattle&&code=="GC6J"&&species.SelectedIndex<dex.Count&&(dex[species.SelectedIndex]==185||dex[species.SelectedIndex]==237||dex[species.SelectedIndex]==244);}}
   bool Remoraid{get{return ShadowBattle&&code=="GC6J"&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==223;}}
   bool Yanma{get{return ShadowBattle&&code=="GC6J"&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==193;}}
   bool Swablu{get{return Cube&&!Spot&&code=="GC6J"&&CubeCategory==0&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==333;}}
-  Image prizeImage,birdImage,croconawImage,bayleefImage,quilavaImage,yanmaImage,remoraidImage,mantineImage,qwilfishImage,medititeImage,dunsparceFieldImage,quagsireImage,flaaffyImage,furretImage,ledianImage,misdreavusImage,slugmaImage,skiploomImage,noctowlImage,hitmontopImage,enteiImage,suicuneImage,stantlerImage,sneaselImage,piloswineImage,gligarImage,togepiImage,mareepImage,scizorImage,sudowoodoImage;
+  Image prizeImage,birdImage,croconawImage,croconawReturnImage,bayleefImage,quilavaImage,quilavaReturnImage,quilavaFieldImage,smeargleImage,ursaringImage,yanmaImage,remoraidImage,mantineImage,absolImage,houndoomImage,tropiusImage,metagrossImage,tyranitarImage,shuckleImage,qwilfishImage,medititeImage,dunsparceFieldImage,quagsireImage,flaaffyImage,furretImage,ledianImage,ariadosImage,granbullImage,vibravaImage,raikouImage,misdreavusImage,slugmaImage,skiploomImage,noctowlImage,hitmontopImage,enteiImage,suicuneImage,stantlerImage,aipomImage,sunfloraImage,delibirdImage,heracrossImage,skarmoryImage,miltankImage,forretressImage,murkrowImage,sneaselImage,piloswineImage,gligarImage,togepiImage,mareepImage,scizorImage,sudowoodoImage;
+  int returnStarter;
+  static int StarterForRoom(string[] lines,int previous){
+   // Both rematches share the progress hint. Older scripts only report the room.
+   if(lines.Length>0&&lines[0]!=null){
+    var header=lines[0].Split();
+    if(header.Length>=18&&header[3]=="GC6J"){
+     if(header[17]=="1")return -1;
+     if(header[17]=="0")return 0;
+    }
+   }
+   // Menu snapshots can omit the field room. Never infer story progress from a missing sample.
+   foreach(string line in lines){
+    int room;
+    if(line!=null&&line.StartsWith("location ",StringComparison.Ordinal)&&int.TryParse(line.Substring(9),out room)&&room>0&&room<900)
+     return room==132?156:room==69?159:0;
+   }
+   return previous;
+  }
   Image BattleGuideImage{
    get{
     if(!ShadowBattle||code!="GC6J"||species.SelectedIndex>=dex.Count)return null;
     switch(dex[species.SelectedIndex]){
-     case 159:return croconawImage;
+     case 235:return smeargleImage;
+     case 217:return ursaringImage;
+     case 159:return (returnStarter==159||returnStarter==-1)&&croconawReturnImage!=null?croconawReturnImage:croconawImage;
      case 153:return bayleefImage;
-     case 156:return quilavaImage;
+     case 156:return StillQuilava?quilavaFieldImage:returnStarter==156&&quilavaReturnImage!=null?quilavaReturnImage:quilavaImage;
      case 193:return yanmaImage;
      case 223:return remoraidImage;
+     case 213:return shuckleImage;
      case 226:return mantineImage;
+     case 359:return absolImage;
+     case 229:return houndoomImage;
+     case 357:return tropiusImage;
+     case 376:return metagrossImage;
+     case 248:return tyranitarImage;
      case 244:return enteiImage;
      case 245:return suicuneImage;
      case 234:return stantlerImage;
+     case 205:return forretressImage;
+     case 198:return murkrowImage;
+     case 192:return sunfloraImage;
+     case 225:return delibirdImage;
+     case 190:return aipomImage;
+     case 214:return heracrossImage;
+     case 241:return miltankImage;
+     case 227:return skarmoryImage;
      case 215:return sneaselImage;
      case 221:return piloswineImage;
      case 207:return gligarImage;
@@ -279,6 +454,10 @@ public partial class Pilot {
      case 237:return hitmontopImage;
      case 185:return sudowoodoImage;
      case 162:return furretImage;
+     case 243:return raikouImage;
+     case 329:return vibravaImage;
+     case 210:return granbullImage;
+     case 168:return ariadosImage;
      case 166:return ledianImage;
      case 200:return misdreavusImage;
      case 218:return slugmaImage;
@@ -549,6 +728,7 @@ public partial class Pilot {
     Put(this,cubeIds,16,seed.Top-23,539,54);
     ModeBar(forward,back,cubeFill);
     ButtonAt(this,lookup,UI.T("遇敌查询","Encounters"),231,5,124,Lookup);
+    if(code=="GC6J")ButtonAt(this,new Button(),UI.T("捕捉乱数","Capture RNG"),365,5,150,()=>pilot.OpenSnag(cube));
     changeCubeMode=search=>{
      if(Working||!Enabled)return;
      RememberMode(CubeSearch);
@@ -576,18 +756,16 @@ public partial class Pilot {
    if(Library.ColoRtc(code)&&!Spot){
     Put(Steps,nextBird,16,327,273,28);nextBird.Visible=false;
     statusTip.SetToolTip(nextBird,UI.T("按当前条件持续查找异色，直到命中或停止。取消勾选只尝试选中目标。","Keep searching for matching shinies until a hit or stop. Uncheck for the selected target only."));
-    uint defaultShinyRange=0;
+    bool autoShiny=false;
     species.SelectedIndexChanged+=(o,e)=>{
-     if(defaultShinyRange!=0){
+     if(autoShiny){
       if(shiny.SelectedIndex==3)shiny.SelectedIndex=0;
-      if(count.Value==defaultShinyRange)count.Value=100000;
-      defaultShinyRange=0;
+      autoShiny=false;
      }
-     count.Maximum=Makuhita||ShadowBattle?CubeRange:100000u;
-     if((StairEncounter||EReaderShadow)&&!CubeSearch&&shiny.SelectedIndex==0&&count.Value==100000){
-      defaultShinyRange=CubeRange;
+     count.Maximum=Makuhita||ShadowBattle?CubeRange:1000000u;
+     if((StillQuilava||DirectionalEncounter||EReaderShadow||(NoiselessGuide&&(dex[species.SelectedIndex]==192||dex[species.SelectedIndex]==225)))&&!CubeSearch&&shiny.SelectedIndex==0&&count.Value==1000000){
+      autoShiny=true;
       shiny.SelectedIndex=3;
-      count.Value=defaultShinyRange;
      }
      LayoutSteps();
     };
@@ -607,18 +785,34 @@ public partial class Pilot {
     table.ContextMenuStrip=menu;
     Disposed+=(o,e)=>menu.Dispose();
     prizeImage=LoadCubeGuide("makuhita");birdImage=LoadCubeGuide("swablu");
-    croconawImage=LoadCubeGuide("croconaw");bayleefImage=LoadCubeGuide("bayleef");quilavaImage=LoadCubeGuide("quilava");yanmaImage=LoadCubeGuide("yanma");remoraidImage=LoadCubeGuide("remoraid");mantineImage=LoadCubeGuide("mantine");qwilfishImage=LoadCubeGuide("qwilfish");medititeImage=LoadCubeGuide("meditite");
+    croconawImage=LoadCubeGuide("croconaw");croconawReturnImage=LoadCubeGuide("croconaw-return");bayleefImage=LoadCubeGuide("bayleef");quilavaImage=LoadCubeGuide("quilava");quilavaFieldImage=LoadCubeGuide("quilava-field");quilavaReturnImage=LoadCubeGuide("quilava-return");
+    smeargleImage=LoadCubeGuide("smeargle");ursaringImage=LoadCubeGuide("ursaring");yanmaImage=LoadCubeGuide("yanma");remoraidImage=LoadCubeGuide("remoraid");mantineImage=LoadCubeGuide("mantine");
+    absolImage=LoadCubeGuide("absol");houndoomImage=LoadCubeGuide("houndoom");tropiusImage=LoadCubeGuide("tropius");
+    metagrossImage=LoadCubeGuide("metagross");tyranitarImage=LoadCubeGuide("tyranitar");
+    shuckleImage=LoadCubeGuide("shuckle");qwilfishImage=LoadCubeGuide("qwilfish");medititeImage=LoadCubeGuide("meditite");
     furretImage=LoadCubeGuide("furret");
+    raikouImage=LoadCubeGuide("raikou");
+    vibravaImage=LoadCubeGuide("vibrava");
+    granbullImage=LoadCubeGuide("granbull");
+    ariadosImage=LoadCubeGuide("ariados");
     ledianImage=LoadCubeGuide("ledian");
     misdreavusImage=LoadCubeGuide("misdreavus");
     slugmaImage=LoadCubeGuide("slugma");
     flaaffyImage=LoadCubeGuide("flaaffy");
     skiploomImage=LoadCubeGuide("skiploom");
     quagsireImage=LoadCubeGuide("quagsire");noctowlImage=LoadCubeGuide("noctowl");
-    scent.Disposed+=(o,e)=>{foreach(var image in new[]{croconawImage,bayleefImage,quilavaImage,yanmaImage,remoraidImage,mantineImage,qwilfishImage,medititeImage,dunsparceFieldImage,quagsireImage,flaaffyImage,furretImage,ledianImage,misdreavusImage,slugmaImage,skiploomImage,noctowlImage,hitmontopImage,enteiImage,suicuneImage,stantlerImage,sneaselImage,piloswineImage,gligarImage,togepiImage,mareepImage,scizorImage,sudowoodoImage})if(image!=null)image.Dispose();};
+    scent.Disposed+=(o,e)=>{foreach(var image in new[]{croconawImage,croconawReturnImage,bayleefImage,quilavaImage,quilavaReturnImage,quilavaFieldImage,smeargleImage,ursaringImage,yanmaImage,remoraidImage,mantineImage,absolImage,houndoomImage,tropiusImage,metagrossImage,tyranitarImage,shuckleImage,qwilfishImage,medititeImage,dunsparceFieldImage,quagsireImage,flaaffyImage,furretImage,ledianImage,ariadosImage,granbullImage,vibravaImage,raikouImage,misdreavusImage,slugmaImage,skiploomImage,noctowlImage,hitmontopImage,enteiImage,suicuneImage,stantlerImage,aipomImage,sunfloraImage,delibirdImage,heracrossImage,skarmoryImage,miltankImage,forretressImage,murkrowImage,sneaselImage,piloswineImage,gligarImage,togepiImage,mareepImage,scizorImage,sudowoodoImage})if(image!=null)image.Dispose();};
     scent.Disposed+=(o,e)=>{if(prizeImage!=null)prizeImage.Dispose();if(birdImage!=null)birdImage.Dispose();};
     enteiImage=LoadCubeGuide("entei");
     suicuneImage=LoadCubeGuide("suicune");
+    forretressImage=LoadCubeGuide("forretress");
+    murkrowImage=LoadCubeGuide("murkrow");
+    sunfloraImage=LoadCubeGuide("sunflora");
+    delibirdImage=LoadCubeGuide("delibird");
+    heracrossImage=LoadCubeGuide("heracross");
+    skarmoryImage=LoadCubeGuide("skarmory");
+    miltankImage=LoadCubeGuide("miltank");
+    aipomImage=LoadCubeGuide("aipom");
     sneaselImage=LoadCubeGuide("sneasel");
     stantlerImage=LoadCubeGuide("stantler");
     piloswineImage=LoadCubeGuide("piloswine");
@@ -709,12 +903,12 @@ public partial class Pilot {
     live.Text="TID  40122";guide.Text="Pokémon Channel";
     return;
    }
-   direction.SelectedIndex=StairEncounter?(dex[species.SelectedIndex]==215?1:2):Remoraid||WalkFromMenu?1:0;
+   direction.SelectedIndex=DirectionalEncounter?(dex[species.SelectedIndex]==227?4:(dex[species.SelectedIndex]==190||dex[species.SelectedIndex]==205)?3:(dex[species.SelectedIndex]==214||dex[species.SelectedIndex]==215||dex[species.SelectedIndex]==241)?1:2):Remoraid||WalkFromMenu?1:0;
    guide.Cursor=Swablu?Cursors.Hand:Cursors.Default;
    bool firstBattle=NoiselessGuide&&(dex[species.SelectedIndex]==237||dex[species.SelectedIndex]==244||dex[species.SelectedIndex]==245);
-   guide.Text=EReaderShadow?UI.T("按图站好，面向对手\n自动打开图鉴\n过帧后按 A\n核对 PID","Face the trainer.\nPilot opens the\nSnag List, then\npresses A and\nchecks the PID."):NoiselessGuide?UI.T(
+   guide.Text=StillQuilava?UI.T("先别对话，NPC 不动\nSeed 稳定再开始\n暗影图鉴快速过帧\n首位太阳伊布微调\n退出立即按 A","Stand as shown.\nDo not talk yet.\nNPC and Seed must\nstay still. Lead\nwith Espeon.") :EReaderShadow?UI.T("按图站好，面向对手\n自动打开图鉴\n过帧后按 A\n核对 PID","Face the trainer.\nPilot opens the\nSnag List, then\npresses A and\nchecks the PID."):NoiselessGuide?UI.T(
     (firstBattle?"初战前按图站好":"按图站好")+"\n自动打开图鉴\n首位必须是太阳伊布\n或其他可过帧的\n普通宝可梦",
-    (firstBattle?"Before battle 1,\nstand as shown.":"Stand as shown.")+"\nUse Espeon first\nor a non-Shadow\nthat uses RNG."):Mantine?UI.T("停在 660 奖金页\n不要再按 A\n点击自动确认","Wait at the 660\nprize message.\nAuto confirm."):Remoraid?UI.T("先开门，面朝上\n站到轻按一次 ↑\n就能进屋的位置\n由脚本按 ↑","Open the door.\nStand one tap ↑\nfrom entering.\nPilot presses ↑."):Yanma?UI.T("停在桥头对话\n不要再按 A\n点击自动确认","Wait at the bridge.\nDo not press A.\nAuto confirm."):BattleGuideImage!=null?UI.T("停在图示对话\n不要再按 A\n点击自动确认","Wait here.\nDo not press A.\nAuto confirm."):Swablu?UI.T("停在图示对话\n不要再按 A\n点击查看步骤","Wait here.\nDo not press A.\nClick for steps."):ShadowBattle?UI.T("试用：停在战斗前最后一句对话。\n不要按 A，点击自动确认。","Trial: wait at the last pre-battle line.\nClick Auto confirm instead of A."):Makuhita?UI.T("停在 520 奖金页\n点击自动确认\n自动过帧并核对","Wait at the 520\nprize message.\nAuto confirm."):Spot?UI.T("按投食帧手动投食\n停在遇敌前，点击自动确认","Set the food manually.\nConfirm at the encounter."):initial?UI.T("停在名字确认前\n然后点击自动确认","Wait before confirming the name.\nClick Auto confirm."):
+    (firstBattle?"Before battle 1,\nstand as shown.":"Stand as shown.")+"\nUse Espeon first\nor a non-Shadow\nthat uses RNG."):ShuckleChain?UI.T("停在胜利提示页\n不要再按 A\n点击自动确认","Wait at the victory\nmessage. Click\nAuto confirm."):ChainPrize!=null?UI.T("停在 "+ChainPrize+" 奖金页\n不要再按 A\n点击自动确认","Wait at the "+ChainPrize+"\nprize message.\nAuto confirm."):Remoraid?UI.T("先开门，面朝上\n站到轻按一次 ↑\n就能进屋的位置\n由脚本按 ↑","Open the door.\nStand one tap ↑\nfrom entering.\nPilot presses ↑."):Yanma?UI.T("停在桥头对话\n不要再按 A\n点击自动确认","Wait at the bridge.\nDo not press A.\nAuto confirm."):BattleGuideImage!=null?UI.T("停在图示对话\n不要再按 A\n点击自动确认","Wait here.\nDo not press A.\nAuto confirm."):Swablu?UI.T("停在图示对话\n不要再按 A\n点击查看步骤","Wait here.\nDo not press A.\nClick for steps."):ShadowBattle?UI.T("试用：停在战斗前最后一句对话。\n不要按 A，点击自动确认。","Trial: wait at the last pre-battle line.\nClick Auto confirm instead of A."):Makuhita?UI.T("停在 520 奖金页\n点击自动确认\n自动过帧并核对","Wait at the 520\nprize message.\nAuto confirm."):Spot?UI.T("按投食帧手动投食\n停在遇敌前，点击自动确认","Set the food manually.\nConfirm at the encounter."):initial?UI.T("停在名字确认前\n然后点击自动确认","Wait before confirming the name.\nClick Auto confirm."):
     CubeCategory==1?UI.T("停在触发战斗的对话前\n然后点击自动确认","Wait before triggering battle.\nClick Auto confirm."):
     UI.T("停在领取或遇敌前\n然后点击自动确认","Wait at the last prompt.\nClick Auto confirm.");
   }
@@ -741,6 +935,13 @@ public partial class Pilot {
     if(phase==3)phase=8;
     uint left=uint.Parse(header[5]);
     cube.Seed=seed;cube.Frame=frame;UpdateCubeTrainer(id,lines);cube.Ready=true;cubeTime=stamp;
+    if(code=="GC6J"&&!Working){
+     int second=StarterForRoom(lines,returnStarter);
+     if(second!=returnStarter){
+      returnStarter=second;
+      if(ShadowBattle&&(dex[species.SelectedIndex]==156||dex[species.SelectedIndex]==159)){LayoutSteps();RefreshCube();}
+     }
+    }
     cubeParty.UpdateTeam(lines);
     if(Working&&ShadowBattle&&birdRolling&&header.Length>=13){
      if(phase==13){
@@ -763,7 +964,12 @@ public partial class Pilot {
     Report(new long[]{frame,0,seed,0,id,phase,0,left},null);
     if(Working&&ShadowBattle&&candidate>0&&birdRows!=null&&phase==8)
      status.Text=String.Format(UI.T("第 {3} 批  {0}/{1}    剩余帧数 {2:N0}","Batch {3}  {0}/{1}    Left {2:N0}"),candidate,birdRows.Length,left,birdBatch);
-    if(Working&&(Yanma||Remoraid||Mantine||NoiselessGuide)&&phase==10)status.Text=UI.T("正在自动对话，等待核对 PID","Advancing dialogue to check PID");
+    if(Working&&(Yanma||Remoraid||ShuckleChain||ChainPrize!=null||NoiselessGuide)&&phase==10)status.Text=UI.T("正在自动对话，等待核对 PID","Advancing dialogue to check PID");
+    if(Working&&birdRows!=null&&StillQuilava&&header.Length>=17&&(phase==8||phase==10)){
+     string step=header[16];
+     string action=step=="1"?UI.T("正在打开暗影宝可梦图鉴","Opening Snag List"):step=="2"?UI.T("图鉴快速过帧","Advancing in Snag List"):step=="3"?UI.T("查看首位状态微调","Fine-tuning in summary"):step=="4"?UI.T("正在退出菜单","Closing menus"):null;
+     if(action!=null)status.Text=action+"\n"+String.Format(UI.T("第 {0} 批  {1}/{2}    剩余帧数 {3:N0}","Batch {0}  {1}/{2}    Left {3:N0}"),birdBatch,candidate,birdRows.Length,left);
+    }
     if(Working&&Makuhita&&header.Length>=11){
      int retries=int.Parse(header[10]);
      if(retries>=0)status.Text+="  "+UI.T("临近存档","Checkpoint")+(retries>0?UI.T("  重试 ","  Retry ")+retries:"");

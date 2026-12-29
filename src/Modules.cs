@@ -288,6 +288,7 @@ public partial class Pilot {
    host.VisibleChanged+=(o,e)=>place();
    place();
   }
+  public void HideParameters(){split.Visible=false;}
   public void ParametersAt(int y){
    split.SetBounds(0,y-2,Parent.ClientSize.Width,5);
    if(!split.Visible)split.Visible=true;

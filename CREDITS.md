@@ -44,7 +44,7 @@ https://github.com/DevonStudios/LuaScripts
 
 第三世代投球判定参考 [pokeemerald](https://github.com/pret/pokeemerald/blob/master/src/battle_script_commands.c) 和 [战斗指令](https://github.com/pret/pokeemerald/blob/master/src/battle_controllers.c)。
 
-第四世代参考了 [PokéFinder Seed to Time](https://github.com/Admiral-Fish/PokeFinder/blob/master/Core/Gen4/Tools/SeedToTimeCalculator4.cpp)、 [Real96 的 DeSmuME 地址表](https://github.com/Real96/PokeLua)、[白金捕获处理](https://github.com/pret/pokeplatinum/blob/main/src/battle/battle_script.c)和[心金战斗结构](https://github.com/pret/pokeheartgold/blob/master/include/battle/battle.h)。第五世代参考了[捕获公式和取整说明](https://www.dragonflycave.com/mechanics/gen-v-capturing/)、[战斗个体结构](https://github.com/fuddlesworth/pokebw2/blob/main/include/battle/battle_pokemon_param.h)及[战斗设置结构](https://github.com/fuddlesworth/pokebw2/blob/main/include/system/battle/battle_setup.h)。基础捕获率来自 [PokeFinder 物种数据](https://github.com/Admiral-Fish/PokeFinder/tree/master/Core/Resources/Personal)。
+第四世代参考了 [PokéFinder Seed查询时间](https://github.com/Admiral-Fish/PokeFinder/blob/master/Core/Gen4/Tools/SeedToTimeCalculator4.cpp)、 [Real96 的 DeSmuME 地址表](https://github.com/Real96/PokeLua)、[白金捕获处理](https://github.com/pret/pokeplatinum/blob/main/src/battle/battle_script.c)和[心金战斗结构](https://github.com/pret/pokeheartgold/blob/master/include/battle/battle.h)。第五世代参考了[捕获公式和取整说明](https://www.dragonflycave.com/mechanics/gen-v-capturing/)、[战斗个体结构](https://github.com/fuddlesworth/pokebw2/blob/main/include/battle/battle_pokemon_param.h)及[战斗设置结构](https://github.com/fuddlesworth/pokebw2/blob/main/include/system/battle/battle_setup.h)。基础捕获率来自 [PokeFinder 物种数据](https://github.com/Admiral-Fish/PokeFinder/tree/master/Core/Resources/Personal)。
 
 绿宝石定点乱数
 [PokéFinder · StaticGenerator3](https://github.com/Admiral-Fish/PokeFinder/blob/98e82116b93ea7be5c77d45fcceef230e4cf8033/Core/Gen3/Generators/StaticGenerator3.cpp) · Method 1 和 Method 4，性别比例和中文名称参考同版本 Personal 和 i18n 数据。
@@ -119,8 +119,10 @@ Dolphin 键位参考 [GCPadEmu](https://github.com/Real96/dolphin/blob/4f31abb82
 
 ## 特别鸣谢
 
-- 差生文具多（群友） · 提供存档测试
-- 厉害啊（群友） · AI Token 支持
+- 逼人弃了甲（群友） · KFCV50 支持
+- 差生文具多（群友） · 提供存档测试，并提供 KFCV50 支持
+- 拂晓（群友） · KFCV50 支持
+- 厉害啊（群友） · KFCV50 支持
 - 千一（群友） · AI Token 支持
 - 天地间的小草（群友） · 提供圆形竞技场存档，协助测试
 - 图图犬（群友） · 提供圆形竞技场存档，协助测试

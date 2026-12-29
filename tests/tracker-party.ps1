@@ -28,6 +28,17 @@ try{
   $p=[Activator]::CreateInstance($t,@($code))
   try{
    Set-PanelField recordRoot (Join-Path $tmp $code)
+   if(Get-PanelProperty GbaTracker){
+    if(!(Get-PanelField showEggData)){throw "$code Egg default"}
+    $load=$t.GetMethod('LoadOptions',$f)
+    $load.Invoke($p,(,[string[]]@('showEggData=0')))
+    if(!(Get-PanelField showEggData)){throw "$code legacy Egg default"}
+    Set-PanelField showEggData $false
+    $saved=$t.GetMethod('ExportOptions',$f).Invoke($p,@())
+    Set-PanelField showEggData $true
+    $load.Invoke($p,(,$saved))
+    if(Get-PanelField showEggData){throw "$code Egg opt-out"}
+   }
    Set-PanelField followEnemy $true
    Set-PanelField showEggData $false
    Set-PanelField iconSet 0

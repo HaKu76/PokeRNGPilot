@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -382,13 +383,21 @@ public sealed partial class Library:Form {
    if(!memo.ContainsKey(parts[0]))memo[parts[0]]=new Dictionary<string,string>();
   }
   using(var d=new Form{Text=UI.T("偏移值与等待画面","Offsets and waiting screens"),Icon=Icon,Font=Font,BackColor=Color.White,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,ClientSize=new Size(720,400)}){
-   var pick=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};pick.SetBounds(16,15,330,32);
-   var logs=new Button{Text=UI.T("偏移值记录","Offset log")};logs.SetBounds(564,12,140,34);
-   logs.Click+=(o,e)=>ShowOffsetLog(d,"*.tsv",null);
+   var game=new ComboBox{Name="GuideGame",AccessibleName=UI.T("游戏","Game"),DropDownStyle=ComboBoxStyle.DropDownList,MaxDropDownItems=16,IntegralHeight=false,DropDownHeight=320};
+   var generation=new ComboBox{Name="GuideGeneration",DropDownStyle=ComboBoxStyle.DropDownList};
+   generation.SetBounds(16,15,139,32);d.Controls.Add(generation);
+   game.SetBounds(165,15,226,32);
+   var pick=new ComboBox{Name="GuideLanguage",AccessibleName=UI.T("语言","Language"),DropDownStyle=ComboBoxStyle.DropDownList};
+   pick.SetBounds(401,15,145,32);
+   if(Program.DebugMode){
+    var logs=new Button{Text=UI.T("偏移值记录","Offset log")};logs.SetBounds(564,12,140,34);
+    logs.Click+=(o,e)=>ShowOffsetLog(d,"*.tsv",null);
+    d.Controls.Add(logs);
+   }
    var rows=new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,HeaderStyle=ColumnHeaderStyle.Nonclickable};
    rows.SetBounds(16,58,340,325);rows.Columns.Add(UI.T("项目","Action"),156);rows.Columns.Add(UI.T("偏移值","Offset"),157);rows.ShowItemToolTips=true;
    var empty=new Label{Text=UI.T("暂无等待画面","No screenshot"),TextAlign=ContentAlignment.MiddleCenter};
-   empty.SetBounds(368,105,336,224);d.Controls.AddRange(new Control[]{pick,logs,rows,empty});
+   empty.SetBounds(368,105,336,224);d.Controls.AddRange(new Control[]{game,pick,rows,empty});
    var pic=Pilot.StepPicture(d,()=>d.Text);pic.Bounds=empty.Bounds;pic.BringToFront();
    Action clear=()=>{var old=pic.Image;pic.Image=null;if(old!=null)old.Dispose();};
    rows.SelectedIndexChanged+=(o,e)=>{
@@ -396,22 +405,72 @@ public sealed partial class Library:Form {
     string path=(string)rows.SelectedItems[0].Tag;
     if(path!=null&&GuideImages.Exists(path)){pic.Image=GuideImages.Load(path);pic.Show();}
    };
-   var ids=new List<string>(memo.Keys);ids.Sort();
-   foreach(var id in ids)pick.Items.Add(GameName(id.Substring(0,3))+"    "+Lang(id));
+   var groups=new List<string>();
+   var available=releaseOrder.Where(k=>memo.Keys.Any(v=>v.StartsWith(k))).ToList();
+   var generations=available.Select(Generation).Distinct().ToList();
+   foreach(int gen in generations)generation.Items.Add(GenerationLabel(gen));
+   var english=File.ReadAllLines(Pilot.Resource(@"assets\gen3\species_en.txt"));
+   var names=UI.English?english:File.ReadAllLines(Pilot.Resource(@"assets\gen3\species_zh.txt"));
+   Func<string,string> captionFor=key=>{
+    switch(key){
+     case "starters":return UI.T("御三家","Starters");
+     case "roamer":return UI.T("游走","Roamer");
+     case "roam-door":return UI.T("游走（门口）","Roamer (door)");
+     case "roam-cry":return UI.T("游走（叫声）","Roamer (cry)");
+     case "roam-final":return UI.T("游走（最后一句）","Roamer (last line)");
+     case "roam-penultimate":return UI.T("游走（倒数第二句）","Roamer (penultimate line)");
+    }
+    var parts=key.Split('-');
+    int n;
+    if(parts[0]=="static"&&int.TryParse(parts.Last(),out n)&&n>0&&n<=names.Length)return names[n-1];
+    int index=Array.FindIndex(english,v=>String.Equals(v,parts[0],StringComparison.OrdinalIgnoreCase));
+    if(index<0)return key;
+    return names[index]+(key.EndsWith("-return")?UI.T("（返回后）"," (return)"):key.EndsWith("-field")?UI.T("（场景中）"," (field)"):"");
+   };
+   var ids=new List<string>();
+   string initial=Current==null?null:codes[Current];
+   char preferred=initial!=null&&initial.Length>=4?initial[3]:'J';
+   bool rebuilding=false;
+   game.SelectedIndexChanged+=(o,e)=>{
+    if(game.SelectedIndex<0)return;
+    rebuilding=true;
+    ids.Clear();pick.Items.Clear();
+    string key=groups[game.SelectedIndex];
+    foreach(char suffix in "JEODFISKPA"){
+     string variant=key+suffix;
+     if(!memo.ContainsKey(variant))continue;
+     ids.Add(variant);pick.Items.Add(Lang(variant));
+    }
+    pick.Enabled=ids.Count>1;
+    int index=ids.IndexOf(key+preferred);
+    if(index<0&&(preferred=='E'||preferred=='O'))index=ids.FindIndex(v=>v[3]=='E'||v[3]=='O');
+    if(ids.Count>0)pick.SelectedIndex=Math.Max(0,index);
+    rebuilding=false;
+   };
    pick.SelectedIndexChanged+=(o,e)=>{
+    string previous=!rebuilding&&rows.SelectedItems.Count>0?rows.SelectedItems[0].Text:null;
     clear();pic.Hide();rows.Items.Clear();if(pick.SelectedIndex<0)return;string id=ids[pick.SelectedIndex];var notes=memo[id];
+    if(!rebuilding)preferred=id[3];
+    bool hoenn=id.StartsWith("BPE")||id.StartsWith("AXV")||id.StartsWith("AXP");
+    bool kantogame=id.StartsWith("BPR")||id.StartsWith("BPG");
+    // Sort guides and memo-only entries together, independently of the display language.
+    string[] order=hoenn?
+     "birch tid sid starter 1-277 1-280 1-283 capture pokerus sweet-scent fishing egg-held egg-pickup 1-360 Fossils 1-388 1-390 1-385 Castform 2-317 2-317-field Kecleon painting 2-100 2-100-2 2-100-3 Voltorb 2-101 2-101-2 2-401 2-402 2-403 2-406 Regirock Regice Registeel Rayquaza Roamer roamer 3-407 3-408 1-398 1-152 1-155 1-158 2-404 2-405 2-185 2-407 2-408 2-151 2-410 2-249 2-250 Kyogre Groudon Sudowoodo".Split(' '):
+     kantogame?"seed tid sid starter 1-1 1-4 1-7 capture pokerus sweet-scent fishing 1-129 1-133 1-35 1-63 1-127 1-147 1-123 1-137 1-106 1-107 1-131 2-143 2-143-2 1-138 1-140 1-142 2-97 2-101 2-101-2 2-144 2-145 2-146 1-175 egg-held egg-pickup 3-243 3-244 3-245 2-150 2-249 2-250 2-410".Split(' '):new string[0];
+    var entries=new SortedList<int,ListViewItem>();
+    Action<string,ListViewItem> add=(key,row)=>{
+     int rank=Array.IndexOf(order,key);
+     entries.Add((rank<0?order.Length:rank)*10000+entries.Count,row);
+    };
     var used=new HashSet<string>();
-    foreach(string item in new[]{"name-confirmation|TID/SID（确认名字）|TID/SID (confirm name)|","bayleef|月桂叶|Bayleef|","quilava|火岩鼠|Quilava|","croconaw|蓝鳄|Croconaw|","makuhita|幕下力士|Makuhita|","swablu-before|青绵鸟（对话前）|Swablu (before dialogue)|","swablu|青绵鸟|Swablu|","yanma|蜻蜻蜓|Yanma|","communication|通信设置|Communication|","cgear|C-Gear|C-Gear|","starter|御三家|Starters|","pansage|花椰猴|Pansage|","birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","seed|Seed Bot|Seed Bot|","roamer|游走|Roamers|245-31001","1-1|妙蛙种子|Bulbasaur|1-11001","1-4|小火龙|Charmander|4-11001","1-7|杰尼龟|Squirtle|7-11001","1-277|木守宫|Treecko|277-11001","1-280|火稚鸡|Torchic|280-11001","1-283|水跃鱼|Mudkip|283-11001"}){
+    foreach(string item in new[]{"name-confirmation|TID/SID（确认名字）|TID/SID (confirm name)|","bayleef|月桂叶|Bayleef|","quilava|火岩鼠|Quilava|","croconaw|蓝鳄|Croconaw|","makuhita|幕下力士|Makuhita|","swablu-before|青绵鸟（对话前）|Swablu (before dialogue)|","swablu|青绵鸟|Swablu|","yanma|蜻蜻蜓|Yanma|","communication|通信设置|Communication|","cgear|C-Gear|C-Gear|","starter|御三家|Starters|","pansage|花椰猴|Pansage|","birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","painting|绘画乱数|Painting RNG|painting","tower-entry|天空之柱（1 楼入口）|Sky Pillar (1F entrance)|","seed|Seed Bot|Seed Bot|"}){
      var f=item.Split('|');var path=Path.Combine(root,id,f[0]+".png");
+     if(f[0]=="starter"&&(hoenn||kantogame))continue;
      if(f[0]=="birch"&&id.StartsWith("GC6"))continue;
+     if(f[0]=="tower-entry")path=Pilot.TowerGuide(root,id);
      if(id=="IPGJ"&&f[0]=="tid"&&!GuideImages.Exists(path))path=Path.Combine(root,"IPKJ","tid.png");
      if(id=="AXPJ"&&f[0]=="birch"&&!GuideImages.Exists(path))path=Path.Combine(root,"AXVJ","birch.png");
-     if(f[0].StartsWith("1-")){
-      bool kanto=id.StartsWith("BPR")||id.StartsWith("BPG");
-      if(kanto!=(int.Parse(f[0].Substring(2))<10))continue;
-      if(id=="BPRJ")path=Path.Combine(root,id,"starters.png");
-     }
-     string key=f[0].StartsWith("1-")?"Starters":f[2];string value="—";
+     string key=f[0]=="painting"?"Painting":f[2];string value="—";
      if(f[0]=="tid"&&id.StartsWith("GC6"))continue;
      if(f[0]=="birch"){
       string setting=Path.Combine(local,id+"-pair.txt");
@@ -429,12 +488,7 @@ public sealed partial class Library:Form {
        if(egg)break;
       }
      }
-     bool hasLocal=value!="—",hasMeasured=false;
-     if(!hasLocal&&id=="BPGJ"&&f[0]=="roamer"){value=Pilot.DefaultOffset(id,0,245,31001);hasMeasured=true;}
-     if(!hasLocal&&f[0].StartsWith("1-")){
-      string measured=Pilot.DefaultOffset(id,0,int.Parse(f[0].Substring(2)),11001);
-      if(measured!=""){value=measured;hasMeasured=true;}
-     }
+     bool hasLocal=value!="—";
      if(value=="—"&&notes.ContainsKey(key))value=notes[key].Split('|')[1];
      if(!GuideImages.Exists(path)&&value=="—")continue;
      bool dynamicId=id.StartsWith("GC6")&&f[0]=="name-confirmation";
@@ -442,21 +496,64 @@ public sealed partial class Library:Form {
      string detail=value;
      if(hasLocal&&value.IndexOf(", ")<0&&value.Contains(" → "))value=value.Substring(value.IndexOf(" → ")+3);
      used.Add(key);
-     rows.Items.Add(new ListViewItem(new[]{f[UI.English?2:1],value}){Tag=path,ToolTipText=dynamicId?UI.T("每次自动确认时重新校准偏移值","Recalibrated on each automatic confirmation"):hasLocal?UI.T("本地记录  ","Local record  ")+detail:hasMeasured?UI.T("实测值  Rev 0","Measured  Rev 0"):value=="—"?"":UI.T("备忘录","Notes")});
+     add(f[0],new ListViewItem(new[]{f[UI.English?2:1],value}){Tag=path,ToolTipText=dynamicId?UI.T("每次自动确认时重新校准偏移值","Recalibrated on each automatic confirmation"):hasLocal?UI.T("本地记录  ","Local record  ")+detail:value=="—"?"":UI.T("备忘录","Notes")});
+    }
+    if(hoenn||kantogame){
+     // Use the same site, source, trigger and measured offset as the automation panel.
+     used.UnionWith(new[]{"Starters","Fossils","Voltorb","Kecleon","Castform","Beldum","Lileep","Anorith","Regirock","Regice","Registeel","Rayquaza","Roamer","Kyogre","Groudon","Sudowoodo","Southern Island","Lugia","Deoxys","Snorlax"});
+     foreach(var encounter in Pilot.StaticTableFor(id)){
+      string tag=encounter.FieldKecleon?"2-317-field":encounter.Source+"-"+encounter.Species+encounter.SiteSuffix;
+      string path=Pilot.GuideFile(id,encounter);
+      int options=encounter.Source*10000+(encounter.StepUp(id)?1064:1001);
+      string offset=encounter.FieldKecleon?Pilot.FieldKecleonOffset(id,0,options):Pilot.DefaultOffset(id,0,encounter.Species,options);
+      var values=new SortedDictionary<int,string>();
+      if(Directory.Exists(local)){
+       foreach(string file in Directory.GetFiles(local,id+"-*-"+encounter.OffsetKey(options)+".txt")){
+        int revision,n;
+        if(int.TryParse(Path.GetFileName(file).Split('-')[1],out revision)&&
+           int.TryParse(File.ReadAllText(file),out n)&&n>=0&&n<=1024)values[revision]=n.ToString();
+       }
+      }
+      string tip=UI.T("实测值","Measured");
+      if(values.Count>0){
+       var revisions=new List<string>();
+       foreach(var value in values)revisions.Add("Rev "+value.Key+" → "+value.Value);
+       tip=UI.T("本地记录  ","Local record  ")+string.Join(", ",revisions);
+       offset=values.Count==1&&values.ContainsKey(0)?values[0]:string.Join(", ",revisions);
+      }
+      string title=encounter.ToString();
+      if(encounter.FieldKecleon)title=UI.T("变隐龙 ","Kecleon ")+encounter.Site;
+      if(encounter.Species==407||encounter.Species==408)title+=encounter.Source==3?" Lv.40":" Lv.50";
+      add(tag,new ListViewItem(new[]{title,offset==""?"—":offset}){Tag=path,ToolTipText=title+"  "+tip});
+     }
     }
     var shown=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    foreach(ListViewItem row in rows.Items)if(row.Tag is string)shown.Add((string)row.Tag);
+    foreach(ListViewItem row in entries.Values)if(row.Tag is string)shown.Add((string)row.Tag);
     string folder=Path.Combine(root,id);
     foreach(var file in GuideImages.Entries(folder,false)){
      if(!shown.Add(file))continue;
      string caption=Path.GetFileNameWithoutExtension(file);
      if(id.StartsWith("GC6")&&caption=="tid")continue;
-     rows.Items.Add(new ListViewItem(new[]{caption,"—"}){Tag=file});
+     add(caption,new ListViewItem(new[]{captionFor(caption),"—"}){Tag=file});
     }
-    foreach(var n in notes)if(!used.Contains(n.Key))rows.Items.Add(new ListViewItem(new[]{UI.English?n.Key:n.Value.Split('|')[0],n.Value.Split('|')[1]}){ToolTipText=UI.T("备忘录","Notes")});
-    if(rows.Items.Count>0)rows.Items[0].Selected=true;
+    foreach(var n in notes)if(!used.Contains(n.Key))add(n.Key,new ListViewItem(new[]{UI.English?n.Key:n.Value.Split('|')[0],n.Value.Split('|')[1]}){ToolTipText=UI.T("备忘录","Notes")});
+    foreach(var row in entries.Values)rows.Items.Add(row);
+    if(rows.Items.Count>0){
+     var target=rows.Items.Cast<ListViewItem>().FirstOrDefault(r=>r.Text==previous)??rows.Items[0];
+     target.Selected=true;target.EnsureVisible();
+    }
    };
-   d.Shown+=(o,e)=>pick.SelectedIndex=Math.Max(0,ids.IndexOf(Current==null?null:codes[Current]));
+   generation.SelectedIndexChanged+=(o,e)=>{
+    groups.Clear();game.Items.Clear();
+    foreach(string k in available.Where(k=>Generation(k)==generations[generation.SelectedIndex])){
+     groups.Add(k);game.Items.Add(GameName(k)+(Generation(k)==3?"  ·  "+(Platform(k)=="GC"?"NGC":Platform(k)):""));
+    }
+    game.SelectedIndex=Math.Max(0,groups.FindIndex(k=>initial!=null&&initial.StartsWith(k)));
+   };
+   d.Shown+=(o,e)=>{
+    string key=available.Find(k=>initial!=null&&initial.StartsWith(k));
+    if(generations.Count>0)generation.SelectedIndex=key==null?0:generations.IndexOf(Generation(key));
+   };
    d.ShowDialog(this);clear();
   }
  }
@@ -650,8 +747,11 @@ public sealed partial class Library:Form {
    if(audio!=IntPtr.Zero){restoreSession(audio);audio=IntPtr.Zero;}
   }
  }
+#if !NDS_LAB
  static HitNotice notice;
+#endif
  internal static void NotifyHit(Form owner,string game,bool other=false){
+#if !NDS_LAB
   string flags=Pilot.Alerts().PadRight(4,'1');
   string title=other?UI.T("遇到其他异色","Other shiny found"):UI.T("已成功击中目标","Target reached");
   var icon=owner.Icon??SystemIcons.Information;
@@ -680,6 +780,7 @@ public sealed partial class Library:Form {
    expire.Tick+=(o,e)=>{expire.Dispose();tray.Dispose();};expire.Start();
    tray.ShowBalloonTip(5000,title,game,ToolTipIcon.None);
   }
+#endif
  }
  void WatchPilotMenu(Process child,string path,string folder,bool ctr){
   var poll=new Timer{Interval=100};
@@ -719,12 +820,17 @@ public sealed partial class Library:Form {
     }else if(ctr){
      if(action=="timefinder"&&CtrTimeFinder.Supports(GroupOf(path)))OpenCtrFinder(path);
     }else if(action=="ids")RubyPairs(path);
+    else if(action=="capture")OpenDolphinCapture(path);
     else if(action=="static"||action=="spot"&&GroupOf(path)=="GXX")
      OpenDolphinField(path,action=="spot");
    }catch(IOException){}catch(UnauthorizedAccessException){}
   };
   FormClosed+=(o,e)=>poll.Dispose();
   poll.Start();
+ }
+ void OpenDolphinCapture(string path){
+  if(external==null||active!=path||dolphinFolder==null||codes[path]!="GC6J")return;
+  pilot.OpenSnag(new Pilot.CubeSession{Child=external,Code=codes[path],Directory=dolphinFolder,Path=path});
  }
  void OpenDolphinField(string path,bool spot){
   if(external==null||active!=path||dolphinFolder==null)return;
@@ -928,6 +1034,7 @@ public sealed partial class Library:Form {
     dolphinFolder=Path.Combine(root,"sessions",Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(dolphinFolder);
     start.EnvironmentVariables["PRP_SESSION"]=dolphinFolder;
+    start.EnvironmentVariables["PRP_NGC_LOG"]=Pilot.NgcLogPath;
     start.EnvironmentVariables["PRP_CODE"]=codes[gamePath];
     if(exe==packaged){
      if(File.Exists(Path.Combine(dir,@"QtPlugins\generic\prppilot.dll"))){
@@ -1286,12 +1393,14 @@ public sealed partial class Library:Form {
   // Use the intended pronunciation of each nickname, independent of Windows locale.
   string colosseum=UI.T("提供圆形竞技场存档，协助测试","Provided Pokémon Colosseum saves for testing");
   var people=new SortedDictionary<string,string[]>(StringComparer.Ordinal){
+   {"bi",new[]{"逼人弃了甲",UI.T("KFCV50 支持","KFCV50 support")}},
    {"tian",new[]{"天地间的小草",colosseum}},
    {"tu",new[]{"图图犬",colosseum}},
    {"xuan",new[]{"炫夜鳞",UI.T("提供五代存档测试","Provided Gen 5 saves for testing"),""}},
    {"yu",new[]{"余裕",colosseum+UI.T("，并提供 AI Token 支持"," and AI token support")}},
-   {"cha",new[]{"差生文具多",UI.T("提供存档测试","Provided saves for testing")}},
-   {"li",new[]{"厉害啊",UI.T("AI Token 支持","AI token support")}},
+   {"cha",new[]{"差生文具多",UI.T("提供存档测试，并提供 KFCV50 支持","Provided saves for testing and KFCV50 support")}},
+   {"fu",new[]{"拂晓",UI.T("KFCV50 支持","KFCV50 support")}},
+   {"li",new[]{"厉害啊",UI.T("KFCV50 支持","KFCV50 support")}},
    {"qian",new[]{"千一",UI.T("AI Token 支持","AI token support")}}
   };
   foreach(var person in people.Values){
@@ -1374,6 +1483,7 @@ public sealed partial class Library:Form {
    finally{importing=false;if(!IsDisposed)Text=Program.Title;}
   }
  }
+ static string GenerationLabel(int i){return UI.T("第"+"三四五六七"[i-3]+"世代","Generation "+i);}
  static int Generation(string group){
   int i=Array.IndexOf(releaseOrder,group);
   return i<7?3:i<12?4:i<16?5:i<20?6:7;
@@ -1389,7 +1499,7 @@ public sealed partial class Library:Form {
  void BuildSections(){
   for(int i=3;i<=7;i++){
    int gen=i;
-   var b=new Button{FlatStyle=FlatStyle.Flat,BackColor=paper,Cursor=Cursors.Hand,Text=UI.T("第"+"三四五六七"[i-3]+"世代","Generation "+i)};
+   var b=new Button{FlatStyle=FlatStyle.Flat,BackColor=paper,Cursor=Cursors.Hand,Text=GenerationLabel(i)};
    b.FlatAppearance.BorderSize=0;
    b.Click+=(o,e)=>Expand(gen);
    b.Paint+=(o,e)=>{
@@ -1495,7 +1605,9 @@ public sealed partial class Library:Form {
   bool gba=Current!=null&&Platform(GroupOf(Current))=="GBA";
   bool gc=Current!=null&&Platform(GroupOf(Current))=="GC";
   bool spot=gc&&GroupOf(Current)=="GXX";
-  catch3.Visible=gba;
+  bool snag=gc&&codes[Current]=="GC6J";
+  catch3.Visible=gba||snag;
+  tracker.Left=snag?626:290;tracker.Width=snag?318:654;
   ConfigureFieldActions(wild,egg,gba,DsGame,spot);
   bool lastRow=DsGame&&Generation(GroupOf(Current))==5;
   egg.Left=lastRow?290:626;egg.Width=lastRow?654:318;
@@ -1544,6 +1656,7 @@ public sealed partial class Library:Form {
   if(mode==1&&(GroupOf(Current).StartsWith("AX")||Platform(GroupOf(Current))=="GC")){RubyPairs(Current);return;}
   if(Platform(GroupOf(Current))!="GBA"&&!DsGame){
    LaunchExternal(mode);
+   if(mode==21)OpenDolphinCapture(Current);
    if(mode==4||mode==18)OpenDolphinField(Current,mode==18);
    return;
   }
@@ -1595,9 +1708,15 @@ public sealed partial class Library:Form {
   FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;DoubleBuffered=true;
   pilot=new Pilot();Icon=pilot.Icon;pilot.Home=this;
   if(File.Exists(index))foreach(var f in File.ReadAllLines(index))if(File.Exists(f))Register(f);
+  Action settings=()=>pilot.Keyboard(()=>{
+   if(pilot.NativeRunning||RunningPt||pilot.Visible||external!=null){
+    MessageBox.Show(this,UI.T("下次启动生效","Applied on next launch"));return;
+   }
+   Application.Restart();
+  });
   var titles=new[]{UI.T("游戏列表","Game list"),UI.T("运行实例","Sessions"),UI.T("设置","Settings"),
-   UI.T("＋ 添加 ROM","+ Add ROM"),UI.T("新建实例","New instance"),UI.T("速查","Reference"),UI.T("语言","Language"),UI.T("关于","About")};
-  var handlers=new System.Action[]{()=>Populate(false),()=>Populate(true),pilot.Keyboard,AddGame,()=>pilot.Spawn(),()=>{},()=>{},About};
+   UI.T("＋ 添加 ROM","+ Add ROM"),UI.T("新建实例","New instance"),UI.T("速查","Reference"),UI.T("关于","About")};
+  var handlers=new System.Action[]{()=>Populate(false),()=>Populate(true),settings,AddGame,()=>pilot.Spawn(),()=>{},About};
   var buttons=new Button[titles.Length];
   using(var font=new Font("Microsoft YaHei UI",10.5f,FontStyle.Bold)){
    var widths=Array.ConvertAll(titles,t=>TextRenderer.MeasureText(t,font).Width);
@@ -1614,23 +1733,6 @@ public sealed partial class Library:Form {
   referenceMenu.Items.Add(UI.T("偏移值与等待画面","Offsets and waiting screens"),null,(a,b)=>BeginInvoke(new Action(ShowReference)));
   buttons[5].Click+=(o,e)=>referenceMenu.Show(buttons[5],0,buttons[5].Height);
   buttons[5].Disposed+=(o,e)=>referenceMenu.Dispose();
-  var language=buttons[6];
-  language.Click+=(o,e)=>{
-   var menu=new ContextMenuStrip();
-   foreach(string name in new[]{"简体中文","English"}){
-    bool english=name=="English";
-    var item=new ToolStripMenuItem(name){Checked=UI.English==english};
-    item.Click+=(sender,args)=>{
-     if(UI.English==english)return;
-     UI.SelectLanguage(english);
-     if(pilot.NativeRunning||RunningPt||pilot.Visible){MessageBox.Show(this,UI.T("下次启动生效","Applied on next launch"));return;}
-     Application.Restart();
-    };
-    menu.Items.Add(item);
-   }
-   menu.Closed+=(sender,args)=>BeginInvoke(new MethodInvoker(menu.Dispose));
-   menu.Show(language,0,language.Height);
-  };
   BuildSections();
   list.SelectionMode=SelectionMode.One;list.DrawMode=DrawMode.OwnerDrawFixed;list.ItemHeight=72;
   list.BackColor=paper;list.BorderStyle=BorderStyle.None;list.IntegralHeight=false;
@@ -1733,7 +1835,7 @@ public sealed partial class Library:Form {
   egg=Action(UI.T("孵化乱数","Eggs"),626,478,318,45,Color.White,ink,()=>Launch(19),"egg");
   starter=Action(UI.T("定点乱数","Static Encounters"),290,478,318,45,Color.White,ink,()=>Launch(4),"starter");
   ids=Action(UI.T("TID/SID 乱数","TID/SID"),290,433,654,45,Color.White,ink,()=>Launch(1),UI.T("生成 TID 与 SID","Generate TID and SID"));
-  seedTime=Action("Seed to Time",290,523,318,45,Color.White,ink,()=>new SeedTimeWindow().Show(this),"seed");
+  seedTime=Action(UI.SeedTimeName,290,523,318,45,Color.White,ink,()=>new SeedTimeWindow().Show(this),"seed");
   newStarter=Action(UI.T("新档异色御三家","Shiny starter"),290,568,654,45,Color.White,ink,()=>{
    if(active!=null&&active!=Current){Launch(1);return;}
    if(!pilot.CanPlan){MessageBox.Show(this,UI.T("请先停止当前任务。","Stop the current task first."));return;}

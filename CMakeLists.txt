@@ -62,6 +62,7 @@ if(WIN32)
     COMMAND "${CSC}" "@${CMAKE_BINARY_DIR}/guides.rsp" /nologo /reference:System.IO.Compression.dll /target:winexe /platform:x64 /optimize+ "/define:$<IF:$<CONFIG:Debug>,DEBUG,RELEASE>"
       /win32icon:assets\\PokeRNGPilot.ico "/out:$<TARGET_FILE_DIR:pilot_live>/PokeRNGPilot.exe"
       src\\StarterPlan.cs src\\Tracker.cs src\\TrackerDex.cs src\\TrackerOptions.cs src\\TrackerInput.cs src\\Field.cs src\\DsIds.cs src\\DsField.cs src\\Cube.cs src\\PfTools.cs src\\Battle.cs src\\Pairs.cs src\\PartyReader.cs src\\CtrTimeFinder.cs src\\CtrStorage.cs src\\Native.cs src\\Platinum.cs src\\Starter.cs src\\Guide.cs src\\UI.cs src\\RomCheck.cs src\\Library.cs src\\SaveManager.cs src\\CubeSaves.cs src\\Modules.cs src\\Calculator.cs src\\Program.cs src\\Pilot.cs src\\Controls.cs src\\Emulator.cs
+      src\\DsRoam.cs src\\DsRoamStates.cs
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
   add_dependencies(desktop pilot_live pilot_pf3)
 endif()

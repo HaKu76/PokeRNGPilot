@@ -295,7 +295,7 @@ public partial class Pilot {
      uint? wantP=!finder&&useP.Checked?(uint?)pv:null;bool check=xor.Checked;int shinyKind=shiny5.SelectedIndex;
      int start=finder?(int)(hour.Value*3600+minute.Value*60+low.Value):0;
      int seconds=finder?(int)(high.Value-low.Value+1):86400,limit=(int)(finder?findMax:max).Value;
-     int version=Array.IndexOf("IRB IRA IRE IRD".Split(),code.Substring(0,3))+5,lang="EFDIJKS".IndexOf(code[3]);
+     int version=Array.IndexOf("IRB IRA IRE IRD".Split(),code.Substring(0,3))+5,lang=DsLanguage5(code[3]);
      if(lang<0){note.Text=UI.T("无法识别游戏语言","Unknown ROM language");return;}
      if(o==save){
      try{
@@ -833,7 +833,7 @@ public partial class Pilot {
     planning.CheckedChanged+=changeRange;infinite4.CheckedChanged+=changeRange;
     changeRange(null,EventArgs.Empty);
     foreach(var box in new[]{minDelay,maxDelay,planYear})box.ValueChanged+=(o,e)=>ClearRows();
-    Style(times,"Seed to Time");Add(times,348,529,176,37);times.Anchor=AnchorStyles.Bottom|AnchorStyles.Right;
+    Style(times,UI.SeedTimeName);Add(times,348,529,176,37);times.Anchor=AnchorStyles.Bottom|AnchorStyles.Right;
     var leadLabel=new Label{Text=UI.T("启动提前(秒)","Lead (sec)"),TextAlign=ContentAlignment.MiddleLeft};
     Add(leadLabel,16,529,102,37);Add(leadSeconds,118,533,70,29);
     leadLabel.Anchor=leadSeconds.Anchor=AnchorStyles.Bottom|AnchorStyles.Left;
@@ -858,7 +858,7 @@ public partial class Pilot {
    Add(grid,16,y+71,508,491-y-71);grid.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
    if(!five){
     var menu=new ContextMenuStrip();
-    menu.Items.Add("Seed to Time",null,(s,e)=>ChooseTime());
+    menu.Items.Add(UI.SeedTimeName,null,(s,e)=>ChooseTime());
     grid.ContextMenuStrip=menu;
    }
    grid.SelectedIndexChanged+=(o,e)=>{if(armed==null)Selected();};
@@ -968,14 +968,14 @@ public partial class Pilot {
    item.SubItems.Add(list[0].ToString("X8")+(list.Count>1?" +"+(list.Count-1):""));
    item.ToolTipText=String.Join("  ",list.ConvertAll(v=>v.ToString("X8")).ToArray());
   }
-  internal void PlanPid4(uint pid,int kind,HashSet<uint> candidates,uint? trainer,Action<uint,uint> accept){
+  internal void PlanPid4(uint pid,int kind,HashSet<uint> candidates,bool all,uint? trainer,Action<uint,uint> accept){
    shinyPid4=pid;shinyKind4=kind;accept4=accept;pidMatches4=new List<uint>[65536];
    cute4.Visible=lead4.Visible=nature4.Visible=false;
    groups4.SetBounds(16,cute4.Top,230,29);groups4.Visible=true;LayoutCharm4();
    groups4.Text=UI.T("所选 PID ","Selected PID ")+pid.ToString("X8");
    allPids4.Text=UI.T("全部 PID","All PIDs")+" ("+candidates.Count+")";
    Add(allPids4,252,cute4.Top,272,29);
-   allPids4.Checked=allPids4.Enabled=multiplePids4=candidates.Count>1;
+   allPids4.Enabled=multiplePids4=candidates.Count>1;allPids4.Checked=all&&multiplePids4;
    grid.ShowItemToolTips=true;
    grid.Columns.Add("PID",110);
    int[] widths={78,74,58,58,48,89,95};
@@ -990,7 +990,7 @@ public partial class Pilot {
    if(trainer.HasValue)tid.Value=trainer.Value&65535;
    Text+="    "+UI.T("任意|星星|方块|星星/方块","Any|Star|Square|Star/Square").Split('|')[kind];
    if(candidates.Count==1)PlanIds();
-   else hint.Text=UI.T("勾选 TID 可固定编号。点击检索，一次匹配全部 PID。","Check TID to fix it, then search all PIDs.");
+   else hint.Text=UI.T("勾选 TID 可固定编号。点击检索匹配 PID。","Check TID to fix it, then search for matching PIDs.");
   }
   bool MatchPid4(uint pair){
    return CharmMatch(pair,charmStart,charmNature)&&(!shinyPid4.HasValue||pidMatches4[Xor4(pair)]!=null);
@@ -1037,7 +1037,7 @@ public partial class Pilot {
      (game==null?UI.T("启动后请停在等待画面","Wait at the final prompt."):
      launchedAt!=StartTime(p)?UI.T("点击「按计划重启」应用启动时间","Restart to apply launch time."):
      UI.T("在等待画面点击自动确认","Confirm at the final prompt.")):
-     selected?(shinyPid4.HasValue?Pair(p.Id)+"    "+(ShinyType(MatchedPid4(p.Id),p.Id)==2?UI.T("方块","Square"):UI.T("星星","Star"))+"\n":"")+UI.T("点击 Seed to Time\n选择目标日期和时间","Open Seed to Time and choose a date and time"):IdPrompt();
+     selected?(shinyPid4.HasValue?Pair(p.Id)+"    "+(ShinyType(MatchedPid4(p.Id),p.Id)==2?UI.T("方块","Square"):UI.T("星星","Star"))+"\n":"")+UI.T("点击「Seed查询时间」\n选择目标日期和时间","Open Seed to Time and choose a date and time"):IdPrompt();
     if(game==null)UpdateLaunch();
     return;
    }
@@ -1436,7 +1436,7 @@ internal sealed class SeedTimeWindow:Form {
  readonly uint? plannedDelay;
  internal SeedTimeWindow(uint? value=null,int y=0,Action<DateTime,uint> choose=null,uint? selectedDelay=null){
   plannedDelay=selectedDelay;
-  Text="Seed to Time";StartPosition=FormStartPosition.CenterParent;
+  Text=UI.T("第四世代Seed查询时间","Gen 4 Seed to Time");StartPosition=FormStartPosition.CenterParent;
   Font=new Font("Microsoft YaHei UI",10);BackColor=Color.White;
   ClientSize=new Size(484,488);MinimumSize=Size;
   Put(new Label{Text="Seed"},16,12,118,24);

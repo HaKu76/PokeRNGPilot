@@ -45,6 +45,7 @@ struct Input {
 
 int main() {
     PilotHistory history;
+    assert(history.pairTag==0x50414931 && !history.upperDone && !history.upperRequest);
     assert(history.stepTag==0x43545031 && !history.stepReady && !history.stepRequest);
     auto* emuInstance=&input;
     const int emuStatus_Paused=1;

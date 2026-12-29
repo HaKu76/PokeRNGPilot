@@ -11,6 +11,25 @@ public partial class Pilot {
  // mGBA GBASavedataRTCWrite appends a 16-byte clock record to Flash1M.
  const int EmeraldFlashSize=128*1024;
  const int EmeraldRtcSize=EmeraldFlashSize+16;
+ // Mirror mGBA GBASavedataRTCRead and _rtcUpdateClock: the cartridge
+ // subtracts lastLatch - local RTC time even when a fake epoch is set.
+ internal static long RsLaunchMillis(DateTime clock,string path){
+  long epoch=new DateTimeOffset(clock).ToUnixTimeMilliseconds();
+  if(!File.Exists(path))return epoch;
+  using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite)){
+   if(file.Length!=EmeraldRtcSize)return epoch;
+   file.Position=EmeraldFlashSize;
+   var record=new BinaryReader(file).ReadBytes(16);
+   if(record.Length!=16)return epoch;
+   Func<int,int> bcd=i=>10*(record[i]>>4)+(record[i]&15);
+   long latch=BitConverter.ToInt64(record,8);
+   if(latch<=0||latch>253402300799L)return epoch;
+   try{
+    var saved=new DateTime(2000+bcd(0),bcd(1),bcd(2),bcd(4),bcd(5),bcd(6),DateTimeKind.Local);
+    return epoch+1000L*(latch-new DateTimeOffset(saved).ToUnixTimeSeconds());
+   }catch(ArgumentOutOfRangeException){return epoch;}
+  }
+ }
  internal static bool EmeraldSaveSize(long size){return size==EmeraldFlashSize||size==EmeraldRtcSize;}
  internal Process native;
  internal bool NativeRunning{get{return native!=null&&!native.HasExited;}}
@@ -86,7 +105,7 @@ public partial class Pilot {
    launch.EnvironmentVariables["PRP_ID_ENABLED"]="1";
    if(!Frlg)launch.EnvironmentVariables["PRP_PKRS"]="1";
    if(RubySapphire&&LaunchClock.HasValue)
-    launch.EnvironmentVariables["PRP_RTC_MS"]=new DateTimeOffset(LaunchClock.Value).ToUnixTimeMilliseconds().ToString();
+    launch.EnvironmentVariables["PRP_RTC_MS"]=RsLaunchMillis(LaunchClock.Value,batteryPath).ToString();
    ApplyKeyboard(Path.Combine(Path.GetDirectoryName(exe),"config.ini"),false);
    native=Process.Start(launch);
    saveLease.Track(native);
@@ -613,17 +632,28 @@ public partial class Pilot {
     int phase=(int)x[5];
     if(phase==23){seedSearch.ProgressSeed(x[6],(uint)x[7]);return;}
     if(File.Exists(Path.Combine(bridgeDir,"tid-pending"))||File.Exists(Path.Combine(bridgeDir,"request")))return;
-    if(phase!=24&&phase>=0)return;
+    if(phase!=24&&phase!=32&&phase>=0)return;
+    if(EmeraldGenerator&&(phase==24||phase==32)&&x[7]>=0&&x[7]<=65535&&(data[0]==(uint)x[7]||phase==32&&idDistance((uint)x[7],data[0])<65536)){
+     emeraldOrigin=(uint)x[7];paintingTimer=(ushort)x[7];
+     if(x[6]>0&&x[6]<=240)try{
+      Atomic(Path.Combine(root,"offsets",romCode+"-"+romRevision+"-painting.txt"),Encoding.ASCII.GetBytes(x[6].ToString()));
+     }catch(IOException ex){status.Text=ex.Message;}catch(UnauthorizedAccessException ex){status.Text=ex.Message;}
+    }
     seedSearch.EndSeed(phase,(uint)x[7]);
     if(phase==24)UpdateStaticLive(GbaAdvances,"");
     return;
    }
-   if(seedNotice!=null&&(x[5]!=24||nativeAdvances>2)){
+   if(seedNotice!=null&&(x[5]!=24||GbaAdvances>2)){
     if(starterStatus!=null&&starterStatus.Text==seedNotice)starterStatus.Text="";
     if(field!=null&&!field.IsDisposed&&field.RunStatus.Text==seedNotice)field.RunStatus.Text="";
     seedNotice=null;
    }
+   if(paintingTrip&&towerSegment==0&&!starterActive&&guidePage==1&&Array.Exists(report,line=>line.StartsWith("player-tile "))&&!Array.Exists(report,line=>line.StartsWith("player-tile 23 2 "))){
+    paintingTrip=false;guideStep(1);
+   }
    latestGbaReport=report;
+   if(towerSegment==2&&!starterActive&&guidePage==1&&refreshTower!=null)refreshTower();
+   if(staticRtc!=null&&!staticRtc.IsDisposed)staticRtc.RefreshTravel();
    ReadEmeraldOrigin(report);
    if(staticRtc!=null&&!staticRtc.IsDisposed)staticRtc.Check();
    if(field!=null&&!field.IsDisposed&&field.rtc!=null)field.rtc.Check();
@@ -644,13 +674,13 @@ public partial class Pilot {
     field.Report(x,null,Array.Find(report,line=>line.StartsWith("wild-sample ")||line.StartsWith("wild-result ")));
    }
    if(FieldBusy)return;
-   if(waitingReply&&(File.Exists(Path.Combine(bridgeDir,"tid-pending"))||File.Exists(Path.Combine(bridgeDir,"request"))||(starterActive&&x[5]==0)))return;
+   if(waitingReply&&(File.Exists(Path.Combine(bridgeDir,"tid-pending"))||File.Exists(Path.Combine(bridgeDir,"request"))||(starterActive&&(x[5]==0||x[5]==32))))return;
    waitingReply=false;
    int stage=(int)x[5];
    if(stage!=8)waitEstimate.Reset();
    if(PairBusy)return;
    if(starterActive){
-    StarterProgress(stage,x[7]);
+    StarterProgress(stage==8&&x[6]==-31?31:stage,x[7]);
     return;
    }
    if(busy){

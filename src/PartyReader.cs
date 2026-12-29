@@ -124,6 +124,9 @@ internal sealed class PartyReader {
  static uint InitWord(uint value,uint index){
   return unchecked(1812433253u*(value^(value>>30))+index);
  }
+ internal static bool InitialMt4(ulong header){
+  return (uint)(header>>32)==InitWord((uint)header,1);
+ }
  static uint Twist(uint x,uint y,uint other){
   return other^(((x&0x80000000u)|(y&0x7fffffffu))>>1)^((y&1)!=0?0x9908b0dfu:0u);
  }
@@ -143,7 +146,7 @@ internal sealed class PartyReader {
   uint first=U32(bytes,mt),second=U32(bytes,mt+4);
   if(first==0&&second==0)return false;
   ulong candidate=five?BitConverter.ToUInt64(bytes,address):U32(bytes,address);
-  // PokéFinder BWRNGR / PokeRNGR. This is only used on explicit reads.
+  // PokéFinder BWRNGR / PokeRNGR. Callers polling live frames cache this lookup.
   for(int i=0;i<=8192;i++){
    if(MatchMt(five?(uint)(candidate>>32):(uint)candidate,first,second)){
     initial=candidate;advances=i;return true;
@@ -634,19 +637,40 @@ internal sealed class PartyReader {
   // Both BW roamers have base HP 79, no EVs, and are generated at level 40.
   return level==40&&hp>=1&&hp<=50+(158+(iv&31))*40/100;
  }
- string Roamer5(byte[] ram,int team,out int player){
-  player=-1;
+ internal sealed class RoamRecord {
+  internal int Player=-1,Event,Species,Map,Hp,Status,Level,Nature;
+  internal uint Pid,Ivs;
+  internal bool Active,Valid;
+  internal bool Pending {get{return Event==2&&!Active;}}
+ }
+ internal RoamRecord Route7(byte[] ram){
+  int[] profile;
+  if(!(code.StartsWith("IRB")||code.StartsWith("IRA"))||!profiles.TryGetValue(code,out profile))return null;
+  return ReadRoamer5(ram,profile[1]-0x2000000);
+ }
+ RoamRecord ReadRoamer5(byte[] ram,int team){
   if(team<0||team>ram.Length-0x1af58-2)return null;
-  int at=team+(code.StartsWith("IRB")?0x8d10:0x8cfc);
-  int current=U16(ram,team+0x1af58);
-  if(current<427)player=current;
-  if(ram[at+18]==0)return "roam 0";
-  int dex=U16(ram,at+12),map=U16(ram,at),hp=U16(ram,at+14);
-  uint iv=U32(ram,at+4)&0x3fffffff;
-  if(ram[at+18]!=1||!RoamerMap(code.Substring(0,3),dex,map)||
-     !RoamerHealth5(ram[at+16],hp,iv)||ram[at+17]>5||ram[at+2]>=25)return null;
-  return "roam "+dex+" "+map+" "+player+" "+ram[at+16]+" "+hp+" "+ram[at+17]+
-   " "+ram[at+2]+" "+U32(ram,at+8)+" "+iv;
+  bool black=code.StartsWith("IRB");
+  int at=team+(black?0x8d10:0x8cfc),current=U16(ram,team+0x1af58);
+  var r=new RoamRecord{Player=current<427?current:-1,Event=U16(ram,team+0x7478),Active=ram[at+18]!=0};
+  if(!r.Active)return r;
+  r.Species=U16(ram,at+12);r.Map=U16(ram,at);r.Hp=U16(ram,at+14);
+  r.Nature=ram[at+2];r.Level=ram[at+16];r.Status=ram[at+17];
+  r.Pid=U32(ram,at+8);r.Ivs=U32(ram,at+4)&0x3fffffff;
+  // The first Route 7 record may precede assignment of the roaming map.
+  // Never expose that transient value as a position in the tracker.
+  r.Valid=ram[at+18]==1&&r.Species==(black?641:642)&&RoamerHealth5(r.Level,r.Hp,r.Ivs)&&
+   r.Status<=5&&r.Nature<25&&(RoamerMap(code.Substring(0,3),r.Species,r.Map)||
+    r.Map==65535&&r.Player==337&&r.Event==3);
+  return r;
+ }
+ string Roamer5(byte[] ram,int team,out int player){
+  var r=ReadRoamer5(ram,team);player=r==null?-1:r.Player;
+  if(r==null)return null;
+  if(!r.Active)return "roam 0";
+  if(!r.Valid||r.Map==65535)return null;
+  return "roam "+r.Species+" "+r.Map+" "+player+" "+r.Level+" "+r.Hp+" "+r.Status+
+   " "+r.Nature+" "+r.Pid+" "+r.Ivs;
  }
  internal string[] NdsPanel(byte[] ram,string[] snapshot=null){
   int team;

@@ -21,7 +21,7 @@ local function fill(ram,addr,index,header,isEgg,species,level,hp,maxhp)
  ram[addr+32+(order:find("G")-1)*12]=(species or 25)~mask
  ram[addr+36+(order:find("M")-1)*12]=(0x81234567|(isEgg and 0x40000000 or 0))~mask
 end
-local function snapshot(code,count,setup,mode,tracking)
+local function snapshot(code,count,setup,mode,tracking,pause)
  local party,size,enemy,mons,block2=table.unpack(layouts[code])
  local ram={[0x080000ac]=string.unpack("<I4",code),[size]=count}
  if block2 then ram[block2]=0x02003000 end
@@ -35,14 +35,15 @@ local function snapshot(code,count,setup,mode,tracking)
  local peek=function(_,addr)return ram[addr] or 0 end
  local close=function()end
  local mock=setmetatable({
-  pilotDir="mock/",os={clock=function()return 1 end},
-  emu={currentFrame=function()return 100 end,getKeys=function()return 0 end,
+  pilotDir="mock/",os={remove=function(path)assert(path=="mock/read-pause" and pause.pending) pause.pending=false return true end,clock=function()return 1 end},
+  emu={pilotPause=function()assert(#lines>0 and not pause.pending) pause.hit=true end,currentFrame=function()return 100 end,getKeys=function()return 0 end,
    read8=peek,read16=peek,read32=function(_,addr)
     reads[addr]=(reads[addr] or 0)+1
     return ram[addr] or 0
    end},
   callbacks={add=function(_,name,callback)if name=="frame" then frame=callback end end},
   io={open=function(path)
+   if path=="mock/read-pause" and pause and pause.pending then return {close=close} end
    if path=="mock/team" and tracking~=false or path=="mock/battle" then return {close=close} end
    if path=="mock/frame" then return {close=close,write=function(_,s)lines[#lines+1]=s end} end
   end}
@@ -56,6 +57,9 @@ local function snapshot(code,count,setup,mode,tracking)
 end
 local function first(ram,party)fill(ram,party,1,2,false)end
 for code in pairs(layouts) do
+ local pause={pending=true}
+ snapshot(code,1,first,nil,true,pause)
+ assert(pause.hit and not pause.pending)
  for offset=0,18,6 do
   local report,rows,reads=snapshot(code,6,function(ram,party)
    -- Either egg flag is sufficient. A bad egg or a missing species is not.

@@ -199,12 +199,34 @@ foreach($id in 'GC6J','GXXJ'){
   if(!$spot){
    $category=$type.GetField('terrain',$f).GetValue($window)
    $species=$type.GetField('species',$f).GetValue($window)
-   $counts=if($id -eq 'GC6J'){@(48,1,8,12,14,2,2)}else{@(21,1,69)}
+   if($type.GetField("count",$f).GetValue($window).Value -ne 1000000){throw "GC range $id"}
+   $counts=if($id -eq 'GC6J'){@(48,1,8,21,20,2,8)}else{@(21,1,69)}
    foreach($i in (0..($counts.Count-1))+@(0)){
     $category.SelectedIndex=$i
     if($id -eq 'GC6J'){
      $dexIds=$type.GetField('dex',$f).GetValue($window)
-     $expected=@{3='175,179,185,206,207,212,215,221,234,237,244,245';4='153,156,159,162,164,166,180,188,195,200,211,218,307,333';5='193,223';6='226,296'}
+     $expected=@{3='156,175,179,185,190,192,198,205,206,207,212,214,215,221,225,227,234,237,241,244,245';4='153,156,159,162,164,166,168,180,188,195,200,210,211,217,218,235,243,307,329,333';5='193,223';6='213,226,229,248,296,357,359,376'}
+     if($dexIds -contains 156){
+      $species.SelectedIndex=[array]::IndexOf([int[]]$dexIds,156)
+      $roomStarter=$type.GetField('returnStarter',$f)
+      $detect=$type.GetMethod('StarterForRoom',[Reflection.BindingFlags]'Static,NonPublic')
+      $previous=0
+      foreach($sample in @('69 159','- 159','914 159','132 156','- 156','3 0','69 159','15 0')){
+       $room,$expectedStarter=$sample.Split(' ')
+       $previous=$detect.Invoke($null,@([string[]]@("location $room"),$previous))
+       if($previous -ne [int]$expectedStarter){throw "GC menu room $sample"}
+      }
+      foreach($sample in @('68 1 -1','69 0 0','132 1 -1','914 1 -1','3 0 0')){
+       $room,$flag,$expectedStarter=$sample.Split(' ')
+       $snapshot=[string[]]@("0 0 0 GC6J 0 0 0 0 0 0 0 0 0 0 0 0 0 $flag","location $room")
+       $previous=$detect.Invoke($null,@($snapshot,$previous))
+       if($previous -ne [int]$expectedStarter){throw "GC progress $sample"}
+      }
+      $roomStarter.SetValue($window,156)
+      if(!$type.GetProperty('StillQuilava',$f).GetValue($window)){throw "GC rematch $i"}
+      $roomStarter.SetValue($window,0)
+      if($i -ne 3 -and $type.GetProperty('StillQuilava',$f).GetValue($window)){throw "GC story $i"}
+     }
      if($i -ge 3){
       if((@($dexIds | Sort-Object) -join ',') -ne $expected[$i]){throw "GC group $i"}
       for($j=0;$j -lt $dexIds.Count;$j++){
@@ -212,7 +234,7 @@ foreach($id in 'GC6J','GXXJ'){
        $type.GetMethod("LayoutSteps",$f).Invoke($window,@())
        if(!$type.GetField("scent",$f).GetValue($window).Image){throw "GC guide $i $j"}
        $native=$type.GetProperty('CubeCategory' ,$f).GetValue($window)
-       if($native -ne [int]($dexIds[$j] -in 175,179,207,212,296)){throw "GC template $i $j"}
+       if($native -ne [int]($dexIds[$j] -in 175,179,198,207,212,214,217,296)){throw "GC template $i $j"}
       }
      }
     }

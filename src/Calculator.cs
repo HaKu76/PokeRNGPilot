@@ -351,7 +351,9 @@ public partial class Pilot {
    Controls.Add(filter);filter.Editor.TextChanged+=(o,e)=>ClearResults();
    Add(go,0,0,1,1,UI.T("生成","Generate"));go.FlatStyle=FlatStyle.Flat;app.Primary(go);go.Click+=(o,e)=>Generate();
    Add(summary,18,96,470,28,"");
-   Add(readGame,519,88,122,36,UI.T("读取游戏","Read game")).Click+=(o,e)=>ReadGame();
+   Add(readGame,519,88,122,36,UI.T("读取游戏","Read game")).Click+=async (o,e)=>{
+    if(await app.ReadGbaFrame(this))ReadGame();
+   };
    var resultsMenu=new ContextMenuStrip{Font=Font};
    var useResult=resultsMenu.Items.Add(UI.T("采用此结果","Use this result"),null,(o,e)=>Pick());
    grid.ContextMenuStrip=resultsMenu;

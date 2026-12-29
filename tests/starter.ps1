@@ -81,13 +81,13 @@ try {
 $pilotType=$assembly.GetType('Pilot')
 $offset=$pilotType.GetMethod('DefaultOffset',$flags)
 foreach($species in 277,280,283){
-    foreach($code in 'BPEJ','AXVJ','AXPJ'){if($offset.Invoke($null,@($code,0,$species,11001)) -ne '2'){throw 'Starter offset missing'}}
-    foreach($other in @(@('AXPJ',1,$species,11001),@('AXVJ',1,$species,11001),@('BPEE',0,$species,11001),@('BPEJ',1,$species,11001),@('BPEJ',0,$species,14001))){
+    foreach($code in 'BPEJ','BPEE','BPEF','BPED','BPES','BPEI','AXVJ','AXPJ'){if($offset.Invoke($null,@($code,0,$species,11001)) -ne '2'){throw 'Starter offset missing'}}
+    foreach($other in @(@('AXPJ',1,$species,11001),@('AXVJ',1,$species,11001),@('BPEE',1,$species,11001),@('BPEJ',1,$species,11001),@('BPEJ',0,$species,14001))){
         if($offset.Invoke($null,$other) -ne ''){throw 'Unverified offset inherited'}
     }
 }
-$ivs=$pilotType.GetMethod('PokemonIVs',$flags).Invoke($null,@([uint32]4570957))
-if(($ivs -join ',') -ne '13,26,15,4,0,11'){throw 'Incorrect live IV order'}
+$ivs=$assembly.GetType('Pilot+TeamPanel').GetMethod('IvText',$flags).Invoke($null,@([long]4570957))
+if($ivs -ne '13/26/15/4/0/11'){throw 'Incorrect live IV order'}
 
 # Route 119, same PID across three IV call patterns. Raw order is HP/Atk/Def/Spe/SpA/SpD.
 $identify=$assembly.GetType('Pilot+FieldWindow').GetMethod('Identify',[Reflection.BindingFlags]'NonPublic,Static')

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Windows.Forms;
 internal static class UI {
+ internal static string SeedTimeName {get{return T("Seed查询时间","Seed to Time");}}
  internal static readonly System.Drawing.Color Primary=System.Drawing.Color.FromArgb(33,37,44);
  internal static int CaptionWidth(Control field){
   int text=TextRenderer.MeasureText(field.Text,field.Font,System.Drawing.Size.Empty,
@@ -22,7 +23,8 @@ internal static class UI {
  }
  internal static readonly System.Drawing.Color Highlight=System.Drawing.Color.FromArgb(73,67,177);
  static readonly string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","language.txt");
- internal static readonly bool English=File.Exists(file)&&File.ReadAllText(file).Trim()=="en";
+ internal static bool SavedEnglish{get{return File.Exists(file)&&File.ReadAllText(file).Trim()=="en";}}
+ internal static readonly bool English=SavedEnglish;
  internal static void SelectLanguage(bool english){
   Directory.CreateDirectory(Path.GetDirectoryName(file));
   File.WriteAllText(file,english?"en":"zh");

@@ -98,7 +98,7 @@ API int cubeList(u32 version,u32 category,u32 *out,int capacity) try{
 
 // Common parameters 0..13, requested IVs 14..25, daycare / lead options 26..44.
 API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
- if(!p||!out||(fields!=45&&(fields!=47||p[1]!=1))||capacity<1||p[0]>=7||p[2]>=6||p[6]==0||p[6]>100000||p[5]>1000000000)return -1;
+ if(!p||!out||(fields!=45&&(fields!=47||p[1]!=1))||capacity<1||p[0]>=7||p[2]>=6||p[6]==0||p[6]>100000||(p[5]>1000000000&&!(p[0]==2&&p[1]==0)))return -1;
  const Game game=games[p[0]];
  Profile3 profile("Pilot",game,p[7]&65535,p[7]>>16,false);
  std::array<u8,6> lo,hi;

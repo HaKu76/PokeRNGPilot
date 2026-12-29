@@ -17,7 +17,8 @@ terms = {
                 "Offset": "Offset", "Gifts": "礼物", "Events": "配信", "Game Corner": "游戏城"},
     "Filter": {"Star": "星星", "Square": "方块", "Star/Square": "星星/方块"},
     "Wild3": {"Static": "静电", "Cute Charm": "迷人身躯"},
-    "SeedToTime4": {"Delay": "Delay"},
+    "MainWindow": {"Seed to Time": "Seed查询时间"},
+    "SeedToTime4": {"Delay": "Delay", "Gen 4 Seed to Time": "第四世代Seed查询时间"},
     "WildGeneratorModel3": {"Slot": "Slot"},
 }
 for name in ("StaticGeneratorModel3", "WildGeneratorModel3", "IDModel3"):

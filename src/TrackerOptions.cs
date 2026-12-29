@@ -802,6 +802,7 @@ public partial class Pilot {
   }
   bool DefaultEnemyVitalsPower{get{return !(hoenn||kanto||generation==4||generation==5);}}
   void SetupOptions(){
+   showEggData=GbaTracker;
    trackedFoeMoves=false;
    enemyVitalsPower=DefaultEnemyVitalsPower;
    showEffect=NdsRows;
@@ -847,7 +848,7 @@ public partial class Pilot {
   string[] ExportOptions(){
    var rows=new List<string>();
    if(GbaTracker)rows.Add("showPreEvolutions="+(showPreEvolutions?1:0));
-   if(GbaTracker)rows.Add("showEggData="+(showEggData?1:0));
+   if(GbaTracker){rows.Add("showEggData="+(showEggData?1:0));rows.Add("eggVisibilityVersion=1");}
    if(hoenn||kanto)rows.Add("hideUnbeaten="+(hideUnbeaten?1:0));
    if(gameGroup=="CPU")rows.Add("showFirstFight="+(showFirstFight?1:0));
    if(hoenn||kanto||generation==4||generation==5)
@@ -912,7 +913,8 @@ public partial class Pilot {
     int n;string s;
     return values.TryGetValue(name,out s)&&int.TryParse(s,out n)&&n>=0&&n<=max?n:fallback;
    };
-   showEggData=GbaTracker&&get("showEggData",0,1)>0;
+   // Older files always saved the previous off default, even if never edited.
+   showEggData=GbaTracker&&(!values.ContainsKey("eggVisibilityVersion")||get("showEggData",1,1)>0);
    hideUnbeaten=(hoenn||kanto)&&get("hideUnbeaten",0,1)>0;
    showFirstFight=get("showFirstFight",1,1)>0;
    for(int i=0;i<padBindings.Length;i++)padBindings[i]=get("padButton"+i,defaultPad[i],generation==3?9:11);

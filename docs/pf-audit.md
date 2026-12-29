@@ -23,8 +23,8 @@
 
 | PF 页面 | 当前覆盖 | 仍需补齐或核对 |
 | --- | --- | --- |
-| Static3 | 生成、检索、性别、按特性名筛选 | Seed to Time 右键、显示能力值和全部模板逐项验证 |
-| Wild3 | 生成、检索、队首、丑丑鱼钓点 | Item 当前固定 None，独立 Slot、等级、Seed to Time |
+| Static3 | 生成、检索、性别、按特性名筛选 | Seed查询时间 右键、显示能力值和全部模板逐项验证 |
+| Wild3 | 生成、检索、队首、丑丑鱼钓点 | Item 当前固定 None，独立 Slot、等级、Seed查询时间 |
 | Eggs3 | 绿宝石与其他版本的生蛋及领取 | 对照双亲、遗传、各生成方式。PF 此页分游戏流程，不能按缺少独立检索器判错 |
 | IDs3 | 分游戏的 TID/SID 流程 | 逐版本核对 PID 联动和 Seed 反查 |
 | GameCube、PokeSpot | 普通、暗影、Channel 生成及检索，PokeSpot 双帧生成 | PokeSpot 性别实测、结果列及右键逐项验证 |
@@ -35,8 +35,8 @@
 
 | PF 页面 | 当前覆盖 | 仍需补齐或核对 |
 | --- | --- | --- |
-| Static4、Wild4 | 生成、检索、Delay、Seed to Time | Advance Finder。野生还缺双插槽、宝可追踪、广播、替换和狩猎地带区块等条件 |
-| Eggs4 | 生成、生蛋与领取参数 | 独立检索、Pokétch、Advance Finder、结果带入 Seed to Time |
+| Static4、Wild4 | 生成、检索、Delay、Seed查询时间 | Advance Finder。野生还缺双插槽、宝可追踪、广播、替换和狩猎地带区块等条件 |
+| Eggs4 | 生成、生蛋与领取参数 | 独立检索、Pokétch、Advance Finder、结果带入 Seed查询时间 |
 | IDs4、SeedToTime4 | TID/SID 规划、时间换算 | 对照 Seed Finder、Roamer Map、Search Calls、Search Coin Flips |
 | ChainedSID | 钻石、珍珠、白金野生生成器顶部「连锁异色查询SID」。同一 TID 多条记录逐条推算，清空后可换 TID | 一组候选对应八个 SID，不能据此确定最低三位。暂未接入自动采集 |
 | Event4 | 未找到等价独立页 | 生成、检索、右键及结果列 |

@@ -2,6 +2,39 @@ local file=assert(io.open("scripts/emerald_native.lua"))
 local source=file:read("*a")
 file:close()
 assert(load(source))
+-- Lilycove: the ordinary list opens on Exit. The seven-entry list opens
+-- on Slateport instead. Exercise every combination, including first visits.
+do
+ local menu=assert(source:match("(local function ferryMenu.-)local function hasKeyItem"))
+ local bag,flags={},{}
+ local function flag(i)return flags[i] end
+ local env=setmetatable({emu={read16=function(_,addr)return bag[addr] or 0 end}},{__index=_G})
+ local selectTicket=assert(load(menu.." return ferryMenu","ferry","t",env))()
+ local tickets={{275,0x8b3,0x1ae},{370,0x8e0,0x1db},{371,0x8d5,0x1af},{376,0x8d6,0x1b0}}
+ for mask=0,31 do
+  flags={[0x864]=true,[0x1d0]=mask&16~=0}
+  local list={0}
+  if flags[0x1d0] then list[#list+1]=1 end
+  for i,t in ipairs(tickets) do
+   bag[0x5d8+4*(29-i)]=t[1]
+   flags[t[2]],flags[t[3]]=mask&(1<<(i-1))~=0,true
+   if flags[t[2]] then list[#list+1]=t[1] end
+  end
+  for _,t in ipairs(tickets) do
+   local dir,steps=selectTicket(0,flag,t[1])
+   if flags[t[2]] then
+    local scrolling=#list==6
+    assert(dir==(scrolling and 128 or 64))
+    assert(list[scrolling and 1+steps or #list+1-steps]==t[1])
+    flags[t[3]]=false
+    assert(not selectTicket(0,flag,t[1]))
+    flags[t[3]]=true
+   else assert(not dir) end
+  end
+  bag={}
+  for _,t in ipairs(tickets) do assert(not selectTicket(0,flag,t[1])) end
+ end
+end
 local turnRow=assert(source:match('if own>=0 and attack.turn then [^\n]+'))
 for _,case in ipairs({{0,0,1},{1,2,3},{0,255,256},{-1,2},{0,nil}}) do
  local line
@@ -164,6 +197,17 @@ for _,jp in ipairs{false,true} do
  local env={math=math,rs=true,jp=jp,seed=function() return v end,tid=function() return timer end,
   emu={read16=function(_,addr) assert(addr==(jp and 0x3001700 or 0x3001790)) return timer end}}
  local tick,report=assert(load(tracking.." return trackSeed,advances","seed","t",env))()
+ -- AXPF Rev 0 captured at fast boot. The first callback is after the
+ -- additional intro call, with RTC Seed 002E and the timer at 194.
+ env.emu.currentFrame=function()return 198 end
+ timer,v=194,531095259
+ local late,count=assert(load(tracking.." return trackSeed,advances","seed","t",env))()
+ late()
+ assert(count()==195,"late RTC attachment during intro")
+ env.emu.currentFrame=function()return 65536+198 end
+ local wrapped,unknown=assert(load(tracking.." return trackSeed,advances","seed","t",env))()
+ wrapped()
+ assert(unknown()~=195,"do not infer a boot seed from a wrapped timer")
  timer,v=5,29142039
  tick()
  assert(report()==5,"late RTC attachment")
