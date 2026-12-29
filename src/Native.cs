@@ -11,7 +11,7 @@ public partial class Pilot {
  // mGBA GBASavedataRTCWrite appends a 16-byte clock record to Flash1M.
  const int EmeraldFlashSize=128*1024;
  const int EmeraldRtcSize=EmeraldFlashSize+16;
- static bool EmeraldSaveSize(long size){return size==EmeraldFlashSize||size==EmeraldRtcSize;}
+ internal static bool EmeraldSaveSize(long size){return size==EmeraldFlashSize||size==EmeraldRtcSize;}
  internal Process native;
  internal bool NativeRunning{get{return native!=null&&!native.HasExited;}}
  internal string bridgeDir;

@@ -7,6 +7,17 @@ using System.Diagnostics;
 using System.Linq;
 
 public sealed partial class Library {
+ sealed class SaveOrder : System.Collections.IComparer {
+  public int column=-1;
+  public bool descending;
+  public int Compare(object x,object y){
+   var a=(ListViewItem)x;var b=(ListViewItem)y;
+   int result=column==3?DateTime.Compare((DateTime)a.SubItems[3].Tag,(DateTime)b.SubItems[3].Tag):
+    StringComparer.CurrentCultureIgnoreCase.Compare(a.SubItems[column].Text,b.SubItems[column].Text);
+   if(result==0)return StringComparer.OrdinalIgnoreCase.Compare((string)a.Tag,(string)b.Tag);
+   return descending?-result:result;
+  }
+ }
  // A shared lease spans startup and emulation. Mutations need exclusive access,
  // even if another launcher instance owns the emulator.
  internal sealed class SaveLease : IDisposable {
@@ -99,9 +110,32 @@ public sealed partial class Library {
    return save;
   }
  }
+ static string DsTitle(string source){
+  string name=System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(source),
+   @"^(?:精灵宝可梦|宝可梦|口袋妖怪)|[\s_-]*ver\.?\d+(?:\.\d+)*$|[\s_-]", "",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+  foreach(var game in catalog)
+   if(game.Value[0]=="NDS"&&game.Value[2].Replace(" ","")==name)return game.Key;
+  return null;
+ }
+ static string Gen5SaveCode(string source){
+  using(var f=File.OpenRead(source)){
+   if(f.Length!=524288)return null;
+   var b=new byte[0xb4];f.Position=0x19400;
+   if(f.Read(b,0,b.Length)!=b.Length)return null;
+   int game=b[31]-20,lang=b[30];
+   if(game<0||game>3||lang>8||lang==0||lang==6)return null;
+   int length=game<2?0x68:0xb0,crc=65535;
+   for(int i=0;i<length;i++){
+    crc^=b[i]<<8;
+    for(int bit=0;bit<8;bit++)crc=((crc<<1)^((crc&32768)==0?0:0x1021))&65535;
+   }
+   if(crc!=BitConverter.ToUInt16(b,length+2))return null;
+   return new[]{"IRA","IRB","IRD","IRE"}[game]+"-JOFID-SK"[lang];
+  }
+ }
  static string MatchBattery(string source,string root,string[] known,Func<string,string> identity,out string platform){
   long size=new FileInfo(source).Length;
-  platform=size==131072?"GBA":size==524288?"NDS":null;
+  platform=Pilot.EmeraldSaveSize(size)?"GBA":size==524288?"NDS":null;
   string name=Path.GetFileName(source);
   var match=System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(name).ToUpperInvariant(),
    @"(?:^|[^A-Z0-9])([A-Z0-9]{3})([A-Z])([0-9]{2})?(?:\s*[(（][0-9]+[)）])?$");
@@ -124,6 +158,34 @@ public sealed partial class Library {
    var linked=candidates.Where(f=>identity(f).StartsWith(key,StringComparison.OrdinalIgnoreCase)).ToArray();
    if(linked.Length==1)return linked[0];
    if(linked.Length>1)return null;
+  }
+  if(detected!=null&&identity!=null&&code==null){
+   if(detected=="NDS"){
+    string titleId=DsTitle(source),data=Gen5SaveCode(source);
+    if(data!=null&&titleId!=null&&!data.StartsWith(titleId))return null;
+    string prefix=data??titleId;
+    if(prefix!=null){
+     var matches=candidates.Where(f=>identity(f).StartsWith(prefix,StringComparison.Ordinal)).ToArray();
+     if(matches.Length==1)return matches[0];
+    }
+   }
+   var title=System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(name),
+    @"^(?:宝可梦\s*)?(.+?)\s*(日|美|德|法|意|西班牙|韩|欧)版(?:\s*(?:1\.|Rev\s*)(\d{1,2}))?(?:\s*[(（]\d+[)）])?$");
+   if(title.Success){
+    var linked=candidates.Where(f=>{
+     string id=identity(f);
+     string[] entry;
+     if(id==null||id.Length<6||!catalog.TryGetValue(id.Substring(0,3),out entry)||entry[2]!=title.Groups[1].Value.Trim())return false;
+     int rev;
+     if(!Int32.TryParse(id.Substring(4),out rev))return false;
+     int requested;
+     if(title.Groups[3].Success&&(!Int32.TryParse(title.Groups[3].Value,out requested)||rev!=requested))return false;
+     bool europe=(id.StartsWith("IPG")||id.StartsWith("IPK"))&&id[3]=='E'&&rev==10;
+     int region=Array.IndexOf(new[]{"日","美","德","法","意","西班牙","韩","欧"},title.Groups[2].Value);
+     return "JEDFISKP"[region]==(europe?'P':id[3]=='O'?'E':id[3]);
+    }).ToArray();
+    if(linked.Length==1)return linked[0];
+   }
   }
   return platform!=null&&candidates.Length==0?Path.Combine(root,platform,name):null;
  }
@@ -186,6 +248,14 @@ public sealed partial class Library {
      platform.Visible=false;
      name.Text=detected+"   ·   "+name.Text;
      game.SetBounds(18,52,514,30);
+     if(detected=="NDS"&&identity!=null){
+      string data=Gen5SaveCode(source),id=DsTitle(source);
+      if(data!=null&&id!=null&&!data.StartsWith(id)){
+       name.Text=UI.T("文件名为","Filename: ")+GameName(id)+UI.T("，存档记录为"," / Save: ")+GameName(data.Substring(0,3))+" ("+Lang(data)+")"+UI.T("，请确认导入目标。",". Confirm destination.");
+       var choices=options.Where(f=>identity(f).StartsWith(id+data[3])).ToArray();
+       if(choices.Length==1)game.SelectedIndex=1+Array.IndexOf(options,choices[0]);
+      }
+     }
     }
     ok.Click+=(s,e)=>{
      try{dest=ImportBattery(source,dest);d.DialogResult=DialogResult.OK;}
@@ -411,7 +481,7 @@ public sealed partial class Library {
   var refresh=new Button{Text=UI.T("刷新","Refresh"),Anchor=AnchorStyles.Top|AnchorStyles.Right};
   refresh.SetBounds(782,14,110,34);
   var rows=new ListView{Name="AllSaves",CheckBoxes=true,View=View.Details,FullRowSelect=true,MultiSelect=true,HideSelection=false,
-   ShowItemToolTips=true,HeaderStyle=ColumnHeaderStyle.Nonclickable,BorderStyle=BorderStyle.FixedSingle,
+   ShowItemToolTips=true,HeaderStyle=ColumnHeaderStyle.Clickable,BorderStyle=BorderStyle.FixedSingle,
    Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right};
   rows.SetBounds(18,62,874,328);
   rows.Columns.Add(UI.T("平台","System"),102);
@@ -419,6 +489,16 @@ public sealed partial class Library {
   rows.Columns.Add(UI.T("存档文件","Save file"),244);
   rows.Columns.Add(UI.T("修改时间","Modified"),179);
   rows.Columns.Add(UI.T("备注","Note"),180).DisplayIndex=2;
+  var order=new SaveOrder();
+  var titles=rows.Columns.Cast<ColumnHeader>().Select(h=>h.Text).ToArray();
+  rows.ColumnClick+=(s,e)=>{
+   if(order.column>=0)rows.Columns[order.column].Text=titles[order.column];
+   order.descending=e.Column==order.column?!order.descending:e.Column==3;
+   order.column=e.Column;
+   rows.Columns[e.Column].Text=titles[e.Column]+(order.descending?" ▼":" ▲");
+   if(rows.ListViewItemSorter==null)rows.ListViewItemSorter=order;
+   else rows.Sort();
+  };
   Action sizeColumns=()=>{
    int space=rows.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4;
    int flex=Math.Max(280,space-rows.Columns[0].Width-rows.Columns[1].Width-rows.Columns[3].Width);
@@ -506,6 +586,7 @@ public sealed partial class Library {
     rows.Items.Add(item);item.Selected=(string)item.Tag==prior;
    }
    rows.EndUpdate();
+   if(order.column>=0)rows.Sort();
    syncing=false;
    if(rows.Items.Count>0&&selected()==null)rows.Items[0].Selected=true;
    if(selected()!=null)rows.SelectedItems[0].EnsureVisible();
@@ -536,6 +617,7 @@ public sealed partial class Library {
     }
     loadCards();
     foreach(var item in entries){
+     item.SubItems[3].Tag=File.GetLastWriteTimeUtc(item.ToolTipText);
      string text="";
      try{
       string path=notePath((string)item.Tag);

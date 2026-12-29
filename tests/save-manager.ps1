@@ -1,4 +1,4 @@
-param([ValidateSet('zh','en')][string]$Locale='zh')
+﻿param([ValidateSet('zh','en')][string]$Locale='zh')
 function Test-SaveLayout($form){
  foreach($a in $form.Controls){
   if(!$form.ClientRectangle.Contains($a.Bounds)){throw "Outside $a"}
@@ -62,6 +62,21 @@ try{
  if(($rows.Columns[0].Text -eq 'System') -ne ($Locale -eq 'en')){throw 'Wrong display language'}
  if($rows.ContextMenuStrip.Items.Count -ne 4){throw 'Save menu'}
  if($rows.Items.Count -ne 2){throw 'Missing or duplicate saves'}
+ $click=[Windows.Forms.ListView].GetMethod('OnColumnClick',$flags -bor [Reflection.BindingFlags]::Instance)
+ $marked=$rows.Items[0]
+ $marked.Checked=$true
+ foreach($column in 1,2,4,3,0){
+  $eventArgs=[Windows.Forms.ColumnClickEventArgs]::new($column)
+  $click.Invoke($rows,@($eventArgs))
+  $first=$rows.Items[0]
+  if($column -eq 0 -and $first.Text -ne 'GBA'){throw 'Platform ascending'}
+  if($column -eq 3 -and $first.SubItems[3].Tag -lt $rows.Items[1].SubItems[3].Tag){throw 'Newest first'}
+  $click.Invoke($rows,@($eventArgs))
+  if($column -eq 0 -and $rows.Items[0].Text -ne 'NDS'){throw 'Platform descending'}
+  if(!$marked.Checked -or !$marked.Selected){throw 'Sort lost checked save'}
+ }
+ $marked.Checked=$false
+ $click.Invoke($rows,@([Windows.Forms.ColumnClickEventArgs]::new(0)))
  # Drive the native state icons in this off-screen list, including the
  # case where several selected rows are checked and one is unchecked.
  Add-Type @"
@@ -203,7 +218,15 @@ $import=$lib.GetMethod('ImportBattery',$flags)
 $matcher=$lib.GetMethod('MatchBattery',$flags)
 $ids=[Func[string,string]]{param($f) [IO.Path]::GetFileNameWithoutExtension($f).Split('-')[0]}
 $targets=[string[]]@("$root/GBA/BPGJ00-leaf.sav","$root/GBA/BPGJ01-leaf.sav","$root/NDS/IRBJ00-black.sav")
+$targets=[string[]]($targets+@("$root/GBA/AXPE00-sapphire.sav","$root/GBA/AXPE01-sapphire.sav"))
+$targets=[string[]]($targets+@("$root/NDS/IRAJ01-white.sav","$root/NDS/IRDJ00-white2.sav"))
 foreach($case in @(
+ @('精灵宝可梦 白_ver.2.1.8.sav',524288,'NDS',5),
+ @('精灵宝可梦 白 2_ver.2.1.8.sav',524288,'NDS',6),
+ @('宝可梦 蓝宝石 美版 1.1.sav',131088,'GBA',4),
+ @('宝可梦 蓝宝石 美版.sav',131088,'GBA',-1),
+ @('宝可梦 蓝宝石 美版 1.2.sav',131072,'GBA',-1),
+ @('宝可梦 黑 日版 Rev 0.sav',524288,'NDS',2),
  @('POKEMON_LEAF_BPGJ00.sav',131072,'GBA',0),
  @('leaf_bpgj01.SAV',131072,'GBA',1),
  @('leaf_BPGJ00 (2).sav',131072,'GBA',0),
