@@ -14,6 +14,37 @@ if hashlib.sha256(archive.read_bytes()).hexdigest() != "61e339bcb18a68a174859736
 with tarfile.open(archive) as source:
     source.extractall(root / "ds-menu", members=[f for f in source if f.isfile()])
 qt = root / "ds-menu/melonDS-1.1/src/frontend/qt_sdl"
+# A hidden main window does not hide modal dialogs. Avoid creating message
+# boxes at all in a controller-owned session, including during early startup.
+lab = r'''#pragma once
+#include <QFile>
+#include <QMessageBox>
+
+namespace PilotLab {
+inline bool active() {
+    static const bool enabled = qgetenv("PRP_NDS_LAB") == "1" &&
+                                !qEnvironmentVariable("PRP_DS_SESSION").trimmed().isEmpty();
+    return enabled;
+}
+inline void report(const QString& text) {
+    if (!active()) return;
+    QFile log(qEnvironmentVariable("PRP_DS_SESSION") + ".error");
+    if (log.open(QIODevice::WriteOnly | QIODevice::Append))
+        log.write(text.toUtf8() + '\n');
+}
+'''
+# Forward the exact Qt overload in normal sessions. No is the safe reply to
+# Yes/No prompts and never approves an Ok/Cancel operation.
+for method in ("critical", "warning", "question"):
+    lab += f'''template<class... Buttons>
+inline auto {method}(QWidget* parent, const QString& title, const QString& text, Buttons... buttons)
+    -> decltype(QMessageBox::{method}(parent, title, text, buttons...)) {{
+    if (!active()) return QMessageBox::{method}(parent, title, text, buttons...);
+    report(title + " - " + text);
+    return QMessageBox::No;
+}}
+'''
+(qt / "PilotLab.h").write_text(lab + "}\n", "utf8")
 path = qt / "Window.cpp"
 s = path.read_text("utf8").replace("#include <QMenuBar>", "#include <QMenuBar>\n#include <QSaveFile>\n#include <QDateTime>\n#include <QImage>")
 s = s.replace('QMenuBar * menubar = new QMenuBar();', '''QMenuBar * menubar = new QMenuBar();
@@ -35,20 +66,28 @@ s = s.replace('actImportSavefile =', '''if (!channel.isEmpty())
             if (!channel.isEmpty()) {
                 auto shot = menu->addAction(zh ? "保存截图" : "Save screenshot");
                 shot->setObjectName("PilotShot");
-                connect(shot, &QAction::triggered, this, [this,zh] {
-                    if (!emuThread->emuIsActive()) return;
+                connect(shot, &QAction::triggered, this, [this,zh,channel] {
+                    if (!emuThread->emuIsActive()) { PilotLab::report("PilotShot: emulator inactive"); return; }
                     QImage image(256,384,QImage::Format_RGB32);
+                    if (image.isNull()) { PilotLab::report("PilotShot: allocation failed"); return; }
                     {
                         QMutexLocker render(&emuInstance->renderLock);
                         auto nds = emuInstance->getNDS();
-                        if (!nds) return;
+                        if (!nds) { PilotLab::report("PilotShot: no console"); return; }
                         QMutexLocker front(&emuThread->frontBufferLock);
                         auto& screens = nds->GPU.Framebuffer[emuThread->frontBuffer];
-                        if (!screens[0] || !screens[1]) return;
+                        if (!screens[0] || !screens[1]) { PilotLab::report("PilotShot: no frame"); return; }
                         for (int i=0;i<2;i++) memcpy(image.scanLine(i*192),screens[i].get(),256*192*4);
                     }
-                    const QString file=qEnvironmentVariable("PRP_SHOT_PATH")+"-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz")+".png";
-                    if (!image.save(file)) QMessageBox::warning(this,zh?"截图失败":"Screenshot failed",file);
+                    QString prefix=qEnvironmentVariable("PRP_SHOT_PATH");
+                    if (PilotLab::active() && prefix.isEmpty()) prefix=channel;
+                    const QString file=prefix+"-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz")+".png";
+                    if (PilotLab::active()) {
+                        // A controller polling for a new PNG must never see a partial image.
+                        QSaveFile output(file);
+                        if (!output.open(QIODevice::WriteOnly) || !image.save(&output,"PNG") || !output.commit())
+                            PilotLab::report("PilotShot: " + file + " - " + output.errorString());
+                    } else if (!image.save(file)) QMessageBox::warning(this,zh?"截图失败":"Screenshot failed",file);
                 });
             }
             actImportSavefile =''', 1)
@@ -80,7 +119,7 @@ s = s.replace(marker, marker + '''
                 setting(party,"party");setting(dock,"dock");
                 if (!qEnvironmentVariableIsSet("PRP_DS5")) {
                     tools->addSeparator();
-                    addPilot(tools, "Seed to Time", "time");
+                    addPilot(tools, zh ? "Seed查询时间" : "Seed to Time", "time");
                 }
             }
             ''')
@@ -130,9 +169,35 @@ s = '#include <QTimer>\n' + s.replace('actPause->setCheckable(true);', """actPau
                 connect(check, &QTimer::timeout, this, [this, channel] {
                     if (QFile::remove(channel+".pause") && actPause->isEnabled() && !actPause->isChecked())
                         actPause->trigger();
+                    if (PilotLab::active() && QFile::remove(channel+".shot")) {
+                        auto shot = menuBar()->findChild<QAction*>("PilotShot");
+                        if (shot && shot->isEnabled()) shot->trigger();
+                        else PilotLab::report("PilotShot: action unavailable");
+                    }
+                    if (PilotLab::active() && QFile::remove(channel+".save8")) {
+                        if (actSaveState[8]->isEnabled() && !emuInstance->savestateExists(8))
+                            actSaveState[8]->trigger();
+                        else PilotLab::report("Slot 8 unavailable or already occupied");
+                    }
+                    if (PilotLab::active() && QFile::remove(channel+".load8")) {
+                        if (actLoadState[8]->isEnabled() && emuInstance->savestateExists(8))
+                            actLoadState[8]->trigger();
+                        else PilotLab::report("Slot 8 unavailable or missing");
+                    }
                 });
                 check->start(50);
             }""")
+# A test controller needs a native window for targeted input, but it must
+# never activate or display it, even if the host ignores SW_HIDE.
+anchor = '\n    show();'
+assert s.count(anchor)==1
+s=s.replace(anchor,'''
+    if (PilotLab::active()) {
+        setAttribute(Qt::WA_ShowWithoutActivating);
+        setAttribute(Qt::WA_DontShowOnScreen);
+        winId();
+    }
+    show();''')
 path.write_text(s, "utf8")
 path = qt / "main.cpp"
 s = path.read_text("utf8").replace("void pathInit()\n{", '''void pathInit()
@@ -144,10 +209,38 @@ s = path.read_text("utf8").replace("void pathInit()\n{", '''void pathInit()
 assert "PRP_DS_SESSION" in s
 path.write_text(s, "utf8")
 
-# Use the same Windows taskbar group as Pilot and mGBA.
-s = '#include <QLibrary>\n' + s.replace('int main(int argc, char** argv)\n{', '''int main(int argc, char** argv)
+# Suppress any other top-level widgets, including file and archive selectors.
+# Reject modal dialogs on their own event loop so a hidden dialog cannot hang
+# a test. The main window still has a native handle for targeted input.
+s = '#include <QLibrary>\n#include <QTimer>\n' + s.replace('int main(int argc, char** argv)\n{', '''
+class PilotLabWindows final : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject* obj, QEvent* event) override {
+        if (event->type()!=QEvent::Polish && event->type()!=QEvent::Show) return false;
+        auto widget = qobject_cast<QWidget*>(obj);
+        if (!widget || !widget->isWindow()) return false;
+        widget->setAttribute(Qt::WA_ShowWithoutActivating);
+        widget->setAttribute(Qt::WA_DontShowOnScreen);
+        if (event->type()==QEvent::Show) {
+            if (auto dialog = qobject_cast<QDialog*>(widget)) {
+                PilotLab::report(dialog->windowTitle());
+                QTimer::singleShot(0, dialog, &QDialog::reject);
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
+int main(int argc, char** argv)
 {
+    if (PilotLab::active()) {
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+        SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
+    }
 #ifdef Q_OS_WIN
+    // Use the same Windows taskbar group as Pilot and mGBA.
     if (qEnvironmentVariableIsSet("PRP_DS_SESSION")) {
         using SetId = long (__stdcall *)(const wchar_t*);
         auto setId = reinterpret_cast<SetId>(QLibrary::resolve("shell32", "SetCurrentProcessExplicitAppUserModelID"));
@@ -155,7 +248,40 @@ s = '#include <QLibrary>\n' + s.replace('int main(int argc, char** argv)\n{', ''
     }
 #endif''')
 assert "SetCurrentProcessExplicitAppUserModelID" in s
+anchor = '    MelonApplication melon(argc, argv);'
+assert s.count(anchor) == 1
+s = s.replace(anchor, anchor + '''
+    if (PilotLab::active()) melon.installEventFilter(new PilotLabWindows(&melon));''')
 path.write_text(s, "utf8")
+
+# QCommandLineParser::process can display a native Windows error or help box
+# before the main window exists, bypassing the application's event filter.
+path = qt / "CLI.cpp"
+s = path.read_text("utf8")
+anchor = "    parser.process(melon);"
+assert s.count(anchor) == 1
+s = s.replace(anchor, '''    if (PilotLab::active()) {
+        if (!parser.parse(melon.arguments())) {
+            PilotLab::report(parser.errorText());
+            exit(1);
+        }
+        if (parser.isSet("help") || parser.isSet("help-all")) exit(0);
+    } else {
+        parser.process(melon);
+    }''')
+path.write_text('#include "PilotLab.h"\n' + s, "utf8")
+
+# Patch only files from the pinned source, never a previously generated header.
+for name in ("main.cpp", "Window.cpp", "CheatsDialog.cpp", "EmuSettingsDialog.cpp",
+             "FirmwareSettingsDialog.cpp", "LANDialog.cpp", "PathSettingsDialog.cpp",
+             "TitleManagerDialog.cpp", "TitleManagerDialog.h"):
+    path = qt / name
+    s = path.read_text("utf8")
+    assert "QMessageBox::" in s
+    for method in ("critical", "warning", "question"):
+        s = s.replace(f"QMessageBox::{method}(", f"PilotLab::{method}(")
+    path.write_text('#include "PilotLab.h"\n' + s, "utf8")
+
 path = qt / "EmuInstance.cpp"
 s = path.read_text("utf8")
 anchor = 'QDateTime time = hosttime.addSecs(localCfg.GetInt64("RTC.Offset"));'
@@ -232,18 +358,48 @@ s = s.replace(anchor,'''    if (qEnvironmentVariableIsSet("PRP_DS5") && qEnviron
 ''' + anchor)
 path.write_text(s,'utf8')
 
+# Set the subsecond part of a simulated boot clock once, without changing
+# the timer frequency, alarm data, game memory or system clock.
+path = qt.parents[1] / "RTC.h"
+s = path.read_text('utf8')
+slot = '    void ClockTimer(u32 param);'
+assert s.count(slot)==1
+path.write_text(s.replace(slot, slot+'''
+    void SetPilotFraction(u32 ticks) {
+        ClockCount = (ClockCount & ~0x7fffu) | (ticks & 0x7fff);
+    }'''), 'utf8')
+
+# A native load normally mirrors the entire cart's SRAM to disk. These two
+# in-memory checkpoints are only valid while that SRAM remains unchanged.
+path = qt / "Platform.cpp"
+s = path.read_text('utf8')
+anchor = 'void WriteNDSSave(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen, void* userdata)\n{'
+assert s.count(anchor)==1
+path.write_text(s.replace(anchor,'thread_local bool pilotTransientLoad = false;\n'+anchor+'''
+    if (pilotTransientLoad) return;'''),'utf8')
+
 # Hold the planned DS keys until the game builds its initial PID seed.
 path = qt / "EmuThread.cpp"
-s = '#include <QFile>\n' + path.read_text('utf8')
+s = '#include <QFile>\n#include <QScopedValueRollback>\n' + path.read_text('utf8')
 s="#include <QSaveFile>\n#include <QDateTime>\n#include <QSharedMemory>\n#include <QCoreApplication>\n#include <QMutexLocker>\n#include <atomic>\n#include <cstddef>\n#include <new>\n"+s
 anchor = 'using namespace melonDS;'
 assert s.count(anchor)==1
 s=s.replace(anchor,anchor+'''
 
+namespace melonDS::Platform { extern thread_local bool pilotTransientLoad; }
 namespace {
 struct PilotHistory {
     std::atomic<quint64> latest{}, cursor{}, samples[4096]{}, delays[4096]{}, speedTag{0x49444634}, speed{}, rtcTag{0x52544334}, rtcShift{}, rtcEdge{}, sides{};
     std::atomic<quint64> stepTag{0x43545031}, stepReady{}, stepRequest{};
+    // A single consumer requests an upper-screen snapshot. No continuous copying.
+    std::atomic<quint64> upperTag{0x55505031}, upperRequest{}, upperDone{};
+    quint32 upper[256*192]{};
+    std::atomic<quint64> continueTag{0x43544331}, continueClock{};
+    std::atomic<quint64> pairTag{0x50414931};
+    quint32 lower[256*192]{};
+    // Append-only: older Pilot builds still use the same capture offsets.
+    std::atomic<quint64> roamTag{0x524F4131}, roamRequest{}, roamArgs{}, roamReply{}, roamStatus{};
+    quint32 roamUpper[256*192]{};
 
     enum Step { Idle, Advance, Confirm };
     void disarm() {
@@ -276,9 +432,46 @@ static_assert(std::atomic<quint64>::is_always_lock_free);
 static_assert(offsetof(PilotHistory,stepTag)==8200*8);
 static_assert(offsetof(PilotHistory,stepReady)==8201*8);
 static_assert(offsetof(PilotHistory,stepRequest)==8202*8);
-static_assert(sizeof(PilotHistory)==8203*8);
+static_assert(offsetof(PilotHistory,upperTag)==8203*8);
+static_assert(offsetof(PilotHistory,upper)==8206*8);
+static_assert(offsetof(PilotHistory,continueTag)==8206*8+256*192*4);
+static_assert(offsetof(PilotHistory,lower)==8209*8+256*192*4);
+static_assert(offsetof(PilotHistory,roamTag)==8209*8+256*192*8);
+static_assert(offsetof(PilotHistory,roamUpper)==8214*8+256*192*8);
 thread_local PilotHistory* pilotHistory=nullptr;
 thread_local bool pilotCurrent=false;
+
+// Owned by this emulation thread, never a user Slot or a filename supplied by
+// the controller. Keep both screens because melonDS does not serialize them.
+struct PilotRoam {
+    enum Command { Begin=1, Pause, Resume, SaveIn, SaveOut, LoadIn, LoadOut, Step, Screen, Hit, Restore };
+    enum Result { Ok, Unsupported, WrongOwner, Busy, Invalid, Failed, SaveChanged, Stale };
+    struct Point {
+        Savestate data{8*1024*1024};
+        quint32 screens[2][256*192];
+    };
+    std::unique_ptr<Point> points[2];
+    std::vector<u8> sram;
+    quint32 owner=0, keys=0, remaining=0;
+    quint64 pending=0;
+    int first=-1;
+    bool wasPaused=false;
+    void publish(bool paused) const {
+        pilotHistory->roamStatus.store((quint64(owner)<<8) | (paused?1:0) |
+              (points[0]?2:0) | (points[1]?4:0),std::memory_order_release);
+    }
+    void reply(quint64 ticket, Result result, bool paused) {
+        publish(paused);
+        pilotHistory->roamReply.store((ticket & ~quint64(255)) | result,std::memory_order_release);
+    }
+    void interrupt(bool paused) {
+        auto ticket=pending;
+        *this=PilotRoam{};
+        if(ticket)reply(ticket,Stale,paused);
+        else publish(paused);
+    }
+};
+thread_local PilotRoam pilotRoam;
 }
 ''')
 anchor='    while (emuStatus != emuStatus_Exit)'
@@ -294,13 +487,151 @@ s=s.replace(anchor,'''        PilotHistory::Step pilotStep=PilotHistory::Idle;
             // Sample input and queued commands first. Never step over a modal
             // pause, a load/reset, manual input or a native frame-step.
             QMutexLocker lock(&msgMutex);
-            const bool ready=emuStatus==emuStatus_Paused && emuPauseStack==1 &&
+            auto& roam=pilotRoam;
+            if (roam.owner || pilotHistory->roamRequest.load()) {
+                auto* nds=emuInstance->nds;
+                const bool paused=emuStatus==emuStatus_Paused;
+                const bool idle=emuInstance->inputMask==0xfff && !emuInstance->isTouching && !emuInstance->hotkeyMask;
+                const bool accessible=emuActive && !pilotGuard && nds && nds->IsRunning() && !nds->IsLidClosed()
+                    && !videoSettingsDirty && !nds->GPU.GetRenderer3D().NeedsShaderCompile()
+                    && ((paused && emuPauseStack==1 && prevEmuStatus==emuStatus_Running)
+                        || (emuStatus==emuStatus_Running && emuPauseStack==0));
+                roam.publish(paused);
+                if (roam.pending && (!accessible || !idle || !paused || !msgQueue.empty())) {
+                    roam.reply(roam.pending,PilotRoam::Busy,paused);
+                    roam.remaining=0;
+                    roam.pending=0;
+                }
+                if (!roam.pending && msgQueue.empty()) {
+                    const quint64 request=pilotHistory->roamRequest.exchange(0);
+                    if (request) {
+                        // The native message handlers wait on this same thread.
+                        // Match their single-level pause semantics without a
+                        // broadcast, a hotkey, or unwinding a dialog's pause.
+                        auto setPaused=[&](bool stop) {
+                            if (stop==(emuStatus==emuStatus_Paused)) return;
+                            if (stop) {
+                                prevEmuStatus=emuStatus;
+                                emuPauseStack=1;
+                                emuStatus=emuStatus_Paused;
+                                emuInstance->audioDisable();
+                            } else {
+                                emuPauseStack=0;
+                                emuStatus=prevEmuStatus;
+                                emuInstance->audioEnable();
+                            }
+                            emit windowEmuPause(stop);
+                        };
+                        auto process=[&]() -> PilotRoam::Result {
+                            using R=PilotRoam;
+                            const quint32 owner=(request>>8)&0xffffff;
+                            const auto command=quint8(request);
+                            if (quint32(QDateTime::currentMSecsSinceEpoch()-(request>>32))>3000)
+                                return R::Stale;
+                            if (!owner || (command==R::Begin ? roam.owner!=0 : roam.owner!=owner))
+                                return R::WrongOwner;
+                            if (!accessible) return R::Busy;
+                            if (command==R::Begin) {
+                                auto* ram=nds->MainRAM;
+                                if (!qEnvironmentVariableIsSet("PRP_DS5") || emuInstance->instanceID!=0 ||
+                                    (memcmp(ram+0x3ffe0c,"IRA",3) && memcmp(ram+0x3ffe0c,"IRB",3)) ||
+                                    nds->GPU.GPU3D.IsRendererAccelerated()) return R::Unsupported;
+                                auto& cart=nds->NDSCartSlot;
+                                const auto* data=cart.GetSaveMemory();
+                                if (!data || cart.GetSaveMemoryLength()!=524288) return R::Unsupported;
+                                roam.sram.assign(data,data+cart.GetSaveMemoryLength());
+                                roam.owner=owner;
+                                roam.wasPaused=paused;
+                                pilotHistory->disarm();
+                                return R::Ok;
+                            }
+                            if (command==R::Pause || command==R::Resume) {
+                                setPaused(command==R::Pause);
+                                return R::Ok;
+                            }
+                            if (command==R::Hit || (command==R::Restore && roam.first<0)) {
+                                setPaused(command==R::Hit || roam.wasPaused);
+                                roam=R{};
+                                return R::Ok;
+                            }
+                            if (command==R::Step) {
+                                if (!paused || !idle) return R::Busy;
+                                const auto args=pilotHistory->roamArgs.load();
+                                if (quint32(args)>4095 || !(args>>32) || (args>>32)>1200) return R::Invalid;
+                                roam.keys=quint32(args);
+                                roam.remaining=quint32(args>>32);
+                                roam.pending=request;
+                                return R::Ok;
+                            }
+                            auto& gpu=nds->GPU;
+                            auto& screens=gpu.Framebuffer[gpu.FrontBuffer];
+                            if (!screens[0] || !screens[1] || gpu.GPU3D.IsRendererAccelerated()) return R::Unsupported;
+                            if (command==R::Screen) {
+                                if (!paused) return R::Busy;
+                                memcpy(pilotHistory->roamUpper,screens[0].get(),sizeof(pilotHistory->roamUpper));
+                                return R::Ok;
+                            }
+                            auto& cart=nds->NDSCartSlot;
+                            if (cart.GetSaveMemoryLength()!=roam.sram.size() || !cart.GetSaveMemory() ||
+                                memcmp(cart.GetSaveMemory(),roam.sram.data(),roam.sram.size()))
+                                return R::SaveChanged;
+                            if (command==R::SaveIn || command==R::SaveOut) {
+                                if (!idle) return R::Busy;
+                                const int index=command==R::SaveOut;
+                                if (roam.first!=-1 && (!index || index==roam.first)) return R::Invalid;
+                                setPaused(true);
+                                auto point=std::make_unique<R::Point>();
+                                auto& state=point->data;
+                                if (state.Error || !nds->DoSavestate(&state) || state.Error) return R::Failed;
+                                for(int n=0;n<2;n++)
+                                    memcpy(point->screens[n],screens[n].get(),sizeof(point->screens[n]));
+                                roam.points[index]=std::move(point);
+                                if (roam.first<0) roam.first=index;
+                                return R::Ok;
+                            }
+                            if (command!=R::LoadIn && command!=R::LoadOut && command!=R::Restore) return R::Invalid;
+                            const int index=command==R::Restore?roam.first:int(command==R::LoadOut);
+                            auto& point=roam.points[index];
+                            if (!point) return R::Invalid;
+                            setPaused(true);
+                            Savestate state(point->data.Buffer(),point->data.Length(),false);
+                            QScopedValueRollback<bool> guard(Platform::pilotTransientLoad,true);
+                            if (state.Error || !nds->DoSavestate(&state) || state.Error) return R::Failed;
+                            {
+                                QMutexLocker frameLock(&frontBufferLock);
+                                for(int n=0;n<2;n++)
+                                    memcpy(screens[n].get(),point->screens[n],sizeof(point->screens[n]));
+                            }
+                            pilotCurrent=false; // new history epoch on the very next frame
+                            pilotHistory->disarm();
+                            pilotHistory->upperRequest.store(0);
+                            pilotHistory->speed.store(0);
+                            if (command==R::Restore) {
+                                setPaused(roam.wasPaused);
+                                roam=R{};
+                            }
+                            return R::Ok;
+                        };
+                        auto result=PilotRoam::Failed;
+                        try { result=process(); } catch (const std::bad_alloc&) {}
+                        if (quint8(request)==PilotRoam::Restore && result!=PilotRoam::Ok &&
+                            roam.owner==((request>>8)&0xffffff)) roam=PilotRoam{};
+                        if (!roam.pending) roam.reply(request,result,emuStatus==emuStatus_Paused);
+                    }
+                }
+                if (roam.pending) {
+                    pilotStep=PilotHistory::Advance;
+                    emuStatus=emuStatus_FrameStep;
+                }
+            }
+            const bool ready=!roam.owner && emuStatus==emuStatus_Paused && emuPauseStack==1 &&
                 emuActive && pilotCurrent && !pilotGuard && msgQueue.empty() &&
                 emuInstance->inputMask==0xfff && !emuInstance->isTouching && !emuInstance->hotkeyMask &&
                 emuInstance->nds && emuInstance->nds->IsRunning() && !emuInstance->nds->IsLidClosed() &&
                 emuInstance->nds->NumFrames==previousFrame && !videoSettingsDirty &&
                 !emuInstance->nds->GPU.GetRenderer3D().NeedsShaderCompile();
-            pilotStep=pilotHistory->poll(ready,pilotTicks,ready ? quint32(QDateTime::currentMSecsSinceEpoch()) : 0);
+            if (!roam.pending)
+                pilotStep=pilotHistory->poll(ready,pilotTicks,ready ? quint32(QDateTime::currentMSecsSinceEpoch()) : 0);
             if (pilotStep!=PilotHistory::Idle) emuStatus=emuStatus_FrameStep;
         }
 
@@ -314,15 +645,20 @@ s=s.replace(anchor,anchor+'''
             // a fresh native frame before accepting the next Pilot step.
             if (msg.type==msg_EmuReset || msg.type==msg_EmuStop || msg.type==msg_LoadState ||
                 msg.type==msg_UndoStateLoad || msg.type==msg_ImportSavefile || msg.type==msg_BootROM ||
-                msg.type==msg_BootFirmware || msg.type==msg_InsertCart || msg.type==msg_EjectCart)
+                msg.type==msg_BootFirmware || msg.type==msg_InsertCart || msg.type==msg_EjectCart) {
+                if (pilotRoam.owner) pilotRoam.interrupt(emuStatus==emuStatus_Paused);
                 pilotCurrent=false;
+            }
         }''')
+assert s.count('SDL_Delay(75);')==1
+s=s.replace('SDL_Delay(75);','SDL_Delay(pilotRoam.owner ? 4 : 75);')
 anchor = 'emuInstance->nds->SetKeyMask(emuInstance->inputMask);'
 assert s.count(anchor)==1
 s=s.replace(anchor,'''static thread_local unsigned pilotHeld = qEnvironmentVariableIntValue("PRP_BOOT_KEYS") & 4095;
-            bool pilotFast = false;
+            bool pilotFast = pilotRoam.pending!=0;
             const bool pilotTouch = !pilotGuard && pilotStep==PilotHistory::Idle && emuInstance->isTouching;
-            const unsigned pilotInput = pilotStep==PilotHistory::Confirm ? 0xffeu :
+            const unsigned pilotInput = pilotRoam.pending ? (0xfffu ^ pilotRoam.keys) :
+                pilotStep==PilotHistory::Confirm ? 0xffeu :
                 pilotStep==PilotHistory::Advance ? 0xfffu :
                 pilotGuard ? (0xfffu & ~pilotHeld) : emuInstance->inputMask;
             emuInstance->nds->SetKeyMask(pilotInput);''')
@@ -330,7 +666,7 @@ s=s.replace('if (emuInstance->isTouching)', 'if (pilotTouch)')
 anchor='nlines = emuInstance->nds->RunFrame();'
 assert s.count(anchor)==1
 s=s.replace(anchor,anchor+'''
-                if (pilotStep==PilotHistory::Confirm) emuInstance->nds->SetKeyMask(0xfffu);
+                if (pilotStep==PilotHistory::Confirm || pilotRoam.pending) emuInstance->nds->SetKeyMask(0xfffu);
                 static thread_local const int addr = qEnvironmentVariableIntValue("PRP_SEED_ADDR");
                 static thread_local const QString logPath = qEnvironmentVariable("PRP_FRAME_LOG");
                 ++pilotTicks;
@@ -384,6 +720,21 @@ s=s.replace(anchor,anchor+'''
                         const quint32 frame=emuInstance->nds->NumFrames;
                         if (frame!=previousFrame+1 || (!pilotCurrent && pilotTicks>1)) ++epoch;
                         previousFrame=frame;
+                        const auto capture=history->upperRequest.exchange(0);
+                        if (capture && quint16(capture>>48)==epoch) {
+                            auto& gpu=emuInstance->nds->GPU;
+                            auto& screens=gpu.Framebuffer[gpu.FrontBuffer];
+                            auto pixels=screens[0].get();
+                            // Request bit 47 asks for the cursor and the selected
+                            // starter from the same emulated frame.
+                            const bool pair=(capture & (1ULL<<47))!=0;
+                            if (pixels && (!pair || screens[1])) {
+                                history->upperDone.store(0,std::memory_order_release);
+                                memcpy(history->upper,pixels,sizeof(history->upper));
+                                if (pair) memcpy(history->lower,screens[1].get(),sizeof(history->lower));
+                                history->upperDone.store(capture,std::memory_order_release);
+                            }
+                        }
                         const quint64 value=(keys<<32)|frame;
                         history->samples[pilotTicks&4095].store((quint64(pilotTicks&65535)<<48)|value,
                                                                std::memory_order_release);
@@ -427,6 +778,30 @@ s=s.replace(anchor,anchor+'''
                                     history->rtcEdge.store(0);
                                 }
                             }
+                            // Continue only. Resolve the countdown here, on the frame
+                            // that consumes the request, including during fast-forward.
+                            const quint64 plan=history->continueClock.exchange(0);
+                            const quint16 left=quint16(quint16(plan>>32)-delay);
+                            if (plan && quint16(plan>>48)==epoch && left>=75 && left<=460 &&
+                                qEnvironmentVariableIsSet("PRP_BOOT_CLOCK") && !qEnvironmentVariableIsSet("PRP_DS5")) {
+                                // Aim at the middle of the requested second. Delay is
+                                // measured in game ticks, independent of host speed.
+                                const double elapsed=left/59.8261-0.5;
+                                const int seconds=int(elapsed)+1;
+                                const int fraction=int((seconds-elapsed)*32768);
+                                const auto target=QDateTime::fromSecsSinceEpoch(946684800LL+quint32(plan)-seconds,Qt::UTC);
+                                const auto now=QDateTime(QDate(yr,mo,day),QTime(hr,minu,secNow),Qt::UTC);
+                                const auto date=target.date();
+                                const auto time=target.time();
+                                if (now.isValid() && date.year()>=2000 && date.year()<=2099 &&
+                                    qAbs(now.secsTo(target))<=5 && fraction>=0 && fraction<32768) {
+                                    auto& rtc=emuInstance->nds->RTC;
+                                    rtc.SetDateTime(date.year(),date.month(),date.day(),time.hour(),time.minute(),time.second());
+                                    rtc.SetPilotFraction(fraction);
+                                    lastSec=-1;
+                                    history->rtcEdge.store(0);
+                                }
+                            }
                             // Expire fast-forward on reload, missing controller or arrival at the braking point.
                             quint64 command=history->speed.load(std::memory_order_acquire);
                             pilotFast=quint16(command>>48)==epoch && quint16(pilotTicks-quint16(command>>32))<120
@@ -438,6 +813,10 @@ s=s.replace(anchor,anchor+'''
                         history->cursor.store((quint64(0x4454)<<48)|(quint64(epoch)<<32)|pilotTicks,
                                               std::memory_order_release);
                         pilotCurrent=true;
+                        if (pilotRoam.pending && !--pilotRoam.remaining) {
+                            pilotRoam.reply(pilotRoam.pending,PilotRoam::Ok,true);
+                            pilotRoam.pending=0;
+                        }
                     }
                 }
                 if (addr>0 && !session.isEmpty() && pilotTicks%8==0 && QFile::exists(session+".sample")) {

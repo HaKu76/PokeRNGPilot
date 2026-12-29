@@ -1,0 +1,135 @@
+#if NDS_LAB
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+public partial class Pilot {
+ [STAThread] public static int Main(string[] args){
+  try{
+   var trace=new StreamWriter(Path.Combine(@"build\nds-lab\black-roam","evidence-"+Path.GetFileName(args[3]),"driver.log")){AutoFlush=true};
+   Console.SetOut(trace);Console.SetError(trace);
+   Control.CheckForIllegalCrossThreadCalls=true;
+   Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+   string dir=Path.GetFullPath(args[3]),code=args[2];
+   if(!dir.StartsWith(Path.GetFullPath(@"build\nds-lab\black-roam\"),StringComparison.OrdinalIgnoreCase)||
+     !File.Exists(Path.Combine(dir,"ready.json")))throw new IOException("Missing isolated fixture");
+   root=Path.Combine(dir,"test-profile");Directory.CreateDirectory(root);
+   File.WriteAllText(AlertFile,"00000");
+   var child=Process.GetProcessById(int.Parse(args[0]));
+   FieldWindow.labHandle=new IntPtr(long.Parse(args[1]));
+   if(FieldWindow.LabWindow(child)==IntPtr.Zero||child.MainModule.FileName!=Path.Combine(dir,"melonDS.exe"))
+    throw new IOException("Unexpected lab process");
+   var session=new DsSession(child,code,Path.Combine(dir,code+".nds"),0);
+   using(var p=new Pilot()){
+    p.Home=(Library)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Library));
+    p.Home.DsChannel=Path.Combine(dir,"test");
+    using(var w=new FieldWindow(p,false,null,session)){
+     Exception error=null;
+     EventHandler start=null;
+     start=async (o,e)=>{
+      Application.Idle-=start;
+      try{await w.TestRoam();}
+      catch(Exception ex){error=ex;}
+      finally{Application.ExitThread();}
+     };
+     Application.Idle+=start;Application.Run();
+     if(error!=null)throw error;
+    }
+   }
+   return 0;
+  }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+ }
+ sealed partial class FieldWindow {
+  internal static IntPtr labHandle;
+  void RoamTrace(int phase,int[] pixels){
+   Console.WriteLine("Missing phase {0}",phase);
+   using(var b=new System.Drawing.Bitmap(256,192)){
+    for(int i=0;i<pixels.Length;i++)b.SetPixel(i%256,i/256,System.Drawing.Color.FromArgb(pixels[i]|unchecked((int)0xff000000)));
+    b.Save(Path.Combine(@"build\nds-lab\black-roam","evidence-"+new DirectoryInfo(root).Parent.Name,"phase-"+phase+".png"));
+   }
+  }
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+  internal static IntPtr LabWindow(Process child){
+   uint owner;GetWindowThreadProcessId(labHandle,out owner);
+   if(child==null||child.HasExited||child.Id!=owner||IsWindowVisible(labHandle))throw new IOException("Lost hidden emulator");
+   return labHandle;
+  }
+  protected override void SetVisibleCore(bool value){
+   if(value)throw new InvalidOperationException("Unexpected visible window");
+   base.SetVisibleCore(false);
+  }
+  internal async Task TestRoam(){
+   dsTimer.Stop();dsFollow.Checked=false;
+   terrain.SelectedIndex=categories.IndexOf(6);
+   if(!Roam5||first.Value!=0||count.Value!=2000||pickup.Value!=0||pickupCount.Value!=1)
+    throw new IOException("Unexpected default range");
+   if(Environment.GetEnvironmentVariable("TEST_SHINY")=="1")shiny.SelectedIndex=3;
+   var goals=(Environment.GetEnvironmentVariable("TEST_GOALS")??"1100").Split(',');
+   foreach(var item in goals)count.Value=Math.Max(count.Value,int.Parse(item.Split('/')[0]));
+   ReadDsSeed();
+   Console.WriteLine("seed={0} rows={1} status={2}",seed.Text,order==null?0:order.Length,summary.Text);
+   if(order==null||order.Length<1)throw new IOException("Missing results");
+   foreach(var item in goals){
+    int goal=int.Parse(item.Split('/')[0]);
+    roamTries.Value=item.Contains("/")?int.Parse(item.Split('/')[1]):10;
+    int row=Array.FindIndex(order,i=>data[i]==goal);
+    table.CurrentCell=table[0,row];SelectTarget();PollDs();
+    Console.WriteLine("start goal={0} idx={1} live={2} guide={3} run={4}",goal,Selected,live.Text,guide.Text,run.Enabled);
+    if(!run.Enabled)throw new IOException("Action disabled");
+    if(Environment.GetEnvironmentVariable("TEST_STOP")=="1"){
+     var original=ds.Seed;
+     Submit();
+     await Task.Delay(350);
+     if(!roamBusy)throw new IOException("Did not start");
+     Submit();
+     while(roamBusy)await Task.Delay(20);
+     if(!ds.Read()||ds.Seed!=original||!ds.Reader.Route7(ds.Bytes).Pending)
+      throw new IOException("Stop failed to restore the paused scene");
+     Console.WriteLine("PASS stop and restore");
+    }
+    typeof(Button).GetMethod("OnClick",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+     .Invoke(run,new object[]{EventArgs.Empty});
+    if(!roamBusy)throw new IOException("First click did not start the drive");
+    while(roamBusy)await Task.Delay(20);
+    PollDs();
+    var r=ds.Reader.Route7(ds.Bytes);
+    Console.WriteLine("end goal={0} map={1} event={2} PID={3:X8} status={4}",goal,r.Player,r.Event,r.Pid,status.Text);
+    if(r.Valid&&r.Pid==data[Selected+1]&&r.Nature==data[Selected+10]&&r.Ivs==data[Selected+5]){
+     using(var s=new RoamStates(ds)){
+      await s.Begin();bool paused=s.Paused;await s.Finish(false);
+      if(!paused)throw new IOException("Not paused after a hit");
+     }
+     Console.WriteLine("PASS matched and paused");return;
+    }
+    if(!r.Pending)throw new IOException("Restore failed");
+    if(Environment.GetEnvironmentVariable("TEST_MISS")!=null){
+     if(roamActual!=int.Parse(Environment.GetEnvironmentVariable("TEST_MISS"))||rail.Index!=2||
+        !status.Text.Contains("未命中")||!run.Enabled||r.Player!=roamStartMap)
+      throw new IOException("Miss not reported after rollback");
+     Console.WriteLine("PASS miss and rollback");
+     if(Environment.GetEnvironmentVariable("TEST_NEXT")!=null){
+      int next=int.Parse(Environment.GetEnvironmentVariable("TEST_NEXT"));
+      var old=ds.Seed;var origin=RoamOrigin;var iv=data[Selected+5];
+      if(roamNext!=next)throw new IOException("Not the next eligible frame");
+      typeof(Button).GetMethod("OnClick",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+       .Invoke(roamSearch,new object[]{EventArgs.Empty});
+      await Task.Delay(350);
+      if(!roamBusy||RoamOrigin!=origin||data[Selected]!=next||data[Selected+5]!=iv||data[Selected+8]==0||
+         Array.FindIndex(order,k=>data[k]==goal)<0)throw new IOException("Next target did not start or changed original filters");
+      Submit();
+      while(roamBusy)await Task.Delay(20);
+      if(!ds.Read()||ds.Seed!=old||!ds.Reader.Route7(ds.Bytes).Pending)throw new IOException("Failed to stop next attempt");
+      Console.WriteLine("PASS next={0} PID={1:X8} and original preserved",next,data[Selected+1]);
+     }
+     return;
+    }
+   }
+   throw new IOException("Target not hit");
+  }
+ }
+}
+#endif
