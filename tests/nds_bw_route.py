@@ -2,9 +2,12 @@
 
 python -B tests/nds_bw_route.py
 python -B tests/nds_bw_route.py --live --save early.sav --code IRBJ --dex 495
+.\\tests\\nds-static-route.ps1 -BuildOnly -RunnerName RouteBW
+python -B tests/nds_bw_route.py --live --pilot --save early.sav --code IRAJ
 
 Live mode needs Windows, Pillow, dist, local ROMs and the documented early save.
-It exercises the actual game and desktop party decoder, not the desktop UI.
+Add --pilot to test the real confirmation control, Slot 8 rollback and hit pause
+on the same hidden emulator. Keep all run evidence under build/nds-lab.
 """
 import argparse
 import ctypes as ct
@@ -20,7 +23,7 @@ import time
 
 from PIL import Image, ImageChops, ImageStat
 
-from nds_acceptance import ROOT, SCENES, unique_items, verify_scene
+from nds_acceptance import LAB, ROOT, SCENES, unique_items, verify_scene
 
 
 FIXTURES = Path(__file__).with_name("nds_bw")
@@ -66,15 +69,20 @@ class Screens:
         return match(screen, self.room, (37, 7, 220, 115), 25)
 
     def focused(self, screen):
-        return match(screen, self.hand, (83, 210, 160, 290), 35)
+        # A few pixels around the ball pulse even before the hand descends.
+        # The starter art under the spotlight is unambiguous in every language.
+        return match(screen, self.hand, (72, 45, 177, 132), 45)
 
     def choosing(self, screen):
         return match(screen, self.balls, (20, 228, 237, 324), 25) or self.focused(screen)
 
     def yes(self, screen):
+        # As in IsBwChoice, use the button interiors. Including their pulsing
+        # border or the moving ball behind the text can reject an idle Yes.
         return (match(screen, self.guide, (67, 16, 174, 132), 29)
-                and match(screen, self.guide, (188, 281, 252, 327), 22)
-                and match(screen, self.guide, (10, 337, 245, 367), 16))
+                and match(screen, self.guide, (72, 138, 184, 182), 35)
+                and match(screen, self.guide, (194, 286, 242, 298), 35)
+                and match(screen, self.guide, (194, 308, 242, 320), 35))
 
     def receipt(self, screen):
         return (self.in_room(screen) and screen.getpixel((7, 146))[0] > 140
@@ -155,6 +163,8 @@ HK_FastForward = 32
 HK_Pause = 80
 [Instance0.Audio]
 Volume = 0
+[Savestate]
+RelocSRAM = false
 """
     (directory / "melonDS.toml").write_text(config, encoding="utf-8")
 
@@ -301,36 +311,62 @@ class Game:
         self.process.wait(timeout=10)
 
 
-def run_live(game, dex, expected, screens):
+def prepare(game, dex, expected, screens, checkpoints):
     game.connect()
     game.wait(screens.in_room, 230, skip=True)
     room = game.snapshot()
+    checkpoints["field"] = room
     trainer = expected["tid"] | (expected["sid"] << 16)
     require(room["trainer"] == trainer and room["party"] == "-", "Wrong save or occupied party")
     require(room["initial"] == expected["initial_seed"]
             and room["seed"] == expected["seed_at_input"] == advanced(room["initial"], room["frame"]),
             f"Unexpected room Seed: {room}")
     game.wait(screens.choosing, 140, skip=True)
+    # The open box is already visible during the unskippable slide. Only
+    # repeat an ignored A while the upper screen still shows three silhouettes.
+    for i in range(90):
+        screen = game.shot()
+        if screens.focused(screen):
+            break
+        if i % 10 == 0 and match(screen, screens.balls, (72, 45, 177, 132), 25):
+            game.press()
+    else:
+        raise TimeoutError("Middle starter never highlighted")
     time.sleep(.45)
-    if not screens.focused(game.shot()):
-        game.press()
-        game.wait(screens.focused)
     if dex != 498:
         game.press(65 if dex == 495 else 68)
     time.sleep(.65)
     game.press()
     game.wait(screens.yes, 90)
-    require(game.snapshot() == room and screens.yes(game.shot()), "Wrong frame or Yes prompt")
-    game.press()
+    checkpoints["before"] = game.snapshot()
+    require(checkpoints["before"] == room and screens.yes(game.shot()), "Wrong frame or Yes prompt")
+
+
+def pickup(game, dex, expected, screens, checkpoints, runner):
+    room = checkpoints["field"]
+    trainer = room["trainer"]
+    if runner:
+        for _ in range(240):
+            require(runner.poll() is None, "Pilot failed before A")
+            if (game.directory / "confirmed").exists():
+                break
+            time.sleep(.05)
+        else:
+            raise TimeoutError("Timed out waiting for Pilot confirmation")
+    else:
+        game.press()
     game.wait(screens.receipt, 200)
-    require(game.snapshot() == room, "Expected unchanged Seed and empty party at receipt")
+    checkpoints["receipt"] = game.snapshot()
+    require(checkpoints["receipt"] == room, "Expected unchanged Seed and empty party at receipt")
     # The fanfare can swallow A. Retry only as long as the receipt is still visible.
     for _ in range(14):
         if not screens.receipt(game.shot()):
             break
         game.press()
         time.sleep(.25)
-    after = game.snapshot()
+    if runner:
+        require(runner.wait(timeout=32) == 0, "Pilot verification failed")
+    after = checkpoints["after"] = game.snapshot()
     require(after["initial"] == room["initial"] and after["trainer"] == trainer
             and after["frame"] == room["frame"] + 2 and after["seed"] == advanced(room["seed"], 2),
             f"Unexpected party frame: {after}")
@@ -339,18 +375,78 @@ def run_live(game, dex, expected, screens):
     require(len(member) > 29 and member[29] == trainer and
             member[:4] == [dex, int(expected["pid"], 16), 5, expected["party_ivs"]],
             f"Party PID, IVs or trainer mismatch: {after}")
-    game.press(80)
+    if not runner:
+        game.press(80)
     print(f"{game.code} {dex} PID {member[1]:08X} advances {room['frame']} -> {after['frame']}", flush=True)
+
+
+def run_live(game, dex, expected, screens, output=None):
+    checkpoints = {}
+    runner = None
+    try:
+        prepare(game, dex, expected, screens, checkpoints)
+        if output:
+            from nds_bw_checkpoint import rollback
+            rollback(game, screens.yes, checkpoints)
+            require(screens.yes(game.shot()), "Wrong choice after restoring Slot 8")
+            latest = max(game.directory.glob("shot-*.png"), key=lambda p: p.stat().st_mtime_ns)
+            shutil.copyfile(latest, output / "yes.png")
+            require(game.owns(game.window) and not game.user.IsWindowVisible(game.window), "Lost lab process")
+            runner = subprocess.Popen([
+                LAB / "RouteBW.exe", game.directory.name, str(game.process.pid),
+                str(STARTERS[dex][0]), str(expected["pid_advances"]), "--starter5"
+            ], cwd=ROOT, env={**os.environ, "PATH": str(DIST) + os.pathsep + os.environ["PATH"]},
+                creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+        pickup(game, dex, expected, screens, checkpoints, runner)
+    finally:
+        if runner:
+            if runner.poll() is None:
+                runner.terminate()
+                runner.wait(timeout=5)
+            log = max((game.directory / "test-profile").glob("*.log"), default=None)
+            if log:
+                shutil.copyfile(log, output / "pilot.log")
+                print(log.read_text("utf-8-sig")[-480:], flush=True)
+        if output:
+            (output / "checkpoints.json").write_text(json.dumps(checkpoints, indent=2), encoding="utf8")
+
+
+def pilot_record(output, expected, screens):
+    checkpoints = json.loads((output / "checkpoints.json").read_text("utf8"))
+    before = checkpoints["before"]
+    after = checkpoints["after"]
+    require(checkpoints["field"] == before == checkpoints["receipt"] == checkpoints["restored"]
+            and checkpoints["cancelled"]["party"] == "-" and len(checkpoints["slot8_sha256"]) == 64
+            and before["initial"] == expected["initial_seed"] and before["seed"] == expected["seed_at_input"]
+            and after["frame"] == before["frame"] + 2, "Wrong confirmation or receipt frame")
+    require(screens.yes(load(output / "yes.png")), "Wrong starter in the recorded confirmation")
+    trace = (output / "pilot.log").read_text("utf-8-sig")
+    # The driver logs live Seeds with the unpadded X format.
+    for event in ("Correctly rejected No cursor", f"Sent A at {int(before['seed'], 16):X} ",
+                  "Pickup: ", after["party"], "Passed. Paused at tick "):
+        require(event in trace, "Missing Pilot evidence: " + event)
+    return dict(expected, rollback="slot8", jit=False, room_frame=before["frame"],
+                confirm_frame=before["frame"], party_frame=after["frame"])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--pilot", action="store_true")
+    parser.add_argument("--resume", action="store_true", help="Skip recorded Pilot trials with valid evidence.")
     parser.add_argument("--save", type=Path)
     parser.add_argument("--rom-dir", type=Path, default=ROOT / "roms")
     parser.add_argument("--code", action="append", choices=CODES)
     parser.add_argument("--dex", action="append", type=int, choices=STARTERS)
     args = parser.parse_args()
+    if args.resume and not args.pilot:
+        parser.error("--resume requires --pilot")
+    if args.pilot:
+        if not args.live:
+            parser.error("--pilot requires --live")
+        require((LAB / "RouteBW.exe").is_file(), "Build RouteBW.exe first")
+        emulator = ROOT / "work/ds-build/melonDS.exe"
+        require(emulator.is_file(), "Build the lab emulator first")
     if args.live:
         if os.name != "nt" or not args.save:
             parser.error("--live requires Windows and --save")
@@ -373,13 +469,28 @@ def main():
             check_offline(dll, code, dex, expected, guide, screens)
             if args.live:
                 # Only this unique temporary tree can be cleaned on success or failure.
-                (ROOT / "build").mkdir(exist_ok=True)
-                with tempfile.TemporaryDirectory(prefix=f"bw-{code}-{dex}-", dir=ROOT / "build") as path:
+                LAB.mkdir(parents=True, exist_ok=True)
+                output = LAB / (code + "-pilot5") / str(template) if args.pilot else None
+                if output:
+                    output.mkdir(exist_ok=True, parents=True)
+                    results = output.parent / "scenes.json"
+                    verified = json.loads(results.read_text("utf8")) if results.exists() else {}
+                    if args.resume and verified.get(name, {}).get("rollback") == "slot8":
+                        if pilot_record(output, expected, screens) == verified[name]:
+                            print(f"{code} {dex} already verified", flush=True)
+                            count += 1
+                            continue
+                # The shared --starter5 driver accepts only its own bw2- lab prefix.
+                prefix = "bw2-" if args.pilot else "bw-"
+                with tempfile.TemporaryDirectory(prefix=f"{prefix}{code}-{dex}-", dir=LAB) as path:
                     directory = Path(path)
                     stage(directory, rom, battery, code)
+                    if output:
+                        require((directory / "melonDS.exe").read_bytes() == emulator.read_bytes(),
+                                "Pilot mode requires work/ds-build/melonDS.exe")
                     game = Game(directory, code, second)
                     try:
-                        run_live(game, dex, expected, screens)
+                        run_live(game, dex, expected, screens, directory if output else None)
                     except Exception:
                         latest = max(directory.glob("shot-*.png"), key=lambda p:p.stat().st_mtime_ns, default=None)
                         if latest:
@@ -388,6 +499,11 @@ def main():
                     finally:
                         game.close()
                     require((directory / f"{code}.sav").read_bytes() == battery, "Battery copy changed")
+                    if output:
+                        verified[name] = pilot_record(directory, expected, screens)
+                        for filename in ("yes.png", "pilot.log", "checkpoints.json"):
+                            shutil.copyfile(directory / filename, output / filename)
+                        results.write_text(json.dumps(verified, indent=2), encoding="utf8")
             count += 1
     print(f"BW starters: {count} passed ({'live' if args.live else 'offline'})")
 

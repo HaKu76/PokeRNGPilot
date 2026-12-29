@@ -14,12 +14,12 @@ public partial class Pilot {
    string dir=Path.Combine(lab,"route-"+code+"-"+ds.Revision);
    string channel=pilot.Home.DsChannel;
    Guid token;
-   if(!DpChoice4||fastLab||checkingChoice||Working||ds.Window==IntPtr.Zero||
+   if(!(DpChoice4||Machine4)||fastLab||checkingChoice||Working||ds.Window==IntPtr.Zero||
       Path.GetFullPath(ds.Path)!=Path.Combine(dir,"lake.nds")||
       !String.Equals(ds.Child.MainModule.FileName,Path.Combine(dir,"melonDS.exe"),StringComparison.OrdinalIgnoreCase)||
       Path.GetDirectoryName(channel)!=dir||!Path.GetFileName(channel).StartsWith("lab-")||
       !Guid.TryParseExact(Path.GetFileName(channel).Substring(4),"N",out token))
-    throw new IOException("Expected a hidden lake test with a private channel");
+    throw new IOException("Expected a hidden starter test with a private channel");
    foreach(var name in new[]{Path.GetDirectoryName(lab),lab,dir,ds.Path,Path.Combine(dir,"lake.sav"),Path.Combine(dir,"melonDS.toml")})
     if((File.GetAttributes(name)&FileAttributes.ReparsePoint)!=0)throw new IOException("Linked fixture: "+name);
    var cfg=File.ReadAllText(Path.Combine(dir,"melonDS.toml")).Replace('\\','/');
@@ -121,7 +121,7 @@ public partial class Pilot {
        throw new IOException("Slot 8 changed, leaving it untouched");
       File.Delete(slot);
      }
-     if(LabDigest(battery)!=before)throw new IOException("Lake battery save changed");
+     if(LabDigest(battery)!=before)throw new IOException("Starter battery save changed");
     }
    }
   }

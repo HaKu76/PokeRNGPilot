@@ -629,6 +629,14 @@ local function catchPresent(c)
  end
  return false
 end
+-- Measured on GC6J battle 462 only. Require the pre-breakout plateau
+-- as well as a second burst; a high total by itself can be unrelated.
+local function catchBreakout(c,t,calls)
+ if not c.fast then return false end
+ if t==1440 then c.plateau=calls>=9500 and calls<=10200 and calls or nil end
+ return t>=1600 and t<=2360 and c.plateau~=nil and calls>=15000
+    and calls<=17500 and calls-c.plateau>=5000
+end
 local function catchTick(seed,trainer)
  local c=capture
  if phase==1 or phase==7 then return end
@@ -641,20 +649,18 @@ local function catchTick(seed,trainer)
  end
  if t==1 then
   if not catchPresent(c) then c.reason=-3 restore() return end
-  c.seed,c.seen[seed]=seed,true
+  c.seed,c.seen[seed],c.plateau=seed,true,nil
   c.fast=c.dex==235 and ReadValue16(battleMode[code]-2)==462 and ReadValue16(0x459482)==462
   catchReport(2)
  end
  if t>=1 and t<=12 then PressButton("A") else ReleaseButton("A") end
  if t<1200 or t%40~=0 then return end
+ local calls=distance(c.seed,seed)
  if catchStored(c) then
   active,phase=false,11
   catchReport(3)
   capture=nil
- -- GC6J battle 462, Smeargle: the breakout animation adds about 5600
- -- calls. Require the original target still on the field after PC writes.
- elseif t>=4000 or (c.fast and t>=2400 and distance(c.seed,seed)>=15000
-       and distance(c.seed,seed)<1000000 and catchPresent(c)) then
+ elseif t>=4000 or (catchBreakout(c,t,calls) and catchPresent(c)) then
   if c.attempt>=c.limit or not catchPresent(c) or distance(c.seed,seed)<6000 then
    c.reason=c.attempt>=c.limit and -1 or -3
    restore()
@@ -865,7 +871,13 @@ local function advanceBird(seed,trainer)
     if near and remaining<=16500 then restore(true) return end
     near=nil
    end
-   if remaining>16500 then near=nil return end
+   -- Reserve room for one more animated Snag List update while saving.
+   if b.lastList and b.lastList~=seed then
+    local jump=distance(b.lastList,seed)
+    if jump<4096 then b.listJump=math.max(b.listJump or 0,jump) end
+   end
+   b.lastList=seed
+   if remaining>math.max(16500,15150+(b.listJump or 0)*2) then near=nil return end
    if not near then
     saving=rollback..".near.sav"
     phase,steps=1,0
@@ -882,6 +894,7 @@ local function advanceBird(seed,trainer)
    end
    b.fine,b.menu,b.closeAt,b.slowSeed=nil,nil,nil,nil
    b.checkedEntry,b.backSeed,b.talkAt=nil,nil,nil
+   b.cadence,b.predictedExit=nil,nil
    b.exitSeed=seed
    b.tried=remaining
    b.prior={}
@@ -1034,8 +1047,15 @@ local function advanceBird(seed,trainer)
      if not b.slowSeed then b.slowSeed,b.slowAt=seed,t end
      if seed~=b.slowSeed then
       if distance(b.slowSeed,seed)>1 then b.noFine=true restore(true) return end
+      b.cadence=t-b.slowAt==4 and (b.cadence or 0)+1 or 0
       b.slowSeed,b.slowAt=seed,t
      elseif t-b.slowAt>240 then b.noFine=true restore(true) return end
+     -- Eight consecutive four-poll intervals predict the final call
+     -- 48 polls ahead. Exit one poll later. Verify again before battle.
+     if not b.summaryFire and not b.exactOnly and (b.cadence or 0)>=8
+        and t==b.slowAt and remaining==(b.still and (b.fieldGap or 10) or exitGap)+12 then
+      b.summaryFire,b.predictedExit=t+1,true
+     end
      -- Blinks interrupt the slow summary. Observe the actual final call,
      -- then replay the same exit and press B 47 polls before the freeze.
      if not b.summaryFire then
@@ -1067,6 +1087,10 @@ local function advanceBird(seed,trainer)
     b.checkedEntry=true
     local diff=distance(seed,press)-4
     if diff>0x7fffffff then diff=diff-0x100000000 end
+    if diff~=0 and b.predictedExit then
+     b.exactOnly,b.replayGap=true,b.tried
+     restore(true) return
+    end
     if diff~=0 and b.closeAt and math.abs(diff)<=32 and (b.fieldRetries or 0)<3 then
      b.fieldGap=math.max(4,(b.fieldGap or 10)-diff)
      b.fieldRetries=(b.fieldRetries or 0)+1
@@ -1093,7 +1117,10 @@ local function advanceBird(seed,trainer)
       break
      end
     end
-    if not matched then restore(true) return end
+    if not matched then
+     if b.predictedExit then b.exactOnly,b.replayGap=true,b.tried end
+     restore(true) return
+    end
    end
    if b.still then
     -- The field request also appears inside the party menu. The first

@@ -932,12 +932,15 @@ public sealed partial class Library {
   // different variant, or null when the Sessions tab is open.
   return child==nds&&RunningPt&&ptGame==path&&DsPlanAvailable(path)&&codes[path]==ptCode;
  }
+ internal Process GetRunningDs(string path){
+  return CanRestartDs(nds,path)?nds:null;
+ }
  internal bool DsClosing {get{return DsChannel!=null&&!RunningPt;}}
  internal Process StartPlannedDs(string path,DateTime? clock,int keys=0){
-  if(RunningPt)return !clock.HasValue&&CanRestartDs(nds,path)?nds:null;
+  if(RunningPt)return clock.HasValue?null:GetRunningDs(path);
   if(!DsPlanAvailable(path)||active!=null&&active!=path)return null;
   OpenPlatinum(6,clock,keys,path);
-  return RunningPt&&ptGame==path?nds:null;
+  return GetRunningDs(path);
  }
  void OpenPlatinum(int mode,DateTime? clock=null,int keys=0,string plannedRom=null){
   try{

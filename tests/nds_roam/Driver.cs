@@ -68,6 +68,10 @@ public partial class Pilot {
    if(!Roam5||first.Value!=0||count.Value!=2000||pickup.Value!=0||pickupCount.Value!=1)
     throw new IOException("Unexpected default range");
    if(Environment.GetEnvironmentVariable("TEST_SHINY")=="1")shiny.SelectedIndex=3;
+   if(Environment.GetEnvironmentVariable("TEST_SHINY")=="4")shiny.SelectedIndex=4;
+   if(roamAuto.Checked)throw new IOException("Automatic rollover must be opt-in");
+   string autoNext=Environment.GetEnvironmentVariable("TEST_AUTO");
+   roamAuto.Checked=autoNext!=null;
    var goals=(Environment.GetEnvironmentVariable("TEST_GOALS")??"1100").Split(',');
    foreach(var item in goals)count.Value=Math.Max(count.Value,int.Parse(item.Split('/')[0]));
    ReadDsSeed();
@@ -78,6 +82,8 @@ public partial class Pilot {
     roamTries.Value=item.Contains("/")?int.Parse(item.Split('/')[1]):10;
     int row=Array.FindIndex(order,i=>data[i]==goal);
     table.CurrentCell=table[0,row];SelectTarget();PollDs();
+    var originalIv=data[Selected+5];var originalSeed=RoamOrigin;
+    int filter=shiny.SelectedIndex;decimal size=count.Value;
     Console.WriteLine("start goal={0} idx={1} live={2} guide={3} run={4}",goal,Selected,live.Text,guide.Text,run.Enabled);
     if(!run.Enabled)throw new IOException("Action disabled");
     if(Environment.GetEnvironmentVariable("TEST_STOP")=="1"){
@@ -97,6 +103,13 @@ public partial class Pilot {
     while(roamBusy)await Task.Delay(20);
     PollDs();
     var r=ds.Reader.Route7(ds.Bytes);
+    if(autoNext!=null){
+     if(data[Selected]!=int.Parse(autoNext)||data[Selected+8]==0||data[Selected+5]!=originalIv||RoamOrigin!=originalSeed||
+        shiny.SelectedIndex!=filter||count.Value!=size||
+        Array.FindIndex(order,k=>data[k]==goal)<0||!target.Text.Contains(autoNext)||!roamAuto.Enabled)
+      throw new IOException("Automatic rollover changed the filters, lost the original or selected the wrong target");
+     Console.WriteLine("PASS auto next={0} original={1}",autoNext,goal);
+    }
     Console.WriteLine("end goal={0} map={1} event={2} PID={3:X8} status={4}",goal,r.Player,r.Event,r.Pid,status.Text);
     if(r.Valid&&r.Pid==data[Selected+1]&&r.Nature==data[Selected+10]&&r.Ivs==data[Selected+5]){
      using(var s=new RoamStates(ds)){
@@ -106,8 +119,9 @@ public partial class Pilot {
      Console.WriteLine("PASS matched and paused");return;
     }
     if(!r.Pending)throw new IOException("Restore failed");
-    if(Environment.GetEnvironmentVariable("TEST_MISS")!=null){
-     if(roamActual!=int.Parse(Environment.GetEnvironmentVariable("TEST_MISS"))||rail.Index!=2||
+    string miss=Environment.GetEnvironmentVariable("TEST_MISS");
+    if(miss!=null||autoNext!=null&&Environment.GetEnvironmentVariable("TEST_NEXT")!=null){
+     if(roamActual<0||miss!=null&&roamActual!=int.Parse(miss)||rail.Index!=2||
         !status.Text.Contains("未命中")||!run.Enabled||r.Player!=roamStartMap)
       throw new IOException("Miss not reported after rollback");
      Console.WriteLine("PASS miss and rollback");
@@ -117,7 +131,11 @@ public partial class Pilot {
       if(roamNext!=next)throw new IOException("Not the next eligible frame");
       typeof(Button).GetMethod("OnClick",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
        .Invoke(roamSearch,new object[]{EventArgs.Empty});
-      await Task.Delay(350);
+      bool resume=Environment.GetEnvironmentVariable("TEST_RESUME")=="1";
+      if(resume){
+       for(int t=0;t<250&&roamBusy&&!labResumed;t++)await Task.Delay(20);
+       if(!labResumed){Submit();while(roamBusy)await Task.Delay(20);throw new IOException("Outdoor checkpoint not reused");}
+      }else await Task.Delay(350);
       if(!roamBusy||RoamOrigin!=origin||data[Selected]!=next||data[Selected+5]!=iv||data[Selected+8]==0||
          Array.FindIndex(order,k=>data[k]==goal)<0)throw new IOException("Next target did not start or changed original filters");
       Submit();

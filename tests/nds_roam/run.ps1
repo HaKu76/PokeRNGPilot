@@ -6,6 +6,9 @@ param(
  [ValidateRange(1,40)][int]$Attempts=10,
  [int]$ExpectMiss=-1,
  [int]$ExpectNext=-1,
+ [int]$AutoNext=-1,
+ [switch]$ExpectResume,
+ [switch]$NonShiny,
  [ValidateSet('door','final')][string]$Start='door',
  [string]$Emulator='dist/melonDS/melonDS.exe',
  [switch]$Shiny,
@@ -14,6 +17,7 @@ param(
  [string]$Mac='0009bf112233'
 )
 $ErrorActionPreference='Stop'
+if($Shiny -and $NonShiny){throw 'Choose one shiny filter'}
 if ($Clock -and $PSBoundParameters.ContainsKey('Second')) {throw 'Choose -Clock or -Second'}
 $timeArgs=if ($Clock) { '--clock',$Clock } else { '--second',[string]$Second }
 $project=(Resolve-Path .).Path
@@ -30,12 +34,16 @@ $oldShiny=$env:TEST_SHINY
 $oldStop=$env:TEST_STOP
 $oldMiss=$env:TEST_MISS
 $oldNext=$env:TEST_NEXT
+$oldAuto=$env:TEST_AUTO
+$oldResume=$env:TEST_RESUME
 try{
  $env:PATH="$project/dist;$env:PATH"
  $env:TEST_GOALS="$Goal/$Attempts"
  $env:TEST_MISS=if($ExpectMiss -ge 0){[string]$ExpectMiss}else{$null}
  $env:TEST_NEXT=if($ExpectNext -ge 0){[string]$ExpectNext}else{$null}
- $env:TEST_SHINY=[string][int]$Shiny.IsPresent
+ $env:TEST_AUTO=if($AutoNext -ge 0){[string]$AutoNext}else{$null}
+ $env:TEST_RESUME=[string][int]$ExpectResume.IsPresent
+ $env:TEST_SHINY=if($NonShiny){'4'}else{[string][int]$Shiny.IsPresent}
  $env:TEST_STOP=[string][int]$StopFirst.IsPresent
  python -B tests/nds_roam/route.py --code $Code @timeArgs --mac $Mac --handoff $Start --driver $driver --emulator $Emulator --timeout 600
  if($LASTEXITCODE){throw 'See driver.log in the evidence directory'}
@@ -46,5 +54,7 @@ try{
  $env:TEST_STOP=$oldStop
  $env:TEST_MISS=$oldMiss
  $env:TEST_NEXT=$oldNext
+ $env:TEST_AUTO=$oldAuto
+ $env:TEST_RESUME=$oldResume
  if(Test-Path -LiteralPath $driver){Remove-Item -LiteralPath $driver}
 }

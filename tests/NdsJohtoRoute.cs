@@ -11,19 +11,27 @@ public partial class Pilot {
   void JohtoContinue(){
    var startup=Stopwatch.StartNew();
    uint lastTap=0;
-   while(startup.Elapsed.TotalSeconds<30){
-    Pump(12);ds.Child.Refresh();
-    var hwnd=ds.Window;
-    if(hwnd==IntPtr.Zero||!ds.Ram.Snapshot(ds.Bytes))continue;
-    continue4.ReadDelay(ds);
-    if(continue4.Current>765)break;
-    if(continue4.Current<=lastTap+42||continue4.Current>=480)continue;
-    lastTap=continue4.Current;
-    var key=ds.Keys[0];
-    int scan=1|((int)MapVirtualKey((uint)key,0)<<16);
-    SendLabKey(hwnd,256,key,scan);
-    try{Pump(52);}
-    finally{SendLabKey(hwnd,257,key,unchecked(scan|(int)0xc0000000));}
+   // The Qt window is created before the emulation thread publishes its
+   // frame stream. Wait for an actual Delay before taking the turbo lease.
+   while(continue4.Current<5){
+    if(startup.Elapsed.TotalSeconds>=30)throw new TimeoutException("No hidden Johto instance");
+    Pump(12);
+    if(ds.Window!=IntPtr.Zero&&ds.Ram.Snapshot(ds.Bytes))continue4.ReadDelay(ds);
+   }
+   using(var memory=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+ds.Child.Id))
+   using(ticks=memory.CreateViewAccessor()){
+    try{
+     Turbo(true);
+     while(startup.Elapsed.TotalSeconds<30){
+      Frames(8);
+      if(!ds.Ram.Snapshot(ds.Bytes))continue;
+      continue4.ReadDelay(ds);
+      if(continue4.Current>765)break;
+      if(continue4.Current<=lastTap+42||continue4.Current>=480)continue;
+      lastTap=continue4.Current;
+      TapLab(0);
+     }
+    }finally{if(fastLab)Turbo(false);}
    }
    if(!ds.Read()||ds.Members[2]!="-"||ds.Origin4()!=ds.Seed)
     throw new IOException("Expected an empty party at Continue");
@@ -71,6 +79,30 @@ public partial class Pilot {
     throw new IOException("Unexpected machine state at slot "+slot+" expanded="+expanded+" Seed "+ds.Seed.ToString("X8"));
    }
   }
+  void JohtoRecovery(ulong opened){
+   int[] machine=TopPixels(starterPicture.Image);
+   CheckLakeRollback("away from the machine",()=>{
+    // Leave the machine using real controls. Merely facing the other
+    // direction is not enough to move the camera.
+    for(int step=0;step<3&&AtMachine4(ScreenNow(),machine);step++){
+     TapLab(7);Frames(28);
+    }
+    if(AtMachine4(ScreenNow(),machine))throw new IOException("Did not leave the machine");
+    status.Text="";
+    Rejected("away from the machine");
+    Frames(12);
+    if(AtMachine4(ScreenNow(),machine))throw new IOException("Unexpected return to the machine");
+   },screen=>AtMachine4(screen,machine));
+   CheckLakeRollback("machine already opened",()=>{
+    try{Turbo(true);TapLab(0);Frames(170);}
+    finally{if(fastLab)Turbo(false);}
+    if(!ds.Read()||ds.Seed!=opened||ds.Members[2]!="-"||!JohtoPrompt(-1,false))
+     throw new IOException("Opening the machine did not consume the expected 12 advances");
+    RefreshDs();
+    if(run.Enabled||Distance(DsGoal())<=1000000)throw new IOException("Missed target still enabled");
+    Console.WriteLine("Rejected past target at {0:X8}",ds.Seed);
+   },screen=>AtMachine4(screen,machine));
+  }
   void Johto(int slot){
    if(slot<0||slot>2||!Machine4||starterPicture.Image==null||!continue4.Matched||
       !ds.Read()||ds.Members[2]!="-"||ds.Id!=3050217609u||ds.Seed!=continue4.Seed)
@@ -88,6 +120,7 @@ public partial class Pilot {
    int ivs=PartyIvs(data[row+5]);
    ulong opened=JumpDs(ds.Seed,12,false);
    Console.WriteLine("Prompt: {0} {1:X8}, {2}",StaticSceneKey(),ds.Seed,live.Text);
+   JohtoRecovery(opened);
    // The FIRST A generates all three spreads. Exercise the application's
    // screen guard and input path for that A, never a replacement test tap.
    SubmitDs();

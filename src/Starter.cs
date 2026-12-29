@@ -135,7 +135,7 @@ public partial class Pilot {
   readonly ListView seeds=new ListView{Name="Origins",View=View.Details,FullRowSelect=true,HideSelection=false,
    MultiSelect=false,HeaderStyle=ColumnHeaderStyle.Nonclickable,BorderStyle=BorderStyle.FixedSingle};
   readonly Label title=new Label(),time=new Label(),details=new Label(),hint=new Label();
-  readonly Button back,launch,apply;
+  readonly Button back,launch,apply,routeMap;
   Action<uint,uint> transfer;
   uint goal,expected;
   int previous;bool previousSeed;
@@ -145,7 +145,8 @@ public partial class Pilot {
   readonly Label capTitle=new Label{Text=UI.T("最大帧数","Max Advances"),TextAlign=ContentAlignment.MiddleLeft};
   readonly PictureBox seedImage;
   bool Tower{get{return painting&&host==pilot.staticTools&&pilot.FieldTrip&&pilot.TravelId==4061;}}
-  bool Travel{get{return Tower||travel.Checked;}}
+  bool ExitHall{get{return Tower||painting&&host==pilot.staticTools&&(pilot.WeatherTarget||pilot.RegiHandoff||pilot.IslandTrip);}}
+  bool Travel{get{return ExitHall||travel.Checked;}}
   readonly CheckBox travel=new CheckBox{Name="AutoTravel",Text=UI.T("自动前往","Auto travel"),Checked=true,Visible=false};
   readonly CheckBox multiple=new CheckBox{Text=UI.T("匹配列表中任一 Seed","Match any listed seed"),Checked=true};
   Form source;
@@ -179,49 +180,65 @@ public partial class Pilot {
    seeds.Columns.Add(UI.T("初始 Seed","Initial seed"),114);
    seeds.Columns.Add(UI.T("帧数","Advances"),126,HorizontalAlignment.Right);
    seeds.SelectedIndexChanged+=(o,e)=>RefreshChoice();
-   back=p.ActionBtn(this,UI.T("上一步","Back"),()=>{if(bot&&pending)CancelSeed();else Dismiss();});
-   apply=p.ActionBtn(this,UI.T("仅带入生成器","Use in generator"),()=>Accept(false));
+   back=p.ActionBtn(parent,UI.T("上一步","Back"),()=>{if(bot&&pending)CancelSeed();else Dismiss();});
+   back.Name="SeedBack";back.Visible=false;
+   VisibleChanged+=(o,e)=>{
+    if(host.IsDisposed)return;
+    back.Visible=Visible;
+    if(Visible){ArrangeHeader();back.BringToFront();}
+    else if(host!=pilot.staticTools&&!rail.IsDisposed)rail.SetStepBounds(13,279);
+   };
+   apply=p.InlineAction(this,UI.T("仅带入生成器","Use in generator"),()=>Accept(false));
+   apply.TextAlign=ContentAlignment.MiddleRight;
+   routeMap=p.MapAction(this);
    launch=p.ActionBtn(this,"",()=>Accept(true));p.Primary(launch);
    launch.Name="Launch";apply.Name="Transfer";
    parent.Layout+=(o,e)=>{if(Visible)Arrange();};
    parent.VisibleChanged+=(o,e)=>{if(!parent.Visible)Dismiss();};
   }
+  internal void ArrangeHeader(){rail.HideParameters();rail.GuideNavigation(12,host.ClientSize.Width-24,back);}
   void Arrange(){
    int h=host.ClientSize.Height-(pilot.HasTracker(host)?TrackerHeight:0)-54;
    SetBounds(0,54,host.ClientSize.Width,h);
    int w=Width-32;
-   title.SetBounds(16,0,w,26);
+   if(Visible)ArrangeHeader();
+   int linkWidth=UI.English?134:106;
+   title.TextAlign=ContentAlignment.MiddleLeft;
+   title.SetBounds(16,0,exact?w:w-linkWidth,28);
+   apply.SetBounds(16+w-linkWidth,0,linkWidth,28);
+   launch.SetBounds(16,h-51,w,38);
+   bool map=painting&&host==pilot.staticTools&&pilot.WeatherTarget;
+   routeMap.Visible=map;
    if(bot){
     bool preview=seedImage!=null;
-    bool offer=!Tower&&painting&&host==pilot.staticTools&&(pilot.VoltorbTarget||pilot.FieldTrip||pilot.HasPaintingRoute);
-    int footer=h-(exact?55:101);
-    int controls=exact&&!offer?0:34;
+    bool offer=!ExitHall&&painting&&host==pilot.staticTools&&(pilot.VoltorbTarget||pilot.FieldTrip||pilot.HasPaintingRoute);
+    int footer=h-57;
+    int controls=offer||(!painting&&!exact)?34:0;
     int lessonHeight=Math.Min(preview?140:76,Math.Max(60,footer-controls-(exact?156:118)));
     int seedBottom=exact?156:footer-controls-lessonHeight;
     capTitle.SetBounds(16,29,w-132,28);cap.SetBounds(Width-142,29,126,28);
     int top=exact?30:63;
     seeds.SetBounds(16,top,w,exact?62:Math.Max(55,seedBottom-top));
     travel.Visible=offer;
-    multiple.Text=offer?UI.T("匹配任一 Seed","Any seed"):UI.T("匹配列表中任一 Seed","Match any listed seed");
-    multiple.SetBounds(16,seedBottom+3,offer?w/2:w,26);
-    travel.SetBounds(16+(exact?0:w/2),seedBottom+3,w/2,26);
+    multiple.SetBounds(16,seedBottom+3,w,26);
+    travel.SetBounds(16,seedBottom+3,w,26);
     int lessonTop=seedBottom+controls;
     hint.TextAlign=ContentAlignment.MiddleLeft;
-    if(preview)ArrangeLesson(seedImage,hint,16,lessonTop,w,lessonHeight);
+    if(preview)ArrangeRouteLesson(seedImage,hint,routeMap,map,16,lessonTop,w,lessonHeight);
     else hint.SetBounds(16,lessonTop,w,lessonHeight);
     if(exact||!preview){
      details.Visible=time.Visible=exact;
      details.SetBounds(16,98,w,22);time.SetBounds(16,122,w,32);
     }else details.Visible=time.Visible=false;
-    apply.SetBounds(16,h-97,w,36);back.SetBounds(16,h-51,88,38);launch.SetBounds(112,h-51,w-96,38);
+
     return;
    }
-   int listEnd=exact?96:h-234;
+   int listEnd=exact?96:h-190;
    seeds.SetBounds(16,30,w,listEnd-30);
    details.SetBounds(16,listEnd+6,w,22);time.SetBounds(16,listEnd+28,w,32);
    int hintTop=listEnd+63;
-   hint.SetBounds(16,hintTop,w,h-hintTop-101);
-   apply.SetBounds(16,h-97,w,36);back.SetBounds(16,h-51,88,38);launch.SetBounds(112,h-51,w-96,38);
+   hint.SetBounds(16,hintTop,w,h-hintTop-57);
+
   }
   void FillOrigins(){
    seeds.BeginUpdate();seeds.Items.Clear();
@@ -243,16 +260,16 @@ public partial class Pilot {
   }
   public void Open(uint target,bool manual,Action<uint,uint> use){
    if(pending)return;
-   goal=target;transfer=use;exact=manual;capTitle.Visible=cap.Visible=multiple.Visible=bot&&!exact;
+   goal=target;transfer=use;exact=manual;capTitle.Visible=cap.Visible=bot&&!exact;multiple.Visible=bot&&!painting&&!exact;
    if(!Visible){previous=rail.Index;previousSeed=rail.HasSeedStep;}
    rail.ShowSeedStep(true);
-   title.Text=manual?UI.T("初始 Seed","Initial seed"):UI.T("目标 Seed   ","Target seed   ")+target.ToString("X8");
+   title.Text=manual?UI.T("初始 Seed","Initial seed"):UI.T("目标 Seed  ","Seed  ")+target.ToString("X8");
    apply.Visible=!manual;
    if(!host.Visible)host.Show();
    Arrange();Show();BringToFront();rail.Index=1;host.Activate();
    FillOrigins();seeds.Focus();
   }
-  bool ChainPickup{get{return Travel&&painting&&host==pilot.staticTools&&MeasuredEmerald(pilot.romCode)&&pilot.romRevision==0&&(Tower||pilot.HasPaintingRoute);}}
+  bool ChainPickup{get{return Travel&&painting&&host==pilot.staticTools&&MeasuredEmerald(pilot.romCode)&&pilot.romRevision==0&&(ExitHall||pilot.HasPaintingRoute);}}
   string VoltorbHint(){
    if(pilot.VoltorbGone)return UI.T("这只霹雳电球已不在，请返回选择其他点位。","This Voltorb is gone. Choose another site.");
    if(!travel.Checked)return UI.T("命中 Seed 后暂停。按 P 恢复，手动到对应精灵球前。","Paused on hit. Press P and travel to the Poké Ball.");
@@ -266,41 +283,28 @@ public partial class Pilot {
    return String.Format(UI.T("喷雾剩 {0} 步，路线约 {1} 步。\n菜单选宝可梦，面向画。","Repel: {0} left, route: {1}. Highlight Pokémon. Face painting."),n,steps);
   }
   string FieldHint(){
+   if(pilot.IslandTrip)return pilot.TravelId==4071||pilot.TravelId==4081?
+    UI.T("出馆后暂停。自行乘船到南方孤岛，面向石碑，勿按 A。","Pauses outside. Sail to Southern Island. Face the stone without pressing A."):
+    UI.T("出馆后暂停。自行乘船，到图示位置后点击「自动确认」。","Pauses outside. Board manually. Click Auto confirm at the position shown.");
+   if(pilot.RegiHandoff)return pilot.TravelId==4011?UI.T("先解开沙漠遗迹的机关。出馆后暂停，按 P 自行前往。","Unlock Desert Ruins first. Pauses outside. Press P to travel."):UI.T("先解开小岛横穴的机关。出馆后暂停，按 P 自行前往。","Unlock Island Cave first. Pauses outside. Press P to travel.");
+   if(pilot.WeatherTarget)return pilot.CaveHint(true);
    if(Tower)return UI.T("出馆后暂停。进塔前走完旧喷雾，到 1 楼入口再用黄金喷雾。","Pauses outside. Let Repel wear off before entering. Use Max Repel at the 1F entrance.");
    if(!Travel)return UI.T("命中 Seed 后暂停，按 P 后自行前往。","Pauses on a match. Press P and travel manually.");
-   if(pilot.LegendTrip)return LegendHint();
-   if(pilot.IslandTrip&&!pilot.FieldReady)return UI.T("请检查航线和船票。首次出示船票时，取消自动前往，手动乘船。","Check the route and tickets. For first-time ticket dialogue, turn off Auto travel and board manually.");
-   if(pilot.TravelId==1511)return UI.T("自动选择航线并追踪梦幻，请勿按键。","Automatically sails and chases Mew. Do not press buttons.");
-   if(pilot.IslandTrip)return UI.T("自动选择航线并前往目标。请勿按键。","Chooses the ferry and travels to the target. Do not press buttons.");
+   if(pilot.TravelId==4031)return RegisteelHint();
    if(pilot.TravelId==1851)return UI.T("登录吼吼鲸喷壶，解锁对战开拓区。首位秘传仅飞翔，菜单选宝可梦。","Register Wailmer Pail. Unlock Battle Frontier. Lead HM Fly only. Highlight Pokémon.");
    if(pilot.routeSpecies()==101)return UI.T("先清水舰队基地。画前用黄金喷雾，首位 Lv.36 以上，队伍带冲浪。","Clear Aqua Hideout. Use Max Repel. Lead Lv.36+. Bring Surf.");
    if(pilot.JohtoTrip)return UI.T("研究所可领取，队伍留空位。首位秘传仅飞翔，菜单选宝可梦。","Unlock the lab gift. Leave a slot. Lead HM Fly only. Highlight Pokémon.");
    if(pilot.TravelSite==5||pilot.TravelSite==7)return UI.T("画前使用黄金喷雾，首位 Lv.36 以上。步行前往，先清沿途训练家。","Use Max Repel. Lead Lv.36+. Clear trainers on the walking route.");
    return (pilot.TravelSite==1?"":UI.T("画前用黄金喷雾，首位 Lv.36 以上。","Max Repel, lead Lv.36+. "))+UI.T("首位秘传仅飞翔，菜单选宝可梦。","Lead HM Fly only. Highlight Pokémon.");
   }
-  string LegendHint(){
-   int id=pilot.TravelId;
-   if(pilot.FieldReady)return id==4031?UI.T("步行前往古代坟墓。先清沿途训练家。","Walk to Ancient Tomb. Clear trainers first."):
-    UI.T("菜单光标停在宝可梦，面向画，勿按 A。","Highlight Pokémon. Face the painting. Do not press A.");
-   string[] log=pilot.latestGbaReport??new string[0];
-   int loc=0;
-   if(id==4041||id==4051){
-    var info=Array.Find(log,s=>s.StartsWith("weather-route "));
-    if(info!=null)int.TryParse(info.Split(' ')[1],out loc);
-    if(loc==0||(loc<=8)!=(id==4051))return UI.T("先到天气研究所确认目标天气，再回画前。","Check the weather at the Weather Institute before returning.");
-   }
-   if(Array.IndexOf(log,"painting-repel 250")<0)return UI.T("画前使用黄金喷雾。先清沿途训练家。","Use Max Repel here. Clear trainers first.");
-   switch(id){
-    case 4011:return UI.T("解开机关，带ＧＯＧＯ护目镜。首位会飞翔。","Solve the puzzle. Bring Go-Goggles and lead with Fly.");
-    case 4021:return UI.T("解开机关。首位按顺序带飞翔、冲浪。","Solve the puzzle. Lead with Fly then Surf.");
-    case 4031:return UI.T("先解开古代坟墓机关。首位 Lv.36 以上。","Open Ancient Tomb. Lead Lv.36+.");
-
-   }
-   if(loc==4)return UI.T("登录音速自行车。首位飞翔、冲浪。","Register Mach Bike. Lead with Fly then Surf.");
-   if(loc==5)return UI.T("检查 116 号道路的特殊强化是否已拾取。","Collect X Special on Route 116 first.");
-   if(loc==1)return UI.T("首位带飞翔、冲浪、攀瀑。检查天气。","Lead with Fly, Surf and Waterfall. Check weather.");
-   return loc>8?UI.T("首位带飞翔、冲浪、潜水。检查天气。","Lead with Fly, Surf and Dive. Check weather."):
-    UI.T("检查天气。首位带飞翔、冲浪。","Check weather. Lead with Fly then Surf.");
+  string RegisteelHint(){
+   const int steps=241;
+   string trainers=UI.T("先打败沿途拦路的训练家。","Beat trainers on the path first. ");
+   int left=pilot.TowerRepel;
+   if(left<=0)return trainers+UI.T("在画前使用黄金喷雾。","Use Max Repel at the painting.");
+   if(left<=steps)return trainers+String.Format(UI.T("喷雾剩 {0} 步，至少需 {1} 步。","Repel: {0} left, need {1}."),left,steps+1);
+   if(!pilot.FieldReady)return trainers+UI.T("解开古代坟墓机关，首位 Lv.36 以上。","Unlock Ancient Tomb. Lead Lv.36+.");
+   return trainers+String.Format(UI.T("路线 {0} 步，喷雾剩 {1} 步。","Route: {0} steps. Repel: {1} left."),steps,left);
   }
   string lastTravelHint;
   internal void RefreshTravel(){
@@ -316,8 +320,8 @@ public partial class Pilot {
     details.Text=UI.T("当前选择   初始 Seed","Selected initial seed");
     time.Text=expected.ToString("X4")+(exact?"":"    "+seeds.SelectedItems[0].SubItems[1].Text+UI.T(" 帧"," advances"));
     hint.Text=painting&&host==pilot.staticTools&&pilot.VoltorbTarget?VoltorbHint():painting&&host==pilot.staticTools&&pilot.FieldTrip?FieldHint():ChainPickup?UI.T("面向画，首位只带飞翔一项秘传招式。菜单选宝可梦，队伍留空位。","Face the painting. Lead with Fly as the only HM. Highlight Pokémon. Leave a slot."):painting?UI.T("在画前存档，面向画，勿按 A。\n选帧数足够赶路的 Seed。","Save facing the painting. Don’t press A. Allow time to travel."):UI.T("在「继续游戏」菜单或标题画面开始。自动尝试按 A，命中即暂停。","Start at Continue or the title screen. The bot presses A and pauses on a match.");
-    if(pilot.NativeRunning&&painting&&host==pilot.staticTools&&(pilot.VoltorbGone||Travel&&(pilot.FieldTrip&&!Tower&&!pilot.FieldReady||pilot.VoltorbTarget&&!pilot.VoltorbTrip)))launch.Enabled=false;
-    launch.Text=!pilot.NativeRunning?UI.T("启动游戏","Start game"):Tower?UI.T("查看画作并出会场","View painting and exit"):ChainPickup&&(pilot.FieldBattle||pilot.VoltorbTrip)?UI.T("查看画作并遇敌","View painting and encounter"):ChainPickup?UI.T("查看画作并领取","View painting and collect"):painting?UI.T("查看画作","View painting"):UI.T("开始刷 Seed","Start Seed Bot");
+    if(pilot.NativeRunning&&painting&&host==pilot.staticTools&&(pilot.VoltorbGone||Travel&&(pilot.FieldTrip&&!ExitHall&&!pilot.FieldReady||pilot.VoltorbTarget&&!pilot.VoltorbTrip)))launch.Enabled=false;
+    launch.Text=!pilot.NativeRunning?UI.T("启动游戏","Start game"):ExitHall?UI.T("查看画作并出会场","View painting and exit"):ChainPickup&&(pilot.FieldBattle||pilot.VoltorbTrip)?UI.T("查看画作并遇敌","View painting and encounter"):ChainPickup?UI.T("查看画作并领取","View painting and collect"):painting?UI.T("查看画作","View painting"):UI.T("开始刷 Seed","Start Seed Bot");
     return;
    }
    details.Text=UI.T("模拟器启动时间","Emulator boot time");
@@ -337,16 +341,16 @@ public partial class Pilot {
    int job=++pilot.tidJob;
    mask=new byte[65536];
    foreach(ListViewItem row in seeds.Items)
-    if(row.Selected||(!exact&&multiple.Checked))mask[(uint)row.Tag]=1;
+    if(row.Selected||(!painting&&!exact&&multiple.Checked))mask[(uint)row.Tag]=1;
    try{
     if(File.Exists(Path.Combine(dir,"request"))||File.Exists(Path.Combine(dir,"tid-pending")))return;
     Atomic(Path.Combine(dir,"seed-"+job+".mask"),mask);
-    Atomic(Path.Combine(dir,"tid-pending"),Encoding.ASCII.GetBytes("23 "+job+(ChainPickup?" 1 "+pilot.routeSpecies()+" 0":" 0 0 0")));
+    Atomic(Path.Combine(dir,"tid-pending"),Encoding.ASCII.GetBytes("23 "+job+(ChainPickup?" 1 "+pilot.routeSpecies()+(pilot.IslandTrip?" 1":" 0"):" 0 0 0")));
    }catch(IOException ex){hint.Text=ex.Message;return;}
    source=host==pilot.staticTools?pilot.starterWindow:(Form)pilot.field;
    source.Enabled=false;pilot.seedSearch=this;pilot.busy=pending=true;stopping=false;
    pilot.RefreshButtons();
-   travel.Enabled=seeds.Enabled=apply.Enabled=launch.Enabled=cap.Enabled=multiple.Enabled=false;
+   routeMap.Enabled=travel.Enabled=seeds.Enabled=apply.Enabled=launch.Enabled=cap.Enabled=multiple.Enabled=false;
    back.Text=UI.T("停止回退","Restore");launch.Text=UI.T("正在刷 Seed","Searching");
    runningText=painting?UI.T("正在试按并回退…","Calibrating…"):UI.T("正在识别标题或继续游戏菜单…","Checking title or Continue…");PauseHint();
    if(!painting)pilot.StartWorkers(job,0,pilot.staticPath,dir,mask);
@@ -365,7 +369,7 @@ public partial class Pilot {
   }
   public void ProgressSeed(long tries,uint last){
    if(stopping)return;
-   runningText=Tower&&last==uint.MaxValue?UI.T("已命中 Seed，正在出会场…","Seed matched. Leaving the hall…"):painting?UI.T("距按 A 还剩 ","Until A: ")+last.ToString("N0")+UI.T(" 模拟帧"," frames"):UI.T("前台尝试 ","Live attempts ")+tries.ToString("N0")+"    Seed "+last.ToString("X4");
+   runningText=ExitHall&&last==uint.MaxValue?UI.T("已命中 Seed，正在出会场…","Seed matched. Leaving the hall…"):painting?UI.T("距按 A 还剩 ","Until A: ")+last.ToString("N0")+UI.T(" 模拟帧"," frames"):UI.T("前台尝试 ","Live attempts ")+tries.ToString("N0")+"    Seed "+last.ToString("X4");
    PauseHint();
   }
   public void EndSeed(int phase,uint hit){
@@ -373,7 +377,7 @@ public partial class Pilot {
    if(!source.IsDisposed)source.Enabled=true;
    pilot.RefreshButtons();
    if(IsDisposed)return;
-   back.Text=UI.T("上一步","Back");travel.Enabled=cap.Enabled=multiple.Enabled=seeds.Enabled=true;RefreshChoice();
+   back.Text=UI.T("上一步","Back");routeMap.Enabled=travel.Enabled=cap.Enabled=multiple.Enabled=seeds.Enabled=true;RefreshChoice();
    if(phase==-25){hint.Text=UI.T("未能走出会场，已回退。请在图示位置面向画。","Exit failed. Restored. Face the painting as shown.");return;}
    if(phase==-24){hint.Text=UI.T("请先把对应化石交给得文公司研究员，暂不领取。","Give the matching fossil to Devon first. Leave it unclaimed.");return;}
    if(phase==-3){hint.Text=UI.T("即时状态不可用，请重新进入继续游戏菜单。","State unavailable. Return to Continue.");return;}
@@ -381,13 +385,15 @@ public partial class Pilot {
     hint.Text=painting&&phase!=-2?UI.T("未确认 Seed 已重置，已回退。请面向画。","No reseed. Restored. Face the painting."):phase==-2?UI.T("已回退到开始前的画面","Starting state restored"):
      UI.T("未确认初始 Seed，请从标题或继续游戏菜单重试。","No seed confirmed. Retry at the title or Continue.");return;
    }
-   bool tower=Tower;
+   bool tower=Tower,manualTravel=ExitHall&&!Tower;
    expected=hit;FinishChoice();
    string msg="Seed "+hit.ToString("X4")+String.Format(UI.T(" 已命中，游戏已暂停。按 {0} 恢复后选择「继续游戏」"," matched. Paused. Press {0}, then select Continue."),BindForm.DisplayKey(pilot.keys[11]));
    if(painting)msg=String.Format(UI.T("Seed {0:X4} 已命中，游戏已暂停。\n按 {1} 继续赶路，勿软复位。","Seed {0:X4} matched. Paused.\nPress {1} to travel. Do not reset."),hit,BindForm.DisplayKey(pilot.keys[11]));
    pilot.paintingTrip=phase==32&&ChainPickup;
    pilot.towerSegment=pilot.paintingTrip&&tower?2:0;
-   if(pilot.towerSegment==2){
+   pilot.caveTravel=phase==32&&manualTravel;
+   if(pilot.caveTravel)pilot.paintingTrip=false;
+   if(pilot.towerSegment==2||pilot.caveTravel){
     pilot.towerStart=hit;
     pilot.guideStep(1);
     pilot.starterStatus.Text=pilot.towerPause=String.Format(UI.T("已出馆并暂停，按 {0} 继续。勿软复位。","Outside. Paused. Press {0} to resume. Do not reset."),BindForm.DisplayKey(pilot.keys[11]));
@@ -451,7 +457,161 @@ public partial class Pilot {
   if(!loaded)return 0;
   return idDistance(data[0],goal)>idDistance(GbaOrigin,goal)?data[0]:GbaOrigin;
  }
- bool paintingTrip;
+ bool paintingTrip,caveTravel;
+ bool RegiHandoff{get{return FieldTrip&&(TravelId==4011||TravelId==4021);}}
+ bool WeatherTarget{get{return FieldTrip&&(TravelId==4041||TravelId==4051);}}
+ bool Marine{get{return TravelId==4041;}}
+ string CaveState{get{
+  string key=Marine?"kyogre-position ":"groudon-position ";
+  var line=latestGbaReport==null?null:Array.Find(latestGbaReport,r=>r.StartsWith(key));
+  return line==null?"0":line.Substring(key.Length);
+ }}
+ bool AtWeatherCave{get{return CaveState=="3";}}
+ // Indexed by VAR_ABNORMAL_WEATHER_LOCATION, in unpadded map coordinates.
+ static readonly int[] roads={0,114,114,115,115,116,116,118,118,105,105,125,125,127,127,129,129};
+ static readonly int[] caveX={0,7,6,21,36,59,79,42,9,10,20,8,53,57,61,16,42};
+ static readonly int[] caveY={0,4,46,6,10,13,6,6,6,29,54,17,19,10,31,15,20};
+ int WeatherLocation{get{
+  string line=latestGbaReport==null?null:Array.Find(latestGbaReport,r=>r.StartsWith("weather-route "));
+  int loc;
+  return line!=null&&int.TryParse(line.Split(' ')[1],out loc)&&loc>=1&&loc<=16&&(loc>8)==Marine?loc:0;
+ }}
+ static string RoadName(int loc){
+  string side=UI.T(" 北南西东北南东西北南西东北南西东"," NSWENSEWNSWENSWE")[loc].ToString();
+  return String.Format(UI.T("{0} 号道路{1}侧","Route {0} ({1})"),roads[loc],side);
+ }
+ string CaveHint(bool before){
+  if(!before){
+   if(AtWeatherCave)return UI.T("已到位，勿按 ↑。点击自动确认，由程序走最后一步。","Stay here. Click Auto confirm for the final step.");
+   if(CaveState=="2")return UI.T("原地转向上方，不要往前走。","Face up without moving forward.");
+   if(CaveState=="1")return UI.T("停在图中位置，面朝上。最后一步交给自动确认。","Stop as shown, facing up. Leave the final step to Auto confirm.");
+  }
+  int loc=WeatherLocation;
+  if(loc==0)return Marine?UI.T("未检测到暴雨地点。请向天气研究所确认。","No downpour detected. Check the Weather Institute."):UI.T("未检测到日照地点。请向天气研究所确认。","No harsh sunlight detected. Check the Weather Institute.");
+  return RoadName(loc)+"\n"+(before?UI.T("出馆暂停后自行前往","Pauses outside. Travel manually."):UI.T("进洞后按图站好，勿走最后一步。","Stop as shown before the final step."));
+ }
+ Button InlineAction(Control parent,string text,Action action){
+  var button=ActionBtn(parent,text,action);
+  button.FlatAppearance.BorderSize=0;
+  button.ForeColor=Color.FromArgb(0,94,135);
+  button.FlatAppearance.MouseOverBackColor=Color.FromArgb(234,245,250);
+  button.Cursor=Cursors.Hand;button.TabStop=true;
+  button.TextAlign=ContentAlignment.MiddleLeft;
+  return button;
+ }
+ Button MapAction(Control parent){
+  var button=InlineAction(parent,UI.T("查看地图","View map"),()=>OpenWeatherMap(parent.FindForm()));
+  button.Name="WeatherMap";button.Visible=false;
+  return button;
+ }
+ static void ArrangeRouteLesson(PictureBox picture,Label prompt,Button map,bool show,int x,int y,int width,int height){
+  ArrangeLesson(picture,prompt,x,y,width,height);
+  if(!show)return;
+  int block=Math.Min(height,(UI.English?4:3)*(prompt.Font.Height+3)+28);
+  int top=y+(height-block)/2;
+  prompt.SetBounds(prompt.Left,top,prompt.Width,block-28);
+  map.SetBounds(prompt.Left,prompt.Bottom,Math.Min(110,prompt.Width),28);
+ }
+ WeatherMap weatherMap;
+ void OpenWeatherMap(Form owner){
+  if(weatherMap==null||weatherMap.IsDisposed){
+   weatherMap=new WeatherMap(this){Icon=owner.Icon,Font=owner.Font};
+   weatherMap.Show(owner);
+  }
+  weatherMap.Sync();weatherMap.WindowState=FormWindowState.Normal;weatherMap.Activate();
+ }
+ sealed class WeatherMap:Form{
+  readonly Pilot pilot;
+  Bitmap terrain;
+  int location=-1;
+  Point player=new Point(-1,-1),focus;
+  Rectangle overview;
+  bool follow;
+  string error;
+  public WeatherMap(Pilot p){
+   pilot=p;DoubleBuffered=true;BackColor=Color.White;
+   Text=UI.T("入口地图","Entrance map");
+   ClientSize=new Size(780,536);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterParent;
+   var target=new Button{Name="Entrance",Text=UI.T("定位入口","Entrance"),FlatStyle=FlatStyle.Flat};
+   var me=new Button{Name="Locate",Text=UI.T("定位自己","Locate me"),FlatStyle=FlatStyle.Flat};
+   target.SetBounds(466,476,140,38);me.SetBounds(616,476,140,38);
+   UI.PrimaryButton(target);me.FlatAppearance.BorderColor=Color.LightGray;
+   Controls.AddRange(new Control[]{target,me});
+   target.Click+=(o,e)=>{follow=false;focus=Goal;Invalidate();};
+   me.Click+=(o,e)=>{follow=true;focus=player;Invalidate();};
+   MouseDown+=(o,e)=>{
+    if(terrain==null||!overview.Contains(e.Location))return;
+    follow=false;focus=new Point((e.X-overview.X)*terrain.Width/overview.Width/16,(e.Y-overview.Y)*terrain.Height/overview.Height/16);Invalidate();
+   };
+   Disposed+=(o,e)=>{if(terrain!=null)terrain.Dispose();};
+  }
+  Point Goal{get{return new Point(caveX[location],caveY[location]);}}
+  public void Sync(){
+   int loc=pilot.WeatherLocation;
+   bool changed=location!=loc;
+   if(changed){
+    if(terrain!=null)terrain.Dispose();
+    terrain=null;location=loc;error=null;focus=Goal;follow=false;
+    if(loc!=0)try{terrain=FieldWindow.RiverMap.EmeraldRoute(pilot.staticPath,loc);}
+    catch(Exception ex){
+     if(!(ex is IOException||ex is InvalidDataException||ex is IndexOutOfRangeException||ex is ArgumentException||ex is UnauthorizedAccessException))throw;
+     error=UI.T("无法读取地图","Map unavailable");
+    }
+   }
+   var data=pilot.latestGbaReport??new string[0];
+   var pos=new Point(-1,-1);
+   if(terrain!=null&&Array.IndexOf(data,"layout "+(roads[loc]-84))>=0){
+    var row=Array.Find(data,r=>r.StartsWith("player-tile "));
+    int x,y;var v=(row??"").Split(' ');
+    if(v.Length>=3&&int.TryParse(v[1],out x)&&int.TryParse(v[2],out y)&&x>=0&&y>=0&&x<terrain.Width/16&&y<terrain.Height/16)pos=new Point(x,y);
+   }
+   if(!changed&&pos==player)return;
+   if(follow&&pos.X<0){follow=false;focus=Goal;}
+   player=pos;Controls["Locate"].Enabled=pos.X>=0;
+   Controls["Entrance"].Enabled=terrain!=null;
+   if(follow&&pos.X>=0)focus=pos;
+   Invalidate();
+  }
+  void DrawArea(Graphics g,Rectangle dest,Rectangle src){
+   var state=g.Save();g.SetClip(dest);
+   g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+   g.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
+   g.DrawImage(terrain,dest,src,GraphicsUnit.Pixel);
+   float scale=dest.Width*16f/src.Width;
+   int size=location>8?2:1;
+   float x=dest.Left+(Goal.X+size*.5f-src.X/16f)*scale,y=dest.Top+(Goal.Y+size*.5f-src.Y/16f)*scale;
+   float d=Math.Max(16,scale*size);
+   using(var outline=new Pen(Color.FromArgb(75,36,8),6))
+   using(var orange=new Pen(Color.Orange,3)){
+    g.DrawRectangle(outline,x-d/2,y-d/2,d,d);
+    g.DrawRectangle(orange,x-d/2,y-d/2,d,d);
+   }
+   if(player.X>=0){
+    x=dest.Left+(player.X+.5f-src.X/16f)*scale;y=dest.Top+(player.Y+.5f-src.Y/16f)*scale;
+    g.FillEllipse(Brushes.White,x-7,y-7,14,14);g.FillEllipse(Brushes.BlueViolet,x-5,y-5,10,10);
+   }
+   g.Restore(state);
+  }
+  protected override void OnPaint(PaintEventArgs e){
+   base.OnPaint(e);var g=e.Graphics;
+   string name=pilot.Marine?UI.T("盖欧卡","Kyogre"):UI.T("固拉多","Groudon");
+   if(location<=0){g.DrawString(name+"    "+pilot.CaveHint(true),Font,Brushes.Black,20,20);return;}
+   using(var bold=new Font(Font.FontFamily,14,FontStyle.Bold))
+    g.DrawString(name+"    "+RoadName(location),bold,Brushes.Black,20,18);
+   if(terrain==null){g.DrawString(error??"",Font,Brushes.Black,20,66);return;}
+   int w=terrain.Width/16,h=terrain.Height/16;
+   float scale=424f/Math.Max(w,h);
+   int dw=(int)(w*scale),dh=(int)(h*scale);
+   overview=new Rectangle(22+(424-dw)/2,60+(424-dh)/2,dw,dh);
+   DrawArea(g,overview,new Rectangle(Point.Empty,terrain.Size));
+   int u=Math.Max(0,Math.Min(w-15,focus.X-7)),v=Math.Max(0,Math.Min(h-15,focus.Y-7));
+   DrawArea(g,new Rectangle(466,60,290,290),new Rectangle(u*16,v*16,240,240));
+   g.DrawString(UI.T("点击左侧地图放大查看","Click the map to zoom in"),Font,Brushes.DimGray,22,493);
+   g.DrawString(pilot.Marine?UI.T("橙框内四格均可潜水","Dive on any of the four orange tiles"):UI.T("橙框为洞口，从下方向上走","Enter the orange doorway from below"),Font,Brushes.Black,new RectangleF(466,364,290,45));
+   string status=player.X<0?UI.T("到达这条道路后显示当前位置","Position appears on this route"):UI.T("紫点为当前位置","Purple dot: your location");
+   g.DrawString(status,Font,Brushes.DimGray,new RectangleF(466,414,290,52));
+  }
+ }
  string towerPause;
  Action refreshTower;
  int towerSegment;
@@ -1287,6 +1447,7 @@ public partial class Pilot {
     else note.Text=UI.T("请选择目标","Select a target");
     return;
    }
+   if(!starterActive&&WeatherTarget&&!AtWeatherCave)return;
    if(!starterActive&&VoltorbGone){starterStatus.Text=UI.T("这只霹雳电球已不在，请选择其他点位。","This Voltorb is gone. Choose another site.");return;}
    if(!starterActive&&(!NativeRunning||!loaded||!HasTrainerIds)){note.Text=UI.T("尚未读取游戏 ID","Waiting for trainer IDs");return;}
    if(!starterActive&&plannedShiny!=0&&grid.SelectedItems.Count==1&&!MatchesShiny(plannedShiny,ShinyType(Convert.ToUInt32(grid.SelectedItems[0].SubItems[1].Text,16),data[1]))){
@@ -1379,6 +1540,7 @@ public partial class Pilot {
   toolsButton.SetBounds(512,596,170,38);toolsButton.Anchor=AnchorStyles.Right|AnchorStyles.Bottom;
   toolsButton.Click+=(o,e)=>{staticTools.Show();staticTools.WindowState=FormWindowState.Normal;DockVisible();staticTools.Activate();};
   f.Controls.Add(toolsButton);
+  species.SelectedIndexChanged+=(o,e)=>{if(weatherMap!=null&&!weatherMap.IsDisposed)weatherMap.Close();};
   var settings=CalcSection(f,0);
   var filters=CalcSection(f,1);
   var rng=CalcSection(f,2);
@@ -1545,6 +1707,6 @@ public partial class Pilot {
   }
   autoMeasuring=false;
   starterActive=false;guideStep(stage==11?2:1);
-  starterStatus.Text=stage==11?UI.T("PID 与个体值已核对","PID and IVs verified"):stage==-26?UI.T("请重新确认入口位置和骑车状态","Recheck the entrance and bike"):stage==-21?UI.T("请检查飞翔、跑步鞋、徽章和事件","Check Fly, Running Shoes, badges and events"):stage==-22?RouteFailure(left):stage==-5?UI.T("自动监控未匹配，已回退","No match. Restored."):stage==-3?UI.T("回退失败，请检查游戏","Restore failed"):stage==-4?UI.T("目标过期或游戏状态不符","Target passed or game state mismatch"):UI.T("已回退","Restored");
+  starterStatus.Text=stage==11?UI.T("PID 与个体值已核对","PID and IVs verified"):stage==-27?UI.T("请按图站好并面朝上","Stand as shown, facing up"):stage==-26?UI.T("请重新确认入口位置和骑车状态","Recheck the entrance and bike"):stage==-21?UI.T("请检查飞翔、跑步鞋、徽章和事件","Check Fly, Running Shoes, badges and events"):stage==-22?RouteFailure(left):stage==-5?UI.T("自动监控未匹配，已回退","No match. Restored."):stage==-3?UI.T("回退失败，请检查游戏","Restore failed"):stage==-4?UI.T("目标过期或游戏状态不符","Target passed or game state mismatch"):UI.T("已回退","Restored");
  }
 }

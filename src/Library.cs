@@ -1334,7 +1334,12 @@ public sealed partial class Library:Form {
   link("GitHub",()=>open("https://github.com/HaKu76/PokeRNGPilot"));
   link(UI.T("开源许可","Licenses"),()=>open(Pilot.Resource("licenses")));
   string credits;
-  try{credits=File.ReadAllText(Pilot.Resource("CREDITS.md"));}
+  try{
+   using(var data=typeof(Library).Assembly.GetManifestResourceStream("credits")){
+    if(data==null)credits=File.ReadAllText(Pilot.Resource("CREDITS.md"));
+    else using(var reader=new StreamReader(data))credits=reader.ReadToEnd();
+   }
+  }
   catch(IOException ex){credits=ex.Message;}
   catch(UnauthorizedAccessException ex){credits=ex.Message;}
   link(UI.T("完整鸣谢","Full credits"),()=>{

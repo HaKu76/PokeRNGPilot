@@ -109,9 +109,15 @@ public partial class Pilot {
   bool DsStatic{get{return DS&&ds.Mode==0;}}
   bool Five{get{return DS&&version>=5;}}
   internal int DsMode{get{return ds.Mode;}}
-  internal bool DsExited{get{return ds.Child!=null&&ds.Child.HasExited;}}
+  Process restartChild;
+  internal bool DsExited{get{return ds.Child!=null&&ds.Child!=restartChild&&ds.Child.HasExited;}}
+  void DetachRestartChild(){
+   restartChild=ds.Child=null;ds.Ready=false;expectedBoot=null;bootMatched=null;sessionTimer5=null;
+  }
   void BindSession(Process child){
    verifiedDs=null;
+   giftQuery5=null;
+   if(waitingForExit){waitingForExit=false;status.Text="";}
    sessionTimer5=null;nextTimerRead5=DateTime.MinValue;
    ds.Child=child;ds.Ram=new PlatinumRam(child,code);previous=Rectangle.Empty;
   }
@@ -887,6 +893,7 @@ public partial class Pilot {
   }
   void StartChatot(){
    if(Working||Selected<0||reverse||ds.Child==null||!ds.Read()||ds.Id!=identity)return;
+   if(Gift5&&!CanReceive5()){RefreshDs();return;}
    int slot=ChatotPair();
    if(slot<0){
     MessageBox.Show(Steps,UI.T("请把两只已录音的聒噪鸟放在队伍相邻位置，再打开第一只的能力查看。","Place two Chatot with recorded Chatter next to each other and open the first summary."),chatot.Text);
@@ -915,7 +922,7 @@ public partial class Pilot {
     bool down=true;
     while(left>0){
      CheckInputWindow(true);
-     if(!ds.Read()||ds.Id!=identity||ChatotPair()!=slot||Distance(DsGoal())!=left)return;
+     if(!ds.Read()||ds.Id!=identity||Gift5&&!CanReceive5()||ChatotPair()!=slot||Distance(DsGoal())!=left)return;
      live.Text=Five?UI.T("自动过帧    剩余 ","Advancing    Left ")+left+"\nSeed  "+ds.Seed.ToString("X16"):
       LiveDs()+"\n"+InputFrame4(left);
      status.Text=UI.T("请勿操作模拟器","Leave emulator controls idle.");
@@ -950,7 +957,7 @@ public partial class Pilot {
      await Task.Delay(pause);
     }
     CheckInputWindow(true);
-    if(!ds.SampleSeed()||Distance(DsGoal())!=0)return;
+    if(!ds.Read()||ds.Id!=identity||Gift5&&!CanReceive5()||Distance(DsGoal())!=0)return;
     await TapDsKey(0,true);
     result=UI.T("已按 A，请核对对话和帧数","A sent. Check dialogue and advances.");
    }catch(OperationCanceledException){}
@@ -1335,6 +1342,8 @@ public partial class Pilot {
    MemoryMappedViewAccessor map;
    uint epoch,cursor;
    ulong previous;
+   const int MenuTag=8214*8+256*192*12;
+   ulong menuTicket;
    bool fast,aligned;
    DateTime deadline;
    IntPtr window;
@@ -1342,8 +1351,9 @@ public partial class Pilot {
    internal ContinuePlan4(uint seed,uint delay,DateTime time,DsSession session){
     Seed=seed;Delay=delay;Time=time;
     // Continue timing is measured in Delay, independently of encounter advances.
-    // IPGJ Rev 0: A at 1675 produced 0B0A06BB (Delay 1697, 2026).
-    lead=session.Version<2?21:session.Version==2||session.Code=="IPGJ"&&session.Revision==0?22:0;
+    // Continue → initial Seed. HG/SS measurements cluster at 21–23,
+    // including IPGJ Rev 0 (1675 → 1697). Calibrate each session below.
+    lead=session.Version<2?21:22;
    }
    internal void ReadDelay(DsSession session){
     bool original=(session.Code=="ADAJ"||session.Code=="APAJ")&&(session.Bytes[0x3ffe6c]&15)==12;
@@ -1376,7 +1386,14 @@ public partial class Pilot {
     map.Write(8195*8,((ulong)epoch<<48)|((ulong)(ushort)cursor<<32)|stop);
     fast=true;
    }
-   public void Dispose(){Speed(false);if(map!=null)map.Dispose();map=null;}
+   public void Dispose(){
+    Speed(false);
+    if(map!=null){
+     if(menuTicket!=0&&map.ReadUInt64(MenuTag+16)==menuTicket)map.Write(MenuTag+16,0UL);
+     map.Dispose();
+    }
+    menuTicket=0;map=null;
+   }
    bool Sample(){
     ulong header=map.ReadUInt64(8);
     cursor=(uint)header;
@@ -1395,7 +1412,7 @@ public partial class Pilot {
    Task<int[]> menuImage;
    bool manualMenu;
    internal void Preview(DsSession session){
-    if(Sent||session.Version>=3)return;
+    if(Sent)return;
     Phase=-1;
     if(!session.Ready||Current==0)return;
     try{
@@ -1500,7 +1517,10 @@ public partial class Pilot {
     }
     manualMenu=Booting=false;Stage="";
     Start(session);
-    if(session.Version>=3){Phase=-1;return;}
+    if(session.Version>=3){
+     if(Phase>=0&&Phase!=(Delay&1))throw new IOException(JohtoParity);
+     return;
+    }
     if(Phase<0)throw new IOException(UI.T("无法确认 Delay 奇偶，已停止","Delay parity unavailable."));
     if(Phase!=(Delay&1)){
      if(flips>=2||Current+560>=Delay)
@@ -1533,10 +1553,27 @@ public partial class Pilot {
     deadline=DateTime.UtcNow.AddSeconds((Press-Current)/50.0+30);
    }
    int varFrame;
+   string JohtoParity {get{return UI.T("Delay 奇偶不符，未按 A\n点菜单下箭头再点上箭头，核对奇偶","Wrong parity. No A sent.\nTap down, then up. Check parity.");}}
+   void MarkSent(){
+    Sent=true;Interval=80;deadline=DateTime.UtcNow.AddSeconds(10);
+   }
    internal bool Tick(DsSession session){
     if(DateTime.UtcNow>deadline)throw new IOException(UI.T("未读到新的初始 Seed，请核对继续画面","No new seed. Check the Continue screen."));
     if(Booting){if(manualMenu)CheckMenu(session);else Navigate(session);return false;}
     if(!Sample()||session.Window!=window)throw new IOException(UI.T("读档或窗口变化，已停止","State or window changed."));
+    if(menuTicket!=0){
+     ulong reply=map.ReadUInt64(MenuTag+24);
+     if((reply&~1UL)!=menuTicket){
+      if(Current>Press+3||DateTime.UtcNow>deadline)throw new IOException(UI.T("未能核对按键，请读档","Input unverified. Reload the state."));
+      return false;
+     }
+     menuTicket=0;
+     if((reply&1)==0)throw new IOException(UI.T("状态已变，未按键","State changed. Input cancelled."));
+#if NDS_LAB
+     Console.WriteLine("Native Continue A at Delay {0}, observed {1}",Press,Current);
+#endif
+     MarkSent();
+    }
     if(Sent){
      ulong actual;int advances;
      if(!session.Ram.Snapshot(session.Bytes)||!session.Reader.InitialSeed(session.Bytes,out actual,out advances)||actual==previous)return false;
@@ -1554,7 +1591,8 @@ public partial class Pilot {
      }
      return true;
     }
-    if(Current<Press&&Press-Current<=3){
+    bool native=Press<=65535&&map.Capacity>=MenuTag+32&&map.ReadUInt64(MenuTag)==0x41444c31;
+    if(!native&&Current<Press&&Press-Current<=3){
      var timer=Stopwatch.StartNew();
      while(Current<Press&&timer.ElapsedMilliseconds<65){
       System.Threading.Thread.Sleep(0);
@@ -1581,15 +1619,29 @@ public partial class Pilot {
      }else if(seconds!=0)map.Write(8197*8,((ulong)epoch<<48)|((ulong)(ushort)cursor<<32)|unchecked((uint)(int)seconds));
      aligned=true;
     }
-    if(left!=0)return false;
+    if(left>(native?10u:0u))return false;
     Phase=StablePhase(map,cursor);
-    if(session.Version<3&&Phase!=(Delay&1))throw new IOException(UI.T("Delay 奇偶不符，未按 A","Delay parity mismatch. No A sent."));
-    if(time!=Time||!session.SampleSeed()||session.Seed!=previous||!Sample()||Current!=Press)
+    if(Phase!=(Delay&1))throw new IOException(session.Version>=3?JohtoParity:UI.T("Delay 奇偶不符，未按 A","Delay parity mismatch. No A sent."));
+    if(time!=Time||!session.SampleSeed()||session.Seed!=previous||!Sample()||Current>Press||!native&&Current!=Press)
      throw new IOException(UI.T("时间或菜单 Seed 变化，未按 A","Time or menu seed changed. No A sent."));
+    if(native){
+     // The emulator rechecks the history epoch, Delay, parity, Seed and
+     // physical input on the exact frame. Never replay a missed request.
+     bool original=(session.Code=="ADAJ"||session.Code=="APAJ")&&(session.Bytes[0x3ffe6c]&15)==12;
+     int at=session.Reader.SeedAddress(original);
+     if(at<=0||at>0x3ffffc||map.ReadUInt64(MenuTag+16)!=0)
+      throw new IOException(UI.T("按键未发送","Input failed."));
+     menuTicket=((ulong)epoch<<48)|((ulong)(ushort)cursor<<32)|((ulong)Press<<16)|2;
+     map.Write(MenuTag+24,0UL);
+     map.Write(MenuTag+8,((ulong)(Delay&1)<<63)|((ulong)(uint)at<<32)|(uint)previous);
+     map.Write(MenuTag+16,menuTicket);
+     Interval=10;deadline=DateTime.UtcNow.AddSeconds(2);
+     return false;
+    }
     Keys key=session.Keys[0];int scan=1|((int)MapVirtualKey((uint)key,0)<<16);
     if(!PostMessage(window,0x100,(IntPtr)key,(IntPtr)scan))throw new IOException(UI.T("按键未发送","Input failed."));
     Release(session,window,key,scan);
-    Sent=true;Interval=80;deadline=DateTime.UtcNow.AddSeconds(10);
+    MarkSent();
     return false;
    }
    static async void Release(DsSession session,IntPtr handle,Keys key,int scan){
@@ -1707,9 +1759,10 @@ public partial class Pilot {
    try{
     child.Refresh();
     if(!child.CloseMainWindow()){status.Text=UI.T("未能关闭当前游戏","Could not close game.");return;}
+    restartChild=child;
     for(int i=0;i<200&&(!child.HasExited||pilot.Home.DsClosing);i++)await Task.Delay(50);
     if(IsDisposed||!child.HasExited||pilot.Home.DsClosing){if(!IsDisposed)status.Text=UI.T("重启超时，目标已保留","Restart timed out. Target retained.");return;}
-    ds.Child=null;ds.Ready=false;expectedBoot=null;bootMatched=null;sessionTimer5=null;status.Text="";
+    DetachRestartChild();status.Text="";
    }catch(InvalidOperationException ex){status.Text=ex.Message;return;}
    finally{
     Working=restarting5=false;
@@ -1725,12 +1778,30 @@ public partial class Pilot {
    return iv[0]|iv[1]<<5|iv[2]<<10|iv[5]<<15|iv[3]<<20|iv[4]<<25;
   }
   string verifiedDs;
+  uint[] giftQuery5;
+  int giftRow5,giftCount5;
+  uint giftOwner5;
+  bool CanReceive5(){
+   int count=ds.Reader.PartyCount5(ds.Bytes);
+   return Starter5?count==0:count>0&&count<6;
+  }
+  // Follow the newly appended slot, including a manual A at the prompt.
+  // Never attribute an old party member or the opponent to this attempt.
+  int NewGiftSlot5(int j){
+   int count=ds.Reader.PartyCount5(ds.Bytes);
+   if(count<0||Gift5&&count==0)return -1;
+   if(giftQuery5!=query||giftRow5!=j||giftOwner5!=ds.Id||count<giftCount5||count>giftCount5+1){
+    giftQuery5=query;giftRow5=j;giftOwner5=ds.Id;giftCount5=count;
+   }
+   return count==giftCount5+1?2+giftCount5:-1;
+  }
   string VerifiedText {get{return UI.T("PID 和个体值已核对","PID and IVs verified.");}}
   bool KeepVerifiedDs(int j){
    if(verifiedDs==null)return false;
    if(verifiedDs==data[j+2]+" "+data[j+1]+" "+PartyIvs(data[j+5])){
     var slots=ds.Slots();
     for(int i=2;i<=8;i++){
+     if(Starter5&&(i!=NewGiftSlot5(j)||!OwnedGift5(slots[i])))continue;
      if(DsRecord(slots[i])!=verifiedDs)continue;
      rail.Index=2;run.Enabled=false;status.Text=VerifiedText;
      guide.Text=UI.T("已命中","Matched")+"\nPID  "+data[j+1].ToString("X8");
@@ -1743,17 +1814,16 @@ public partial class Pilot {
    UpdateChoice4();
    return false;
   }
+  bool OwnedGift5(string member){
+   string[] fields=member.Split();uint trainer;
+   return fields.Length>=30&&uint.TryParse(fields[29],out trainer)&&trainer==ds.Id;
+  }
   bool VerifyGift5(int j){
    uint pid=data[j+1];
-   int actual=-1,expected=PartyIvs(data[j+5]);
-   for(int i=2;i<8;i++){
-    var fields=ds.Members[i].Split();uint trainer;int iv;
-    if(fields.Length<30||fields[0]!=data[j+2].ToString()||fields[1]!=pid.ToString()||
-       !uint.TryParse(fields[29],out trainer)||trainer!=ds.Id||!int.TryParse(fields[3],out iv))continue;
-    actual=iv;
-    if(actual==expected)break;
-   }
-   if(actual>=0){
+   int slot=NewGiftSlot5(j),actual,expected=PartyIvs(data[j+5]);
+   if(slot<0||!OwnedGift5(ds.Members[slot]))return false;
+   var fields=ds.Members[slot].Split();
+   if(fields[0]==data[j+2].ToString()&&fields[1]==pid.ToString()&&int.TryParse(fields[3],out actual)){
     int shinyType=ShinyType(pid,ds.Id);
     rail.Index=2;run.Enabled=false;
     bool exact=actual==expected;
@@ -1802,6 +1872,8 @@ public partial class Pilot {
    if(!dsReady||restarting5||roamBusy)return;
    // Do not drop WinForms mouse capture between button-down and Click.
    if(DsPressHeld)return;
+   if(roamActual>=0&&(ds.Child==null||!ds.Ready||identity!=ds.Id||NeedsRestart5||expectedBoot.HasValue&&bootMatched!=true))
+    ClearStaleRoamMiss();
    ReadSessionTimer5();
    UpdateGearPictures();
    bool wasRetry=retry5;
@@ -1881,6 +1953,14 @@ public partial class Pilot {
      return;
     }
     if((Gift5||Starter5)&&VerifyGift5(Selected))return;
+    if(Gift5&&left<=1000000&&!CanReceive5()){
+     guide.Text=ds.Reader.PartyCount5(ds.Bytes)==6?
+      UI.T("请在队伍中留一个空位","Leave a free party slot."):
+      UI.T("等待队伍数据","Waiting for party data");
+     status.Text="";run.Enabled=false;
+     if(chatot!=null)chatot.Enabled=false;
+     return;
+    }
     if(!Gift5&&!Starter5&&guide.Text==GearHint5)
      guide.Text=UI.T("请先即时存档，再过帧","Save a state before advancing.");
     if(left>1000000){
@@ -1909,7 +1989,7 @@ public partial class Pilot {
     uint targetFrame=data[Selected];
     uint current=DistanceFrom(((ulong)query[42]<<32)|query[4],ds.Seed);
     live.Text+="\n"+UI.T("当前 PID 帧  ","Current PID  ")+(current==uint.MaxValue?"—":current.ToString())+UI.T("    目标  ","    Target  ")+targetFrame;
-    if(!BwChoice||ds.Members[2]!="-"){
+    if(!BwChoice||!CanReceive5()){
      guide.Text=!BwChoice?UI.T("缺少确认画面\n无法自动确认","Missing reference.\nCannot confirm."):
       UI.T("队伍已有宝可梦\n请核对存档","Party not empty.\nCheck the save.");
      run.Enabled=false;
@@ -2115,7 +2195,7 @@ public partial class Pilot {
    // A gift is confirmed immediately with a window-specific message at the exact PID frame.
    // A delayed input must retain foreground focus throughout the wait.
    if(!ImmediateDs&&GetForegroundWindow()!=window)SetForegroundWindow(window);
-   if(!ds.Read()||(StarterScene4||BwChoice)&&ds.Members[2]!="-"||
+   if(!ds.Read()||StarterScene4&&ds.Members[2]!="-"||(Gift5||Starter5)&&!CanReceive5()||
       ds.Id!=identity||Distance(DsGoal())>(BwStarter||ImmediateDs?0u:1000000u)||(!ImmediateDs&&GetForegroundWindow()!=window)){
     status.Text=UI.T("状态已变，未按键","State changed. Input cancelled.");RefreshDs();return;
    }
@@ -2139,12 +2219,15 @@ public partial class Pilot {
     status.Text=Five?UI.T("剩余帧数  ","Advance by  ")+left:InputFrame4(left);
     live.Text=LiveDs();return;
    }
-   if(!ds.Read()||ds.Id!=identity||Distance(DsGoal())!=0){
+   if(!ds.Read()||ds.Id!=identity||Distance(DsGoal())!=0||(Gift5||Starter5)&&!CanReceive5()){
     LockDs(false);status.Text=UI.T("状态已变，未按键","State changed. Input cancelled.");return;
    }
    waiting=false;dsTimer.Interval=150;PressDs(dsWindow);
   }
   async void PressDs(IntPtr window){
+   if(Gift5||Starter5){
+    giftQuery5=query;giftRow5=Selected;giftOwner5=ds.Id;giftCount5=ds.Reader.PartyCount5(ds.Bytes);
+   }
    var slots=ds.Slots();oldMembers.Clear();
    for(int i=2;i<=8;i++)oldMembers.Add(DsRecord(slots[i]));
    Keys key=ds.Keys[new[]{0,6,7,5,4}[direction.SelectedIndex]];
@@ -2169,6 +2252,16 @@ public partial class Pilot {
   void PollDs(){
    if(roamBusy||saving||restarting5||checkingChoice)return;
    if(DsPressHeld)return;
+   // A late close after a restart timeout belongs to the previous session.
+   // Keep the selected row and wait for an explicit launch in that case.
+   if(restartChild!=null&&ds.Child==restartChild&&restartChild.HasExited){
+    if(pilot.Home.DsClosing)return;
+    DetachRestartChild();RefreshDs();
+   }
+   if(ds.Child==null&&Visible&&pilot.Home!=null){
+    var running=pilot.Home.GetRunningDs(GamePath);
+    if(running!=null){BindSession(running);RefreshDs();return;}
+   }
    if(ds.Child==null){
 #if !NDS_LAB
     if(Visible){if(waitingForExit!=(dsClock.HasValue&&pilot.Home.DsRunning))RefreshDs();group.Plan(this,Steps,dsFollow.Checked);}
@@ -2204,8 +2297,11 @@ public partial class Pilot {
    var slots=ds.Slots();
    for(int i=DsStatic||Eggs?2:8;i<=(Eggs?7:8);i++){
     string record=DsRecord(slots[i]);
-    if(record==null||oldMembers.Contains(record))continue;
+    if(record==null)continue;
     int j=Selected;if(j<0)break;
+    if(Gift5||Starter5){
+     if(i!=NewGiftSlot5(j)||!OwnedGift5(slots[i]))continue;
+    }else if(oldMembers.Contains(record))continue;
     uint dexId=data[j+2],pid=data[j+1];
     int packed=PartyIvs(data[j+5]);
     if((Gift5||Starter5)&&i<8&&record.StartsWith(dexId+" ")){

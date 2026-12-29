@@ -1,5 +1,6 @@
 -- GC6J directional encounters, from the field through the party check.
 for _,row in ipairs({
+ {156,606464750,35238,2591501382,2893787580,1071835933,0,132,6,true},
  {156,606464750,35238,2591501382,2893787580,1071835933,0,132,6},
  {192,2287028691,36506,4282468726,3564148509,478556239,1,109,4},
  {225,2287028691,36506,4282468726,3564148509,478556239,0,109,4},
@@ -38,7 +39,7 @@ local env=setmetatable({
  ReadValue8=read,ReadValue16=read,ReadValue32=read,
  GetGameID=function()return "GC6J01" end,GetFrameCount=function()return 50 end,
  SetMainStickX=function(x) assert((species==227 and x==255) or ((species==190 or species==205) and x==1)) down=down+1 end,
- SetMainStickY=function(y) assert(species~=190 and species~=205 and y==((species==241 or species==214 or species==215) and 255 or 1)) down=down+1 end,
+ SetMainStickY=function(y) if row[10] then assert(y==255) return end assert(species~=190 and species~=205 and y==((species==241 or species==214 or species==215) and 255 or 1)) down=down+1 end,
  PressButton=function(k) buttons[k]=true end,ReleaseButton=function(k) buttons[k]=nil end,
  LoadState=function()error("Unexpected rollback") end,SaveState=function()saves=saves+1 end
 },{__index=_G})
@@ -57,6 +58,18 @@ assert(saves==2)
 env.onStateSaved()
 env.onScriptUpdate()
 assert(buttons.B)
+if row[10] then
+ -- A stable summary should close directly without a calibration reload.
+ mem[rng-0x178]=0xffffffff
+ seed=jump(advance-62)
+ for t=0,1261 do
+  if t==500 then mem[rng-0x178]=911 end
+  if t>=1104 and t%4==0 then seed=(seed*214013+2531011)&0xffffffff end
+  env.onScriptUpdate()
+ end
+ assert(buttons.B,"expected predicted summary exit")
+ mem[rng-0x178]=914
+end
 seed=jump(advance-gap)
 for i=1,(species==241 and 6850 or 1300) do
  if i==280 then mem[rng-0x178]=0xffffffff end

@@ -217,6 +217,7 @@ public partial class Pilot {
    if(!SameRegion(ScreenNow(),choice,21,147,214,43,65))throw new Exception("No choice text");
    // The US text finishes printing before the hand accepts the next key.
    Frames(38);
+   RollbackWrongStarter(slot,choice);
    for(int i=0;i<slot;i++){TapLab(4);Frames(18);}
    TapLab(0);Frames(65);
    var wanted=TopPixels(starterPicture.Image);
@@ -232,6 +233,7 @@ public partial class Pilot {
    TapLab(7);Pump(280);Rejected("No cursor");
    TapLab(6);Pump(300);
    if(!IsDpChoice(ScreenNow(),wanted))throw new Exception("Cursor not restored");
+   RollbackPastFrame(wanted);
    ds.Read();RefreshDs();
    Console.WriteLine("Prompt: {0} {1:X8}, {2}",StaticSceneKey(),ds.Seed,live.Text);
    if(!run.Enabled)throw new Exception("Auto Confirm unavailable "+status.Text);

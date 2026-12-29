@@ -9,6 +9,12 @@ public partial class Pilot {
   bool Roam5 {get{return version<=6&&Category5(6);}}
   bool roamBusy,roamStop,roamChecked;
   int roamActual=-1,roamMin,roamStartMap,roamNext;
+  ulong roamTicket,roamStartSeed;
+  uint[] roamCandidate;
+#if NDS_ROAM_TEST
+  bool labResumed;
+#endif
+  CheckBox roamAuto;
   Button roamSearch;
   NumericUpDown roamTries;
   Label roamLimit;
@@ -17,6 +23,9 @@ public partial class Pilot {
   ulong RoamOrigin {get{return ((ulong)query[42]<<32)|query[4];}}
   string RoamDoor {get{return UI.T("站在屋内门口\n关闭菜单\n自动出门并重试","Stand at the door\ninside. Close menus\nfor auto exit.");}}
   void SetupRoam5(){
+   roamAuto=new CheckBox{Text=UI.T("顺延下一个异色","Next shiny"),Visible=false};
+   Steps.Controls.Add(roamAuto);
+   statusTip.SetToolTip(roamAuto,UI.T("仅尝试异色，星星和方块都接受，忽略其他筛选。错过后自动顺延，所有目标共用最多尝试次数。","Only try shinies, star or square, ignoring other filters. Move on automatically after a miss. All targets share the attempt limit."));
    roamTries=Number(40,10,1);roamTries.Visible=false;
    roamLimit=new Label{Text=UI.T("最多尝试次数","Max attempts"),TextAlign=ContentAlignment.MiddleLeft,Visible=false};
    Steps.Controls.Add(roamLimit);Steps.Controls.Add(roamTries);
@@ -45,7 +54,7 @@ public partial class Pilot {
     previousWild[0]=previousWild[1]=null;
     first.Value=values[0];count.Value=values[1];pickup.Value=values[2];pickupCount.Value=values[3];
     direction.Visible=buttonLabel.Visible=offset.Visible=offsetLabel.Visible=lead.Enabled=!active;
-    roamLimit.Visible=roamTries.Visible=active;
+    roamAuto.Visible=roamLimit.Visible=roamTries.Visible=active;
     status.Text="";
     if(!active&&!reverse)guide.Text=UI.T("请停在领取或战斗前\n选好目标后点击自动确认","Wait before the gift or battle.\nSelect a target and confirm.");
     SelectTarget();LayoutSteps();
@@ -60,45 +69,81 @@ public partial class Pilot {
    LayoutSteps();
   }
   void ResetRoamResult(){
-   roamActual=-1;roamMin=int.MaxValue;roamNext=0;
+   roamActual=-1;roamMin=int.MaxValue;roamNext=0;roamTicket=0;roamCandidate=null;
    if(roamSearch!=null)roamSearch.Visible=false;
    status.ForeColor=SystemColors.ControlText;
   }
-  // Keep the selected IV stream. PF's PID start is relative to the initial
-  // advances, while the result and the floor from the game are absolute.
+  void ClearStaleRoamMiss(){
+   if(roamActual<0)return;
+   ResetRoamResult();status.Text="";rail.Index=1;
+  }
+  // Keep the profile, template and actual IV stream. Rollover and verification
+  // must not inherit the original nature, gender, ability, power or IV filters.
+  uint[] RoamQuery(int j,bool shinyOnly){
+   var q=(uint[])query.Clone();
+   q[8]=q[9]=q[38]=0;q[10]=shinyOnly?3u:0u;q[45]&=3;
+   for(int n=0;n<6;n++){q[14+n]=0;q[20+n]=31;}
+   q[40]=data[j+6];q[41]=1;
+   return q;
+  }
+  // PF's PID start is relative to the initial advances. Search forward
+  // from the last target, independently of the generator's displayed range.
   int NextRoamFrame(int j){
    int floor=Math.Max((int)data[j]+1,roamMin);
    int basis=(int)(data[j]-data[j+4]);
-   var q=(uint[])query.Clone();
-   int end=Math.Min(1000001,(int)q[5]+100000/(int)q[41]);
-   q[40]=data[j+6];q[41]=1;
+   var q=RoamQuery(j,true);
+   int end=Math.Min(1000001-basis,floor-basis+100000);
+   roamCandidate=null;
    var rows=new uint[4096*11];
    for(int start=floor-basis;start<end;start+=4096){
     q[5]=(uint)start;q[6]=(uint)Math.Min(4096,end-start);
     int n=dsGenerate(q,q.Length,rows,4096);
     if(n<0)break;
-    for(int k=0;k<n*11;k+=11)
-     if(rows[k]>=floor&&rows[k+5]==data[j+5]&&(shiny.SelectedIndex!=4||rows[k+8]==0))return (int)rows[k];
+    for(int k=0;k<n*11;k+=11){
+     if(rows[k]<floor||rows[k+5]!=data[j+5]||rows[k+8]==0)continue;
+     roamCandidate=new uint[11];Array.Copy(rows,k,roamCandidate,0,11);
+     return (int)rows[k];
+    }
    }
    return -1;
   }
+  bool SelectNextRoam(int next){
+   int j=Selected;
+   var candidate=roamCandidate;
+   if(j<0||candidate==null||candidate[0]!=next||candidate[8]==0||candidate[2]!=data[j+2]||
+      candidate[6]!=data[j+6]||candidate[5]!=data[j+5]||!ds.Ready||ds.Id!=query[7])return false;
+   int row=Array.FindIndex(order,k=>data[k]==next&&data[k+1]==candidate[1]&&data[k+6]==candidate[6]);
+   if(row<0){
+    // Add just this explicitly requested exception. Never rewrite filters
+    // or regenerate thousands of unrelated rows to make it selectable.
+    int index=data.Length;
+    Array.Resize(ref data,index+11);Array.Copy(candidate,0,data,index,11);
+    row=order.Length;Array.Resize(ref order,row+1);order[row]=index;
+    foreach(DataGridViewColumn col in table.Columns)col.HeaderCell.SortGlyphDirection=SortOrder.None;
+    table.RowCount=order.Length;
+    summary.Text=order.Length.ToString("N0")+UI.T(" 条，含顺延异色"," results incl. next shiny");
+   }
+   table.CurrentCell=table[0,row];SelectTarget();
+   return Selected==order[row];
+  }
+  string RoamTitle(int j){
+   return names[data[j+2]-1]+"    PID  "+data[j+1].ToString("X8")+"\n"+
+    UI.T("PID 帧 ","PID frame ")+data[j]+UI.T("    个体值帧 ","    IV frame ")+data[j+6];
+  }
+  bool RollRoamTarget(ref int j,ref int goal){
+   int next=NextRoamFrame(j);
+   if(next<0)return false;
+   if(!SelectNextRoam(next))throw new IOException(UI.T("目标已变化，请重新生成","Target changed. Generate again."));
+   j=Selected;goal=next;target.Text=RoamTitle(j);
+   ResetRoamResult();
+   status.Text=UI.T("自动顺延  PID 帧  ","Auto rollover  PID frame  ")+goal;
+   return true;
+  }
   void AdvanceRoamTarget(){
-   if(Working||!Roam5||reverse||showDsSearch==null||Selected<0||roamActual<0)return;
+   if(Working||!Roam5||reverse||showDsSearch==null||Selected<0||roamActual<0||!run.Enabled||RestartAction5)return;
    if(roamNext>0){
-    int next=roamNext,j=Selected;
-    uint iv=data[j+6],spread=data[j+5],trainer=query[7];
-    ulong origin=RoamOrigin;
-    int size=next-(int)(data[j]-data[j+4])-(int)query[5]+1;
-    if(size>count.Value){
-     count.Value=size;
-     GenerateDs();
-    }
-    int row=order==null?-1:Array.FindIndex(order,k=>data[k]==next&&data[k+6]==iv&&data[k+5]==spread);
-    if(row<0||RoamOrigin!=origin||query[7]!=trainer){
-     status.Text=UI.T("目标已变化，请重新生成","Target changed. Generate again.");return;
-    }
-    table.CurrentCell=table[0,row];SelectTarget();
-    if(run.Enabled&&!RestartAction5&&ds.Ready&&ds.Id==trainer&&Selected==order[row])RunRoam5();
+    ulong ticket=roamTicket;
+    if(SelectNextRoam(roamNext)&&run.Enabled&&!RestartAction5)RunRoam5(ticket);
     return;
    }
    int floor=Math.Max((int)data[Selected]+1,roamMin);
@@ -122,12 +167,13 @@ public partial class Pilot {
     roamNext=NextRoamFrame(j);
     roamSearch.Text=roamNext>0?UI.T("顺延 ","Try ")+roamNext:UI.T("返回检索器","Searcher");
     statusTip.SetToolTip(roamSearch,roamNext>0?
-     UI.T("保留初始 Seed、个体值帧和筛选条件，自动尝试下一只。","Keep the seed, IV frame and filters. Try the next result."):
+     UI.T("顺延到下一只异色，忽略其他筛选。","Try the next shiny, ignoring other filters."):
      UI.T("同一初始 Seed 下没有找到后续目标，换启动时间再试。","No later match found. Choose another time."));
    }
    bool early=roamMin>goal;
+   live.Text=RoamHeader()+UI.T("\n当前 PID 帧  ","\nCurrent PID frame  ")+DistanceFrom(RoamOrigin,ds.Seed);
    ShowRoam5(map==344?0:3,(map==344?UI.T("已退回屋内","Back inside"):UI.T("已退回最后一句","Back at prompt"))+
-    (roamNext>0?UI.T("\n顺延可换目标\n无需重启","\nTry the next PID\nwithout restarting."):
+    (roamNext>0?UI.T("\n顺延只看异色\n无需重启","\nTry the next shiny\nwithout restarting."):
      early?UI.T("\n选更高的 PID 帧\n或换启动时间","\nPick a later frame\nor a new time."):
      UI.T("\n可再试一次\n或换目标","\nRetry or choose\nanother target.")));
    run.Text=UI.T("再试一次","Retry");
@@ -143,6 +189,8 @@ public partial class Pilot {
     roamChecked=false;ResetRoamResult();status.Text="";rail.Index=1;LayoutSteps();
    }
    uint current=DistanceFrom(RoamOrigin,ds.Seed);
+   if(current==uint.MaxValue||current>1000000)ClearStaleRoamMiss();
+   else if(ds.Seed!=roamStartSeed)roamTicket=0;
    string header=RoamHeader();
    live.Text=header+UI.T("\nPID 帧  ","\nPID frame  ")+(current==uint.MaxValue?"—":current.ToString())+" / "+data[j];
    if(r==null||roamImages[0]==null||roamImages[1]==null||roamImages[3]==null||code[3]!='I'&&roamImages[2]==null){
@@ -170,7 +218,12 @@ public partial class Pilot {
     ShowRoam5(0,UI.T("请先完成屋内剧情\n站在门口","Finish the scene\ninside first."));return;
    }
    if(current>data[j]){
-    ShowRoam5(0,UI.T("已过目标\n请选择更高的\nPID 帧","Past target.\nChoose a later\nPID frame."));
+    if(roamSearch!=null)roamSearch.Visible=false;
+    if(roamAuto.Checked){
+     ShowRoam5(r.Player==344?0:3,UI.T("已过目标\n点击自动确认\n顺延到下一项","Past target.\nAuto confirm to\ntry the next PID."));
+     run.Enabled=true;return;
+    }
+    ShowRoam5(r.Player==344?0:3,UI.T("已过目标\n请选择更高的\nPID 帧","Past target.\nChoose a later\nPID frame."));
     if(dsClock.HasValue){retry5=true;run.Text=UI.T("按计划重启","Restart");run.Enabled=true;}
     return;
    }
@@ -209,8 +262,11 @@ public partial class Pilot {
     await states.Step(0,chunk);frames-=chunk;
    }
   }
-  async Task RoamExit(RoamStates states,int extra){
+  async Task RoamExit(RoamStates states,int route){
    if(!RoamScreen(await states.Screen(),0))throw new IOException(UI.T("请在屋内门口关闭菜单","Close menus at the exit."));
+   // Check the restored picture before advancing. The first rendered
+   // frame after a load can still be incomplete in melonDS.
+   await RoamWait(states,route);
    CheckRoam5();
    await states.Step(128,5);
    await RoamWait(states,90);
@@ -243,7 +299,7 @@ public partial class Pilot {
     if(!scene.Pending||scene.Player!=337)throw new IOException(UI.T("请核对剧情进度","Check story progress."));
     if(phase==3){await RoamWait(states,12);break;}
     previous=phase;
-    await RoamWait(states,phase==2||code[3]=='I'?8+extra:8);
+    await RoamWait(states,phase==2||code[3]=='I'?8+route*3:8);
     await states.Step(1,4);await RoamWait(states,12);
    }
    await states.Save(true);
@@ -251,14 +307,11 @@ public partial class Pilot {
   // Recover the generation frame from the actual record, independently of
   // the user's filters. The live PID RNG is already further along.
   int RoamFrame5(int j,PartyReader.RoamRecord r,uint now){
-   var q=(uint[])query.Clone();
+   var q=RoamQuery(j,false);
    uint basis=data[j]-data[j+4];
    if(now<basis||now>1008192)return -1;
    q[6]=Math.Min(4096u,now-basis+1);
    q[5]=now-basis+1-q[6];
-   q[8]=q[9]=q[10]=q[38]=q[45]=0;
-   for(int n=0;n<6;n++){q[14+n]=0;q[20+n]=31;}
-   q[40]=data[j+6];q[41]=1;
    var rows=new uint[q[6]*11];
    int total=dsGenerate(q,q.Length,rows,(int)q[6]),found=-1;
    for(int n=0;n<total*11;n+=11)if(rows[n+1]==r.Pid&&rows[n+10]==r.Nature&&rows[n+5]==r.Ivs){
@@ -267,7 +320,10 @@ public partial class Pilot {
    }
    return found;
   }
-  async Task<int> RoamAttempt(RoamStates states,int j,int delay){
+  struct RoamTrial {
+   internal int Press,Generated;
+  }
+  async Task<RoamTrial> RoamAttempt(RoamStates states,int j,int delay){
    await RoamWait(states,delay);
    var pre=ReadRoam5();
    if(!pre.Pending||pre.Player!=337||!RoamScreen(await states.Screen(),3))
@@ -297,7 +353,7 @@ public partial class Pilot {
 #endif
     if(got<0||got<before||r.Species!=data[j+2])throw new IOException(UI.T("无法核对游走 PID 帧","Cannot verify PID frame."));
     if(got==data[j]&&(r.Pid!=data[j+1]||r.Nature!=data[j+10]))throw new IOException(UI.T("目标 PID 或性格不符","PID or nature mismatch."));
-    return got;
+    return new RoamTrial{Press=(int)before,Generated=got};
    }
 #if NDS_ROAM_TEST
    RoamTrace(4,await states.Screen());
@@ -306,13 +362,13 @@ public partial class Pilot {
   }
   // Keep the indoor restore point. Move only the replaceable outdoor
   // checkpoint so long waits are paid once, not again on every attempt.
-  async Task ApproachRoam5(RoamStates states,int goal,int generated){
+  async Task ApproachRoam5(RoamStates states,int goal,int cost){
    await states.Load(true);
    ReadRoam5();
    uint current=DistanceFrom(RoamOrigin,ds.Seed);
-   if(current>=generated)return;
-   int reserve=2*(generated-(int)current);
+   int reserve=2*Math.Max(120,cost);
    int stop=goal-reserve;
+   if(current>=stop)return;
    while(current<stop){
     CheckRoam5();
     live.Text=RoamHeader()+UI.T("\nPID 帧  ","\nPID frame  ")+current+" / "+goal;
@@ -322,36 +378,75 @@ public partial class Pilot {
     if(!scene.Pending||scene.Player!=337||next<=current||next>=goal-reserve/2)return;
     current=next;
    }
-   if(RoamScreen(await states.Screen(),3))await states.Save(true);
+   if(RoamScreen(await states.Screen(),3)){
+    await states.Save(true);
+#if NDS_LAB
+    Console.WriteLine("checkpoint={0} target={1}",current,goal);
+#endif
+   }
   }
-  async Task<bool> DriveRoam5(RoamStates states,int j){
-   await states.Begin();await states.Pause();
+  async Task<bool> DriveRoam5(RoamStates states,int j,ulong ticket){
+   await states.Begin(ticket);await states.Pause();
    var r=ReadRoam5();
    ulong initial;int start;
    if(!ds.Reader.InitialSeed(ds.Bytes,out initial,out start)||initial!=RoamOrigin)
     throw new IOException(UI.T("请重新核对初始 Seed","Recheck initial Seed."));
    int goal=(int)data[j];
-   if(start>goal)throw new IOException(UI.T("已过目标，请选更高的 PID 帧","Select a later PID frame."));
+   if(start>goal&&!roamAuto.Checked)throw new IOException(UI.T("已过目标，请选更高的 PID 帧","Select a later PID frame."));
    bool outside=r.Player==337;
-   roamStartMap=r.Player;
    if(!r.Pending||!outside&&r.Player!=344||!RoamScreen(await states.Screen(),outside?3:0))
     throw new IOException(UI.T("请停在图中位置并关闭菜单","Close menus at the scene shown."));
    CheckRoam5();
-   await states.Save(outside);
-   if(!outside)await RoamExit(states,0);
+   bool reuse=ticket!=0&&states.Has(true)&&roamStartMap==r.Player&&roamStartSeed==ds.Seed;
+   roamStartMap=r.Player;roamStartSeed=ds.Seed;
+   // Slot 0 always belongs to this click, even if we started outdoors.
+   // Slot 1 can advance without ever losing the user's original position.
+   await states.Save(false);
+   if(reuse){
+    await states.Load(true);
+    var saved=ReadRoam5();
+    // The starting Seed was verified above. InitialSeed's 8192-frame
+    // discovery window does not apply to a known Seed and a long wait.
+    uint resumed=DistanceFrom(RoamOrigin,ds.Seed);
+    if(!saved.Pending||saved.Player!=337||resumed<start||resumed>goal||!RoamScreen(await states.Screen(),3)){
+     await states.Load(false);reuse=false;
+    }
+#if NDS_LAB
+    if(reuse)Console.WriteLine("resume={0} target={1}",resumed,goal);
+#endif
+#if NDS_ROAM_TEST
+    labResumed=reuse;
+#endif
+   }
+   if(!reuse){
+    if(outside)await states.Save(true);else await RoamExit(states,0);
+   }
+   if(roamAuto.Checked){
+    ReadRoam5();
+    uint promptFrame=DistanceFrom(RoamOrigin,ds.Seed);
+    if(promptFrame>1000000)throw new IOException(UI.T("请重新核对初始 Seed","Recheck initial Seed."));
+    if(promptFrame>goal||data[j+8]==0){
+     roamMin=(int)promptFrame;
+     if(!RollRoamTarget(ref j,ref goal))throw new IOException(UI.T("没有后续目标，请换启动时间","No later match. Choose another time."));
+    }
+   }
    int delay=0,low=-1,high=-1,lower=0,upper=0,last=-1,stride=1,route=0;
-   int limit=(int)roamTries.Value;
+   int limit=(int)roamTries.Value,bestPress=0;
    for(int attempt=1;attempt<=limit;attempt++){
     CheckRoam5();
     ShowRoam5(3,UI.T("自动确认","Auto confirm")+"\n"+attempt+" / "+limit);
-    int got=await RoamAttempt(states,j,delay);
+    var trial=await RoamAttempt(states,j,delay);
+    int got=trial.Generated;
     if(got==goal)return true;
-    if(roamActual<0||Math.Abs(got-goal)<Math.Abs(roamActual-goal))roamActual=got;
+    if(roamActual<0||Math.Abs(got-goal)<Math.Abs(roamActual-goal)){
+     roamActual=got;
+     bestPress=goal-(got-trial.Press);
+    }
     roamMin=Math.Min(roamMin,got);
     status.Text=UI.T("未命中  目标 ","Miss  Target ")+goal+UI.T("  实际 ","  Actual ")+got;
     if(attempt==limit)break;
-    if(!outside&&attempt==1&&goal-got>2400){
-     await ApproachRoam5(states,goal,got);
+    if(attempt==1&&goal-got>1200){
+     await ApproachRoam5(states,goal,got-trial.Press);
      await states.Load(true);
      continue;
     }
@@ -359,16 +454,51 @@ public partial class Pilot {
     // plateau, so increase the spacing on repeated hits. All delays here
     // are emulator frames, never treated as a fixed PID RNG offset.
     if(got<goal){low=delay;lower=got;}else{high=delay;upper=got;}
+    if(low<0&&high>0){
+     // A calibrated first press on a different route may be too late.
+     delay=Math.Max(0,high-(got-goal));
+     await states.Load(true);
+     continue;
+    }
     if(high>=0&&(low<0||high-low<=1)){
-     if(outside||low<0&&route>0||attempt+1>=limit)break;
+     if(roamAuto.Checked){
+      if(!RollRoamTarget(ref j,ref goal))break;
+#if NDS_LAB
+      Console.WriteLine("rollover={0} attempt={1}/{2}",goal,attempt,limit);
+#endif
+      if(got==goal){
+       var record=ReadRoam5();
+       if(record.Valid&&record.Species==data[j+2]&&record.Pid==data[j+1]&&
+          record.Nature==data[j+10]&&record.Ivs==data[j+5])return true;
+       throw new IOException(UI.T("目标 PID 或性格不符","PID or nature mismatch."));
+      }
+      if(goal-got>1200)await ApproachRoam5(states,goal,got-trial.Press);
+      await states.Load(true);
+      low=high=last=-1;stride=1;route=delay=0;
+      continue;
+     }
+     // Do not discard a long outdoor wait just to change the exit by
+     // one frame. Preserve it for a later target instead.
+     if(outside||low<0&&route>0||trial.Press-start>2400)break;
      await states.Load(false);
-     await RoamExit(states,++route*3);
-     delay=0;low=high=last=-1;stride=1;
+     await RoamExit(states,++route);
+     // Adjacent inputs skipped the target. Change the exit and dialogue,
+     // keep the closest measured cost after A and re-read the new prompt.
+     // The estimated wait is a starting point, never proof of a hit.
+     ReadRoam5();
+     uint prompt=DistanceFrom(RoamOrigin,ds.Seed);
+     if(prompt>goal)break;
+     delay=prompt<bestPress?bestPress-(int)prompt:0;
+     low=high=last=-1;stride=1;
      continue;
     }
     stride=last==got?Math.Min(stride*2,256):1;
     if(high<0)delay=low+Math.Max(stride,Math.Min(goal-got,1200));
-    else{
+    else if(last!=got&&Math.Abs(goal-got)<=12){
+     // Near a hit, try the measured correction before bisecting. The
+     // global interpolation margin can otherwise step over a close match.
+     delay=Math.Max(low+1,Math.Min(high-1,delay+(goal-got)));
+    }else{
      // Interpolate only within observed bounds. Force progress even on
      // repeated frames or a large jump between adjacent outcomes.
      int width=high-low;
@@ -381,7 +511,7 @@ public partial class Pilot {
    }
    return false;
   }
-  async void RunRoam5(){
+  async void RunRoam5(ulong ticket=0){
    if(Working||reverse||Selected<0)return;
    int j=Selected;
    roamBusy=true;roamStop=false;
@@ -389,21 +519,22 @@ public partial class Pilot {
    bool hit=false;
    string message="";
    try{
-    LockDs(true);roamTries.Enabled=false;run.Text=UI.T("停止","Stop");run.Enabled=true;
+    LockDs(true);roamTries.Enabled=roamAuto.Enabled=false;run.Text=UI.T("停止","Stop");run.Enabled=true;
     status.Text=UI.T("未命中时自动回退","Restore on miss");
     using(var states=new RoamStates(ds)){
-     try{hit=await DriveRoam5(states,j);CheckRoam5();}
+     try{hit=await DriveRoam5(states,j,ticket);CheckRoam5();}
      catch(OperationCanceledException){hit=false;message=UI.T("已停止","Stopped.");}
      catch(Exception ex){hit=false;message=ex.Message;}
      if(!IsDisposed)run.Enabled=false;
-     await states.Finish(hit);
+     if(!hit&&message==""&&roamActual>=0&&states.Has(true))roamTicket=BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(),0);
+     await states.Finish(hit,roamTicket);
     }
    }catch(Exception ex){hit=false;message=ex.Message;}
    finally{
     roamBusy=false;
     if(!IsDisposed&&!Steps.IsDisposed){
      if(hit||message!="")ResetRoamResult();
-     ds.Read();roamTries.Enabled=true;
+     ds.Read();roamTries.Enabled=roamAuto.Enabled=true;
      if(hit)fieldSound.Hit(this,code,null);
      LockDs(false);lead.Enabled=false;
      if(!hit&&message!="")status.Text=message;

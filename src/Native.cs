@@ -652,7 +652,8 @@ public partial class Pilot {
     paintingTrip=false;guideStep(1);
    }
    latestGbaReport=report;
-   if(towerSegment==2&&!starterActive&&guidePage==1&&refreshTower!=null)refreshTower();
+   if(weatherMap!=null&&!weatherMap.IsDisposed)weatherMap.Sync();
+   if((towerSegment==2||WeatherTarget)&&!starterActive&&guidePage==1&&refreshTower!=null)refreshTower();
    if(staticRtc!=null&&!staticRtc.IsDisposed)staticRtc.RefreshTravel();
    ReadEmeraldOrigin(report);
    if(staticRtc!=null&&!staticRtc.IsDisposed)staticRtc.Check();

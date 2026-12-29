@@ -26,6 +26,25 @@ public partial class Pilot {
    if(advances>1000000)throw new IOException("Unexpected Platinum RNG state");
    return advances;
   }
+  void PlatinumWaitForTarget(){
+   // The two field screenshots and the rejected input take a variable number
+   // of emulated frames. Wait for a real NPC advance, never a fixed wall time.
+   uint target=data[Selected],current=PlatinumFrame("waiting");
+   uint start=(uint)ticks.ReadUInt64(8);
+   while(current<target&&unchecked((uint)ticks.ReadUInt64(8)-start)<600){
+    Frames(1);
+    if(!ds.Read()||ds.Id!=308046651u||ds.Members[2]!="-")
+     throw new IOException("Lost the Route 201 save while waiting");
+    uint actual=DistanceFrom(continue4.Seed,ds.Seed);
+    if(actual!=current){
+     current=actual;
+     Console.WriteLine("Platinum NPC: Seed {0:X8} frame {1} tick {2}",ds.Seed,current,(uint)ticks.ReadUInt64(8));
+    }
+   }
+   current=PlatinumFrame("open");
+   if(current!=target||Distance(DsGoal())!=0)
+    throw new IOException("Planned frame "+target+", observed "+current+" outside the briefcase. No confirmation sent.");
+  }
   void Platinum(int slot){
    if((code!="CPUJ"&&code!="CPUE")||ds.Revision!=0||slot<0||slot>2||
       continue4==null||!continue4.Matched||!DpChoice4||starterPicture.Image==null||
@@ -49,7 +68,7 @@ public partial class Pilot {
    if(checkingChoice||Working||!status.Text.Contains(UI.T("未按 A","No input sent"))||
       !PlatinumField(ScreenNow(),field))throw new IOException("Overworld input was not rejected: "+status.Text);
    Console.WriteLine("Correctly rejected overworld");
-   PlatinumFrame("open");
+   PlatinumWaitForTarget();
    TapLab(0);
    Turbo(true);
    try{
@@ -74,6 +93,10 @@ public partial class Pilot {
    if(!PlatinumText(image,choice))throw new IOException("Selection text missing");
    Frames(38);
    uint selection=PlatinumFrame("choice");
+   // A calibration run must never replace the target picked before boot.
+   if(selection!=data[Selected]||Distance(DsGoal())!=0)
+    throw new IOException("Planned frame "+data[Selected]+", observed "+selection+" at the briefcase. No confirmation sent.");
+   RollbackWrongStarter(slot,choice);
    for(int i=0;i<slot;i++){TapLab(4);Frames(21);}
    TapLab(0);Frames(72);image=ScreenNow();Snapshot(image,300);
    if(!IsDpChoice(image,wanted))throw new IOException("Unexpected starter or cursor");
@@ -92,6 +115,8 @@ public partial class Pilot {
    TapLab(6);Frames(21);
    if(!IsDpChoice(ScreenNow(),wanted)||PlatinumFrame("retry")!=prompt)
     throw new IOException("Wrong cursor or frame after retry");
+   RollbackPastFrame(wanted);
+   if(PlatinumFrame("restored")!=prompt)throw new IOException("Reload changed the planned frame");
    RefreshDs();
    Console.WriteLine("Prompt: {0} {1:X8}, {2}",StaticSceneKey(),ds.Seed,live.Text);
    if(!run.Enabled)throw new IOException("Auto Confirm unavailable: "+status.Text);

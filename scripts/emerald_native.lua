@@ -1691,7 +1691,7 @@ local hallExit={
   {32,105,20,2},{128,105,20,10},{32,105,15,10},{128,105,15,11},
   {128,20},{0,200}
 }
-local function beginSeedBot(job,chain,species)
+local function beginSeedBot(job,chain,species,manualFerry)
  local file=dir.."seed-"..job
  local m=io.open(file..".mask","rb")
  local mask=m and m:read("*a")
@@ -1700,7 +1700,7 @@ local function beginSeedBot(job,chain,species)
  if chain and not fossilReady(read(block1),species) then stage=-24 return end
  start=emu:saveStateBuffer(0)
  if not start then finish(-3) return end
- seedBot={tower=chain and species==406,chain=chain,file=file,mask=mask,index=0,step=0,owner=ids()}
+ seedBot={exitHall=chain and (manualFerry or species==401 or species==402 or species==406 or species==404 or species==405),chain=chain,file=file,mask=mask,index=0,step=0,owner=ids()}
  stage,attempt,left=23,0,0
  if not frlg then
   local b=seedBot
@@ -1741,7 +1741,7 @@ local function seedBotFrame()
   end
   b.step=b.step+1
   if seed()==t and b.step>1 then
-   if b.target and t==b.target then initial=t left=t attempt=(t-b.press)&65535 if b.tower then b.exit,b.tick=1,0 left=-1 else finish(b.chain and 32 or 24) end
+   if b.target and t==b.target then initial=t left=t attempt=(t-b.press)&65535 if b.exitHall then b.exit,b.tick=1,0 left=-1 else finish(b.chain and 32 or 24) end
     return end
    attempt=attempt+1
    local delay=(t-b.press)&65535
@@ -2058,176 +2058,17 @@ local fieldRoutes={
  }},
 }
 fieldRoutes[4081]=fieldRoutes[4071]
--- Each active abnormal-weather location has its own approach, followed by
--- the common cave interior. Coordinates are read from the game after each leg.
-local weatherRoutes={
- [1]={town=0x873,steps=134,path={
-    {96,15},{32,60},{0,35},{1,1},{0,559},{130,14,14,10},
-    {34,14,4,10},{34,14,0,10},{34,8},{34,30,30,10},{34,30,20,10},{34,30,18,10},
-    {130,30,18,11},{34,30,16,11},{130,30,16,13},{34,30,13,13},{0,20},{32,2},
-    {0,17},{1,1},{0,130},{1,1},{0,260},{1,1},
-    {0,210},{32,30,9,13},{0,25},{64,2},{0,20},{1,1},
-    {0,155},{1,1},{0,230},{1,1},{0,440},{64,30,9,9},
-    {34,30,8,9},{66,30,8,5},{34,30,7,5}
- }},
- [2]={town=0x873,steps=177,path={
-    {96,15},{32,60},{0,35},{1,1},{0,559},{130,14,14,10},
-    {34,14,4,10},{34,14,0,10},{34,8},{34,30,30,10},{34,30,21,10},{130,30,21,20},
-    {130,30,21,30},{130,30,21,40},{130,30,21,42},{34,30,18,42},{130,30,18,50},{34,30,14,50},
-    {66,30,14,48},{34,30,9,48},{130,30,9,50},{34,30,6,50},{66,30,6,47}
- }},
- [3]={town=0x879,steps=237,path={
-    {160,10},{32,80},{0,35},{1,1},{0,559},{18,4,21,39},
-    {66,4,21,29},{66,4,21,19},{66,4,21,15},{18,4,22,15},{66,4,22,5},{66,4,22,0},
-    {66,8},{66,31,22,70},{34,31,16,70},{66,31,16,67},{34,31,10,67},{130,31,10,71},
-    {34,31,7,71},{66,31,7,62},{34,31,6,62},{0,20},{32,2},{0,17},
-    {1,1},{0,130},{1,1},{0,260},{1,1},{0,210},
-    {32,31,5,62},{64,31,5,52},{64,31,5,42},{64,31,5,35},{16,31,9,35},{18,31,12,35},
-    {66,31,12,32},{18,31,13,32},{66,31,13,24},{18,31,15,24},{66,31,15,22},{18,31,16,22},
-    {66,31,16,20},{18,31,17,20},{66,31,17,15},{18,31,18,15},{66,31,18,11},{18,31,21,11},
-    {66,31,21,7}
- }},
- [4]={town=0x879,steps=264,path={
-    {160,10},{32,80},{0,35},{1,1},{0,559},{18,4,21,39},
-    {66,4,21,29},{66,4,21,19},{66,4,21,15},{18,4,22,15},{66,4,22,5},{66,4,22,0},
-    {66,8},{66,31,22,70},{34,31,16,70},{66,31,16,67},{34,31,10,67},{130,31,10,71},
-    {34,31,7,71},{66,31,7,62},{34,31,6,62},{0,20},{32,2},{0,17},
-    {1,1},{0,130},{1,1},{0,260},{1,1},{0,210},
-    {32,31,5,62},{64,31,5,52},{64,31,5,42},{64,31,5,35},{16,31,9,35},{18,31,12,35},
-    {66,31,12,32},{18,31,13,32},{66,31,13,24},{18,31,15,24},{66,31,15,22},{18,31,16,22},
-    {66,31,16,20},{18,31,17,20},{66,31,17,15},{18,31,18,15},{66,31,18,11},{18,31,28,11},
-    {130,31,28,16},{0,22},{4,1},{0,50},{64,31,28,7},{0,40},
-    {4,1},{0,40},{18,31,32,7},{130,31,32,11},{18,31,36,11}
- }},
- [5]={town=0x879,steps=204,path={
-    {160,10},{32,80},{0,35},{1,1},{0,559},{18,4,21,39},
-    {66,4,21,29},{66,4,21,19},{66,4,21,12},{18,4,31,12},{18,4,39,12},{18,8},
-    {18,32,5,12},{130,32,5,16},{18,32,15,16},{18,32,21,16},{66,32,21,15},{18,32,31,15},
-    {18,32,41,15},{66,32,41,12},{18,32,51,12},{18,32,52,12},{66,32,52,10},{18,32,55,10},
-    {130,32,55,14},{18,32,59,14}
- }},
- [6]={town=0x874,steps=129,path={
-    {160,15},{32,55},{0,35},{1,1},{0,559},{130,15,16,5},
-    {34,15,8,5},{66,15,8,2},{64,25},{0,180},{66,129,29,15},{34,129,21,15},
-    {130,129,21,16},{34,129,18,16},{130,129,18,19},{128,25},{0,180},{130,32,65,12},
-    {18,32,72,12},{66,32,72,7},{18,32,79,7}
- }},
- [7]={town=0x878,steps=183,path={
-    {160,15},{32,35},{0,35},{1,1},{0,559},{130,3,22,7},
-    {18,3,32,7},{18,3,39,7},{18,8},{18,34,6,7},{130,34,6,9},{18,34,16,9},
-    {18,34,17,9},{0,20},{16,2},{0,17},{1,1},{0,130},
-    {1,1},{0,260},{1,1},{0,210},{16,34,27,9},{18,34,34,9},
-    {130,34,34,13},{18,34,44,13},{18,34,45,13},{66,34,45,11},{18,34,55,11},{18,34,57,11},
-    {66,34,57,6},{34,34,47,6},{34,34,46,6},{130,34,46,7},{34,34,42,7}
- }},
- [8]={town=0x878,steps=110,path={
-    {160,15},{32,35},{0,35},{1,1},{0,559},{130,3,22,8},
-    {18,3,32,8},{18,3,39,8},{18,8},{18,34,9,8},{66,34,9,7}
- }},
- [9]={town=0x876,steps=278,path={
-    {160,30},{32,55},{0,35},{1,1},{0,559},{34,1,13,17},
-    {66,1,13,13},{34,1,3,13},{34,1,0,13},{34,8},{34,20,30,63},{34,20,28,63},
-    {130,20,28,71},{34,20,20,71},{130,20,20,74},{0,20},{128,2},{0,17},
-    {1,1},{0,130},{1,1},{0,260},{1,1},{0,210},
-    {128,20,20,79},{128,8},{128,21,20,9},{128,21,20,19},{128,21,20,29},{128,21,20,39},
-    {128,21,20,49},{128,21,20,59},{32,21,16,59},{128,21,16,62},{32,21,12,62},{64,21,12,61},
-    {32,21,9,61},{64,21,9,51},{64,21,9,41},{64,21,9,31},{64,21,9,29},{16,21,11,29},
-    {0,20},{1,1},{0,160},{1,1},{0,280},{1,1},
-    {0,400},{32,410,8,29},{64,410,8,19},{64,410,8,12},{16,410,12,12},{64,410,12,5},
-    {16,410,13,5}
- }},
- [10]={town=0x871,steps=204,path={
-    {160,55},{32,25},{0,35},{1,1},{0,559},{18,12,6,11},
-    {66,12,6,1},{66,12,6,0},{66,8},{66,22,66,16},{34,22,56,16},{34,22,52,16},
-    {66,22,52,11},{34,22,42,11},{34,22,41,11},{0,20},{32,2},{0,17},
-    {1,1},{0,130},{1,1},{0,260},{1,1},{0,210},
-    {32,22,31,11},{32,22,21,11},{64,22,21,1},{64,22,21,0},{64,8},{64,21,21,70},
-    {64,21,21,60},{64,21,21,54},{0,20},{1,1},{0,160},{1,1},
-    {0,280},{1,1},{0,400},{16,410,23,54},{128,410,23,62},{32,410,21,62},
-    {128,410,21,67},{32,410,17,67}
- }},
- [11]={town=0x87c,steps=207,path={
-    {144,10},{16,20},{0,35},{1,1},{0,559},{34,7,25,17},
-    {130,7,25,26},{34,7,15,26},{34,7,12,26},{66,7,12,19},{34,7,11,19},{66,7,11,9},
-    {66,7,11,6},{18,7,14,6},{66,7,14,4},{18,7,23,4},{0,20},{64,2},
-    {0,17},{1,1},{0,130},{1,1},{0,260},{1,1},
-    {0,210},{64,7,23,0},{64,8},{64,41,23,35},{32,41,13,35},{32,41,6,35},
-    {64,41,6,33},{32,41,4,33},{64,41,4,23},{64,41,4,17},{16,41,9,17},{0,20},
-    {1,1},{0,160},{1,1},{0,280},{1,1},{0,400},
-    {16,411,19,17},{16,411,21,17},{64,411,21,11},{16,411,22,11}
- }},
- [12]={town=0x87c,steps=214,path={
-    {144,10},{16,20},{0,35},{1,1},{0,559},{34,7,25,17},
-    {130,7,25,26},{34,7,15,26},{34,7,12,26},{66,7,12,19},{34,7,11,19},{66,7,11,9},
-    {66,7,11,6},{18,7,14,6},{66,7,14,4},{18,7,24,4},{18,7,25,4},{0,20},
-    {16,2},{0,17},{1,1},{0,130},{1,1},{0,260},
-    {1,1},{0,210},{16,7,29,4},{64,7,29,2},{16,7,39,2},{16,7,49,2},
-    {16,7,50,2},{64,7,50,0},{64,8},{64,41,50,30},{64,41,50,20},{64,41,50,19},
-    {16,41,54,19},{0,20},{1,1},{0,160},{1,1},{0,280},
-    {1,1},{0,400},{128,411,54,29},{128,411,54,31},{32,411,45,31}
- }},
- [13]={town=0x87c,steps=187,path={
-    {144,10},{16,20},{0,35},{1,1},{0,559},{18,7,32,17},
-    {130,7,32,27},{130,7,32,30},{34,7,30,30},{130,7,30,31},{0,20},{128,2},
-    {0,17},{1,1},{0,130},{1,1},{0,260},{1,1},
-    {0,210},{128,7,30,39},{128,8},{128,43,30,9},{128,43,30,19},{128,43,30,29},
-    {16,43,40,29},{64,43,40,28},{16,43,41,28},{64,43,41,18},{64,43,41,15},{16,43,45,15},
-    {64,43,45,12},{16,43,55,12},{16,43,58,12},{64,43,58,10},{0,20},{1,1},
-    {0,160},{1,1},{0,280},{1,1},{0,400},{64,52,58,6},
-    {32,52,57,6}
- }},
- [14]={town=0x87c,steps=262,path={
-    {144,10},{16,20},{0,35},{1,1},{0,559},{18,7,32,17},
-    {130,7,32,27},{130,7,32,30},{34,7,30,30},{130,7,30,31},{0,20},{128,2},
-    {0,17},{1,1},{0,130},{1,1},{0,260},{1,1},
-    {0,210},{128,7,30,39},{128,8},{128,43,30,9},{128,43,30,19},{128,43,30,29},
-    {128,43,30,39},{128,43,30,49},{128,43,30,59},{16,43,40,59},{16,43,50,59},{16,43,55,59},
-    {64,43,55,57},{16,43,65,57},{16,43,68,57},{64,43,68,55},{0,22},{1,1},
-    {0,160},{1,1},{0,280},{1,1},{0,400},{16,52,72,55},
-    {64,52,72,49},{0,25},{2,1},{0,155},{1,1},{0,240},
-    {1,1},{0,400},{32,43,62,49},{32,43,60,49},{64,43,60,39},{64,43,60,31},
-    {16,43,62,31},{0,20},{1,1},{0,160},{1,1},{0,280},
-    {1,1},{0,400},{16,52,63,31},{128,52,63,39},{16,52,67,39}
- }},
- [15]={town=0x87c,steps=284,path={
-    {144,10},{16,20},{0,35},{1,1},{0,559},{18,7,32,17},
-    {130,7,32,27},{130,7,32,30},{34,7,30,30},{130,7,30,31},{0,20},{128,2},
-    {0,17},{1,1},{0,130},{1,1},{0,260},{1,1},
-    {0,210},{128,7,30,39},{128,8},{128,43,30,9},{128,43,30,17},{16,43,31,17},
-    {128,43,31,27},{128,43,31,37},{128,43,31,47},{128,43,31,57},{128,43,31,67},{128,43,31,77},
-    {128,43,31,79},{128,8},{128,44,31,9},{128,44,31,19},{128,44,31,21},{16,44,32,21},
-    {128,44,32,22},{16,44,33,22},{128,44,33,32},{128,44,33,34},{16,44,35,34},{128,44,35,39},
-    {128,8},{128,45,35,7},{32,45,33,7},{128,45,33,15},{32,45,23,15},{32,45,17,15},
-    {0,20},{1,1},{0,160},{1,1},{0,280},{1,1},
-    {0,400},{16,412,19,15},{64,412,19,11},{16,412,21,11},{64,412,21,9},{16,412,23,9},
-    {64,412,23,4},{16,412,26,4}
- }},
- [16]={town=0x87c,steps=272,path={
-    {144,10},{16,20},{0,35},{1,1},{0,559},{18,7,32,17},
-    {130,7,32,27},{130,7,32,30},{34,7,30,30},{130,7,30,31},{0,20},{128,2},
-    {0,17},{1,1},{0,130},{1,1},{0,260},{1,1},
-    {0,210},{128,7,30,39},{128,8},{128,43,30,9},{128,43,30,17},{16,43,31,17},
-    {128,43,31,27},{128,43,31,37},{128,43,31,47},{128,43,31,57},{128,43,31,67},{128,43,31,77},
-    {128,43,31,79},{128,8},{128,44,31,9},{128,44,31,19},{128,44,31,21},{16,44,32,21},
-    {128,44,32,24},{16,44,42,24},{16,44,43,24},{128,44,43,34},{128,44,43,39},{128,8},
-    {128,45,43,9},{128,45,43,19},{128,45,43,20},{0,20},{1,1},{0,160},
-    {1,1},{0,280},{1,1},{0,400},{128,412,43,22},{32,412,33,22},
-    {32,412,32,22}
- }},
-}
-fieldRoutes[4051]={layout=409,x=17,y=27,mode="fly",steps=0,frames=6000,weather=true,path={
-    {0,20},{64,25},{0,190},{66,408,8,16},{18,408,15,16},{66,408,15,6},
-    {66,408,15,2},{34,408,14,2},{64,27},{0,190},{18,409,9,4},{130,409,9,12},
-    {34,409,7,12},{130,409,7,22},{130,409,7,26},{18,409,16,26},{130,409,16,27},{18,409,17,27},
-    {0,22},{64,2},{0,20}
- }}
-fieldRoutes[4041]={layout=413,x=9,y=27,mode="fly",steps=0,frames=9500,weather=true,path={
-    {0,20},{64,25},{0,190},{64,406,9,7},{0,24},{2,1},
-    {0,155},{1,1},{0,240},{1,1},{0,400},{64,407,10,8},
-    {66,407,10,6},{18,407,14,6},{66,407,14,2},{64,27},{0,190},{34,413,14,4},
-    {130,413,14,14},{18,413,18,14},{130,413,18,24},{130,413,18,27},{34,413,9,27},{0,22},
-    {64,2},{0,20}
- }}
+-- Final upward step in Marine Cave End or Terra Cave End.
+local function cavePosition(species)
+ local _,layout,x,y=overworld()
+ if layout~=(species==404 and 413 or 409) then return 0 end
+ if x~=(species==404 and 9 or 17) or y~=27 then return 1 end
+ local avatar=jp and 0x2037230 or 0x2037590
+ local index=emu:read8(avatar+5)
+ local obj=(jp and 0x2036ff0 or 0x2037350)+index*36
+ if index>=16 or emu:read8(obj+2)&1==0 or emu:read8(avatar+2)~=0 then return 1 end
+ return emu:read8(obj+24)&15==2 and 3 or 2
+end
 -- The ordinary ferry menu starts on Exit. All seven entries use a scrolling list starting at Slateport.
 local function ferryMenu(save,flag,destination)
  if not flag(0x864) or flag(0x38c) then return end
@@ -2271,21 +2112,6 @@ local function routeReady(id,save,flag)
  if id==4061 then return false end
  if not r or not flag(0x8c0) or (r.mode~="walk" and not flag(0x86c)) then return false end
  if r.steps>0 and ((repelSteps(save) or 0)<=r.steps or emu:read8(party+84)<=35) then return false end
- if r.weather then
-  local loc=emu:read16(save+0x140a)
-  local w=weatherRoutes[loc]
-  if not w or (loc<=8)~=(id==4051) or not flag(0x864) or not flag(w.town) then return false end
-  if flag(id==4051 and 0x1bf or 0x1be) or emu:read16(save+0x140e)~=0
-    or emu:read16(save+0x140c)+w.steps>=999 then return false end
-  if (repelSteps(save) or 0)<=math.min(w.steps,249) or emu:read8(party+84)<=35 then return false end
-  if loc==4 and emu:read16(save+0x496)~=259 then return false end
-  if loc==5 and not flag(0x3e9) then return false end
-  if loc==7 and (not flag(0x3c6) or emu:read16(save+0x147e)==0) then return false end
-  if loc==9 and emu:read16(save+0x152e)==0 then return false end
-  local surf=loc==1 or loc==3 or loc==4 or loc==7 or loc>=9
-  if (surf and not flag(0x86b)) or (loc==1 and not flag(0x86e)) or (loc>=9 and not flag(0x86d)) then return false end
-  return leadTravelMoves(surf,loc==1 and 127 or loc>=9 and 291 or nil)
- end
  if id>=4011 and id<=4031 then
   local i=(id-4011)//10
   if not flag(0xe4) or not flag(0x8b0+i) or flag(0x3a7+i) or flag(0x1bb+i) then return false end
@@ -2404,7 +2230,6 @@ local function paintingRoute(site,segment)
   for j=1,presses do append({{direction,1},{0,15}}) end
   append({{1,1},{0,145},{1,1},{0,560},{0,1,r.arrival[1],r.arrival[2],r.arrival[3]}})
  end
- if r and r.weather then append(weatherRoutes[emu:read16(save+0x140a)].path) end
  append(route)
  if not jp and (wynaut or fossil) then
   local lang=code>>24
@@ -2441,7 +2266,6 @@ local function paintingRoute(site,segment)
   finish(-22)
   if stage==-22 and emu.pilotPause then emu:pilotPause() end
  end
- local expiry=r and r.weather and -1 or nil
  return function()
   local _,l,u,v=overworld()
   -- During the Sky Pillar floor transition the save block is relocated.
@@ -2454,14 +2278,6 @@ local function paintingRoute(site,segment)
   if remaining>left or remaining<3 then routeFailure(10001) return end
   if ids()~=owner then routeFailure(10002) return end
   left=remaining
-  -- Some long approaches exhaust Max Repel in the final, encounter-free room.
-  -- Acknowledge only the observed expiry, never send an extra key on the way.
-  if expiry and l==r.layout and (expiry>=0 or (path[i] and path[i][2]==l and not repelSteps(read(block1)))) then
-   expiry=expiry+1
-   emu:setKeys(expiry==115 and 2 or 0)
-   if expiry>=155 then expiry=nil end
-   return
-  end
   while path[i] do
    local p=path[i]
    if p[4] and p[5]==nil then
@@ -2537,7 +2353,7 @@ local function update()
      if stage==16 then captureLog("stop-keep") finish(17)
      elseif start and wildTrial and wildTrial.saved then keepWild()
      elseif start then finish(-2) else stage=-2 end
-    elseif not rs and not start and k==23 then beginSeedBot(a,b==1 and not frlg,c)
+    elseif not rs and not start and k==23 then beginSeedBot(a,b==1 and not frlg,c,d==1)
     elseif rs and not start and k==16 then
      local one=nextSeed(c)
      if trainerReady(ids()) or (one>>16)~=b or (nextSeed(one)>>16)~=a or d<0 or d>10000 then stage=-4
@@ -2587,6 +2403,7 @@ local function update()
      if ids()~=owner or not trainerReady(owner) or (k~=8 and (not offset or offset< -1 or offset>1024 or (button and distance(origin,target)>button) or distance(origin,target)<=offset)) or
         source<1 or source>3 or (method~=1 and method~=4) or
         (source==1 and slot>=6) or (source==3 and encounter()) then stage=-4
+     elseif prefix==0x455042 and emu:read8(0x080000bc)==0 and (speciesId==404 or speciesId==405) and k==7 and (key~=64 or cavePosition(speciesId)~=3) then stage=-27
      elseif k==8 then
       stage,released=13,(emu:getKeys()&key)==0
      else
@@ -2820,7 +2637,8 @@ local function update()
      if prefix==0x455042 and emu:read8(0x080000bc)==0 then
       local function has(i) return flag(i)==1 end
       local loc=emu:read16(sb+0x140a)
-      if weatherRoutes[loc] then f:write("weather-route "..loc.." "..emu:read16(sb+0x140c).."\n") end
+      f:write("kyogre-position "..cavePosition(404).."\ngroudon-position "..cavePosition(405).."\n")
+      if loc>=1 and loc<=16 and emu:read16(sb+0x140e)==0 then f:write("weather-route "..loc.." "..emu:read16(sb+0x140c).."\n") end
       for id,r in pairs(fieldRoutes) do
        if routeReady(id,sb,has) then f:write("travel "..id.."\n") end
       end

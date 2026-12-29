@@ -143,7 +143,7 @@ public partial class Pilot {
 
   }
   if(RubySapphire||Frlg)liveLine.Text+="    "+UI.T("初始 ","Init ")+GbaOrigin.ToString("X4");
-  if(towerSegment==2&&!starterActive){
+  if((caveTravel||towerSegment==2)&&!starterActive){
    if(towerPause!=null&&bridgeDir!=null&&!File.Exists(Path.Combine(bridgeDir,"frame.paused"))){
     if(starterStatus.Text==towerPause)starterStatus.Text="";
     towerPause=null;
@@ -151,7 +151,7 @@ public partial class Pilot {
    uint remaining=idDistance(data[0],towerTarget);
    monLine.Text=remaining>idDistance(towerStart,towerTarget)?UI.T("目标帧已过","Target passed"):String.Format(UI.T("剩余 {0:N0} 帧","{0:N0} advances left"),remaining);
    int steps=TowerRepel;
-   if(steps>=0)monLine.Text+=String.Format(UI.T("    喷雾剩 {0} 步","    Repel: {0} steps"),steps);
+   if(!caveTravel&&steps>=0)monLine.Text+=String.Format(UI.T("    喷雾剩 {0} 步","    Repel: {0} steps"),steps);
   }else if(HasTrainerIds)monLine.Text=String.Format("{0}    TID {1:D5}    SID {2:D5}",romCode,data[1]&65535,data[1]>>16);
  }
  internal static string TowerGuide(string root,string code){
@@ -220,6 +220,7 @@ public partial class Pilot {
   var picture=StepPicture(reference,()=>species.Text);
   picture.SetBounds(0,0,278,185);
   var prompt=new StepHint();reference.Controls.Add(prompt);
+  var routeMap=MapAction(reference);
   offsetTitle.SetBounds(0,294,90,30);offsetTitle.TextAlign=ContentAlignment.MiddleLeft;
   offsetField.SetBounds(101,295,176,30);
   monitorButton.SetBounds(0,334,278,38);
@@ -237,6 +238,15 @@ public partial class Pilot {
    monitorButton.Visible=connected&&!paintingTrip;
    monitorButton.BackColor=Color.White;
    monitorButton.ForeColor=color;
+   if(RegiHandoff&&caveTravel&&!starterActive&&!monitoring){
+    prompt.Text=UI.T("在图示位置面向目标，勿按 A。点击「自动确认」。","Face the target as shown. Do not press A. Click Auto confirm.");
+    return;
+   }
+   if(WeatherTarget&&connected&&!monitoring){
+    run.Enabled=starterActive||AtWeatherCave;
+    prompt.Text=starterActive?UI.T("请勿按键","Do not press buttons."):CaveHint(false);
+    return;
+   }
    if(paintingTrip){
     if(towerSegment!=0){
      run.Enabled=starterActive||!connected||latestGbaReport!=null&&Array.IndexOf(latestGbaReport,"tower-entry 0")>=0;
@@ -373,13 +383,13 @@ public partial class Pilot {
     foreach(var page in pages)page.Visible=false;
     previous.Visible=run.Visible=monLine.Visible=liveLine.Visible=statusLine.Visible=false;
     steps.HideParameters();
-    steps.SetStepBounds(12,tools.ClientSize.Width-24);
+    staticRtc.ArrangeHeader();
    }else{pages[guidePage].Visible=true;previous.Visible=guidePage>0;run.Visible=statusLine.Visible=true;layoutStatic();}
   };
   layoutStatic=()=>{
    if(tools.IsDisposed||tools.WindowState==FormWindowState.Minimized)return;
    if(staticRtc!=null&&staticRtc.Visible){
-    steps.SetStepBounds(12,tools.ClientSize.Width-24);return;
+    staticRtc.ArrangeHeader();return;
    }
    bool compact=HasTracker(tools);
    int h=tools.ClientSize.Height-(compact?TrackerHeight:0),width=tools.ClientSize.Width-24;
@@ -400,7 +410,8 @@ public partial class Pilot {
    }
    steps.GuideNavigation(12,width,guidePage==0?run:previous);
    steps.ParametersAt(pages[0].Top+(guidePage==1?fieldTop-5:guidePage==0?46:body+1));
-   ArrangeLesson(picture,prompt,0,0,278,fieldTop-10);
+   routeMap.Visible=WeatherTarget;
+   ArrangeRouteLesson(picture,prompt,routeMap,WeatherTarget,0,0,278,fieldTop-10);
    offsetTitle.Top=offsetField.Top=fieldTop;
    monitorButton.SetBounds(0,fieldTop+35,278,34);
    int top=guidePage==1?pages[1].Bottom:compact?288:454;
@@ -423,8 +434,8 @@ public partial class Pilot {
   layoutStatic();
   guideStep=i=>{
    if(staticRtc!=null&&staticRtc.Visible){steps.Index=1;return;}
-   if(towerSegment==2&&grid.SelectedItems.Count==1)towerTarget=(uint)grid.SelectedItems[0].Tag;
-   if(i!=1){paintingTrip=false;towerSegment=0;}
+   if((caveTravel||towerSegment==2)&&grid.SelectedItems.Count==1)towerTarget=(uint)grid.SelectedItems[0].Tag;
+   if(i!=1){caveTravel=paintingTrip=false;towerSegment=0;}
    if(staticRtc!=null&&!staticRtc.Visible)steps.ShowSeedStep(searchFlow()||needsSeed());
    guidePage=i;steps.Index=steps.HasSeedStep&&i>0?i+1:i;previous.Visible=i>0;previous.Enabled=!starterActive;run.Enabled=true;statusLine.Text=starterActive&&i==1?starterStatus.Text:"";layoutStatic();
    if(!starterActive){

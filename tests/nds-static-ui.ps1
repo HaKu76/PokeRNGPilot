@@ -25,7 +25,7 @@ function Assert-RoamControls($active,$search){
  foreach($name in 'direction','buttonLabel','offset','offsetLabel'){
   if((Test-LocalVisibility (Get-Widget $name)) -eq $active){throw "$code unexpected $name in roamer mode $active"}
  }
- foreach($name in 'roamLimit','roamTries'){
+ foreach($name in 'roamLimit','roamTries','roamAuto'){
   if((Test-LocalVisibility (Get-Widget $name)) -ne $active){throw "$code unexpected $name in roamer mode $active"}
  }
  if((Get-Widget 'lead').Enabled -eq $active){throw "$code lead setting not restored"}
@@ -45,6 +45,27 @@ function Assert-RoamLayout($picture){
  $shown=@($steps.Controls|Where-Object {$_.Visible})
  if((Get-Widget 'starterPicture').Visible -ne $picture){throw "$code wrong guide visibility"}
  if((Get-Widget 'guide').Visible -eq (Get-Widget 'gearPictures').Visible -or !(Get-Widget 'roamTries').Visible){throw "$code missing guide or attempts"}
+ $auto=Get-Widget 'roamAuto'
+ $label=Get-Widget 'roamLimit'
+ $limit=Get-Widget 'roamTries'
+ $next=Get-Widget 'roamSearch'
+ if(!$auto.Visible -or $auto.Top -ne $label.Top -or $label.Top -ne $limit.Top -or
+    $label.Text -notmatch '^(最多尝试次数|Max attempts)$' -or $limit.Left -lt $label.Right -or
+    $auto.GetPreferredSize([Drawing.Size]::Empty).Width -gt $auto.Width){
+  throw "$code attempts or auto rollover clipped $($auto.Text) $($auto.Bounds)"
+ }
+ if($next.Visible){
+  $main=Get-Widget 'run'
+  $team=Get-Widget 'game'
+  if($main.Top -ne $next.Top -or $team.Top -ne $next.Top -or $team.Right -ge $next.Left -or $next.Right -ge $main.Left -or
+     $next.Height -ne $main.Height -or (Get-Widget 'chatot').Visible){
+   throw "$code follow-up must share the bottom action bar"
+  }
+  foreach($btn in $team,$next,$main){
+   $text=[Windows.Forms.TextRenderer]::MeasureText($btn.Text,$btn.Font)
+   if($text.Width+4 -gt $btn.Width){throw "$code clipped button $($btn.Text) $text $($btn.Bounds)"}
+  }
+ }
  foreach($k in 0..($shown.Count-1)){
   $c=$shown[$k]
   if(!$steps.ClientRectangle.Contains($c.Bounds)){throw "$code outside panel $($c.Text) $($c.Bounds)"}
@@ -115,15 +136,46 @@ function Test-RoamRecord($images,$position){
    Assert-RoamLayout $true
   }
   $window.GetField('roamStartMap',$f).SetValue($w,337)
+  $window.GetField('roamStartSeed',$f).SetValue($w,$seed)
   $window.GetField('roamActual',$f).SetValue($w,983)
   $window.GetField('roamMin',$f).SetValue($w,983)
   $refresh.Invoke($w,$null)
   $refresh.Invoke($w,$null)
+  $candidate=Get-Widget 'roamCandidate'
   if((Get-Widget 'status').Text -notmatch '(未命中|Miss).*918.*983.*\+65' -or (Get-Widget 'rail').Index -ne 2 -or
-     !(Get-Widget 'roamSearch').Visible -or (Get-Widget 'roamNext') -ne 983 -or !$run.Enabled -or (Get-Widget 'live').Text -notmatch 'Timer0 0C02'){
+     !(Get-Widget 'roamSearch').Visible -or (Get-Widget 'roamNext') -lt 983 -or !$candidate -or !$candidate[8] -or
+     $candidate[0] -ne (Get-Widget 'roamNext') -or !$run.Enabled -or (Get-Widget 'live').Text -notmatch 'Timer0 0C02'){
    throw "$code lost miss after rollback: $((Get-Widget 'status').Text)"
   }
   Assert-RoamLayout $true
+  $q=Get-Widget 'query'
+  $original=[uint32[]]$q.Clone()
+  try{
+   # This candidate must survive disjoint nature, gender, ability, Hidden Power,
+   # shiny subtype and IV filters, even beyond the original PID range.
+   $q[8]=1 -shl (($candidate[10]+1)%25)
+   $q[9]=0x02020001
+   $q[10]=3-$candidate[8]
+   $q[45]=$q[45] -bor 1280
+   $q[14]=$q[20]=(($candidate[5] -band 31)+1)%32
+   $q[6]=1
+   $before=$q -join ','
+   $frame=$window.GetMethod('NextRoamFrame',$f).Invoke($w,@([int]$position))
+   if($frame -ne $candidate[0] -or (Get-Widget 'roamCandidate')[1] -ne $candidate[1] -or
+      ($q -join ',') -ne $before){throw "$code shiny rollover inherited or modified filters"}
+  }finally{$original.CopyTo($q,0)}
+  $follow=Get-Widget 'roamSearch'
+  $originalText=$follow.Text
+  $teamPanel=Get-Widget 'cubeParty'
+  $wasVisible=$teamPanel.Visible
+  try{
+   $follow.Text=if($english){'Try 1000000'}else{'顺延 1000000'}
+   foreach($shown in $false,$true){
+    $teamPanel.Visible=$shown
+    $window.GetMethod('LayoutSteps',$f).Invoke($w,$null)
+    Assert-RoamLayout $true
+   }
+  }finally{$teamPanel.Visible=$wasVisible;$follow.Text=$originalText;$window.GetMethod('LayoutSteps',$f).Invoke($w,$null)}
   $ram[$base+0x7478]=3
   [BitConverter]::GetBytes([uint16]65535).CopyTo($ram,$record)
   $ram[$record+2]=$data[$position+10]
@@ -138,7 +190,7 @@ function Test-RoamRecord($images,$position){
    [BitConverter]::GetBytes([uint32]($data[$position+5] -bxor $different)).CopyTo($ram,$record+4)
    $refresh.Invoke($w,$null)
    $result=if($different){if($english){'Mismatch'}else{'与目标不符'}}else{if($english){'Matched'}else{'已命中'}}
-   if($run.Enabled -or (Get-Widget 'rail').Index -ne 2 -or !(Get-Widget 'status').Text.Contains($result)){
+   if($run.Enabled -or (Get-Widget 'roamSearch').Visible -or (Get-Widget 'rail').Index -ne 2 -or !(Get-Widget 'status').Text.Contains($result)){
     throw "$code failed $result check: $((Get-Widget 'status').Text)"
    }
    if(!$different -and (Get-Widget 'live').Text -notmatch '(生成 PID 帧|Generated PID frame)\s+918$'){throw "$code missing generation frame"}
@@ -152,6 +204,44 @@ function Test-RoamRecord($images,$position){
    throw "$code retained the previous match after restoring a state"
   }
  }finally{$child.SetValue($ds,$null);$ready.SetValue($ds,$false);$process.Dispose()}
+}
+function Test-RunningPlan {
+ # Simulate opening the calculator before the game, then starting the same
+ # ROM from the library. The first poll must only bind, never start or close.
+ $lib=$a.GetType('Library')
+ $libraryStub=[Runtime.Serialization.FormatterServices]::GetUninitializedObject($lib)
+ $homeField=$t.GetField('Home',$f)
+ $previous=$homeField.GetValue($pilot)
+ $path=$session.GetField('Path',$f).GetValue($ds)
+ $codes=[Collections.Generic.Dictionary[string,string]]::new()
+ $codes.Add($path,$code)
+ $owner=[Diagnostics.Process]::GetCurrentProcess()
+ $plan=[datetime]'2026-02-01T09:59:26'
+ $row=$table.CurrentCell.RowIndex
+ try{
+  $lib.GetField('codes',$f).SetValue($libraryStub,$codes)
+  $lib.GetField('ptGame',$f).SetValue($libraryStub,$path)
+  $lib.GetField('ptCode',$f).SetValue($libraryStub,$code)
+  $lib.GetField('nds',$f).SetValue($libraryStub,$owner)
+  $homeField.SetValue($pilot,$libraryStub)
+  $window.GetField('dsClock',$f).SetValue($w,$plan)
+  $window.GetField('waitingForExit',$f).SetValue($w,$true)
+  $w.TopLevel=$false
+  $setState.Invoke($w,@(2,$true))
+  $window.GetMethod('PollDs',$f).Invoke($w,$null)
+  if($session.GetField('Child',$f).GetValue($ds) -ne $owner -or (Get-Widget 'waitingForExit') -or
+     (Get-Widget 'dsClock') -ne $plan -or $table.CurrentCell.RowIndex -ne $row -or !(Get-Widget 'run').Enabled -or
+     (Get-Widget 'run').Text -notmatch '^(按计划重启|Restart)$' -or !(Get-Widget 'gearPictures').Visible){
+   throw "$code failed to attach to a newly started session"
+  }
+ }finally{
+  $setState.Invoke($w,@(2,$false))
+  $session.GetField('Child',$f).SetValue($ds,$null)
+  $window.GetField('dsClock',$f).SetValue($w,$null)
+  $homeField.SetValue($pilot,$previous)
+  $owner.Dispose()
+  $window.GetMethod('SelectTarget',$f).Invoke($w,$null)
+ }
 }
 function Test-RoamUI {
  $steps=Get-Widget 'Steps'
@@ -211,6 +301,7 @@ function Test-RoamUI {
   $window.GetMethod('SelectTarget',$f).Invoke($w,$null)
   Assert-RoamLayout ($null -ne $door)
   Test-RoamRecord $images (871*11)
+  if($code -eq 'IRAJ'){Test-RunningPlan}
   (Get-Widget 'cubeParty').Visible=$false
   $window.GetMethod('LayoutSteps',$f).Invoke($w,$null)
   Assert-RoamLayout ($null -ne $door)

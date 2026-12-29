@@ -119,6 +119,13 @@ internal sealed class PartyReader {
   int[] profile;
   return profiles.TryGetValue(code+(original?"*":""),out profile)?profile[5]-0x2000000:-1;
  }
+ // An egg occupies a slot even when Member() omits it from the normal panel.
+ internal int PartyCount5(byte[] bytes){
+  int[] profile;
+  if(!profiles.TryGetValue(code,out profile)||profile[0]!=0)return -1;
+  int at=profile[1]-0x2000000-4;
+  return at>=0&&at<bytes.Length&&bytes[at]<=6?bytes[at]:-1;
+ }
  // PokeLua stores MT at +4 in DPPt/HGSS and below the PID stream in BW/B2W2.
  // Accept a start only if the first two MT words match the same candidate.
  static uint InitWord(uint value,uint index){

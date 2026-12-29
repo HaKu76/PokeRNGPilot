@@ -400,6 +400,9 @@ struct PilotHistory {
     // Append-only: older Pilot builds still use the same capture offsets.
     std::atomic<quint64> roamTag{0x524F4131}, roamRequest{}, roamArgs{}, roamReply{}, roamStatus{};
     quint32 roamUpper[256*192]{};
+    // Continue: one short-lived input, resolved before RunFrame rather than
+    // via the Qt event queue. Older clients leave the request word at zero.
+    std::atomic<quint64> menuTag{0x41444c31}, menuState{}, menuRequest{}, menuReply{};
 
     enum Step { Idle, Advance, Confirm };
     void disarm() {
@@ -438,7 +441,9 @@ static_assert(offsetof(PilotHistory,continueTag)==8206*8+256*192*4);
 static_assert(offsetof(PilotHistory,lower)==8209*8+256*192*4);
 static_assert(offsetof(PilotHistory,roamTag)==8209*8+256*192*8);
 static_assert(offsetof(PilotHistory,roamUpper)==8214*8+256*192*8);
+static_assert(offsetof(PilotHistory,menuTag)==8214*8+256*192*12);
 thread_local PilotHistory* pilotHistory=nullptr;
+thread_local unsigned pilotMenuHold=0;
 thread_local bool pilotCurrent=false;
 
 // Owned by this emulation thread, never a user Slot or a filename supplied by
@@ -472,6 +477,14 @@ struct PilotRoam {
     }
 };
 thread_local PilotRoam pilotRoam;
+// One optional outdoor checkpoint after a miss. It never owns the emulator
+// and is claimed only by an explicit follow-up to the same transaction.
+struct PilotRoamNext {
+    std::unique_ptr<PilotRoam::Point> point;
+    std::vector<u8> sram;
+    quint64 ticket=0;
+};
+thread_local PilotRoamNext pilotRoamNext;
 }
 ''')
 anchor='    while (emuStatus != emuStatus_Exit)'
@@ -488,6 +501,8 @@ s=s.replace(anchor,'''        PilotHistory::Step pilotStep=PilotHistory::Idle;
             // pause, a load/reset, manual input or a native frame-step.
             QMutexLocker lock(&msgMutex);
             auto& roam=pilotRoam;
+            if (pilotRoamNext.point && (emuInstance->inputMask!=0xfff || emuInstance->isTouching))
+                pilotRoamNext=PilotRoamNext{};
             if (roam.owner || pilotHistory->roamRequest.load()) {
                 auto* nds=emuInstance->nds;
                 const bool paused=emuStatus==emuStatus_Paused;
@@ -540,6 +555,11 @@ s=s.replace(anchor,'''        PilotHistory::Step pilotStep=PilotHistory::Idle;
                                 const auto* data=cart.GetSaveMemory();
                                 if (!data || cart.GetSaveMemoryLength()!=524288) return R::Unsupported;
                                 roam.sram.assign(data,data+cart.GetSaveMemoryLength());
+                                if (pilotRoamNext.point &&
+                                    pilotHistory->roamArgs.load()==pilotRoamNext.ticket &&
+                                    roam.sram==pilotRoamNext.sram)
+                                    roam.points[1]=std::move(pilotRoamNext.point);
+                                pilotRoamNext=PilotRoamNext{};
                                 roam.owner=owner;
                                 roam.wasPaused=paused;
                                 pilotHistory->disarm();
@@ -607,6 +627,12 @@ s=s.replace(anchor,'''        PilotHistory::Step pilotStep=PilotHistory::Idle;
                             pilotHistory->upperRequest.store(0);
                             pilotHistory->speed.store(0);
                             if (command==R::Restore) {
+                                const quint64 ticket=pilotHistory->roamArgs.load();
+                                if (ticket && index==0 && roam.points[1]) {
+                                    pilotRoamNext.point=std::move(roam.points[1]);
+                                    pilotRoamNext.sram=std::move(roam.sram);
+                                    pilotRoamNext.ticket=ticket;
+                                }
                                 setPaused(roam.wasPaused);
                                 roam=R{};
                             }
@@ -641,12 +667,15 @@ assert s.count(anchor)==1
 s=s.replace(anchor,anchor+'''
         if (pilotHistory) {
             pilotHistory->disarm();
+            pilotHistory->menuRequest.store(0);
+            pilotMenuHold=0;
             // A loaded state may have exactly the same NumFrames. Require
             // a fresh native frame before accepting the next Pilot step.
             if (msg.type==msg_EmuReset || msg.type==msg_EmuStop || msg.type==msg_LoadState ||
                 msg.type==msg_UndoStateLoad || msg.type==msg_ImportSavefile || msg.type==msg_BootROM ||
                 msg.type==msg_BootFirmware || msg.type==msg_InsertCart || msg.type==msg_EjectCart) {
                 if (pilotRoam.owner) pilotRoam.interrupt(emuStatus==emuStatus_Paused);
+                pilotRoamNext=PilotRoamNext{};
                 pilotCurrent=false;
             }
         }''')
@@ -657,8 +686,36 @@ assert s.count(anchor)==1
 s=s.replace(anchor,'''static thread_local unsigned pilotHeld = qEnvironmentVariableIntValue("PRP_BOOT_KEYS") & 4095;
             bool pilotFast = pilotRoam.pending!=0;
             const bool pilotTouch = !pilotGuard && pilotStep==PilotHistory::Idle && emuInstance->isTouching;
+            if (pilotHistory) {
+                quint64 request=pilotHistory->menuRequest.load(std::memory_order_acquire);
+                if (request) {
+                    const quint64 state=pilotHistory->menuState.load();
+                    const quint64 head=pilotHistory->cursor.load();
+                    const quint64 sample=pilotHistory->delays[pilotTicks&4095].load();
+                    const quint32 current=quint32(sample);
+                    const quint32 press=quint16(request>>16);
+                    const quint32 at=(state>>32)&0x3fffff;
+                    quint32 seed=0;
+                    if (at>0 && at<=0x3ffffc)
+                        memcpy(&seed,emuInstance->nds->MainRAM+at,4);
+                    const bool safe=pilotCurrent && !pilotGuard && !pilotRoam.owner && !pilotTouch &&
+                        emuStatus==emuStatus_Running && emuInstance->inputMask==0xfff &&
+                        !qEnvironmentVariableIsSet("PRP_DS5") && !emuInstance->nds->IsLidClosed() &&
+                        quint32(head)==pilotTicks && quint16(head>>32)==quint16(request>>48) &&
+                        quint16(pilotTicks-quint16(request>>32))<=20 &&
+                        quint16(sample>>48)==quint16(pilotTicks) && current>0 &&
+                        ((current&1u) ^ quint16(sample>>32))==(state>>63) && seed==quint32(state);
+                    if ((!safe || current>=press) && pilotHistory->menuRequest.compare_exchange_strong(request,0)) {
+                        const bool send=safe && current==press;
+                        if (send) pilotMenuHold=2;
+                        pilotHistory->menuReply.store((request&~quint64(1)) | (send?1:0),std::memory_order_release);
+                    }
+                }
+            }
+            const bool menuA=pilotMenuHold!=0;
+            if (menuA) --pilotMenuHold;
             const unsigned pilotInput = pilotRoam.pending ? (0xfffu ^ pilotRoam.keys) :
-                pilotStep==PilotHistory::Confirm ? 0xffeu :
+                (pilotStep==PilotHistory::Confirm || menuA) ? 0xffeu :
                 pilotStep==PilotHistory::Advance ? 0xfffu :
                 pilotGuard ? (0xfffu & ~pilotHeld) : emuInstance->inputMask;
             emuInstance->nds->SetKeyMask(pilotInput);''')
@@ -666,7 +723,7 @@ s=s.replace('if (emuInstance->isTouching)', 'if (pilotTouch)')
 anchor='nlines = emuInstance->nds->RunFrame();'
 assert s.count(anchor)==1
 s=s.replace(anchor,anchor+'''
-                if (pilotStep==PilotHistory::Confirm || pilotRoam.pending) emuInstance->nds->SetKeyMask(0xfffu);
+                if (pilotStep==PilotHistory::Confirm || menuA || pilotRoam.pending) emuInstance->nds->SetKeyMask(0xfffu);
                 static thread_local const int addr = qEnvironmentVariableIntValue("PRP_SEED_ADDR");
                 static thread_local const QString logPath = qEnvironmentVariable("PRP_FRAME_LOG");
                 ++pilotTicks;

@@ -7,6 +7,7 @@ param(
  [ValidateRange(0,1000000)][int]$Advances=0,
  [string]$Fixture,
  [string]$Emulator='work/ds-build/melonDS.exe',
+ [ValidatePattern('^Route[A-Za-z0-9]*$')][string]$RunnerName='Route',
  [switch]$BuildOnly,
  [switch]$PrepareOnly,
  [switch]$CheckPanel
@@ -22,9 +23,9 @@ if(!$CheckPanel -and !$BuildOnly){
 $root=(Resolve-Path .).Path
 $lab=Join-Path $root 'build/nds-lab'
 New-Item -ItemType Directory -Path $lab -Force | Out-Null
-$runnerName=if($CheckPanel){'Panel'}else{'Route'}
+if($CheckPanel){$runnerName='Panel'}
 $files=[regex]::Matches((Get-Content CMakeLists.txt -Raw),'src\\\\(\w+\.cs)') | ForEach-Object {Join-Path "$root/src" $_.Groups[1].Value}
-& "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /r:System.IO.Compression.dll /target:winexe /define:NDS_LAB /main:Pilot /platform:x64 "/out:$lab\$runnerName.exe" tests\NdsStaticRoute.cs tests\NdsJohtoRoute.cs tests\NdsPlatinumRoute.cs $files
+& "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /r:System.IO.Compression.dll /target:winexe /define:NDS_LAB /main:Pilot /platform:x64 "/out:$lab\$runnerName.exe" tests\NdsStaticRoute.cs tests\NdsJohtoRoute.cs tests\NdsPlatinumRoute.cs tests\NdsRollback.cs $files
 if($LASTEXITCODE){throw 'Route harness build failed'}
 if($BuildOnly){return}
 $roms=@{}

@@ -128,7 +128,7 @@ jobs:
             if (Test-Path "dist/$private") { throw "User data in package: $private" }
           }
           if (!(Test-Path dist/mGBA/mGBA.exe)) { throw "Missing mGBA" }
-          foreach ($item in 'Dolphin/Dolphin.exe','Dolphin/QtPlugins/generic/prppilot.dll','Dolphin/Sys/Scripts/_Pilot.lua','melonDS/melonDS.exe','docs/platinum.md','PokeRNGPilot.exe','pilot_desktop.dll','pilot_pf3.dll') {
+          foreach ($item in 'Dolphin/Dolphin.exe','Dolphin/QtPlugins/generic/prppilot.dll','Dolphin/Sys/Scripts/_Pilot.lua','melonDS/melonDS.exe','PokeRNGPilot.exe','pilot_desktop.dll','pilot_pf3.dll') {
             if (!(Test-Path -LiteralPath "dist/$item")) { throw "Missing $item" }
           }
           ./tests/portable_native.ps1 dist
@@ -193,14 +193,14 @@ jobs:
           $tag = $env:GITHUB_REF_NAME
           $version = (Get-Item dist/PokeRNGPilot.exe).VersionInfo.ProductVersion
           if ($version -ne $tag) { throw "Executable version $version does not match $tag" }
-          $zip = "PokeRNGPilot-$tag-Windows-x64.zip"
+          $zip = "PokeRNGPilot-$tag-win-x64.zip"
           Push-Location dist
-          7z a -tzip "../$zip" .\*
+          7z a -tzip "../$zip" .\* "-xr!*.md"
           if ($LASTEXITCODE) { throw "ZIP creation failed" }
           Pop-Location
           $notes = "docs/releases/$tag.md"
           if (!(Test-Path -LiteralPath $notes -PathType Leaf) -or [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $notes -Raw -Encoding UTF8))) {
             $notes = Join-Path $env:RUNNER_TEMP "release.md"
-            Set-Content -LiteralPath $notes -Value "[README](https://github.com/$env:GITHUB_REPOSITORY/blob/$tag/README.md)" -Encoding utf8
+            Set-Content -LiteralPath $notes -Value "PokeRNGPilot $tag" -Encoding utf8
           }
           gh release create $tag $zip --repo $env:GITHUB_REPOSITORY --verify-tag --title "PokeRNGPilot $tag" --notes-file $notes

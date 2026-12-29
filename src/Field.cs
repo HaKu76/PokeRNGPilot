@@ -358,7 +358,7 @@ public partial class Pilot {
     ButtonAt(Steps,chatot,UI.T("鹦鹉自动过帧","Auto Chatot"),16,548,90,StartChatot);
     chatot.Visible=false;
    }
-   rail.PinActions(run,game,chatot);
+   rail.PinActions(run,game,chatot,roamSearch);
    Steps.ClientSizeChanged+=(o,e)=>{if(!Steps.IsDisposed&&Steps.WindowState!=FormWindowState.Minimized)LayoutSteps();};
    Steps.FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!Working&&pilot.seedSearch==null)HideBoth();}};
    FormClosing+=(o,e)=>{if((Working||pilot.seedSearch!=null)&&e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
@@ -446,6 +446,7 @@ public partial class Pilot {
    ResumeLayout(false);
   }
   internal void LayoutSteps(){
+   if(rtc!=null&&rtc.Visible){rtc.ArrangeHeader();return;}
    bool compact=Cube||DS?cubeParty.Visible:pilot.HasTracker(Steps);
    rail.Top=compact?4:14;
    target.SetBounds(16,compact?44:70,273,compact?70:89);
@@ -489,13 +490,13 @@ public partial class Pilot {
     int start=guide.Bottom+(compact?14:36);
     if(Roam5&&roamTries!=null){
      rail.ParametersAt(start-7);
-     bool missed=roamSearch.Visible;
-     roamSearch.SetBounds(16,start,108,26);
-     roamLimit.Text=missed?UI.T("最多尝试","Attempts"):UI.T("最多尝试次数","Max attempts");
-     roamLimit.SetBounds(missed?133:16,start,missed?86:177,26);
-     roamTries.SetBounds(missed?221:201,start,missed?68:88,26);
-     live.SetBounds(16,start+29,273,62);
-     status.SetBounds(16,live.Bottom,273,Math.Max(23,bottom-39-live.Bottom));
+     int width=Steps.ClientSize.Width-32;
+     int labelWidth=UI.English?103:94;
+     roamAuto.SetBounds(16,start,width-labelWidth-58,26);
+     roamLimit.SetBounds(16+width-labelWidth-54,start,labelWidth,26);
+     roamTries.SetBounds(16+width-50,start,50,26);
+     live.SetBounds(16,start+30,width,62);
+     status.SetBounds(16,live.Bottom+2,width,Math.Max(23,bottom-41-live.Bottom));
      return;
     }
     if((gear||rewardGuide||DS&&starterPicture.Visible)&&compact){
@@ -604,7 +605,7 @@ public partial class Pilot {
     river.UpdatePosition(Connected?riverData:null);river.Show(this);
    }else{river.WindowState=FormWindowState.Normal;river.Activate();}
   }
-  sealed class RiverMap:Form{
+  internal sealed class RiverMap:Form{
    readonly string[] land=File.ReadAllLines(Resource(@"assets\gen3\route119-map.txt"));
    readonly Point[] tiles=Array.ConvertAll(File.ReadAllLines(Resource(@"assets\gen3\route119.txt")),line=>{
     var v=line.Split(' ');return new Point(int.Parse(v[0])-7,int.Parse(v[1])-7);
@@ -648,6 +649,28 @@ public partial class Pilot {
      int water=0;
      foreach(Point t in tiles)if((BitConverter.ToUInt16(rom,map+2*(40*t.Y+t.X))&1023)==368)water++;
      if(water<250)continue;
+     return Render(rom,layout,40,140);
+    }
+    return null;
+   }
+   internal static Bitmap EmeraldRoute(string path,int location){
+    int road=roads[location];
+    byte[] rom=File.ReadAllBytes(path);
+    // Locate the layout table by its sequence of route dimensions, independent of language.
+    for(int i=0;i+180<rom.Length;i+=4){
+     if(rom[i+139]!=8)continue;
+     int anchor=BitConverter.ToInt32(rom,i+136)-0x08000000;
+     if(anchor<0||anchor>rom.Length-24||BitConverter.ToInt32(rom,anchor)!=40||BitConverter.ToInt32(rom,anchor+4)!=140)continue;
+     int check=BitConverter.ToInt32(rom,i+124)-0x08000000;
+     if(check<0||check>rom.Length-24||BitConverter.ToInt32(rom,check)!=100||BitConverter.ToInt32(rom,check+4)!=20)continue;
+     int layout=Ptr(rom,i+(road-85)*4);
+     int w=BitConverter.ToInt32(rom,layout),h=BitConverter.ToInt32(rom,layout+4);
+     if(w>0&&w<=100&&h>0&&h<=80)return Render(rom,layout,w,h,location);
+    }
+    throw new InvalidDataException();
+   }
+   static Bitmap Render(byte[] rom,int layout,int width,int height,int location=0){
+     int map=Ptr(rom,layout+12);
      int primary=Ptr(rom,layout+16),secondary=Ptr(rom,layout+20);
      var gfx=new[]{Tiles(rom,primary),Tiles(rom,secondary)};
      int[] meta={Ptr(rom,primary+12),Ptr(rom,secondary+12)},colors=new int[256];
@@ -655,25 +678,33 @@ public partial class Pilot {
       int v=BitConverter.ToUInt16(rom,Ptr(rom,(i<96?primary:secondary)+8)+2*i);
       colors[i]=Color.FromArgb((v&31)*255/31,(v>>5&31)*255/31,(v>>10&31)*255/31).ToArgb();
      }
-     var pixels=new int[640*2240];
-     for(int k=0;k<5600;k++){
+     var pixels=new int[width*height*256];
+     for(int k=0;k<width*height;k++){
       int id=BitConverter.ToUInt16(rom,map+2*k)&1023;
+      // Apply the active weather event's metatiles to the preview only.
+      if(location!=0){
+       int dx=k%width-caveX[location],dy=k/width-caveY[location];
+       if(location<=8){
+        if(dx==0&&(dy==0||dy==-1))id=(location==1?0x34f:location<=4?0x261:0xa7)+dy*8;
+       }else{
+        int distance=Math.Abs(2*dx-1)+Math.Abs(2*dy-1);
+        if(distance<=4)id=distance==2?0x14f:0x14e;
+       }
+      }
       for(int q=0;q<8;q++){
        int t=BitConverter.ToUInt16(rom,meta[id>>9]+16*(id&511)+2*q);
-       int origin=(k/40*16+(q&2)*4)*640+k%40*16+(q&1)*8;
+       int origin=(k/width*16+(q&2)*4)*width*16+k%width*16+(q&1)*8;
        for(int y=0;y<8;y++)for(int x=0;x<8;x++){
         int u=(t&1024)!=0?7-x:x,v=(t&2048)!=0?7-y:y;
         int index=(gfx[t>>9&1][(t&511)*32+v*4+u/2]>>((u&1)*4))&15;
-        if(index!=0||q<4)pixels[origin+y*640+x]=colors[(t>>12)*16+index];
+        if(index!=0||q<4)pixels[origin+y*width*16+x]=colors[(t>>12)*16+index];
        }
       }
      }
-     var bitmap=new Bitmap(640,2240,System.Drawing.Imaging.PixelFormat.Format32bppRgb);
-     var bits=bitmap.LockBits(new Rectangle(0,0,640,2240),System.Drawing.Imaging.ImageLockMode.WriteOnly,bitmap.PixelFormat);
+     var bitmap=new Bitmap(width*16,height*16,System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+     var bits=bitmap.LockBits(new Rectangle(0,0,width*16,height*16),System.Drawing.Imaging.ImageLockMode.WriteOnly,bitmap.PixelFormat);
      try{Marshal.Copy(pixels,0,bits.Scan0,pixels.Length);}finally{bitmap.UnlockBits(bits);}
      return bitmap;
-    }
-    return null;
    }
    public RiverMap(string path){
     Text=UI.T("119 号道路   丑丑鱼钓点","Route 119   Feebas tiles");
@@ -1913,7 +1944,7 @@ public partial class Pilot {
     if(!reverse&&gift)guide.Text=UI.T("留意 NPC 移动\n停在图中最后一句","NPCs advance PID frames.\nWait at the line shown.");
     if(gift||oldHeight!=(starterPicture.Visible?1:0))LayoutSteps();
    }
-   target.Text=j<0?UI.T("请先选择目标","Select a result"):
+   target.Text=j<0?UI.T("请先选择目标","Select a result"):Roam5?RoamTitle(j):
     names[data[j+2]-1]+(GbaWild?"  "+MethodName(data[j+8]):"")+(DS?"    PID  ":"    "+natures[data[j+1]%25]+"\nPID  ")+data[j+1].ToString("X8")+"\n"+
     (Spot?UI.T("投食帧 ","Food ")+data[j]+UI.T("    遇敌帧 ","    Encounter ")+data[j+6]:Five?UI.T("PID 帧 ","PID frame ")+data[j]+(Eggs?"":UI.T("    个体值帧 ","    IV frame ")+data[j+6]):Eggs?UI.T("生成蛋 ","Held ")+data[j]+UI.T("    领取蛋 ","    Pickup ")+data[j+6]:UI.T("目标帧 ","Frame ")+data[j]);
    if(GbaWild&&!reverse&&j>=0)

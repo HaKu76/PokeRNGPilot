@@ -15,6 +15,7 @@ import tempfile
 import time
 
 from nds_bw_route import Game, ROOT, DIST, load, match, require, stage
+from nds_bw_checkpoint import rollback
 from nds_acceptance import U, verify_scene
 
 FIXTURES = Path(__file__).with_name("nds_bw2")
@@ -76,7 +77,7 @@ def observe(dll, version, index, before, after, image):
 def start_pilot(directory, game, index, before, dll):
     relative = starter_query(dll, 7 if game.code[2]=="E" else 8, index, before)[5]
     (directory/"confirmed").unlink(missing_ok=True)
-    return subprocess.Popen([LAB/"Route.exe", directory.name, str(game.process.pid), str(index), str(relative), "--starter5"],
+    return subprocess.Popen([LAB/"RouteBW2.exe", directory.name, str(game.process.pid), str(index), str(relative), "--starter5"],
                             cwd=ROOT, env={**os.environ, "PATH": str(DIST)+os.pathsep+os.environ["PATH"]},
                             creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
 
@@ -102,19 +103,27 @@ def trial(dll, directory, code, index, output, rev, pilot, jit):
             raise RuntimeError("Overlook not reached")
         capture("overlook")
         checkpoints["field"] = game.snapshot()
-        for n in range(170):
+        for n in range(450):
             screen = game.shot()
             if match(screen, balls, (0, 202, 256, 226), 38):
                 break
-            if match(screen, overlook, (10, 215, 249, 374), 16):
+            # Bianca can stop with the case still closed. The upper screen is
+            # black here, well before any of the three balls can be selected.
+            closed = (screen.getpixel((125, 120))[:3] == (0, 0, 0)
+                      and screen.getpixel((126, 244))[0] > 160)
+            if closed or match(screen, overlook, (10, 215, 249, 374), 16):
                 game.press()
         else:
             raise RuntimeError("Starter screen not reached")
         time.sleep(.4)
         screen = capture("selection")
-        if match(screen, balls, (0, 0, 256, 132), 40):
+        for _ in range(10):
+            if not match(screen, balls, (0, 0, 256, 132), 40):
+                break
             game.press()
-            time.sleep(.82)
+            time.sleep(.65)
+            screen = game.shot()
+        game.wait(lambda frame: match(frame, focus, (72, 12, 168, 128), 45), 65)
         screen = capture("middle")
         require(match(screen, focus, (72, 12, 168, 128), 45), "Middle starter not focused")
         if index != 1:
@@ -125,12 +134,13 @@ def trial(dll, directory, code, index, output, rev, pilot, jit):
             # Test the fills, avoiding the animated glow and localized labels.
             return all(frame.getpixel((x, 292))[0] < 30 and frame.getpixel((x, 292))[2] > 115
                        and frame.getpixel((x, 316))[2] < 101 for x in (228, 232, 236))
-        game.wait(confirmation, 60)
+        game.wait(confirmation, 110)
         time.sleep(.17)
         screen = capture("yes")
         require(confirmation(screen), "No confirmation prompt")
         checkpoints["before"] = game.snapshot()
         if pilot:
+            rollback(game, confirmation, checkpoints)
             runner = start_pilot(directory, game, index, checkpoints["before"], dll)
             for _ in range(240):
                 require(runner.poll() is None, "Pilot failed before A")
@@ -144,7 +154,7 @@ def trial(dll, directory, code, index, output, rev, pilot, jit):
         def received(frame):
             return (match(frame, receipt, (51, 128, 203, 184), 36)
                     and frame.getpixel((3, 4))[0] > 135 and frame.getpixel((10, 36))[0] < 125)
-        game.wait(received, 150)
+        game.wait(received, 420)
         checkpoints["receipt"] = game.snapshot()
         require(checkpoints["receipt"] == checkpoints["before"], "Unexpected change at receipt")
         for _ in range(12):
@@ -160,13 +170,19 @@ def trial(dll, directory, code, index, output, rev, pilot, jit):
         result.update(jit=jit, overlook_frame=checkpoints["field"]["frame"],
                       confirm_frame=checkpoints["before"]["frame"], party_frame=checkpoints["after"]["frame"])
         require(result["party_frame"] == result["confirm_frame"] + 2, "Unexpected party frame")
+        if runner:
+            result["rollback"] = "slot8"
         if not runner:
             game.press(80)
         print(code, index, result["pid"], "PID", checkpoints["before"]["frame"], "IV", result["iv_frame"], flush=True)
         return code+"/"+name, result
-    except Exception:
+    except Exception as exc:
         if game.window and game.owns(game.window):
-            capture("failure")
+            try:
+                capture("failure")
+            except Exception as screenshot_error:
+                print("Could not capture failure:", screenshot_error, flush=True)
+        (output/"error.txt").write_text(str(exc), encoding="utf8")
         raise
     finally:
         game.close()
@@ -187,7 +203,7 @@ def main():
     parser.add_argument("--save", required=True, type=Path)
     parser.add_argument("--slot", type=int, choices=[0,1,2], action="append")
     parser.add_argument("--resume", action="store_true", help="Skip verified trials in the lab directory.")
-    parser.add_argument("--pilot", action="store_true", help="Use the hidden Route.exe harness at the confirmation prompt.")
+    parser.add_argument("--pilot", action="store_true", help="Use tests/nds-static-route.ps1 -BuildOnly -RunnerName RouteBW2 first.")
     parser.add_argument("--jit", action="store_true", help="Enable JIT. This may change the initial Seed.")
     parser.add_argument("codes", choices=CODES, nargs="+")
     args = parser.parse_args()
@@ -208,7 +224,9 @@ def main():
                 target = output / str(i)
                 target.mkdir(exist_ok=True)
                 old = verified.get(f"{code}/static-{rev}-0-{i}-{495+3*i}")
-                if args.resume and old and old.get("jit")==args.jit and (target / "yes.png").exists():
+                if (args.resume and old and old.get("jit")==args.jit and (target / "yes.png").exists()
+                        and (not args.pilot or (old.get("rollback")=="slot8" and (target/"pilot.log").is_file()
+                             and "Passed. Paused at tick " in (target/"pilot.log").read_text("utf-8-sig")))):
                     verify_scene(dll, 7 if code[2]=="E" else 8, (0,0,0,i,495+3*i,5,0,0), old, target / "yes.png")
                     continue
                 key, record = trial(dll, directory, code, i, target, rev, args.pilot, args.jit)

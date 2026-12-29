@@ -72,7 +72,7 @@ public partial class Pilot {
      view.Write(Args,args);
      Thread.MemoryBarrier();
      view.Write(Request,token|(byte)op);
-     long timeout=5000+(long)(args>>32)*25;
+     long timeout=5000+(op==Op.Step?(long)(args>>32)*25:0);
      var watch=Stopwatch.StartNew();
      for(;;){
       if(session.Child!=child||child.HasExited)throw Changed();
@@ -95,8 +95,9 @@ public partial class Pilot {
      }
     }finally{Interlocked.Exchange(ref pending,0);}
    }
-   internal async Task Begin(){
-    await Send(Op.Begin).ConfigureAwait(false);
+   internal async Task Begin(ulong followUp=0){
+    // Older bundled builds ignore the ticket. Has(true) then stays false.
+    await Send(Op.Begin,followUp).ConfigureAwait(false);
     started=true;
    }
    internal Task Pause(){return Send(Op.Pause);}
@@ -115,9 +116,9 @@ public partial class Pilot {
     if(view.ReadArray(Pixels,pixels,0,pixels.Length)!=pixels.Length||!Paused)throw Changed();
     return pixels;
    }
-   internal async Task Finish(bool hit){
+   internal async Task Finish(bool hit,ulong followUp=0){
     if(!started)return;
-    try{await Send(hit?Op.Hit:Op.Restore).ConfigureAwait(false);}
+    try{await Send(hit?Op.Hit:Op.Restore,followUp).ConfigureAwait(false);}
     finally{started=Flags!=0;}
    }
    public void Dispose(){
