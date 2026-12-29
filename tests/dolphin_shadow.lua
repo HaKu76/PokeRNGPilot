@@ -3,9 +3,11 @@ local records,messages={},{}
 local a=0x45e750+2*0x138-4
 local mem={[a]=335,[a+4]=0x12345678,[a+0x60]=30,[a+0xd8]=1}
 local function read(addr) return mem[addr] or 0 end
+local pending=false
 local env=setmetatable({
- os={getenv=function(k) return k=="PRP_CODE" and "GC6J" or "test" end},
+ os={remove=function(path)assert(pending and path:match("/read%-pause$")) pending=false return true end,getenv=function(k) return k=="PRP_CODE" and "GC6J" or "test" end},
  io={open=function(path)
+  if path:match("/read%-pause$") and not pending then return end
   if path:find("request") then return end
   return {write=function(_,...)
    if path:find("shadow.csv",1,true) then records[#records+1]=table.concat({...}) end
@@ -41,3 +43,6 @@ assert(pauses==1 and records[#records]:find("pause,3,335,98765432",1,true))
 mem[a+0x8c]=90
 env.onScriptUpdate()
 assert(pauses==1)
+pending=true
+for i=1,15 do env.onScriptUpdate() end
+assert(not pending and pauses==2)

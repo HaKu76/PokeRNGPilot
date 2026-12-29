@@ -69,8 +69,9 @@ int main(int argc,char** argv){
         if(!menu||window.menuBar()->actions().last()!=menu->menuAction())return app.exit(1);
         if(render->width()*3!=render->height()*4)return app.exit(2);
         const bool xd=qEnvironmentVariable("PRP_CODE").startsWith("GXX");
-        for(auto key:{"ids","static","party","spot"}){
+        for(auto key:{"ids","static","party","spot","capture"}){
             auto action=menu->findChild<QAction*>(key);
+            if(QByteArray(key)=="capture"&&qEnvironmentVariable("PRP_CODE")!="GC6J"){if(action)return app.exit(9);continue;}
             if(!xd&&QByteArray(key)=="spot"){if(action)return app.exit(3);continue;}
             if(!action)return app.exit(4);
             action->trigger();

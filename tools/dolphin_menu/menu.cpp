@@ -107,6 +107,7 @@ class PilotSession final : public QObject {
         }else{
         action(en?"TID/SID":"TID/SID 乱数","ids");
         action(en?"Static encounters":"定点乱数","static");
+        if(qEnvironmentVariable("PRP_CODE")=="GC6J")action(en?"Capture RNG":"捕捉乱数","capture");
         if(xd)action("Poké Spot","spot");
         menu->addSeparator();
         }
