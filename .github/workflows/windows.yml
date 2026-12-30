@@ -151,7 +151,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          foreach ($private in 'assets/guides','roms','saves','states','screenshots','profiles','offsets','azahar/user','Dolphin/User') {
+          foreach ($private in 'assets/guides','roms','saves','states','records','screenshots','profiles','offsets','azahar/user','Dolphin/User') {
             if (Test-Path "dist/$private") { throw "Unexpected package directory: $private" }
           }
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:build\GuideImages.exe tests\GuideImages.cs

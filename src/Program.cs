@@ -19,6 +19,13 @@ static class Program {
   SetCurrentProcessExplicitAppUserModelID("HaKu76.PokeRNGPilot");
   Application.EnableVisualStyles();
   Application.SetCompatibleTextRenderingDefault(false);
+  try{
+   Pilot.MigrateBattleRecords(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+    "PokeRNGPilot","battle-records"),Pilot.BattleRecordsPath);
+  }catch(Exception ex){
+   if(!(ex is System.IO.IOException||ex is UnauthorizedAccessException))throw;
+   MessageBox.Show(UI.T("旧对战记录未全部迁移，原文件已保留。","Battle log migration incomplete. Original files retained.")+Environment.NewLine+ex.Message,Title);
+  }
   Application.Run(new Library());
  }
 }

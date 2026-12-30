@@ -5,6 +5,30 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 
 public partial class Pilot {
+ internal static string BattleRecordsPath{get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"records");}}
+ internal static void MigrateBattleRecords(string legacy,string destination){
+  string marker=Path.Combine(destination,".legacy-imported");
+  if(File.Exists(marker)||!Directory.Exists(legacy))return;
+  Directory.CreateDirectory(destination);
+  foreach(string folder in Directory.GetDirectories(legacy)){
+   string code=Path.GetFileName(folder);
+   if(!System.Text.RegularExpressions.Regex.IsMatch(code,"^[a-zA-Z0-9]{4}$")||
+      (File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)continue;
+   foreach(string source in Directory.GetFiles(folder,"*.tsv")){
+    if((File.GetAttributes(source)&FileAttributes.ReparsePoint)!=0)continue;
+    string target=Path.Combine(destination,code,Path.GetFileName(source));
+    if(File.Exists(target))continue;
+    Directory.CreateDirectory(Path.GetDirectoryName(target));
+    string temp=target+"."+Guid.NewGuid().ToString("N")+".tmp";
+    try{
+     File.Copy(source,temp);
+     try{File.Move(temp,target);}
+     catch(IOException){if(!File.Exists(target))throw;}
+    }finally{if(File.Exists(temp))File.Delete(temp);}
+   }
+  }
+  using(File.Open(marker,FileMode.OpenOrCreate,FileAccess.Write,FileShare.ReadWrite)){}
+ }
  const int TrackerHeight=234;
  TeamPanel team;
  Form trackerHost;
@@ -1909,6 +1933,30 @@ public partial class Pilot {
    }
   }
   string MapTitle{get{return UI.T("游走位置","Roamer");}}
+  // Emerald RoamerMove uses its own connections, not the world map exits.
+  static readonly Dictionary<int,int[]> emeraldRoutes=new Dictionary<int,int[]>{
+   {110,new int[]{111,117,118,134}},
+   {111,new int[]{110,117,118}},
+   {117,new int[]{111,110,118}},
+   {118,new int[]{117,110,111,119,123}},
+   {119,new int[]{118,120}},
+   {120,new int[]{119,121}},
+   {121,new int[]{120,122,123}},
+   {122,new int[]{121,123}},
+   {123,new int[]{122,118}},
+   {124,new int[]{121,125,126}},
+   {125,new int[]{124,127}},
+   {126,new int[]{124,127}},
+   {127,new int[]{125,126,128}},
+   {128,new int[]{127,129}},
+   {129,new int[]{128,130}},
+   {130,new int[]{129,131}},
+   {131,new int[]{130,132}},
+   {132,new int[]{131,133}},
+   {133,new int[]{132,134}},
+   {134,new int[]{133,110}}
+  };
+  int previousRoamerMap;
   void DrawMap(Action<string,int,int,string> label,int w){
    const string gold="FFE464",white="FFFFFF",green="7CF65A",dim="B9B9C0";
    if(generation==4||generation==5){
@@ -1963,6 +2011,15 @@ public partial class Pilot {
      UI.T(route+"号道路","Route "+route):UI.T("地图 ","Map ")+m[1].ToString("X4");
     label(species[id-1]+"   Lv."+m[3]+"    HP "+m[4],12,42,gold);
     label(location+(m[1]==m[2]?UI.T("   与你同处一地","   Here"):""),12,62,m[1]==m[2]?green:white);
+    int[] roads;
+    if(gameGroup=="BPE"&&(m[1]&255)==0&&emeraldRoutes.TryGetValue(route,out roads)){
+     var choices=new List<string>();
+     foreach(int road in roads)if(((road-85)<<8)!=previousRoamerMap)choices.Add(road.ToString());
+     label(UI.T("步行跨区 · 可能前往的道路","Walking · likely next routes"),12,94,dim);
+     label(string.Join(" / ",choices),12,116,white);
+     label(UI.T("另有 1/16 概率随机换路","1 in 16 chance of a random move"),12,142,dim);
+     label(UI.T("飞翔或进出建筑会随机换路","Flying or using doors rerolls the route"),12,164,dim);
+    }
    }
   }
   readonly string[] pages=UI.English?new[]{"Summary","IVs and EVs","Defenses","Coverage","Party","Moves","Move history","Seen","Battle log","Battle"}:
@@ -4703,7 +4760,7 @@ public partial class Pilot {
    }
   }
   public TeamPanel(string code){
-   recordRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","battle-records",Path.GetFileName(code));
+   recordRoot=Path.Combine(BattleRecordsPath,Path.GetFileName(code));
    string group=code.Substring(0,3);
    bikeRecords=group=="IPG"||group=="IPK";dpRecords=group=="ADA"||group=="APA";records4=bikeRecords||group=="CPU"||dpRecords;
    gameGroup=group;dexVersion=DexVersion(group);
@@ -4859,7 +4916,12 @@ public partial class Pilot {
     if(page==ViewPage.Home&&hit>=TargetRowHit&&hit<TargetRowHit+9){
      msg=DetailHoverText(hit);
     }
-    if(page==ViewPage.Extras&&hit>=ExtrasStart&&hit<ExtrasStart+extraTitles.Length)msg=extraTitles[hit-ExtrasStart];
+    if(page==ViewPage.Extras&&hit>=ExtrasStart&&hit<ExtrasStart+extraTitles.Length){
+     int option=hit-ExtrasStart;
+     msg=extraTitles[option];
+     if(option==1||option==3)msg+=UI.T(" · 本地记录，读档不会回退"," · Local history survives loading a save.");
+     if(option==9)msg+=UI.T(" · 读取游戏数据"," · Read from the game.");
+    }
     if(page==ViewPage.Party&&(hit>=30&&hit<36||hit>=220&&hit<238))msg=PartyCaption(hit);
     if(hit==DefenseToggle)msg=DefenseToggleText();
     if(hit>=FavoriteStart&&hit<FavoriteStart+3)msg=species[FavoriteDex(hit)-1];
@@ -5738,6 +5800,12 @@ public partial class Pilot {
    }
    if(NdsRows&&HasRoamers)ReadRoamers(roamLine,liveTrainer);
    mapInfo=null;
+   previousRoamerMap=-1;
+   if(gameGroup=="BPE"){
+    var history=Array.Find(data,line=>line.StartsWith("roam-prev "));
+    int prev;
+    if(history!=null&&int.TryParse(history.Substring(10),out prev))previousRoamerMap=prev;
+   }
    if(loc!=null){
     long[] map;
     if(Numbers(loc.Substring(4).Split(' '),out map)&&map.Length==8)mapInfo=Array.ConvertAll(map,v=>(int)v);
@@ -6166,7 +6234,11 @@ public partial class Pilot {
       var bounds=ExtraBounds(i);
       bool over=hover==(back?16:ExtrasStart+i);
       box(bounds.X,bounds.Y,bounds.Width,bounds.Height,over?"41414A":"26262B");
-      label(back?UI.T("返回","Back"):extraTitles[i],bounds.X+8,bounds.Y+7,back||over?gold:white);
+      string caption=back?UI.T("返回","Back"):extraTitles[i];
+      string source=i==1||i==3?UI.T("本地","Local"):i==9?UI.T("游戏","Game"):"";
+      label(caption,bounds.X+8,bounds.Y+7,back||over?gold:white);
+      if(source.Length>0&&TextRenderer.MeasureText(caption+"   "+source,Font).Width<=bounds.Width-12)
+       label(source,bounds.Right-TextRenderer.MeasureText(source,Font).Width-5,bounds.Y+7,"9CCAC4");
      }
      return;
     }
