@@ -164,7 +164,9 @@ public partial class Pilot {
     debounce.Stop();ResultOrder.Reset(results);results.Items.Clear();apply.Enabled=false;
     statusLabel.Text=UI.T("正在搜索 TID/SID…","Searching for trainer IDs…");debounce.Start();
    };
-   var bounds=IVFields(f,20,97,refresh);
+   var showStats=new CheckBox();
+   showStats.CheckedChanged+=(o,e)=>ShowListStats(results,2,showStats.Checked);
+   var bounds=IVFields(f,20,97,refresh,showStats);
    SetupIVPresets(spread,bounds);
    spread.SelectedIndexChanged+=refresh;
    shiny.SelectedIndexChanged+=refresh;nature.Changed+=refresh;
@@ -188,8 +190,9 @@ public partial class Pilot {
       results.BeginUpdate();
       foreach(var item in plans){
        var iv=item.IV.Split('/');
-       results.Items.Add(new ListViewItem(new[]{natures[item.Pid%25],item.Kind==2?UI.T("方块","Square"):UI.T("星星","Star"),
+       var hit=results.Items.Add(new ListViewItem(new[]{natures[item.Pid%25],item.Kind==2?UI.T("方块","Square"):UI.T("星星","Star"),
         iv[0],iv[1],iv[2],iv[3],iv[4],iv[5],item.Pid.ToString("X8"),item.Tid.ToString("D5"),item.Sid.ToString("D5"),item.Distance.ToString("N0")}){Tag=item});
+       BindStats(hit,2,(uint)(252+3*mon.SelectedIndex),5,item.Pid,showStats.Checked);
       }
       results.EndUpdate();
       if(results.Items.Count>0)results.Items[0].Selected=true;

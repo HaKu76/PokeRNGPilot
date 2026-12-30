@@ -235,9 +235,17 @@ public partial class Pilot {
     string action=towerSegment==2?UI.T("自动爬塔","Auto climb"):paintingTrip&&(FieldBattle||VoltorbTarget)?UI.T("自动前往并遇敌","Travel and encounter"):paintingTrip?UI.T("自动前往并领取","Fly and collect"):missing?UI.T("自动监控并确认","Auto calibrate"):UI.T("自动确认","Auto confirm");
     if(run.Text!=action)run.Text=action;
    }
-   monitorButton.Visible=connected&&!paintingTrip;
+   monitorButton.Visible=connected&&!paintingTrip&&!IslandHandoff;
    monitorButton.BackColor=Color.White;
    monitorButton.ForeColor=color;
+   if(IslandHandoff){
+    run.Enabled=starterActive||connected&&AtIslandPier;
+    prompt.Text=starterActive?UI.T("正在自动前往目标，请勿按键。","Travelling. Do not press buttons."):AtIslandPier?
+     UI.T("已到达。原地点击「自动确认」，自动前往目标。","Stay here. Click Auto confirm to travel to the target."):
+     romCode=="BPEJ"?String.Format(UI.T("选择「{0}」。下船后原地点击「自动确认」。","Choose {0}. On landing, click Auto confirm without moving."),TravelId==1511?"さいはてのことう":TravelId==4101?"たんじょうのしま":TravelId==2491||TravelId==2501?"へそのいわ":"みなみのことう"):
+     UI.T("自行选船。下船后停在图示位置，勿移动。","Select your destination. Stay at the landing spot shown.");
+    return;
+   }
    if(RegiHandoff&&caveTravel&&!starterActive&&!monitoring){
     prompt.Text=UI.T("在图示位置面向目标，勿按 A。点击「自动确认」。","Face the target as shown. Do not press A. Click Auto confirm.");
     return;
@@ -270,11 +278,12 @@ public partial class Pilot {
    var item=species.SelectedItem as Encounter;
    if(item==null)return;
    bool bag=item.Species==277||item.Species==280||item.Species==283;
-   var file=towerSegment==2?TowerGuide(Resource(@"assets\guides"),romCode):paintingTrip?Resource(@"assets\guides\"+romCode+@"\painting.png"):GuideFile(romCode,item);
+   var file=IslandHandoff?Resource(@"assets\guides\BPEJ\"+(TravelId==1511?"pier-faraway":TravelId==4071||TravelId==4081?"pier-southern":"pier-harbor")+".png"):towerSegment==2?TowerGuide(Resource(@"assets\guides"),romCode):paintingTrip?Resource(@"assets\guides\"+romCode+@"\painting.png"):GuideFile(romCode,item);
    if(picture.Image!=null){picture.Image.Dispose();picture.Image=null;}
    if(GuideImages.Exists(file))try{using(var img=GuideImages.Load(file))picture.Image=new Bitmap(img);}catch(ArgumentException){}catch(IOException){}
    string text=Frlg&&item.Source==1&&(item.Species==1||item.Species==4||item.Species==7)?
-    UI.T("停在博士对话，勿按 A","Stop at Oak’s line. Don’t press A."):
+    (picture.Image!=null?UI.T("请对照图示，停在这句对话，勿按 A。","Wait at the dialogue shown. Do not press A."):
+     UI.T("停在大木博士交给你宝可梦前的最后一句，勿按 A。","Wait at Oak’s last line before receiving your starter. Do not press A.")):
     bag||item.Species==398||item.Category==UI.T("御三家","Starters")?(romCode.EndsWith("J")?UI.T("光标停在 はい","Highlight はい. Do not press A."):UI.T("光标停在确认选项","Highlight Yes. Do not press A.")):
     item.Source==2?UI.T("停在触发战斗前的最后一步。","Stop one input before battle."):UI.T("停在最后一次确认前。","Stop before confirming.");
    if(MeasuredEmerald(romCode)){

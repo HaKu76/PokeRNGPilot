@@ -14,10 +14,10 @@ function Get-Widget($name){$window.GetField($name,$f).GetValue($w)}
 $state=[Windows.Forms.Control].GetMethod("GetState",$f)
 $click=[Windows.Forms.Button].GetMethod("OnClick",$f)
 function Test-LocalVisibility($control){$state.Invoke($control,@(2))}
-function Assert-FrameRange($start,$size){
+function Assert-FrameRange($start,$size,$enabled=$true){
  $first=Get-Widget 'first'
  $count=Get-Widget 'count'
- if(!$first.Enabled -or !$count.Enabled -or $first.Value -ne $start -or $count.Value -ne $size){
+ if($first.Enabled -ne $enabled -or $count.Enabled -ne $enabled -or $first.Value -ne $start -or $count.Value -ne $size){
   throw "$code expected $start + $size, got $($first.Value) + $($count.Value)"
  }
 }
@@ -328,7 +328,15 @@ function Test-JohtoRange($expected){
  $modes=@($w.Controls|Where-Object {$_.GetType().Name -eq 'ModeButton'}|Sort-Object Left)
  foreach($mode in 1,0){
   $click.Invoke($modes[$mode],@([EventArgs]::Empty))
-  Assert-FrameRange $expected 1
+  $choice=Get-Widget 'johtoMode4'
+  if((Test-LocalVisibility $choice) -ne ($mode -eq 1)){throw "Wrong Johto mode visibility $code"}
+  if($mode -eq 1){
+   $choice.SelectedIndex=0
+   Assert-FrameRange $expected 1 $false
+   $choice.SelectedIndex=1
+   Assert-FrameRange ($expected+1) 1000
+   $choice.SelectedIndex=0
+  }else{Assert-FrameRange $expected 1}
   if($table.RowCount){throw "$code restored another starter's results"}
  }
 }
@@ -349,6 +357,7 @@ function Test-JohtoTransfer($expected){
   $bounds[1,$k].Value=$iv
  }
  foreach($size in 1,3){
+  if($size -eq 3){(Get-Widget 'johtoMode4').SelectedIndex=1}
   $start=if($size -eq 1){$expected}else{[Math]::Max(0,$expected-1)}
   (Get-Widget 'first').Value=$start
   (Get-Widget 'count').Value=$size
@@ -435,6 +444,53 @@ function Test-JohtoFrames($index,$expected){
    $size=[Windows.Forms.TextRenderer]::MeasureText($live.Text,$live.Font,[Drawing.Size]::new(273,999),[Windows.Forms.TextFormatFlags]::WordBreak)
    if($size.Height -gt 60){throw "Clipped Johto frame text: $($live.Text)"}
   }
+  # The preview uses all three lines and must survive polling with an empty party.
+  $data=$window.GetField('data',$f).GetValue($w)
+  $ivs=$window.GetMethod('PartyIvs',$sf).Invoke($null,@($data[5]))
+  $trio=[string[]]@('152 882581983 5 192635967','155 4099510408 5 293558082','158 2631324977 5 330353817')
+  $trio[$index]="$($data[2]) $($data[1]) 5 $ivs"
+  $window.GetField('machineSeed',$f).SetValue($w,$start)
+  $window.GetField('machineOwner',$f).SetValue($w,[uint32]3050217609)
+  $window.GetField('machinePreview',$f).SetValue($w,$trio)
+  $seedField.SetValue($ds,$jump.Invoke($null,@([uint64]$start,[uint32]12,$false)))
+  $refresh.Invoke($w,$null)
+  $refresh.Invoke($w,$null)
+  $matched=if($english){'Matched'}else{'已命中'}
+  if((Get-Widget 'run').Enabled -or !(Get-Widget 'status').Text.StartsWith($matched) -or
+    $live.Text.Split([char]10).Length -ne 3 -or !$live.Text.Contains($data[1].ToString('X8'))){
+   throw "Unexpected Johto preview $index : $($live.Text)"
+  }
+  foreach($label in $live,(Get-Widget 'guide'),(Get-Widget 'status')){
+   $width=if($label -eq (Get-Widget 'guide')){129}else{273}
+   $height=if($label -eq $live){60}elseif($width -eq 129){102}else{36}
+   $size=[Windows.Forms.TextRenderer]::MeasureText($label.Text,$label.Font,[Drawing.Size]::new($width,999),[Windows.Forms.TextFormatFlags]::WordBreak)
+   if($size.Height -gt $height){throw "Clipped Johto preview $width x $height : $($label.Text)"}
+  }
+  # Matching the shiny PID alone must not certify the wrong IVs. Keep
+  # the whole trio visible, and never offer a second A on the machine.
+  $valid=$trio[$index]
+  try{
+   $trio[$index]="$($data[2]) $($data[1]) 5 $($ivs -bxor 1)"
+   $refresh.Invoke($w,$null)
+   $miss=if($english){'Missed'}else{'未命中'}
+   if((Get-Widget 'run').Enabled -or !(Get-Widget 'status').Text.StartsWith($miss) -or
+     $live.Text.Split([char]10).Length -ne 3){throw "Incorrect IVs accepted for $code / $index"}
+  }finally{$trio[$index]=$valid}
+  # A user may pick any starter. An alternate choice must not validate the target.
+  $party=$session.GetField('Members',$f).GetValue($ds)
+  $original=$party[2]
+  try{
+   $party[2]=$trio[($index+1)%3]+(' 0'*25)+' 3050217609'
+   $refresh.Invoke($w,$null)
+   $different=if($english){'Different result selected'}else{'已选择其他结果'}
+   if((Get-Widget 'run').Enabled -or (Get-Widget 'status').Text -ne $different){throw 'Alternate choice confirmed the target'}
+   $party[2]=$trio[$index]+(' 0'*25)+' 3050217609'
+   $refresh.Invoke($w,$null)
+   if((Get-Widget 'run').Enabled -or (Get-Widget 'status').Text -ne $window.GetProperty('VerifiedText',$f).GetValue($w,$null)){throw 'Chosen starter did not verify'}
+  }finally{$party[2]=$original}
+  $seedField.SetValue($ds,[uint64]$start)
+  $refresh.Invoke($w,$null)
+  if(!(Get-Widget 'run').Enabled -or !$live.Text.EndsWith($trigger)){throw 'Preview persisted across restore'}
   if($index -eq 2){
    # Real IPGJ snapshot after one extra advance and opening the machine.
    # The MT buffer has changed, but the initial Seed and frame are recoverable.
@@ -452,6 +508,237 @@ $topPixels=$window.GetMethod('TopPixels',$sf)
 # a top and bottom screen (256 x 192 x 4). The button outlines animate.
 $match=$window.GetMethod('IsBwChoice',$sf)
 $observations=(Get-Content -Raw -Encoding UTF8 tests/nds-scenes.json|ConvertFrom-Json).PSObject.Properties.Name
+function Test-GiftPrompts4 {
+ $terrain=Get-Widget 'terrain'
+ $categories=$window.GetField('categories',$f).GetValue($w)
+ $check=$window.GetMethod('AtGiftText4',$sf)
+ $daytime=$window.GetMethod('TvDaytime4',$sf)
+ foreach($hour in 0,3,4,19,20,23){
+  if($daytime.Invoke($null,@($hour)) -ne ($hour -in 4,19)){throw "Incorrect TV time $hour"}
+ }
+ $siblings=@{}
+ if($code.StartsWith('IP')){
+  $readerType=$a.GetType('PartyReader')
+  $reader=$readerType.GetConstructors($f)[0].Invoke((,$code))
+  $pending=$readerType.GetMethod('ManaphyPending4',$f)
+  $ram=[byte[]]::new(0x400000)
+  $profile=$readerType.GetField('profiles',$f).GetValue($reader)[$code]
+  if($pending.Invoke($reader,(,$ram))){throw "Missing save accepted $code"}
+  [BitConverter]::GetBytes([int]0x2200000).CopyTo($ram,($profile[3]-0x2000000))
+  $firstGift=0x200000+0x10+0x9e3c
+  if($pending.Invoke($reader,(,$ram))){throw "Empty delivery accepted $code"}
+  $ram[$firstGift+7*260]=7
+  if(!$pending.Invoke($reader,(,$ram))){throw "Last delivery slot missed $code"}
+  $ram[$firstGift]=3
+  if($pending.Invoke($reader,(,$ram))){throw "Earlier gift ignored $code"}
+  $bill=$readerType.GetMethod('BillReady4',$f)
+  if($bill.Invoke($reader,(,$ram))){throw "Eevee accepted outside Bill's house $code"}
+  [BitConverter]::GetBytes([int]203).CopyTo($ram,0x201244)
+  if(!$bill.Invoke($reader,(,$ram))){throw "Eevee not available $code"}
+  $ram[0x200010+0x10c4+18]=32
+  if($bill.Invoke($reader,(,$ram))){throw "Eevee already received $code"}
+  $prize=$readerType.GetMethod('GameCornerPrize4',$f)
+  $jp=$code.EndsWith('J')
+  $msg=if($jp){11}else{4}
+  $room=if($jp){183}else{536}
+  $ram[0x200df8]=63
+  [byte[]]$context=0,2,2,0,73,243,30,2,3,16,0,2
+  [byte[]]$scriptBytes=45,0,$msg,73,0,67,6,137,0,2,64,15,0,0,0,0,0,0,0,12,128
+  $context.CopyTo($ram,0x2000)
+  $scriptBytes.CopyTo($ram,0x1000)
+  if($prize.Invoke($reader,(,$ram))){throw "Accepted wrong counter $code"}
+  [BitConverter]::GetBytes([int]$room).CopyTo($ram,0x201244)
+  [BitConverter]::GetBytes([int]382).CopyTo($ram,0x201244)
+  $ram[0x1002]=13
+  foreach($id in 122,133,137,63,147,0){
+   $ram[0x200df8]=$id
+   if($prize.Invoke($reader,(,$ram)) -ne $(if($id -in 122,133,137){$id}else{0})){throw "Incorrect Celadon prize $id $code"}
+  }
+  $ram[0x1002]=$msg
+  [BitConverter]::GetBytes([int]$room).CopyTo($ram,0x201244)
+  foreach($id in 63,23,27,147,0,133){
+   $ram[0x200df8]=$id
+   $allowed=$id -in 63,147 -or ($id -eq 23 -and $code.StartsWith('IPK')) -or ($id -eq 27 -and $code.StartsWith('IPG'))
+   if($prize.Invoke($reader,(,$ram)) -ne $(if($allowed){$id}else{0})){throw "Incorrect prize $id $code"}
+  }
+  $ram[0x200df8]=63
+  $context.CopyTo($ram,0x3000)
+  if($prize.Invoke($reader,(,$ram))){throw "Accepted ambiguous script $code"}
+  $ram[0x3001]=0
+  $ram[0x100b]=14
+  if($prize.Invoke($reader,(,$ram))){throw "Accepted wrong prize level $code"}
+ }
+ if($code -in 'CPUJ','CPUE','ADAJ','ADAE','APAJ','APAE'){
+  $readerType=$a.GetType('PartyReader')
+  $reader=$readerType.GetConstructors($f)[0].Invoke((,$code))
+  $readRoamer=$readerType.GetMethod('SinnohRoamer',$f)
+  $ram=[byte[]]::new(0x400000)
+  $pt=$code.StartsWith('CPU')
+  $early=$code -eq 'ADAJ' -and $header[30] -eq 0
+  if($early){$ram[0x3ffe6c]=12}
+  $profileKey=if($early){"$code*"}else{$code}
+  $profile=$readerType.GetField('profiles',$f).GetValue($reader)[$profileKey]
+  [BitConverter]::GetBytes([int]0x2200000).CopyTo($ram,($profile[3]-0x2000000))
+  $base=0x200000+$profile[4]
+  $location=if($pt){$base+0x1208}else{$base+0x11c4}
+  $slot=if($pt){$base+0x7f7c}else{$base+0x732c}
+  foreach($dexId in 481,488){
+   $mapId=if($dexId -eq 481){313}else{261}
+   if($null -ne $readRoamer.Invoke($reader,@($ram,[uint32]$dexId))){throw "Wrong map accepted $code"}
+   [BitConverter]::GetBytes([int]$mapId).CopyTo($ram,$location)
+   if($readRoamer.Invoke($reader,@($ram,[uint32]$dexId)) -ne '-'){throw "Not ready $code"}
+   [BitConverter]::GetBytes([uint16]$dexId).CopyTo($ram,($slot+12))
+   $ram[$slot+4]=32
+   $ram[$slot+8]=42
+   $ram[$slot+18]=1
+   if($null -ne $readRoamer.Invoke($reader,@($ram,[uint32]$dexId))){throw "Incomplete release accepted $code"}
+   $ram[$slot+16]=50
+   if($readRoamer.Invoke($reader,@($ram,[uint32]$dexId)) -ne "$dexId 42 50 32"){throw "Bad release $code"}
+   $slot+=20
+  }
+   $pending=$readerType.GetMethod('ManaphyPending4',$f)
+   $firstGift=if($pt){$base-0x78+0xb5c0}else{$base-0x74+0xa7fc}
+   if($pending.Invoke($reader,(,$ram))){throw "Empty gift accepted $code"}
+   $ram[$firstGift+260]=7
+   if(!$pending.Invoke($reader,(,$ram))){throw "Pending Manaphy missed $code"}
+   $ram[$firstGift]=3
+   if($pending.Invoke($reader,(,$ram))){throw "Earlier item ignored $code"}
+  if($pt){
+   $ready=$readerType.GetMethod('BirdSequenceReady',$f)
+   $start=$base-0x78
+   [BitConverter]::GetBytes([int]82).CopyTo($ram,$location)
+   $extra=$readerType.GetMethod('BirdExtraAdvances',$f)
+   foreach($sample in @(@('479A0EA0',145),@('F5BE05B2',144))){
+    $liveSeed=[Convert]::ToUInt32($sample[0],16)
+    if($extra.Invoke($reader,@($ram,[uint32]$sample[1],$liveSeed)) -ne 1){throw "Incorrect extra advances $code"}
+   }
+   # First draw repeats route index 0. Force the next draw (index 9) to repeat the previous map.
+   [BitConverter]::GetBytes([int]354).CopyTo($ram,($start+0x7ff0))
+   if($extra.Invoke($reader,@($ram,[uint32]145,[uint32]0x479A0EA0)) -ne 2){throw "Missed consecutive redraws $code"}
+   [BitConverter]::GetBytes([int]0).CopyTo($ram,($start+0x7ff0))
+   $rng=[Convert]::ToUInt32('C40D71C6',16)
+   foreach($bird in 144,145,146){
+    if(!$ready.Invoke($reader,@($ram,[uint32]$bird,$rng))){throw "Incorrect bird sequence $code"}
+   }
+   # On this Seed the first route draw is 356, the second is index 2.
+   [BitConverter]::GetBytes([int]356).CopyTo($ram,($start+0x7ff0))
+   if($ready.Invoke($reader,@($ram,[uint32]145,$rng)) -or !$ready.Invoke($reader,@($ram,[uint32]146,$rng))){throw "Missed first redraw $code"}
+   [BitConverter]::GetBytes([int]0).CopyTo($ram,($start+0x7ff0))
+   $ram[$start+0x8070]=2
+   if($ready.Invoke($reader,@($ram,[uint32]144,$rng)) -or !$ready.Invoke($reader,@($ram,[uint32]145,$rng))){throw "Missed second redraw $code"}
+   $ram[$start+0x8070]=0
+   $ram[$start+0x8042]=1
+   if($ready.Invoke($reader,@($ram,[uint32]146,$rng))){throw "Accepted active bird $code"}
+   $ram[$start+0x8042]=0
+   $ram[$start+0xfff]=2
+   if($ready.Invoke($reader,@($ram,[uint32]146,$rng))){throw "Accepted repeat event $code"}
+  }
+  $missing=$window.GetMethod('MissingTitan4',$sf)
+  foreach($idAbsent in 0,377,378,379){
+   $slots=[string[]]@('0','0','408 1','377 1','378 1','379 1','-','-','-')
+   $count=4
+   if($idAbsent){
+    $slots[$idAbsent-374]='-'
+    $slots[8]="$idAbsent 1"
+    if($missing.Invoke($null,@($slots,4)) -ne 0){throw "Partial party reported missing $idAbsent"}
+    $slots[$idAbsent-374]=$slots[5]
+    $slots[5]="$idAbsent 1"
+    $count=3
+   }
+   if($missing.Invoke($null,@($slots,$count)) -ne $idAbsent){throw "Incorrect missing titan $idAbsent"}
+  }
+ }
+ if($code -in 'CPUJ','CPUE'){
+  $ruins=$window.GetMethod('CheckRuins4',$sf)
+  foreach($target in 377,378,379){
+   foreach($map in 587..592){
+    foreach($state in 0,127,260,270,280,290){
+     $warning=$ruins.Invoke($null,@([int]$map,[uint32]$target,[int]$state))
+     $ready=$map -eq (588+2*(379-$target)) -and $state -in 260,270
+     if([bool]$warning -eq $ready){throw "Incorrect ruins guard $code $target $map $state"}
+    }
+   }
+  }
+  $checkRift=$window.GetMethod('CheckRift4',$sf)
+  foreach($target in 483,484){
+   foreach($map in -1,215,220,221,584,585){
+    $warning=$checkRift.Invoke($null,@([int]$map,[uint32]$target,$false))
+    if($map -in 584,585 -and !$checkRift.Invoke($null,@([int]$map,[uint32]$target,$true))){throw "Used rift accepted $code $map"}
+    $wrong=($map -in 220,221) -or ($map -eq 584 -and $target -eq 484) -or ($map -eq 585 -and $target -eq 483)
+    if([bool]$warning -ne $wrong){throw "Unexpected rift warning $code $target $map"}
+   }
+  }
+ }
+ $cries=@{}
+ $terrain.SelectedIndex=$categories.IndexOf([uint32]5)
+ $ids=$window.GetField('dex',$f).GetValue($w)
+ $templates=$window.GetField('templates',$f).GetValue($w)
+ for($i=0;$i -lt $ids.Count;$i++){
+  if($ids[$i] -ne 487){continue}
+  $form=if($templates[$i] -in 15,32){if($english){'Origin'}else{'起源形态'}}else{if($english){'Altered'}else{'别种形态'}}
+  if(!$species.Items[$i].EndsWith(" ($form)")){throw "Wrong Giratina form $code $i"}
+ }
+ $prefix="$code/static-$($header[30])-"
+ foreach($path in $observations){
+  if(!$path.StartsWith($prefix) -or $path.Substring($prefix.Length) -notmatch '^([1234567])-(\d+)-(\d+)$'){continue}
+  $category=[uint32]$Matches[1];$template=[uint32]$Matches[2];$id=[uint32]$Matches[3]
+  $terrain.SelectedIndex=$categories.IndexOf($category)
+  $species.SelectedIndex=$window.GetField('templates',$f).GetValue($w).IndexOf($template)
+  $key=$window.GetMethod('StaticSceneKey',$f).Invoke($w,$null)
+  $image=$window.GetMethod('StaticSceneImage',$f).Invoke($w,$null)
+  $aide=$code.StartsWith('IP') -and $id -eq 175
+  $height=if($aide){384}else{192}
+  if(!$image -or "$code/$key" -ne $path -or $image.Width -ne 256 -or $image.Height -ne $height -or
+     !$offsets.ContainsKey($path) -or $offsets[$path] -ne $(if($id -in 144,145,146){(146-$id)*5}else{0})){throw "Wrong reference $path"}
+  $pixels=$topPixels.Invoke($null,(,$image))
+  if($aide){
+   $yes=$window.GetMethod('AideYes4',$sf)
+   foreach($picture in $image,(Get-Widget 'aideRepeat4')){
+    $bottom=$picture.Clone([Drawing.Rectangle]::new(0,192,256,192),$picture.PixelFormat)
+    try{$raw=$topPixels.Invoke($null,(,$bottom))}finally{$bottom.Dispose()}
+    $buffer=[byte[]]::new(256*192*4)
+    [Buffer]::BlockCopy($raw,0,$buffer,0,$buffer.Length)
+    if(!$yes.Invoke($null,(,$buffer))){throw "Aide Yes rejected $path"}
+    [Array]::Clear($buffer,52*256*4,256*4)
+    if($yes.Invoke($null,(,$buffer))){throw "Missing Yes accepted $path"}
+   }
+   continue
+  }
+  if($id -in 377,378,379,425,442,480,482,483,484,485,486,487,491,492,481,488,144,145,146){
+   $cry=$window.GetMethod('Cry4',$sf)
+   foreach($other in $cries.Values){
+    if($id -in 144,145,146 -and $other.id -in 144,145,146){continue}
+    if($cry.Invoke($null,@($other.pixels,$pixels,[uint32]$id)) -or $cry.Invoke($null,@($pixels,$other.pixels,[uint32]$other.id))){
+     throw "Accepted another cry $path $($other.path)"
+    }
+   }
+   $cries[$path]=@{id=$id;pixels=$pixels;path=$path}
+   if(!$cry.Invoke($null,@($pixels,$pixels,[uint32]$id)) -or $cry.Invoke($null,@([int[]]::new(256*192),$pixels,[uint32]$id))){throw "Invalid cry $path"}
+   continue
+  }
+  if($category -eq 2 -and $code.StartsWith('IP') -and $id -eq 133){
+   $fixed=$window.GetMethod('SameRegion',$sf)
+   if(!$fixed.Invoke($null,@($pixels,$pixels,16,153,216,31,4)) -or
+       $fixed.Invoke($null,@([int[]]::new(49152),$pixels,16,153,216,31,4))){throw "Incorrect Bill dialogue $path"}
+   continue
+  }
+  if(!$check.Invoke($null,@($pixels,$pixels,$category,$id))){throw "Rejected gift $path"}
+  $wrong=$pixels.Clone()
+  [Array]::Clear($wrong,153*256,31*256)
+  if($check.Invoke($null,@($wrong,$pixels,$category,$id))){throw "Accepted missing dialogue $path"}
+  if($category -ne 3 -and ($category -eq 1 -or $id -in 133,137,479)){
+   $rename=$pixels.Clone()
+   for($y=153;$y -lt 168;$y++){[Array]::Clear($rename,$y*256+16,15)}
+   if(!$check.Invoke($null,@($rename,$pixels,$category,$id))){throw "Trainer name rejected $path"}
+   foreach($other in $siblings.Keys){
+    if($check.Invoke($null,@($siblings[$other],$pixels,$category,$id)) -or
+       $check.Invoke($null,@($pixels,$siblings[$other],$category,[uint32]$other))){throw "Accepted wrong gift $path $other"}
+   }
+   $siblings[$id]=$pixels
+  }
+ }
+ $terrain.SelectedIndex=0
+}
 $stream=[IO.File]::OpenRead("$PSScriptRoot\nds_bw\choice-frames.gz")
 $gzip=[IO.Compression.GZipStream]::new($stream,[IO.Compression.CompressionMode]::Decompress)
 $reader=[IO.BinaryReader]::new($gzip)
@@ -473,15 +760,25 @@ try{
  }
  if($gzip.ReadByte() -ne -1){throw 'Extra BW sample'}
 }finally{$reader.Dispose();$gzip.Dispose();$stream.Dispose()}
-$menu=$a.GetType('Pilot+FieldWindow+ContinuePlan4').GetMethod('ContinueSelected',$sf)
-foreach($fixture in Get-ChildItem tests/fixtures/lake -Filter '*.png'){
- $image=[Drawing.Image]::FromFile($fixture.FullName)
- try{
-  $pixels=$topPixels.Invoke($null,(,$image))
-  if($menu.Invoke($null,(,$pixels)) -ne $fixture.Name.StartsWith('continue')){
-   throw "Wrong menu recognition $($fixture.Name)"
+function Test-ContinueMenu {
+ $menu=$a.GetType('Pilot+FieldWindow+ContinuePlan4').GetMethod('ContinueSelected',$sf)
+ # IPKJ and IPGJ produced byte-identical captures at Continue. Only the lower
+ # screen shows the selected save. The upper screen and title must not pass.
+ foreach($set in 'lake','johto'){
+  $isJohto=$set -eq 'johto'
+  $names=if($isJohto){'continue.png','upper.png','title.png'}else{
+   (Get-ChildItem "$PSScriptRoot/fixtures/lake" -Filter '*.png').Name
   }
- }finally{$image.Dispose()}
+  foreach($name in $names){
+   $image=[Drawing.Image]::FromFile("$PSScriptRoot/fixtures/$set/$name")
+   try{
+    $pixels=$topPixels.Invoke($null,(,$image))
+    if($menu.Invoke($null,@($pixels,$isJohto)) -ne $name.StartsWith('continue')){
+     throw "Wrong menu recognition $set/$name English=$english"
+    }
+   }finally{$image.Dispose()}
+  }
+ }
 }
 foreach($english in $false,$true){
  # UI.English is static readonly. Use fresh JIT code for each language.
@@ -491,6 +788,7 @@ foreach($english in $false,$true){
  $session=$a.GetType('Pilot+DsSession')
  $topPixels=$window.GetMethod('TopPixels',$sf)
  $a.GetType("UI").GetField("English",$sf).SetValue($null,$english)
+ Test-ContinueMenu
  $pilot=[Activator]::CreateInstance($t)
  try{
   foreach($rom in Get-ChildItem $HeaderRoot -Recurse -Filter '*.nds'){
@@ -503,7 +801,7 @@ foreach($english in $false,$true){
    try{
     $species=Get-Widget 'species'
     if($species.Items.Count -lt 3){throw "$code missing starters"}
-    if($code.StartsWith('IP')){Assert-FrameRange 0 1}
+    if($code.StartsWith('IP')){Assert-FrameRange 0 1 $false}
     elseif(!$code.StartsWith('IR')){Assert-FrameRange 0 1000}
     if($code -eq 'APAJ'){
      $w.PerformLayout()
@@ -563,6 +861,7 @@ foreach($english in $false,$true){
      if($previous -and $matcher.Invoke($null,@($previous,$pixels))){throw "Accepted wrong starter $code $key"}
      $previous=$pixels
     }
+    if(!$code.StartsWith('IR')){Test-GiftPrompts4}
     if($code -match '^IR[AB]'){Test-RoamUI}
     if($code -match '^IR[DE]' -and ((Get-Widget 'roamTries') -or $window.GetField('categories',$f).GetValue($w).Contains([uint32]6))){
      throw "$code Black/White roamer controls leaked into B2W2"

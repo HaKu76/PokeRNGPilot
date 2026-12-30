@@ -38,9 +38,13 @@ local env=setmetatable({
  io={open=function(path,mode)
   if mode=="r" and not request then return end
   return {read=function()
+   -- First target cannot land on an even update. Keep the original
+   -- checkpoint and replay only once for the following reachable target.
+   if blue and request==true then request=2 return 30,advance(seed,105),12344,0,142010452,0,1,dex end
+   if blue and request==2 then request=3 return advance(seed,308),12345,0 end
    if rematch and request==true then request=2 return 30,advance(seed,dex==235 and 11 or 9),12344,0,142010452,0,1,dex end
    if rematch and request==2 then request=3 return advance(seed,dex==235 and 12 or 10),12345,0 end
-   if request==true then request=2 return 27,advance(seed,shuckle and 175 or blue and 308 or rai and 400 or vib and 92 or gra and 74 or ari and 80 or ledian and 88 or qwil and 504+qwil or trial==-5 and 16038 or trial==-2 and 608 or chain and 604 or gap and 800+gap or 80),12345,0,142010452,0,1,dex end end,
+   if request==true then request=2 return 27,advance(seed,shuckle and 175 or rai and 400 or vib and 92 or gra and 74 or ari and 80 or ledian and 88 or qwil and 504+qwil or trial==-5 and 16038 or trial==-2 and 608 or chain and 604 or gap and 800+gap or 80),12345,0,142010452,0,1,dex end end,
     write=function(_,line)if line:find(code) then header=line end end,close=function()end}
  end},
  ReadValue8=read,ReadValue16=read,ReadValue32=read,

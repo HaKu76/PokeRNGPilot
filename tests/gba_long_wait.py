@@ -41,3 +41,15 @@ for _,kind in ipairs({false,18}) do
 end
 """)
 print("Long waits, missed inputs and exact A OK")
+
+lua.execute("""
+function emu:currentFrame() return 1 end
+function advances() return 2 end
+current,preliminary,pair,attempt,left=3,4,5,6,0
+f={write=function(_,line) result=line end}
+for _,v in ipairs({{8,false,8,6},{31,false,8,-31},{10,false,8,-10},{10,18,10,6},{11,false,11,6},{-1,false,-1,6}}) do
+ stage,fieldKind=v[1],v[2] or nil
+""" + part("   local boosted=stage==31", "   if stage==1 or stage==5") + """
+ assert(result==string.format("1 2 3 4 5 %d %d 0\\n",v[3],v[4]))
+end
+""")

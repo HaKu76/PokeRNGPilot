@@ -71,7 +71,7 @@ int main(int argc,char** argv){
         const bool xd=qEnvironmentVariable("PRP_CODE").startsWith("GXX");
         for(auto key:{"ids","static","party","spot","capture"}){
             auto action=menu->findChild<QAction*>(key);
-            if(QByteArray(key)=="capture"&&qEnvironmentVariable("PRP_CODE")!="GC6J"){if(action)return app.exit(9);continue;}
+            if(QByteArray(key)=="capture"&&qEnvironmentVariable("PRP_CODE")!="GC6J"&&qEnvironmentVariable("PRP_CODE")!="GC6E"){if(action)return app.exit(9);continue;}
             if(!xd&&QByteArray(key)=="spot"){if(action)return app.exit(3);continue;}
             if(!action)return app.exit(4);
             action->trigger();

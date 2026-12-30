@@ -110,12 +110,15 @@ local function trainerFlags(save)
  end
  return "trainers "..table.concat(bytes)
 end
+local function emeraldRoamerMap()
+ return jp and 0x203b952 or 0x203bc86
+end
 local function overworld()
  local base=rs and block1 or read(block1)
  if base<0x02000000 or base>0x0203c000 then return end
  local addr=base+roamer
  local active=emu:read8(addr+0x13)==1
- local map=rs and (jp and 0x2038ffa or 0x2039302) or frlg and (jp and 0x203f322 or 0x203f3ae) or (jp and 0x203b952 or 0x203bc86)
+ local map=rs and (jp and 0x2038ffa or 0x2039302) or frlg and (jp and 0x203f322 or 0x203f3ae) or emeraldRoamerMap()
  local fish,x,y=-1,-1,-1
  if not frlg then
   fish=emu:read16(base+(rs and 0x2dd6 or 0x2e6a))
@@ -410,7 +413,7 @@ end
 local function eggMatches(pid)
  return pid==((rs or frlg) and goalPid&65535 or goalPid)
 end
--- Emerald Start menu task and Pok茅dex CB2, verified against the six ROM layouts.
+-- Emerald Start menu task and Pok鑼卍ex CB2, verified against the six ROM layouts.
 local dexRun
 local function beginRedraws(count)
  if not count or count==0 then return end
@@ -613,7 +616,7 @@ local function beforeRoll(goal,offset)
  for i=1,offset do goal=((goal-0x6073)*0xeeb9eb65)&0xffffffff end
  return goal
 end
--- Pok茅Finder's FRLGE advance is the state just before Random() supplies
+-- Pok鑼匜inder's FRLGE advance is the state just before Random() supplies
 -- the upper half of the trainer ID. Measure in RNG calls, not video frames.
 local function advanceSeed(v,steps)
  local mul,add=0x41c64e6d,0x6073
@@ -1674,6 +1677,16 @@ local function seedMenu(b,menu)
  -- start at the same Continue menu, even when launched from the title.
  if not menu or not emu:loadStateBuffer(menu,0) then finish(-3) return end
  b.base,b.menu,b.step=menu,menu,0
+ -- Only input timings are reusable. Always check the live seed after replay.
+ local cache=io.open(pilotSeedCache or dir.."seed-times.tsv","r")
+ if cache then
+  for line in cache:lines() do
+   local value,index=line:match("^(%d+)%s+(%d+)$")
+   value,index=tonumber(value),tonumber(index)
+   if value and value<65536 and b.mask:byte(value+1)==1 and index>0 and index<600000 then b.cached=index end
+  end
+  cache:close()
+ end
  local out=io.open(b.file..".tmp","wb")
  if out then out:write(menu) out:close() os.rename(b.file..".tmp",b.file) end
  emu:setKeys(2)
@@ -1691,6 +1704,13 @@ local hallExit={
   {32,105,20,2},{128,105,20,10},{32,105,15,10},{128,105,15,11},
   {128,20},{0,200}
 }
+local ferryMenu
+local ferryExit={table.unpack(hallExit)}
+for _,step in ipairs({
+ {32,6,12,25},{32,6,8,25},{128,6,8,33},{16,6,12,33},{64,28},{0,175},
+ {64,88,11,11},{32,88,8,11},{0,22},{64,2},{0,17}
+}) do ferryExit[#ferryExit+1]=step end
+local ferryDialog={{1,1},{0,125},{1,1},{0,280},{1,1},{0,125},{1,1},{0,175}}
 local function beginSeedBot(job,chain,species,manualFerry)
  local file=dir.."seed-"..job
  local m=io.open(file..".mask","rb")
@@ -1700,7 +1720,7 @@ local function beginSeedBot(job,chain,species,manualFerry)
  if chain and not fossilReady(read(block1),species) then stage=-24 return end
  start=emu:saveStateBuffer(0)
  if not start then finish(-3) return end
- seedBot={exitHall=chain and (manualFerry or species==401 or species==402 or species==406 or species==404 or species==405),chain=chain,file=file,mask=mask,index=0,step=0,owner=ids()}
+ seedBot={pier=manualFerry and species,exitHall=chain and (manualFerry or species==401 or species==402 or species==406 or species==404 or species==405),chain=chain,file=file,mask=mask,index=0,step=0,owner=ids()}
  stage,attempt,left=23,0,0
  if not frlg then
   local b=seedBot
@@ -1714,15 +1734,23 @@ local function seedBotFrame()
  local b=seedBot
  if b.exit then
   local _,l,x,y=overworld()
-  local step=hallExit[b.exit]
+  local step=(b.pier and ferryExit or hallExit)[b.exit]
+  if b.pier and not step and l==88 and x==8 and y==11 then
+   if b.menu==nil then
+    local sb=read(block1)
+    local ticket=({[407]=275,[408]=275,[410]=371,[249]=370,[250]=370,[151]=376})[b.pier]
+    b.menu=not not ferryMenu(sb,function(i) return emu:read8(sb+0x1270+(i>>3))&(1<<(i&7))~=0 end,ticket)
+   end
+   if b.menu then step=ferryDialog[b.exit-#ferryExit] end
+  end
   if not step then
-   if l~=6 or x~=23 or y~=25 then initial=b.origin finish(-25) return end
+   if (b.pier and (l~=88 or x~=8 or y~=11)) or (not b.pier and (l~=6 or x~=23 or y~=25)) then initial=b.origin finish(-25) return end
    left=b.target
    finish(32)
    if emu.pilotPause then emu:pilotPause() end
    return
   end
-  if step[3] and (l~=105 or b.tick>200) then initial=b.origin finish(-25) return end
+  if step[3] and (l~=step[2] or b.tick>240) then initial=b.origin finish(-25) return end
   if step[3] and x==step[3] and y==step[4] or not step[3] and b.tick>=step[2] then
    b.tick=0 b.exit=b.exit+1
    return seedBotFrame()
@@ -1801,25 +1829,37 @@ local function seedBotFrame()
  if namingTimer or attempt<=3 or attempt%256==0 or b.resume or hit then
   local log=io.open(dir.."seed-live.tsv","a")
   if log then
-   log:write(string.format("%08X\t%d\t%d\t%d\t%s\t%d\t%s\n",code,attempt,b.index//128,b.index%128,namingTimer and "----" or string.format("%04X",left),b.step-39,namingTimer and "timeout" or hit and "hit" or b.resume and "candidate-miss" or "miss"))
+   local width=b.index>=300000 and 2048 or 128
+   local pos=b.index%300000
+   log:write(string.format("%08X\t%d\t%d\t%d\t%s\t%d\t%s\n",code,attempt,pos//width,pos%width,namingTimer and "----" or string.format("%04X",left),b.step-39,namingTimer and "timeout" or hit and "hit" or b.resume and "candidate-miss" or "miss"))
    log:close()
   end
  end
- if hit then finish(24) return end
+ if hit then
+  local out=io.open(pilotSeedCache or dir.."seed-times.tsv","a")
+  if out then out:write(left,"\t",b.index,"\n") out:close() end
+  finish(24) return
+ end
  if b.resume then
   b.index,trial,b.menu=b.resume.index,b.resume.trial,b.resume.menu
   b.resume=nil
  elseif not b.checked then
-  local f=io.open(b.file..".hit","r")
-  if f then
-   local candidate=f:read("*n") f:close() os.remove(b.file..".hit") b.checked=true
-   if candidate and candidate>b.index and candidate<300000 then
+  local candidate=b.cached
+  b.cached=nil
+  if not candidate then
+   local f=io.open(b.file..".hit","r")
+   if f then
+    candidate=f:read("*n") f:close() os.remove(b.file..".hit") b.checked=true
+   end
+  end
+  if candidate and candidate>b.index and candidate<600000 then
     b.resume={index=b.index,trial=trial,menu=b.menu}
-    b.index,b.skip,b.step=candidate,candidate%128,-(candidate//128)
+    local width=candidate>=300000 and 2048 or 128
+    local pos=candidate%300000
+    b.index,b.skip,b.step=candidate,pos%width,-(pos//width)
     if not emu:loadStateBuffer(b.base,0) then finish(-3) return end
     if b.step==0 then emu:setKeys(2) end
     return
-   end
   end
  end
  b.index=b.index+1
@@ -2070,7 +2110,7 @@ local function cavePosition(species)
  return emu:read8(obj+24)&15==2 and 3 or 2
 end
 -- The ordinary ferry menu starts on Exit. All seven entries use a scrolling list starting at Slateport.
-local function ferryMenu(save,flag,destination)
+ferryMenu=function(save,flag,destination)
  if not flag(0x864) or flag(0x38c) then return end
  local items={}
  for j=0,29 do items[emu:read16(save+0x5d8+j*4)]=true end
@@ -2153,10 +2193,17 @@ local function towerEntry()
  if emu:read8(party+84)<40 then return 4 end
  return 0
 end
+-- Birth Island and Navel Rock share a layout and tile. Check the actual map too.
+local function atPier(r,save,l,x,y)
+ local a=r.arrival
+ local map=({[275]=2330,[370]=17178,[371]=15130,[376]=14362})[r.ticket]
+ return l==a[1] and x==a[2] and y==a[3] and emu:read16(save+4)==map
+end
 local function paintingRoute(site,segment)
+ local landed=segment==3 and site==1 and fieldRoutes[speciesId*10+1] and fieldRoutes[speciesId*10+1].ticket
  local climb=speciesId==406 and site==1 and segment==2
  local _,layout,x,y=overworld()
- if prefix~=0x455042 or emu:read8(0x080000bc)~=0 or (not climb and (layout~=105 or x~=23 or y~=2)) or slot<1 then return end
+ if prefix~=0x455042 or emu:read8(0x080000bc)~=0 or (not climb and not landed and (layout~=105 or x~=23 or y~=2)) or slot<1 then return end
  local save=read(block1)
  local function flag(id) return emu:read8(save+0x1270+(id>>3))&(1<<(id&7))~=0 end
  local id=speciesId*10+site
@@ -2166,7 +2213,9 @@ local function paintingRoute(site,segment)
  local wynaut=speciesId==360
  local fossil=speciesId==388 or speciesId==390
  if r then
-  if climb then
+  if landed then
+   if not atPier(r,save,layout,x,y) then return end
+  elseif climb then
    if towerEntry()~=0 then return end
   elseif not routeReady(id,save,flag) or left<r.frames then return end
  elseif fossil then
@@ -2181,9 +2230,12 @@ local function paintingRoute(site,segment)
   if not leadTravelMoves() or pokemon(party)=="-" then return end
  end
  local path={}
- if not climb then for _,p in ipairs(hallExit) do path[#path+1]=p end end
+ if not climb and not landed then for _,p in ipairs(hallExit) do path[#path+1]=p end end
  if not climb and (not r or r.mode~="walk") then
-  for _,p in ipairs({{8,1,6,23,25},{0,29},{1,1},{0,79},{1,1},{0,29},{128,1},{0,9},{1,1},{0,119}}) do path[#path+1]=p end
+  path[#path+1]={8,1,6,23,25}
+  path[#path+1]={0,29}
+  path[#path+1]={0,0,partyMenu=true}
+  for _,p in ipairs({{1,1},{0,79},{1,1},{0,29},{128,1},{0,9},{1,1},{0,119}}) do path[#path+1]=p end
  end
  local route=r and r.path or voltorb and {
   -- Mauville, Surf under Cycling Road, unlocked door, blue then green.
@@ -2218,7 +2270,7 @@ local function paintingRoute(site,segment)
  local function append(steps)
   for _,step in ipairs(steps) do path[#path+1]=step end
  end
- if r and r.ticket then
+ if r and r.ticket and not landed then
   local direction,presses=ferryMenu(save,flag,r.ticket)
   if not direction then return end
   append({
@@ -2280,7 +2332,23 @@ local function paintingRoute(site,segment)
   left=remaining
   while path[i] do
    local p=path[i]
-   if p[4] and p[5]==nil then
+   if p.partyMenu then
+    -- sStartMenuCursorPos, action count and action IDs. Read after opening:
+    -- the cursor survives closing the menu, but resets on a cold boot.
+    local addr=jp and 0x20372ae or 0x203760e
+    local count=emu:read8(addr+1)
+    local cursor=emu:read8(addr)
+    if count>=6 and count<=8 and cursor<count and emu:read8(addr+1+count)==7 then
+     local first=emu:read8(addr+2)
+     local targetIndex=first==0 and 1 or 0
+     if emu:read8(addr+2+targetIndex)==1 and cursor~=targetIndex then
+      if t>=90 then routeFailure(i) return end
+      emu:setKeys(t%12==0 and (cursor<targetIndex and 128 or 64) or 0)
+      t=t+1 return
+     end
+     if t%12~=0 then emu:setKeys(0) t=t+1 return end
+    end
+   elseif p[4] and p[5]==nil then
     if l~=p[2] or t>200 then routeFailure(id==4061 and p[2]==16 and l~=16 and 10005 or i) return end
     if u~=p[3] or v~=p[4] then
      if (p[1]&32~=0 and (v~=p[4] or u<p[3])) or (p[1]&192~=0 and u~=p[3]) then routeFailure(i) return end
@@ -2416,6 +2484,7 @@ local function update()
       elseif k==31 then
        local r=fieldRoutes[speciesId*10+(specie or 1)]
        local minimum=r and r.frames or speciesId==100 and (specie==3 and 7500 or specie==2 and 7000 or 6000) or speciesId==360 and 2600 or speciesId==398 and 3000 or 4500
+       if job==3 and r and r.ticket then minimum=r.frames-3000 end
        delivery=(source==1 or source==2 and (r or speciesId==100)) and key==((speciesId==250 or speciesId==404 or speciesId==405) and 64 or 1) and left>=minimum and paintingRoute(specie or 1,job)
        if delivery then left=distance(origin,target) stage=31 else finish(speciesId==406 and -26 or -21) end
       else stage=8 end
@@ -2517,21 +2586,14 @@ local function update()
    -- Reserve 65536 for a confirmed TID 00000. Zero means not generated.
    if stage<0 and frlg then trackSeed() end
    local preliminary=rs and (trainerReady(pair) and 1 or 0) or (namedTid==0 and 65536 or namedTid or 0)
-   -- Existing mGBA binaries boost phase 8. Reserve -31 in the attempt
-   -- field so the desktop can distinguish travel from waiting for input.
-   f:write(string.format("%d %d %d %d %d %d %d %d\n",emu:currentFrame(),advances(),seed(),preliminary,pair,stage==31 and 8 or stage,stage==31 and -31 or attempt,left))
+   -- mGBA boosts phase 8. Preserve the actual phase for the desktop
+   -- while travelling or waiting for a static encounter after the input.
+   local boosted=stage==31 or (stage==10 and not fieldKind)
+   f:write(string.format("%d %d %d %d %d %d %d %d\n",emu:currentFrame(),advances(),seed(),preliminary,pair,boosted and 8 or stage,boosted and -stage or attempt,left))
    if stage==1 or stage==5 or stage==23 then f:close() return end
    local count=emu:read8(countAddress)
    local ours=count>0 and count<=6 and pokemon(party+100*(count-1)) or "-"
    f:write(ours.."|"..pokemon(enemy).."\n")
-   local home=rs and block1 or read(block1)
-   if home>=0x02000000 and home<0x0203ce00 then
-    local addr=home+roamer
-    if emu:read8(addr+19)==1 then
-     local iv=read(addr)&((rs or frlg) and 255 or 0x3fffffff)
-     f:write(string.format("roamer %d %d %d %d 0 0 0 0 0 0\n",emu:read16(addr+8),read(addr+4),emu:read8(addr+12),iv))
-    end
-   end
    if now>=check then
     check=now+0.3
     local flag=io.open(dir.."team","r")
@@ -2550,7 +2612,7 @@ local function update()
      own,foe=emu:read16(mons-22),emu:read16(mons-20)
     elseif battlers==2 and battleResult==0 and read(flagsAddr)&0x8b==0x80
      and emu:read16(mons-20)==0 and emu:read16(mons+88)>0 and read(mons+88+0x48)==read(enemy) then
-     -- The Safari trainer can face a wild Pok茅mon without sending out a lead.
+     -- The Safari trainer can face a wild Pok鑼卪on without sending out a lead.
      foe=0
     end
     local partner,right=-1,-1
@@ -2576,7 +2638,7 @@ local function update()
     end
     f:write(opponent.."\n"..own.." "..badges..bag.."\n")
     -- Ironmon Battle.updateTrackedInfo: until the Silph Scope reveals a
-    -- Pok茅mon Tower ghost, only the tracker masks it. RNG tools need the raw row.
+    -- Pok鑼卪on Tower ghost, only the tracker masks it. RNG tools need the raw row.
     if frlg and opponent~="-" and read(flagsAddr)&0xa000==0x8000 then
      local level=emu:read8(enemy+100*foe+84)
      if level>=1 and level<=100 then f:write("ghost-foe "..level.."\n") end
@@ -2618,8 +2680,24 @@ local function update()
     if opponent~="-" or second~="-" then f:write(trainerParty()) end
     if badges>=0 then f:write(trainerFlags(save).."\n") end
    end
+   -- Keep rows 3-10 fixed for the party, opponent and bag. Tagged records follow.
+   local home=rs and block1 or read(block1)
+   if home>=0x02000000 and home<0x0203ce00 then
+    local addr=home+roamer
+    if emu:read8(addr+19)==1 then
+     local iv=read(addr)&((rs or frlg) and 255 or 0x3fffffff)
+     f:write(string.format("roamer %d %d %d %d 0 0 0 0 0 0\n",emu:read16(addr+8),read(addr+4),emu:read8(addr+12),iv))
+    end
+   end
    if tracking or not frlg then
     local info,layout,px,py,flash=overworld()
+    if info and not (rs or frlg) then
+     -- History[1] becomes the excluded history[2] on the next transition.
+     local map=emeraldRoamerMap()
+     if emu:read16(map-6)==emu:read16(read(block1)+4) then
+      f:write("roam-prev "..emu:read16(map-4).."\n")
+     end
+    end
     if info then f:write(info.."\nlayout "..layout.."\nplayer-tile "..px.." "..py.." "..flash.."\n") end
    end
    if not (rs or frlg) then
@@ -2639,7 +2717,9 @@ local function update()
       local loc=emu:read16(sb+0x140a)
       f:write("kyogre-position "..cavePosition(404).."\ngroudon-position "..cavePosition(405).."\n")
       if loc>=1 and loc<=16 and emu:read16(sb+0x140e)==0 then f:write("weather-route "..loc.." "..emu:read16(sb+0x140c).."\n") end
+      local _,layout,px,py=overworld()
       for id,r in pairs(fieldRoutes) do
+       if r.ticket and atPier(r,sb,layout,px,py) then f:write("landed "..id.."\n") end
        if routeReady(id,sb,has) then f:write("travel "..id.."\n") end
       end
      end

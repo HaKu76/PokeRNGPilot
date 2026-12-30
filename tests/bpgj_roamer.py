@@ -5,6 +5,7 @@ with tempfile.TemporaryDirectory(dir='work') as tmp:
  d=Path(tmp).resolve()
  shutil.copytree('dist/mGBA',d,dirs_exist_ok=True)
  for src,t in [('roms/Pokemon Leaf Green Version(JP).gba','test.gba'),('dist/states/GBA/Pokemon Leaf Green Version(JP).ss2','state'),('dist/saves/GBA/Pokemon Leaf Green Version(JP).sav','test.sav')]:shutil.copyfile(src,d/t)
+ (d/'team').touch()
  lua=Path('scripts/emerald_native.lua').read_text(encoding='utf8')
  driver="""
 local tick=0
@@ -36,5 +37,7 @@ end)
   output=(d/'trace').read_text()
   print(output)
   assert output.startswith("11 2 ")
-  assert "roamer 245 " in (d/'frame').read_text()
+  rows=(d/'frame').read_text().splitlines()
+  assert any(line.startswith("roamer 245 ") for line in rows[10:]),rows[:11]
+  assert rows[2].split()[0].isdigit() and -1<=int(rows[9].split()[0])<=5,rows[:11]
  finally:p.kill();p.wait()

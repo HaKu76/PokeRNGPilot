@@ -54,6 +54,10 @@ $timer.add_Tick({
   foreach($name in $asm.GetManifestResourceNames()){
    if($name -notlike 'guides/*'){continue}
    $path=[IO.Path]::GetFullPath("assets/"+$name)
+   if($name -match '/(tower-entry|pier-[^/]+)\.png$'){
+    if($found[$path]){throw "Automation image in reference: $name"}
+    continue
+   }
    if(!$found[$path]){throw "Missing $name"}
   }
   if($emerald.Count -ne 3){throw "Missing Emerald starter images"}

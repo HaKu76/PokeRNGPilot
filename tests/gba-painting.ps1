@@ -137,8 +137,12 @@ try{
   if(!$t.GetField("caveTravel",$f).GetValue($p)){throw "Missing manual handoff"}
   if($island){
    $t.GetField("startPaintingTrip",$f).GetValue($p).Invoke()
+   if(Test-Path (Join-Path $dir request)){throw 'Departed before landing'}
+   $t.GetField('latestGbaReport',$f).SetValue($p,[string[]]@("landed $($Species*10+1)"))
+   $t.GetField("refreshTower",$f).GetValue($p).Invoke()
+   $t.GetField("startPaintingTrip",$f).GetValue($p).Invoke()
    $key=if($Species -eq 250){21064}else{21001}
-   if((Get-Content (Join-Path $dir request) -Raw) -ne "7 1993999137 4155959380 $Species $key $offset 49018"){throw "Wrong island trigger"}
+   if((Get-Content (Join-Path $dir request) -Raw) -ne "31 1993999137 4155959380 $Species $key $offset 49018 1 3"){throw "Wrong island trigger"}
   }
  }elseif(!$t.GetField("paintingTrip",$f).GetValue($p)){throw "Missing painting route"}
  if($Species -eq 406){

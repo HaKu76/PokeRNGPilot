@@ -47,7 +47,7 @@ end)
 """
 
 
-def check(rom, save, cancel, skipped_input=False):
+def check(rom, save, cancel, skipped_input=False, extended=False):
     binary = rom.read_bytes()
     assert binary[172:175] in (b"BPR",b"BPG")
     with tempfile.TemporaryDirectory() as tmp:
@@ -58,14 +58,14 @@ def check(rom, save, cancel, skipped_input=False):
         script = Path("scripts/emerald_native.lua").read_text(encoding="utf8")
         # BPRJ's second A at delay 52 can be ignored. Force foreground
         # execution past that input before allowing a success at delay 53.
-        probe = driver.replace("SECOND_A", "92" if skipped_input else "70")
+        probe = driver.replace("SECOND_A", "92" if skipped_input else "198" if extended else "70")
         (base/"Pilot.lua").write_text(f"local pilotDir=[[{base.as_posix()}/]]\n"+script+probe,encoding="utf8")
         info = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW,wShowWindow=0)
         proc = subprocess.Popen([str(base/"mGBA.exe"),"-C","fpsTarget=1800","-C","audioSync=0",
                                  "-C","videoSync=0","test.gba"],cwd=tmp,startupinfo=info,
                                 env=dict(os.environ,PRP_SESSION=tmp,SDL_AUDIODRIVER="dummy"))
         def wait(name):
-            end = time.monotonic()+15
+            end = time.monotonic()+(60 if extended else 15)
             while not (base/name).exists():
                 assert proc.poll() is None and time.monotonic()<end,(rom,name)
                 time.sleep(.01)
@@ -93,14 +93,21 @@ def check(rom, save, cancel, skipped_input=False):
                 return
             dll = c.CDLL(str(Path("dist/pilot_desktop.dll").resolve()))
             stop = c.CFUNCTYPE(c.c_int)(lambda: 0)
-            index = dll.frlgSeedLane(binary,len(binary),state,len(state),bytes(mask),65536,1,6,32,stop)
-            assert index==31,(rom,index,target)
-            (base/"hit").write_text(str(index))
+            if extended:
+                # A at 39 + 159 lies outside the foreground's 128-frame window.
+                index = 300000 + 159
+                predicted = dll.frlgPredictSeedLane(binary,len(binary),state,len(state),bytes(mask),65536,15,16,160,stop)
+            else:
+                index = dll.frlgSeedLane(binary,len(binary),state,len(state),bytes(mask),65536,1,6,32,stop)
+                assert index==31,(rom,index,target)
+                predicted = dll.frlgPredictSeedLane(binary,len(binary),state,len(state),bytes(mask),65536,1,6,32,stop)
+            assert predicted == index,(rom,predicted,index)
+            (base/"hit").write_text(str(predicted))
             (base/"hit").rename(base/"seed-1.hit")
             wait("frame.paused")
             header = (base/"frame").read_text().splitlines()[0].split()
             assert int(header[5])==24 and int(header[7])==target,header
-            assert int(header[6])<32,header
+            assert int(header[6])<(159 if extended else 32),header
             print(rom.name,hex(target),"candidate",index,"confirmed in",header[6],"foreground attempts")
         finally:
             proc.terminate()
@@ -108,6 +115,7 @@ def check(rom, save, cancel, skipped_input=False):
 
 
 if __name__=="__main__":
+    check(Path(sys.argv[1]),Path(sys.argv[2]),False,extended=True)
     for cancel in (False,True):
         check(Path(sys.argv[1]),Path(sys.argv[2]),cancel)
     if Path(sys.argv[1]).read_bytes()[172:176]==b"BPRJ":

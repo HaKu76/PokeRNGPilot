@@ -2,6 +2,8 @@
 for _,row in ipairs({
  {156,606464750,35238,2591501382,2893787580,1071835933,0,132,6,true},
  {156,606464750,35238,2591501382,2893787580,1071835933,0,132,6},
+ {217,606464750,35238,2591501382,2893787580,1071835933,3,132,6},
+ {235,606464750,35238,2591501382,2893787580,1071835933,3,132,6},
  {192,2287028691,36506,4282468726,3564148509,478556239,1,109,4},
  {225,2287028691,36506,4282468726,3564148509,478556239,0,109,4},
  {214,3634797179,35000,1368599424,2523177107,1071620549,2,0xffffffff,4},
@@ -16,7 +18,9 @@ for _,row in ipairs({
  {221,1227583820,42676,0xc18177b3,1159644160,1039018202,0,0xffffffff,8},
 }) do
 local species,start,advance,pid,goal,iv,slot,scene,gap=table.unpack(row)
-local talk=species==156 or species==192 or species==225
+local walk=species==217 or species==235
+local hideout=walk or species==156
+local talk=hideout or species==192 or species==225
 local level=species==156 and 30 or species==241 and 48 or species==227 and 47 or (talk or species==214) and 45 or 43
 local function jump(n)
  local v=start
@@ -33,7 +37,7 @@ local env=setmetatable({
  os={getenv=function(k)return k=="PRP_CODE" and "GC6J" or "abcd" end,remove=function()request=false return true end},
  io={open=function(path,mode)
   if mode=="r" and not request then return end
-  return {read=function()if request~=true then return end request=2 return 30,goal,pid,iv,1237909503,0,species==156 and 2 or 1,species end,
+  return {read=function()if request~=true then return end request=2 return 30,goal,pid,iv,1237909503,0,hideout and 2 or 1,species end,
    write=function(_,line)if line:find("GC6J") then header=line end end,close=function()end}
  end},
  ReadValue8=read,ReadValue16=read,ReadValue32=read,
@@ -73,10 +77,11 @@ end
 seed=jump(advance-gap)
 for i=1,(species==241 and 6850 or 1300) do
  if i==280 then mem[rng-0x178]=0xffffffff end
- if species==156 then
+ if hideout then
   if i==280 then seed=jump(advance-12) end
-  if i==303 then seed=jump(advance-6) end
-  if i==950 then mem[rng-0x178]=201 seed=jump(advance-4) end
+  if i==303 then seed=jump(advance-(species==235 and 10 or 6)) end
+  if walk and i==700 then seed=jump(advance-(species==235 and 8 or 4)) end
+  if i==950 then mem[rng-0x178]=201 seed=jump(advance-(species==217 and 0 or 4)) end
  elseif species==241 then
   if i==1454 then mem[rng-0x178]=123 end
   if i==2036 then mem[rng-0x178]=118 end
@@ -86,19 +91,27 @@ for i=1,(species==241 and 6850 or 1300) do
  if species==241 then
   if i==2160 or i==6480 then assert(buttons.A) end
   if i>=6800 then assert(not buttons.A) end
- elseif species==156 then
+ elseif hideout then
   if i<303 or i>=950 then assert(not buttons.A) end
-  if i==303 then assert(buttons.A and not buttons.B) end
+  if walk and i>=303 and i<393 then assert(not buttons.A) end
+  if i==(walk and 393 or 303) then assert(buttons.A and not buttons.B) end
+  if walk and i>=540 and i<700 then assert(not buttons.A) end
+  if walk and i==700 then assert(buttons.A) end
   if i>=303 then assert(not buttons.B) end
  elseif i==1140 then assert(buttons.A) end
 end
-assert(down==(talk and 0 or 192))
+assert(down==(walk and 90 or talk and 0 or 192))
 mem[enemy-4]=species
 mem[enemy]=pid
 mem[enemy-4+0x60]=level
 mem[enemy-4+0x8c]=114
 for i,shift in ipairs({0,5,10,20,25,15}) do
  mem[enemy-4+0xa5+2*(i-1)]=(iv>>shift)&31
+end
+if species==235 then
+ env.onScriptUpdate()
+ assert(not header:find("GC6J 11 "))
+ mem[enemy-4+0xd8]=55
 end
 env.onScriptUpdate()
 assert(header:find("GC6J 11 "),header)

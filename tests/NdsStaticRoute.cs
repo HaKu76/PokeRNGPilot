@@ -17,7 +17,9 @@ public partial class Pilot {
   try{
    SetErrorMode(0x8003); // suppress Windows critical-error and crash dialogs in the lab process tree
    bool starter5=args.Length==5&&args[4]=="--starter5";
-   if(args.Length<4||args.Length>5||args.Length==5&&!starter5&&args[4]!="--panel-only")
+   bool gift4=args.Length==5&&args[4]=="--gift4";
+   bool shinyJohto=args.Length==5&&args[4]=="--shiny-johto";
+   if(args.Length<4||args.Length>5||args.Length==5&&!starter5&&!gift4&&!shinyJohto&&args[4]!="--panel-only")
     throw new ArgumentException("Expected fixture, Delay, slot and frame");
    Control.CheckForIllegalCrossThreadCalls=true;
    Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -35,9 +37,10 @@ public partial class Pilot {
    var code=Encoding.ASCII.GetString(header,12,4);
    var sav=Path.ChangeExtension(rom,".sav");
    string version=code+"-"+header[30];
-   bool panelOnly=args.Length==5&&!starter5;
+   bool panelOnly=args.Length==5&&!starter5&&!gift4&&!shinyJohto;
    if(!File.Exists(sav)||new FileInfo(sav).Length!=524288||
       (starter5?!args[0].StartsWith("bw2-")||!code.StartsWith("IR"):
+       gift4?args[0]!=GiftFolder(int.Parse(args[2]),version)||!version.StartsWith("CPU")&&!version.StartsWith("APA")&&!version.StartsWith("ADA")&&!version.StartsWith("IP"):
        panelOnly?args[0]!="panel-"+version:args[0]!=version&&args[0]!="route-"+version))
     throw new InvalidDataException("Wrong game/save");
    string cfg=Path.Combine(dir,"melonDS.toml");
@@ -59,7 +62,7 @@ public partial class Pilot {
      EventHandler runOnce=null;
      runOnce=(sender,e)=>{
       Application.Idle-=runOnce;
-      try{w.LabRun(dir,uint.Parse(args[1]),int.Parse(args[2]),uint.Parse(args[3]),panelOnly,starter5);}
+      try{w.LabRun(dir,uint.Parse(args[1]),int.Parse(args[2]),uint.Parse(args[3]),panelOnly,starter5,shinyJohto,gift4);}
       catch(Exception error){failure=error;Console.WriteLine(error.Message);Console.WriteLine(error.StackTrace);}
       finally{Application.ExitThread();}
      };
@@ -294,7 +297,7 @@ public partial class Pilot {
     }finally{ds.Child=null;}
    }
   }
-  internal void LabRun(string dir,uint delay,int slot,uint advances,bool panelOnly,bool starter5){
+  internal void LabRun(string dir,uint delay,int slot,uint advances,bool panelOnly,bool starter5,bool shinyJohto,bool gift4){
    dsTimer.Stop();dsFollow.Checked=false;
    ShowInTaskbar=Steps.ShowInTaskbar=false;
    // Create the native controls for the message loop without showing either form.
@@ -306,18 +309,56 @@ public partial class Pilot {
    if(reverse)throw new Exception("Generator not active");
    if(starter5){StarterTest5(dir,checked((int)delay),slot,advances);return;}
    DateTime targetTime=new DateTime(2026,1,1,10,0,6);
+   if(shinyJohto){
+    if(code!="IPGJ"||ds.Revision!=0||slot<0||slot>2||advances!=slot*4)throw new IOException("Wrong shiny fixture");
+    delay=new uint[]{2323,1809,1783}[slot];
+    targetTime=new DateTime(2026,1,1,10,0,new[]{12,54,24}[slot]);
+    Console.WriteLine("Shiny fixture IPGJ {0:yyyy-MM-dd HH:mm:ss}",targetTime);
+   }
+   bool eggPid=gift4&&slot==490&&Environment.GetEnvironmentVariable("PRP_MANAPHY_EGG")=="1";
+   if(eggPid){
+    targetTime=new DateTime(2026,1,1,10,0,ds.Version>=3?(delay%2==0?32:38):ds.Version==2?5:code.EndsWith("J")?38:4);
+    Console.WriteLine("Egg fixture {0:yyyy-MM-dd HH:mm:ss}",targetTime);
+   }
+   if(gift4&&slot==479)targetTime=targetTime.AddHours(11);
+   if(gift4&&slot==425)targetTime=targetTime.AddDays(1);
    uint targetSeed=DsTrainer.Seed(targetTime,delay);
-   species.SelectedIndex=ds.Version>=3?dex.IndexOf((uint)(152+slot*3)):slot;
+   if(gift4){
+    plannedTrainer=ds.Version>=3?1005140965u:ds.Version==2?2828964919u:(15168u<<16)|59476u;
+    terrain.SelectedIndex=categories.IndexOf(Environment.GetEnvironmentVariable("PRP_CELADON")=="1"||slot==63||slot==23||slot==27||slot==147?3u:slot==490?6u:SinnohRoamer4(7,(uint)slot)?7u:EventCry4(6,(uint)slot)?6u:LegendCry4((uint)slot)?5u:slot==425||slot==479||slot==442?4u:ds.Version>=3||slot==175||slot==133||slot==440||slot==447||slot==137?2u:1u);
+   }
+   species.SelectedIndex=eggPid?templates.IndexOf(1u):gift4&&slot==487?templates.IndexOf(Environment.GetEnvironmentVariable("PRP_ORIGIN")=="1"?15u:ds.Version==2?14u:13u):gift4?dex.IndexOf((uint)slot):ds.Version>=3?dex.IndexOf((uint)(152+slot*3)):slot;
    if(species.SelectedIndex<0)throw new Exception("Missing starter for this game");
    seed.Text=targetSeed.ToString("X8");first.Value=advances;count.Value=1;
    GenerateDs();
    if(Selected<0&&table.RowCount==1){table.CurrentCell=table[0,0];SelectTarget();}
    if(Selected<0)throw new Exception("No target "+summary.Text);
+   if(eggPid&&ShinyType(data[Selected+1],plannedTrainer.Value)==0)throw new IOException("Expected shiny egg PID");
+   if(shinyJohto&&ShinyType(data[Selected+1],3050217609u)==0)throw new IOException("Expected a shiny starter");
    PlanContinue4(targetSeed,targetTime,delay);
    if(IsWindowVisible(Handle)||IsWindowVisible(Steps.Handle)||ShowInTaskbar||Steps.ShowInTaskbar||Alerts()!="00000")
     throw new InvalidOperationException("Unexpected visible panel or enabled alerts");
    string channel=pilot.Home.DsChannel;
    if(panelOnly){
+    if(Machine4){
+     labChangeMode(true);
+     if(first.Enabled||count.Enabled||first.Value!=slot*4||count.Value!=1||
+        johtoMode4.Bounds.IntersectsWith(count.Bounds)||johtoMode4.Bounds.IntersectsWith(generate.Bounds))
+      throw new IOException("Johto direct range or layout");
+     johtoMode4.SelectedIndex=1;
+     if(!first.Enabled||!count.Enabled||first.Value!=slot*4+1||count.Value!=1000)
+      throw new IOException("Johto NPC range");
+     count.Value=88;
+     labChangeMode(false);
+     if(!first.Enabled||!count.Enabled||count.Value!=1||first.Value!=advances)
+      throw new IOException("Generator range lost");
+     labChangeMode(true);
+     if(count.Value!=88)throw new IOException("NPC range lost");
+     johtoMode4.SelectedIndex=0;
+     if(first.Value!=slot*4||count.Value!=1)throw new IOException("Direct range lost");
+     labChangeMode(false);
+     Console.WriteLine("Verified both Johto search modes and generator restore.");
+    }
     // Check the signal separately from a real hit. No route log is certified here.
     fieldSound.Hit(this,code,channel);
     if(File.ReadAllText(channel+".pause")!="1")throw new IOException("Missing pause request");
@@ -348,13 +389,12 @@ public partial class Pilot {
      child.PriorityClass=ProcessPriorityClass.BelowNormal;
      child.BeginOutputReadLine();child.BeginErrorReadLine();
      BindSession(child);
-     if(ds.Version>=3)JohtoContinue();
-     else{continue4.Boot();LockDs(true);}
+     continue4.Boot();LockDs(true);
      var watch=Stopwatch.StartNew();string last="";
      uint lastSnapshot=0;
      while(Working&&watch.Elapsed.TotalSeconds<70){
       PollDs();
-      if(ds.Version>=2&&continue4.Booting&&continue4.Current>=lastSnapshot+100&&continue4.Current+100<delay){
+      if(ds.Version==2&&continue4.Booting&&continue4.Current>=lastSnapshot+100&&continue4.Current+100<delay){
        lastSnapshot=continue4.Current;
        var lower=new byte[UpperPixels*4];
        var task=ReadUpper(ds.Child,lower);
@@ -379,7 +419,9 @@ public partial class Pilot {
        Turbo(true);Frames(240);Turbo(false);Frames(8);
        ds.Read();RefreshDs();
        Console.WriteLine("Field seed {0:X8} remaining {1} {2}",ds.Seed,Distance(DsGoal()),live.Text);
-       if(ds.Version>=3)Johto(slot);
+       if(gift4&&(slot==425||slot==479||slot==442||SinnohRoamer4(7,(uint)slot)||EventCry4(6,(uint)slot)||LegendCry4((uint)slot)))CheckCryBattle4();
+       else if(gift4)CheckGift4(slot);
+       else if(ds.Version>=3)Johto(slot);
        else if(ds.Version==2)Platinum(slot);
        else Lake(slot);
       }finally{if(fastLab)Turbo(false);}

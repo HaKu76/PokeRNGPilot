@@ -286,22 +286,44 @@ static int searchLane(const unsigned char* rom,int length,const char* initial,in
         auto frame=[raw](int key){raw->setKeys(raw,key);raw->runFrame(raw);};
         if(origins){
             if(!kanto)return -1;
-            // FRLG: one Continue-screen delay per 128 title inputs. Save the
-            // second A prompt so the B transition is shared by all 128 probes.
+            // FRLG: keep original lanes; predictors explore later title inputs. Save the
+            // second A prompt so the B transition is shared by all probes.
             auto timer=[raw](){return (raw->busRead16(raw,0x04000106)&128)!=0;};
             std::vector<char> menu(bytes);
-            for(int base=0;base<limit;base+=128){
+            // TitleScreenScene_Cry samples TM1 after the cry and palette fade.
+            // Learn that gap separately for each A position, from this state only.
+            // Circular prefix counts handle multiple targets and Timer 1 wrap.
+            std::vector<unsigned> prefix;
+            const int width=predict?2048:128;
+            std::vector<unsigned> gap(width),valid(width);
+            if(predict){
+                prefix.resize(65537);
+                for(int k=0;k<65536;k++)prefix[k+1]=prefix[k]+(origins[k]!=0);
+            }
+            for(int base=0;base<limit;base+=width){
                 if(cancelled() || timer() || !raw->saveState(raw,menu.data()))return -1;
                 for(int j=0;j<39;j++)frame(j<34?2:j==34?1:0);
                 if(!timer())return -1;
                 for(int j=0;j<lane;j++)frame(0);
-                for(int i=lane;i<128 && base+i<limit;i+=stride){
-                    if(cancelled() || !timer() || !raw->saveState(raw,saved.data()))return -1;
+                for(int i=lane;i<width && base+i<limit;i+=stride){
+                    if(cancelled() || !timer())return -1;
+                    unsigned tm=predict?raw->busRead16(raw,0x04000104):0;
+                    if(predict && valid[i] && ((base/width+i)%37)!=0){
+                        unsigned center=(tm+gap[i])&65535;
+                        unsigned lo=(center-512)&65535,hi=(center+512)&65535;
+                        unsigned hits=prefix[hi+1]-prefix[lo]+(hi<lo?prefix.back():0);
+                        if(!hits){
+                            for(int j=0;j<stride;j++)frame(0);
+                            continue;
+                        }
+                    }
+                    if(!raw->saveState(raw,saved.data()))return -1;
                     for(int j=0;j<200;j++){
                         frame(j==0);
                         if(!timer()){
                             unsigned seed=raw->busRead16(raw,0x02020000);
-                            if(origins[seed])return base+i;
+                            if(predict){gap[i]=(seed-tm)&65535;valid[i]=1;}
+                            if(origins[seed])return predict && base+i>=128?300000+base+i:base+i;
                             break;
                         }
                     }
@@ -383,4 +405,9 @@ API int frlgSeedLane(const unsigned char* rom,int length,const char* initial,int
                 const unsigned char* mask,int maskSize,int lane,int stride,int limit,int (*cancelled)()){
     if(!mask || maskSize!=65536)return -1;
     return searchLane(rom,length,initial,size,0,lane,stride,limit,cancelled,false,nullptr,mask);
+}
+API int frlgPredictSeedLane(const unsigned char* rom,int length,const char* initial,int size,
+                const unsigned char* mask,int maskSize,int lane,int stride,int limit,int (*cancelled)()){
+    if(!mask || maskSize!=65536)return -1;
+    return searchLane(rom,length,initial,size,0,lane,stride,limit,cancelled,true,nullptr,mask);
 }

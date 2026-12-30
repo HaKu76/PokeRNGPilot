@@ -463,11 +463,10 @@ public sealed partial class Library:Form {
      entries.Add((rank<0?order.Length:rank)*10000+entries.Count,row);
     };
     var used=new HashSet<string>();
-    foreach(string item in new[]{"name-confirmation|TID/SID（确认名字）|TID/SID (confirm name)|","bayleef|月桂叶|Bayleef|","quilava|火岩鼠|Quilava|","croconaw|蓝鳄|Croconaw|","makuhita|幕下力士|Makuhita|","swablu-before|青绵鸟（对话前）|Swablu (before dialogue)|","swablu|青绵鸟|Swablu|","yanma|蜻蜻蜓|Yanma|","communication|通信设置|Communication|","cgear|C-Gear|C-Gear|","starter|御三家|Starters|","pansage|花椰猴|Pansage|","birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","painting|绘画乱数|Painting RNG|painting","tower-entry|天空之柱（1 楼入口）|Sky Pillar (1F entrance)|","seed|Seed Bot|Seed Bot|"}){
+    foreach(string item in new[]{"name-confirmation|TID/SID（确认名字）|TID/SID (confirm name)|","bayleef|月桂叶|Bayleef|","quilava|火岩鼠|Quilava|","croconaw|蓝鳄|Croconaw|","makuhita|幕下力士|Makuhita|","swablu-before|青绵鸟（对话前）|Swablu (before dialogue)|","swablu|青绵鸟|Swablu|","yanma|蜻蜻蜓|Yanma|","communication|通信设置|Communication|","cgear|C-Gear|C-Gear|","starter|御三家|Starters|","pansage|花椰猴|Pansage|","birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","painting|绘画乱数|Painting RNG|painting","seed|Seed Bot|Seed Bot|"}){
      var f=item.Split('|');var path=Path.Combine(root,id,f[0]+".png");
      if(f[0]=="starter"&&(hoenn||kantogame))continue;
      if(f[0]=="birch"&&id.StartsWith("GC6"))continue;
-     if(f[0]=="tower-entry")path=Pilot.TowerGuide(root,id);
      if(id=="IPGJ"&&f[0]=="tid"&&!GuideImages.Exists(path))path=Path.Combine(root,"IPKJ","tid.png");
      if(id=="AXPJ"&&f[0]=="birch"&&!GuideImages.Exists(path))path=Path.Combine(root,"AXVJ","birch.png");
      string key=f[0]=="painting"?"Painting":f[2];string value="—";
@@ -533,6 +532,8 @@ public sealed partial class Library:Form {
     foreach(var file in GuideImages.Entries(folder,false)){
      if(!shown.Add(file))continue;
      string caption=Path.GetFileNameWithoutExtension(file);
+     // Route handoffs belong only in the automation guide.
+     if(caption=="tower-entry"||caption.StartsWith("pier-",StringComparison.OrdinalIgnoreCase))continue;
      if(id.StartsWith("GC6")&&caption=="tid")continue;
      add(caption,new ListViewItem(new[]{captionFor(caption),"—"}){Tag=file});
     }
@@ -829,7 +830,7 @@ public sealed partial class Library:Form {
   poll.Start();
  }
  void OpenDolphinCapture(string path){
-  if(external==null||active!=path||dolphinFolder==null||codes[path]!="GC6J")return;
+  if(external==null||active!=path||dolphinFolder==null||!ColoRtc(codes[path]))return;
   pilot.OpenSnag(new Pilot.CubeSession{Child=external,Code=codes[path],Directory=dolphinFolder,Path=path});
  }
  void OpenDolphinField(string path,bool spot){
@@ -1610,7 +1611,7 @@ public sealed partial class Library:Form {
   bool gba=Current!=null&&Platform(GroupOf(Current))=="GBA";
   bool gc=Current!=null&&Platform(GroupOf(Current))=="GC";
   bool spot=gc&&GroupOf(Current)=="GXX";
-  bool snag=gc&&codes[Current]=="GC6J";
+  bool snag=gc&&ColoRtc(codes[Current]);
   catch3.Visible=gba||snag;
   tracker.Left=snag?626:290;tracker.Width=snag?318:654;
   ConfigureFieldActions(wild,egg,gba,DsGame,spot);

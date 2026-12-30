@@ -176,7 +176,16 @@ public partial class Pilot {
      sync.Items.AddRange(natures);d.bar.SetFlowBreak(sync,true);
     }
     var go=d.ActionButton(UI.T("生成","Generate"));
-    var hint=d.Add("",new Label{TextAlign=ContentAlignment.MiddleLeft},425);
+    var stats=d.Add("",new CheckBox{Text=StatsTitle},130);
+    stats.AccessibleName=StatsTitle;
+    var hint=d.Add("",new Label{TextAlign=ContentAlignment.MiddleLeft},325);
+    stats.CheckedChanged+=(o,e)=>{
+     if(d.result.Columns.Count!=9)return;
+     d.result.BeginUpdate();
+     d.result.Columns[6].Text=stats.Checked?UI.T("能力值","Stats"):"IVs";
+     foreach(ListViewItem row in d.result.Items)row.SubItems[6].Text=((string[])row.SubItems[6].Tag)[stats.Checked?1:0];
+     d.result.EndUpdate();
+    };
     var outRows=new uint[0];ulong initial=0;
     Action<int> show=mode=>{
      var output=new uint[(q[2]+1)*11];
@@ -188,7 +197,8 @@ public partial class Pilot {
       d.Columns(frames,"Group","Slot",pokemon+" / "+UI.T("道具","Items"),gender,"Needle","Chatot");
       d.result.Columns[3].Width=180;
      }else d.Columns(frames,pokemon,"PID",UI.T("性格","Nature"),gender,UI.T("等级","Level"),"IVs","Needle",UI.T("特性","Ability"));
-     if(mode!=3){d.result.Columns[6].Width=182;d.result.Columns[2].Width=108;}
+     stats.Enabled=mode!=3;
+     if(mode!=3){if(stats.Checked)d.result.Columns[6].Text=UI.T("能力值","Stats");d.result.Columns[6].Width=182;d.result.Columns[2].Width=108;}
      hint.Text=count.ToString("N0")+(mode==3?UI.T("    双击宝可梦生成个体值","    Double-click a Pokémon to generate IVs"):"");
      d.result.BeginUpdate();
      for(int i=0;i<count;i++){
@@ -202,7 +212,14 @@ public partial class Pilot {
        var iv=new string[6];for(int j=0;j<6;j++)iv[j]=((output[r+5]>>(j*5))&31).ToString();
        values=new[]{output[r].ToString(),name,output[r+1].ToString("X8"),natures[output[r+10]],g,output[r+3].ToString(),string.Join("/",iv),output[r+4].ToString(),ab>0&&ab<=abilities.Length?abilities[ab-1]:"—"};
       }
-      d.result.Items.Add(new ListViewItem(values));
+      var hit=d.result.Items.Add(new ListViewItem(values));
+      if(mode!=3){
+       var computed=new string[6];
+       for(int j=0;j<6;j++)computed[j]=ResultStat(id,output[r+3],output[r+10],j,(output[r+5]>>(5*j))&31).ToString();
+       var pair=new[]{values[6],string.Join("/",computed)};
+       hit.SubItems[6].Tag=pair;
+       if(stats.Checked)hit.SubItems[6].Text=pair[1];
+      }
      }
      d.result.EndUpdate();
     };

@@ -11,10 +11,10 @@ public partial class Pilot {
  sealed partial class FieldWindow {
   string LakeSlot(){
    string lab=Path.GetFullPath(@"build\nds-lab");
-   string dir=Path.Combine(lab,"route-"+code+"-"+ds.Revision);
+   string dir=Path.Combine(lab,GiftScene4||CryBattle4?GiftFolder((int)data[Selected+2],code+"-"+ds.Revision):"route-"+code+"-"+ds.Revision);
    string channel=pilot.Home.DsChannel;
    Guid token;
-   if(!(DpChoice4||Machine4)||fastLab||checkingChoice||Working||ds.Window==IntPtr.Zero||
+   if(!(DpChoice4||Machine4||GiftScene4||CryBattle4)||fastLab||checkingChoice||Working||ds.Window==IntPtr.Zero||
       Path.GetFullPath(ds.Path)!=Path.Combine(dir,"lake.nds")||
       !String.Equals(ds.Child.MainModule.FileName,Path.Combine(dir,"melonDS.exe"),StringComparison.OrdinalIgnoreCase)||
       Path.GetDirectoryName(channel)!=dir||!Path.GetFileName(channel).StartsWith("lab-")||
@@ -31,6 +31,21 @@ public partial class Pilot {
   static string LabDigest(string path){
    using(var sha=SHA256.Create())
    using(var f=File.OpenRead(path))return BitConverter.ToString(sha.ComputeHash(f));
+  }
+  // The load can publish its frame change just before releasing the file.
+  // Retry only a sharing violation and confirm ownership again each time.
+  static void ReleaseLabSlot(string slot,string owned){
+   for(int retry=0;retry<21;retry++){
+    try{
+     if((File.GetAttributes(slot)&FileAttributes.ReparsePoint)!=0||LabDigest(slot)!=owned)
+      throw new IOException("Slot 8 changed, leaving it untouched");
+     File.Delete(slot);
+     return;
+    }catch(IOException ex){
+     if((ex.HResult&65535)!=32||retry==20)throw;
+     Pump(40);
+    }
+   }
   }
   // The frontend consumes the marker before running the action. Wait for
   // actual file completion or a discontinuity in the emulator's frame stream.
@@ -75,21 +90,23 @@ public partial class Pilot {
    if(!DsTrainer.Clock(clock,out rtc))throw new IOException("Invalid game clock");
    return rtc;
   }
-  void CheckLakeRollback(string reason,Action divert,Func<int[],bool> restored){
+  void CheckLakeRollback(string reason,Action divert,Func<int[],bool> restored,bool expectEnabled=true){
    string slot=LakeSlot(),battery=Path.ChangeExtension(slot,".sav");
    using(new FileStream(slot+".lock",FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose)){
     // Never replace or remove a pre-existing state, even after a failed run.
     if(Directory.GetFileSystemEntries(Path.GetDirectoryName(slot),"lake.ml8").Length!=0)
      throw new IOException("Slot 8 is already occupied: "+slot);
     string before=LabDigest(battery),owned=null;
-    if(!ds.Read()||ds.Members[2]!="-"||Distance(DsGoal())!=0||!restored(ScreenNow()))
+    if(!ds.Read()||Distance(DsGoal())!=0||!restored(ScreenNow()))
      throw new IOException("Not at the expected checkpoint for "+reason);
+    int beforeCount=ds.Reader.PartyCount4(ds.Bytes);
+    if(CryBattle4?beforeCount<1||beforeCount>6:GiftScene4?!CanReceive4():beforeCount!=0)throw new IOException("Wrong party before checkpoint");
     ulong seedBefore=ds.Seed;uint trainer=ds.Id;
     try{
      byte[] saved=null;
      SlotRequest(true,()=>ReadLakeState(slot,out saved));
      var team=ds.Reader.Nds(saved);
-     if(team[0]!=seedBefore.ToString("X8")||team[1]!=trainer.ToString()||team[2]!="-")
+     if(team[0]!=seedBefore.ToString("X8")||team[1]!=trainer.ToString()||ds.Reader.PartyCount4(saved)!=beforeCount)
       throw new IOException("Unexpected Seed, TID/SID or party in Slot 8");
      owned=LabDigest(slot);
      bool original=(code=="ADAJ"||code=="APAJ")&&(saved[0x3ffe6c]&15)==12;
@@ -104,7 +121,7 @@ public partial class Pilot {
      if(epoch>>16!=0x4454||late<=delay+30)throw new IOException("No observable progress before reload");
      SlotRequest(false,()=>ticks.ReadUInt64(8)>>32!=epoch);
      Frames(5);
-     if(!ds.Read()||ds.Id!=trainer||ds.Seed!=seedBefore||ds.Members[2]!="-"||Distance(DsGoal())!=0)
+     if(!ds.Read()||ds.Id!=trainer||ds.Seed!=seedBefore||ds.Reader.PartyCount4(ds.Bytes)!=beforeCount||Distance(DsGoal())!=0)
       throw new IOException("Slot 8 did not restore the trainer, Seed, party and target frame");
      uint now=BitConverter.ToUInt32(ds.Bytes,address);
      var clock=LakeClock(ds.Bytes);
@@ -113,14 +130,10 @@ public partial class Pilot {
      if(now<delay||now>delay+24||now>=late||clock<rtc||clock>rtc.AddSeconds(1))
       throw new IOException(String.Format("Unexpected Delay {0}/{1}/{2} or RTC {3:T}/{4:T}",delay,late,now,rtc,clock));
      RefreshDs();
-     if(!run.Enabled||!restored(ScreenNow()))throw new IOException("Prompt or Auto Confirm did not recover");
+     if(run.Enabled!=expectEnabled||!restored(ScreenNow()))throw new IOException("Prompt or Auto Confirm did not recover");
      Console.WriteLine("Restored {0}: Slot 8 Seed {1:X8} Delay {2}/{3}/{4} RTC {5:T}/{6:T}",reason,seedBefore,delay,late,now,rtc,clock);
     }finally{
-     if(owned!=null&&File.Exists(slot)){
-      if((File.GetAttributes(slot)&FileAttributes.ReparsePoint)!=0||LabDigest(slot)!=owned)
-       throw new IOException("Slot 8 changed, leaving it untouched");
-      File.Delete(slot);
-     }
+     if(owned!=null&&File.Exists(slot))ReleaseLabSlot(slot,owned);
      if(LabDigest(battery)!=before)throw new IOException("Starter battery save changed");
     }
    }

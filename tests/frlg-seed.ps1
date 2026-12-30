@@ -28,9 +28,12 @@ try{
  $list=$panel.Controls['Origins']
  $cap=$panel.Controls['SeedCap']
  if($cap.Value -ne 100000 -or $list.Items.Count -ne 0 -or $panel.Controls['Launch'].Enabled){throw 'Max Advances failed'}
+ $multi=$panel.GetType().GetField('multiple',$f).GetValue($panel)
  $cap.Value=111405
+ if($multi.Visible){throw 'Single seed offers multi match'}
  if($list.Items.Count -ne 1 -or $list.Items[0].Text -ne 'C8D0'){throw 'Limit must be inclusive'}
  $cap.Value=1000000
+ if(!$multi.Visible){throw 'Missing multi match'}
  if(!$panel.Visible -or $list.Items.Count -lt 2){throw "Missing Seed choices"}
  $advance=$t.GetMethod('AdvanceSeed',[Reflection.BindingFlags]'Static,NonPublic')
  foreach($item in $list.Items){

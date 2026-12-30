@@ -120,6 +120,245 @@ internal sealed class PartyReader {
   return profiles.TryGetValue(code+(original?"*":""),out profile)?profile[5]-0x2000000:-1;
  }
  // An egg occupies a slot even when Member() omits it from the normal panel.
+ internal int PartyCount4(byte[] bytes){
+  if(bytes==null||bytes.Length<0x400000)return -1;
+  int[] profile;
+  bool original=(code=="ADAJ"||code=="APAJ")&&(bytes[0x3ffe6c]&15)==12;
+  if(!profiles.TryGetValue(code+(original?"*":""),out profile)||profile[0]==0)return -1;
+  int block=Pointer(bytes,profile[0]),party=block+profile[1];
+  if(block<0||party<4||party>bytes.Length-6*236)return -1;
+  return bytes[party-4]<=6?bytes[party-4]:-1;
+ }
+ // Primo uses the same final text for all three eggs. Check the active
+ // ScriptContext, not just a flag which remains set after an earlier gift.
+ internal int PrimoEgg4(byte[] bytes){
+  int[] p;
+  if(bytes==null||bytes.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out p))return 0;
+  int player=Pointer(bytes,p[3]);
+  if(player<0||player+p[4]+0x11c4>bytes.Length||U32(bytes,player+p[4]+0x11c0)!=158)return 0;
+  int found=0;
+  for(int ctx=0;ctx<=bytes.Length-12;ctx+=4){
+   if(bytes[ctx+1]!=2||U32(bytes,ctx)!=0x200)continue;
+   uint callback=U32(bytes,ctx+4);
+   if(callback<0x02000000||callback>=0x02400000)continue;
+   int at=(int)U32(bytes,ctx+8)-0x02000000-7;
+   if(at<0||at>bytes.Length-24||U16(bytes,at)!=0x1e)continue;
+   // SetFlag, NPCMsg 18, buffer species, GiveEgg. Both operands must
+   // name the same species as the flag for the current gift.
+   int flag=U16(bytes,at+2);
+   int dex=flag==0x159?179:flag==0x15a?194:flag==0x15b?218:0;
+   if(dex==0||U32(bytes,at+4)!=0xbe12002d||U32(bytes,at+8)!=0x00ca0000||
+      bytes[at+12]!=1||U16(bytes,at+13)!=dex||bytes[at+15]!=0||U32(bytes,at+16)!=0x008a0000||
+      U16(bytes,at+20)!=dex||U16(bytes,at+22)!=14)continue;
+   if(found!=0)return 0;
+   found=dex;
+  }
+  return found;
+ }
+ // Offsets from the trainer ID to the current map and SpecialEncounter.roamers.
+ // The first three releases are Moltres, Zapdos, Articuno. Route rejection
+ // consumes another draw, so the later two offsets are conditional.
+ internal bool BirdSequenceReady(byte[] ram,uint dex,uint seed){
+  return BirdExtraAdvances(ram,dex,seed)==0;
+ }
+ // Negative means the initial release cannot be verified.
+ internal int BirdExtraAdvances(byte[] ram,uint dex,uint seed){
+  if(dex<144||dex>146||PlatinumMap(ram)!=82)return -1;
+  int[] p=profiles[code];
+  int start=Pointer(ram,p[3])+p[4]-0x78;
+  if(start<0||start>ram.Length-0x8072)return -1;
+  if((ram[start+0xfec+153/8]&(1<<(153%8)))!=0)return -1;
+  for(int slot=3;slot<=5;slot++)if(ram[start+0x7ff4+20*slot+18]!=0)return -1;
+  int extra=0;
+  for(int slot=3;slot<149-(int)dex;slot++){
+   for(int i=0;i<4;i++)seed=unchecked(seed*0x41c64e6du+0x6073u);
+   for(;;){
+    seed=unchecked(seed*0x41c64e6du+0x6073u);
+    int next=(int)(seed>>16)/(65535/SinnohRoamerMaps.Length+1);
+    if(next!=ram[start+0x806c+slot]&&SinnohRoamerMaps[next]!=U32(ram,start+0x7ff0))break;
+    if(++extra>64)return -1;
+   }
+  }
+  return extra;
+ }
+ internal string SinnohRoamer(byte[] ram,uint dex){
+  bool bird=dex>=144&&dex<=146;
+  if((!bird&&dex!=481&&dex!=488)||ram==null||ram.Length!=0x400000)return null;
+  bool pt=code=="CPUJ"||code=="CPUE";
+  if(bird&&!pt)return null;
+  if(!pt&&code!="ADAJ"&&code!="APAJ"&&code!="ADAE"&&code!="APAE")return null;
+  bool original=(code=="ADAJ"||code=="APAJ")&&(ram[0x3ffe6c]&15)==12;
+  int[] p;
+  if(!profiles.TryGetValue(code+(original?"*":""),out p))return null;
+  int save=Pointer(ram,p[3]);
+  if(save<0)return null;
+  int trainer=save+p[4],at=trainer+(pt?0x7f7c:0x732c)+20*(bird?149-(int)dex:dex==488?1:0);
+  if(at>ram.Length-20||U32(ram,trainer+(pt?0x1208:0x11c4))!=(bird?82u:dex==481?313u:261u))return null;
+  if(ram[at+18]==0)return "-";
+  if(ram[at+18]!=1||U16(ram,at+12)!=dex||ram[at+16]!=(bird?60:50)||U32(ram,at+4)>=0x40000000)return null;
+  return dex+" "+U32(ram,at+8)+" "+ram[at+16]+" "+U32(ram,at+4);
+ }
+ internal bool ManaphyPending4(byte[] ram){
+  if(ram==null||ram.Length!=0x400000)return false;
+  bool pt=code=="CPUJ"||code=="CPUE";
+  bool johto=code.StartsWith("IP");
+  if(!pt&&!johto&&code!="ADAJ"&&code!="APAJ"&&code!="ADAE"&&code!="APAE")return false;
+  bool original=(code=="ADAJ"||code=="APAJ")&&(ram[0x3ffe6c]&15)==12;
+  int[] p;
+  if(!profiles.TryGetValue(code+(original?"*":""),out p))return false;
+  int save=Pointer(ram,p[3]);
+  if(save<0)return false;
+  // Diamond/Pearl store eleven active flags before the eight gift records.
+  int first=save+p[4]+(johto?0x9e3c-0x74:pt?0xb5c0-0x78:0xa7fc-0x74);
+  if(first<0||first>ram.Length-8*260)return false;
+  for(int i=0;i<8;i++){
+   int kind=U16(ram,first+260*i);
+   if(kind!=0)return kind==7;
+  }
+  return false;
+ }
+ internal int PlatinumMap(byte[] ram){
+  int[] p;
+  if(ram==null||ram.Length!=0x400000||(code!="CPUJ"&&code!="CPUE")||!profiles.TryGetValue(code,out p))return -1;
+  int save=Pointer(ram,p[3]);
+  // Platinum trainer ID at 0x78, current location at 0x1280.
+  int map=save+p[4]+(0x1280-0x78);
+  return save>=0&&map>=0&&map<=ram.Length-4?(int)U32(ram,map):-1;
+ }
+ internal int PlatinumRuinsState(byte[] ram,int map){
+  if(map<588||map>592||(map&1)!=0||PlatinumMap(ram)!=map)return -1;
+  var p=profiles[code];
+  int start=Pointer(ram,p[3])+p[4]-0x78;
+  // Iron, Iceberg and Rock Peak use consecutive variables 0x4069..0x406B.
+  return U16(ram,start+0xdac+2*(0x69+(map-588)/2));
+ }
+ internal bool PlatinumRiftUsed(byte[] ram,int map){
+  if((map!=584&&map!=585)||PlatinumMap(ram)!=map)return false;
+  var p=profiles[code];
+  int start=Pointer(ram,p[3])+p[4]-0x78;
+  int index=map-584;
+  // Spear Pillar scripts check both the encounter state and capture flag.
+  return U16(ram,start+0xdac+2*(196+index))>=1||(ram[start+0xfec+26]&(1<<index))!=0;
+ }
+ // Goldenrod, Bill's house. The script sets flag 0x95 after giving Eevee.
+ internal bool BillReady4(byte[] ram){
+  int[] p;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out p))return false;
+  int save=Pointer(ram,p[3]);
+  return save>=0&&save<=ram.Length-0x1248&&U32(ram,save+0x1244)==203&&
+   (ram[save+0x10+0x10c4+0x95/8]&(1<<(0x95%8)))==0;
+ }
+ internal bool DeclinedAide4(byte[] ram){
+  int[] p;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out p))return false;
+  int save=Pointer(ram,p[3]);
+  const int flags=0x10+0x10c4;
+  return save>=0&&save<=ram.Length-0x1248&&U32(ram,save+0x1244)==157&&
+   (ram[save+flags+0x6f/8]&128)!=0&&(ram[save+flags+0x70/8]&1)==0;
+ }
+ // Goldenrod and Celadon. All prizes at a counter share the same handover text.
+ // Read variable 0x4002 only while the active script is about to give it.
+ internal int GameCornerPrize4(byte[] ram){
+  int[] p;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out p))return 0;
+  int save=Pointer(ram,p[3]);
+  bool jp=code.EndsWith("J");
+  if(save<0||save>ram.Length-0x1248)return 0;
+  uint map=U32(ram,save+0x1244);
+  bool celadon=map==382;
+  if(!celadon&&map!=(jp?183u:536u))return 0;
+  int dex=U16(ram,save+0x10+0xde4+4);
+  if(celadon?dex!=122&&dex!=133&&dex!=137:dex!=63&&dex!=147&&dex!=(code.StartsWith("IPK")?23:27))return 0;
+  int found=0;
+  for(int ctx=0;ctx<=ram.Length-12;ctx+=4){
+   if(ram[ctx+1]!=2||U32(ram,ctx)!=0x20200)continue;
+   uint callback=U32(ram,ctx+4);
+   if(callback<0x02000000||callback>=0x02400000)continue;
+   int at=(int)U32(ram,ctx+8)-0x02000000;
+   // NPCMsg, PlaySE, GiveMon(VAR_4002, level 15).
+   if(at<3||at>ram.Length-18||U16(ram,at-3)!=0x2d||ram[at-1]!=(celadon?13:jp?11:4)||
+      U32(ram,at)!=0x06430049||U32(ram,at+4)!=0x40020089||U32(ram,at+8)!=15||
+      U32(ram,at+12)!=0||U16(ram,at+16)!=0x800c)continue;
+   if(found!=0)return 0;
+   found=dex;
+  }
+  return found;
+ }
+ // Violet Mart. Both conversations suspend at the Yes/No command. The
+ // second one includes the player's name so matching a fixed line fails.
+ internal int AidePrompt4(byte[] ram){
+  int[] p;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out p))return 0;
+  int player=Pointer(ram,p[3]);
+  if(player<0||player+p[4]+0x11c4>ram.Length||U32(ram,player+p[4]+0x11c0)!=157)return 0;
+  int found=0;
+  for(int ctx=0;ctx<=ram.Length-0x80;ctx+=4){
+   if(ram[ctx+1]!=2)continue;
+   uint state=U32(ram,ctx);
+   if(state!=0x200&&state!=0x10200)continue;
+   uint callback=U32(ram,ctx+4),pc=U32(ram,ctx+8),start=U32(ram,ctx+0x7c);
+   bool repeat=state==0x10200;
+   if(callback<0x02000000||callback>=0x02400000||start<0x02000000||pc>0x023ffffa||
+      pc!=start+(repeat?0x122u:0x6eu))continue;
+   int at=(int)pc-0x02000000-13;
+   if(U32(ram,at)!=0x840000be||ram[at+4]!=0||U16(ram,at+5)!=(repeat?0x0a09:0x0302)||
+      U32(ram,at+7)!=0x02ec02ea||U32(ram,at+11)!=0x02eb800c||U32(ram,at+15)!=0x800c0011)continue;
+   if(found!=0)return 0;
+   found=repeat?2:1;
+  }
+  return found;
+ }
+ internal bool InNewBarkTown(byte[] ram){
+  int[] profile;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out profile))return false;
+  int save=Pointer(ram,profile[3]);
+  return save>=0&&save<=ram.Length-0x1248&&U32(ram,save+0x1244)==60;
+ }
+ // The camera doesn't move when turning in place or opening the X menu.
+ // Locate the live FieldSystem through its SaveData and Location pointers.
+ // The saved facing direction stays unchanged until the next save.
+ internal bool FacingJohtoMachine(byte[] ram){
+  const int start=0x02000000;
+  int[] profile;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out profile))return false;
+  int save=Pointer(ram,profile[3]),location=save+0x1244;
+  if(save<0||location>ram.Length-4||U32(ram,location)!=61)return false;
+  // sFieldSysPtr in all supported HGSS revisions. Also check both
+  // references to this save before following the avatar pointer.
+  int field=Pointer(ram,profile[3]+0x1f30);
+  if(field<0||field>ram.Length-0x70||U32(ram,field+12)!=start+save||
+     U32(ram,field+0x20)!=start+location||U32(ram,field+0x10)!=0||U32(ram,field+0x6c)==0)return false;
+  int manager=Pointer(ram,start+field),avatar=Pointer(ram,start+field+0x40);
+  if(manager<0||manager>ram.Length-12||U32(ram,manager+8)!=0||avatar<0||avatar>ram.Length-0x34)return false;
+  int player=Pointer(ram,start+avatar+0x30);
+  return player>=0&&player<=ram.Length-0x70&&U32(ram,player+8)==0xff&&
+   U32(ram,player+0x64)==8&&U32(ram,player+0x6c)==5&&
+   U32(ram,player+0x28)==0&&U32(ram,player+0x2c)==0;
+ }
+ // HGSS builds three consecutive full Pokémon in the machine before the
+ // player's choice. Locate them by their PIDs, never by a locale-specific
+ // heap address. Member checks the checksum on a copy of each record.
+ internal static string[] JohtoStarters(byte[] ram,uint seed,uint trainer){
+  const int stride=236;
+  var pids=new uint[3];
+  for(int i=0;i<3;i++){
+   uint low=Pilot.NextSeed(seed),high=Pilot.NextSeed(low);
+   pids[i]=(low>>16)|(high&0xffff0000u);
+   seed=Pilot.NextSeed(Pilot.NextSeed(high));
+  }
+  for(int pos=0;pos<=ram.Length-3*stride;pos+=4){
+   if(ram[pos]!=(byte)pids[0]||U32(ram,pos)!=pids[0]||
+      U32(ram,pos+stride)!=pids[1]||U32(ram,pos+2*stride)!=pids[2])continue;
+   var mons=new string[3];
+   for(int i=0;i<3;i++){
+    mons[i]=Member(ram,pos+i*stride,4);
+    var values=mons[i].Split();
+    if(values.Length<30||values[0]!=(152+3*i).ToString()||values[2]!="5"||values[29]!=trainer.ToString())break;
+    if(i==2)return mons;
+   }
+  }
+  return null;
+ }
  internal int PartyCount5(byte[] bytes){
   int[] profile;
   if(!profiles.TryGetValue(code,out profile)||profile[0]!=0)return -1;

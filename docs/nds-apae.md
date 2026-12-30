@@ -18,4 +18,4 @@
 
 等待图保留 melonDS 的原始双屏截图，确认框位于上屏。图像位于 assets/guides/APAE，文件名包含 Rev、分类、PF 模板编号和物种编号。
 
-另用[启动到命中暂停的流程测试](nds-static-acceptance.md)复测三只，均核对了 Seed、Delay、选球取消后重试、实收和命中暂停。未验证读回即时存档。
+另用[启动到命中暂停的流程测试](nds-static-acceptance.md)复测三只，均核对了 Seed、Delay、选球取消后重试、实收和命中暂停。每只均在选错目标和错过帧数后分别读回 Slot 8 并重试。

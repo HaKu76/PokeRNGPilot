@@ -101,7 +101,18 @@ public partial class Pilot {
    Ready=ulong.TryParse(Members[0],NumberStyles.HexNumber,null,out Seed)&&uint.TryParse(Members[1],out Id)&&Id!=0;
    return Ready;
   }
-  internal string[] Slots(){return Mode==2?Reader.Nds(Bytes,true):Members;}
+  internal string[] Slots(int? giftEggCount4=null){
+   if(!giftEggCount4.HasValue)return Mode==2?Reader.Nds(Bytes,true):Members;
+   // A gift egg is appended to the party. Ignore old eggs, ordinary party
+   // members and the opponent, even when they match the target PID and IVs.
+   var result=PartyReader.Empty();
+   int before=giftEggCount4.Value;
+   if(before>0&&before<6&&Reader.PartyCount4(Bytes)==before+1){
+    int slot=before+2;
+    result[slot]=Reader.Nds(Bytes,true)[slot];
+   }
+   return result;
+  }
  }
  sealed partial class FieldWindow {
   readonly DsSession ds;
@@ -115,7 +126,7 @@ public partial class Pilot {
    restartChild=ds.Child=null;ds.Ready=false;expectedBoot=null;bootMatched=null;sessionTimer5=null;
   }
   void BindSession(Process child){
-   verifiedDs=null;
+   verifiedDs=null;machinePreview=null;
    giftQuery5=null;
    if(waitingForExit){waitingForExit=false;status.Text="";}
    sessionTimer5=null;nextTimerRead5=DateTime.MinValue;
@@ -689,7 +700,11 @@ public partial class Pilot {
       duplicate=true;
       if(levels[i]==levels[j])sameLevel=true;
      }
-     if(duplicate)label+=sameLevel?"    #"+(templates[i]+1):"    "+UI.T("等级","Level")+" "+levels[i];
+     // PF Gen IV legendary templates 13/14 use Altered, 15/32 use Origin.
+     if(!Five&&q[2]==5&&dex[i]==487){
+      bool origin=templates[i]==15||templates[i]==32;
+      label+=" ("+(origin?UI.T("起源形态","Origin"):UI.T("别种形态","Altered"))+")";
+     }else if(duplicate)label+=sameLevel?"    #"+(templates[i]+1):"    "+UI.T("等级","Level")+" "+levels[i];
      species.Items.Add(label);
      species.DropDownWidth=Math.Max(species.DropDownWidth,TextRenderer.MeasureText(label,species.Font).Width+SystemInformation.VerticalScrollBarWidth+10);
     }
@@ -705,6 +720,16 @@ public partial class Pilot {
    }
   }
   uint? johtoFrame4;
+  readonly ComboBox johtoMode4=Combo();
+  void ApplyJohtoRange4(){
+   bool active=reverse&&johtoFrame4.HasValue;
+   johtoMode4.Visible=active;
+   bool advance=active&&johtoMode4.SelectedIndex==1;
+   first.Enabled=count.Enabled=!active||advance;
+   if(!johtoFrame4.HasValue)return;
+   first.Value=johtoFrame4.Value+(advance?1:0);
+   count.Value=advance?1000:1;
+  }
   decimal otherFirst4,otherCount4;
   void SelectJohtoRange4(){
    // Elm's machine creates all three in order. The later gifts share
@@ -721,8 +746,8 @@ public partial class Pilot {
    if(frame==johtoFrame4)return;
    if(!johtoFrame4.HasValue){otherFirst4=first.Value;otherCount4=count.Value;}
    johtoFrame4=frame;
-   first.Value=frame.HasValue?frame.Value:otherFirst4;
-   count.Value=frame.HasValue?1:otherCount4;
+   ApplyJohtoRange4();
+   if(!frame.HasValue){first.Value=otherFirst4;count.Value=otherCount4;}
   }
   void ReadDsSeed(){
    if(!ds.Read())return;
@@ -900,15 +925,17 @@ public partial class Pilot {
     return;
    }
    uint left=Distance(DsGoal());
-   if(left==0||left>1000000)return;
-   string prompt=(Gift5&&data[Selected+6]!=0?UI.T("鹦鹉过帧不改变个体值帧。目标个体值帧 ","Chatot does not advance IVs. Target IV frame ")+data[Selected+6]+"\n\n":"")+String.Format(UI.T("队伍第 {0}、{1} 位是聒噪鸟。请先即时存档，确认两只都已录音，并已打开第 {0} 位的能力查看。\n\n将交替按下、上，前进 {2} 帧。","Chatot in slots {0} and {1}. Save a state first. Confirm both have recorded Chatter and slot {0}’s summary is open.\n\nAlternate Down and Up for {2} advances."),slot-1,slot,left);
+   uint reserve=SinnohRelease4&&!BirdRelease4?4u:0u;
+   if(left<=reserve||left>1000000||ReleaseUnavailable4)return;
+   string prompt=(Gift5&&data[Selected+6]!=0?UI.T("鹦鹉过帧不改变个体值帧。目标个体值帧 ","Chatot does not advance IVs. Target IV frame ")+data[Selected+6]+"\n\n":"")+String.Format(UI.T("队伍第 {0}、{1} 位是聒噪鸟。请先即时存档，确认两只都已录音，并已打开第 {0} 位的能力查看。\n\n将交替按下、上，前进 {2} 帧。","Chatot in slots {0} and {1}. Save a state first. Confirm both have recorded Chatter and slot {0}’s summary is open.\n\nAlternate Down and Up for {2} advances."),slot-1,slot,left-reserve);
+   if(reserve!=0)prompt+=UI.T("\n调查会消耗 4 帧，已预留。","\n4 advances are reserved for interacting.");
    bool allowTalk=direction.SelectedIndex==0;
    if(allowTalk)prompt+=UI.T("\n\n到达目标后自动进入对话？\n是：退出三层菜单并按一次 A。请确认已面对目标，按 A 可能直接触发战斗或领取。\n否：停在聒噪鸟页面。","\n\nInteract at the target?\nYes: Close three menus and press A once. Face the target first. This may start a battle or claim a gift.\nNo: Stay on the summary.");
    var action=MessageBox.Show(Steps,prompt,chatot.Text,allowTalk?MessageBoxButtons.YesNoCancel:MessageBoxButtons.OKCancel,
     MessageBoxIcon.Question,allowTalk&&Pansage5?MessageBoxDefaultButton.Button1:MessageBoxDefaultButton.Button2);
-   if(action!=DialogResult.Cancel)AdvanceChatot(slot,left,action==DialogResult.Yes);
+   if(action!=DialogResult.Cancel)AdvanceChatot(slot,left,reserve,action==DialogResult.Yes);
   }
-  async void AdvanceChatot(int slot,uint left,bool talk){
+  async void AdvanceChatot(int slot,uint left,uint reserve,bool talk){
    saving=true;stopSaving=false;LockDs(true);
    string result=UI.T("已停止，请核对帧数","Stopped. Check advances.");
    Keys fastKey=ds.Keys[12];
@@ -918,9 +945,9 @@ public partial class Pilot {
     dsWindow=ds.Child.MainWindowHandle;
     if(dsWindow==IntPtr.Zero||IsIconic(dsWindow))return;
     CheckInputWindow(true);
-    if(left>1)fast=PostMessage(dsWindow,0x100,(IntPtr)fastKey,(IntPtr)scan);
+    if(left>reserve+1)fast=PostMessage(dsWindow,0x100,(IntPtr)fastKey,(IntPtr)scan);
     bool down=true;
-    while(left>0){
+    while(left>reserve){
      CheckInputWindow(true);
      if(!ds.Read()||ds.Id!=identity||Gift5&&!CanReceive5()||ChatotPair()!=slot||Distance(DsGoal())!=left)return;
      live.Text=Five?UI.T("自动过帧    剩余 ","Advancing    Left ")+left+"\nSeed  "+ds.Seed.ToString("X16"):
@@ -942,7 +969,7 @@ public partial class Pilot {
      if(!ds.Read()||ds.Id!=identity||Distance(DsGoal())!=left-1)return;
      left--;down=!down;
     }
-    if(!talk){result=ReachedHint;return;}
+    if(!talk){result=reserve==0?ReachedHint:UI.T("剩余 4 帧，请退出菜单后调查","4 left. Exit menus and interact.");return;}
     if(fast){
      PostMessage(dsWindow,0x101,(IntPtr)fastKey,new IntPtr(unchecked(scan|(int)0xc0000000)));
      fast=false;
@@ -952,12 +979,12 @@ public partial class Pilot {
     // Summary -> party -> field menu -> map. BW ignores A during the closing animation.
     foreach(int pause in new[]{1450,1650,915}){
      CheckInputWindow(true);
-     if(!ds.Read()||ds.Id!=identity||Distance(DsGoal())!=0)return;
+     if(!ds.Read()||ds.Id!=identity||ReleaseUnavailable4||Distance(DsGoal())!=reserve)return;
      await TapDsKey(1,true);
      await Task.Delay(pause);
     }
     CheckInputWindow(true);
-    if(!ds.Read()||ds.Id!=identity||Gift5&&!CanReceive5()||Distance(DsGoal())!=0)return;
+    if(!ds.Read()||ds.Id!=identity||Gift5&&!CanReceive5()||ReleaseUnavailable4||Distance(DsGoal())!=reserve)return;
     await TapDsKey(0,true);
     result=UI.T("已按 A，请核对对话和帧数","A sent. Check dialogue and advances.");
    }catch(OperationCanceledException){}
@@ -1013,69 +1040,411 @@ public partial class Pilot {
    finally{saving=false;if(!IsDisposed){LockDs(false);status.Text=message;}}
   }
   readonly WaitingImage starterPicture=new WaitingImage{Visible=false};
-  Image starterGuide5,pansageGuide5;
+  Image starterGuide5,pansageGuide5,labDoor4,aideRepeat4;
   // Only observations with the matching revision, PF template and species.
   static readonly Dictionary<string,int> StaticOffsets=new Dictionary<string,int>{
+   {"IPKE/static-10-3-2-137",0},
+   {"IPKE/static-10-3-1-133",0},
+   {"IPKE/static-10-3-0-122",0},
+   {"IPGE/static-10-3-2-137",0},
+   {"IPGE/static-10-3-1-133",0},
+   {"IPKS/static-0-3-2-137",0},
+   {"IPKS/static-0-3-1-133",0},
+   {"IPGE/static-10-3-0-122",0},
+   {"IPKS/static-0-3-0-122",0},
+   {"IPKI/static-0-3-2-137",0},
+   {"IPKI/static-0-3-1-133",0},
+   {"IPGS/static-0-3-2-137",0},
+   {"IPGS/static-0-3-1-133",0},
+   {"IPGS/static-0-3-0-122",0},
+   {"IPKI/static-0-3-0-122",0},
+   {"IPKF/static-0-3-2-137",0},
+   {"IPKF/static-0-3-1-133",0},
+   {"IPKF/static-0-3-0-122",0},
+   {"IPKD/static-0-3-2-137",0},
+   {"IPKD/static-0-3-1-133",0},
+   {"IPKD/static-0-3-0-122",0},
+   {"IPGI/static-0-3-2-137",0},
+   {"IPGI/static-0-3-1-133",0},
+   {"IPGI/static-0-3-0-122",0},
+   {"IPGF/static-0-3-2-137",0},
+   {"IPGF/static-0-3-1-133",0},
+   {"IPGD/static-0-3-2-137",0},
+   {"IPGD/static-0-3-1-133",0},
+   {"IPGD/static-0-3-0-122",0},
+   {"IPKJ/static-0-3-2-137",0},
+   {"IPKJ/static-0-3-1-133",0},
+   {"IPKJ/static-0-3-0-122",0},
+   {"IPKE/static-0-3-2-137",0},
+   {"IPKE/static-0-3-1-133",0},
+   {"IPKE/static-0-3-0-122",0},
+   {"IPGJ/static-0-3-2-137",0},
+   {"IPGJ/static-0-3-1-133",0},
+   {"IPGJ/static-0-3-0-122",0},
+   {"IPGF/static-0-3-0-122",0},
+   {"IPGE/static-0-3-2-137",0},
+   {"IPGE/static-0-3-1-133",0},
+   {"IPGE/static-0-3-0-122",0},
+   {"IPKI/static-0-3-3-63",0},
+   {"IPKI/static-0-3-4-23",0},
+   {"IPKI/static-0-3-6-147",0},
+   {"IPGI/static-0-3-6-147",0},
+   {"IPKF/static-0-3-3-63",0},
+   {"IPKF/static-0-3-4-23",0},
+   {"IPKF/static-0-3-6-147",0},
+   {"IPGI/static-0-3-3-63",0},
+   {"IPGI/static-0-3-5-27",0},
+   {"IPGF/static-0-3-6-147",0},
+   {"IPKS/static-0-3-3-63",0},
+   {"IPKS/static-0-3-4-23",0},
+   {"IPKS/static-0-3-6-147",0},
+   {"IPKE/static-10-3-3-63",0},
+   {"IPKE/static-10-3-4-23",0},
+   {"IPKE/static-10-3-6-147",0},
+   {"IPKE/static-0-3-3-63",0},
+   {"IPKE/static-0-3-4-23",0},
+   {"IPKE/static-0-3-6-147",0},
+   {"IPKD/static-0-3-3-63",0},
+   {"IPKD/static-0-3-4-23",0},
+   {"IPKD/static-0-3-6-147",0},
+   {"IPGS/static-0-3-3-63",0},
+   {"IPGS/static-0-3-5-27",0},
+   {"IPGS/static-0-3-6-147",0},
+   {"IPGE/static-10-3-3-63",0},
+   {"IPGE/static-10-3-5-27",0},
+   {"IPGE/static-10-3-6-147",0},
+   {"IPGE/static-0-3-3-63",0},
+   {"IPGE/static-0-3-5-27",0},
+   {"IPGE/static-0-3-6-147",0},
+   {"IPGD/static-0-3-3-63",0},
+   {"IPGD/static-0-3-5-27",0},
+   {"IPGD/static-0-3-6-147",0},
+   {"IPKJ/static-0-3-3-63",0},
+   {"IPKJ/static-0-3-4-23",0},
+   {"IPKJ/static-0-3-6-147",0},
+   {"IPGJ/static-0-3-3-63",0},
+   {"IPGJ/static-0-3-5-27",0},
+   {"IPGJ/static-0-3-6-147",0},
+   {"IPGF/static-0-3-3-63",0},
+   {"IPGF/static-0-3-5-27",0},
+   {"IPKE/static-10-2-7-133",0},
+   {"IPKS/static-0-2-7-133",0},
+   {"IPKJ/static-0-2-7-133",0},
+   {"IPKI/static-0-2-7-133",0},
+   {"IPKF/static-0-2-7-133",0},
+   {"IPKE/static-0-2-7-133",0},
+   {"IPKD/static-0-2-7-133",0},
+   {"IPGS/static-0-2-7-133",0},
+   {"IPGJ/static-0-2-7-133",0},
+   {"IPGI/static-0-2-7-133",0},
+   {"IPGF/static-0-2-7-133",0},
+   {"IPGE/static-10-2-7-133",0},
+   {"IPGE/static-0-2-7-133",0},
+   {"IPGD/static-0-2-7-133",0},
+   {"IPKS/static-0-6-1-490",0},
+   {"IPKS/static-0-6-0-490",0},
+   {"IPKE/static-10-6-1-490",0},
+   {"IPKE/static-10-6-0-490",0},
+   {"IPGE/static-10-6-1-490",0},
+   {"IPGE/static-10-6-0-490",0},
+   {"IPKJ/static-0-6-1-490",0},
+   {"IPKJ/static-0-6-0-490",0},
+   {"IPKI/static-0-6-1-490",0},
+   {"IPKI/static-0-6-0-490",0},
+   {"IPKF/static-0-6-1-490",0},
+   {"IPKF/static-0-6-0-490",0},
+   {"IPKE/static-0-6-1-490",0},
+   {"IPKE/static-0-6-0-490",0},
+   {"IPKD/static-0-6-1-490",0},
+   {"IPKD/static-0-6-0-490",0},
+   {"IPGS/static-0-6-1-490",0},
+   {"IPGS/static-0-6-0-490",0},
+   {"IPGJ/static-0-6-1-490",0},
+   {"IPGJ/static-0-6-0-490",0},
+   {"IPGI/static-0-6-1-490",0},
+   {"IPGI/static-0-6-0-490",0},
+   {"IPGF/static-0-6-1-490",0},
+   {"IPGF/static-0-6-0-490",0},
+   {"IPGE/static-0-6-1-490",0},
+   {"IPGE/static-0-6-0-490",0},
+   {"IPGD/static-0-6-1-490",0},
+   {"IPGD/static-0-6-0-490",0},
+   {"APAE/static-5-6-0-490",0},
+   {"APAE/static-5-6-1-490",0},
+   {"ADAE/static-5-6-0-490",0},
+   {"ADAE/static-5-6-1-490",0},
+   {"APAJ/static-6-6-0-490",0},
+   {"APAJ/static-6-6-1-490",0},
+   {"ADAJ/static-0-6-0-490",0},
+   {"ADAJ/static-0-6-1-490",0},
+   {"CPUE/static-0-6-0-490",0},
+   {"CPUE/static-0-6-1-490",0},
+   {"CPUJ/static-0-6-0-490",0},
+   {"CPUJ/static-0-6-1-490",0},
+   {"CPUE/static-0-7-2-144",10},
+   {"CPUE/static-0-7-3-145",5},
+   {"CPUE/static-0-7-4-146",0},
+   {"CPUJ/static-0-7-2-144",10},
+   {"CPUJ/static-0-7-3-145",5},
+   {"CPUJ/static-0-7-4-146",0},
+   {"APAE/static-5-7-1-488",0},
+   {"APAE/static-5-7-0-481",0},
+   {"ADAE/static-5-7-1-488",0},
+   {"ADAE/static-5-7-0-481",0},
+   {"APAJ/static-6-7-1-488",0},
+   {"APAJ/static-6-7-0-481",0},
+   {"ADAJ/static-0-7-1-488",0},
+   {"ADAJ/static-0-7-0-481",0},
+   {"CPUE/static-0-7-1-488",0},
+   {"CPUE/static-0-7-0-481",0},
+   {"CPUJ/static-0-7-0-481",0},
+   {"CPUJ/static-0-7-1-488",0},
+   {"CPUE/static-0-6-3-492",0},
+   {"CPUE/static-0-6-2-491",0},
+   {"CPUJ/static-0-6-3-492",0},
+   {"CPUJ/static-0-6-2-491",0},
+   {"APAE/static-5-5-11-486",0},
+   {"ADAE/static-5-5-11-486",0},
+   {"APAJ/static-6-5-11-486",0},
+   {"ADAJ/static-0-5-11-486",0},
+   {"CPUE/static-0-5-12-486",0},
+   {"CPUJ/static-0-5-12-486",0},
+   {"CPUE/static-0-5-0-377",0},
+   {"CPUJ/static-0-5-0-377",0},
+   {"CPUE/static-0-5-1-378",0},
+   {"CPUJ/static-0-5-1-378",0},
+   {"CPUE/static-0-5-2-379",0},
+   {"CPUJ/static-0-5-2-379",0},
+   {"CPUE/static-0-5-8-484",0},
+   {"CPUJ/static-0-5-8-484",0},
+   {"CPUE/static-0-5-7-483",0},
+   {"CPUJ/static-0-5-7-483",0},
+   {"APAE/static-5-5-6-484",0},
+   {"ADAE/static-5-5-5-483",0},
+   {"APAJ/static-6-5-6-484",0},
+   {"ADAJ/static-0-5-5-483",0},
+   {"CPUE/static-0-5-15-487",0},
+   {"CPUJ/static-0-5-15-487",0},
+   {"CPUE/static-0-5-14-487",0},
+   {"CPUJ/static-0-5-14-487",0},
+   {"APAE/static-5-5-13-487",0},
+   {"ADAE/static-5-5-13-487",0},
+   {"APAJ/static-6-5-13-487",0},
+   {"ADAJ/static-0-5-13-487",0},
+   {"APAE/static-5-5-9-485",0},
+   {"ADAE/static-5-5-9-485",0},
+   {"APAJ/static-6-5-9-485",0},
+   {"ADAJ/static-0-5-9-485",0},
+   {"CPUE/static-0-5-10-485",0},
+   {"CPUJ/static-0-5-10-485",0},
+   {"APAE/static-5-4-2-479",0},
+   {"ADAE/static-5-4-2-479",0},
+   {"APAJ/static-6-4-2-479",0},
+   {"ADAJ/static-0-4-2-479",0},
+   {"CPUE/static-0-4-3-479",0},
+   {"CPUJ/static-0-4-3-479",0},
+   {"APAE/static-5-5-4-482",0},
+   {"ADAE/static-5-5-4-482",0},
+   {"APAJ/static-6-5-4-482",0},
+   {"ADAJ/static-0-5-4-482",0},
+   {"CPUE/static-0-5-4-482",0},
+   {"CPUJ/static-0-5-4-482",0},
+   {"APAE/static-5-5-3-480",0},
+   {"ADAE/static-5-5-3-480",0},
+   {"APAJ/static-6-5-3-480",0},
+   {"ADAJ/static-0-5-3-480",0},
+   {"CPUE/static-0-5-3-480",0},
+   {"CPUJ/static-0-5-3-480",0},
+   {"APAE/static-5-4-4-442",0},
+   {"ADAE/static-5-4-4-442",0},
+   {"APAJ/static-6-4-4-442",0},
+   {"ADAJ/static-0-4-4-442",0},
+   {"CPUE/static-0-4-4-442",0},
+   {"CPUJ/static-0-4-4-442",0},
+   {"CPUE/static-0-2-2-137",0},
+   {"CPUJ/static-0-2-2-137",0},
+   {"CPUE/static-0-2-5-447",0},
+   {"CPUJ/static-0-2-5-447",0},
+   {"APAE/static-5-2-5-447",0},
+   {"ADAE/static-5-2-5-447",0},
+   {"APAJ/static-6-2-5-447",0},
+   {"ADAJ/static-0-2-5-447",0},
+   {"IPGD/static-0-2-10-175",0},
+   {"IPGE/static-0-2-10-175",0},
+   {"IPGE/static-10-2-10-175",0},
+   {"IPGF/static-0-2-10-175",0},
+   {"IPGI/static-0-2-10-175",0},
+   {"IPGJ/static-0-2-10-175",0},
+   {"IPGS/static-0-2-10-175",0},
+   {"IPKD/static-0-2-10-175",0},
+   {"IPKE/static-0-2-10-175",0},
+   {"IPKE/static-10-2-10-175",0},
+   {"IPKF/static-0-2-10-175",0},
+   {"IPKI/static-0-2-10-175",0},
+   {"IPKJ/static-0-2-10-175",0},
+   {"IPKS/static-0-2-10-175",0},
+   {"APAE/static-5-2-0-133",0},
+   {"ADAE/static-5-2-0-133",0},
+   {"APAJ/static-6-2-0-133",0},
+   {"ADAJ/static-0-2-0-133",0},
+   {"ADAE/static-5-4-0-425",0},
+   {"ADAJ/static-0-4-0-425",0},
+   {"APAE/static-5-4-0-425",0},
+   {"APAJ/static-6-4-0-425",0},
+   {"CPUE/static-0-4-1-425",0},
+   {"CPUJ/static-0-4-1-425",0},
    {"ADAE/static-5-0-0-387",0},
    {"ADAE/static-5-0-1-390",0},
    {"ADAE/static-5-0-2-393",0},
+   {"ADAE/static-5-1-0-138",0},
+   {"ADAE/static-5-1-1-140",0},
+   {"ADAE/static-5-1-2-142",0},
+   {"ADAE/static-5-1-3-345",0},
+   {"ADAE/static-5-1-4-347",0},
+   {"ADAE/static-5-1-5-408",0},
+   {"ADAE/static-5-1-6-410",0},
+   {"ADAE/static-5-2-4-440",0},
    {"ADAJ/static-0-0-0-387",0},
    {"ADAJ/static-0-0-1-390",0},
    {"ADAJ/static-0-0-2-393",0},
+   {"ADAJ/static-0-1-0-138",0},
+   {"ADAJ/static-0-1-1-140",0},
+   {"ADAJ/static-0-1-2-142",0},
+   {"ADAJ/static-0-1-3-345",0},
+   {"ADAJ/static-0-1-4-347",0},
+   {"ADAJ/static-0-1-5-408",0},
+   {"ADAJ/static-0-1-6-410",0},
+   {"ADAJ/static-0-2-4-440",0},
    {"APAE/static-5-0-0-387",0},
    {"APAE/static-5-0-1-390",0},
    {"APAE/static-5-0-2-393",0},
+   {"APAE/static-5-1-0-138",0},
+   {"APAE/static-5-1-1-140",0},
+   {"APAE/static-5-1-2-142",0},
+   {"APAE/static-5-1-3-345",0},
+   {"APAE/static-5-1-4-347",0},
+   {"APAE/static-5-1-5-408",0},
+   {"APAE/static-5-1-6-410",0},
+   {"APAE/static-5-2-4-440",0},
    {"APAJ/static-6-0-0-387",0},
    {"APAJ/static-6-0-1-390",0},
    {"APAJ/static-6-0-2-393",0},
+   {"APAJ/static-6-1-0-138",0},
+   {"APAJ/static-6-1-1-140",0},
+   {"APAJ/static-6-1-2-142",0},
+   {"APAJ/static-6-1-5-408",0},
+   {"APAJ/static-6-1-6-410",0},
+   {"APAJ/static-6-1-3-345",0},
+   {"APAJ/static-6-1-4-347",0},
+   {"APAJ/static-6-2-4-440",0},
    {"CPUE/static-0-0-0-387",0},
    {"CPUE/static-0-0-1-390",0},
    {"CPUE/static-0-0-2-393",0},
+   {"CPUE/static-0-2-3-175",0},
+   {"CPUE/static-0-2-1-133",0},
+   {"CPUE/static-0-1-0-138",0},
+   {"CPUE/static-0-1-5-408",0},
+   {"CPUE/static-0-1-6-410",0},
+   {"CPUE/static-0-1-1-140",0},
+   {"CPUE/static-0-1-2-142",0},
+   {"CPUE/static-0-1-3-345",0},
+   {"CPUE/static-0-1-4-347",0},
    {"CPUJ/static-0-0-0-387",0},
    {"CPUJ/static-0-0-1-390",0},
    {"CPUJ/static-0-0-2-393",0},
+   {"CPUJ/static-0-2-3-175",0},
+   {"CPUJ/static-0-2-1-133",0},
+   {"CPUJ/static-0-1-0-138",0},
+   {"CPUJ/static-0-1-5-408",0},
+   {"CPUJ/static-0-1-6-410",0},
+   {"CPUJ/static-0-1-1-140",0},
+   {"CPUJ/static-0-1-2-142",0},
+   {"CPUJ/static-0-1-3-345",0},
+   {"CPUJ/static-0-1-4-347",0},
    {"IPKD/static-0-0-6-152",0},
    {"IPKD/static-0-0-7-155",4},
    {"IPKD/static-0-0-8-158",8},
+   {"IPKD/static-0-2-11-179",0},
+   {"IPKD/static-0-2-12-194",0},
+   {"IPKD/static-0-2-13-218",0},
    {"IPKE/static-0-0-6-152",0},
    {"IPKE/static-0-0-7-155",4},
    {"IPKE/static-0-0-8-158",8},
    {"IPKE/static-10-0-6-152",0},
    {"IPKE/static-10-0-7-155",4},
    {"IPKE/static-10-0-8-158",8},
+   {"IPKE/static-0-2-11-179",0},
+   {"IPKE/static-0-2-12-194",0},
+   {"IPKE/static-0-2-13-218",0},
+   {"IPKE/static-10-2-11-179",0},
+   {"IPKE/static-10-2-12-194",0},
+   {"IPKE/static-10-2-13-218",0},
    {"IPKF/static-0-0-6-152",0},
    {"IPKF/static-0-0-7-155",4},
    {"IPKF/static-0-0-8-158",8},
+   {"IPKF/static-0-2-11-179",0},
+   {"IPKF/static-0-2-12-194",0},
+   {"IPKF/static-0-2-13-218",0},
    {"IPKI/static-0-0-6-152",0},
    {"IPKI/static-0-0-7-155",4},
    {"IPKI/static-0-0-8-158",8},
+   {"IPKI/static-0-2-11-179",0},
+   {"IPKI/static-0-2-13-218",0},
+   {"IPKI/static-0-2-12-194",0},
    {"IPKJ/static-0-0-6-152",0},
    {"IPKJ/static-0-0-7-155",4},
    {"IPKJ/static-0-0-8-158",8},
+   {"IPKJ/static-0-2-11-179",0},
+   {"IPKJ/static-0-2-12-194",0},
+   {"IPKJ/static-0-2-13-218",0},
    {"IPKS/static-0-0-6-152",0},
    {"IPKS/static-0-0-7-155",4},
    {"IPKS/static-0-0-8-158",8},
+   {"IPKS/static-0-2-11-179",0},
+   {"IPKS/static-0-2-12-194",0},
+   {"IPKS/static-0-2-13-218",0},
    {"IPGD/static-0-0-6-152",0},
    {"IPGD/static-0-0-7-155",4},
    {"IPGD/static-0-0-8-158",8},
+   {"IPGD/static-0-2-11-179",0},
+   {"IPGD/static-0-2-12-194",0},
+   {"IPGD/static-0-2-13-218",0},
    {"IPGE/static-0-0-6-152",0},
    {"IPGE/static-0-0-7-155",4},
    {"IPGE/static-0-0-8-158",8},
    {"IPGE/static-10-0-6-152",0},
    {"IPGE/static-10-0-7-155",4},
    {"IPGE/static-10-0-8-158",8},
+   {"IPGE/static-0-2-11-179",0},
+   {"IPGE/static-0-2-12-194",0},
+   {"IPGE/static-0-2-13-218",0},
+   {"IPGE/static-10-2-11-179",0},
+   {"IPGE/static-10-2-12-194",0},
+   {"IPGE/static-10-2-13-218",0},
    {"IPGF/static-0-0-6-152",0},
    {"IPGF/static-0-0-7-155",4},
    {"IPGF/static-0-0-8-158",8},
+   {"IPGF/static-0-2-11-179",0},
+   {"IPGF/static-0-2-12-194",0},
+   {"IPGF/static-0-2-13-218",0},
    {"IPGI/static-0-0-6-152",0},
    {"IPGI/static-0-0-7-155",4},
    {"IPGI/static-0-0-8-158",8},
+   {"IPGI/static-0-2-11-179",0},
+   {"IPGI/static-0-2-13-218",0},
+   {"IPGI/static-0-2-12-194",0},
    {"IPGJ/static-0-0-6-152",0},
    {"IPGJ/static-0-0-7-155",4},
    {"IPGJ/static-0-0-8-158",8},
+   {"IPGJ/static-0-2-11-179",0},
+   {"IPGJ/static-0-2-12-194",0},
+   {"IPGJ/static-0-2-13-218",0},
    {"IPGS/static-0-0-6-152",0},
    {"IPGS/static-0-0-7-155",4},
    {"IPGS/static-0-0-8-158",8},
+   {"IPGS/static-0-2-11-179",0},
+   {"IPGS/static-0-2-12-194",0},
+   {"IPGS/static-0-2-13-218",0},
    {"IRBD/static-0-0-0-495",0},
    {"IRBD/static-0-0-1-498",0},
    {"IRBD/static-0-0-2-501",0},
@@ -1167,7 +1536,8 @@ public partial class Pilot {
      using(var source=GuideImages.Load(path)){
       // In Sinnoh the question and cursor share the top screen. In Johto
       // the machine is on that screen. BW uses the touch screen too.
-      bool upper=version<5&&categories[terrain.SelectedIndex]==0;
+      bool upper=version<5&&(categories[terrain.SelectedIndex]==6&&dex[species.SelectedIndex]==490||version<=2&&SinnohRoamer4(categories[terrain.SelectedIndex],dex[species.SelectedIndex])||version==2&&EventCry4(categories[terrain.SelectedIndex],dex[species.SelectedIndex])||categories[terrain.SelectedIndex]==5&&LegendCry4(dex[species.SelectedIndex])||categories[terrain.SelectedIndex]==4&&(dex[species.SelectedIndex]==442||dex[species.SelectedIndex]==479)||categories[terrain.SelectedIndex]==0||
+       categories[terrain.SelectedIndex]==2&&(dex[species.SelectedIndex]==137||dex[species.SelectedIndex]==447||version<2&&dex[species.SelectedIndex]==133));
       staticImage=upper&&source.Height*2==source.Width*3
        ?source.Clone(new Rectangle(0,0,source.Width,source.Height/2),source.PixelFormat)
        :new Bitmap(source);
@@ -1217,9 +1587,18 @@ public partial class Pilot {
     Steps.Controls.Add(starterPicture);
     starterPicture.Disposed+=(o,e)=>{
      if(staticImage!=null)staticImage.Dispose();
+     if(labDoor4!=null)labDoor4.Dispose();
+     if(aideRepeat4!=null)aideRepeat4.Dispose();
      if(starterGuide5!=null)starterGuide5.Dispose();
      if(pansageGuide5!=null)pansageGuide5.Dispose();
     };
+   }
+   if(DsStatic&&!Five&&version>=3){
+    string door=Resource(@"assets\guides\"+code+@"\lab-door-"+ds.Revision+".png");
+    if(GuideImages.Exists(door))using(var source=GuideImages.Load(door))
+     labDoor4=source.Clone(new Rectangle(0,0,256,192),source.PixelFormat);
+    string retry=Resource(@"assets\guides\"+code+@"\static-"+ds.Revision+"-2-10-175-repeat.png");
+    if(GuideImages.Exists(retry))using(var source=GuideImages.Load(retry))aideRepeat4=new Bitmap(source);
    }
    if(DsStatic&&Five){
     SetupGearPictures();
@@ -1283,7 +1662,7 @@ public partial class Pilot {
     status.Text="";guide.Text=GearHint5;
    }
    BindSession(child);
-   if(autoLaunch4&&continue4!=null&&!continue4.Matched&&ds.Version<3){
+   if(autoLaunch4&&continue4!=null&&!continue4.Matched){
     continue4.Boot();LockDs(true);dsTimer.Interval=60;
    }
    RefreshDs();
@@ -1424,7 +1803,9 @@ public partial class Pilot {
      }
     }catch(IOException){}
    }
+   int parityRetries;
    internal void Confirm(DsSession session){
+    parityRetries=0;
     Booting=manualMenu=true;flips=cancelStep=0;returning=false;menuImage=null;
     Sent=false;Result="";Stage=UI.T("正在核对「继续游戏」","Checking Continue");
     deadline=DateTime.UtcNow.AddSeconds(3);
@@ -1432,7 +1813,7 @@ public partial class Pilot {
     CheckMenu(session);
    }
    internal void Boot(){
-    manualMenu=false;menuImage=null;
+    parityRetries=0;manualMenu=false;menuImage=null;
     Booting=true;Sent=Matched=false;Result="";Phase=-1;flips=cancelStep=0;Current=waitUntil=0;returning=false;
     deadline=DateTime.UtcNow.AddSeconds(50);
     nextInput=DateTime.UtcNow.AddSeconds(2);
@@ -1474,16 +1855,22 @@ public partial class Pilot {
      Tap(session,session.Keys[0]);returning=false;waitUntil=Current+220;
      Stage=UI.T("正在返回继续游戏","Returning to Continue");return;
     }
-    if(flips==0&&Current<540){
-     if(Current>=300&&!session.Read())throw new IOException(UI.T("未检测到已有存档，已停止","No trainer data. Stopped."));
+    // HG/SS may already be accepting Continue on the lower screen at 500.
+    if(flips==0&&Current<(session.Version>=3?470:540)){
+     if(Current>=300&&!session.Read()){
+      // HG/SS briefly clears the party while switching from title to menu.
+      // Stop tapping through that transition and check the actual card below.
+      if(session.Version>=3)return;
+      throw new IOException(UI.T("未检测到已有存档，已停止","No trainer data. Stopped."));
+     }
      Tap(session,session.Keys[0]);nextInput=DateTime.UtcNow.AddMilliseconds(85);
-     waitUntil=Current+36;
+     waitUntil=Current+(session.Version>=3?44u:36u);
      Stage=UI.T("正在跳过开场","Skipping intro");return;
     }
     if(Current<(session.Version<2?560:760))return;
     CheckMenu(session);
    }
-   static bool ContinueSelected(int[] pixels){
+   static bool ContinueSelected(int[] pixels,bool johto=false){
     if(pixels==null||pixels.Length!=256*192)return false;
     // Diamond/Pearl. The selected save is the tall white first card.
     // New Game is a shorter grey row. Ignore the localized labels, trainer,
@@ -1492,31 +1879,61 @@ public partial class Pilot {
     for(int y=0;y<192;y+=2)for(int x=0;x<256;x+=2){
      int c=pixels[y*256+x],r=(c>>16)&255,g=(c>>8)&255,b=c&255;
      if((x<16||x>=240)&&b>190&&r<155&&g<155)blue++;
-     if(x<24||x>=232)continue;
+     if(x<24||x>=(johto?208:232))continue;
      if(y>=8&&y<88){
       if(r>=236&&g>=236&&b>=236)panel++;
       else if(y<=22&&x<130&&r<145&&g<145&&b<145)ink++;
      }
      if(y>=104&&y<120&&r>=165&&r<=230&&g>=165&&g<=230&&b>=165&&b<=230)next++;
     }
-    return panel>3400&&next>550&&blue>1400&&ink>=12;
+    return johto?panel>2750&&next>425&&blue>1000&&ink>=12:
+     panel>3400&&next>550&&blue>1400&&ink>=12;
+   }
+   static async Task<int[]> ReadContinue(DsSession session){
+    if(session.Version<3)return await ReadUpper(session.Child);
+    // HG/SS displays the save on the touch screen. The upper screen is black.
+    var lower=new byte[UpperPixels*4];
+    if(await ReadUpper(session.Child,lower)==null)return null;
+    var result=new int[UpperPixels];
+    Buffer.BlockCopy(lower,0,result,0,lower.Length);
+    return result;
    }
    void CheckMenu(DsSession session){
-    if(session.Version<2){
-     if(menuImage==null){menuImage=ReadUpper(session.Child);Interval=16;return;}
+    if(session.Version!=2){
+     if(menuImage==null){menuImage=ReadContinue(session);Interval=16;return;}
      if(!menuImage.IsCompleted)return;
      var request=menuImage;menuImage=null;
      if(request.IsFaulted){
       throw new IOException(UI.T("无法读取上屏，已停止","Top screen unavailable."),request.Exception);
      }
      if(request.Result==null)throw new IOException(UI.T("未读到上屏，请检查模拟器版本或暂停状态","Cannot read top screen. Check emulator version and pause state."));
-     if(!ContinueSelected(request.Result)){
-      if(!manualMenu&&flips==0&&Current<800)return;
+     if(!ContinueSelected(request.Result,session.Version>=3)){
+      if(!manualMenu){
+       if(flips==0&&Current<(session.Version>=3?980:800))return;
+       // After B -> title -> A, the first capture can still show the fade.
+       // Resample without input. Navigate also checks the remaining Delay.
+       if(session.Version<2&&flips>0&&Current>=waitUntil&&Current-waitUntil<160)return;
+      }
       throw new IOException(UI.T("请先停在「继续游戏」","Wait at Continue first."));
      }
     }
-    manualMenu=Booting=false;Stage="";
     Start(session);
+#if NDS_LAB
+    if(Environment.GetEnvironmentVariable("PRP_LAB_DELAY_RESAMPLE")=="1"&&parityRetries==0&&session.Version<=2){
+     Phase=-1;Console.WriteLine("Testing unavailable Delay parity");
+    }
+#endif
+    // The Continue screen may be visible before the last 12 samples settle.
+    // Recheck the screen without navigating or sending input.
+    if(session.Version<=2&&Phase<0&&parityRetries<3&&Press-Current>60){
+     parityRetries++;manualMenu=Booting=true;Interval=32;
+     Stage=UI.T("正在核对「继续游戏」","Checking Continue");
+     return;
+    }
+    parityRetries=0;manualMenu=Booting=false;Stage="";
+#if NDS_LAB
+    if(session.Version>=3)Console.WriteLine("Checked Johto Continue on the lower screen");
+#endif
     if(session.Version>=3){
      if(Phase>=0&&Phase!=(Delay&1))throw new IOException(JohtoParity);
      return;
@@ -1570,6 +1987,8 @@ public partial class Pilot {
      menuTicket=0;
      if((reply&1)==0)throw new IOException(UI.T("状态已变，未按键","State changed. Input cancelled."));
 #if NDS_LAB
+     // The native reply can arrive after this tick's initial sample.
+     if(Current<Press&&(!Sample()||session.Window!=window))throw new IOException("Lost Continue sample");
      Console.WriteLine("Native Continue A at Delay {0}, observed {1}",Press,Current);
 #endif
      MarkSent();
@@ -1622,8 +2041,17 @@ public partial class Pilot {
     if(left>(native?10u:0u))return false;
     Phase=StablePhase(map,cursor);
     if(Phase!=(Delay&1))throw new IOException(session.Version>=3?JohtoParity:UI.T("Delay 奇偶不符，未按 A","Delay parity mismatch. No A sent."));
-    if(time!=Time||!session.SampleSeed()||session.Seed!=previous||!Sample()||Current>Press||!native&&Current!=Press)
+    // A new RTC edge can arrive between reading the cursor and projecting
+    // the target second. Retry only while the native input is still unarmed.
+    if(native&&left>4&&!time.HasValue)return false;
+#if NDS_LAB
+    if(time!=Time)Console.WriteLine("RTC at Delay {0}: predicted {1:O}, expected {2:O}",Current,time,Time);
+#endif
+    if(time!=Time||!session.SampleSeed()||session.Seed!=previous)
      throw new IOException(UI.T("时间或菜单 Seed 变化，未按 A","Time or menu seed changed. No A sent."));
+    if(!Sample())throw new IOException(UI.T("Delay 同步中断","Delay sync lost."));
+    if(Current>Press||!native&&Current!=Press)
+     throw new IOException(UI.T("已错过按 A 的 Delay，请读档","Missed A. Reload the state."));
     if(native){
      // The emulator rechecks the history epoch, Delay, parity, Seed and
      // physical input on the exact frame. Never replay a missed request.
@@ -1654,18 +2082,97 @@ public partial class Pilot {
   readonly Label parity4=new Label{TextAlign=ContentAlignment.MiddleCenter,Visible=false};
   bool autoLaunch4;
   readonly Button staticTime4=new Button();
-  bool StarterScene4 {get{return DsStatic&&!Five&&staticImage!=null&&!reverse&&query!=null&&query[2]==0&&Selected>=0
+  bool StarterScene4 {get{return DsStatic&&!Five&&!reverse&&query!=null&&query[2]==0&&Selected>=0
    &&StaticOffsets.ContainsKey(code+"/"+StaticSceneKey());}}
   bool DpChoice4 {get{return version<=2&&StarterScene4;}}
   bool Machine4 {get{return version>=3&&StarterScene4;}}
+  bool GiftScene4 {get{return DsStatic&&!Five&&!reverse&&query!=null&&(query[2]==1||query[2]==2||query[2]==6&&query[3]<=1||version>=3&&query[2]==3&&query[3]<=6)&&Selected>=0
+   &&StaticOffsets.ContainsKey(code+"/"+StaticSceneKey());}}
+  static bool SinnohRoamer4(uint category,uint id){return category==7&&(id==481||id==488||id>=144&&id<=146);}
+  bool SinnohRelease4 {get{return CryBattle4&&query[2]==7;}}
+  bool BirdRelease4 {get{return SinnohRelease4&&data[Selected+2]>=144&&data[Selected+2]<=146;}}
+  bool ReleaseUnavailable4 {get{return SinnohRelease4&&ds.Reader.SinnohRoamer(ds.Bytes,data[Selected+2])!="-";}}
+  static bool EventCry4(uint category,uint id){return category==6&&(id==491||id==492);}
+  static bool LegendCry4(uint id){return (id>=377&&id<=379)||id==480||id==482||id==483||id==484||id==485||id==486||id==487;}
+  bool CryBattle4 {get{return DsStatic&&!Five&&version<=2&&!reverse&&query!=null&&Selected>=0
+   &&(query[2]==4&&(data[Selected+2]==425||data[Selected+2]==479||data[Selected+2]==442)||SinnohRoamer4(query[2],data[Selected+2])||version==2&&EventCry4(query[2],data[Selected+2])||query[2]==5&&LegendCry4(data[Selected+2]))
+   &&StaticOffsets.ContainsKey(code+"/"+StaticSceneKey());}}
+  bool CheckScreen {get{return StarterScene4||GiftScene4||CryBattle4||BwChoice;}}
+  bool Primo4 {get{return GiftScene4&&version>=3&&query[2]==2&&query[3]>=11&&query[3]<=13;}}
+  bool Aide4 {get{return GiftScene4&&version>=3&&query[2]==2&&query[3]==10&&data[Selected+2]==175;}}
+  bool Bill4 {get{return GiftScene4&&version>=3&&query[2]==2&&query[3]==7&&data[Selected+2]==133;}}
+  bool GameCorner4 {get{return GiftScene4&&query[2]==3;}}
+  string GiftGuide4 {get{return GameCorner4?
+    UI.T("选好宝可梦和「是」\n停在图中这句话\n先即时存档","Choose a prize,\nthen Yes. Save a\nstate on this line."):Bill4?
+    UI.T("先选「是」\n停在图中最后一句\n先即时存档","Choose Yes first.\nStop at this line.\nSave a state."):data[Selected+2]==490?
+    UI.T("收到蛋后再按 A\n停在告别语\n先即时存档","After the egg text,\nstop at goodbye.\nSave a state."):data[Selected+2]==440||Aide4?
+    UI.T("先即时存档\n光标停在「是」\n点击自动确认","Save a state first.\nHighlight Yes.\nClick Auto confirm."):UI.T("先即时存档\n停在图中最后一句\n点击自动确认","Save a state first.\nStay on this line.\nClick Auto confirm.");}}
   void UpdateChoice4(){
    if(!DsStatic||Five)return;
    bool planned=continue4!=null&&!continue4.Matched;
    bool show=!planned&&!reverse&&Selected>=0&&starterPicture.Image!=null;
    if(starterPicture.Visible!=show){starterPicture.Visible=show;LayoutSteps();}
-   if(!planned&&DpChoice4)guide.Text=UI.T("选球后停在确认画面\n先即时存档\n到目标帧再自动确认","Choose a ball.\nStay on Yes.\nSave a state.\nConfirm at target.");
-   if(!planned&&Machine4)guide.Text=UI.T("面对机器，先即时存档\n自动确认后再选球\n进入机器时已生成","Face the machine.\nSave a state first.\nAuto confirm, then\nchoose your starter.");
+   if(!planned&&DpChoice4)guide.Text=version==2?
+    UI.T("箱外先即时存档\n到目标帧再开箱\n选球停在「是」\n点击自动确认","Save before opening.\nOpen at target.\nChoose a ball.\nConfirm on Yes."):
+    UI.T("选球后停在确认画面\n先即时存档\n到目标帧再自动确认","Choose a ball.\nStay on Yes.\nSave a state.\nConfirm at target.");
+   if(!planned&&Machine4)guide.Text=UI.T("面对机器，先即时存档\n自动确认只打开机器\n请自行选球","Face the machine.\nSave a state first.\nAuto confirm opens\nthe machine only.");
+   if(!planned&&GiftScene4)guide.Text=GiftGuide4;
+   if(!planned&&CryBattle4)guide.Text=CryGuide4;
   }
+  static string CheckRuins4(int map,uint id,int state){
+   if(map<587||map>592)return null;
+   if((map&1)!=0)return UI.T("这里没有圆点\n请带活动赠送的\n雷吉奇卡斯再进","No dots here.\nReturn with event\nRegigigas.");
+   if(map!=588+2*(379-id))return UI.T("遗迹与目标不符\n请核对宝可梦","Wrong ruins.\nCheck your target.");
+   if(state==0x122)return UI.T("已经捕获\n请核对存档","Already caught.\nCheck your save.");
+   if(state==0x118)return UI.T("本次挑战已结束\n离开遗迹再进入","Battle ended.\nExit and re-enter.");
+   if(state>=0&&state<0x104)return UI.T("踩完七个圆点\n等提示出现后\n再去调查雕像","Step on all 7 dots.\nWait for the text.\nCheck the statue.");
+   return null;
+  }
+  string BattleWarning4(){
+   if(version!=2||!CryBattle4)return null;
+   uint id=data[Selected+2];
+   int map=ds.Reader.PlatinumMap(ds.Bytes);
+   if(id>=377&&id<=379)return CheckRuins4(map,id,ds.Reader.PlatinumRuinsState(ds.Bytes,map));
+   if(id!=483&&id!=484)return null;
+   return CheckRift4(map,id,ds.Reader.PlatinumRiftUsed(ds.Bytes,map));
+  }
+  static string CheckRift4(int map,uint id,bool used){
+   if(used&&map==584&&id==484)return UI.T("蓝色裂缝已结束\n返回山洞再出来","Blue rift used.\nRe-enter via cave.");
+   if(used)return UI.T("此处已无法挑战\n请核对存档","Rift already used.\nCheck your save.");
+   if(map==220||map==221)return UI.T("这里没有裂缝\n请核对剧情和宝珠","No rift here.\nCheck story and orb.");
+   if(map==584&&id==484)return UI.T("当前是蓝色裂缝\n目标在粉色裂缝","Blue rift here.\nFind the pink rift.");
+   if(map==585&&id==483)return UI.T("当前是粉色裂缝\n目标在蓝色裂缝","Pink rift here.\nFind the blue rift.");
+   return null;
+  }
+  static int MissingTitan4(string[] members,int count){
+   if(count<1||count>6||members==null||members.Length<2+count)return 0;
+   int present=0;
+   for(int i=2;i<2+count;i++){
+    // A partial party read cannot establish that a species is missing.
+    string member=members[i];
+    if(String.IsNullOrEmpty(member)||member=="-")return 0;
+    if(member.StartsWith("377 ",StringComparison.Ordinal))present|=1;
+    if(member.StartsWith("378 ",StringComparison.Ordinal))present|=2;
+    if(member.StartsWith("379 ",StringComparison.Ordinal))present|=4;
+   }
+   return (present&1)==0?377:(present&2)==0?378:(present&4)==0?379:0;
+  }
+  string CryGuide4 {get{
+   if(data[Selected+2]==486&&ds!=null){
+    int missing=MissingTitan4(ds.Members,ds.Reader.PartyCount4(ds.Bytes));
+    if(missing!=0)return UI.T("首次唤醒需带齐\n队伍缺少\n","First encounter:\nMissing from party\n")+names[missing-1];
+   }
+   return data[Selected+2]==479?UI.T("夜间调查电视\n选「是」后停在\n敲电视的文字页\n先即时存档","At night, check TV.\nChoose Yes. Stop at\n“thumped the TV set!”\nSave a state."):
+    BirdRelease4?UI.T("首次领取道具后\n停在图中文字页\n先即时存档","After the gift,\nstop at this line.\nSave a state."):
+    data[Selected+2]==481?UI.T("调查消耗 4 帧\n停在叫声文字页\n先即时存档","Allow 4 advances.\nStop at the cry.\nSave a state."):
+    data[Selected+2]==488?UI.T("调查消耗 4 帧\n停在立绘画面\n先即时存档","Allow 4 advances.\nStop at the portrait.\nSave a state."):
+    data[Selected+2]==491?UI.T("调查前过帧\n停在两行省略号\n先即时存档","Advance first.\nWait for two lines of dots.\nSave a state."):
+    data[Selected+2]==486?UI.T("调查前过帧\n省略号后等叫声\n先即时存档","Advance first.\nWait past the dots.\nSave at the cry."):
+    version==2&&data[Selected+2]>=377&&data[Selected+2]<=379?UI.T("踩完七个圆点\n调查雕像等叫声\n先即时存档","Step on all 7 dots.\nCheck the statue.\nSave at the cry."):
+    version==2&&(data[Selected+2]==483||data[Selected+2]==484)?UI.T("调查前过帧\n选「是」等叫声\n先即时存档","Advance first.\nYes, then wait for\nthe cry. Save a state."):
+    version<2&&(data[Selected+2]==483||data[Selected+2]==484)?UI.T("靠近前过帧\n停在叫声对话\n先即时存档","Advance first.\nStop at the cry.\nSave a state."):
+    data[Selected+2]==492||LegendCry4(data[Selected+2])?UI.T("对话前过帧\n等叫声结束\n先即时存档","Advance first.\nWait for the cry.\nSave a state."):
+    data[Selected+2]==442?UI.T("调查前过帧\n等叫声结束\n先即时存档","Advance before\nexamining the tower.\nSave after the cry."):UI.T("周五在发电厂外\n对话前过帧\n等叫声结束\n先即时存档","Friday, outside\nValley Windworks.\nAdvance first.\nSave after the cry.");}}
   ContinuePlan4 continue4;
   bool continuePickup4;
   string priorGuide4,priorTarget4;
@@ -1690,12 +2197,12 @@ public partial class Pilot {
    dsClock=time.AddSeconds(-Math.Ceiling(delay/59.8261));
    SetContinueControls4(true);RefreshDs();
   }
+  static bool TvDaytime4(int hour){return hour>=4&&hour<20;}
   void ShowContinue4(){
    var p=continue4;
    bool opened=ds.Child!=null;
    rail.Index=p.Sent?2:opened?1:0;
    if(Selected<0)target.Text=UI.T("继续游戏","Continue")+"    Seed  "+p.Seed.ToString("X8");
-   bool auto=ds.Version<3;
    bool odd=(p.Delay&1)!=0;
    bool mismatch=p.Phase>=0&&p.Phase!=(p.Delay&1);
    parity4.Text=UI.T("目标 ","Target ")+(odd?UI.T("奇","Odd"):UI.T("偶","Even"))+"    "+
@@ -1705,7 +2212,9 @@ public partial class Pilot {
    parity4.ForeColor=mismatch?Color.Firebrick:p.Phase<0?Color.MidnightBlue:Color.DarkGreen;
    guide.Text=p.Sent&&!Working?UI.T("可读回「继续游戏」的即时存档\n或按计划重启","Reload a state at Continue\nor restart as planned."):
     p.Sent?UI.T("已按 A，核对初始 Seed 和 Delay","Checking initial Seed and Delay"):
-    auto&&(!opened||Working)?UI.T("自动进入「继续游戏」并核对奇偶\n运行期间请勿操作模拟器","Auto Continue and parity check.\nLeave the emulator controls idle."):
+    !Working&&CryBattle4&&data[Selected+2]==479&&TvDaytime4(p.Time.Hour)?
+     UI.T("电视只在 20:00 至次日 03:59 触发\n请换夜间目标，或等到晚上再调查","TV event only from 20:00 to 03:59.\nChoose a night target or wait until night."):
+    !opened||Working?UI.T("自动进入「继续游戏」并核对奇偶\n运行期间请勿操作模拟器","Auto Continue and parity check.\nLeave the emulator controls idle."):
     UI.T("停在「继续游戏」，先即时存档\n点击自动确认，等待按 A","Save a state at Continue.\nClick Auto confirm to time A.");
    live.Text=UI.T("目标时间  ","Target  ")+p.Time.ToString("yyyy-MM-dd HH:mm:ss")+"\n"+
     (Selected<0?"":"Seed  "+p.Seed.ToString("X8")+"    ")+UI.T("目标 Delay  ","Target Delay  ")+p.Delay+
@@ -1714,11 +2223,11 @@ public partial class Pilot {
    run.Text=Working?UI.T("停止","Stop"):UI.T("自动确认","Auto confirm");
    waitingForExit=!opened&&pilot.Home.DsRunning;
    game.Enabled=!waitingForExit;
-   if(!opened&&auto){
+   if(!opened){
     run.Enabled=!waitingForExit;
     run.Text=UI.T("一键启动","Auto start");
    }
-   game.Text=RestartAction4?UI.T("按计划重启","Restart"):!opened&&auto?UI.T("仅启动","Start only"):opened?(cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party")):UI.T("按所选时间启动","Start at target time");
+   game.Text=RestartAction4?UI.T("按计划重启","Restart"):!opened?UI.T("仅启动","Start only"):cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party");
    status.Text=!opened?(waitingForExit?UI.T("请先保存游戏并关闭 melonDS","Save and close melonDS first"):UI.T("模拟启动  ","Launch  ")+dsClock.Value.ToString("HH:mm:ss")):
     Working?p.Booting?p.Stage:(p.Sent?UI.T("已按 A，正在核对初始 Seed","Checking initial seed"):"A   Delay "+p.Press):
     String.IsNullOrEmpty(p.Result)?RestartWarning:p.Result;
@@ -1769,7 +2278,7 @@ public partial class Pilot {
     if(!IsDisposed){Enabled=true;Steps.Enabled=true;RefreshDs();}
    }
    if(!IsDisposed){
-    autoLaunch4=!Five&&ds.Version<3;
+    autoLaunch4=!Five;
     try{LaunchDsPlan();}finally{autoLaunch4=false;}
    }
   }
@@ -1778,6 +2287,44 @@ public partial class Pilot {
    return iv[0]|iv[1]<<5|iv[2]<<10|iv[5]<<15|iv[3]<<20|iv[4]<<25;
   }
   string verifiedDs;
+  // PF EncounterData4 uses template IDs, not the filtered combo-box index.
+  // Level alone also matches Regigigas and the Sinjoh Ruins legends.
+  static bool IsGiftEgg4(uint[] q){
+   if(q==null||q[0]>4||q[1]!=0)return false;
+   if(q[2]==6)return q[3]<=1&&q[12]==490; // Both Manaphy egg templates
+   if(q[2]!=2)return false;
+   switch(q[3]){
+    case 3:return q[0]==2&&q[12]==175;
+    case 4:return q[0]<2&&q[12]==440;
+    case 5:return q[0]<=2&&q[12]==447;
+    case 10:return q[0]>=3&&q[12]==175;
+    case 11:return q[0]>=3&&q[12]==179;
+    case 12:return q[0]>=3&&q[12]==194;
+    case 13:return q[0]>=3&&q[12]==218;
+    default:return false;
+   }
+  }
+  bool GiftEgg4 {get{return DsStatic&&!Five&&IsGiftEgg4(query);}}
+  int giftCount4=-1;
+  bool CanReceive4(){
+   if(!GiftEgg4&&!GiftScene4)return true;
+   if(GiftScene4&&data[Selected+2]==490&&!ds.Reader.ManaphyPending4(ds.Bytes))return false;
+   int count=ds.Reader.PartyCount4(ds.Bytes);
+   return count>=(GiftEgg4?1:0)&&count<6;
+  }
+  string[] ResultSlots(){
+   if(SinnohRelease4){
+    var roamer=PartyReader.Empty();
+    roamer[8]=ds.Reader.SinnohRoamer(ds.Bytes,data[Selected+2])??"-";
+    return roamer;
+   }
+   if(GiftEgg4)return ds.Slots(giftCount4);
+   if(!GiftScene4)return ds.Slots();
+   var result=PartyReader.Empty();
+   if(giftCount4>=0&&giftCount4<6&&ds.Reader.PartyCount4(ds.Bytes)==giftCount4+1)
+    result[2+giftCount4]=ds.Members[2+giftCount4];
+   return result;
+  }
   uint[] giftQuery5;
   int giftRow5,giftCount5;
   uint giftOwner5;
@@ -1795,13 +2342,16 @@ public partial class Pilot {
    }
    return count==giftCount5+1?2+giftCount5:-1;
   }
-  string VerifiedText {get{return UI.T("PID 和个体值已核对","PID and IVs verified.");}}
+  string VerifiedText {get{return GiftScene4&&data[Selected+2]==490?UI.T("蛋的 PID 和个体值已核对","Egg PID and IVs verified."):UI.T("PID 和个体值已核对","PID and IVs verified.");}}
   bool KeepVerifiedDs(int j){
    if(verifiedDs==null)return false;
    if(verifiedDs==data[j+2]+" "+data[j+1]+" "+PartyIvs(data[j+5])){
-    var slots=ds.Slots();
-    for(int i=2;i<=8;i++){
-     if(Starter5&&(i!=NewGiftSlot5(j)||!OwnedGift5(slots[i])))continue;
+    var slots=ResultSlots();
+    for(int i=CryBattle4?8:2;i<=8;i++){
+     if(CryBattle4&&!Opponent4(slots[i]))continue;
+     if(Starter5&&(i!=NewGiftSlot5(j)||!OwnPartyMember(slots[i])))continue;
+     if(StarterScene4&&(i!=2||!OwnPartyMember(slots[i])))continue;
+     if((GiftScene4||GiftEgg4)&&!OwnPartyMember(slots[i]))continue;
      if(DsRecord(slots[i])!=verifiedDs)continue;
      rail.Index=2;run.Enabled=false;status.Text=VerifiedText;
      guide.Text=UI.T("已命中","Matched")+"\nPID  "+data[j+1].ToString("X8");
@@ -1814,14 +2364,14 @@ public partial class Pilot {
    UpdateChoice4();
    return false;
   }
-  bool OwnedGift5(string member){
+  bool OwnPartyMember(string member){
    string[] fields=member.Split();uint trainer;
    return fields.Length>=30&&uint.TryParse(fields[29],out trainer)&&trainer==ds.Id;
   }
   bool VerifyGift5(int j){
    uint pid=data[j+1];
    int slot=NewGiftSlot5(j),actual,expected=PartyIvs(data[j+5]);
-   if(slot<0||!OwnedGift5(ds.Members[slot]))return false;
+   if(slot<0||!OwnPartyMember(ds.Members[slot]))return false;
    var fields=ds.Members[slot].Split();
    if(fields[0]==data[j+2].ToString()&&fields[1]==pid.ToString()&&int.TryParse(fields[3],out actual)){
     int shinyType=ShinyType(pid,ds.Id);
@@ -1942,7 +2492,14 @@ public partial class Pilot {
     }
    }
    if(Roam5){RefreshRoam5(Selected);return;}
+   if(machinePreview!=null&&ShowMachinePreview())return;
    if(DsStatic&&KeepVerifiedDs(Selected))return;
+   if(!CanReceive4()){
+    live.Text+="\n"+(GiftScene4&&data[Selected+2]==490&&!ds.Reader.ManaphyPending4(ds.Bytes)?
+     UI.T("请检查下一份礼物是否为玛纳霏的蛋","Check that the Manaphy Egg is next."):ds.Reader.PartyCount4(ds.Bytes)==6?
+     UI.T("请在队伍中留一个空位","Leave a free party slot."):UI.T("等待队伍数据","Waiting for party data"));
+    run.Enabled=false;return;
+   }
    uint left=Distance(DsGoal());
    if(Five&&DsStatic){
     uint current=DistanceFrom(((ulong)query[42]<<32)|query[4],ds.Seed);
@@ -1970,7 +2527,7 @@ public partial class Pilot {
     if(wasRetry||status.Text==ReachedHint&&left!=0||status.Text==UI.T("已过目标或 Seed 不符","Past target or wrong Seed."))status.Text="";
     if(!Starter5&&(status.Text==""||status.Text==UI.T("偏移值待校准","Offset unverified")))status.Text=StateHint5;
    }
-   if(chatot!=null)chatot.Enabled=left>0&&left<=1000000;
+   if(chatot!=null)chatot.Enabled=left>(SinnohRelease4&&!BirdRelease4?4u:0u)&&left<=1000000&&!ReleaseUnavailable4;
    if(Gift5){
     uint current=DistanceFrom(((ulong)query[42]<<32)|query[4],ds.Seed);
     if(rail.Index==2){rail.Index=1;status.Text=StateHint5;}
@@ -2018,8 +2575,40 @@ public partial class Pilot {
     run.Enabled=!checkingChoice&&(advance||left==0&&direction.SelectedIndex==0);
     return;
    }
-   if(StarterScene4){
-    if(ds.Members[2]!="-"){
+   if(StarterScene4||GiftScene4||CryBattle4){
+    if(Aide4&&aideRepeat4!=null){
+     var picture=ds.Reader.DeclinedAide4(ds.Bytes)?aideRepeat4:staticImage;
+     if(starterPicture.Image!=picture)starterPicture.Image=picture;
+    }
+    if(CryBattle4){
+     if(DsRecord(ds.Members[8])!=null){
+      run.Enabled=false;
+      guide.Text=UI.T("已进入战斗\n重试请读回\n战斗前即时存档","In battle.\nReload the state\nbefore battle\nto retry.");
+      return;
+     }
+     if(ReleaseUnavailable4){
+      run.Enabled=false;
+      guide.Text=ds.Reader.SinnohRoamer(ds.Bytes,data[Selected+2])==null?
+       UI.T("请先到目标地点\n核对等待画面","Go to the target.\nCheck the screen."):
+       UI.T("已开始游走\n请读回即时存档","Already roaming.\nReload a state.");
+      return;
+     }
+     if(BirdRelease4&&left==0){
+      int extra=ds.Reader.BirdExtraAdvances(ds.Bytes,data[Selected+2],(uint)ds.Seed);
+      if(extra!=0){
+       guide.Text=extra<0?UI.T("仅支持首次游走\n请检查存档","First release only.\nCheck your save."):
+        String.Format(UI.T("预计多过 {0} 帧\n读回对话前存档\n更换目标帧",extra==1?"1 extra advance\nReload before talk.\nPick a new frame.":"{0} extra advances\nReload before talk.\nPick a new frame."),extra);
+       run.Enabled=false;return;
+      }
+     }
+     string warning=BattleWarning4();
+     if(warning!=null){guide.Text=warning;run.Enabled=false;return;}
+     guide.Text=left>1000000?UI.T("已过目标帧\n读档或重新启动","Target passed.\nReload or restart."):CryGuide4;
+    }
+    if(GiftScene4){
+     guide.Text=left>1000000?UI.T("已错过目标\n读档或重新检索","Target passed.\nReload or search."):
+      left>0?UI.T("对话前先过帧\n留意 NPC 移动","Advance first.\nWatch NPCs."):GiftGuide4;
+    }else if(!CryBattle4&&ds.Members[2]!="-"){
      live.Text+="\n"+UI.T("队伍已有宝可梦，请核对存档","Party not empty. Check the save.");
      run.Enabled=false;return;
     }
@@ -2027,7 +2616,16 @@ public partial class Pilot {
      live.Text+="\n"+UI.T("目标帧小于偏移值，请重新选择","Target below offset. Choose another frame.");
      run.Enabled=false;return;
     }
-    run.Enabled=!checkingChoice&&left==0&&direction.SelectedIndex==0;
+    bool outside=Machine4&&ds.Reader.InNewBarkTown(ds.Bytes);
+    if(Machine4&&labDoor4!=null&&starterPicture.Image!=(outside?labDoor4:staticImage))
+     starterPicture.Image=outside?labDoor4:staticImage;
+    if(Machine4&&(outside||data[Selected]>(uint)offset.Value)){
+     guide.Text=left>1000000||outside&&left==0?UI.T("请读回门外即时存档\n提前进门再核对","Reload outside.\nEnter earlier."):
+      outside?UI.T("门外先即时存档\n等 NPC 过帧\n提前进门再核对","Save outside.\nWait for NPCs.\nEnter early."):
+      left>0?UI.T("屋内等待不过帧\n读回门外即时存档\n稍晚进门","No advances inside.\nReload outside.\nEnter later."):
+      UI.T("面对机器，先即时存档\n自动确认只打开机器\n请自行选球","Save at machine.\nAuto confirm opens it.\nChoose a ball.");
+    }
+    run.Enabled=!outside&&!checkingChoice&&left==0&&direction.SelectedIndex==0;
     live.Text+="\n"+(left>1000000?UI.T("请读回即时存档或重新选择时间","Reload a state or choose a new time."):
      direction.SelectedIndex!=0?UI.T("请将触发按键改为 A","Set the trigger to A."):
      InputFrame4(left));
@@ -2038,6 +2636,7 @@ public partial class Pilot {
   }
   readonly Library.AutoSound fieldSound=new Library.AutoSound();
   void LockDs(bool busy){
+   if(!busy)machineRun++;
    if(!busy&&Working&&run.Capture)run.Capture=false;
    if(busy)fieldSound.Start(this,ds.Child);else fieldSound.Dispose();
    Working=busy;
@@ -2112,12 +2711,149 @@ public partial class Pilot {
     &&SameRegion(actual,expected,20,148,216,40,45)
     &&SameRegion(actual,expected,178,91,59,46,10);
   }
+  static bool TextPixel4(int color){
+   return (color&255)<150&&((color>>8)&255)<150&&((color>>16)&255)<150;
+  }
+  static int TextEnd4(int[] pixels){
+   for(int x=231;x>=16;x--)
+    for(int y=153;y<168;y++)if(TextPixel4(pixels[y*256+x]))return x;
+   return -1;
+  }
+  static bool AtGiftText4(int[] actual,int[] expected,uint category,uint species){
+   if(actual==null||expected==null)return false;
+   if(species==440)return SameRegion(actual,expected,16,153,216,31,4)
+     &&SameRegion(actual,expected,198,105,47,32,4);
+   // Cynthia and Primo use fixed text. Ignore the border and animated arrow.
+   if(category==3||category!=1&&species!=133&&species!=137&&species!=479)return SameRegion(actual,expected,16,153,216,31,4);
+   // The player name changes the width of line one. Fossils and Japanese
+   // Eevee put the species on line two. English Platinum uses a single line.
+   int right=TextEnd4(expected),end=TextEnd4(actual);
+   if(end<20||right<20)return false;
+   int ink=0,errors=0;
+   for(int y=168;y<184;y++)for(int i=y*256+15;i<y*256+232;i++){
+    bool black=TextPixel4(expected[i]);
+    if(black)ink++;
+    if(black!=TextPixel4(actual[i])&&++errors>4)return false;
+   }
+   if(ink>=30)return true;
+   // English pickup and TV messages start with a variable-width trainer name.
+   int suffix=species==479?98:107;
+   if((species!=133&&species!=137&&species!=479)||right<15+suffix||end<15+suffix)return false;
+   for(int y=153;y<168;y++)for(int dx=0;dx<suffix;dx++)
+    if(TextPixel4(expected[y*256+right-dx])!=TextPixel4(actual[y*256+end-dx])&&++errors>4)return false;
+   return true;
+  }
+  bool GiftPrompt4(int[] actual,int[] expected){
+   if(GameCorner4&&ds.Reader.GameCornerPrize4(ds.Bytes)!=data[Selected+2])return false;
+   if(Bill4)return ds.Reader.BillReady4(ds.Bytes)&&actual!=null&&expected!=null&&SameRegion(actual,expected,16,153,216,31,4);
+   if(Aide4)return ds.Reader.AidePrompt4(ds.Bytes)!=0;
+   if(GiftScene4&&data[Selected+2]==490&&!ds.Reader.ManaphyPending4(ds.Bytes))return false;
+   return GiftScene4&&AtGiftText4(actual,expected,query[2],data[Selected+2]);
+  }
+  static bool AideYes4(byte[] lower){
+   if(lower==null||lower.Length!=UpperPixels*4)return false;
+   foreach(int x in new[]{16,33,55,218,231}){
+    int yes=(52*256+x)*4,no=(100*256+x)*4;
+    if(Math.Abs(lower[yes+2]-219)>=24||Math.Abs(lower[yes+1]-56)>=24||Math.Abs(lower[yes]-65)>=24)return false;
+    for(int i=0;i<3;i++)if(Math.Abs(lower[no+i]-65)>=24)return false;
+   }
+   return true;
+  }
+  bool BattlePrompt4(int[] actual,int[] expected){
+   // Darkrai's two lines of dots can also occur outside Newmoon Island.
+   if(EventCry4(query[2],data[Selected+2])&&
+      ds.Reader.PlatinumMap(ds.Bytes)!=(data[Selected+2]==491?321:274))return false;
+   return data[Selected+2]==479?AtGiftText4(actual,expected,4,479):Cry4(actual,expected,data[Selected+2]);
+  }
+  static bool Cry4(int[] actual,int[] expected,uint id){
+   if(id==488)return SameRegion(actual,expected,79,36,82,84,60);
+   // Only compare the cry, excluding the moving windmill, border and arrow.
+   return SameRegion(actual,expected,14,152,218,32,4)
+     &&(id!=487||SameRegion(actual,expected,0,0,64,128,6000));
+  }
+  bool Opponent4(string member){
+   var parts=member.Split();
+   return parts.Length>=4&&parts[0]==data[Selected+2].ToString()&&parts[2]==data[Selected+3].ToString();
+  }
   static bool AtMachine4(int[] actual,int[] expected){
    // Leave the moving assistant, text, and the player's sprite out of the
    // comparison. The player still needs to face north before the first A.
    return SameRegion(actual,expected,104,28,48,44,110)
      &&SameRegion(actual,expected,22,30,74,35,110)
      &&SameRegion(actual,expected,52,110,136,48,130);
+  }
+  // Wait until the large ball is visible on the lower screen, rather
+  // than pausing on a black screen during the scene transition.
+  static bool MachineVisible(byte[] pixels){
+   int red=0;
+   for(int row=73;row<133;row++)
+    for(int i=(row*256+85)*4;i<(row*256+172)*4;i+=4)
+     if(pixels[i+2]>180&&pixels[i+1]<90&&pixels[i]<90)red++;
+   return red>2700;
+  }
+  string[] machinePreview;
+  uint machineSeed,machineOwner;
+  int machineRun;
+  string MachineShiny(uint pid){
+   int kind=ShinyType(pid,machineOwner);
+   return kind==0?UI.T("非异色","Non-shiny"):kind==1?UI.T("星星","Star"):UI.T("方块","Square");
+  }
+  bool MachineMatch(int row){
+   int slot=((int)data[row+2]-152)/3;
+   return slot>=0&&slot<3&&DsRecord(machinePreview[slot])==data[row+2]+" "+data[row+1]+" "+PartyIvs(data[row+5]);
+  }
+  bool ShowMachinePreview(){
+   int row=Selected;
+   if(!Machine4||ds.Id!=machineOwner||ds.Seed!=JumpDs(machineSeed,12,false)){
+    machinePreview=null;
+    status.Text="";
+    UpdateChoice4();
+    return false;
+   }
+   bool match=MachineMatch(row);
+   rail.Index=2;run.Enabled=false;
+   string[] lines=new string[3];
+   int chosen=-1;
+   for(int i=0;i<3;i++){
+    uint pid=uint.Parse(machinePreview[i].Split()[1]);
+    lines[i]=names[151+3*i]+"  "+pid.ToString("X8")+"  "+MachineShiny(pid);
+    if(DsRecord(ds.Members[2])==DsRecord(machinePreview[i])&&OwnPartyMember(ds.Members[2]))chosen=i;
+   }
+   live.Text=String.Join("\n",lines);
+   if(chosen>=0){
+    guide.Text=UI.T("已选择","Selected")+"\n"+names[151+3*chosen];
+    status.Text=match&&data[row+2]==152+3*chosen?VerifiedText:
+     UI.T("已选择其他结果","Different result selected");
+    return true;
+   }
+   status.Text=match?UI.T("已命中  ","Matched  ")+names[data[row+2]-1]+"  "+MachineShiny(data[row+1]):
+    UI.T("未命中，请读回机器前的即时存档","Missed. Reload before the machine.");
+   guide.Text=match?UI.T("三只已生成\n恢复模拟后\n请自行选球","All three are ready.\nResume and choose\nyour starter."):
+    UI.T("请核对三只的结果\n选球不会改变结果","Check all three.\nChoosing won't reroll.");
+   return true;
+  }
+  // One A opens the machine. Read the actual trio before the user makes
+  // a choice. No further key, touch or confirmation belongs to this path.
+  async Task CheckMachine4(int job,Process child){
+   var lower=new byte[UpperPixels*4];
+   var watch=Stopwatch.StartNew();
+   while(watch.ElapsedMilliseconds<12000){
+    await Task.Delay(120);
+    if(IsDisposed||job!=machineRun||!Working||ds.Child!=child||child.HasExited)return;
+    if(ds.Seed!=JumpDs(machineSeed,12,false))continue;
+    var top=await ReadUpper(child,lower);
+    if(IsDisposed||job!=machineRun||!Working||ds.Child!=child||child.HasExited)return;
+    if(top==null||!MachineVisible(lower))continue;
+    if(!ds.Read()||ds.Id!=machineOwner||ds.Seed!=JumpDs(machineSeed,12,false)||
+       ds.Reader.PartyCount4(ds.Bytes)!=0||!Machine4)return;
+    var trio=PartyReader.JohtoStarters(ds.Bytes,machineSeed,machineOwner);
+    if(trio==null)continue;
+    machinePreview=trio;
+    bool matched=MachineMatch(Selected);
+    LockDs(false);
+    if(matched)fieldSound.Hit(this,ds.Code,pilot.Home.DsChannel);
+    return;
+   }
   }
   static bool IsBwChoice(int[] upper,byte[] lower,Image expected){
    if(expected==null||expected.Width!=256||expected.Height!=384||lower==null||lower.Length!=UpperPixels*4)return false;
@@ -2135,19 +2871,28 @@ public partial class Pilot {
    }
   }
   bool checkingChoice;
-  async void CheckStarterScene(){
+  async void CheckDsScene(){
    checkingChoice=true;
    int row=Selected;var rows=data;var child=ds.Child;var key=StaticSceneKey();
    run.Enabled=false;
    try{
     // A released ball and the Yes prompt can have identical top screens.
     // The cursor must be sampled together with the starter.
-    byte[] lower=BwChoice?new byte[UpperPixels*4]:null;
+    byte[] lower=BwChoice||Aide4?new byte[UpperPixels*4]:null;
     var pixels=await ReadUpper(child,lower);
     if(IsDisposed||row!=Selected||data!=rows||Working||child!=ds.Child||key!=StaticSceneKey()||
-       reverse||direction.SelectedIndex!=0||!(StarterScene4||BwChoice)||continue4!=null&&!continue4.Matched)return;
+       reverse||direction.SelectedIndex!=0||!CheckScreen||continue4!=null&&!continue4.Matched)return;
     if(pixels==null){status.Text=UI.T("未读到等待画面，请检查模拟器版本或暂停状态","Cannot read the prompt. Check emulator version and pause state.");return;}
-    var expected=TopPixels(starterPicture.Image);
+    var expected=TopPixels(Machine4?staticImage:starterPicture.Image);
+    if(expected==null){status.Text=UI.T("缺少等待画面，未按 A","Missing reference. No input sent.");return;}
+    if(BattleWarning4()!=null){status.Text=UI.T("请核对上方提示，未按 A","Check the guide. No input sent.");return;}
+    if(CryBattle4&&(ReleaseUnavailable4||!BattlePrompt4(pixels,expected)||DsRecord(ds.Members[8])!=null)){
+     status.Text=data[Selected+2]==479?UI.T("请停在敲电视的文字页，未按 A","Wait at the TV message. No input sent."):UI.T("请停在图中的叫声画面，未按 A","Wait at the pictured cry. No input sent.");return;
+    }
+    if(GiftScene4&&(GameCorner4&&!ds.Read()||Aide4&&(!AideYes4(lower)||!ds.Read())||!GiftPrompt4(pixels,expected))){
+     status.Text=GameCorner4?UI.T("请核对兑换的宝可梦和对话，未按 A","Check the prize and dialogue. No input sent."):data[row+2]==440||Aide4?UI.T("请核对对话和「是」光标，未按 A","Check the prompt and Yes cursor. No input sent."):
+      UI.T("请停在图中最后一句，未按 A","Check the last line. No input sent.");return;
+    }
     if(Machine4&&!AtMachine4(pixels,expected)){
      status.Text=UI.T("请停在机器前，未按 A","Stand in front of the machine. No input sent.");return;
     }
@@ -2164,7 +2909,7 @@ public partial class Pilot {
    if(roamBusy){roamStop=true;run.Enabled=false;return;}
    if(continue4!=null&&!continue4.Matched){
     if(Working){FinishContinue4(UI.T("已停止","Stopped"));return;}
-    if(ds.Child==null&&ds.Version<3){
+    if(ds.Child==null){
      autoLaunch4=true;
      try{LaunchDsPlan();}finally{autoLaunch4=false;}
      return;
@@ -2186,7 +2931,7 @@ public partial class Pilot {
    }
    if(checkingChoice)return;
    if(Starter5&&!BwChoice)return;
-   if(StarterScene4||BwChoice){CheckStarterScene();return;}
+   if(CheckScreen){CheckDsScene();return;}
    StartDsInput();
   }
   void StartDsInput(){
@@ -2195,14 +2940,14 @@ public partial class Pilot {
    // A gift is confirmed immediately with a window-specific message at the exact PID frame.
    // A delayed input must retain foreground focus throughout the wait.
    if(!ImmediateDs&&GetForegroundWindow()!=window)SetForegroundWindow(window);
-   if(!ds.Read()||StarterScene4&&ds.Members[2]!="-"||(Gift5||Starter5)&&!CanReceive5()||
+   if(!ds.Read()||!CanReceive4()||StarterScene4&&ds.Members[2]!="-"||(Gift5||Starter5)&&!CanReceive5()||
       ds.Id!=identity||Distance(DsGoal())>(BwStarter||ImmediateDs?0u:1000000u)||(!ImmediateDs&&GetForegroundWindow()!=window)){
     status.Text=UI.T("状态已变，未按键","State changed. Input cancelled.");RefreshDs();return;
    }
    dsWindow=window;previousLeft=Distance(DsGoal());waiting=previousLeft!=0;LockDs(true);
    WaitDs();
   }
-  bool ImmediateDs {get{return Gift5||StarterScene4||BwChoice;}}
+  bool ImmediateDs {get{return Gift5||CheckScreen;}}
   void WaitDs(){
    if((!ImmediateDs&&GetForegroundWindow()!=dsWindow)||ds.Window!=dsWindow||ds.Id!=identity){
     LockDs(false);status.Text=UI.T("窗口或训练家变化，已停止","Focus or trainer changed.");return;
@@ -2219,17 +2964,61 @@ public partial class Pilot {
     status.Text=Five?UI.T("剩余帧数  ","Advance by  ")+left:InputFrame4(left);
     live.Text=LiveDs();return;
    }
-   if(!ds.Read()||ds.Id!=identity||Distance(DsGoal())!=0||(Gift5||Starter5)&&!CanReceive5()){
+   if(!ds.Read()||ds.Id!=identity||Distance(DsGoal())!=0||!CanReceive4()||(Gift5||Starter5)&&!CanReceive5()){
     LockDs(false);status.Text=UI.T("状态已变，未按键","State changed. Input cancelled.");return;
+   }
+   if(ReleaseUnavailable4||BirdRelease4&&!ds.Reader.BirdSequenceReady(ds.Bytes,data[Selected+2],(uint)ds.Seed)){
+    LockDs(false);status.Text=UI.T("状态已变，未按键","State changed. Input cancelled.");return;
+   }
+   if(CryBattle4&&DsRecord(ds.Members[8])!=null){
+    LockDs(false);status.Text=UI.T("已在战斗中，未按 A","Already in battle. No input sent.");return;
+   }
+   if(Machine4&&!ds.Reader.FacingJohtoMachine(ds.Bytes)){
+    LockDs(false);status.Text=UI.T("请关闭菜单并面朝机器，未按 A","Close the menu and face the machine. No input sent.");return;
+   }
+   if(Aide4&&ds.Reader.AidePrompt4(ds.Bytes)==0){
+    LockDs(false);status.Text=UI.T("对话已变化，未按 A","Dialogue changed. No input sent.");return;
+   }
+   if(GameCorner4&&ds.Reader.GameCornerPrize4(ds.Bytes)!=data[Selected+2]){
+    LockDs(false);status.Text=UI.T("请核对兑换的宝可梦，未按 A","Check the selected prize. No input sent.");return;
+   }
+   if(Primo4&&ds.Reader.PrimoEgg4(ds.Bytes)!=data[Selected+2]){
+    LockDs(false);status.Text=UI.T("请核对所选的蛋，未按 A","Check the selected Egg. No input sent.");return;
    }
    waiting=false;dsTimer.Interval=150;PressDs(dsWindow);
   }
+  // A fixed wall-clock pulse can fall between emulator frames. Hold a
+  // single keydown until the emulator samples A, never tap a second time.
+  async Task HoldMachineA(Process child,int job){
+   var watch=Stopwatch.StartNew();
+   try{
+    using(var memory=MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+child.Id,MemoryMappedFileRights.Read))
+    using(var view=memory.CreateViewAccessor(0,16,MemoryMappedFileAccess.Read)){
+     ulong start=view.ReadUInt64(8);
+     while(job==machineRun&&ds.Child==child&&!IsDisposed&&!child.HasExited&&watch.ElapsedMilliseconds<240){
+      await Task.Delay(8);
+      ulong cursor=view.ReadUInt64(8);
+      if(cursor>>48!=0x4454||cursor>>32!=start>>32)break;
+      if(unchecked((uint)cursor-(uint)start)<3)continue;
+      ulong sample=view.ReadUInt64(0);
+      if(sample>>48==0x4453&&((sample>>32)&1)!=0)break;
+     }
+    }
+   }catch(IOException ex){Debug.WriteLine(ex);}
+   catch(UnauthorizedAccessException ex){Debug.WriteLine(ex);}
+   catch(InvalidOperationException ex){Debug.WriteLine(ex);}
+  }
   async void PressDs(IntPtr window){
+   int job=++machineRun;
+   var child=ds.Child;
+   bool machine=Machine4;
+   if(machine){machineSeed=(uint)ds.Seed;machineOwner=ds.Id;machinePreview=null;}
    if(Gift5||Starter5){
     giftQuery5=query;giftRow5=Selected;giftOwner5=ds.Id;giftCount5=ds.Reader.PartyCount5(ds.Bytes);
    }
-   var slots=ds.Slots();oldMembers.Clear();
-   for(int i=2;i<=8;i++)oldMembers.Add(DsRecord(slots[i]));
+   if(GiftEgg4||GiftScene4)giftCount4=ds.Reader.PartyCount4(ds.Bytes);
+   var slots=ResultSlots();oldMembers.Clear();
+   for(int i=CryBattle4?8:2;i<=8;i++)oldMembers.Add(DsRecord(slots[i]));
    Keys key=ds.Keys[new[]{0,6,7,5,4}[direction.SelectedIndex]];
    int scan=1|((int)MapVirtualKey((uint)key,0)<<16);
    if(ds.Child.HasExited||ds.Window!=window||(!ImmediateDs&&GetForegroundWindow()!=window)||
@@ -2242,11 +3031,21 @@ public partial class Pilot {
 #endif
     verifyBy=DateTime.UtcNow.AddSeconds(60);
     status.Text=UI.T("已按键，等待结果","Waiting for the outcome.");rail.Index=2;
-    if(Machine4)guide.Text=UI.T("已进入机器后选择\n","In the machine, choose\n")+names[data[Selected+2]-1]+UI.T("\n确认后等待核对","\nConfirm and wait.");
+    if(machine)guide.Text=UI.T("正在核对三只的结果\n请稍候","Checking all three.\nPlease wait.");
     if(Starter5)guide.Text=UI.T("显示已获得后\n再按一次 A\n等待队伍更新","After receiving,\npress A once more.\nWait for the party.");
-    await System.Threading.Tasks.Task.Delay(52);
+    if(machine)await HoldMachineA(child,job);
+    else await System.Threading.Tasks.Task.Delay(52);
    }finally{
     if(ds.Child!=null&&!ds.Child.HasExited&&ds.Window==window)PostMessage(window,0x101,(IntPtr)key,new IntPtr(unchecked(scan|(int)0xc0000000)));
+   }
+   if(!machine||!Working||IsDisposed||job!=machineRun)return;
+   try{await CheckMachine4(job,child);}
+   catch(IOException ex){Debug.WriteLine(ex);}
+   catch(InvalidOperationException ex){Debug.WriteLine(ex);}
+   catch(UnauthorizedAccessException ex){Debug.WriteLine(ex);}
+   if(!IsDisposed&&Working&&job==machineRun){
+    LockDs(false);UpdateChoice4();
+    status.Text=UI.T("未能核对三只，请自行查看或读档","Could not verify. Check manually or reload.");
    }
   }
   void PollDs(){
@@ -2294,16 +3093,25 @@ public partial class Pilot {
    if(!ready||DateTime.UtcNow>verifyBy||ds.Id!=identity){
     LockDs(false);status.Text=UI.T("未能核对结果","Could not verify.");return;
    }
-   var slots=ds.Slots();
-   for(int i=DsStatic||Eggs?2:8;i<=(Eggs?7:8);i++){
+   if(Machine4)return; // CheckMachine4 verifies the preview, never a pickup.
+   var slots=ResultSlots();
+   for(int i=CryBattle4?8:DsStatic||Eggs?2:8;i<=(Eggs?7:8);i++){
+    if(CryBattle4&&!Opponent4(slots[i]))continue;
     string record=DsRecord(slots[i]);
     if(record==null)continue;
     int j=Selected;if(j<0)break;
     if(Gift5||Starter5){
-     if(i!=NewGiftSlot5(j)||!OwnedGift5(slots[i]))continue;
+     if(i!=NewGiftSlot5(j)||!OwnPartyMember(slots[i]))continue;
     }else if(oldMembers.Contains(record))continue;
+    if(StarterScene4&&(i!=2||!OwnPartyMember(slots[i])))continue;
+    if((GiftScene4||GiftEgg4)&&!OwnPartyMember(slots[i]))continue;
     uint dexId=data[j+2],pid=data[j+1];
     int packed=PartyIvs(data[j+5]);
+    if(CryBattle4&&record!=dexId+" "+pid+" "+packed){
+     LockDs(false);
+     status.Text=SinnohRelease4?UI.T("未命中，请读回游走前即时存档","Missed. Reload before release."):UI.T("未命中，请读回战斗前即时存档","Missed. Reload before battle.");
+     return;
+    }
     if((Gift5||Starter5)&&i<8&&record.StartsWith(dexId+" ")){
      var fields=slots[i].Split();
      uint actualPid,trainer;

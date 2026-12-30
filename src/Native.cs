@@ -95,7 +95,8 @@ public partial class Pilot {
    Directory.CreateDirectory(bridgeDir);
    eggCheckpoint=Path.Combine(states,romCode+"-"+romRevision+"-egg-before.state");
    SyncAutoSound();
-   var script="local pilotAlerts=true\nlocal pilotEggPath=[["+eggCheckpoint.Replace('\\','/')+"]]\n"+(Program.DebugMode?"local pilotDebug=true\n":"")+"local pilotDir=[["+bridgeDir.Replace('\\','/')+"/]]\n"+File.ReadAllText(Resource(@"scripts\emerald_native.lua"));
+   var seedCache=Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(bridgeDir)),romCode+"-"+romRevision+"-seed-times.tsv");
+   var script="local pilotSeedCache=[["+seedCache.Replace('\\','/')+"]]\nlocal pilotAlerts=true\nlocal pilotEggPath=[["+eggCheckpoint.Replace('\\','/')+"]]\n"+(Program.DebugMode?"local pilotDebug=true\n":"")+"local pilotDir=[["+bridgeDir.Replace('\\','/')+"/]]\n"+File.ReadAllText(Resource(@"scripts\emerald_native.lua"));
    File.WriteAllText(Path.Combine(bridgeDir,"Pilot.lua"),script,new UTF8Encoding(false));
    var launch=new ProcessStartInfo(exe,"\""+path+"\""){WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false};
    launch.Arguments="-C \"savegamePath="+Path.GetDirectoryName(batteryPath)+"\" -C \"screenshotPath="+Library.ShotFolder(romCode)+"\" -C \"savestatePath="+states+"\" "+launch.Arguments;
@@ -393,6 +394,8 @@ public partial class Pilot {
  static extern int tidSearchLane(byte[] rom,int length,byte[] initial,int size,int target,int lane,int stride,int limit,StopLane stop,[MarshalAs(UnmanagedType.I1)] bool predict,TidTrace trace);
  [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
  static extern int frlgSeedLane(byte[] rom,int length,byte[] initial,int size,byte[] mask,int maskSize,int lane,int stride,int limit,StopLane stop);
+ [DllImport("pilot_desktop.dll",CallingConvention=CallingConvention.Cdecl)]
+ static extern int frlgPredictSeedLane(byte[] rom,int length,byte[] initial,int size,byte[] mask,int maskSize,int lane,int stride,int limit,StopLane stop);
  RsStep seedSearch;
  string seedNotice;
  System.Threading.CancellationTokenSource tidStop;
@@ -405,7 +408,7 @@ public partial class Pilot {
   var cancel=tidStop=new System.Threading.CancellationTokenSource();
   string file=Path.Combine(dir,(origins==null?"tid-":"seed-")+job);
   try{
-   for(int i=0;i<250&&!File.Exists(file);i++)await Task.Delay(20,cancel.Token);
+   for(int i=0;(origins!=null||i<250)&&!File.Exists(file);i++)await Task.Delay(20,cancel.Token);
    if(!File.Exists(file)||cancel.IsCancellationRequested)return;
    byte[] state=File.ReadAllBytes(file);File.Delete(file);
    byte[] rom=await Task.Run(()=>File.ReadAllBytes(romPath),cancel.Token);
@@ -414,7 +417,18 @@ public partial class Pilot {
    StopLane stop=()=>cancel.IsCancellationRequested||System.Threading.Volatile.Read(ref winner)>=0?1:0;
    // The extra worker can skip unlikely frames. All original lanes still
    // cover their complete ranges, even if the timer is unavailable.
-   var tasks=new Task[origins==null?workers+1:workers];
+   int predictors=origins==null?0:Math.Max(1,workers-2);
+   workers=Math.Max(1,workers-predictors);
+   var tasks=new Task[origins==null?workers+1:workers+predictors];
+   for(int i=0;i<predictors;i++){
+    int index=i;
+    tasks[workers+i]=Task.Run(()=>{
+     try{
+      int frame=frlgPredictSeedLane(rom,rom.Length,state,state.Length,origins,origins.Length,index,predictors,300000,stop);
+      if(frame>=0)System.Threading.Interlocked.CompareExchange(ref winner,frame,-1);
+     }catch(EntryPointNotFoundException){}
+    },cancel.Token);
+   }
    if(origins==null)tasks[workers]=Task.Run(()=>{
     StreamWriter log=null;
     TidTrace trace=null;
@@ -653,7 +667,7 @@ public partial class Pilot {
    }
    latestGbaReport=report;
    if(weatherMap!=null&&!weatherMap.IsDisposed)weatherMap.Sync();
-   if((towerSegment==2||WeatherTarget)&&!starterActive&&guidePage==1&&refreshTower!=null)refreshTower();
+   if((towerSegment==2||WeatherTarget||IslandHandoff)&&!starterActive&&guidePage==1&&refreshTower!=null)refreshTower();
    if(staticRtc!=null&&!staticRtc.IsDisposed)staticRtc.RefreshTravel();
    ReadEmeraldOrigin(report);
    if(staticRtc!=null&&!staticRtc.IsDisposed)staticRtc.Check();
@@ -664,7 +678,11 @@ public partial class Pilot {
    data[3]=RubySapphire||confirmedZero?0u:(uint)x[3];
    telemetry.Text=String.Format(UI.T("模拟帧 {0:N0}    RNG 帧数 {1:N0}\n当前 Seed  {2:X8}","Frame {0:N0}    RNG {1:N0}\nSeed  {2:X8}"),nativeFrame,GbaAdvances,data[0]);
    if(field!=null&&!field.IsDisposed)field.UpdateRiver(report);
-   if(team!=null&&!team.IsDisposed&&report.Length>=8)team.UpdateTeam(report,(uint)x[4]);
+   if(team!=null&&!team.IsDisposed&&report.Length>=10){
+    // Older mGBA sessions inserted the roamer before the first party slot.
+    var rows=report[2].StartsWith("roamer ")?Array.FindAll(report,line=>!line.StartsWith("roamer ")):report;
+    team.UpdateTeam(rows,(uint)x[4]);
+   }
    string roaming=Array.Find(report,line=>line.StartsWith("roamer "));
    UpdateStaticLive(GbaAdvances,report.Length>1?report[1]+(roaming==null?"":"|"+roaming.Substring(7)):"");
    if(!loaded){loaded=true;if(calculator!=null&&!calculator.IsDisposed)calculator.SetConnected(true);progress.Text=UI.T("已连接 mGBA","Connected");status.Text=UI.T("在取名界面生成 TID。","Generate TID at the name screen.");RefreshButtons();}
@@ -678,10 +696,11 @@ public partial class Pilot {
    if(waitingReply&&(File.Exists(Path.Combine(bridgeDir,"tid-pending"))||File.Exists(Path.Combine(bridgeDir,"request"))||(starterActive&&(x[5]==0||x[5]==32))))return;
    waitingReply=false;
    int stage=(int)x[5];
+   if(starterActive&&stage==8&&(x[6]==-31||x[6]==-10))stage=-(int)x[6];
    if(stage!=8)waitEstimate.Reset();
    if(PairBusy)return;
    if(starterActive){
-    StarterProgress(stage==8&&x[6]==-31?31:stage,x[7]);
+    StarterProgress(stage,x[7]);
     return;
    }
    if(busy){

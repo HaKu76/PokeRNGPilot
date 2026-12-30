@@ -76,6 +76,7 @@ public partial class Pilot {
   readonly NumericUpDown first=Number(1000000000,0),count=Number(100000,100000,1);
   readonly NumericUpDown pickup=Number(1000000000,0),pickupCount=Number(100000,100,1);
   readonly NumericUpDown calibration=Number(255,0),redraw=Number(255,0),offset=Number(10000,0);
+  readonly CheckBox showStats=new CheckBox();
   readonly NumericUpDown[,] bounds,parents=new NumericUpDown[2,6];
   readonly TextBox seed=Hex(),pickupSeed=Hex();
   readonly Button generate=new Button(),read=new Button(),run=new Button(),game=new Button(),held=new Button(),take=new Button();
@@ -266,7 +267,11 @@ public partial class Pilot {
    shiny.DropDownWidth=155;
    shiny.Items.AddRange(UI.T("任意|星星|方块|星星/方块|非异色","Any|Star|Square|Shiny|Non-shiny").Split('|'));shiny.SelectedIndex=0;
    Input(perfect,IVPresetTitle,561,135,121);perfect.DropDownWidth=190;
-   bounds=IVFields(this,16,201,InvalidateRows);
+   bounds=IVFields(this,16,201,InvalidateRows,showStats);
+   showStats.CheckedChanged+=(o,e)=>{
+    for(int i=4;i<10&&i<table.Columns.Count;i++)table.Columns[i].HeaderCell.SortGlyphDirection=SortOrder.None;
+    table.Invalidate();
+   };
    SetupIVPresets(perfect,bounds);
    int y=306;
    if(egg){
@@ -302,7 +307,7 @@ public partial class Pilot {
    Steps.MinimumSize=Steps.Size;
    rail=(GbaWild||GbaEgg&&!emerald)?new StepRail(Steps,code,UI.T("目标","Target"),emerald?UI.T("绘画乱数","Painting RNG"):version<2?"RTC":"Seed",UI.T("等待","Wait"),UI.T("核对","Verify")):new StepRail(Steps,code,UI.T("目标","Target"),UI.T("等待","Wait"),UI.T("核对","Verify"));
    rail.SetStepBounds(13,279);
-   rail.Describe(()=>target.Text,()=>Cube&&StillQuilava?UI.T("按图站好，先别对话。确认 NPC 不动、Seed 不变，首位放太阳伊布等可过帧的普通宝可梦。点击自动确认后，自动打开暗影宝可梦图鉴快速过帧，按需查看首位状态微调，退出立即按 A。勾选顺延可跳过过近或未命中的目标。","Stand as shown before talking. Keep the NPC still and Seed stable. Lead with Espeon or another non-Shadow Pokémon that advances RNG. Auto confirm opens the Snag List, fine-tunes in Summary as needed and presses A on exit. Enable rollover to skip close or missed targets."):guide.Text,()=>rail.Index==(rail.HasSeedStep?3:2)?status.Text:UI.T("核对实际宝可梦的 PID 和个体值。","Compare the actual PID and IVs with the target."));
+   rail.Describe(()=>target.Text,()=>Cube&&!CubeSearch&&SnagListGuide?SnagListSteps():guide.Text,()=>rail.Index==(rail.HasSeedStep?3:2)?status.Text:UI.T("核对实际宝可梦的 PID 和个体值。","Compare the actual PID and IVs with the target."));
    if(GbaWild||GbaEgg&&!emerald)rtc=new RsStep(p,Steps,rail);
    if(GbaWild&&emerald){Steps.Controls.Add(wildPainting);Steps.Shown+=(o,e)=>RefreshGame();rail.ShowSeedStep(false);first.Maximum=uint.MaxValue;}
    if(GbaEgg&&rtc!=null){
@@ -476,8 +481,8 @@ public partial class Pilot {
      gearPictures.SetBounds(16,y,273,102);
      guide.SetBounds(16,y,273,102);
     }else if(rewardGuide){
-     scent.SetBounds(16,NoiselessGuide?y+10:y,128,96);
-     guide.SetBounds(151,y,138,NoiselessGuide?116:96);
+     scent.SetBounds(16,SnagListGuide?y+10:y,128,96);
+     guide.SetBounds(151,y,138,SnagListGuide?116:96);
     }else if(DS&&starterPicture.Visible){
      if(starterPicture.Image!=null&&starterPicture.Image.Width>=starterPicture.Image.Height){
       starterPicture.SetBounds(16,y,136,102);
@@ -1150,7 +1155,10 @@ public partial class Pilot {
     case 13:int v;return powerTypes[HiddenPower(Values(data[j+5]),out v)]+" "+v;
     case 14:return data[j+3];
     case 15:if(Five||Spot)return names[data[j+2]-1];if(Cube)return data[j+4].ToString("X8");return data[j+4];
-    default:return data[j+5]>>(5*(c-4))&31;
+    default:
+     uint iv=data[j+5]>>(5*(c-4))&31;
+     if(c<4||c>9||!showStats.Checked)return iv;
+     return ResultStat(data[j+2],data[j+3],DS?data[j+10]:pid%25,c-4,iv);
    }
   }
   void SortRows(int c){
@@ -1206,6 +1214,7 @@ public partial class Pilot {
   sealed class WildResults{
    public uint[] rows,parameters;
    public decimal rangeFirst,rangeCount;
+   public uint? machineFrame;
    public int[] indices;
    public uint? trainer;
    public DateTime? clock;
@@ -1315,7 +1324,7 @@ public partial class Pilot {
   }
   void RememberMode(bool search){
      var saved=new WildResults{clock=dsClock,buttons=dsButtons,rows=data,parameters=query,indices=order,trainer=identity,shinyPlan=wildShinyPlan,
-      rangeFirst=first.Value,rangeCount=count.Value,
+      rangeFirst=first.Value,rangeCount=count.Value,machineFrame=johtoFrame4,
       selected=table.CurrentCell==null?-1:table.CurrentCell.RowIndex,scroll=table.FirstDisplayedScrollingRowIndex,column=-1,text=summary.Text};
      foreach(DataGridViewColumn c in table.Columns)if(c.HeaderCell.SortGlyphDirection!=SortOrder.None){saved.column=c.Index;saved.sort=c.HeaderCell.SortGlyphDirection;}
      previousWild[search?1:0]=saved;
@@ -1323,6 +1332,8 @@ public partial class Pilot {
   void RestoreMode(bool search,int col){
     var prior=previousWild[search?1:0];
     previousWild[search?1:0]=null;
+    if(johtoFrame4!=null&&search)ApplyJohtoRange4();
+    if(prior!=null&&prior.machineFrame!=johtoFrame4)prior=null;
     if(johtoFrame4.HasValue&&prior!=null){
      first.Value=prior.rangeFirst;count.Value=prior.rangeCount;
     }
@@ -1340,6 +1351,9 @@ public partial class Pilot {
   uint PackedFilters(){
    return ((uint)power.Mask&65535u)|((uint)cubeGender.SelectedIndex<<16)|((uint)abilitySlot.SelectedIndex<<24);
   }
+#if NDS_LAB
+  Action<bool> labChangeMode;
+#endif
   void SetupWildModes(){
    var forward=new ModeButton();
    var back=new ModeButton();
@@ -1401,6 +1415,15 @@ public partial class Pilot {
     if(!Five){
      count.Value=1000;
      if(version>=3){
+      Put(this,johtoMode4,read.Left,first.Top,read.Width,first.Height);
+      johtoMode4.Items.AddRange(new object[]{UI.T("不过帧","No advances"),UI.T("过帧","Advance")});
+      johtoMode4.SelectedIndex=0;
+      johtoMode4.Visible=false;
+      johtoMode4.SelectedIndexChanged+=(o,e)=>{
+       if(!reverse||!johtoFrame4.HasValue)return;
+       ApplyJohtoRange4();
+       ClearResults();
+      };
       SelectJohtoRange4();
       species.SelectedIndexChanged+=(o,e)=>SelectJohtoRange4();
      }
@@ -1458,6 +1481,9 @@ public partial class Pilot {
     SelectTarget();
    };
    forward.Click+=(o,e)=>{if(reverse)change(false);};back.Click+=(o,e)=>{if(!reverse)change(true);};
+#if NDS_LAB
+   labChangeMode=change;
+#endif
    if(rs)chooseWildRtc=()=>UseSearchResult(change);
    fill.Click+=(o,e)=>UseSearchResult(change);
    table.CellDoubleClick+=(o,e)=>{if(e.RowIndex<0)return;if(reverse)UseSearchResult(change);else if(GbaWild)PlanWildIds();};
@@ -1527,6 +1553,7 @@ public partial class Pilot {
   }
   void ShowSeed4(){
    bool show=reverse;
+   johtoMode4.Visible=show&&johtoFrame4.HasValue;
    staticTime4.Visible=show;
    seed.Visible=!show;
    foreach(Control c in Controls)if(c is Label&&c.Text==seed.AccessibleName)c.Visible=!show;
@@ -1964,6 +1991,10 @@ public partial class Pilot {
     if(reverse)guide.Text=j<0?UI.T("选择条件后检索\n异色检索请先确认 TID/SID","Set filters and search.\nCheck TID/SID for shinies."):
      UI.T("点击「Seed查询时间」选择启动时间\n双击结果带入生成器","Use Seed to Time to plan startup.\nDouble-click for the generator.");
     else if(dsReady)UpdateChoice4();
+    if(reverse&&j<0&&johtoFrame4.HasValue)
+     guide.Text=johtoMode4.SelectedIndex==0?
+      UI.T("不过帧：在机器前存档\n只检索第 ","Save at the machine.\nSearch only frame ")+johtoFrame4.Value+UI.T(" 帧",""):
+      UI.T("过帧：首次进研究所前存档\n在门外等 NPC 过帧，提前进门","Save before entering the lab.\nWait outside for NPCs, then enter early.");
    }
    if(reverse&&rtc!=null&&version>=3)guide.Text=UI.T("双击目标选择初始 Seed 并自动刷取","Double-click to use Seed Bot");
    if(reverse&&GbaWild&&version<2)guide.Text=UI.T("双击结果选择初始 Seed 和启动时间","Double-click to select seed and RTC");
@@ -2247,7 +2278,7 @@ public partial class Pilot {
    }
    if(ShadowBattle&&x[5]==12){Complete(UI.T("遇到其他异色，已保留现场","Unexpected shiny. Game kept."));return;}
    if(StillQuilava&&(x[5]==-15||x[5]==-9)){Complete(UI.T("请按图调整站位，确认 NPC 不移动且 Seed 不变。","Check your position. Wait for a stationary NPC and a stable Seed."));return;}
-   if(NoiselessGuide&&(x[5]==-15||x[5]==-9)){Complete(UI.T("请按图站好后重试","Stand as shown and retry."));return;}
+   if(SnagListGuide&&(x[5]==-15||x[5]==-9)){Complete(UI.T("请按图站好后重试","Stand as shown and retry."));return;}
    if(ShuckleChain&&(x[5]==-15||x[5]==-9)){Complete(UI.T("请停在图示胜利提示页","Wait at the victory message shown."));return;}
    if(ChainPrize!=null&&(x[5]==-15||x[5]==-9)){Complete(UI.T("请停在 "+ChainPrize+" 奖金页","Wait at the "+ChainPrize+" prize message."));return;}
    if(Remoraid&&(x[5]==-15||x[5]==-9)){Complete(UI.T("请先开门，站到轻按一次 ↑ 就能进屋的位置","Open the door and face up as shown."));return;}

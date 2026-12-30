@@ -200,12 +200,12 @@ foreach($id in 'GC6J','GXXJ'){
    $category=$type.GetField('terrain',$f).GetValue($window)
    $species=$type.GetField('species',$f).GetValue($window)
    if($type.GetField("count",$f).GetValue($window).Value -ne 1000000){throw "GC range $id"}
-   $counts=if($id -eq 'GC6J'){@(48,1,8,21,20,2,8)}else{@(21,1,69)}
+   $counts=if($id -eq 'GC6J'){@(48,1,8,23,18,2,8)}else{@(21,1,69)}
    foreach($i in (0..($counts.Count-1))+@(0)){
     $category.SelectedIndex=$i
     if($id -eq 'GC6J'){
      $dexIds=$type.GetField('dex',$f).GetValue($window)
-     $expected=@{3='156,175,179,185,190,192,198,205,206,207,212,214,215,221,225,227,234,237,241,244,245';4='153,156,159,162,164,166,168,180,188,195,200,210,211,217,218,235,243,307,329,333';5='193,223';6='213,226,229,248,296,357,359,376'}
+     $expected=@{3='156,175,179,185,190,192,198,205,206,207,212,214,215,217,221,225,227,234,235,237,241,244,245';4='153,156,159,162,164,166,168,180,188,195,200,210,211,218,243,307,329,333';5='193,223';6='213,226,229,248,296,357,359,376'}
      if($dexIds -contains 156){
       $species.SelectedIndex=[array]::IndexOf([int[]]$dexIds,156)
       $roomStarter=$type.GetField('returnStarter',$f)
@@ -228,10 +228,20 @@ foreach($id in 'GC6J','GXXJ'){
       if($i -ne 3 -and $type.GetProperty('StillQuilava',$f).GetValue($window)){throw "GC story $i"}
      }
      if($i -ge 3){
+      if($i -eq 3 -and ($dexIds -join ',') -ne '156,206,185,237,244,245,207,215,221,234,190,198,205,192,225,214,227,241,235,217,179,175,212'){throw 'GC story order'}
       if((@($dexIds | Sort-Object) -join ',') -ne $expected[$i]){throw "GC group $i"}
       for($j=0;$j -lt $dexIds.Count;$j++){
        $species.SelectedIndex=$j
        $type.GetMethod("LayoutSteps",$f).Invoke($window,@())
+       if($dexIds[$j] -in 217,235){
+        $range=$type.GetField('count',$f).GetValue($window)
+        if($range.Maximum -ne 10000000 -or ($dexIds[$j] -eq 217 -and $range.Value -ne 2000000)){throw "GC hideout range $i $j"}
+        if($type.GetProperty('HideoutWalk',$f).GetValue($window) -ne ($i -eq 3)){throw "GC hideout route $i $j"}
+       }
+       if($i -eq 3){
+        $hint=$type.GetField('guide',$f).GetValue($window).Text
+        if($hint -notmatch 'Highlight Pok\u00e9mon|\u5149\u6807'){throw "GC menu hint $j"}
+       }
        if(!$type.GetField("scent",$f).GetValue($window).Image){throw "GC guide $i $j"}
        $native=$type.GetProperty('CubeCategory' ,$f).GetValue($window)
        if($native -ne [int]($dexIds[$j] -in 175,179,198,207,212,214,217,296)){throw "GC template $i $j"}
