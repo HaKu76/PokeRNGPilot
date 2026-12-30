@@ -17,5 +17,5 @@
 
 ## 本地打包
 
-- 各会话以 src/Program.cs 的 VersionLabel 为准，当前为 v0.3。打包前核对程序版本，禁止沿用旧版本包名。根目录只保留当前版本的 PokeRNGPilot-v0.3-win-x64.zip，后续随版本号更新。其他会话的临时测试包放在 work 下，不覆盖根目录包。
+- 各会话以 src/Program.cs 的 VersionLabel 为准，当前为 v0.4。打包前核对程序版本，禁止沿用旧版本包名。根目录只保留当前版本的 PokeRNGPilot-v0.4-win-x64.zip，后续随版本号更新。其他会话的临时测试包放在 work 下，不覆盖根目录包。
 - 正式发布后同步 GitHub Release 的 Windows x64 ZIP，校验完整性，不提交 ZIP。保留许可证和内置鸣谢，发布包排除教程、MD 文件和个人数据。
