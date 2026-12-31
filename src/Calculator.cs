@@ -129,7 +129,7 @@ public partial class Pilot {
      if(Mode==4)tsvs.Add(a);
      continue;
     }
-    label.Text=names[Mode]+" · "+UI.T("第 "+line+" 行格式错误","Invalid line "+line);
+    label.Text=names[Mode]+"  "+UI.T("第 "+line+" 行格式错误","Invalid line "+line);
     Editor.Focus();Editor.Select(Editor.GetFirstCharIndexFromLine(line-1),word.Length);return false;
    }
    return true;

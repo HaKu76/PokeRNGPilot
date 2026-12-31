@@ -1174,7 +1174,7 @@ public partial class Pilot {
   ResultOrder.Enable(grid,5,1,0);
   var note=starterStatus=new Label{Text="",Anchor=AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right};
   var run=starterRun=new Button{Text=UI.T("自动确认","Auto confirm"),Anchor=AnchorStyles.Right|AnchorStyles.Bottom};
-  category.SetBounds(16,56,148,32);species.SetBounds(174,56,135,32);species.DropDownWidth=214;
+  category.SetBounds(16,56,148,32);species.SetBounds(174,56,135,32);UI.FitList(species);
   var level=new TextBox{ReadOnly=true,BackColor=Color.WhiteSmoke,TabStop=false,TextAlign=HorizontalAlignment.Center,AccessibleName=UI.T("等级","Level")};
   level.SetBounds(317,56,71,32);f.Controls.Add(level);
   method.SetBounds(398,56,138,32);trigger.SetBounds(546,56,136,32);
@@ -1255,7 +1255,7 @@ public partial class Pilot {
   fromGame.Click+=async (o,e)=>{
    if(fromGame.Checked&&loaded&&await ReadGbaFrame(f)&&fromGame.Checked)refreshSeed();
   };
-  var genderFilter=new ComboBox{Name="Gender",DropDownStyle=ComboBoxStyle.DropDownList,DropDownWidth=150};
+  var genderFilter=new ComboBox{Name="Gender",DropDownStyle=ComboBoxStyle.DropDownList};UI.FitList(genderFilter);
   genderFilter.Items.AddRange(new[]{UI.T("任意","Any"),"♂","♀",UI.T("无性别","Genderless")});
   genderFilter.SelectedIndex=0;genderFilter.SelectedIndexChanged+=invalidate;
   var ability=new ComboBox{Name="Ability",DropDownStyle=ComboBoxStyle.DropDownList};
@@ -1405,7 +1405,7 @@ public partial class Pilot {
     plannedShiny=known?0:shinyFilter;
     if(plannedShiny!=0)shinyFilter=0;
     trainerLabel.Text=known?String.Format("TID {0:D5}    SID {1:D5}",trainer&65535,trainer>>16):
-     plannedShiny!=0?UI.T("新档 · 目标","New game · ")+shiny.Text:"";
+     plannedShiny!=0?UI.T("新档  目标","New game  ")+shiny.Text:"";
     cursor=(reverse?(bugged?RoamerSeeds(low,high):StaticSeeds(low,high,method4,required)):ForwardSeeds(origin,(uint)initial.Value,(uint)maximum.Value)).GetEnumerator();
    }
    if(cursor==null)return;
@@ -1444,7 +1444,7 @@ public partial class Pilot {
    grid.BeginUpdate();ResultOrder.Reset(grid);grid.Items.Clear();grid.Items.AddRange(rows.ToArray());grid.EndUpdate();
    if(grid.Items.Count>0)grid.Items[0].Selected=true;
    fetching=false;enableInputs(true);run.Enabled=grid.SelectedItems.Count==1;
-   if(plannedShiny!=0){note.Text=rows.Count.ToString("N0")+UI.T(" 条候选    选中 PID 后检索 TID/SID"," candidates · Select a PID to find IDs");return;}
+   if(plannedShiny!=0){note.Text=rows.Count.ToString("N0")+UI.T(" 条候选    选中 PID 后检索 TID/SID"," candidates  Select a PID to find IDs");return;}
    note.Text=(reverse?(known?String.Format("TID {0:D5}    SID {1:D5}    ",trainer&65535,trainer>>16):UI.T("未指定 ID    ","No IDs    ")):"")+
     (done?rows.Count+UI.T(" 条"," results"):UI.T("仅显示前 10,000 条","First 10,000 only"));
   };

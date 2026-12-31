@@ -42,4 +42,11 @@ python tests/nds_acceptance.py
 python -B tests/nds_bw2_route.py --save build/nds-lab/IREJ-run/HAKU-before-Bianca.bak --pilot --jit --slot 1 IRDJ
 ```
 
-日版白 2 暖暖猪实测初始 Seed 为 `0C9270BD4739D2FF`，在 PID 帧 55 确认，入队后 PID 帧 57，实收 PID 为 `EEA835C4`，个体值帧为 0。面板拒绝了「否」，回到「是」后确认成功，模拟帧停在 4749。此项未测试预选目标后按时间启动，也未测试读回即时存档。
+日版白 2 暖暖猪的回退测试中，初始 Seed 为 `3E667B4C16040440`。在 PID 帧 52 存入 Slot 8，按 B 取消，再读回 Slot 8，核对 Seed、PID 帧和队伍。面板拒绝了「否」，回到「是」后确认成功，入队时 PID 帧为 54，实收 PID 为 `34BECDBB`，个体值帧为 0，模拟帧停在 4847。此次测试使用现场目标，预选时间启动仍需单独验收。
+
+核对日版白 2 三只御三家的完整记录时，先运行上方构建命令，再执行以下命令。恢复中断的测试会重新检查已有截图。
+
+```powershell
+python -B tests/nds_bw2_route.py --save build/nds-lab/IREJ-run/HAKU-before-Bianca.bak --pilot --jit --resume IREJ
+python -B tests/nds_acceptance.py --collect-starters5 IREJ
+```

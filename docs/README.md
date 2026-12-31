@@ -1,6 +1,6 @@
 # PokeRNGPilot 使用说明
 
-[绿宝石](emerald.md) · [NDS](platinum.md) · [战斗面板](tracker.md) · [3DSTimeFinder](timefinder.md)
+[绿宝石](emerald.md)　[NDS](platinum.md)　[战斗面板](tracker.md)　[3DSTimeFinder](timefinder.md)
 
 ## 开始使用
 

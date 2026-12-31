@@ -24,7 +24,7 @@
 
 另用独立副本复测暖暖猪对应的初始 Seed。打开菜单仍为第 52 帧，游戏内存档一次后到第 53 帧，实时 Seed 从 59E005067D41ED70 变为 BD862EC0714A3BF3，电池存档也已更新。这次测试只测了存档过帧。
 
-以上是隔离模拟器内的按键和队伍实测。应用内按计划启动、自动确认、命中暂停与失败回退仍需独立验收。
+领取前在「是」处即时存档。若选错可按 B 返回，读回即时存档后核对当前 PID 帧和下屏光标。确认目标无误再点「自动确认」。看到领取文字后继续按 A，待队伍更新后核对结果。入队时 PID 帧前进 2 帧，是否命中以实收 PID 和个体值为准。
 
 ## 各版本等待画面与实收 PID
 
@@ -57,6 +57,14 @@ python -B tests/nds_bw_route.py
 
 ```powershell
 python -B tests/nds_bw_route.py --live --save "early.sav" --code IRBJ --dex 495
+```
+
+验证日版黑三只御三家的自动确认、Slot 8 回退和命中暂停时使用以下命令。测试从隔离副本启动，按实际初始 Seed 核对目标。应用内预选时间启动需另外测试。
+
+```powershell
+./tests/nds-static-route.ps1 -BuildOnly -RunnerName RouteBW
+python -B tests/nds_bw_route.py --live --pilot --save "early.sav" --code IRBJ
+python -B tests/nds_acceptance.py --collect-starters5 IRBJ
 ```
 
 `--rom-dir` 默认指向项目的 `roms`。可重复指定 `--code` 或 `--dex`。两者均省略时，逐个启动 12 版各 3 次。每次在独立临时目录中复制运行库、模拟器、ROM 和存档，静音加速运行。脚本通过后台截图核对房间、确认框和领取文字，检查实际入队结果，退出时只关闭本次实例并清理该临时目录。

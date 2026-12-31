@@ -27,7 +27,7 @@ static class TrackerEncounterNavigation {
    string fishName=((string[])Field(panel,"species"))[348];
    string queryRod=fishName+" "+Call(panel,"EncounterName","Good Rod");
    var hit=(string[])Call(panel,"MatchingEncounter",location,queryRod);
-   if(hit==null||hit[3]!="349"||hit[2]!="Good Rod · Feebas Tile"||
+   if(hit==null||hit[3]!="349"||hit[2]!="Good Rod – Feebas Tile"||
       (bool)Call(panel,"RouteMatches",location,fishName+" "+Call(panel,"EncounterName","Surfing")))
     throw new Exception("Feebas method mismatch");
   }

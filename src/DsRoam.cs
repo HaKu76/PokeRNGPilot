@@ -204,7 +204,7 @@ public partial class Pilot {
     ShowRoam5(3,hit?UI.T("已命中\nPID、性格和\n个体值一致","Matched PID,\nnature and IVs."):
      UI.T("已生成\n请核对结果","Already generated.\nCheck the result."));
     status.ForeColor=hit?Color.DarkGreen:Color.Firebrick;
-    status.Text=r.Valid?"PID  "+r.Pid.ToString("X8")+(hit?UI.T("  已命中","  Matched"):UI.T("  未命中，与目标不符","  Miss · Mismatch")):
+    status.Text=r.Valid?"PID  "+r.Pid.ToString("X8")+(hit?UI.T("  已命中","  Matched"):UI.T("  未命中，与目标不符","  Miss  Mismatch")):
      UI.T("等待游走数据","Waiting for roamer data");
     if(!hit&&dsClock.HasValue){retry5=true;run.Text=UI.T("按计划重启","Restart");run.Enabled=true;}
     return;

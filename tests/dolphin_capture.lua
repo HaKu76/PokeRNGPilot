@@ -43,6 +43,24 @@ local function setup(region)
  ReadValue16,ReadValue8=ReadValue32,ReadValue32
  return mem,slot,ef
 end
+do
+ local mem,slot,ef=setup("GC6E")
+ mem[sp+4],mem[sp-64],mem[sp-52]=0x802142e0,0x80000000+sp-32,4
+ mem[sp-28],mem[sp-32]=0x801fbb38,0x80000000+sp
+ mem[sp+20],mem[sp+28],mem[sp-20]=0x44000,527,0x80473b54
+ local function probe()
+  local c={seed=0x3ac1cf64}
+  mem[slot]=0x80000000+ef-3
+  sampleThrow(c,c.seed,1)
+  mem[slot]=0x80000000+ef
+  sampleThrow(c,0x77594245,2)
+  return c
+ end
+ local c=probe()
+ assert(c.offset==3340 and c.k==4 and c.keep)
+ mem[sp-52]=3
+ assert(not probe().keep)
+end
 for _,v in ipairs({{"GC6J",0x5742774e,0x0f805e83,2763,0x6602e784},
  {"GC6E",0x5f6d044f,0x18db72f6,3361,0x09c38363},{"GC6E",0x3ec04247,0x18db72f6,3465,0x09c38363}}) do
  local mem,slot,ef=setup(v[1])

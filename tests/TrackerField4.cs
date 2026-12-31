@@ -66,14 +66,14 @@ static class TrackerField4 {
    if(panel==null)return;
    string text=(string)get("weatherCaption");
    Check(text!=null&&(int)get("weatherElement")==element&&(bool)get("hasWeather")==((mask&0x80ff)!=0),"weather "+mask);
-   Check(countdown==0?!text.Contains(" · "):text.EndsWith(" · "+countdown+(en?countdown==1?" turn":" turns":" 回合")),text);
+   Check(countdown==0?!text.Contains(" – "):text.EndsWith(" – "+countdown+(en?countdown==1?" turn":" turns":" 回合")),text);
    var effects=(List<string>)get("fieldEffects");
    var links=(Dictionary<int,int>)get("fieldMoves");
    int n=0;
    foreach(int id in new[]{356,433}){
     int left=id==356?(mask>>12)&7:mask>>16;
     if(left==0)continue;
-    Check(links[n]==id&&effects[n].EndsWith(" · "+left+(en?left==1?" turn":" turns":" 回合")),"effect timer "+id);
+    Check(links[n]==id&&effects[n].EndsWith(" – "+left+(en?left==1?" turn":" turns":" 回合")),"effect timer "+id);
     n++;
    }
    Check(effects.Count==n&&links.Count==n,"effect expiry "+mask);

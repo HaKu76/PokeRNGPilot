@@ -934,7 +934,7 @@ public partial class Pilot {
    lead4.Items.Add(UI.T("雄性队首 → 雌性（任意性别比）","Male lead → Female (any ratio)"));
    foreach(string ratio in new[]{"87.5%","75%","50%","25%"})
     lead4.Items.Add(UI.T("雌性队首 → 雄性（♂ ","Female lead → Male (♂ ")+ratio+")");
-   nature4.Items.Add(UI.T("性格 · 任意","Nature · Any"));nature4.Items.AddRange(natures);
+   nature4.Items.Add(UI.T("性格  任意","Nature  Any"));nature4.Items.AddRange(natures);
    lead4.SelectedIndex=nature4.SelectedIndex=0;
    lead4.Enabled=nature4.Enabled=false;
    Add(groups4,16,y+30,508,26);groups4.Visible=false;groups4.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;

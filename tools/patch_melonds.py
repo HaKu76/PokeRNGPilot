@@ -548,8 +548,11 @@ s=s.replace(anchor,'''        PilotHistory::Step pilotStep=PilotHistory::Idle;
                             if (!accessible) return R::Busy;
                             if (command==R::Begin) {
                                 auto* ram=nds->MainRAM;
-                                if (!qEnvironmentVariableIsSet("PRP_DS5") || emuInstance->instanceID!=0 ||
-                                    (memcmp(ram+0x3ffe0c,"IRA",3) && memcmp(ram+0x3ffe0c,"IRB",3)) ||
+                                const auto* code=ram+0x3ffe0c;
+                                bool supported=qEnvironmentVariableIsSet("PRP_DS5")
+                                    ? (!memcmp(code,"IRA",3) || !memcmp(code,"IRB",3))
+                                    : (!memcmp(code,"IPK",3) || !memcmp(code,"IPG",3));
+                                if (!supported || emuInstance->instanceID!=0 ||
                                     nds->GPU.GPU3D.IsRendererAccelerated()) return R::Unsupported;
                                 auto& cart=nds->NDSCartSlot;
                                 const auto* data=cart.GetSaveMemory();
@@ -570,7 +573,7 @@ s=s.replace(anchor,'''        PilotHistory::Step pilotStep=PilotHistory::Idle;
                                 return R::Ok;
                             }
                             if (command==R::Hit || (command==R::Restore && roam.first<0)) {
-                                setPaused(command==R::Hit || roam.wasPaused);
+                                setPaused(command==R::Hit ? pilotHistory->roamArgs.load()!=1 : roam.wasPaused);
                                 roam=R{};
                                 return R::Ok;
                             }
@@ -861,8 +864,8 @@ s=s.replace(anchor,anchor+'''
                             }
                             // Expire fast-forward on reload, missing controller or arrival at the braking point.
                             quint64 command=history->speed.load(std::memory_order_acquire);
-                            pilotFast=quint16(command>>48)==epoch && quint16(pilotTicks-quint16(command>>32))<120
-                                      && delay>0 && delay<quint32(command);
+                            pilotFast=pilotFast || (quint16(command>>48)==epoch && quint16(pilotTicks-quint16(command>>32))<120
+                                      && delay>0 && delay<quint32(command));
                             if (command && !pilotFast) history->speed.compare_exchange_strong(command,0);
                             history->delays[pilotTicks&4095].store((quint64(pilotTicks&65535)<<48)|
                                 (quint64(counter>1?2:counter)<<32)|delay,std::memory_order_release);

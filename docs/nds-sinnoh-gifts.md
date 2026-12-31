@@ -8,13 +8,13 @@
 
 | 版本及目标 | 何时可领 | 最后一次按 A 的位置 |
 | --- | --- | --- |
-| 钻石、珍珠、白金的七种化石 | 取得探险套装，带化石去黑金市博物馆。交给研究员后出馆再进，可稍后回来领。 | 停在写着已经收到宝可梦的那一页，核对第二行的名字。[日版](../assets/guides/APAJ/static-6-1-5-408.png) · [美版](../assets/guides/ADAE/static-5-1-5-408.png) |
-| 白金的波克比蛋 | 百代市银河队大楼剧情后。拒绝或满队后可重新进图找竹兰。未领时自行车店附近仍有剧情限制。 | 答应收蛋，继续到竹兰最后告别的一句。[日版](../assets/guides/CPUJ/static-0-2-3-175.png) · [美版](../assets/guides/CPUE/static-0-2-3-175.png) |
-| 钻石、珍珠的小福蛋 | 家缘市东南侧通往 209 号道路的关卡旁。登山男出现后即可领取，拒绝或满队可再来。 | 光标停在「はい」或「YES」。选「否」时不会代按。[日版](../assets/guides/ADAJ/static-0-2-4-440.png) · [美版](../assets/guides/APAE/static-5-2-4-440.png) |
-| 白金的伊布 | 初到家缘市可去宝可梦中心旁的民宅，拒绝或满队后仍可再来。钻石、珍珠的伊布条件不同。 | 选「是」后继续翻页，停在收到伊布的文字上。出现取名询问就已经生成了。[日版](../assets/guides/CPUJ/static-0-2-1-133.png) · [美版](../assets/guides/CPUE/static-0-2-1-133.png) |
-| 钻石、珍珠的伊布（Lv.5） | 取得全国图鉴后到家缘市宝可梦中心旁的民宅找水木。初次见面先完成自我介绍，再对话。 | 答应领取后停在写着收到伊布的文本框。不要按到取名询问。[日版钻石](../assets/guides/ADAJ/static-0-2-0-133.png) · [日版珍珠](../assets/guides/APAJ/static-6-2-0-133.png) · [美版钻石](../assets/guides/ADAE/static-5-2-0-133.png) · [美版珍珠](../assets/guides/APAE/static-5-2-0-133.png) |
-| 白金的多边兽 | 帷幕市民居内，站在赠送者正下方面朝上。测试副本已到帷幕市，尚未领取。 | 答应领取，等到写着已收到多边兽的那一页。此时还没有入队，停在这里。[日版](../assets/guides/CPUJ/static-0-2-2-137.png) · [美版](../assets/guides/CPUE/static-0-2-2-137.png) |
-| 钻石、珍珠、白金的利欧路蛋 | 钢铁岛与亚玄同行、击败银河队后。测试路线从尚未领蛋的状态返回，站在亚玄下方面朝上。 | 答应收蛋，继续到他请你带宝可梦去看世界的最后一句。停在这里，不要再按 A。[日版钻石](../assets/guides/ADAJ/static-0-2-5-447.png) · [美版钻石](../assets/guides/ADAE/static-5-2-5-447.png) · [日版珍珠](../assets/guides/APAJ/static-6-2-5-447.png) · [美版珍珠](../assets/guides/APAE/static-5-2-5-447.png) · [日版白金](../assets/guides/CPUJ/static-0-2-5-447.png) · [美版白金](../assets/guides/CPUE/static-0-2-5-447.png) |
+| 钻石、珍珠、白金的七种化石 | 取得探险套装，带化石去黑金市博物馆。交给研究员后出馆再进，可稍后回来领。 | 停在写着已经收到宝可梦的那一页，核对第二行的名字。[日版](../assets/guides/APAJ/static-6-1-5-408.png)　[美版](../assets/guides/ADAE/static-5-1-5-408.png) |
+| 白金的波克比蛋 | 百代市银河队大楼剧情后。拒绝或满队后可重新进图找竹兰。未领时自行车店附近仍有剧情限制。 | 答应收蛋，继续到竹兰最后告别的一句。[日版](../assets/guides/CPUJ/static-0-2-3-175.png)　[美版](../assets/guides/CPUE/static-0-2-3-175.png) |
+| 钻石、珍珠的小福蛋 | 家缘市东南侧通往 209 号道路的关卡旁。登山男出现后即可领取，拒绝或满队可再来。 | 光标停在「はい」或「YES」。选「否」时不会代按。[日版](../assets/guides/ADAJ/static-0-2-4-440.png)　[美版](../assets/guides/APAE/static-5-2-4-440.png) |
+| 白金的伊布 | 初到家缘市可去宝可梦中心旁的民宅，拒绝或满队后仍可再来。钻石、珍珠的伊布条件不同。 | 选「是」后继续翻页，停在收到伊布的文字上。出现取名询问就已经生成了。[日版](../assets/guides/CPUJ/static-0-2-1-133.png)　[美版](../assets/guides/CPUE/static-0-2-1-133.png) |
+| 钻石、珍珠的伊布（Lv.5） | 取得全国图鉴后到家缘市宝可梦中心旁的民宅找水木。初次见面先完成自我介绍，再对话。 | 答应领取后停在写着收到伊布的文本框。不要按到取名询问。[日版钻石](../assets/guides/ADAJ/static-0-2-0-133.png)　[日版珍珠](../assets/guides/APAJ/static-6-2-0-133.png)　[美版钻石](../assets/guides/ADAE/static-5-2-0-133.png)　[美版珍珠](../assets/guides/APAE/static-5-2-0-133.png) |
+| 白金的多边兽 | 帷幕市民居内，站在赠送者正下方面朝上。测试副本已到帷幕市，尚未领取。 | 答应领取，等到写着已收到多边兽的那一页。此时还没有入队，停在这里。[日版](../assets/guides/CPUJ/static-0-2-2-137.png)　[美版](../assets/guides/CPUE/static-0-2-2-137.png) |
+| 钻石、珍珠、白金的利欧路蛋 | 钢铁岛与亚玄同行、击败银河队后。测试路线从尚未领蛋的状态返回，站在亚玄下方面朝上。 | 答应收蛋，继续到他请你带宝可梦去看世界的最后一句。停在这里，不要再按 A。[日版钻石](../assets/guides/ADAJ/static-0-2-5-447.png)　[美版钻石](../assets/guides/ADAE/static-5-2-5-447.png)　[日版珍珠](../assets/guides/APAJ/static-6-2-5-447.png)　[美版珍珠](../assets/guides/APAE/static-5-2-5-447.png)　[日版白金](../assets/guides/CPUJ/static-0-2-5-447.png)　[美版白金](../assets/guides/CPUE/static-0-2-5-447.png) |
 
 ## 怎么判断是否命中
 

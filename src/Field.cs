@@ -257,16 +257,16 @@ public partial class Pilot {
    Input(nature,UI.T("性格","Nature"),16,135,107);
    Input(cubeGender,UI.T("性别","Gender"),130,135,88);
    cubeGender.Items.AddRange(new[]{UI.T("任意","Any"),"♂","♀",UI.T("无性别","Genderless")});
-   cubeGender.DropDownWidth=145;cubeGender.SelectedIndex=0;
+   UI.FitList(cubeGender);cubeGender.SelectedIndex=0;
    Input(abilitySlot,UI.T("特性","Ability"),225,135,88);
    abilitySlot.Items.AddRange(new[]{UI.T("任意","Any"),"1","2"});
    if(Five)abilitySlot.Items.Add(UI.T("隐藏特性","Hidden Ability"));
-   abilitySlot.DropDownWidth=152;abilitySlot.SelectedIndex=0;
+   UI.FitList(abilitySlot);abilitySlot.SelectedIndex=0;
    Input(power,UI.T("觉醒力量","Hidden Power"),320,135,119);
    Input(shiny,UI.T("异色","Shiny"),446,135,108);
-   shiny.DropDownWidth=155;
+   UI.FitList(shiny);
    shiny.Items.AddRange(UI.T("任意|星星|方块|星星/方块|非异色","Any|Star|Square|Shiny|Non-shiny").Split('|'));shiny.SelectedIndex=0;
-   Input(perfect,IVPresetTitle,561,135,121);perfect.DropDownWidth=190;
+   Input(perfect,IVPresetTitle,561,135,121);UI.FitList(perfect);
    bounds=IVFields(this,16,201,InvalidateRows,showStats);
    showStats.CheckedChanged+=(o,e)=>{
     for(int i=4;i<10&&i<table.Columns.Count;i++)table.Columns[i].HeaderCell.SortGlyphDirection=SortOrder.None;
@@ -879,7 +879,7 @@ public partial class Pilot {
    if(GbaWild)panel.encounterActions=EncounterActions;
   }
   int[] GbaSelection(string[] entry){
-   string method=entry[2].Split('·')[0].Trim();
+   string method=entry[2].Split('–','\u00b7')[0].Trim();
    int type=Array.IndexOf(new[]{"Walking","Surfing","Old Rod","Good Rod","Super Rod","RockSmash"},method);
    uint area;
    if(type<0||entry.Length<8||!uint.TryParse(entry[7],out area))return null;
@@ -1499,7 +1499,8 @@ public partial class Pilot {
       if(!reverse)PlanContinue4(selectedSeed,at,frames);
       }))win.ShowDialog(this);
      };
-     menu.Items.Add(UI.SeedTimeName,null,(o,e)=>chooseTime());
+     var searchTime=menu.Items.Add(UI.SeedTimeName,null,(o,e)=>chooseTime());
+     menu.Opening+=(o,e)=>searchTime.Visible=reverse;
      if(DsStatic)ButtonAt(this,staticTime4,UI.SeedTimeName,seed.Left,seed.Top-4,seed.Width,chooseTime);
     }
     if(DsStatic){
@@ -1518,9 +1519,10 @@ public partial class Pilot {
       };
      }
     }
-    menu.Items.Add(UI.T("带入生成器","Use in generator"),null,(o,e)=>UseSearchResult(change));
+    var transfer=menu.Items.Add(UI.T("带入生成器","Use in generator"),null,(o,e)=>UseSearchResult(change));
     int actions=menu.Items.Count;
     menu.Opening+=(o,e)=>{
+     transfer.Visible=reverse;
      for(int i=0;i<actions;i++)menu.Items[i].Enabled=reverse&&Selected>=0&&!Working;
     };
     table.CellMouseDown+=(o,e)=>{if(reverse&&e.Button==MouseButtons.Right&&e.RowIndex>=0&&e.ColumnIndex>=0)table.CurrentCell=table[e.ColumnIndex,e.RowIndex];};
@@ -1853,7 +1855,7 @@ public partial class Pilot {
   }
   string PickupMethods(int observed){
    int selected=(int)query[11]-(emerald?0:3);
-   return UI.T("目标 ","Goal ")+PickupMethod(selected)+UI.T(" · 实测 "," · Actual ")+PickupMethod(observed);
+   return UI.T("目标 ","Goal ")+PickupMethod(selected)+UI.T("  实测 ","  Actual ")+PickupMethod(observed);
   }
   bool restoringPickup;
   void RestorePickup(){
@@ -1935,7 +1937,7 @@ public partial class Pilot {
    if(!calibrated&&GbaEgg&&!collecting&&code=="BPEJ"&&pilot.romRevision==0&&direction.SelectedIndex>0){
     calibrated=true;value=17;
    }
-   if(!calibrated&&DsStatic&&direction.SelectedIndex==0){
+   if(!calibrated&&DsStatic&&direction.SelectedIndex==Trigger4){
     int measured;
     if(StaticOffsets.TryGetValue(code+"/"+StaticSceneKey(),out measured)){calibrated=true;value=measured;}
    }
@@ -1962,10 +1964,10 @@ public partial class Pilot {
    }
    int oldHeight=starterPicture.Visible?1:0;
    if(DsStatic&&dsReady){
-    bool gift=Pansage5;
+    bool gift=Dreamyard5;
     if(starterPicture.Image==pansageGuide5&&pansageGuide5!=null&&!gift&&!reverse)
      guide.Text=UI.T("请停在领取或战斗前\n选好目标后点击自动确认","Wait before the gift or battle.\nSelect a target and confirm.");
-    starterPicture.Image=Roam5?roamImages[0]:StaticSceneImage()??(gift?pansageGuide5:BwStarter?starterGuide5:null);
+    starterPicture.Image=Roam5?roamImages[0]:StaticSceneImage()??(Pansage5?pansageGuide5:BwStarter?starterGuide5:null);
     starterPicture.AccessibleName=Starter5?UI.T("御三家确认画面","Starter confirmation"):UI.T("等待画面","Final dialogue");
     starterPicture.Visible=!reverse&&(Roam5||gift||j>=0)&&starterPicture.Image!=null&&(gearPictures==null||!gearPictures.Visible);
     if(!reverse&&gift)guide.Text=UI.T("留意 NPC 移动\n停在图中最后一句","NPCs advance PID frames.\nWait at the line shown.");
@@ -2072,11 +2074,11 @@ public partial class Pilot {
    if(needsIds){
     run.Text=UI.T("查 TID/SID","Find IDs");run.Enabled=true;
     game.Enabled=monitor.Enabled=false;
-    status.Text=UI.T("新档 · 目标","New game · ")+shiny.Items[wildShinyPlan]+UI.T("，先按 PID 检索 TID/SID"," · Find matching IDs first");
+    status.Text=UI.T("新档  目标","New game  ")+shiny.Items[wildShinyPlan]+UI.T("，先按 PID 检索 TID/SID","  Find matching IDs first");
     if(reverse)guide.Text=UI.T("双击目标，检索可用的 TID/SID","Double-click a target to find IDs.");
     return;
    }
-   if(wildShinyPlan!=0&&!Working&&Selected>=0&&status.Text.StartsWith(UI.T("新档 · 目标","New game · "))){
+   if(wildShinyPlan!=0&&!Working&&Selected>=0&&status.Text.StartsWith(UI.T("新档  目标","New game  "))){
     status.Text=UI.T("TID/SID 与目标异色匹配","IDs match the shiny target");
     if(reverse&&!emerald)guide.Text=rtc!=null&&version>=3?UI.T("双击目标选择初始 Seed 并自动刷取","Double-click to use Seed Bot"):rtc!=null?UI.T("双击结果选择初始 Seed 和启动时间","Double-click to select seed and RTC"):UI.T("双击结果带入生成器","Double-click to use in generator");
    }
@@ -2254,7 +2256,7 @@ public partial class Pilot {
     rail.Index=rtc==null?1:2;return;
    }
    if(walkingEgg){
-    if(x[5]==25){status.Text=UI.T("自动往返中","Walking")+(pilot.nativeAudio==1?UI.T(" · 加速中"," · Fast forward"):"");return;}
+    if(x[5]==25){status.Text=UI.T("自动往返中","Walking")+(pilot.nativeAudio==1?UI.T("  加速中","  Fast forward"):"");return;}
     if(x[5]==26||x[5]<0){
      walkingEgg=false;Enabled=true;
      Complete(x[5]==26?UI.T("剩 1 步，正在生成","One step left. Generating"):UI.T("已停止，请检查柜台前的站位","Stopped. Check the counter position."));

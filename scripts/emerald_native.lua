@@ -281,7 +281,10 @@ local function finish(r)
  stage,start,trial,infection,sidRun,seedBot=r,nil,nil,nil,nil,nil
  -- Pause on this frame callback, before another emulation loop can run.
  if (r==2 or r==4 or r==11 or r==18 or r==24 or r==29) and emu.pilotPause then
-  emu:pilotPause()
+  local settings=io.open(dir.."../../automation-alerts.txt","r")
+  local pause=not settings or (settings:read(6) or ""):sub(6,6)~="0"
+  if settings then settings:close() end
+  if pause or r==18 or r==24 then emu:pilotPause() end
   if pilotAlerts then
    local f=io.open(dir.."hit","w")
    if f then f:write(tostring(r)) f:close() end

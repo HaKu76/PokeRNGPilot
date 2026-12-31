@@ -259,6 +259,14 @@ public partial class Pilot {
    }
   }
  }
+ [DllImport("user32.dll",EntryPoint="GetWindowLongW")]
+ static extern int WindowStyle(IntPtr window,int index);
+ // Process.MainWindowHandle can temporarily resolve to a Qt menu.
+ internal static bool DockableWindow(IntPtr window){
+  const int caption=0x00c00000,toolWindow=0x80,noActivate=0x08000000;
+  return window!=IntPtr.Zero&&(WindowStyle(window,-16)&caption)==caption&&
+   (WindowStyle(window,-20)&(toolWindow|noActivate))==0;
+ }
  internal sealed class ToolGroup {
   readonly FocusGroup focus=new FocusGroup();
   bool minimized;
@@ -281,6 +289,7 @@ public partial class Pilot {
   }
   public void Update(IntPtr h,Form calc,Form tools,bool linked,bool arrange=true){
    if(!calc.Visible){focus.Reset();return;}
+   if(linked&&h!=IntPtr.Zero&&!DockableWindow(h))return;
    bool standalone=!linked||h==IntPtr.Zero;
    if(calc.ShowInTaskbar!=standalone){
     calc.ShowInTaskbar=standalone;
@@ -309,6 +318,15 @@ public partial class Pilot {
      var now=b!=calcRect?b:c;var before=b!=calcRect?calcRect:toolRect;
      x+=now.Left-before.Left;y+=now.Top-before.Top;
     }
+    int available=area.Width-b.Width-c.Width;
+    // Keep both tool panes usable when the emulator can fit beside them.
+    // Read back the actual frame because Qt enforces its own minimum size.
+    if(a.Width>available&&available>=320&&(WindowStyle(h,-16)&0x40000)!=0){
+     FitVisible(h,new Rectangle(a.Left,a.Top,available,a.Height));
+     var resized=BoundsOf(h,true);
+     if(resized.IsEmpty)return;
+     a=resized;
+    }
     int width=a.Width+b.Width+c.Width;
     int height=Math.Max(a.Height,Math.Max(b.Height,c.Height));
     bool wrap=width>area.Width&&a.Height+Math.Max(b.Height,c.Height)<=area.Height;
@@ -328,6 +346,7 @@ public partial class Pilot {
  }
  readonly FocusGroup frontGame=new FocusGroup();
  internal static void JoinEdges(IntPtr h,Form first,Form next){
+  if(!DockableWindow(h))return;
   var dpi=SetThreadDpiAwarenessContext(new IntPtr(-4));
   try{
    var frame=BoundsOf(h,true);if(frame.IsEmpty)return;
@@ -360,7 +379,7 @@ public partial class Pilot {
   }
   native.Refresh();
   var main=native.MainWindowHandle;
-  if(IsGameWindow(main))gameWindow=main;
+  if(IsGameWindow(main)&&DockableWindow(main))gameWindow=main;
  }
  void NativeEvents(){
   LocateGameWindow();

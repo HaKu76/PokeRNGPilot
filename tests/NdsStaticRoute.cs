@@ -16,7 +16,8 @@ public partial class Pilot {
  [STAThread] public static int Main(string[] args){
   try{
    SetErrorMode(0x8003); // suppress Windows critical-error and crash dialogs in the lab process tree
-   bool starter5=args.Length==5&&args[4]=="--starter5";
+   bool launch5=args.Length==5&&args[4]=="--launch5";
+   bool starter5=args.Length==5&&(args[4]=="--starter5"||args[4]=="--gift5"||launch5);
    bool gift4=args.Length==5&&args[4]=="--gift4";
    bool shinyJohto=args.Length==5&&args[4]=="--shiny-johto";
    if(args.Length<4||args.Length>5||args.Length==5&&!starter5&&!gift4&&!shinyJohto&&args[4]!="--panel-only")
@@ -27,7 +28,7 @@ public partial class Pilot {
    if(Path.GetDirectoryName(Path.GetFullPath(dir))!=lab)throw new ArgumentException("Bad fixture path");
    root=Path.Combine(dir,"test-profile");
    Directory.CreateDirectory(root);
-   var trace=new StreamWriter(Path.Combine(root,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".log")){AutoFlush=true};
+   var trace=new StreamWriter(Path.Combine(root,launch5?"boot.txt":DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".log")){AutoFlush=true};
    Console.SetOut(trace);
    File.WriteAllText(AlertFile,"00000");
    var files=Directory.GetFiles(dir,"*.nds");
@@ -41,7 +42,7 @@ public partial class Pilot {
    if(!File.Exists(sav)||new FileInfo(sav).Length!=524288||
       (starter5?!args[0].StartsWith("bw2-")||!code.StartsWith("IR"):
        gift4?args[0]!=GiftFolder(int.Parse(args[2]),version)||!version.StartsWith("CPU")&&!version.StartsWith("APA")&&!version.StartsWith("ADA")&&!version.StartsWith("IP"):
-       panelOnly?args[0]!="panel-"+version:args[0]!=version&&args[0]!="route-"+version))
+       panelOnly?args[0]!="panel-"+version:Environment.GetEnvironmentVariable("PRP_LAB_DOOR")=="1"?args[0]!="door-"+version:args[0]!=version&&args[0]!="route-"+version))
     throw new InvalidDataException("Wrong game/save");
    string cfg=Path.Combine(dir,"melonDS.toml");
    string config=File.ReadAllText(cfg).Replace('\\','/');
@@ -50,6 +51,30 @@ public partial class Pilot {
     throw new InvalidDataException("The lab emulator must be muted");
    foreach(var k in new[]{"SaveFilePath","SavestatePath"})
     if(!config.Contains(k+" = \""+dir.Replace('\\','/')+"\""))throw new InvalidDataException("Save path not isolated");
+   if(launch5){
+    var start=new ProcessStartInfo(Path.Combine(dir,"melonDS.exe"),"\""+rom+"\""){
+     WorkingDirectory=dir,UseShellExecute=false,WindowStyle=ProcessWindowStyle.Hidden,CreateNoWindow=true};
+    var channel=Path.Combine(dir,"test");
+    start.EnvironmentVariables["PRP_DS_SESSION"]=channel;
+    start.EnvironmentVariables["PRP_SHOT_PATH"]=Path.Combine(dir,"shot");
+    var clock=DateTime.ParseExact(File.ReadAllText(Path.Combine(dir,"expected.clock")),"yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
+    for(int i=0;i<500&&!File.Exists(channel+".owned");i++)Thread.Sleep(10);
+    if(!File.Exists(channel+".owned")||start.EnvironmentVariables["PRP_NDS_LAB"]!="1")throw new IOException("Missing lab job");
+    using(var p=new Pilot()){
+     p.Home=(Library)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Library));
+     p.Home.DsChannel=channel;
+     p.Home.LabStartDs=(path,when,keys)=>{
+      if(path!=rom||when!=clock||keys!=0)throw new IOException("Wrong launch selection");
+      Library.ConfigureDsBoot(start,code,channel,when,keys,dir);
+      return Process.Start(start);
+     };
+     using(var field=new FieldWindow(p,false,null,new DsSession(null,code,rom,0)))
+     using(var child=field.ClickLabBoot(dir,clock)){
+      File.WriteAllText(channel+".pid",child.Id.ToString());
+      child.WaitForExit();return child.ExitCode;
+     }
+    }
+   }
    if(!starter5)ApplyKeyboard(cfg,true);
    var session=new DsSession(null,code,rom,0);
    using(var p=new Pilot()){
@@ -62,7 +87,7 @@ public partial class Pilot {
      EventHandler runOnce=null;
      runOnce=(sender,e)=>{
       Application.Idle-=runOnce;
-      try{w.LabRun(dir,uint.Parse(args[1]),int.Parse(args[2]),uint.Parse(args[3]),panelOnly,starter5,shinyJohto,gift4);}
+      try{w.LabRun(dir,uint.Parse(args[1]),int.Parse(args[2]),uint.Parse(args[3]),panelOnly,starter5,shinyJohto,gift4,starter5&&args[4]=="--gift5");}
       catch(Exception error){failure=error;Console.WriteLine(error.Message);Console.WriteLine(error.StackTrace);}
       finally{Application.ExitThread();}
      };
@@ -140,6 +165,20 @@ public partial class Pilot {
    return task.Result;
   }
   void Snapshot(int[] screen,int step){
+   if(step==302&&Environment.GetEnvironmentVariable("PRP_HAKU")=="1"){
+    var lower=new byte[256*192*4];
+    var both=ReadUpper(ds.Child,lower);
+    while(!both.IsCompleted)Pump(5);
+    if(both.Result==null)throw new IOException("Missing paired reference");
+    var pixels=new int[256*384];
+    both.Result.CopyTo(pixels,0);
+    Buffer.BlockCopy(lower,0,pixels,lower.Length,lower.Length);
+    using(var pair=new Bitmap(256,384,System.Drawing.Imaging.PixelFormat.Format32bppRgb)){
+     var bits=pair.LockBits(new Rectangle(0,0,256,384),System.Drawing.Imaging.ImageLockMode.WriteOnly,pair.PixelFormat);
+     Marshal.Copy(pixels,0,bits.Scan0,pixels.Length);pair.UnlockBits(bits);
+     pair.Save(Path.Combine(root,"HAKU.png"));
+    }
+   }
    using(var bmp=new Bitmap(256,192,System.Drawing.Imaging.PixelFormat.Format32bppRgb)){
     var bytes=bmp.LockBits(new Rectangle(0,0,256,192),System.Drawing.Imaging.ImageLockMode.WriteOnly,bmp.PixelFormat);
     Marshal.Copy(screen,0,bytes.Scan0,screen.Length);bmp.UnlockBits(bytes);
@@ -163,13 +202,13 @@ public partial class Pilot {
     Pump(1);
    }
   }
-  void TapLab(int index){
+  void TapLab(int index,int heldFrames=4){
    var hwnd=ds.Window;
    if(hwnd==IntPtr.Zero)throw new Exception("No game window");
    var key=ds.Keys[index];
    int scan=1|((int)MapVirtualKey((uint)key,0)<<16);
    SendLabKey(hwnd,256,key,scan);
-   try{Frames(4);}
+   try{Frames(heldFrames);}
    finally{SendLabKey(hwnd,257,key,unchecked(scan|(int)0xc0000000));}
    Frames(5);
   }
@@ -185,7 +224,7 @@ public partial class Pilot {
    var before=ds.Seed;
    SubmitDs();
    for(int i=0;checkingChoice&&i<120;i++)Pump(10);
-   if(checkingChoice||Working||!ds.Read()||before!=ds.Seed||!status.Text.Contains(UI.T("未按 A","No input sent")))throw new Exception("Should reject "+why+": "+status.Text);
+   if(checkingChoice||Working||!ds.Read()||before!=ds.Seed||!status.Text.Contains(UI.T(FloorTrap4?"未按键":"未按 A","No input sent")))throw new Exception("Should reject "+why+": "+status.Text);
    Console.WriteLine("Correctly rejected "+why);
   }
   void Lake(int slot){
@@ -259,30 +298,115 @@ public partial class Pilot {
   }
   // The Python controller owns this hidden child and drives the story up to Yes.
   // From there exercise the real generator, screen checks and party verification.
-  void StarterTest5(string dir,int childId,int slot,uint advances){
+  internal Process ClickLabBoot(string dir,DateTime clock){
+   dsTimer.Stop();dsFollow.Checked=false;
+   if(Handle==IntPtr.Zero||Steps.Handle==IntPtr.Zero||table.Handle==IntPtr.Zero)throw new IOException("No controls");
+   ulong planned=Convert.ToUInt64(File.ReadAllText(Path.Combine(dir,"expected.seed")),16);
+   var fixture=File.ReadAllLines(Path.Combine(dir,"expected.plan"));
+   uint targetPid=Convert.ToUInt32(fixture[4],16);
+   terrain.SelectedIndex=categories.IndexOf(2u);species.SelectedIndex=int.Parse(File.ReadAllText(Path.Combine(dir,"expected.slot")));
+   showDsSearch();
+   plannedTrainer=65424u|(27819u<<16);
+   bootMac=0x0009bf112233UL;bootTimer=uint.Parse(fixture[0]);bootHardware=uint.Parse(fixture[1]);
+   profileReady=true;buttonCounts=1;infiniteSearch.Checked=false;
+   bootFrom.Value=bootTo.Value=clock.Date;
+   first.Value=uint.Parse(fixture[2]);count.Value=1;pickup.Value=0;pickupCount.Value=1;
+   var party=Values(uint.Parse(fixture[3]));
+   int[] display={0,1,2,4,5,3};
+   for(int i=0;i<6;i++)bounds[0,i].Value=bounds[1,i].Value=party[display[i]];
+   GenerateDs();
+   var watch=Stopwatch.StartNew();
+   while(searchingBoot&&watch.ElapsedMilliseconds<12000)Pump(10);
+   if(searchingBoot||bootTimes==null)throw new IOException("No results: "+summary.Text);
+   int found=Array.IndexOf(bootTimes,clock);
+   if(found<0||bootSeeds[found]!=planned)throw new IOException("Missing target: "+String.Join(",",query)+" "+summary.Text);
+   if(data[found*11+1]!=targetPid)throw new IOException("Wrong PID: "+String.Join(",",query)+" result "+data[found*11+1].ToString("X8"));
+   table.CurrentCell=table[17,Array.IndexOf(order,found*11)];SelectTarget();RefreshDs();
+   if(!game.Enabled)throw new IOException("Disabled launch button: "+live.Text);
+   typeof(Button).GetMethod("OnClick",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(game,new object[]{EventArgs.Empty});
+   if(ds.Child==null||reverse||expectedBoot!=planned||Selected<0||data[Selected+1]!=targetPid)
+    throw new IOException("Launch target lost: "+summary.Text);
+   Console.WriteLine("{0} {1:yyyy-MM-ddTHH:mm:ss} {2} {3:X16} {4} {5:X8} {6}",code,dsClock.Value,dsButtons,expectedBoot.Value,data[Selected],data[Selected+1],PartyIvs(data[Selected+5]));
+   return ds.Child;
+  }
+  void StarterTest5(string dir,int childId,int slot,uint advances,bool gift){
+   bool castelia=gift&&Path.GetFileName(dir).StartsWith("bw2-castelia-");
+   bool fossil=gift&&Path.GetFileName(dir).StartsWith("bw2-museum-");
+
+   int member=gift?7:2;
    using(var child=Process.GetProcessById(childId)){
     if(!String.Equals(child.MainModule.FileName,Path.Combine(dir,"melonDS.exe"),StringComparison.OrdinalIgnoreCase)||
-       LabWindow(child)==IntPtr.Zero||ds.Keys[0]!=Keys.J||!Five||slot<0||slot>2)throw new IOException("Wrong lab instance");
+       LabWindow(child)==IntPtr.Zero||ds.Keys[0]!=Keys.J||!Five||slot<0||(castelia?slot!=10:slot>(fossil?8:2)))throw new IOException("Wrong lab instance");
     BindSession(child);
     try{
      ulong initial;int frame;
-     if(!ds.Read()||ds.Members[2]!="-"||!ds.Reader.InitialSeed(ds.Bytes,out initial,out frame))
+     if(!ds.Read()||ds.Members[member]!="-"||gift&&ds.Reader.PartyCount5(ds.Bytes)!=5||!ds.Reader.InitialSeed(ds.Bytes,out initial,out frame))
       throw new IOException("Missing starter save");
-     species.SelectedIndex=slot;first.Value=advances;count.Value=1;
+     if(gift)terrain.SelectedIndex=categories.IndexOf(fossil?1u:2u);
+     species.SelectedIndex=castelia?dex.IndexOf(570u):slot;first.Value=advances;count.Value=1;
      pickup.Value=0;pickupCount.Value=1;seed.Text=initial.ToString("X16");
      GenerateDs();
      if(Selected<0&&table.RowCount==1){table.CurrentCell=table[0,0];SelectTarget();}
+     string expectedFile=Path.Combine(dir,"expected.seed");
+     if(gift&&File.Exists(expectedFile)){
+      ulong planned=Convert.ToUInt64(File.ReadAllText(expectedFile),16);
+      DateTime clock=DateTime.ParseExact(File.ReadAllText(Path.Combine(dir,"expected.clock")),"yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
+      var captured=(uint[])query.Clone();
+      var row=new uint[11];Array.Copy(data,Selected,row,0,11);
+      showDsSearch();
+      var profile=File.ReadAllLines(Path.Combine(dir,"test.boot"));
+      bootMac=Convert.ToUInt64(profile[0],16);bootTimer=uint.Parse(profile[1]);bootHardware=uint.Parse(profile[2]);
+      profileReady=true;buttonCounts=1;infiniteSearch.Checked=false;
+      bootFrom.Value=bootTo.Value=clock.Date;
+      query=captured;
+      var ivs=Values(row[5]);
+      for(int i=0;i<6;i++)query[14+i]=query[20+i]=(uint)ivs[i];
+      var search=SearchBootTimes(query);
+      var elapsed=Stopwatch.StartNew();
+      while(!search.IsCompleted&&elapsed.ElapsedMilliseconds<15000)Pump(10);
+      if(!search.IsCompleted)throw new IOException("Boot search timeout");
+      search.GetAwaiter().GetResult();
+      int found=Array.IndexOf(bootTimes,clock);
+      if(found<0||bootSeeds[found]!=planned||bootButtons[found]!=0)throw new IOException("Boot search failed: "+summary.Text);
+      table.CurrentCell=table[17,Array.IndexOf(order,found*11)];SelectTarget();
+      useBootResult();
+      if(reverse||Selected<0||dsClock!=clock||dsButtons!=0||data[Selected+1]!=row[1]||data[Selected]!=row[0]||
+         (((ulong)query[42]<<32)|query[4])!=planned)throw new IOException("Lost boot selection: "+summary.Text);
+      query[4]^=1;
+      expectedBoot=planned^1UL;bootMatched=null;checkBootAt=DateTime.MinValue;
+      RefreshDs();
+      if(bootMatched!=false||observedBoot!=initial)throw new IOException("Wrong boot accepted");
+      RefreshDs();
+      if(!RestartAction5||!run.Enabled||run.Text!=UI.T("按计划重启","Restart"))throw new IOException("No restart after mismatch");
+      query[4]^=1;
+      expectedBoot=planned;bootMatched=null;checkBootAt=DateTime.MinValue;
+      RefreshDs();
+      if(bootMatched!=true||observedBoot!=planned)throw new IOException("Planned Seed rejected");
+     }
      RefreshDs();
-     if(Selected<0||!BwChoice||!run.Enabled||data[Selected]!=frame||Distance(DsGoal())!=0)
+     if(Selected<0||!(gift?GiftPrompt5:BwChoice)||!run.Enabled||data[Selected]!=frame||Distance(DsGoal())!=0)
       throw new IOException("No live target: "+summary.Text+" "+live.Text+" "+guide.Text+" "+status.Text);
      Console.WriteLine("Target {0} {1:X16} {2} {3:X8}",StaticSceneKey(),initial,frame,data[Selected+1]);
      using(var memory=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+child.Id))
      using(ticks=memory.CreateViewAccessor()){
-      TapLab(7);Frames(25);Rejected("No cursor");
-      TapLab(6);Frames(25);
+      if(gift){
+       Rejected("previous gift page");
+       TapLab(castelia?7:0);Frames(fossil?60:120);
+       if(fossil){
+        var sample=ReadUpper(child,null);
+        while(!sample.IsCompleted)Pump(5);
+        var pixels=sample.GetAwaiter().GetResult();
+        if(pixels==null||ReceiptArrow5(pixels)||!ReceiptText5(pixels,TopPixels(starterPicture.Image)))
+         throw new IOException("Expected receipt before the arrow");
+        File.WriteAllText(Path.Combine(dir,"early-receipt"),"60");
+       }
+      }else{
+       TapLab(7);Frames(25);Rejected("No cursor");
+       TapLab(6);Frames(25);
+      }
       if(!ds.Read()||Distance(DsGoal())!=0)throw new IOException("PID frame changed");
       SubmitDs();
-      for(int i=0;checkingChoice&&i<150;i++)Pump(10);
+      for(int i=0;checkingChoice&&i<(fossil?950:150);i++)Pump(10);
       if(!Working)throw new IOException("No confirmation: "+status.Text);
       File.WriteAllText(Path.Combine(dir,"confirmed"),"A");
       var timer=Stopwatch.StartNew();
@@ -291,13 +415,53 @@ public partial class Pilot {
       Pump(320);PollDs();var cursor=ticks.ReadUInt64(8);Pump(550);PollDs();
       if(status.Text!=VerifiedText||run.Enabled||ticks.ReadUInt64(8)!=cursor||File.Exists(pilot.Home.DsChannel+".pause"))
        throw new IOException("Verification or pause did not persist");
-      Console.WriteLine("Pickup: {0} {1}",status.Text,ds.Members[2]);
+      Console.WriteLine("Pickup: {0} {1}",status.Text,ds.Members[member]);
       Console.WriteLine("Passed. Paused at tick "+(uint)cursor);
      }
     }finally{ds.Child=null;}
    }
   }
-  internal void LabRun(string dir,uint delay,int slot,uint advances,bool panelOnly,bool starter5,bool shinyJohto,bool gift4){
+  void MushroomTest(string dir,int childId,int slot,uint advances){
+   using(var child=Process.GetProcessById(childId)){
+    if(!String.Equals(child.MainModule.FileName,Path.Combine(dir,"melonDS.exe"),StringComparison.OrdinalIgnoreCase)||
+       LabWindow(child)==IntPtr.Zero||!Five||slot<1||slot>3)throw new IOException("Wrong field instance");
+    BindSession(child);
+    try{
+     ulong initial;int frame;
+     if(!ds.Read()||!ds.Reader.InitialSeed(ds.Bytes,out initial,out frame))throw new IOException("No field Seed");
+     uint extra=Environment.GetEnvironmentVariable("PRP_FIELD_WAIT")=="1"?6u:0u;
+     advances+=extra;
+     terrain.SelectedIndex=categories.IndexOf(3u);species.SelectedIndex=templates.IndexOf((uint)slot);
+     first.Value=advances;count.Value=1;pickup.Value=0;pickupCount.Value=1;seed.Text=initial.ToString("X16");
+     GenerateDs();
+     if(Selected<0&&table.RowCount==1){table.CurrentCell=table[0,0];SelectTarget();}
+     RefreshDs();
+     if(!Mushroom5||Selected<0||!run.Enabled||data[Selected]!=frame+extra||Distance(DsGoal())!=extra)
+      throw new IOException("No field target "+summary.Text+" "+live.Text+" "+status.Text);
+     ulong start=ds.Seed;
+     Console.WriteLine("Target {0} {1:X16} {2} {3:X8}",StaticSceneKey(),initial,frame+extra,data[Selected+1]);
+     using(var memory=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+child.Id))
+     using(ticks=memory.CreateViewAccessor()){
+      for(int pass=0;pass<2;pass++){
+       data[Selected+1]^=1;
+       SubmitDs();
+       if(!roamBusy)throw new IOException("Did not start");
+       for(int i=0;roamBusy&&i<2000;i++)Pump(10);
+       if(roamBusy||!ds.Read())throw new IOException("Field timeout");
+       if(pass==0){
+        if(ds.Seed!=start||!AtMushroom5()||status.Text!=UI.T("未命中，已回退","Missed. Restored."))throw new IOException("No restore "+status.Text);
+        Console.WriteLine("Restored {0:X16}",ds.Seed);
+       }
+      }
+      var cursor=ticks.ReadUInt64(8);Pump(500);PollDs();
+      if(status.Text!=VerifiedText||ticks.ReadUInt64(8)!=cursor||run.Enabled)throw new IOException("No pause "+status.Text);
+      Console.WriteLine("Opponent "+ds.Members[8]);
+      Console.WriteLine("Passed. Paused at tick "+(uint)cursor);
+     }
+    }finally{ds.Child=null;}
+   }
+  }
+  internal void LabRun(string dir,uint delay,int slot,uint advances,bool panelOnly,bool starter5,bool shinyJohto,bool gift4,bool gift5){
    dsTimer.Stop();dsFollow.Checked=false;
    ShowInTaskbar=Steps.ShowInTaskbar=false;
    // Create the native controls for the message loop without showing either form.
@@ -307,7 +471,8 @@ public partial class Pilot {
    foreach(Control c in Controls)if(c.Text==UI.T("生成器","Generator")&&c is Button)
     typeof(Button).GetMethod("OnClick",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(c,new object[]{EventArgs.Empty});
    if(reverse)throw new Exception("Generator not active");
-   if(starter5){StarterTest5(dir,checked((int)delay),slot,advances);return;}
+   if(starter5&&Path.GetFileName(dir).StartsWith("bw2-fungus-")){MushroomTest(dir,checked((int)delay),slot,advances);return;}
+   if(starter5){StarterTest5(dir,checked((int)delay),slot,advances,gift5);return;}
    DateTime targetTime=new DateTime(2026,1,1,10,0,6);
    if(shinyJohto){
     if(code!="IPGJ"||ds.Revision!=0||slot<0||slot>2||advances!=slot*4)throw new IOException("Wrong shiny fixture");
@@ -320,14 +485,16 @@ public partial class Pilot {
     targetTime=new DateTime(2026,1,1,10,0,ds.Version>=3?(delay%2==0?32:38):ds.Version==2?5:code.EndsWith("J")?38:4);
     Console.WriteLine("Egg fixture {0:yyyy-MM-dd HH:mm:ss}",targetTime);
    }
+   // Keep Jan 1 on Thursday for both Delay parities at Lake of Rage.
+   if(gift4&&(slot==130||slot==131)&&delay==1712)targetTime=targetTime.AddYears(-11);
    if(gift4&&slot==479)targetTime=targetTime.AddHours(11);
-   if(gift4&&slot==425)targetTime=targetTime.AddDays(1);
+   if(gift4&&(slot==425||slot==131))targetTime=targetTime.AddDays(1);
    uint targetSeed=DsTrainer.Seed(targetTime,delay);
    if(gift4){
     plannedTrainer=ds.Version>=3?1005140965u:ds.Version==2?2828964919u:(15168u<<16)|59476u;
-    terrain.SelectedIndex=categories.IndexOf(Environment.GetEnvironmentVariable("PRP_CELADON")=="1"||slot==63||slot==23||slot==27||slot==147?3u:slot==490?6u:SinnohRoamer4(7,(uint)slot)?7u:EventCry4(6,(uint)slot)?6u:LegendCry4((uint)slot)?5u:slot==425||slot==479||slot==442?4u:ds.Version>=3||slot==175||slot==133||slot==440||slot==447||slot==137?2u:1u);
+    terrain.SelectedIndex=categories.IndexOf(Environment.GetEnvironmentVariable("PRP_VERMILION")=="1"?7u:slot==1||slot==4||slot==7||slot==252||slot==255||slot==258?0u:Environment.GetEnvironmentVariable("PRP_CELADON")=="1"||slot==63||slot==23||slot==27||slot==147&&Environment.GetEnvironmentVariable("PRP_SHRINE")!="1"?3u:slot==490?6u:ds.Version>=3&&(slot==144||slot==145||slot==146||slot==150||slot==245)?5u:slot==243||slot==244||SinnohRoamer4(7,(uint)slot)?7u:EventCry4(6,(uint)slot)?6u:LegendCry4((uint)slot)?5u:slot==131||slot==130||slot==101||slot==100||slot==74||slot==109||slot==143||slot==185||slot==425||slot==479||slot==442?4u:slot==138||slot==140||slot==142||slot==345||slot==347||slot==408||slot==410?1u:ds.Version>=3||slot==175||slot==133||slot==440||slot==447||slot==137?2u:1u);
    }
-   species.SelectedIndex=eggPid?templates.IndexOf(1u):gift4&&slot==487?templates.IndexOf(Environment.GetEnvironmentVariable("PRP_ORIGIN")=="1"?15u:ds.Version==2?14u:13u):gift4?dex.IndexOf((uint)slot):ds.Version>=3?dex.IndexOf((uint)(152+slot*3)):slot;
+   species.SelectedIndex=eggPid?templates.IndexOf(1u):gift4&&slot==487&&ds.Version<3?templates.IndexOf(Environment.GetEnvironmentVariable("PRP_ORIGIN")=="1"?15u:ds.Version==2?14u:13u):gift4?dex.IndexOf((uint)slot):ds.Version>=3?dex.IndexOf((uint)(152+slot*3)):slot;
    if(species.SelectedIndex<0)throw new Exception("Missing starter for this game");
    seed.Text=targetSeed.ToString("X8");first.Value=advances;count.Value=1;
    GenerateDs();
@@ -416,10 +583,24 @@ public partial class Pilot {
      using(var memory=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+ds.Child.Id))
      using(ticks=memory.CreateViewAccessor()){
       try{
+       if(Environment.GetEnvironmentVariable("PRP_LAB_DOOR")=="1"){
+        for(int i=0;i<1800&&machinePreview==null;i++){
+         PollDs();Pump(50);
+         if(doorPlan4==null&&!roamBusy&&i>10)break;
+        }
+        while(roamBusy)Pump(20);
+        if(machinePreview==null||!MachineMatch(Selected)||ds.Reader.PartyCount4(ds.Bytes)!=0)
+         throw new IOException("Door: "+status.Text+" "+guide.Text+" "+live.Text);
+        uint paused=(uint)ticks.ReadUInt64(8);Pump(400);
+        if(paused!=(uint)ticks.ReadUInt64(8))throw new IOException("Machine did not pause");
+        if(!doorPrediction||!ds.Reader.JohtoPosition(ds.Bytes,61,4,14,0)||ds.Seed!=machineSeed)
+         throw new IOException("Not paused at lab entrance");
+        Console.WriteLine("Entry prediction "+String.Join(" / ",machinePreview));return;
+       }
        Turbo(true);Frames(240);Turbo(false);Frames(8);
        ds.Read();RefreshDs();
        Console.WriteLine("Field seed {0:X8} remaining {1} {2}",ds.Seed,Distance(DsGoal()),live.Text);
-       if(gift4&&(slot==425||slot==479||slot==442||SinnohRoamer4(7,(uint)slot)||EventCry4(6,(uint)slot)||LegendCry4((uint)slot)))CheckCryBattle4();
+       if(gift4&&!SinjohGift4&&(slot==245||slot==150||slot==131||slot==130||slot==101||slot==100||slot==74||slot==109||slot==143||slot==185||slot==425||slot==479||slot==442||slot==243||slot==244||SinnohRoamer4(7,(uint)slot)||EventCry4(6,(uint)slot)||LegendCry4((uint)slot)))CheckCryBattle4();
        else if(gift4)CheckGift4(slot);
        else if(ds.Version>=3)Johto(slot);
        else if(ds.Version==2)Platinum(slot);

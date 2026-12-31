@@ -163,8 +163,8 @@ for file_id in [*versions,107]:
         if p in (266,268):
             key="PID" if g<=5 else "EC"
             digits="0–4" if p==266 else "5–9"
-            lines.append(["E",p,"Lv.7 · "+key+" 高 16 位的十进制尾数为 "+digits,
-                          "Lv.7 · Last decimal digit of upper 16 bits of "+key+": "+digits])
+            lines.append(["E",p,"Lv.7 – "+key+" 高 16 位的十进制尾数为 "+digits,
+                          "Lv.7 – Last decimal digit of upper 16 bits of "+key+": "+digits])
             continue
         if p==678:
             # Both sexes evolve at the same level, only the resulting form differs.
@@ -173,14 +173,14 @@ for file_id in [*versions,107]:
         if p in (791,792):
             names=(("太阳","Sun"),("月亮","Moon")) if v==17 else (("究极之日","Ultra Sun"),("究极之月","Ultra Moon"))
             zh,en=names[p-791]
-            lines.append(["E",p,"Lv.53 · "+zh,"Lv.53 · "+en])
+            lines.append(["E",p,"Lv.53 – "+zh,"Lv.53 – "+en])
             continue
         if p==745:
             lines.append(["E",p,"Lv.25 白天（太阳版，白昼形态）","Lv.25 daytime (Sun, Midday Form)"] if v==17 else
                          ["E",p,"Lv.25 白天（究极之日，白昼形态）","Lv.25 daytime (Ultra Sun, Midday Form)"])
             lines.append(["E",p,"Lv.25 夜晚（月亮版，黑夜形态）","Lv.25 night (Moon, Midnight Form)"] if v==17 else
                          ["E",p,"Lv.25 夜晚（究极之月，黑夜形态）","Lv.25 night (Ultra Moon, Midnight Form)"])
-            if v==18:lines.append(["E",p,"Lv.25 我行我素 · 游戏内 17:00–17:59（黄昏形态）","Lv.25 Own Tempo, 17:00–17:59 in game (Dusk Form)"])
+            if v==18:lines.append(["E",p,"Lv.25 我行我素 – 游戏内 17:00–17:59（黄昏形态）","Lv.25 Own Tempo, 17:00–17:59 in game (Dusk Form)"])
             continue
         choices=[(x,e) for x,e in evo[p] if x<=group and x not in (12,13)]
         if choices:

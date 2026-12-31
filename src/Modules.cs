@@ -246,7 +246,7 @@ public partial class Pilot {
    return bottom;
   }
   int current;
-  public int Index{get{return current;}set{if(current==value&&AccessibleName!=null)return;current=value;AccessibleName=(value+1)+"/"+labels.Length+" "+labels[value]+" · "+All;Invalidate();if(list!=null)list.Invalidate();}}
+  public int Index{get{return current;}set{if(current==value&&AccessibleName!=null)return;current=value;AccessibleName=(value+1)+"/"+labels.Length+" "+labels[value]+"  "+All;Invalidate();if(list!=null)list.Invalidate();}}
   // Center the section break in the gutter, independent of the width of navigation buttons.
   sealed class SectionBreak:Control{
    internal SectionBreak(){

@@ -124,7 +124,7 @@ def find_rom(code, folder):
     raise FileNotFoundError(f"Missing {code} Rev 0 in {folder}")
 
 
-def stage(directory, rom, battery, code, *, jit=False):
+def stage(directory, rom, battery, code, *, jit=False, link_runtime=False):
     # Never copy a live profile, config, savestate, or previous session channel.
     source = DIST / "melonDS"
     emulator = next((p for p in (ROOT / "work/ds-build/melonDS.exe", source / "melonDS.exe")
@@ -134,8 +134,13 @@ def stage(directory, rom, battery, code, *, jit=False):
     for item in source.rglob("*.dll"):
         target = directory / item.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(item, target)
-    shutil.copyfile(rom, directory / f"{code}.nds")
+        # Windows locks the same plugin image across simultaneous Qt runs.
+        if link_runtime and item.parent == source:
+            target.hardlink_to(item)
+        else:
+            shutil.copyfile(item, target)
+    from nds_lab_storage import stage_rom
+    stage_rom(rom, directory / f"{code}.nds")
     (directory / f"{code}.sav").write_bytes(battery)
     config = f"""PauseLostFocus = false
 AudioSync = false
@@ -198,7 +203,7 @@ def own_test_process(process):
 
 
 class Game:
-    def __init__(self, directory, code, second):
+    def __init__(self, directory, code, second, *, launcher=None):
         self.directory, self.code = directory, code
         fields = (ROOT / "assets/ironmon/nds.txt").read_text().splitlines()
         address = int(next(line for line in fields if line.startswith(code + " ")).split()[-1])
@@ -207,6 +212,14 @@ class Game:
                    PRP_DS_SESSION=str(directory / "test"), PRP_SHOT_PATH=str(directory / "shot"),
                    PRP_BOOT_CLOCK=f"2026-01-01T09:59:{second:02}", PRP_BOOT_KEYS="0",
                    PRP_DS5="1", PRP_SEED_ADDR=str(address - 0x2000000), PRP_DS_MAC="0009bf112233")
+        command=[directory / "melonDS.exe", directory / f"{code}.nds"]
+        if launcher:
+            for key in list(env):
+                if key.startswith("PRP_") and key != "PRP_NDS_LAB":
+                    del env[key]
+            (directory/'mac.txt').write_text('0009bf112233')
+            env['PATH']=str(DIST)+os.pathsep+env['PATH']
+            command=[launcher,directory.name,'0','0','0','--launch5']
         hidden = subprocess.STARTUPINFO()
         hidden.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         hidden.wShowWindow = 0
@@ -215,13 +228,27 @@ class Game:
         self.job = None
         previous = ct.windll.kernel32.SetErrorMode(0x8003)
         try:
-            self.process = subprocess.Popen([directory / "melonDS.exe", directory / f"{code}.nds"],
-                                            cwd=directory, env=env, startupinfo=hidden,
+            self.process = subprocess.Popen(command,
+                                            cwd=ROOT if launcher else directory, env=env, startupinfo=hidden,
                                             creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
         finally:
             ct.windll.kernel32.SetErrorMode(previous)
         try:
             self.job = own_test_process(self.process)
+            self.game_pid=self.process.pid
+            if launcher:
+                (directory/'test.owned').touch()
+                for _ in range(500):
+                    path=directory/'test.pid'
+                    if path.exists() and path.stat().st_size:
+                        self.game_pid=int(path.read_text())
+                        break
+                    if self.process.poll() is not None:
+                        log=directory/'test-profile'/'boot.txt'
+                        raise RuntimeError(log.read_text('utf-8-sig')[:550] if log.exists() else 'Launcher exited')
+                    time.sleep(.02)
+                else:
+                    raise RuntimeError('Launcher timeout')
         except BaseException:
             self.close()
             raise
@@ -229,7 +256,7 @@ class Game:
     def owns(self, hwnd):
         pid = win.DWORD()
         self.user.GetWindowThreadProcessId(hwnd, ct.byref(pid))
-        return pid.value == self.process.pid and self.process.poll() is None
+        return pid.value == self.game_pid and self.process.poll() is None
 
     def connect(self):
         @ct.WINFUNCTYPE(win.BOOL, win.HWND, win.LPARAM)
@@ -267,7 +294,9 @@ class Game:
         require(self.owns(self.window) and not self.user.IsWindowVisible(self.window),
                 "Lost hidden test process")
         request.touch(exist_ok=False)
-        for _ in range(120):
+        # Under concurrent lab boots the first frame can take several seconds.
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
             require(self.process.poll() is None, "Test process exited")
             if error.exists():
                 message = error.read_text("utf8")
@@ -280,7 +309,12 @@ class Game:
             if not request.exists():
                 fresh = set(self.directory.glob("shot-*.png")) - old
                 if fresh:
-                    return load(max(fresh, key=lambda p: p.stat().st_mtime_ns))
+                    try:
+                        return load(max(fresh, key=lambda p: p.stat().st_mtime_ns))
+                    except OSError:
+                        # melonDS can still have the PNG open for writing.
+                        if time.monotonic() >= deadline:
+                            raise
             time.sleep(.02)
         raise TimeoutError("No native screenshot")
 
@@ -293,22 +327,32 @@ class Game:
                 self.press()
         raise TimeoutError(f"Missing screen: {predicate.__name__}")
 
-    def snapshot(self):
+    def snapshot(self, party_slot=1):
         require(self.owns(self.window), "Lost test process")
         output = subprocess.check_output([
             "powershell.exe", "-NoProfile", "-File", FIXTURES / "snapshot.ps1",
-            "-GameId", str(self.process.pid), "-Code", self.code,
-            "-RunDirectory", self.directory], cwd=ROOT, timeout=15,
+            "-GameId", str(self.game_pid), "-Code", self.code,
+            "-RunDirectory", self.directory,"-PartySlot",str(party_slot)], cwd=ROOT, timeout=15,
             creationflags=subprocess.CREATE_NO_WINDOW)
         return json.loads(output)
 
     def close(self):
+        kernel=ct.WinDLL("kernel32",use_last_error=True)
+        kernel.OpenProcess.restype=win.HANDLE
+        child=None
+        if getattr(self,'game_pid',self.process.pid)!=self.process.pid:
+            child=kernel.OpenProcess(0x100000,False,self.game_pid)
         if self.job:
             ct.windll.kernel32.CloseHandle(self.job)
             self.job = None
         elif self.process.poll() is None:
             self.process.terminate()
         self.process.wait(timeout=10)
+        if child:
+            try:
+                require(kernel.WaitForSingleObject(win.HANDLE(child),10000)==0,'Emulator exit timeout')
+            finally:
+                kernel.CloseHandle(win.HANDLE(child))
 
 
 def prepare(game, dex, expected, screens, checkpoints):
@@ -452,6 +496,8 @@ def main():
             parser.error("--live requires Windows and --save")
         battery = args.save.read_bytes()
         require(hashlib.sha256(battery).hexdigest() == SAVE_SHA256, "Wrong early BW save")
+        from nds_haku import bw_haku
+        battery = bw_haku(battery)
     elif args.save:
         parser.error("--save requires --live")
     scenes = json.loads(SCENES.read_text(encoding="utf-8"), object_pairs_hook=unique_items)

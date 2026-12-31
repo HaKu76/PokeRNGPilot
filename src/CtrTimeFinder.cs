@@ -300,16 +300,16 @@ public sealed class TimeFinderWindow:Form {
   grid.RowTemplate.Height=26;grid.ColumnHeadersHeight=29;
   UI.PrimaryButton(search);Arrange();
   grid.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
-  foreach(string name in new[]{UI.T("启动时间","Start time"),"Seed","EC · "+UI.T("帧数","Advances"),"EC","PID","IV"}){
+  foreach(string name in new[]{UI.T("启动时间","Start time"),"Seed","EC  "+UI.T("帧数","Advances"),"EC","PID","IV"}){
    int col=grid.Columns.Add(name,name);
    grid.Columns[col].MinimumWidth=col==0?145:col==5?120:col==2?104:79;
   }
   grid.Columns[0].FillWeight=170;grid.Columns[5].FillWeight=150;
   var note=new Label{Dock=DockStyle.Top,Height=48,Padding=new Padding(10,5,5,0),Text=UI.T(
-   "定点乱数 · PID 生成 1 次，未处理闪光锁。EC 所在的 RNG 帧数不等于按 A 的时机。跨秒检索需校准 Tick 和偏移值。",
-   "Static · One PID roll, no shiny lock. EC advances do not indicate when to press A. Calibrate Tick and Offset for time searches.")};
-  if(gen6)note.Text=UI.T("定点乱数 · PID 生成 1 次，未处理闪光锁。EC 帧数不等于按 A 的时机。无补丁时可核对所选 Seed。",
-   "Static · One PID roll, no shiny lock. EC advances do not indicate when to press A. Without a patch, verify a selected Seed.");
+   "定点乱数  PID 生成 1 次，未处理闪光锁。EC 所在的 RNG 帧数不等于按 A 的时机。跨秒检索需校准 Tick 和偏移值。",
+   "Static  One PID roll, no shiny lock. EC advances do not indicate when to press A. Calibrate Tick and Offset for time searches.")};
+  if(gen6)note.Text=UI.T("定点乱数  PID 生成 1 次，未处理闪光锁。EC 帧数不等于按 A 的时机。无补丁时可核对所选 Seed。",
+   "Static  One PID roll, no shiny lock. EC advances do not indicate when to press A. Without a patch, verify a selected Seed.");
   Controls.Add(grid);Controls.Add(status);Controls.Add(actions);Controls.Add(fields);Controls.Add(note);
   FormClosed+=(s,e)=>{if(running!=null)running.Cancel();};
   search.Click+=(s,e)=>Run(false);
@@ -397,7 +397,7 @@ public sealed class TimeFinderWindow:Form {
     if(matches.Count==1){
      tick.Value=matches[0][0];offset.Value=matches[0][1];grid.Rows.Clear();
      status.Text=UI.T("已更新 Tick 和偏移值，请用另一次启动验证。","Tick and Offset updated. Verify with a second launch.");
-    }else status.Text=UI.T("匹配数 ","Matches ")+matches.Count+UI.T("，参数未更新。"," · parameters unchanged.");
+    }else status.Text=UI.T("匹配数 ","Matches ")+matches.Count+UI.T("，参数未更新。","  parameters unchanged.");
     return;
    }
    grid.Rows.Clear();

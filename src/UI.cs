@@ -2,6 +2,20 @@ using System;
 using System.IO;
 using System.Windows.Forms;
 internal static class UI {
+ internal static void FitList(ComboBox box){
+  box.DropDown-=FitListOnOpen;
+  box.DropDown+=FitListOnOpen;
+ }
+ static void FitListOnOpen(object sender,EventArgs args){
+  var box=(ComboBox)sender;
+  int width=box.Width,limit=Screen.FromControl(box).WorkingArea.Width;
+  int padding=8+(box.Items.Count>box.MaxDropDownItems?SystemInformation.VerticalScrollBarWidth:0);
+  foreach(object item in box.Items){
+   int measured=TextRenderer.MeasureText(box.GetItemText(item),box.Font).Width;
+   width=Math.Max(width,measured+padding);
+  }
+  box.DropDownWidth=Math.Min(limit,width);
+ }
  internal static string SeedTimeName {get{return T("Seed查询时间","Seed to Time");}}
  internal static readonly System.Drawing.Color Primary=System.Drawing.Color.FromArgb(33,37,44);
  internal static int CaptionWidth(Control field){

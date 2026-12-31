@@ -395,7 +395,6 @@ public partial class Pilot {
     if(!allowPin||cubePreview!=null||!CubeStats&&(generation<4||generation>5)||slot<6||slot>8||slots[slot]==null)return;
     focusedFoe=-1;
     pinnedSlot=slot;
-    pinnedVisit=VisitText(slot);
     pinnedReveal=RevealedType(slots[slot]);
     pinnedOriginal=(long[])HistoryMember(slots[slot]).Clone();
     pinnedBattle=LiveData(slots[slot]);
@@ -409,7 +408,6 @@ public partial class Pilot {
     pick=6;
    }else{
     var snapshot=pinnedFoe;
-    pinnedVisit=null;
     pinnedFoe=null;pinnedMoves=pinnedIndividual=null;pinnedStats=null;pinnedBattle=pinnedOriginal=null;
     if(pick>=6)pick=SameEncounter(slots[pinnedSlot],snapshot)?pinnedSlot:FirstFoe>=0?FirstFoe:FirstAlly;
    }
@@ -880,8 +878,6 @@ public partial class Pilot {
    bool[] flags={followEnemy,hideValues,lockEnemy,showEffect,fastIcons,showHealHP,actualPP,showIV,showEV,showItem,showBag,showPid,alignRight,showExperience,showRepel};
    for(int i=0;i<names.Length;i++)rows.Add(names[i]+"="+(flags[i]?"1":"0"));
    if(GbaTracker||NdsRows){
-    rows.Add("trackedFoeMoves="+(trackedFoeMoves?1:0));
-    rows.Add("showVisits="+(showVisits?1:0));
    }
    rows.Add("finalOnly="+(finalOnly?1:0));
    if(NdsRows)rows.Add("accEva="+(showAccEva?1:0));
@@ -950,8 +946,6 @@ public partial class Pilot {
    showHealHP=get("hp",0,1)>0;actualPP=get("pp",1,1)>0;showIV=get("iv",1,1)>0;showEV=get("ev",1,1)>0;
    showRepel=get("repel",1,1)>0;
    showItem=get("item",1,1)>0;showBag=get("bag",1,1)>0;showPid=get("pid",1,1)>0;alignRight=get("align",1,1)>0;showExperience=get("exp",0,1)>0;
-   trackedFoeMoves=(GbaTracker||NdsRows)&&get("trackedFoeMoves",0,1)>0;
-   showVisits=(GbaTracker||NdsRows)&&get("showVisits",0,1)>0;
    finalOnly=get("finalOnly",0,1)>0;
    showAccEva=get("accEva",1,1)>0;
    hoverExperience=!NdsRows||get("hoverExp",1,1)>0;
@@ -1028,451 +1022,14 @@ public partial class Pilot {
   }
   // A calculator, the capture window and another running instance can all
   // share a trainer. Serialize appends with the read/replace operation.
-  void WithRecordLock(Action action){
-   if(recordFile==null){action();return;}
-   string name=@"Local\PokeRNGPilot.Record."+gameGroup+"."+Path.GetFileName(recordFile).ToUpperInvariant();
-   using(var gate=new System.Threading.Mutex(false,name)){
-    try{
-     if(!gate.WaitOne(500))throw new IOException(UI.T("对战记录正在使用中。","Battle log is busy."));
-    }catch(System.Threading.AbandonedMutexException){} // The caller now owns the mutex.
-    try{action();}finally{gate.ReleaseMutex();}
-   }
-  }
-  readonly HashSet<int> savedBookmarks=new HashSet<int>();
-  readonly Dictionary<int,char[]> savedMarks=new Dictionary<int,char[]>();
-  void RememberChoices(){
-   savedBookmarks.Clear();savedBookmarks.UnionWith(bookmarks);
-   savedMarks.Clear();
-   foreach(var pair in marks)savedMarks.Add(pair.Key,(char[])pair.Value.Clone());
-  }
-  static bool HistoryRow(string line){
-   return line.Length>=2&&line[1]=='\t'&&"01UF".IndexOf(line[0])>=0;
-  }
-  void RefreshSharedRecords(){
-   if(recordFile==null||recordReadFailed)return;
-   string[] lines;
-   try{lines=File.ReadAllLines(recordFile);}
-   catch(FileNotFoundException){return;}
-   catch(DirectoryNotFoundException){return;}
-   // Keep local edits relative to the last snapshot. Changes to separate
-   // stats of the same species are independent, as are explicit removals.
-   var removed=new HashSet<int>(savedBookmarks);removed.ExceptWith(bookmarks);
-   var added=new HashSet<int>(bookmarks);added.ExceptWith(savedBookmarks);
-   var flags=new Dictionary<int,char[]>(marks);
-   var original=new Dictionary<int,char[]>(savedMarks);
-   bookmarks.Clear();marks.Clear();
-   // Another window can append between two observations of the same PID.
-   // Replay changes in file order, then any still-unsaved local observations.
-   // Keep visit tokens and live battle positions so no entry is counted twice.
-   List<string> prior=null;
-   if(Array.Exists(lines,line=>HistoryRow(line)&&!logged.Contains(line))){
-    prior=orderedLog.FindAll(HistoryRow);
-    orderedLog.RemoveAll(HistoryRow);
-    logged.RemoveWhere(HistoryRow);
-    ResetObservedHistory();
-   }
-   ReplayRows(lines,false);
-   if(prior!=null)ReplayRows(prior.ToArray(),false);
-   // An export refreshes the view without committing pending local edits.
-   // Use the disk version as the next baseline even in that case.
-   RememberChoices();
-   bookmarks.ExceptWith(removed);bookmarks.UnionWith(added);
-   var ids=new HashSet<int>(original.Keys);ids.UnionWith(flags.Keys);
-   foreach(int id in ids){
-    char[] before,after,merged;
-    original.TryGetValue(id,out before);
-    flags.TryGetValue(id,out after);
-    if(!marks.TryGetValue(id,out merged))merged=new char[6];
-    for(int i=0;i<6;i++){
-     char value=after==null?'\0':after[i];
-     if(value!=(before==null?'\0':before[i]))merged[i]=value;
-    }
-    if(Array.TrueForAll(merged,c=>c==0))marks.Remove(id);
-    else marks[id]=merged;
-   }
-  }
-  void WriteRecordFile(string file){
-   Atomic(file,System.Text.Encoding.UTF8.GetBytes(String.Join(Environment.NewLine,EntriesWithMarks())+Environment.NewLine));
-  }
-  void CommitRecords(){
-   WriteRecordFile(recordFile);
-   RememberChoices();
-  }
-  void ExportRecords(string file){
-   WithRecordLock(()=>{
-    bool same=String.Equals(file,recordFile,StringComparison.OrdinalIgnoreCase);
-    if(same&&recordReadFailed)return;
-    RefreshSharedRecords();
-    if(same)CommitRecords();
-    else WriteRecordFile(file);
-   });
-  }
-  void WriteMarks(){
-   if(recordFile==null||recordReadFailed)return;
-   try{
-    ExportRecords(recordFile);
-    logError="";
-   }catch(IOException ex){logError=ex.Message;}catch(UnauthorizedAccessException ex){logError=ex.Message;}
-  }
-  // NDS TrackedPokemonScreen uses a species template. Only observed opponents,
-  // species-level move events and saved predictions belong in this browser.
   int speciesRevision;
-  Action refreshSpecies;
-  Panel TrackedSpeciesPage(int preferred){
-   return EncounterPage(preferred,null);
-  }
-  Panel EncounterPage(int preferred,long[] member){
-   var savedLog=recordFile;
-   var ordered=new List<int>();
-   Func<int,string> name=slot=>species[int.Parse(stats[slot-1].Split()[0])-1];
-   Action rebuild=()=>{
-    var pool=new HashSet<int>(marks.Keys);
-    foreach(var key in foeMoves.Keys)pool.Add((int)key);
-    foreach(int slot in levelBySpecies.Keys)pool.Add(slot);
-    foreach(int slot in visits.Keys)pool.Add(slot);
-    ordered.Clear();ordered.AddRange(pool);
-    var comparer=StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo(UI.English?"en-US":"zh-CN"),true);
-    ordered.Sort((a,b)=>{int result=comparer.Compare(name(a),name(b));return result==0?a.CompareTo(b):result;});
-   };
-   rebuild();
-   Color bg=PanelColor("212123"),fg=PanelColor("FFFFFF"),gold=PanelColor("FFE464"),muted=PanelColor("B9B9C0");
-   var view=new Panel{Name="TrackedSpecies",Dock=DockStyle.Fill,Size=new Size(708,405),BackColor=bg,ForeColor=fg};
-   var tools=new ToolTip();
-   view.Disposed+=(o,e)=>tools.Dispose();
-   var top=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
-   Func<string,string,Button> button=(id,text)=>{
-    var b=new Button{Name=id,Text=text,FlatStyle=FlatStyle.Flat,ForeColor=fg,BackColor=PanelColor("111113"),
-     UseMnemonic=false,Cursor=Cursors.Hand,AutoEllipsis=true};
-    b.FlatAppearance.BorderSize=0;view.Controls.Add(b);return b;
-   };
-   var search=new TextBox{Name="SpeciesSearch",AccessibleName=UI.T("搜索名字或招式","Search name or move")};
-   var caption=new Label{Text=search.AccessibleName,ForeColor=muted,TextAlign=ContentAlignment.MiddleLeft};
-   caption.SetBounds(14,10,205,24);view.Controls.Add(caption);
-   search.SetBounds(14,38,205,28);view.Controls.Add(search);search.TabIndex=0;
-   tools.SetToolTip(search,search.AccessibleName);
-   var list=new ListBox{Name="SpeciesIndex",BackColor=PanelColor("111113"),ForeColor=fg,BorderStyle=BorderStyle.None,
-    IntegralHeight=false,Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left,TabIndex=1};
-   list.SetBounds(14,76,205,268);view.Controls.Add(list);
-   list.DrawMode=DrawMode.OwnerDrawFixed;
-   list.ItemHeight=Math.Max(26,list.Font.Height+6);
-   list.FontChanged+=(s,e)=>list.ItemHeight=Math.Max(26,list.Font.Height+6);
-   list.DrawItem+=(s,e)=>{
-    if(e.Index<0||e.Index>=list.Items.Count)return;
-    bool selected=(e.State&DrawItemState.Selected)!=0;
-    using(var fill=new SolidBrush(selected?gold:list.BackColor))e.Graphics.FillRectangle(fill,e.Bounds);
-    var box=Rectangle.Inflate(e.Bounds,-7,0);
-    TextRenderer.DrawText(e.Graphics,(string)list.Items[e.Index],e.Font,box,selected?PanelColor("111113"):fg,
-     TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-   };
-   var previous=button("SpeciesPrevious","‹");
-   var next=button("SpeciesNext","›");
-   previous.AccessibleName=UI.T("上一页","Previous");next.AccessibleName=UI.T("下一页","Next");
-   var counter=new Label{Name="SpeciesCount",TextAlign=ContentAlignment.MiddleCenter};
-   view.Controls.Add(counter);
-   previous.SetBounds(14,355,46,36);counter.SetBounds(61,355,111,36);next.SetBounds(173,355,46,36);
-   previous.Anchor=counter.Anchor=next.Anchor=AnchorStyles.Bottom|AnchorStyles.Left;
-   var back=button("SpeciesBack",UI.T("返回","Back"));
-   back.SetBounds(612,14,82,34);back.Anchor=AnchorStyles.Right|AnchorStyles.Top;
-   back.Click+=(o,e)=>view.Dispose();
-   var portrait=new Panel{Location=new Point(232,14),Size=new Size(60,60)};
-   var title=new Label{Name="SpeciesTitle",Anchor=top,ForeColor=gold,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft};
-   var kind=new Label{Name="SpeciesTypes",Anchor=top,ForeColor=muted,TextAlign=ContentAlignment.MiddleLeft};
-   var totals=new Label{Name="SpeciesVisits",Anchor=AnchorStyles.Top|AnchorStyles.Right,ForeColor=fg,
-    AutoEllipsis=true,TextAlign=ContentAlignment.MiddleRight};
-   title.SetBounds(304,14,300,29);kind.SetBounds(304,49,144,26);totals.SetBounds(448,49,246,26);
-   view.Controls.AddRange(new Control[]{portrait,title,kind,totals});
-   int current=0,variant=0;
-   portrait.Paint+=(o,e)=>{if(current>0)Sprite(e.Graphics,current,0,0,60,false,null,variant);};
-   var statsBar=new TableLayoutPanel{Location=new Point(232,82),Size=new Size(462,42),Anchor=top,ColumnCount=6,RowCount=1};
-   view.Controls.Add(statsBar);
-   var statNames=UI.T("HP 攻击 防御 特攻 特防 速度","HP Atk Def SpA SpD Spe").Split();
-   var predictions=new Button[6];
-   Action refreshMarks=()=>{
-    char[] flags;
-    marks.TryGetValue(current,out flags);
-    for(int j=0;j<6;j++){
-     char flag=flags==null?'\0':flags[j];
-     predictions[j].Text=statNames[j]+" "+(flag==0?"·":flag.ToString());
-     predictions[j].ForeColor=flag=='+'?PanelColor("7CF65A"):flag=='−'?PanelColor("FF6161"):flag=='='?gold:fg;
-     predictions[j].Enabled=current>0&&recordFile==savedLog;
-    }
-   };
-   for(int i=0;i<6;i++){
-    int stat=i;
-    var b=predictions[i]=button("SpeciesMark"+i,"");
-    b.Dock=DockStyle.Fill;b.Margin=new Padding(0,0,2,0);
-    statsBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/6));statsBar.Controls.Add(b,i,0);
-    b.Click+=(s,e)=>{if(current>0&&savedLog==recordFile){ChangeMark(current,stat);refreshMarks();}};
-   }
-   var detail=new TextBox{Name="SpeciesDescription",ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,
-    BorderStyle=BorderStyle.None,BackColor=bg,ForeColor=fg,Anchor=top|AnchorStyles.Bottom};
-   detail.SetBounds(232,278,462,113);view.Controls.Add(detail);
-   var buttons=new Button[4];
-   int explained=0;
-   Action<int> explain=index=>{
-    explained=index<0?0:(int)buttons[index].Tag;
-    for(int i=0;i<4;i++)buttons[i].ForeColor=i==index?gold:fg;
-    detail.Text=index<0?"":BuildDexHint("M",(int)buttons[index].Tag,"",true).TrimEnd();
-   };
-   for(int i=0;i<4;i++){
-    int at=i;
-    var b=buttons[i]=button("SpeciesMove"+i,"");
-    b.SetBounds(232,132+34*i,462,32);b.Anchor=top;b.TextAlign=ContentAlignment.MiddleLeft;
-    b.Click+=(o,e)=>{if(b.Tag!=null)explain(at);};
-   }
-   var matches=new List<int>();
-   Action select=()=>{
-    int index=list.SelectedIndex;
-    current=index<0?0:matches[index];
-    counter.Text=(index+1)+" / "+matches.Count;
-    previous.Enabled=next.Enabled=matches.Count>1;
-    int level;
-    levelBySpecies.TryGetValue(current,out level);
-    SpeciesVisits summary;
-    totals.Text="";
-    if(visits.TryGetValue(current,out summary)){
-     if(summary.last>0)level=summary.last;
-     foreach(var entry in onField)if(entry!=null&&entry.species==current)level=entry.level;
-     totals.Text=UI.T("遇见记录  ","Total seen  ")+summary.total;
-    }
-    int form;
-    encounterForms.TryGetValue(current,out form);
-    bool individual=member!=null&&current==member[0];
-    if(individual){
-     level=(int)member[2];form=RecordForm(member);
-     totals.Text="PID  "+member[1].ToString("X8");
-    }
-    variant=form>0?ProfileKey(current,form):0;
-    string suffix=RecordSuffix(current,form);
-    title.Text=current==0?UI.T("暂无记录","No records yet"):name(current)+suffix+(level>0?"    Lv. "+level:"");
-    tools.SetToolTip(title,title.Text);
-    kind.Text="";
-    if(current>0){
-     int[] data;
-     if(!formStats.TryGetValue(variant,out data))data=Array.ConvertAll(stats[current-1].Split(),int.Parse);
-     kind.Text=typeNames[data[2]]+(data[2]==data[3]?"":" / "+typeNames[data[3]]);
-    }
-    portrait.Invalidate();refreshMarks();
-    List<HistoryEntry> rows;
-    if(individual){
-     rows=new List<HistoryEntry>();
-     List<HistoryEntry> events;
-     if(history.TryGetValue(Identity(member),out events)){
-      for(int pos=12;pos<20;pos+=2){
-       var move=events.Find(r=>r.id==member[pos]);
-       if(move!=null)rows.Add(move);
-      }
-     }
-    }else foeMoves.TryGetValue(current,out rows);
-    int size=rows==null?0:Math.Min(4,rows.Count);
-    // The species template has no confirmed current moves. Keep the live
-    // member's LearnHeader cache intact while browsing the encounter log.
-    var levels=new List<int>();
-    if(!individual&&size>0&&level>1){
-     var data=LevelUpData(formLevels.ContainsKey(variant)?variant:int.Parse(stats[current-1].Split()[0]));
-     if(data!=null)foreach(var pair in data.Split(new[]{','},StringSplitOptions.RemoveEmptyEntries))
-      levels.Add(int.Parse(pair.Split(':')[0]));
-    }
-    for(int i=0;i<4;i++){
-     var b=buttons[i];
-     b.Tag=i<size?(object)rows[i].id:null;
-     b.Enabled=i<size;
-     bool star=!individual&&i<size&&ReplacedByLevel(rows,i,level,levels);
-     tools.SetToolTip(b,star?UI.T("* 可能已替换","* Possibly replaced"):"");
-     b.Text=i<size?"  "+rows[i].text+(star?" *":"")+"     PP "+baseMovePP[rows[i].id]:i==0?UI.T("暂无记录","No records yet"):"—";
-    }
-    explain(size>0?0:-1);
-   };
-   list.SelectedIndexChanged+=(o,e)=>select();
-   Action<int> cycle=step=>{if(matches.Count>0)list.SelectedIndex=(list.SelectedIndex+step+matches.Count)%matches.Count;};
-   previous.Click+=(o,e)=>cycle(-1);next.Click+=(o,e)=>cycle(1);
-   search.KeyDown+=(o,e)=>{
-    if(e.KeyCode==Keys.Down||e.KeyCode==Keys.Up){cycle(e.KeyCode==Keys.Down?1:-1);e.SuppressKeyPress=true;}
-   };
-   Action filter=()=>{
-    string query=search.Text.Trim();
-    int wanted=preferred==0?current:preferred;
-    preferred=0;
-    list.BeginUpdate();
-    try{
-     list.Items.Clear();matches.Clear();
-     foreach(int slot in ordered){
-      string label=name(slot);
-      List<HistoryEntry> rows;
-      if(label.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0&&
-       (!foeMoves.TryGetValue(slot,out rows)||!rows.Exists(m=>moves[m.id].IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0)))continue;
-      matches.Add(slot);list.Items.Add(label);
-     }
-     if(matches.Count>0)list.SelectedIndex=Math.Max(0,matches.IndexOf(wanted));
-     else select();
-    }finally{list.EndUpdate();}
-   };
-   search.TextChanged+=(o,e)=>filter();
-   filter();
-   int revision=speciesRevision;
-   Action refresh=()=>{
-    if(recordFile!=savedLog){view.Dispose();return;}
-    if(revision==speciesRevision)return;
-    revision=speciesRevision;
-    int prior=current,move=explained,first=list.TopIndex;
-    rebuild();filter();
-    if(current==prior&&current!=0){
-     if(first>=0&&first<list.Items.Count)list.TopIndex=first;
-     for(int i=0;i<buttons.Length;i++)if(object.Equals(buttons[i].Tag,move)){explain(i);break;}
-    }
-   };
-   refreshSpecies+=refresh;
-   view.Disposed+=(o,e)=>refreshSpecies-=refresh;
-   return view;
-  }
   void ChangeMark(int slot,int stat){
    char[] flags;
    if(!marks.TryGetValue(slot,out flags))marks[slot]=flags=new char[6];
    char old=flags[stat];
    flags[stat]=old=='+'?'−':old=='−'?'=':old=='='?'\0':'+';
    if(Array.TrueForAll(flags,v=>v==0))marks.Remove(slot);
-   WriteMarks();Invalidate();
-  }
-  // StatMarkingScoreSheet.lua uses a 25-point margin on the three overlapping ranges.
-  static bool CorrectMark(char mark,int stat,int skill,int value){
-   Func<double,bool> inside=x=>mark=='+'?x>=90:mark=='−'?x<=95:mark=='='&&x>=45&&x<=140;
-   if(stat==1&&(skill==37||skill==74))return inside(Math.Min(255,value*2));
-   if(stat==1&&skill==55)return inside(Math.Min(255,value*1.5));
-   if(stat==4&&skill==47&&inside(Math.Min(255,value*2)))return true;
-   return inside(value);
-  }
-  sealed class EncounterStats {
-   internal readonly HashSet<string> individuals=new HashSet<string>(),shiny=new HashSet<string>();
-   internal readonly List<Dictionary<int,HashSet<string>>> groups=new List<Dictionary<int,HashSet<string>>>();
-   internal EncounterStats(){for(int i=0;i<5;i++)groups.Add(new Dictionary<int,HashSet<string>>());}
-   internal void Add(int group,int value,string identity){
-    HashSet<string> members;
-    if(!groups[group].TryGetValue(value,out members))groups[group][value]=members=new HashSet<string>();
-    members.Add(identity);
-   }
-  }
-  EncounterStats[] encounterStats={new EncounterStats(),new EncounterStats()};
-  Action refreshChart;
-  void TrackCounts(long[] mon,bool foe,string identity){
-   var counts=encounterStats[foe?1:0];
-   int[] data;
-   int form=RecordForm(mon);
-   if(form==0||!formStats.TryGetValue(ProfileKey((int)mon[0],form),out data))data=MemberData(mon);
-   if(counts.individuals.Add(identity)){
-    counts.Add(0,data[0],identity);
-    counts.Add(1,data[2],identity);counts.Add(1,data[3],identity);
-    counts.Add(4,data[1]<300?0:data[1]<400?1:data[1]<500?2:3,identity);
-   }
-   if(IsShiny(mon))counts.shiny.Add(identity);
-   for(int i=12;i<20;i+=2)if(mon[i]>0&&mon[i]<moves.Length)counts.Add(2,(int)mon[i],identity);
-   int ability=RecordAbility(mon);
-   if(ability>0&&ability<=abilities.Length)counts.Add(3,ability,identity);
-  }
-  void ShowEncounterStats(){
-   if(optionsPanel!=null)return;
-   HideHoverGrids();hover=-1;tip.SetToolTip(this,null);
-   var panel=optionsPanel=new Panel{Dock=DockStyle.Fill,BackColor=BackColor};
-   Controls.Add(panel);panel.BringToFront();
-   var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);
-   panel.Font=font;
-   panel.Disposed+=(o,e)=>{refreshChart=null;optionsCommand=null;optionsPanel=null;font.Dispose();};
-   int side=1,group=0,offset=0,tracked=-1,pageSize=7,filter=-1,parentOffset=0;
-   string file=recordFile;
-   string[] titles=UI.T("宝可梦|属性|招式|特性|种族值总和","Species|Types|Moves|Abilities|Base stat total").Split('|');
-   string[] ranges={"< 300","300 – 399","400 – 499","500+"};
-   var bars=new Panel{Name="EncounterBars",BackColor=BackColor};
-   bars.SetBounds(4,32,panel.Width-8,panel.Height-63);
-   panel.Controls.Add(bars);
-   Func<string,int,int,int,Action,Button> button=(caption,x,y,width,click)=>{
-    var b=new Button{Text=caption,FlatStyle=FlatStyle.Flat,BackColor=PanelColor("212123"),ForeColor=PanelColor("FFFFFF"),Cursor=Cursors.Hand,UseMnemonic=false};
-    b.SetBounds(x,y,width,26);b.FlatAppearance.BorderSize=0;b.Click+=(o,e)=>click();panel.Controls.Add(b);return b;
-   };
-   Action render=null;
-   var source=button("",4,3,58,()=>{side=1-side;filter=-1;offset=0;render();});
-   var prev=button("‹",65,3,25,()=>{group=(group+4)%5;filter=-1;offset=0;render();});
-   var title=new Label{Name="EncounterTitle",AutoEllipsis=true,ForeColor=PanelColor("FFE464"),TextAlign=ContentAlignment.MiddleCenter};
-   panel.Controls.Add(title);
-   var next=button("›",0,3,25,()=>{group=(group+1)%5;filter=-1;offset=0;render();});
-   var close=button(UI.T("返回","Back"),0,3,48,()=>{
-    if(filter<0){panel.Dispose();return;}
-    filter=-1;offset=parentOffset;render();
-   });
-   next.Name="NextGroup";prev.Name="PreviousGroup";close.Name="Back";source.Name="EncounterSide";
-   var summary=new Label{Name="EncounterSummary",AutoEllipsis=true,ForeColor=PanelColor("B9B9C0"),TextAlign=ContentAlignment.MiddleLeft};
-   panel.Controls.Add(summary);
-   var prevPage=button("‹",0,0,25,()=>{offset=Math.Max(0,offset-pageSize);render();});
-   var nextPage=button("›",0,0,25,()=>{offset+=pageSize;render();});
-   prevPage.Name="PreviousPage";nextPage.Name="NextPage";
-   optionsCommand=key=>{
-    Button action=key==Keys.Escape?close:key==Keys.PageDown?nextPage:key==Keys.PageUp?prevPage:
-     key==Keys.Right?next:key==Keys.Left?prev:null;
-    if(action==null)return false;
-    if(action.Enabled)action.PerformClick();
-    return true;
-   };
-   var hints=new ToolTip();
-   panel.Disposed+=(o,e)=>hints.Dispose();
-   render=()=>{
-    tracked=orderedLog.Count;
-    var data=encounterStats[side];
-    HashSet<string> subset=null;
-    if(filter>=0&&!data.groups[group].TryGetValue(filter,out subset))filter=-1;
-    int category=subset==null?group:0,total=subset==null?data.individuals.Count:subset.Count;
-    var counts=new Dictionary<int,int>();
-    foreach(var pair in data.groups[category]){
-     int matches=0;
-     if(subset==null)matches=pair.Value.Count;
-     else foreach(string identity in pair.Value)if(subset.Contains(identity))matches++;
-     if(matches>0)counts.Add(pair.Key,matches);
-    }
-    var keys=new List<int>(counts.Keys);
-    keys.Sort((a,b)=>category==4||counts[a]==counts[b]?a.CompareTo(b):counts[b].CompareTo(counts[a]));
-    int w=panel.Width,h=panel.Height;
-    bars.SetBounds(4,32,Math.Max(1,w-8),Math.Max(1,h-63));
-    pageSize=Math.Max(1,(bars.Height+2)/24);
-    offset=Math.Min(offset,Math.Max(0,keys.Count-1))/pageSize*pageSize;
-    source.Text=side==1?UI.T("对手 ⇄","Foe ⇄"):UI.T("队伍 ⇄","Party ⇄");
-    string caption=filter<0?titles[group]:group==1?typeNames[filter]:ranges[filter];
-    title.SetBounds(91,3,w-174,26);title.Text=caption+"   "+(1+offset/pageSize)+"/"+Math.Max(1,(keys.Count+pageSize-1)/pageSize);
-    hints.SetToolTip(title,title.Text);
-    next.Left=w-81;close.Left=w-52;
-    prevPage.Location=new Point(w-57,h-29);nextPage.Location=new Point(w-29,h-29);
-    prevPage.Enabled=offset>0;nextPage.Enabled=offset+pageSize<keys.Count;
-    summary.SetBounds(7,h-29,w-68,26);
-    int shiny=0;
-    if(subset==null)shiny=data.shiny.Count;
-    else foreach(string identity in data.shiny)if(subset.Contains(identity))shiny++;
-    summary.Text=UI.T("种类 ","Species ")+(subset==null?data.groups[0].Count:keys.Count)+UI.T("    个体 ","   Total ")+total+UI.T("    异色 ","   Shiny ")+shiny;
-    hints.SetToolTip(summary,summary.Text);
-    bars.SuspendLayout();
-    while(bars.Controls.Count>0){hints.SetToolTip(bars.Controls[0],null);bars.Controls[0].Dispose();}
-    if(keys.Count==0)bars.Controls.Add(new Label{Text=UI.T("暂无记录","No records yet"),Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,ForeColor=PanelColor("B9B9C0")});
-    for(int i=offset;i<Math.Min(keys.Count,offset+pageSize);i++){
-     int id=keys[i],count=counts[id];
-     string label=category==0?species[id-1]:category==1?typeNames[id]:category==2?moves[id]:category==3?abilities[id-1]:ranges[id];
-     string kind=category==0?"P":category==2?"M":category==3?"A":null;
-     var row=new Panel{Tag=id,BackColor=PanelColor("212123"),Cursor=Cursors.Hand};
-     row.SetBounds(0,(i-offset)*24,bars.Width,22);
-     double fraction=(double)count/total;
-     string value=count+"   "+(fraction*100).ToString("0.#")+"%";
-     row.AccessibleName=label+"   "+value;
-     hints.SetToolTip(row,row.AccessibleName);
-     row.Paint+=(sender,e)=>{
-      using(var fill=new SolidBrush(PanelColor("41414A")))e.Graphics.FillRectangle(fill,0,0,(int)(row.Width*fraction),22);
-      var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis;
-      TextRenderer.DrawText(e.Graphics,label,font,new Rectangle(6,0,row.Width-111,22),PanelColor("FFFFFF"),flags);
-      TextRenderer.DrawText(e.Graphics,value+"  ›",font,new Rectangle(row.Width-103,0,97,22),PanelColor("FFE464"),flags|TextFormatFlags.Right);
-     };
-     if(kind!=null)row.Click+=(o,e)=>OpenDex(kind,id);
-     else row.Click+=(o,e)=>{parentOffset=offset;offset=0;filter=id;render();};
-     bars.Controls.Add(row);
-    }
-    bars.ResumeLayout();
-   };
-   refreshChart=()=>{if(recordFile!=file)panel.Dispose();else if(tracked!=orderedLog.Count)render();};
-   panel.Resize+=(o,e)=>render();
-   panel.MouseWheel+=(o,e)=>{if(e.Delta<0&&nextPage.Enabled)nextPage.PerformClick();else if(e.Delta>0&&prevPage.Enabled)prevPage.PerformClick();};
-   render();source.Focus();
+   Invalidate();
   }
   static readonly int[][] rankFields={new[]{3,5},new[]{1,5},new[]{0,4},new[]{0,2},new[]{0,2,4},new[]{0,2,4}};
   int[] RankSpecies(int category,Dictionary<int,int[]> data){
@@ -1546,69 +1103,6 @@ public partial class Pilot {
    host.MouseWheel+=(o,e)=>select(e.Delta>0?-1:1);
    refresh();link.Focus();
   }
-  void ShowScores(){
-   if(optionsPanel!=null)return;
-   if(book==null)book=new DexBook(dexVersion,stats);
-   string boundLog=recordFile;
-   var panel=optionsPanel=new Panel{Dock=DockStyle.Fill,BackColor=BackColor};
-   var font=new Font(fonts.Families[0],12,FontStyle.Regular,GraphicsUnit.Pixel);
-   panel.Font=font;panel.Disposed+=(o,e)=>{optionsPanel=null;font.Dispose();};
-   Controls.Add(panel);panel.BringToFront();
-   var exit=new Button{Text=UI.T("返回","Back"),FlatStyle=FlatStyle.Flat,BackColor=PanelColor("212123"),ForeColor=PanelColor("FFE464"),Cursor=Cursors.Hand};
-   exit.SetBounds(panel.Width-56,3,50,25);exit.Anchor=AnchorStyles.Right|AnchorStyles.Top;
-   exit.FlatAppearance.BorderSize=0;exit.Click+=(o,e)=>panel.Dispose();panel.Controls.Add(exit);
-   var summary=new Label{ForeColor=PanelColor("FFFFFF"),TextAlign=ContentAlignment.MiddleLeft};
-   summary.SetBounds(7,2,panel.Width-65,27);panel.Controls.Add(summary);
-   var grid=new DataGridView{ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,AllowUserToResizeRows=false,
-    AllowUserToResizeColumns=false,RowHeadersVisible=false,BackgroundColor=BackColor,BorderStyle=BorderStyle.None,
-    GridColor=PanelColor("97979C"),EnableHeadersVisualStyles=false,ColumnHeadersHeight=25,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill};
-   grid.DefaultCellStyle.BackColor=PanelColor("212123");grid.DefaultCellStyle.ForeColor=PanelColor("FFFFFF");
-   grid.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;
-   grid.ColumnHeadersDefaultCellStyle.BackColor=BackColor;grid.ColumnHeadersDefaultCellStyle.ForeColor=PanelColor("B9B9C0");
-   grid.ColumnHeadersDefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;
-   grid.SetBounds(5,31,panel.Width-10,panel.Height-62);grid.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Bottom;
-   grid.Columns.Add("species",UI.T("宝可梦","Species"));grid.Columns[0].FillWeight=240;
-   for(int j=0;j<5;j++)grid.Columns.Add("s"+j,IVNames[j]);
-   foreach(DataGridViewColumn col in grid.Columns)col.SortMode=DataGridViewColumnSortMode.NotSortable;
-   panel.Controls.Add(grid);
-   var help=new Label{ForeColor=PanelColor("B9B9C0"),Text=UI.T("点击数值修改标记，速度不计分","Click a stat to edit. Speed is ungraded.")};
-   help.SetBounds(7,panel.Height-24,panel.Width-12,22);help.Anchor=AnchorStyles.Left|AnchorStyles.Bottom;panel.Controls.Add(help);
-   Action rebuild=()=>{
-    int scroll=grid.FirstDisplayedScrollingRowIndex;
-    int hits=0,total=0;
-    grid.Rows.Clear();
-    var keys=new List<int>(marks.Keys);keys.Sort();
-    foreach(int slot in keys){
-     char[] flags=marks[slot];
-     if(new string(flags,0,5).Trim('\0').Length==0)continue;
-     var meta=stats[slot-1].Split();int dex=int.Parse(meta[0]);
-     string[] data;if(!book.pokemon.TryGetValue(dex,out data))continue;
-     int skill=int.Parse(meta[4]);var values=data[4].Split();
-     int idx=grid.Rows.Add();var row=grid.Rows[idx];row.Tag=slot;row.Cells[0].Value=species[dex-1];
-     for(int j=0;j<5;j++){
-      var cell=row.Cells[j+1];cell.Value=values[j];
-      if(flags[j]==0)continue;
-      bool ok=CorrectMark(flags[j],j,skill,int.Parse(values[j]));
-      total++;if(ok)hits++;
-      cell.Value=flags[j]+values[j];cell.Style.ForeColor=PanelColor(ok?"7CF65A":"FF6161");
-      cell.ToolTipText=ok?UI.T("正确","Correct"):UI.T("错误","Incorrect");
-     }
-    }
-    grid.ClearSelection();
-    if(scroll>=0&&scroll<grid.RowCount)grid.FirstDisplayedScrollingRowIndex=scroll;
-    double percent=total==0?0:Math.Round(hits*100.0/total,1);
-    summary.Text=total==0?UI.T("右键能力名称添加标记","Right-click stats to mark"):
-     (percent>=90?"A":percent>=80?"B":percent>=70?"C":"D")+"   "+percent+"%    "+UI.T("正确 ","Hits ")+hits+UI.T("    错误 ","    Misses ")+(total-hits);
-    if(logError.Length>0)help.Text=logError;
-   };
-   grid.CellClick+=(o,e)=>{
-    if(boundLog!=recordFile){panel.Dispose();return;}
-    if(e.RowIndex<0||e.ColumnIndex<1)return;
-    ChangeMark((int)grid.Rows[e.RowIndex].Tag,e.ColumnIndex-1);
-    grid.BeginInvoke(new Action(()=>{if(!grid.IsDisposed)rebuild();}));
-   };
-   rebuild();
-  }
   Panel optionsPanel;
   void ShowOptions(int tab){
    if(optionsPanel!=null)return;
@@ -1676,8 +1170,8 @@ public partial class Pilot {
      portraitTimer.Tick+=previewFrame;
      preview.Disposed+=(o,e)=>portraitTimer.Tick-=previewFrame;
      area.Controls.Add(preview);y=47;
-     string portraits=UI.T("默认|NDS|竞技场|探险队|新版|心金魂银 · 动态|电子宠物","Default|NDS|Stadium|Explorers|Updated|HGSS animated|V-Pet");
-     if(hoenn||kanto)portraits+=UI.T("|同行伙伴 · 动态","|Walking Pals");
+     string portraits=UI.T("默认|NDS|竞技场|探险队|新版|心金魂银  动态|电子宠物","Default|NDS|Stadium|Explorers|Updated|HGSS animated|V-Pet");
+     if(hoenn||kanto)portraits+=UI.T("|同行伙伴  动态","|Walking Pals");
      combo(UI.T("头像","Portrait"),portraits.Split('|'),iconSet,n=>{iconSet=n;preview.Invalidate();});
      combo(UI.T("头像朝向","Direction"),UI.T("正面|向左|向右|背面","Front|Left|Right|Back").Split('|'),direction,n=>{direction=n;preview.Invalidate();});
      combo(UI.T("徽章","Badges"),UI.T("全部|已获得|隐藏","All|Earned|Hide").Split('|'),badgeStyle,n=>badgeStyle=n);
@@ -1725,12 +1219,6 @@ public partial class Pilot {
      toggle(UI.T("换队员时继续查看对手","Keep opponent selected"),lockEnemy,b=>lockEnemy=b);
      toggle(UI.T("隐藏对手个体值和努力值","Hide opponent IVs and EVs"),hideValues,b=>hideValues=b);
      if(hoenn||kanto)toggle(UI.T("隐藏未击败训练家的队员","Hide unbeaten trainers’ teams"),hideUnbeaten,b=>hideUnbeaten=b);
-     if(GbaTracker||NdsRows)toggle(UI.T("主屏显示对手的遇见记录","Show encounters on the main screen"),showVisits,b=>showVisits=b);
-     if(GbaTracker||NdsRows)toggle(UI.T("主屏显示同种对手的招式记录","Show tracked enemy moves on the main screen"),trackedFoeMoves,b=>{
-      trackedFoeMoves=b;detail=hover=-1;HideMoveGrid();
-      if(GbaTracker)tip.SetToolTip(this,"");
-      Invalidate();
-     });
      toggle(UI.T("显示对手剩余 PP","Show remaining enemy PP"),actualPP,b=>actualPP=b);
      if(hoenn||kanto)toggle(UI.T("底栏显示精灵球捕获率","Poké Ball catch rate"),showCatchRate,b=>showCatchRate=b);
      toggle(UI.T("显示物理与特殊图标","Show move categories"),showCategory,b=>showCategory=b);
@@ -1823,7 +1311,7 @@ public partial class Pilot {
        if(gba)gbaPad=b;else ndsPad=b;
        previousPad=-1;ClearPadStat();
       });
-      var actions=UI.T("切换视图|对手 · 选能力|对手 · 标记|锁定对手|我方 · 目标 +|我方 · 目标 −|上一页|下一页|场景资料","Switch view|Foe · Stat|Foe · Mark|Lock foe|Target +|Target −|Previous|Next|Quick info").Split('|');
+      var actions=UI.T("切换视图|对手  选能力|对手  标记|锁定对手|我方  目标 +|我方  目标 −|上一页|下一页|场景资料","Switch view|Foe  Stat|Foe  Mark|Lock foe|Target +|Target −|Previous|Next|Quick info").Split('|');
       var keys=(gba?"A B Select Start → ← ↑ ↓ R L":"A B Select Start → ← ↑ ↓ R L X Y").Split();
       var message=new Label{ForeColor=Color.Gold};
       var bindings=new ComboBox[actions.Length];

@@ -1,7 +1,9 @@
 param(
     [Parameter(Mandatory)][int]$GameId,
     [Parameter(Mandatory)][ValidatePattern('^IR[ABDE][DJFISO]$')][string]$Code,
-    [Parameter(Mandatory)][string]$RunDirectory
+    [Parameter(Mandatory)][string]$RunDirectory,
+    # Slot 7 reads the opponent in PartyReader's output.
+    [ValidateRange(1,7)][int]$PartySlot = 1
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath "$PSScriptRoot\..\..").Path
@@ -26,5 +28,5 @@ if (!$readerType.GetMethod('InitialSeed', $flags).Invoke($reader, $state)) { thr
     frame = $state[2]
     seed = $slots[0]
     trainer = [uint32]$slots[1]
-    party = $slots[2]
+    party = $slots[$PartySlot + 1]
 } | ConvertTo-Json -Compress

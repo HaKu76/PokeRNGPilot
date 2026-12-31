@@ -215,7 +215,7 @@ public partial class Pilot {
    promptPreview=Library.ColoRtc(code)&&pic.Image==null&&GuideImages.Exists(prompt);
    if(promptPreview){
     using(var screen=GuideImages.Load(prompt))pic.Image=new Bitmap(screen);
-    pic.AccessibleName=code=="GC6E"?UI.T("取名确认 · 停在 Yes","Name confirmation · Wait on Yes"):UI.T("取名确认 · 停在「はい」","Name confirmation · Wait on Yes");
+    pic.AccessibleName=code=="GC6E"?UI.T("取名确认  停在 Yes","Name confirmation  Wait on Yes"):UI.T("取名确认  停在「はい」","Name confirmation  Wait on Yes");
     pic.Disposed+=(o,e)=>pic.Image.Dispose();
    }
    int y=62;
@@ -374,7 +374,7 @@ public partial class Pilot {
    }
    matches.Sort((a,b)=>rows[a*6].CompareTo(rows[b*6]));
    order=matches.ToArray();grid.RowCount=order.Length;
-   summary.Text=order.Length.ToString("N0")+UI.T(" 组"," pairs")+(fixTid.Checked?"":String.Format(UI.T("    任意 TID · 帧数 {0:N0}–{1:N0} · 最多 128 组","    Any TID · {0:N0}–{1:N0} · max 128"),pidStart.Value,pidStart.Value+127));
+   summary.Text=order.Length.ToString("N0")+UI.T(" 组"," pairs")+(fixTid.Checked?"":String.Format(UI.T("    任意 TID  帧数 {0:N0}–{1:N0}  最多 128 组","    Any TID  {0:N0}–{1:N0}  max 128"),pidStart.Value,pidStart.Value+127));
    Selected();
   }
   static uint GameCubeNext(uint v){return unchecked(v*214013u+2531011u);}
@@ -536,7 +536,7 @@ public partial class Pilot {
    grid.CurrentCell=grid[0,index];
    ShowTarget(Index(index));
    candidateNumber=number;
-   summary.Text=String.Format(UI.T("同 TID 第 {0} 个候选 · SID {1:D5}","TID candidate {0} · SID {1:D5}"),number,pair>>16);
+   summary.Text=String.Format(UI.T("同 TID 第 {0} 个候选  SID {1:D5}","TID candidate {0}  SID {1:D5}"),number,pair>>16);
   }
   void Selected(){
    if(Working)return;

@@ -76,7 +76,7 @@ public partial class Pilot {
     d.Columns("#","Pokémon Channel");d.result.Columns[1].Width=360;
     go.Click+=async(o,e)=>{
      uint a,b;
-     if(!uint.TryParse(start.Text,NumberStyles.HexNumber,null,out a)||!uint.TryParse(goal.Text,NumberStyles.HexNumber,null,out b)){MessageBox.Show(d,"Pokémon Channel · Seed (Hex)");return;}
+     if(!uint.TryParse(start.Text,NumberStyles.HexNumber,null,out a)||!uint.TryParse(goal.Text,NumberStyles.HexNumber,null,out b)){MessageBox.Show(d,"Pokémon Channel  Seed (Hex)");return;}
      var actions=new byte[(int)limit.Value+2];var max=(uint)limit.Value;
      d.bar.Enabled=false;d.result.Items.Clear();
      int n=await Task.Run(()=>channelRoute(a,b,max,actions,actions.Length));

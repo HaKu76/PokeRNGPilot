@@ -134,7 +134,7 @@ internal sealed class CaptureHistory {
    int hp=int.Parse(next[10])-int.Parse(prev[10]);
    if(hp!=0)events.Add(who+"HP"+hp.ToString("+0;-0"));
   }
-  return events.Count>0?String.Join(" · ",events):UI.T("未检测到换人或 PP、HP 变化","No switch, PP or HP change");
+  return events.Count>0?String.Join(" – ",events):UI.T("未检测到换人或 PP、HP 变化","No switch, PP or HP change");
  }
 }
 
@@ -191,10 +191,10 @@ internal sealed class CapturePanel:DsTool {
  string previousSeed,captureLog,logError,lastSample,lastGap;
  int loggedChanges;
  void LogTitle(bool match){
-  if(!Program.DebugMode){changeTitle.Text=match?UI.T("黄色 · 调用次数相同","Gold · Match"):UI.T("本场 RNG 记录","Battle RNG log");return;}
+  if(!Program.DebugMode){changeTitle.Text=match?UI.T("黄色 – 调用次数相同","Gold – Match"):UI.T("本场 RNG 记录","Battle RNG log");return;}
   changeTitle.Text=logError!=null?UI.T("日志写入失败","Log failed"):
-   match?UI.T("黄色 · 调用次数相同","Gold · Match"):
-   UI.T("RNG 记录 · ","RNG log · ")+loggedChanges;
+   match?UI.T("黄色 – 调用次数相同","Gold – Match"):
+   UI.T("RNG 记录 – ","RNG log – ")+loggedChanges;
   changeTitle.ForeColor=logError==null?Color.FromArgb(38,64,100):Color.Firebrick;
  }
  internal static void AppendCapture(string path,string[] fields){
@@ -254,9 +254,9 @@ internal sealed class CapturePanel:DsTool {
    changes.Items.Clear();actionTag.SelectedIndex=0;sentBall=null;return ready;
   }
   if(sentBall!=null){
-   text=UI.T("投球按键 · ","Throw input · ")+sentBall+" · "+text;
+   text=UI.T("投球按键 – ","Throw input – ")+sentBall+" – "+text;
    sentBall=null;
-  }else if(actionTag.SelectedIndex>0)text=actionTag.Text+" · "+text;
+  }else if(actionTag.SelectedIndex>0)text=actionTag.Text+" – "+text;
   actionTag.SelectedIndex=0;
   LogCapture("change",identity,turn,seedHex,text,snapshot);previousSeed=seedHex;
   var item=new ListViewItem(new[]{"T"+turn,"+"+measured,text}){ToolTipText=text,Tag=measured};
@@ -278,13 +278,13 @@ internal sealed class CapturePanel:DsTool {
     int delta=(int)sample.Tag;
     int total=(prior.Key%1025)+delta;
     if(delta<1||total>1024)continue;
-    string action=sample.SubItems[2].Text;
+    string action=sample.SubItems[2].Text.Replace(" \u00b7 "," – ");
     if(action.Contains("对手 HP-")||action.StartsWith("对手 ")||action.StartsWith("Foe ")||action.Contains("Foe HP-")||action.StartsWith("未检测")||action.StartsWith("No switch"))continue;
-    if(action.Contains("HP-")&&!action.Contains("PP−")||action.Split('·')[0].Contains("HP-"))continue;
+    if(action.Contains("HP-")&&!action.Contains("PP−")||action.Split('–')[0].Contains("HP-"))continue;
     int turns=prior.Key/1025+(sample.Name=="1"?1:0);
     int key=turns*1025+total;
     if(next.ContainsKey(key))continue;
-    string path=prior.Value+(step==1?"":" → ")+action.Replace("投球按键 · ","投 ").Replace("Throw input · ","Throw ").Replace("标记 · ","").Replace("Tag · ","").Split('·')[0].Trim()+" +"+delta;
+    string path=prior.Value+(step==1?"":" → ")+action.Replace("投球按键 – ","投 ").Replace("Throw input – ","Throw ").Replace("标记 – ","").Replace("Tag – ","").Split('–')[0].Trim()+" +"+delta;
     next[key]=path;
     int index=(map.Length==256?0:turns*256)+(total-1)/4;
     int hits="0123456789ABCDEF".IndexOf(map[index]);
@@ -349,11 +349,11 @@ internal sealed class CapturePanel:DsTool {
  int commandTurn,throwTurn;
  bool docking=true;
  readonly Label caption=new Label{Text=UI.T("偏移值","Offset")};
- readonly string[] names={UI.T("精灵球","Poké Ball"),UI.T("超级球","Great Ball"),UI.T("高级球","Ultra Ball"),UI.T("先机球","Quick Ball"),UI.T("计时球","Timer Ball"),UI.T("捕网球","Net Ball"),UI.T("巢穴球","Nest Ball"),UI.T("重复球","Repeat Ball"),UI.T("黑暗球 · 夜间或洞穴","Dusk · night/cave"),UI.T("潜水球 · 水上或钓鱼","Dive · water"),
-  UI.T("黑暗球 · 其他","Dusk · other"),UI.T("潜水球 · 其他","Dive · other"),UI.T("豪华球","Luxury"),UI.T("纪念球","Premier"),UI.T("治愈球","Heal"),UI.T("大师球","Master"),
-  UI.T("友友球","Friend"),UI.T("速度球 · 种速<100","Fast · base <100"),UI.T("速度球 · 种速≥100","Fast · base ≥100"),
-  UI.T("等级球 · ×1","Level · ×1"),UI.T("等级球 · ×2","Level · ×2"),UI.T("等级球 · ×4","Level · ×4"),UI.T("等级球 · ×8","Level · ×8"),
-  UI.T("诱饵球 · 非钓鱼","Lure · other"),UI.T("诱饵球 · 钓鱼","Lure · fishing"),UI.T("沉重球","Heavy"),UI.T("甜蜜球 · 其他","Love · other"),UI.T("甜蜜球 · 同种异性","Love · pair"),UI.T("月亮球 · 其他","Moon · other"),UI.T("月亮球 · 月之石家族","Moon · family")};
+ readonly string[] names={UI.T("精灵球","Poké Ball"),UI.T("超级球","Great Ball"),UI.T("高级球","Ultra Ball"),UI.T("先机球","Quick Ball"),UI.T("计时球","Timer Ball"),UI.T("捕网球","Net Ball"),UI.T("巢穴球","Nest Ball"),UI.T("重复球","Repeat Ball"),UI.T("黑暗球 – 夜间或洞穴","Dusk – night/cave"),UI.T("潜水球 – 水上或钓鱼","Dive – water"),
+  UI.T("黑暗球 – 其他","Dusk – other"),UI.T("潜水球 – 其他","Dive – other"),UI.T("豪华球","Luxury"),UI.T("纪念球","Premier"),UI.T("治愈球","Heal"),UI.T("大师球","Master"),
+  UI.T("友友球","Friend"),UI.T("速度球 – 种速<100","Fast – base <100"),UI.T("速度球 – 种速≥100","Fast – base ≥100"),
+  UI.T("等级球 – ×1","Level – ×1"),UI.T("等级球 – ×2","Level – ×2"),UI.T("等级球 – ×4","Level – ×4"),UI.T("等级球 – ×8","Level – ×8"),
+  UI.T("诱饵球 – 非钓鱼","Lure – other"),UI.T("诱饵球 – 钓鱼","Lure – fishing"),UI.T("沉重球","Heavy"),UI.T("甜蜜球 – 其他","Love – other"),UI.T("甜蜜球 – 同种异性","Love – pair"),UI.T("月亮球 – 其他","Moon – other"),UI.T("月亮球 – 月之石家族","Moon – family")};
  int selection;
  // The two Dusk and Dive rows share item IDs but retain separate field conditions.
  static readonly int[] ballItems={4,3,2,15,10,6,8,9,13,7,13,7,11,12,14,1,
@@ -447,7 +447,7 @@ internal sealed class CapturePanel:DsTool {
   changes.Columns.Add(UI.T("回合","Turn"),52);
   changes.Columns.Add("RNG",65);
   changes.Columns.Add(UI.T("观测变化（含对手行动）","Changes incl. foe"),240);
-  actionTag.Items.AddRange(UI.T("下次操作 · 自动记录|标记 · 手动投球|标记 · 攻击|标记 · 变化招式|标记 · 使用回复道具|标记 · 打开背包|标记 · 切换菜单|标记 · 等待","Next action · Auto|Tag · Manual throw|Tag · Attack|Tag · Status move|Tag · Healing item|Tag · Bag|Tag · Menu|Tag · Wait").Split('|'));
+  actionTag.Items.AddRange(UI.T("下次操作 – 自动记录|标记 – 手动投球|标记 – 攻击|标记 – 变化招式|标记 – 使用回复道具|标记 – 打开背包|标记 – 切换菜单|标记 – 等待","Next action – Auto|Tag – Manual throw|Tag – Attack|Tag – Status move|Tag – Healing item|Tag – Bag|Tag – Menu|Tag – Wait").Split('|'));
   actionTag.SelectedIndex=0;
   actionTag.SelectedIndexChanged+=(o,e)=>finishSample.Enabled=actionTag.SelectedIndex>0&&!pending;
   finishSample.Click+=(o,e)=>{
@@ -682,7 +682,7 @@ internal sealed class CapturePanel:DsTool {
   for(int i=0;i<4;i++){
    int lo=bounds[i],hi=Math.Min(100,bounds[i+1]-1);
    if(lo<=100)lastPossible=19+i;
-   names[19+i]=UI.T("等级球 · 我方 ","Level · Ally ")+(lo>100?"—":lo==hi?lo.ToString():lo+"–"+hi);
+   names[19+i]=UI.T("等级球 – 我方 ","Level – Ally ")+(lo>100?"—":lo==hi?lo.ToString():lo+"–"+hi);
   }
   return lastPossible;
  }
@@ -756,7 +756,7 @@ internal sealed class CapturePanel:DsTool {
     advanceHit=Hit(selected[1]);
    }
    string plan=selected.Length>4?Plan(selected[4],changes.Items):null;
-   string usage=selected.Length>5?UI.T(" · 捕捉判定消耗 "," · Catch check uses ")+selected[5]+UI.T(" 次 RNG"," RNG calls"):"";
+   string usage=selected.Length>5?UI.T(" – 捕捉判定消耗 "," – Catch check uses ")+selected[5]+UI.T(" 次 RNG"," RNG calls"):"";
    route.Text=(safari?UI.T("狩猎球","Safari"):names[selection])+usage+"\n"+
     (Hit(selected[1])?UI.T("当前预测命中，请核对球种和条件","Hit now. Check ball and conditions"):
      plan!=null?UI.T("试行，每步复核 ","Trial, recheck each step ")+plan+" → "+names[selection]:
@@ -936,8 +936,36 @@ public sealed partial class Library {
   return CanRestartDs(nds,path)?nds:null;
  }
  internal bool DsClosing {get{return DsChannel!=null&&!RunningPt;}}
+ internal static void ConfigureDsBoot(ProcessStartInfo start,string gameCode,string channel,DateTime? clock,int keys,string folder){
+  start.EnvironmentVariables.Remove("PRP_FRAME_LOG");
+  start.EnvironmentVariables.Remove("PRP_BOOT_KEYS");
+  if(gameCode.StartsWith("IR")){
+   start.EnvironmentVariables["PRP_DS5"]="1";
+   start.EnvironmentVariables["PRP_SEED_ADDR"]=new PartyReader(gameCode).SeedAddress(false).ToString();
+   start.EnvironmentVariables["PRP_BOOT_KEYS"]=keys.ToString();
+   if(Program.DebugMode)start.EnvironmentVariables["PRP_FRAME_LOG"]=channel+".frames.tsv";
+  }
+  if(!gameCode.StartsWith("IR")){
+   var idCode=gameCode;
+   var profile=new PartyReader(idCode);
+   start.EnvironmentVariables["PRP_ID_DELAY"]=DsTrainer.DelayAddress(profile,idCode,false).ToString();
+   if(idCode=="ADAJ"||idCode=="APAJ")
+    start.EnvironmentVariables["PRP_ID_DELAY_ORIGINAL"]=DsTrainer.DelayAddress(profile,idCode,true).ToString();
+  }
+  if(clock.HasValue)start.EnvironmentVariables["PRP_BOOT_CLOCK"]=clock.Value.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
+  start.EnvironmentVariables.Remove("PRP_DS_MAC");
+  var macFile=Path.Combine(folder,"mac.txt");
+  if(gameCode.StartsWith("IR")&&File.Exists(macFile))
+   start.EnvironmentVariables["PRP_DS_MAC"]=File.ReadAllText(macFile).Trim();
+ }
+#if NDS_LAB
+ internal Func<string,DateTime?,int,Process> LabStartDs;
+#endif
  internal Process StartPlannedDs(string path,DateTime? clock,int keys=0){
   if(RunningPt)return clock.HasValue?null:GetRunningDs(path);
+#if NDS_LAB
+  if(LabStartDs!=null)return LabStartDs(path,clock,keys);
+#endif
   if(!DsPlanAvailable(path)||active!=null&&active!=path)return null;
   OpenPlatinum(6,clock,keys,path);
   return GetRunningDs(path);
@@ -1006,26 +1034,7 @@ public sealed partial class Library {
      start.EnvironmentVariables["PRP_SHOT"]=Pilot.ShotKey();
      start.EnvironmentVariables["PRP_SHOT_PATH"]=Path.Combine(ShotFolder(gameCode),Path.GetFileNameWithoutExtension(rom));
      if(UI.English)start.EnvironmentVariables["PRP_EN"]="1";
-     start.EnvironmentVariables.Remove("PRP_FRAME_LOG");
-     start.EnvironmentVariables.Remove("PRP_BOOT_KEYS");
-     if(gameCode.StartsWith("IR")){
-      start.EnvironmentVariables["PRP_DS5"]="1";
-      start.EnvironmentVariables["PRP_SEED_ADDR"]=new PartyReader(gameCode).SeedAddress(false).ToString();
-      start.EnvironmentVariables["PRP_BOOT_KEYS"]=keys.ToString();
-      if(Program.DebugMode)start.EnvironmentVariables["PRP_FRAME_LOG"]=channel+".frames.tsv";
-     }
-     if(!gameCode.StartsWith("IR")){
-      var idCode=gameCode;
-      var profile=new PartyReader(idCode);
-      start.EnvironmentVariables["PRP_ID_DELAY"]=DsTrainer.DelayAddress(profile,idCode,false).ToString();
-      if(idCode=="ADAJ"||idCode=="APAJ")
-       start.EnvironmentVariables["PRP_ID_DELAY_ORIGINAL"]=DsTrainer.DelayAddress(profile,idCode,true).ToString();
-     }
-     if(clock.HasValue)start.EnvironmentVariables["PRP_BOOT_CLOCK"]=clock.Value.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
-     start.EnvironmentVariables.Remove("PRP_DS_MAC");
-     var macFile=Path.Combine(folder,"mac.txt");
-     if(gameCode.StartsWith("IR")&&File.Exists(macFile))
-      start.EnvironmentVariables["PRP_DS_MAC"]=File.ReadAllText(macFile).Trim();
+     ConfigureDsBoot(start,gameCode,channel,clock,keys,folder);
      nds=Process.Start(start);
      saveLease.Track(nds);
      DsChannel=channel;

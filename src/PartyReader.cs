@@ -181,6 +181,38 @@ internal sealed class PartyReader {
   }
   return extra;
  }
+ internal string JohtoRoamer(byte[] ram,uint dex){
+  bool eon=dex==380||dex==381;
+  int[] p;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out p)||!eon&&dex!=243&&dex!=244)return null;
+  if(eon&&dex!=(code.StartsWith("IPK")?380:381))return null;
+  int save=Pointer(ram,p[3]);
+  if(save<0||save>ram.Length-0x6918||U32(ram,save+0x1244)!=(eon?54:217))return null;
+  int at=save+(dex==243?0x68c4:dex==244?0x68d8:dex==380?0x68ec:0x6900);
+  int level=eon?35:40;
+  if(ram[at+18]==0)return "-";
+  if(ram[at+18]!=1||U16(ram,at+12)!=dex||ram[at+16]!=level||U32(ram,at+4)>=0x40000000)return null;
+  return dex+" "+U32(ram,at+8)+" "+level+" "+U32(ram,at+4);
+ }
+ internal bool TowerReleaseReady(byte[] ram){
+  if(JohtoRoamer(ram,243)!="-"||JohtoRoamer(ram,244)!="-"||!JohtoPosition(ram,217,21,17,2))return false;
+  int save=Pointer(ram,profiles[code][3]);
+  for(int f=0x1c9;f<=0x1cb;f++)if((ram[save+0x10d4+f/8]&(1<<(f%8)))!=0)return false;
+  return U16(ram,save+0xdf4+2*0xa1)==0;
+ }
+ internal int TowerExtraAdvances(byte[] ram,uint dex,uint seed){
+  if(!TowerReleaseReady(ram))return -1;
+  if(dex==243)return 0;
+  int save=Pointer(ram,profiles[code][3]);
+  // Raikou consumes four draws, then rejects its current and previous player routes.
+  for(int i=0;i<4;i++)seed=unchecked(seed*0x41c64e6du+0x6073u);
+  for(int extra=0;extra<16;extra++){
+   seed=unchecked(seed*0x41c64e6du+0x6073u);
+   uint route=(seed>>16)%16;
+   if(route!=ram[save+0x6914]&&route+33!=U32(ram,save+0x68c0))return extra;
+  }
+  return -1;
+ }
  internal string SinnohRoamer(byte[] ram,uint dex){
   bool bird=dex>=144&&dex<=146;
   if((!bird&&dex!=481&&dex!=488)||ram==null||ram.Length!=0x400000)return null;
@@ -241,6 +273,29 @@ internal sealed class PartyReader {
   return U16(ram,start+0xdac+2*(196+index))>=1||(ram[start+0xfec+26]&(1<<index))!=0;
  }
  // Goldenrod, Bill's house. The script sets flag 0x95 after giving Eevee.
+ internal bool ReadyForJohtoGift(byte[] ram,uint species){
+  int[] p;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out p))return false;
+  int save=Pointer(ram,p[3]);
+  if(save<0||save>ram.Length-0x1248||PartyCount4(ram)>=6)return false;
+  int flags=save+0x10d4;
+  uint map=U32(ram,save+0x1244);
+   // The offer dialogue is only reached with all 540 PC slots empty.
+   if(species==72)return map==236&&PartyCount4(ram)==1;
+   // Steven enters stage 3 before the stone choice. The final dialogue names the species.
+   if(species==252||species==255||species==258)
+    return map==402&&U16(ram,save+0xdf4+2*0x130)==3&&(ram[flags+0x177/8]&0x80)==0;
+   // Oak hides just the chosen ball before the shared final dialogue.
+   if(species==1||species==4||species==7){
+    int hidden=(ram[flags+0x2fe/8]>>6)|((ram[flags+0x300/8]&1)<<2);
+    return map==505&&U16(ram,save+0xdf4+2*0x131)==2&&hidden==(species==1?1:species==7?2:4);
+   }
+   // Pewter Museum: VAR_407F stores the pending species until GiveMon.
+   if(map==471&&species!=147&&species!=236)return species!=0&&U16(ram,save+0xdf4+2*0x7f)==species;
+  if(species==236)return map==252&&(ram[flags+0x10c/8]&0x30)==0x20;
+  // Shrine: TM59 received, neither receipt flag set. Quiz outcome affects moves only.
+  return species==147&&map==288&&(ram[flags+0xda/8]&0x34)==4;
+ }
  internal bool BillReady4(byte[] ram){
   int[] p;
   if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out p))return false;
@@ -318,11 +373,119 @@ internal sealed class PartyReader {
  // Locate the live FieldSystem through its SaveData and Location pointers.
  // The saved facing direction stays unchanged until the next save.
  internal bool FacingJohtoMachine(byte[] ram){
+  return JohtoPosition(ram,61,8,5,0);
+ }
+ internal bool ReadyForSurfBattle(byte[] ram,uint species){
+  if(species!=130&&species!=131)return false;
+  bool lapras=species==131;
+  int map=lapras?154:88;
+  int cx=lapras?18:525,cz=lapras?88:71,radius=lapras?3:2;
+  const int start=0x02000000;
+  int[] profile;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out profile))return false;
+  int field=Pointer(ram,profile[3]+0x1f30);
+  if(field<0||field>ram.Length-0x44)return false;
+  int avatar=Pointer(ram,start+field+0x40);
+  if(avatar<0||avatar>ram.Length-0x34)return false;
+  int player=Pointer(ram,start+avatar+0x30);
+  if(player<0||player>ram.Length-0x80)return false;
+  int x=(int)U32(ram,player+0x64),z=(int)U32(ram,player+0x6c),dir=(int)U32(ram,player+0x28);
+  if(x<cx-radius||x>cx+radius||z<cz-radius||z>cz+radius||dir<0||dir>3||!JohtoPosition(ram,map,x,z,dir))return false;
+  if(dir<2)z+=dir==0?-1:1;
+  else x+=dir==2?-1:1;
+  // T29 and D25R0103 use moving event 3. Check the live object,
+  // including its previous tile, rather than the spawn point in the save.
+  for(int obj=player+4;obj<=Math.Min(player+0x3000,ram.Length-0x80);obj+=4){
+   if(U32(ram,obj+0x10)!=(lapras?0x186:0xed)||U32(ram,obj+8)!=3||U32(ram,obj+12)!=map||
+      U32(ram,obj+0x1c)!=(lapras?0x30a:0x1e3)||(U32(ram,obj)&1)==0)continue;
+   return U32(ram,obj+0x58)==x&&U32(ram,obj+0x60)==z&&
+          U32(ram,obj+0x64)==x&&U32(ram,obj+0x6c)==z&&
+          U32(ram,obj+0x68)==U32(ram,player+0x68);
+  }
+  return false;
+ }
+ // The final Sinjoh line is identical for all three choices. D51R0201 keeps
+ // the chosen species in 4009 and clears 4104 when the player confirms.
+ internal int SinjohChoice(byte[] ram){
+  int[] p;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out p))return 0;
+  int save=Pointer(ram,p[3]);
+  if(save<0||save>ram.Length-0x1248||U32(ram,save+0x1244)!=522)return 0;
+  int vars=save+0xdf4,scene=U16(ram,vars+2*0xfb);
+  if((scene!=9&&scene!=14)||U16(ram,vars+2*0x104)!=0)return 0;
+  int dex=U16(ram,vars+2*9);
+  return dex==483||dex==484||dex==487?dex:0;
+ }
+ internal bool OnSnorlaxRoute(byte[] ram){
+  int[] p;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out p))return false;
+  int save=Pointer(ram,p[3]);
+  if(save<0||save>ram.Length-0x1248||U32(ram,save+0x1244)!=19)return false;
+  int flags=save+0x10d4;
+  return (ram[flags+0x118/8]&0x81)==0x81&&(ram[flags+0x261/8]&2)==0;
+ }
+ internal bool InPewterEvent(byte[] ram,uint species){
+  int[] p;
+  if(ram==null||ram.Length!=0x400000||!profiles.TryGetValue(code,out p))return false;
+  if(!(species==380&&code.StartsWith("IPG")||species==381&&code.StartsWith("IPK")))return false;
+  int save=Pointer(ram,p[3]);
+  if(save<0||save>ram.Length-0x1248||U32(ram,save+0x1244)!=51)return false;
+  // T03_010 calls ScrCmd_546(0) before the cry. The sprite alone is insufficient.
+  int hidden=species==380?0x312:0x30d;
+  return U16(ram,save+0xdf4+2*0x43)==0x6f2&&(ram[save+0x10d4+hidden/8]&(1<<(hidden%8)))==0;
+ }
+ internal bool AtJohtoTowerOrIsland(byte[] ram,uint species){
+  int[] p;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out p))return false;
+  int save=Pointer(ram,p[3]);
+  if(save<0||save>ram.Length-0x1248)return false;
+  uint map=U32(ram,save+0x1244);
+  if(species==249||species==250){
+   int flags=save+0x10d4;
+   int mask=species==249?8:4;
+   return map==(species==249?244u:340u)&&(ram[flags+0x242/8]&mask)==0
+    &&(ram[flags+0x116/8]&(species==249?128:64))==0;
+  }
+  return species==382&&map==525||species==383&&map==524||species==384&&map==526;
+ }
+ internal bool ReadyForJohtoLegend(byte[] ram,uint species){
+  int map,x,z,hidden,caught;
+  switch(species){
+   case 144:map=456;x=27;z=23;hidden=0x306;caught=0x16c;break;
+   case 145:map=18;x=1419;z=185;hidden=0x297;caught=0x14a;break;
+   case 146:map=462;x=10;z=10;hidden=0x307;caught=0x16d;break;
+   case 245:map=29;x=1421;z=38;hidden=0x2a1;caught=0x175;break;
+   case 150:map=451;x=56;z=25;hidden=0x305;caught=0x16b;break;
+   default:return false;
+  }
+  if(!JohtoPosition(ram,map,x,z,0))return false;
+  int flags=Pointer(ram,profiles[code][3])+0x10d4;
+  return (ram[flags+hidden/8]&(1<<(hidden%8)))==0&&(ram[flags+caught/8]&(1<<(caught%8)))==0;
+ }
+ internal bool ReadyForElectrode(byte[] ram){
+  // D35R0103: left bank, three separate removal flags.
+  for(int i=0;i<3;i++){
+   if(!JohtoPosition(ram,248,20,12+2*i,3))continue;
+   int flags=Pointer(ram,profiles[code][3])+0x10d4;
+   int removed=0xcb+i,hidden=0x1f5+i;
+   return (ram[flags+(removed>>3)]&(1<<(removed&7)))==0&&
+          (ram[flags+(hidden>>3)]&(1<<(hidden&7)))==0;
+  }
+  return false;
+ }
+ internal bool ReadyForTrap(byte[] ram,uint species){
+  // B1F, first Koffing, Voltorb and Geodude events in D35R0102.
+  int index=species==109?0:species==100?1:species==74?2:-1;
+  if(index<0||!JohtoPosition(ram,247,index==0?12:index==1?13:15,index==0?18:17,0))return false;
+  int save=Pointer(ram,profiles[code][3]);
+  return U16(ram,save+0xdf4+2*(0xb2+index))==0;
+ }
+ internal bool JohtoPosition(byte[] ram,int map,int x,int y,int facing){
   const int start=0x02000000;
   int[] profile;
   if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out profile))return false;
   int save=Pointer(ram,profile[3]),location=save+0x1244;
-  if(save<0||location>ram.Length-4||U32(ram,location)!=61)return false;
+  if(save<0||location>ram.Length-4||U32(ram,location)!=map)return false;
   // sFieldSysPtr in all supported HGSS revisions. Also check both
   // references to this save before following the avatar pointer.
   int field=Pointer(ram,profile[3]+0x1f30);
@@ -332,8 +495,8 @@ internal sealed class PartyReader {
   if(manager<0||manager>ram.Length-12||U32(ram,manager+8)!=0||avatar<0||avatar>ram.Length-0x34)return false;
   int player=Pointer(ram,start+avatar+0x30);
   return player>=0&&player<=ram.Length-0x70&&U32(ram,player+8)==0xff&&
-   U32(ram,player+0x64)==8&&U32(ram,player+0x6c)==5&&
-   U32(ram,player+0x28)==0&&U32(ram,player+0x2c)==0;
+   U32(ram,player+0x64)==x&&U32(ram,player+0x6c)==y&&
+   U32(ram,player+0x28)==facing&&U32(ram,player+0x2c)==facing;
  }
  // HGSS builds three consecutive full Pokémon in the machine before the
  // player's choice. Locate them by their PIDs, never by a locale-specific
@@ -358,6 +521,21 @@ internal sealed class PartyReader {
    }
   }
   return null;
+ }
+ internal bool FacingMushroom5(byte[] ram,int level){
+  int[] profile;
+  if(!(code.StartsWith("IRB")||code.StartsWith("IRA"))||!profiles.TryGetValue(code,out profile))return false;
+  int team=profile[1]-0x2000000;
+  if(team<0||team+0x21000>ram.Length||U16(ram,team+0x1af58)!=(level==20?331:355))return false;
+  // Use the live player object. The saved entrance coordinates do not follow steps.
+  for(int at=team+0x1d000;at<team+0x21000;at+=4){
+   if(U32(ram,at+8)!=255||U32(ram,at+12)!=1||U16(ram,at+24)!=0||U32(ram,at+44)!=uint.MaxValue)continue;
+   int x=U16(ram,at+60),y=U16(ram,at+64);
+   if(level==20&&(x==113&&y==372||x==104&&y==377)||
+      level==30&&(x==435&&y==116||x==430&&y==115)||
+      level==40&&(x==469&&y==105||x==463&&y==101))return true;
+  }
+  return false;
  }
  internal int PartyCount5(byte[] bytes){
   int[] profile;

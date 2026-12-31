@@ -6,7 +6,7 @@ import time
 from nds_bw_route import ROOT, require
 
 
-def rollback(game, confirmation, checkpoints):
+def private_slot(game):
     directory = game.directory
     require(directory.resolve().parent == (ROOT / "build/nds-lab").resolve()
             and directory.name.startswith(("bw-", "bw2-")), "Expected a private lab directory")
@@ -41,17 +41,26 @@ def rollback(game, confirmation, checkpoints):
                         pass
         raise TimeoutError("Slot 8 " + action)
 
+    return slot, request
+
+
+def rollback(game, confirmation, checkpoints, *, pickup=None, party_slot=1):
+    slot, request = private_slot(game)
+    directory = game.directory
     require(confirmation(game.shot()), "Lost confirmation before Slot 8 save")
     request("save8")
     digest = hashlib.sha256(slot.read_bytes()).hexdigest()
-    game.press(75)
+    if pickup:
+        pickup()
+    else:
+        game.press(75)
     game.wait(lambda frame: not confirmation(frame), 60)
-    checkpoints["cancelled"] = game.snapshot()
-    require(checkpoints["cancelled"]["party"] == "-" and not confirmation(game.shot()),
+    checkpoints["cancelled"] = game.snapshot(party_slot)
+    require((checkpoints["cancelled"]["party"] != "-") == bool(pickup) and not confirmation(game.shot()),
             "B did not leave the starter confirmation")
     request("load8")
     game.wait(confirmation, 80)
-    checkpoints["restored"] = game.snapshot()
+    checkpoints["restored"] = game.snapshot(party_slot)
     require(checkpoints["restored"] == checkpoints["before"] and confirmation(game.shot()),
             "Slot 8 did not restore the original starter prompt and RNG state")
     require(hashlib.sha256(slot.read_bytes()).hexdigest() == digest, "Slot 8 changed")

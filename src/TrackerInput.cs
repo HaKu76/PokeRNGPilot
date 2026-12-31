@@ -136,55 +136,5 @@ public partial class Pilot {
    if(inputCount==0||reset)AdvanceGbaPad(palKeys,(int)Math.Min(delta,150u));
    else for(int i=inputCount;i>0;i--)AdvanceGbaPad(inputHistory[i],1);
   }
-  readonly List<string> hpHistory=new List<string>();
-  readonly long[] previousHp=new long[9],previousPid=new long[9];
-  readonly bool[] knownHp=new bool[9];
-  bool trackingHp;
-  ListBox hpView;
-  void RecordHp(){
-   bool battle=slots[6]!=null||slots[7]!=null||slots[8]!=null;
-   if(battle&&!trackingHp){hpHistory.Clear();Array.Clear(knownHp,0,9);}
-   trackingHp=battle;
-   if(!battle)return;
-   for(int i=0;i<slots.Length;i++){
-    var m=slots[i];
-    if(m==null||IsPartyEgg(i)){knownHp[i]=false;continue;}
-    long hp=m[10];
-    if(knownHp[i]&&previousPid[i]==m[1]&&hp!=previousHp[i]){
-     hpHistory.Insert(0,(i+1)+"   Lv."+m[2]+"   "+previousHp[i]+" → "+hp+"   ("+(hp-previousHp[i]).ToString("+0;-0;0")+" HP)");
-     if(hpHistory.Count>12)hpHistory.RemoveAt(12);
-    }
-    knownHp[i]=true;previousPid[i]=m[1];previousHp[i]=hp;
-   }
-   RefreshHp();
-  }
-  int hpSide;
-  void RefreshHp(){
-   if(hpView==null||hpView.IsDisposed)return;
-   hpView.BeginUpdate();hpView.Items.Clear();
-   foreach(var line in hpHistory)if(hpSide==0||(hpSide==1)==(line[0]<='6'))hpView.Items.Add(line);
-   if(hpView.Items.Count==0)hpView.Items.Add(UI.T("暂无 HP 变化","No HP changes yet"));
-   hpView.EndUpdate();
-  }
-  void ShowHp(){
-   if(hpView!=null&&!hpView.IsDisposed){hpView.FindForm().Activate();return;}
-   var win=new Form{Text=UI.T("双方 HP 变化","Battle HP"),Font=SystemFonts.MessageBoxFont,ClientSize=new Size(340,320),StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false};
-   var side=new ComboBox{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
-   side.Items.AddRange(new[]{UI.T("双方","Both sides"),UI.T("我方","Allies"),UI.T("对手","Opponents")});
-   int saved;
-   if(int.TryParse(ReadHpSide(),out saved)&&saved>=0&&saved<=2)hpSide=saved;
-   side.SelectedIndex=hpSide;
-   hpView=new ListBox{Dock=DockStyle.Fill,IntegralHeight=false,BackColor=BackColor,ForeColor=Color.White,BorderStyle=BorderStyle.None};
-   win.Controls.Add(hpView);win.Controls.Add(side);
-   side.SelectedIndexChanged+=(o,e)=>{
-    hpSide=side.SelectedIndex;RefreshHp();
-    try{Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile));Atomic(SettingsFile+".hp",Encoding.ASCII.GetBytes(hpSide.ToString()));}
-    catch(IOException){}catch(UnauthorizedAccessException){}
-   };
-   RefreshHp();win.Show(FindForm());
-  }
-  string ReadHpSide(){
-   try{return File.ReadAllText(SettingsFile+".hp");}catch(IOException){}catch(UnauthorizedAccessException){}return "";
-  }
  }
 }

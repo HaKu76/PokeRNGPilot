@@ -156,9 +156,9 @@ public partial class Pilot {
   FormClosed+=(o,e)=>{timer.Stop();menu.Dispose();};
  }
  void NewWindow(){
-  if(Path.GetFileName(Application.ExecutablePath)=="PokeRNGPilot.exe"){Process.Start(Application.ExecutablePath);return;}
-  var p=new ProcessStartInfo("powershell.exe","-NoProfile -STA -File Pilot.ps1");
-  p.WorkingDirectory=Path.GetFullPath(@"..\..");p.WindowStyle=ProcessWindowStyle.Hidden;
-  Process.Start(p);
+  string home=AppDomain.CurrentDomain.GetData("PokeRNGPilot.Home") as string;
+  string exe=String.IsNullOrEmpty(home)?Application.ExecutablePath:Path.Combine(home,"dist","PokeRNGPilot.exe");
+  if(!File.Exists(exe)){MessageBox.Show(this,exe,Program.Title);return;}
+  Process.Start(new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)});
  }
 }

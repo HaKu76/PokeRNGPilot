@@ -1,4 +1,4 @@
-# Windows x64 · mGBA Qt 前端
+# Windows x64 / mGBA Qt 前端
 
 先构建项目的 portable 目标。准备独立的 mGBA 0.10.5 源码目录、Qt 5.15.2 MSVC x64 和 libepoxy 1.5.10。以下命令在项目根目录运行，另需 SDL2 x64 开发包，SDL2 环境变量指向其根目录。其余三个环境变量分别指向源码、Qt 和 epoxy 安装目录。
 

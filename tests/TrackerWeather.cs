@@ -103,14 +103,14 @@ static class TrackerWeather {
   for(int i=0;i<4;i++){
    foreach(int left in new[]{5,1}){
     Update(Rows(Weather(ids[i],left)));
-    string suffix=" · "+left+(en?(left==1?" turn":" turns"):" 回合");
+    string suffix=" – "+left+(en?(left==1?" turn":" turns"):" 回合");
     Check(Caption!=null&&Caption.EndsWith(suffix),"timer "+Caption+" expected "+suffix);
     CheckWeather(elements[i]);
    }
    if(gen==3&&i==3)continue;
    int permanent=gen==3?new[]{5,24,96}[i]:gen==4?ids[i]*2:ids[i];
    Update(Rows(Weather(permanent,gen==5?255:3)));
-   Check(Caption!=null&&!Caption.Contains(" · "),"permanent "+Caption);
+   Check(Caption!=null&&!Caption.Contains(" – "),"permanent "+Caption);
    CheckWeather(elements[i]);
   }
   Update(Rows(Weather(0,0),6,13));
@@ -121,7 +121,7 @@ static class TrackerWeather {
    Check(!(bool)Get("hasWeather")&&Links.Count==0,"mixed weather masks");
    CheckWeather(0);
    Update(Rows(Weather(8,255)));
-   Check(Caption!=null&&!Caption.Contains(" · "),"out-of-range timer");
+   Check(Caption!=null&&!Caption.Contains(" – "),"out-of-range timer");
    CheckWeather(5);
   }
  }
@@ -135,7 +135,7 @@ static class TrackerWeather {
     Check((bool)Get("hasWeather")&&(int)Get("weatherElement")==10,"lost visible weather");
     CheckWeather(0);
     Check(Links.Count==1&&Links[0]==ability&&Effects.Count==1&&
-      Effects[0].Contains(Abilities[ability-1])&&Effects[0].Contains((en?"Off·":"失效·")+Caption),
+      Effects[0].Contains(Abilities[ability-1])&&Effects[0].Contains((en?"Off ":"失效 ")+Caption),
       "ability link for "+slot+" "+ability+" "+String.Join("|",Effects));
     int scope=slot==0?0:slot==6?1:slot==1?2:3;
     Check(((Dictionary<int,int>)Get("effectScopes"))[0]==scope,"field position "+slot);

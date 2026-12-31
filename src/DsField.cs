@@ -126,7 +126,7 @@ public partial class Pilot {
    restartChild=ds.Child=null;ds.Ready=false;expectedBoot=null;bootMatched=null;sessionTimer5=null;
   }
   void BindSession(Process child){
-   verifiedDs=null;machinePreview=null;
+   verifiedDs=null;machinePreview=null;doorPrediction=false;
    giftQuery5=null;
    if(waitingForExit){waitingForExit=false;status.Text="";}
    sessionTimer5=null;nextTimerRead5=DateTime.MinValue;
@@ -616,7 +616,13 @@ public partial class Pilot {
      }
      StaticSpecies(194,280);
      Input(lead,UI.T("队首","Lead"),484,8,198);
-     species.SelectedIndexChanged+=(o,e)=>{if(direction.SelectedIndex>=0)LoadOffset();};
+     species.SelectedIndexChanged+=(o,e)=>{
+      if(direction.SelectedIndex<0)return;
+      if(Trigger4!=0)direction.SelectedIndex=Trigger4;
+      else if(wasFloor4)direction.SelectedIndex=0;
+      wasFloor4=Trigger4!=0;
+      LoadOffset();
+     };
     }else{
      Input(place,UI.T("地点","Location"),193,8,230);
      Input(species,UI.T("宝可梦","Pokémon"),433,8,249);
@@ -691,7 +697,7 @@ public partial class Pilot {
     for(int i=0;i<n;i++){
      templates.Add(areas[3*i]);dex.Add(areas[3*i+1]);levels.Add(areas[3*i+2]);
     }
-    species.DropDownWidth=species.Width;
+    UI.FitList(species);
     for(int i=0;i<n;i++){
      string label=names[dex[i]-1];
      bool duplicate=false,sameLevel=false;
@@ -706,7 +712,6 @@ public partial class Pilot {
       label+=" ("+(origin?UI.T("起源形态","Origin"):UI.T("别种形态","Altered"))+")";
      }else if(duplicate)label+=sameLevel?"    #"+(templates[i]+1):"    "+UI.T("等级","Level")+" "+levels[i];
      species.Items.Add(label);
-     species.DropDownWidth=Math.Max(species.DropDownWidth,TextRenderer.MeasureText(label,species.Font).Width+SystemInformation.VerticalScrollBarWidth+10);
     }
     // PF also lists the later Kanto gifts here. Keep template order and
     // open HGSS on the first starter available in Elm's lab.
@@ -932,7 +937,7 @@ public partial class Pilot {
    bool allowTalk=direction.SelectedIndex==0;
    if(allowTalk)prompt+=UI.T("\n\n到达目标后自动进入对话？\n是：退出三层菜单并按一次 A。请确认已面对目标，按 A 可能直接触发战斗或领取。\n否：停在聒噪鸟页面。","\n\nInteract at the target?\nYes: Close three menus and press A once. Face the target first. This may start a battle or claim a gift.\nNo: Stay on the summary.");
    var action=MessageBox.Show(Steps,prompt,chatot.Text,allowTalk?MessageBoxButtons.YesNoCancel:MessageBoxButtons.OKCancel,
-    MessageBoxIcon.Question,allowTalk&&Pansage5?MessageBoxDefaultButton.Button1:MessageBoxDefaultButton.Button2);
+    MessageBoxIcon.Question,allowTalk&&Dreamyard5?MessageBoxDefaultButton.Button1:MessageBoxDefaultButton.Button2);
    if(action!=DialogResult.Cancel)AdvanceChatot(slot,left,reserve,action==DialogResult.Yes);
   }
   async void AdvanceChatot(int slot,uint left,uint reserve,bool talk){
@@ -1043,6 +1048,202 @@ public partial class Pilot {
   Image starterGuide5,pansageGuide5,labDoor4,aideRepeat4;
   // Only observations with the matching revision, PF template and species.
   static readonly Dictionary<string,int> StaticOffsets=new Dictionary<string,int>{
+   {"IPGJ/static-0-1-0-138",0},
+   {"IPKI/static-0-0-11-258",0},
+   {"IPGE/static-10-0-11-258",0},
+   {"IPKI/static-0-0-10-255",0},
+   {"IPGE/static-10-0-10-255",0},
+   {"IPGJ/static-0-0-11-258",0},
+   {"IPGJ/static-0-0-10-255",0},
+   {"IPKJ/static-0-0-11-258",0},
+   {"IPKI/static-0-0-9-252",0},
+   {"IPGE/static-10-0-9-252",0},
+   {"IPKJ/static-0-0-10-255",0},
+   {"IPKJ/static-0-0-9-252",0},
+   {"IPKE/static-10-0-11-258",0},
+   {"IPKE/static-10-0-10-255",0},
+   {"IPGJ/static-0-0-9-252",0},
+   {"IPGI/static-0-0-11-258",0},
+   {"IPGI/static-0-0-10-255",0},
+   {"IPKE/static-10-0-9-252",0},
+   {"IPKD/static-0-0-11-258",0},
+   {"IPGI/static-0-0-9-252",0},
+   {"IPKF/static-0-0-11-258",0},
+   {"IPGE/static-0-0-11-258",0},
+   {"IPKS/static-0-0-11-258",0},
+   {"IPKF/static-0-0-10-255",0},
+   {"IPKD/static-0-0-10-255",0},
+   {"IPKS/static-0-0-10-255",0},
+   {"IPKD/static-0-0-9-252",0},
+   {"IPGE/static-0-0-10-255",0},
+   {"IPKF/static-0-0-9-252",0},
+   {"IPGE/static-0-0-9-252",0},
+   {"IPKS/static-0-0-9-252",0},
+   {"IPGF/static-0-0-11-258",0},
+   {"IPGD/static-0-0-11-258",0},
+   {"IPKE/static-0-0-11-258",0},
+   {"IPKE/static-0-0-10-255",0},
+   {"IPKE/static-0-0-9-252",0},
+   {"IPGS/static-0-0-11-258",0},
+   {"IPGS/static-0-0-10-255",0},
+   {"IPGS/static-0-0-9-252",0},
+   {"IPGF/static-0-0-10-255",0},
+   {"IPGF/static-0-0-9-252",0},
+   {"IPGD/static-0-0-10-255",0},
+   {"IPGD/static-0-0-9-252",0},
+   {"IPKF/static-0-0-5-7",0},
+   {"IPKF/static-0-0-4-4",0},
+   {"IPKF/static-0-0-3-1",0},
+   {"IPKD/static-0-0-5-7",0},
+   {"IPKD/static-0-0-4-4",0},
+   {"IPGS/static-0-0-5-7",0},
+   {"IPGS/static-0-0-4-4",0},
+   {"IPGS/static-0-0-3-1",0},
+   {"IPGE/static-10-0-5-7",0},
+   {"IPGE/static-10-0-4-4",0},
+   {"IPGD/static-0-0-5-7",0},
+   {"IPGD/static-0-0-4-4",0},
+   {"IPGD/static-0-0-3-1",0},
+   {"IPKS/static-0-0-5-7",0},
+   {"IPKE/static-10-0-5-7",0},
+   {"IPKD/static-0-0-3-1",0},
+   {"IPGI/static-0-0-5-7",0},
+   {"IPGI/static-0-0-4-4",0},
+   {"IPGE/static-10-0-3-1",0},
+   {"IPKS/static-0-0-4-4",0},
+   {"IPKS/static-0-0-3-1",0},
+   {"IPKE/static-10-0-4-4",0},
+   {"IPKE/static-10-0-3-1",0},
+   {"IPGI/static-0-0-3-1",0},
+   {"IPGF/static-0-0-5-7",0},
+   {"IPKI/static-0-0-5-7",0},
+   {"IPKI/static-0-0-4-4",0},
+   {"IPKI/static-0-0-3-1",0},
+   {"IPKE/static-0-0-5-7",0},
+   {"IPKE/static-0-0-4-4",0},
+   {"IPKE/static-0-0-3-1",0},
+   {"IPGF/static-0-0-4-4",0},
+   {"IPGF/static-0-0-3-1",0},
+   {"IPGE/static-0-0-5-7",0},
+   {"IPGE/static-0-0-4-4",0},
+   {"IPGE/static-0-0-3-1",0},
+   {"IPKJ/static-0-0-5-7",0},
+   {"IPKJ/static-0-0-4-4",0},
+   {"IPKJ/static-0-0-3-1",0},
+   {"IPGJ/static-0-0-5-7",0},
+   {"IPGJ/static-0-0-4-4",0},
+   {"IPGJ/static-0-0-3-1",0},
+   {"IPKE/static-10-2-6-72",0},
+   {"IPGE/static-10-2-6-72",0},
+   {"IPKS/static-0-2-6-72",0},
+   {"IPKI/static-0-2-6-72",0},
+   {"IPKF/static-0-2-6-72",0},
+   {"IPKE/static-0-2-6-72",0},
+   {"IPKD/static-0-2-6-72",0},
+   {"IPGS/static-0-2-6-72",0},
+   {"IPGI/static-0-2-6-72",0},
+   {"IPGF/static-0-2-6-72",0},
+   {"IPGE/static-0-2-6-72",0},
+   {"IPGD/static-0-2-6-72",0},
+   {"IPKS/static-0-1-6-410",0},
+   {"IPKS/static-0-1-5-408",0},
+   {"IPKS/static-0-1-4-347",0},
+   {"IPKS/static-0-1-3-345",0},
+   {"IPKS/static-0-1-2-142",0},
+   {"IPKS/static-0-1-1-140",0},
+   {"IPKS/static-0-1-0-138",0},
+   {"IPKJ/static-0-2-6-72",0},
+   {"IPGJ/static-0-2-6-72",0},
+   {"IPKI/static-0-1-6-410",0},
+   {"IPKI/static-0-1-5-408",0},
+   {"IPKI/static-0-1-4-347",0},
+   {"IPKI/static-0-1-3-345",0},
+   {"IPKI/static-0-1-2-142",0},
+   {"IPKI/static-0-1-1-140",0},
+   {"IPKI/static-0-1-0-138",0},
+   {"IPKD/static-0-1-6-410",0},
+   {"IPKD/static-0-1-5-408",0},
+   {"IPKD/static-0-1-4-347",0},
+   {"IPKD/static-0-1-3-345",0},
+   {"IPKD/static-0-1-2-142",0},
+   {"IPKD/static-0-1-1-140",0},
+   {"IPKD/static-0-1-0-138",0},
+   {"IPKF/static-0-1-6-410",0},
+   {"IPKF/static-0-1-5-408",0},
+   {"IPKF/static-0-1-4-347",0},
+   {"IPKF/static-0-1-3-345",0},
+   {"IPKF/static-0-1-2-142",0},
+   {"IPKF/static-0-1-1-140",0},
+   {"IPGE/static-10-1-6-410",0},
+   {"IPKF/static-0-1-0-138",0},
+   {"IPGS/static-0-1-6-410",0},
+   {"IPGE/static-10-1-5-408",0},
+   {"IPGE/static-10-1-4-347",0},
+   {"IPGE/static-10-1-3-345",0},
+   {"IPGS/static-0-1-5-408",0},
+   {"IPGS/static-0-1-4-347",0},
+   {"IPGS/static-0-1-3-345",0},
+   {"IPKE/static-10-1-6-410",0},
+   {"IPKE/static-10-1-5-408",0},
+   {"IPGE/static-10-1-2-142",0},
+   {"IPGE/static-10-1-1-140",0},
+   {"IPGE/static-10-1-0-138",0},
+   {"IPGS/static-0-1-2-142",0},
+   {"IPGS/static-0-1-1-140",0},
+   {"IPGI/static-0-1-6-410",0},
+   {"IPGI/static-0-1-5-408",0},
+   {"IPGI/static-0-1-4-347",0},
+   {"IPKE/static-10-1-4-347",0},
+   {"IPKE/static-10-1-3-345",0},
+   {"IPKE/static-10-1-2-142",0},
+   {"IPKE/static-10-1-1-140",0},
+   {"IPGI/static-0-1-3-345",0},
+   {"IPGI/static-0-1-2-142",0},
+   {"IPGI/static-0-1-1-140",0},
+   {"IPGF/static-0-1-6-410",0},
+   {"IPKE/static-10-1-0-138",0},
+   {"IPGF/static-0-1-5-408",0},
+   {"IPGF/static-0-1-4-347",0},
+   {"IPKE/static-0-1-6-410",0},
+   {"IPKE/static-0-1-5-408",0},
+   {"IPKE/static-0-1-4-347",0},
+   {"IPKE/static-0-1-3-345",0},
+   {"IPGF/static-0-1-3-345",0},
+   {"IPGF/static-0-1-2-142",0},
+   {"IPGF/static-0-1-1-140",0},
+   {"IPGD/static-0-1-6-410",0},
+   {"IPKE/static-0-1-2-142",0},
+   {"IPGD/static-0-1-5-408",0},
+   {"IPKE/static-0-1-1-140",0},
+   {"IPKE/static-0-1-0-138",0},
+   {"IPGD/static-0-1-4-347",0},
+   {"IPGD/static-0-1-3-345",0},
+   {"IPGD/static-0-1-2-142",0},
+   {"IPGD/static-0-1-1-140",0},
+   {"IPGE/static-0-1-6-410",0},
+   {"IPGE/static-0-1-5-408",0},
+   {"IPGE/static-0-1-4-347",0},
+   {"IPGE/static-0-1-3-345",0},
+   {"IPGE/static-0-1-2-142",0},
+   {"IPGE/static-0-1-1-140",0},
+   {"IPGS/static-0-1-0-138",0},
+   {"IPGI/static-0-1-0-138",0},
+   {"IPGF/static-0-1-0-138",0},
+   {"IPGD/static-0-1-0-138",0},
+   {"IPGE/static-0-1-0-138",0},
+   {"IPKJ/static-0-1-6-410",0},
+   {"IPKJ/static-0-1-5-408",0},
+   {"IPKJ/static-0-1-4-347",0},
+   {"IPKJ/static-0-1-3-345",0},
+   {"IPKJ/static-0-1-2-142",0},
+   {"IPKJ/static-0-1-1-140",0},
+   {"IPKJ/static-0-1-0-138",0},
+   {"IPGJ/static-0-1-6-410",0},
+   {"IPGJ/static-0-1-5-408",0},
+   {"IPGJ/static-0-1-4-347",0},
+   {"IPGJ/static-0-1-3-345",0},
+   {"IPGJ/static-0-1-2-142",0},
+   {"IPGJ/static-0-1-1-140",0},
    {"IPKE/static-10-3-2-137",0},
    {"IPKE/static-10-3-1-133",0},
    {"IPKE/static-10-3-0-122",0},
@@ -1135,6 +1336,34 @@ public partial class Pilot {
    {"IPKE/static-0-2-7-133",0},
    {"IPKD/static-0-2-7-133",0},
    {"IPGS/static-0-2-7-133",0},
+   {"IPKE/static-10-2-9-236",0},
+   {"IPKS/static-0-2-9-236",0},
+   {"IPKJ/static-0-2-9-236",0},
+   {"IPKI/static-0-2-9-236",0},
+   {"IPKF/static-0-2-9-236",0},
+   {"IPKE/static-0-2-9-236",0},
+   {"IPKD/static-0-2-9-236",0},
+   {"IPGS/static-0-2-9-236",0},
+   {"IPGJ/static-0-2-9-236",0},
+   {"IPGI/static-0-2-9-236",0},
+   {"IPGF/static-0-2-9-236",0},
+   {"IPGE/static-10-2-9-236",0},
+   {"IPGE/static-0-2-9-236",0},
+   {"IPGD/static-0-2-9-236",0},
+   {"IPKE/static-10-2-8-147",0},
+   {"IPKS/static-0-2-8-147",0},
+   {"IPKJ/static-0-2-8-147",0},
+   {"IPKI/static-0-2-8-147",0},
+   {"IPKF/static-0-2-8-147",0},
+   {"IPKE/static-0-2-8-147",0},
+   {"IPKD/static-0-2-8-147",0},
+   {"IPGS/static-0-2-8-147",0},
+   {"IPGJ/static-0-2-8-147",0},
+   {"IPGI/static-0-2-8-147",0},
+   {"IPGF/static-0-2-8-147",0},
+   {"IPGE/static-10-2-8-147",0},
+   {"IPGE/static-0-2-8-147",0},
+   {"IPGD/static-0-2-8-147",0},
    {"IPGJ/static-0-2-7-133",0},
    {"IPGI/static-0-2-7-133",0},
    {"IPGF/static-0-2-7-133",0},
@@ -1288,6 +1517,342 @@ public partial class Pilot {
    {"APAJ/static-6-2-0-133",0},
    {"ADAJ/static-0-2-0-133",0},
    {"ADAE/static-5-4-0-425",0},
+   {"IPKJ/static-0-4-12-185",0},
+   {"IPKD/static-0-4-12-185",0},
+   {"IPKE/static-0-4-12-185",0},
+   {"IPKE/static-10-4-12-185",0},
+   {"IPKF/static-0-4-12-185",0},
+   {"IPKI/static-0-4-12-185",0},
+   {"IPKS/static-0-4-12-185",0},
+   {"IPGJ/static-0-4-12-185",0},
+   {"IPGD/static-0-4-12-185",0},
+   {"IPGE/static-0-4-12-185",0},
+   {"IPGE/static-10-4-12-185",0},
+   {"IPGF/static-0-4-12-185",0},
+   {"IPGI/static-0-4-12-185",0},
+   {"IPGS/static-0-4-12-185",0},
+   {"IPKJ/static-0-4-5-100",0},
+   {"IPKJ/static-0-4-6-74",0},
+   {"IPKJ/static-0-4-7-109",0},
+   {"IPKD/static-0-4-5-100",0},
+   {"IPKD/static-0-4-6-74",0},
+   {"IPKD/static-0-4-7-109",0},
+   {"IPKE/static-0-4-5-100",0},
+   {"IPKE/static-0-4-6-74",0},
+   {"IPKE/static-0-4-7-109",0},
+   {"IPKE/static-10-4-5-100",0},
+   {"IPKE/static-10-4-6-74",0},
+   {"IPKE/static-10-4-7-109",0},
+   {"IPKF/static-0-4-5-100",0},
+   {"IPKF/static-0-4-6-74",0},
+   {"IPKF/static-0-4-7-109",0},
+   {"IPKI/static-0-4-5-100",0},
+   {"IPKI/static-0-4-6-74",0},
+   {"IPKI/static-0-4-7-109",0},
+   {"IPKS/static-0-4-5-100",0},
+   {"IPKS/static-0-4-6-74",0},
+   {"IPKS/static-0-4-7-109",0},
+   {"IPGJ/static-0-4-5-100",0},
+   {"IPGJ/static-0-4-6-74",0},
+   {"IPGJ/static-0-4-7-109",0},
+   {"IPGD/static-0-4-5-100",0},
+   {"IPGD/static-0-4-6-74",0},
+   {"IPGD/static-0-4-7-109",0},
+   {"IPGE/static-0-4-5-100",0},
+   {"IPGE/static-0-4-6-74",0},
+   {"IPGE/static-0-4-7-109",0},
+   {"IPGE/static-10-4-5-100",0},
+   {"IPGE/static-10-4-6-74",0},
+   {"IPGE/static-10-4-7-109",0},
+   {"IPGF/static-0-4-5-100",0},
+   {"IPGF/static-0-4-6-74",0},
+   {"IPGF/static-0-4-7-109",0},
+   {"IPGI/static-0-4-5-100",0},
+   {"IPGI/static-0-4-6-74",0},
+   {"IPGI/static-0-4-7-109",0},
+   {"IPGS/static-0-4-5-100",0},
+   {"IPGS/static-0-4-6-74",0},
+   {"IPGS/static-0-4-7-109",0},
+   {"IPKJ/static-0-4-8-130",0},
+   {"IPKD/static-0-4-8-130",0},
+   {"IPKE/static-0-4-8-130",0},
+   {"IPKE/static-10-4-8-130",0},
+   {"IPKF/static-0-4-8-130",0},
+   {"IPKI/static-0-4-8-130",0},
+   {"IPKS/static-0-4-8-130",0},
+   {"IPKJ/static-0-4-9-131",0},
+   {"IPKD/static-0-4-9-131",0},
+   {"IPKE/static-0-4-9-131",0},
+   {"IPKE/static-10-4-9-131",0},
+   {"IPKF/static-0-4-9-131",0},
+   {"IPKI/static-0-4-9-131",0},
+   {"IPKS/static-0-4-9-131",0},
+   {"IPGJ/static-0-4-9-131",0},
+   {"IPGD/static-0-4-9-131",0},
+   {"IPGE/static-0-4-9-131",0},
+   {"IPGE/static-10-4-9-131",0},
+   {"IPGF/static-0-4-9-131",0},
+   {"IPGI/static-0-4-9-131",0},
+   {"IPGS/static-0-4-9-131",0},
+   {"IPGJ/static-0-4-8-130",0},
+   {"IPGD/static-0-4-8-130",0},
+   {"IPGE/static-0-4-8-130",0},
+   {"IPGE/static-10-4-8-130",0},
+   {"IPGF/static-0-4-8-130",0},
+   {"IPGI/static-0-4-8-130",0},
+   {"IPGS/static-0-4-8-130",0},
+   {"IPKJ/static-0-4-10-101",0},
+   {"IPKD/static-0-4-10-101",0},
+   {"IPKE/static-0-4-10-101",0},
+   {"IPKE/static-10-4-10-101",0},
+   {"IPKF/static-0-4-10-101",0},
+   {"IPKI/static-0-4-10-101",0},
+   {"IPKS/static-0-4-10-101",0},
+   {"IPGJ/static-0-4-10-101",0},
+   {"IPGD/static-0-4-10-101",0},
+   {"IPGE/static-0-4-10-101",0},
+   {"IPGE/static-10-4-10-101",0},
+   {"IPGF/static-0-4-10-101",0},
+   {"IPGI/static-0-4-10-101",0},
+   {"IPGS/static-0-4-10-101",0},
+   {"IPGD/static-0-5-18-146",0},
+   {"IPGE/static-0-5-18-146",0},
+   {"IPGE/static-10-5-18-146",0},
+   {"IPGF/static-0-5-18-146",0},
+   {"IPGI/static-0-5-18-146",0},
+   {"IPGJ/static-0-5-18-146",0},
+   {"IPGS/static-0-5-18-146",0},
+   {"IPKD/static-0-5-18-146",0},
+   {"IPKE/static-0-5-18-146",0},
+   {"IPKE/static-10-5-18-146",0},
+   {"IPKF/static-0-5-18-146",0},
+   {"IPKI/static-0-5-18-146",0},
+   {"IPKJ/static-0-5-18-146",0},
+   {"IPKS/static-0-5-18-146",0},
+   {"IPGD/static-0-5-16-144",0},
+   {"IPGE/static-0-5-16-144",0},
+   {"IPGE/static-10-5-16-144",0},
+   {"IPGF/static-0-5-16-144",0},
+   {"IPGI/static-0-5-16-144",0},
+   {"IPGJ/static-0-5-16-144",0},
+   {"IPGS/static-0-5-16-144",0},
+   {"IPKD/static-0-5-16-144",0},
+   {"IPKE/static-0-5-16-144",0},
+   {"IPKE/static-10-5-16-144",0},
+   {"IPKF/static-0-5-16-144",0},
+   {"IPKI/static-0-5-16-144",0},
+   {"IPKJ/static-0-5-16-144",0},
+   {"IPKS/static-0-5-16-144",0},
+   {"IPGD/static-0-5-19-150",0},
+   {"IPGE/static-0-5-19-150",0},
+   {"IPGE/static-10-5-19-150",0},
+   {"IPGF/static-0-5-19-150",0},
+   {"IPGI/static-0-5-19-150",0},
+   {"IPGJ/static-0-5-19-150",0},
+   {"IPGS/static-0-5-19-150",0},
+   {"IPKD/static-0-5-19-150",0},
+   {"IPKE/static-0-5-19-150",0},
+   {"IPKE/static-10-5-19-150",0},
+   {"IPKF/static-0-5-19-150",0},
+   {"IPKI/static-0-5-19-150",0},
+   {"IPKJ/static-0-5-19-150",0},
+   {"IPKS/static-0-5-19-150",0},
+   {"IPGD/static-0-5-17-145",0},
+   {"IPGE/static-0-5-17-145",0},
+   {"IPGE/static-10-5-17-145",0},
+   {"IPGF/static-0-5-17-145",0},
+   {"IPGI/static-0-5-17-145",0},
+   {"IPGJ/static-0-5-17-145",0},
+   {"IPGS/static-0-5-17-145",0},
+   {"IPKD/static-0-5-17-145",0},
+   {"IPKE/static-0-5-17-145",0},
+   {"IPKE/static-10-5-17-145",0},
+   {"IPKF/static-0-5-17-145",0},
+   {"IPKI/static-0-5-17-145",0},
+   {"IPKJ/static-0-5-17-145",0},
+   {"IPKS/static-0-5-17-145",0},
+   {"IPKD/static-0-5-27-382",0},
+   {"IPKE/static-0-5-27-382",0},
+   {"IPKE/static-10-5-27-382",0},
+   {"IPKF/static-0-5-27-382",0},
+   {"IPKI/static-0-5-27-382",0},
+   {"IPKJ/static-0-5-27-382",0},
+   {"IPKS/static-0-5-27-382",0},
+   {"IPGD/static-0-5-28-383",0},
+   {"IPGE/static-0-5-28-383",0},
+   {"IPGE/static-10-5-28-383",0},
+   {"IPGF/static-0-5-28-383",0},
+   {"IPGI/static-0-5-28-383",0},
+   {"IPGJ/static-0-5-28-383",0},
+   {"IPGS/static-0-5-28-383",0},
+   {"IPGD/static-0-5-29-384",0},
+   {"IPGE/static-0-5-29-384",0},
+   {"IPGE/static-10-5-29-384",0},
+   {"IPGF/static-0-5-29-384",0},
+   {"IPGI/static-0-5-29-384",0},
+   {"IPGJ/static-0-5-29-384",0},
+   {"IPGS/static-0-5-29-384",0},
+   {"IPKD/static-0-5-29-384",0},
+   {"IPKE/static-0-5-29-384",0},
+   {"IPKE/static-10-5-29-384",0},
+   {"IPKF/static-0-5-29-384",0},
+   {"IPKI/static-0-5-29-384",0},
+   {"IPKJ/static-0-5-29-384",0},
+   {"IPKS/static-0-5-29-384",0},
+   {"IPGD/static-0-5-20-245",0},
+   {"IPGE/static-0-5-20-245",0},
+   {"IPGE/static-10-5-20-245",0},
+   {"IPGF/static-0-5-20-245",0},
+   {"IPGI/static-0-5-20-245",0},
+   {"IPGJ/static-0-5-20-245",0},
+   {"IPGS/static-0-5-20-245",0},
+   {"IPKD/static-0-5-20-245",0},
+   {"IPKE/static-0-5-20-245",0},
+   {"IPKE/static-10-5-20-245",0},
+   {"IPKF/static-0-5-20-245",0},
+   {"IPKI/static-0-5-20-245",0},
+   {"IPKJ/static-0-5-20-245",0},
+   {"IPKS/static-0-5-20-245",0},
+   {"IPGD/static-0-5-26-380",0},
+   {"IPGE/static-0-5-26-380",0},
+   {"IPGE/static-10-5-26-380",0},
+   {"IPGF/static-0-5-26-380",0},
+   {"IPGI/static-0-5-26-380",0},
+   {"IPGJ/static-0-5-26-380",0},
+   {"IPGS/static-0-5-26-380",0},
+   {"IPKD/static-0-5-25-381",0},
+   {"IPKE/static-0-5-25-381",0},
+   {"IPKE/static-10-5-25-381",0},
+   {"IPKF/static-0-5-25-381",0},
+   {"IPKI/static-0-5-25-381",0},
+   {"IPKJ/static-0-5-25-381",0},
+   {"IPKS/static-0-5-25-381",0},
+   {"IPGD/static-0-4-11-143",0},
+   {"IPGE/static-0-4-11-143",0},
+   {"IPGE/static-10-4-11-143",0},
+   {"IPGF/static-0-4-11-143",0},
+   {"IPGI/static-0-4-11-143",0},
+   {"IPGJ/static-0-4-11-143",0},
+   {"IPGS/static-0-4-11-143",0},
+   {"IPKD/static-0-4-11-143",0},
+   {"IPKE/static-0-4-11-143",0},
+   {"IPKE/static-10-4-11-143",0},
+   {"IPKF/static-0-4-11-143",0},
+   {"IPKI/static-0-4-11-143",0},
+   {"IPKJ/static-0-4-11-143",0},
+   {"IPKS/static-0-4-11-143",0},
+   {"IPGD/static-0-5-22-249",0},
+   {"IPGE/static-0-5-22-249",0},
+   {"IPGE/static-10-5-22-249",0},
+   {"IPGF/static-0-5-22-249",0},
+   {"IPGI/static-0-5-22-249",0},
+   {"IPGJ/static-0-5-22-249",0},
+   {"IPGS/static-0-5-22-249",0},
+   {"IPKD/static-0-5-21-249",0},
+   {"IPKE/static-0-5-21-249",0},
+   {"IPKE/static-10-5-21-249",0},
+   {"IPKF/static-0-5-21-249",0},
+   {"IPKI/static-0-5-21-249",0},
+   {"IPKJ/static-0-5-21-249",0},
+   {"IPKS/static-0-5-21-249",0},
+   {"IPGD/static-0-5-24-250",0},
+   {"IPGE/static-0-5-24-250",0},
+   {"IPGE/static-10-5-24-250",0},
+   {"IPGF/static-0-5-24-250",0},
+   {"IPGI/static-0-5-24-250",0},
+   {"IPGJ/static-0-5-24-250",0},
+   {"IPGS/static-0-5-24-250",0},
+   {"IPKD/static-0-5-23-250",0},
+   {"IPKE/static-0-5-23-250",0},
+   {"IPKE/static-10-5-23-250",0},
+   {"IPKF/static-0-5-23-250",0},
+   {"IPKI/static-0-5-23-250",0},
+   {"IPKJ/static-0-5-23-250",0},
+   {"IPKS/static-0-5-23-250",0},
+   {"IPGF/static-0-5-30-483",0},
+   {"IPGJ/static-0-5-30-483",0},
+   {"IPKE/static-0-5-30-483",0},
+   {"IPKJ/static-0-5-30-483",0},
+   {"IPGE/static-0-5-30-483",0},
+   {"IPGI/static-0-5-30-483",0},
+   {"IPKE/static-10-5-30-483",0},
+   {"IPKF/static-0-5-30-483",0},
+   {"IPGE/static-0-5-31-484",0},
+   {"IPGF/static-0-5-31-484",0},
+   {"IPGI/static-0-5-31-484",0},
+   {"IPGJ/static-0-5-31-484",0},
+   {"IPKE/static-0-5-31-484",0},
+   {"IPKE/static-10-5-31-484",0},
+   {"IPKF/static-0-5-31-484",0},
+   {"IPKJ/static-0-5-31-484",0},
+   {"IPGF/static-0-5-32-487",0},
+   {"IPGJ/static-0-5-32-487",0},
+   {"IPKE/static-0-5-32-487",0},
+   {"IPKJ/static-0-5-32-487",0},
+   {"IPGE/static-10-5-30-483",0},
+   {"IPGS/static-0-5-30-483",0},
+   {"IPKD/static-0-5-30-483",0},
+   {"IPKI/static-0-5-30-483",0},
+   {"IPGE/static-10-5-31-484",0},
+   {"IPGS/static-0-5-31-484",0},
+   {"IPKI/static-0-5-31-484",0},
+   {"IPGE/static-0-5-32-487",0},
+   {"IPGI/static-0-5-32-487",0},
+   {"IPKE/static-10-5-32-487",0},
+   {"IPKF/static-0-5-32-487",0},
+   {"IPGD/static-0-5-30-483",0},
+   {"IPKS/static-0-5-30-483",0},
+   {"IPGE/static-10-5-32-487",0},
+   {"IPGS/static-0-5-32-487",0},
+   {"IPKI/static-0-5-32-487",0},
+   {"IPGD/static-0-5-31-484",0},
+   {"IPGD/static-0-5-32-487",0},
+   {"IPKD/static-0-5-31-484",0},
+   {"IPKD/static-0-5-32-487",0},
+   {"IPKS/static-0-5-31-484",0},
+   {"IPKS/static-0-5-32-487",0},
+   {"IPGD/static-0-7-5-243",0},
+   {"IPGD/static-0-7-6-244",5},
+   {"IPGE/static-0-7-5-243",0},
+   {"IPGE/static-0-7-6-244",5},
+   {"IPGE/static-10-7-5-243",0},
+   {"IPGE/static-10-7-6-244",5},
+   {"IPGF/static-0-7-5-243",0},
+   {"IPGF/static-0-7-6-244",5},
+   {"IPGI/static-0-7-5-243",0},
+   {"IPGI/static-0-7-6-244",5},
+   {"IPGJ/static-0-7-5-243",0},
+   {"IPGJ/static-0-7-6-244",5},
+   {"IPGS/static-0-7-5-243",0},
+   {"IPGS/static-0-7-6-244",5},
+   {"IPKD/static-0-7-5-243",0},
+   {"IPKD/static-0-7-6-244",5},
+   {"IPKE/static-0-7-5-243",0},
+   {"IPKE/static-0-7-6-244",5},
+   {"IPKE/static-10-7-5-243",0},
+   {"IPKE/static-10-7-6-244",5},
+   {"IPKF/static-0-7-5-243",0},
+   {"IPKF/static-0-7-6-244",5},
+   {"IPKI/static-0-7-5-243",0},
+   {"IPKI/static-0-7-6-244",5},
+   {"IPKJ/static-0-7-5-243",0},
+   {"IPKJ/static-0-7-6-244",5},
+   {"IPKS/static-0-7-5-243",0},
+   {"IPKS/static-0-7-6-244",5},
+   {"IPGD/static-0-7-8-381",0},
+   {"IPGE/static-0-7-8-381",0},
+   {"IPGE/static-10-7-8-381",0},
+   {"IPGF/static-0-7-8-381",0},
+   {"IPGI/static-0-7-8-381",0},
+   {"IPGJ/static-0-7-8-381",0},
+   {"IPGS/static-0-7-8-381",0},
+   {"IPKD/static-0-7-7-380",0},
+   {"IPKE/static-0-7-7-380",0},
+   {"IPKE/static-10-7-7-380",0},
+   {"IPKF/static-0-7-7-380",0},
+   {"IPKI/static-0-7-7-380",0},
+   {"IPKJ/static-0-7-7-380",0},
+   {"IPKS/static-0-7-7-380",0},
    {"ADAJ/static-0-4-0-425",0},
    {"APAE/static-5-4-0-425",0},
    {"APAJ/static-6-4-0-425",0},
@@ -1457,6 +2022,197 @@ public partial class Pilot {
    {"IRBJ/static-0-0-0-495",0},
    {"IRBJ/static-0-0-1-498",0},
    {"IRBJ/static-0-0-2-501",0},
+   {"IRAF/static-0-2-0-511",0},
+   {"IRAJ/static-0-2-0-511",0},
+   {"IRAO/static-0-2-0-511",0},
+   {"IRBD/static-0-2-0-511",0},
+   {"IRBF/static-0-2-0-511",0},
+   {"IRBI/static-0-2-0-511",0},
+   {"IRBS/static-0-2-0-511",0},
+   {"IRAJ/static-0-2-1-513",0},
+   {"IRAO/static-0-2-1-513",0},
+   {"IRBD/static-0-2-1-513",0},
+   {"IRBJ/static-0-2-1-513",0},
+   {"IRAS/static-0-2-0-511",0},
+   {"IRAF/static-0-2-1-513",0},
+   {"IRBF/static-0-2-1-513",0},
+   {"IRBI/static-0-2-1-513",0},
+   {"IRAD/static-0-2-2-515",0},
+   {"IRBO/static-0-2-2-515",0},
+   {"IRBO/static-0-2-0-511",0},
+   {"IRBS/static-0-2-1-513",0},
+   {"IRAD/static-0-2-0-511",0},
+   {"IRBD/static-0-2-2-515",0},
+   {"IRAI/static-0-2-0-511",0},
+   {"IRAS/static-0-2-1-513",0},
+   {"IRAF/static-0-2-2-515",0},
+   {"IRAI/static-0-2-2-515",0},
+   {"IRAO/static-0-2-2-515",0},
+   {"IRAS/static-0-2-2-515",0},
+   {"IRBI/static-0-2-2-515",0},
+   {"IRBO/static-0-2-1-513",0},
+   {"IRBJ/static-0-2-2-515",0},
+   {"IRAD/static-0-2-1-513",0},
+   {"IRAJ/static-0-2-2-515",0},
+   {"IRAI/static-0-2-1-513",0},
+   {"IRBF/static-0-2-2-515",0},
+   {"IRBS/static-0-2-2-515",0},
+   {"IRBO/static-0-1-0-138",0},
+   {"IRBO/static-0-1-1-140",0},
+   {"IRBO/static-0-1-2-142",0},
+   {"IRBO/static-0-1-3-345",0},
+   {"IRBO/static-0-1-4-347",0},
+   {"IRBO/static-0-1-5-408",0},
+   {"IRBO/static-0-1-6-410",0},
+   {"IRBJ/static-0-2-10-570",0},
+   {"IRBJ/static-0-3-1-590",0},
+   {"IRBJ/static-0-3-2-590",0},
+   {"IRBJ/static-0-3-3-591",0},
+   {"IRBO/static-0-3-1-590",0},
+   {"IRBO/static-0-3-2-590",0},
+   {"IRBO/static-0-3-3-591",0},
+   {"IRBD/static-0-3-1-590",0},
+   {"IRBD/static-0-3-2-590",0},
+   {"IRBD/static-0-3-3-591",0},
+   {"IRBF/static-0-3-1-590",0},
+   {"IRBF/static-0-3-2-590",0},
+   {"IRBF/static-0-3-3-591",0},
+   {"IRBI/static-0-3-1-590",0},
+   {"IRBI/static-0-3-2-590",0},
+   {"IRBI/static-0-3-3-591",0},
+   {"IRBS/static-0-3-1-590",0},
+   {"IRBS/static-0-3-2-590",0},
+   {"IRBS/static-0-3-3-591",0},
+   {"IRAJ/static-0-3-1-590",0},
+   {"IRAJ/static-0-3-2-590",0},
+   {"IRAJ/static-0-3-3-591",0},
+   {"IRAO/static-0-3-1-590",0},
+   {"IRAO/static-0-3-2-590",0},
+   {"IRAO/static-0-3-3-591",0},
+   {"IRAD/static-0-3-1-590",0},
+   {"IRAD/static-0-3-2-590",0},
+   {"IRAD/static-0-3-3-591",0},
+   {"IRAF/static-0-3-1-590",0},
+   {"IRAF/static-0-3-2-590",0},
+   {"IRAF/static-0-3-3-591",0},
+   {"IRAI/static-0-3-1-590",0},
+   {"IRAI/static-0-3-2-590",0},
+   {"IRAI/static-0-3-3-591",0},
+   {"IRAS/static-0-3-1-590",0},
+   {"IRAS/static-0-3-2-590",0},
+   {"IRAS/static-0-3-3-591",0},
+   {"IRBO/static-0-2-10-570",0},
+   {"IRBD/static-0-2-10-570",0},
+   {"IRBF/static-0-2-10-570",0},
+   {"IRBI/static-0-2-10-570",0},
+   {"IRBS/static-0-2-10-570",0},
+   {"IRAJ/static-0-2-10-570",0},
+   {"IRAO/static-0-2-10-570",0},
+   {"IRAD/static-0-2-10-570",0},
+   {"IRAF/static-0-2-10-570",0},
+   {"IRAI/static-0-2-10-570",0},
+   {"IRAS/static-0-2-10-570",0},
+   {"IRBO/static-0-1-7-564",0},
+   {"IRBO/static-0-1-8-566",0},
+   {"IRBD/static-0-1-0-138",0},
+   {"IRBD/static-0-1-1-140",0},
+   {"IRBD/static-0-1-2-142",0},
+   {"IRBD/static-0-1-3-345",0},
+   {"IRBD/static-0-1-4-347",0},
+   {"IRBD/static-0-1-5-408",0},
+   {"IRBD/static-0-1-6-410",0},
+   {"IRBD/static-0-1-7-564",0},
+   {"IRBD/static-0-1-8-566",0},
+   {"IRBF/static-0-1-0-138",0},
+   {"IRBF/static-0-1-1-140",0},
+   {"IRBF/static-0-1-2-142",0},
+   {"IRBF/static-0-1-3-345",0},
+   {"IRBF/static-0-1-4-347",0},
+   {"IRBF/static-0-1-5-408",0},
+   {"IRBF/static-0-1-6-410",0},
+   {"IRBF/static-0-1-7-564",0},
+   {"IRBF/static-0-1-8-566",0},
+   {"IRBI/static-0-1-0-138",0},
+   {"IRBI/static-0-1-1-140",0},
+   {"IRBI/static-0-1-2-142",0},
+   {"IRBI/static-0-1-3-345",0},
+   {"IRBI/static-0-1-4-347",0},
+   {"IRBI/static-0-1-5-408",0},
+   {"IRBI/static-0-1-6-410",0},
+   {"IRBI/static-0-1-7-564",0},
+   {"IRBI/static-0-1-8-566",0},
+   {"IRBS/static-0-1-0-138",0},
+   {"IRBS/static-0-1-1-140",0},
+   {"IRBS/static-0-1-2-142",0},
+   {"IRBS/static-0-1-3-345",0},
+   {"IRBS/static-0-1-4-347",0},
+   {"IRBS/static-0-1-5-408",0},
+   {"IRBS/static-0-1-6-410",0},
+   {"IRBS/static-0-1-7-564",0},
+   {"IRBS/static-0-1-8-566",0},
+   {"IRAO/static-0-1-0-138",0},
+   {"IRAO/static-0-1-1-140",0},
+   {"IRAO/static-0-1-2-142",0},
+   {"IRAO/static-0-1-3-345",0},
+   {"IRAO/static-0-1-4-347",0},
+   {"IRAO/static-0-1-5-408",0},
+   {"IRAO/static-0-1-6-410",0},
+   {"IRAO/static-0-1-7-564",0},
+   {"IRAO/static-0-1-8-566",0},
+   {"IRAD/static-0-1-0-138",0},
+   {"IRAD/static-0-1-1-140",0},
+   {"IRAD/static-0-1-2-142",0},
+   {"IRAD/static-0-1-3-345",0},
+   {"IRAD/static-0-1-4-347",0},
+   {"IRAD/static-0-1-5-408",0},
+   {"IRAD/static-0-1-6-410",0},
+   {"IRAD/static-0-1-7-564",0},
+   {"IRAD/static-0-1-8-566",0},
+   {"IRAF/static-0-1-0-138",0},
+   {"IRAF/static-0-1-1-140",0},
+   {"IRAF/static-0-1-2-142",0},
+   {"IRAF/static-0-1-3-345",0},
+   {"IRAF/static-0-1-4-347",0},
+   {"IRAF/static-0-1-5-408",0},
+   {"IRAF/static-0-1-6-410",0},
+   {"IRAF/static-0-1-7-564",0},
+   {"IRAF/static-0-1-8-566",0},
+   {"IRAI/static-0-1-0-138",0},
+   {"IRAI/static-0-1-1-140",0},
+   {"IRAI/static-0-1-2-142",0},
+   {"IRAI/static-0-1-3-345",0},
+   {"IRAI/static-0-1-4-347",0},
+   {"IRAI/static-0-1-5-408",0},
+   {"IRAI/static-0-1-6-410",0},
+   {"IRAI/static-0-1-7-564",0},
+   {"IRAI/static-0-1-8-566",0},
+   {"IRAS/static-0-1-0-138",0},
+   {"IRAS/static-0-1-1-140",0},
+   {"IRAS/static-0-1-2-142",0},
+   {"IRAS/static-0-1-3-345",0},
+   {"IRAS/static-0-1-4-347",0},
+   {"IRAS/static-0-1-5-408",0},
+   {"IRAS/static-0-1-6-410",0},
+   {"IRAS/static-0-1-7-564",0},
+   {"IRAS/static-0-1-8-566",0},
+   {"IRBJ/static-0-1-0-138",0},
+   {"IRBJ/static-0-1-1-140",0},
+   {"IRBJ/static-0-1-2-142",0},
+   {"IRBJ/static-0-1-3-345",0},
+   {"IRBJ/static-0-1-4-347",0},
+   {"IRBJ/static-0-1-5-408",0},
+   {"IRBJ/static-0-1-6-410",0},
+   {"IRBJ/static-0-1-7-564",0},
+   {"IRBJ/static-0-1-8-566",0},
+   {"IRAJ/static-0-1-0-138",0},
+   {"IRAJ/static-0-1-1-140",0},
+   {"IRAJ/static-0-1-2-142",0},
+   {"IRAJ/static-0-1-3-345",0},
+   {"IRAJ/static-0-1-4-347",0},
+   {"IRAJ/static-0-1-5-408",0},
+   {"IRAJ/static-0-1-6-410",0},
+   {"IRAJ/static-0-1-7-564",0},
+   {"IRAJ/static-0-1-8-566",0},
    {"IRBJ/static-0-2-0-511",0},
    {"IRBO/static-0-0-0-495",0},
    {"IRBO/static-0-0-1-498",0},
@@ -1521,6 +2277,18 @@ public partial class Pilot {
   };
   string staticImagePath;
   Image staticImage;
+  bool wasFloor4;
+  bool FloorTrap4 {get{
+   int i=species.SelectedIndex,c=terrain.SelectedIndex;
+   return DsStatic&&!Five&&version>=3&&c>=0&&c<categories.Count&&categories[c]==4&&
+    i>=0&&i<dex.Count&&(dex[i]==100||dex[i]==74||dex[i]==109);
+  }}
+  bool TowerRelease4 {get{
+   int i=species.SelectedIndex,c=terrain.SelectedIndex;
+   return DsStatic&&!Five&&version>=3&&c>=0&&c<categories.Count&&categories[c]==7&&
+    i>=0&&i<dex.Count&&(dex[i]==243||dex[i]==244);
+  }}
+  int Trigger4 {get{return TowerRelease4?3:FloorTrap4?1:0;}}
   string StaticSceneKey(){
    int category=terrain.SelectedIndex,index=species.SelectedIndex;
    if(!DsStatic||category<0||category>=categories.Count||index<0||index>=templates.Count||index>=dex.Count)return null;
@@ -1536,7 +2304,7 @@ public partial class Pilot {
      using(var source=GuideImages.Load(path)){
       // In Sinnoh the question and cursor share the top screen. In Johto
       // the machine is on that screen. BW uses the touch screen too.
-      bool upper=version<5&&(categories[terrain.SelectedIndex]==6&&dex[species.SelectedIndex]==490||version<=2&&SinnohRoamer4(categories[terrain.SelectedIndex],dex[species.SelectedIndex])||version==2&&EventCry4(categories[terrain.SelectedIndex],dex[species.SelectedIndex])||categories[terrain.SelectedIndex]==5&&LegendCry4(dex[species.SelectedIndex])||categories[terrain.SelectedIndex]==4&&(dex[species.SelectedIndex]==442||dex[species.SelectedIndex]==479)||categories[terrain.SelectedIndex]==0||
+      bool upper=TowerRelease4||version>=3&&version<5&&categories[terrain.SelectedIndex]==7&&EonLegend4(dex[species.SelectedIndex])||version<5&&(categories[terrain.SelectedIndex]==6&&dex[species.SelectedIndex]==490||version<=2&&SinnohRoamer4(categories[terrain.SelectedIndex],dex[species.SelectedIndex])||version==2&&EventCry4(categories[terrain.SelectedIndex],dex[species.SelectedIndex])||categories[terrain.SelectedIndex]==5&&LegendCry4(dex[species.SelectedIndex])||categories[terrain.SelectedIndex]==4&&(dex[species.SelectedIndex]==442||dex[species.SelectedIndex]==479)||categories[terrain.SelectedIndex]==0||
        categories[terrain.SelectedIndex]==2&&(dex[species.SelectedIndex]==137||dex[species.SelectedIndex]==447||version<2&&dex[species.SelectedIndex]==133));
       staticImage=upper&&source.Height*2==source.Width*3
        ?source.Clone(new Rectangle(0,0,source.Width,source.Height/2),source.PixelFormat)
@@ -1545,12 +2313,23 @@ public partial class Pilot {
    }
    return staticImage;
   }
+  bool Dreamyard5 {get{
+   int i=species.SelectedIndex;
+   return DsStatic&&Five&&version<=6&&ds.Revision==0&&i>=0&&i<dex.Count&&
+    (dex[i]==511||dex[i]==513||dex[i]==515)&&StaticOffsets.ContainsKey(code+"/"+StaticSceneKey());
+  }}
   bool Pansage5 {get{return DsStatic&&code=="IRBJ"&&ds.Revision==0&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==511;}}
   bool Category5(uint category){
    int i=terrain.SelectedIndex;
    return Five&&DsStatic&&i>=0&&i<categories.Count&&categories[i]==category;
   }
-  bool Gift5 {get{return Category5(2);}}
+  bool Zorua5 {get{return Category5(2)&&version<=6&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==570;}}
+  bool Mushroom5 {get{
+   int i=species.SelectedIndex;
+   return Category5(3)&&version<=6&&i>=0&&i<dex.Count&&(dex[i]==590||dex[i]==591);
+  }}
+  bool Fossil5 {get{return Category5(1)&&version<=6;}}
+  bool Gift5 {get{return Category5(2)||Fossil5;}}
   Panel gearPictures;
   void SetupGearPictures(){
    string root=@"assets\guides\"+code+@"\";
@@ -2082,27 +2861,45 @@ public partial class Pilot {
   readonly Label parity4=new Label{TextAlign=ContentAlignment.MiddleCenter,Visible=false};
   bool autoLaunch4;
   readonly Button staticTime4=new Button();
-  bool StarterScene4 {get{return DsStatic&&!Five&&!reverse&&query!=null&&query[2]==0&&Selected>=0
+  bool StevenGift4 {get{return DsStatic&&!Five&&!reverse&&version>=3&&query!=null&&query[2]==0&&query[3]>=9&&query[3]<=11;}}
+  bool OakGift4 {get{return DsStatic&&!Five&&!reverse&&version>=3&&query!=null&&query[2]==0&&query[3]>=3&&query[3]<=5;}}
+  bool StarterScene4 {get{return !OakGift4&&!StevenGift4&&DsStatic&&!Five&&!reverse&&query!=null&&query[2]==0&&Selected>=0
    &&StaticOffsets.ContainsKey(code+"/"+StaticSceneKey());}}
   bool DpChoice4 {get{return version<=2&&StarterScene4;}}
   bool Machine4 {get{return version>=3&&StarterScene4;}}
-  bool GiftScene4 {get{return DsStatic&&!Five&&!reverse&&query!=null&&(query[2]==1||query[2]==2||query[2]==6&&query[3]<=1||version>=3&&query[2]==3&&query[3]<=6)&&Selected>=0
+  bool SinjohGift4 {get{return version>=3&&version<5&&query!=null&&query[2]==5&&Selected>=0&&
+   (query[3]==30&&data[Selected+2]==483||query[3]==31&&data[Selected+2]==484||query[3]==32&&data[Selected+2]==487);}}
+  bool GiftScene4 {get{return DsStatic&&!Five&&!reverse&&query!=null&&(SinjohGift4||OakGift4||StevenGift4||query[2]==1||query[2]==2||query[2]==6&&query[3]<=1||version>=3&&query[2]==3&&query[3]<=6)&&Selected>=0
    &&StaticOffsets.ContainsKey(code+"/"+StaticSceneKey());}}
   static bool SinnohRoamer4(uint category,uint id){return category==7&&(id==481||id==488||id>=144&&id<=146);}
-  bool SinnohRelease4 {get{return CryBattle4&&query[2]==7;}}
+  bool VermilionRelease4 {get{return DsStatic&&!Five&&version>=3&&query!=null&&query[2]==7&&Selected>=0&&EonLegend4(data[Selected+2]);}}
+  bool SinnohRelease4 {get{return CryBattle4&&version<=2&&query[2]==7;}}
   bool BirdRelease4 {get{return SinnohRelease4&&data[Selected+2]>=144&&data[Selected+2]<=146;}}
-  bool ReleaseUnavailable4 {get{return SinnohRelease4&&ds.Reader.SinnohRoamer(ds.Bytes,data[Selected+2])!="-";}}
+  string ReleaseRecord4 {get{return version>=3?ds.Reader.JohtoRoamer(ds.Bytes,data[Selected+2]):ds.Reader.SinnohRoamer(ds.Bytes,data[Selected+2]);}}
+  bool RoamerRelease4 {get{return CryBattle4&&query[2]==7;}}
+  bool ReleaseUnavailable4 {get{return RoamerRelease4&&ReleaseRecord4!="-";}}
   static bool EventCry4(uint category,uint id){return category==6&&(id==491||id==492);}
-  static bool LegendCry4(uint id){return (id>=377&&id<=379)||id==480||id==482||id==483||id==484||id==485||id==486||id==487;}
-  bool CryBattle4 {get{return DsStatic&&!Five&&version<=2&&!reverse&&query!=null&&Selected>=0
-   &&(query[2]==4&&(data[Selected+2]==425||data[Selected+2]==479||data[Selected+2]==442)||SinnohRoamer4(query[2],data[Selected+2])||version==2&&EventCry4(query[2],data[Selected+2])||query[2]==5&&LegendCry4(data[Selected+2]))
+  static bool LegendCry4(uint id){return (id>=377&&id<=379)||JohtoTowerOrIsland4(id)||EonLegend4(id)||id==480||id==482||id==483||id==484||id==485||id==486||id==487;}
+  bool SurfBattle4 {get{return CryBattle4&&(data[Selected+2]==130||data[Selected+2]==131);}}
+  static bool EonLegend4(uint id){return id==380||id==381;}
+  static bool JohtoTowerOrIsland4(uint id){return id==249||id==250||id>=382&&id<=384;}
+  bool JohtoLegend4 {get{return version>=3&&version<5&&query!=null&&query[2]==5&&Selected>=0
+   &&(query[3]==16&&data[Selected+2]==144||query[3]==17&&data[Selected+2]==145||query[3]==18&&data[Selected+2]==146||query[3]==19&&data[Selected+2]==150||query[3]==20&&data[Selected+2]==245);}}
+  bool CryBattle4 {get{return DsStatic&&!Five&&!reverse&&query!=null&&Selected>=0
+   &&(version>=3?TowerRelease4||VermilionRelease4||JohtoLegend4||query[2]==5&&(JohtoTowerOrIsland4(data[Selected+2])||EonLegend4(data[Selected+2]))||query[2]==4&&(data[Selected+2]==143||data[Selected+2]==185||data[Selected+2]==101||data[Selected+2]==130||data[Selected+2]==131||FloorTrap4):query[2]==4&&(data[Selected+2]==425||data[Selected+2]==479||data[Selected+2]==442)||SinnohRoamer4(query[2],data[Selected+2])||version==2&&EventCry4(query[2],data[Selected+2])||query[2]==5&&LegendCry4(data[Selected+2]))
    &&StaticOffsets.ContainsKey(code+"/"+StaticSceneKey());}}
-  bool CheckScreen {get{return StarterScene4||GiftScene4||CryBattle4||BwChoice;}}
+  bool GiftPrompt5 {get{return Gift5&&staticImage!=null&&StaticOffsets.ContainsKey(code+"/"+StaticSceneKey());}}
+  bool CheckScreen {get{return StarterScene4||GiftScene4||CryBattle4||BwChoice||GiftPrompt5;}}
   bool Primo4 {get{return GiftScene4&&version>=3&&query[2]==2&&query[3]>=11&&query[3]<=13;}}
   bool Aide4 {get{return GiftScene4&&version>=3&&query[2]==2&&query[3]==10&&data[Selected+2]==175;}}
+  bool JohtoNpcGift4 {get{return GiftScene4&&version>=3&&(OakGift4||StevenGift4||query[2]==2&&(query[3]==6&&data[Selected+2]==72||query[3]==8&&data[Selected+2]==147||query[3]==9&&data[Selected+2]==236));}}
   bool Bill4 {get{return GiftScene4&&version>=3&&query[2]==2&&query[3]==7&&data[Selected+2]==133;}}
   bool GameCorner4 {get{return GiftScene4&&query[2]==3;}}
-  string GiftGuide4 {get{return GameCorner4?
+  string GiftGuide4 {get{return SinjohGift4?
+    UI.T("选好目标后等动画结束\n停在图中这句话\n先即时存档","Choose your target.\nAfter the animation,\nsave a state here."):StevenGift4?
+    UI.T("选好石头后停在图中\n核对宝可梦名称\n先即时存档","Choose a stone.\nCheck the name.\nSave a state here."):OakGift4?
+    UI.T("选球后选「是」\n停在图中这句话\n先即时存档","Choose a ball,\nthen Yes. Save a\nstate on this line."):JohtoNpcGift4&&data[Selected+2]==72?
+    UI.T("队伍只留一只\n电脑里不能有宝可梦\n图示处先即时存档","One in party.\nEmpty all Boxes.\nSave state here."):GameCorner4?
     UI.T("选好宝可梦和「是」\n停在图中这句话\n先即时存档","Choose a prize,\nthen Yes. Save a\nstate on this line."):Bill4?
     UI.T("先选「是」\n停在图中最后一句\n先即时存档","Choose Yes first.\nStop at this line.\nSave a state."):data[Selected+2]==490?
     UI.T("收到蛋后再按 A\n停在告别语\n先即时存档","After the egg text,\nstop at goodbye.\nSave a state."):data[Selected+2]==440||Aide4?
@@ -2158,6 +2955,15 @@ public partial class Pilot {
    return (present&1)==0?377:(present&2)==0?378:(present&4)==0?379:0;
   }
   string CryGuide4 {get{
+   if(data[Selected+2]==131)return UI.T("星期五冲浪接近\n先即时存档\n正对拉普拉斯","Surf on Friday.\nSave a state first.\nFace Lapras.");
+   if(data[Selected+2]==130)return UI.T("冲浪时正对暴鲤龙\n先即时存档\n按 A 进入战斗","Face Gyarados.\nSave a state first.\nA starts the battle.");
+   if(JohtoLegend4)return UI.T("站在目标正下方\n面朝上，先即时存档\n按 A 直接进入战斗","Stand below it.\nFace up and save.\nA starts the battle.");
+   if(data[Selected+2]==101)return UI.T("站在左列任一只左侧\n面朝右，先即时存档\n按 A 直接进入战斗","Stand left of one.\nFace right and save.\nA starts the battle.");
+   if(VermilionRelease4)return UI.T("大吾展示图片时\n停在图中文字页\n先即时存档","When Steven shows it,\nstop at this line.\nSave a state.");
+   if(TowerRelease4)return UI.T("按图站好，面朝左\n先即时存档\n自动确认向左一步","Face left as shown.\nSave a state first.\nAuto steps left.");
+   if(FloorTrap4)return UI.T("按图站好，面朝上\n先即时存档\n自动确认向上一步","Face up as shown.\nSave a state first.\nAuto steps up.");
+   if(data[Selected+2]==143)return UI.T("播放宝可梦之笛\n停在图中最后一句\n先即时存档","Play the Poké Flute.\nStop at this line.\nSave a state.");
+   if(data[Selected+2]==185)return UI.T("浇水后继续对话\n停在图中最后一句\n先即时存档","Water the tree.\nStop at this line.\nSave a state.");
    if(data[Selected+2]==486&&ds!=null){
     int missing=MissingTitan4(ds.Members,ds.Reader.PartyCount4(ds.Bytes));
     if(missing!=0)return UI.T("首次唤醒需带齐\n队伍缺少\n","First encounter:\nMissing from party\n")+names[missing-1];
@@ -2178,7 +2984,7 @@ public partial class Pilot {
   string priorGuide4,priorTarget4;
   void ClearContinue4(){
    if(continue4==null)return;
-   continue4.Dispose();continue4=null;dsClock=null;
+   doorPlan4=null;doorFailed4=false;continue4.Dispose();continue4=null;dsClock=null;
    if(!IsDisposed&&!Steps.IsDisposed){SetContinueControls4(false);status.Text="";}
   }
   void SetContinueControls4(bool active){
@@ -2234,7 +3040,12 @@ public partial class Pilot {
   }
   void FinishContinue4(string message){
    continue4.Dispose();continue4.Booting=false;continue4.Result=message;
-   if(continue4.Matched){SetContinueControls4(false);ds.Read();rail.Index=2;}
+   if(continue4.Matched){
+    SetContinueControls4(false);ds.Read();rail.Index=2;
+    if(Machine4&&data[Selected]>(uint)offset.Value){
+     doorPlan4=continue4;doorUntil4=DateTime.UtcNow.AddSeconds(20);
+    }
+   }
    LockDs(false);status.Text=message;
   }
   bool restarting5,retry5;
@@ -2255,7 +3066,8 @@ public partial class Pilot {
   bool RestartAction5 {get{return NeedsRestart5||retry5&&!Working&&ds.Child!=null&&dsClock.HasValue&&Selected>=0;}}
   bool NeedsRestart5 {get{return Five&&DsStatic&&ds.Child!=null&&!Working&&dsClock.HasValue&&Selected>=0&&
    (reverse||!expectedBoot.HasValue||bootMatched==false||expectedBoot!=(((ulong)query[42]<<32)|query[4]));}}
-  bool RestartAction4 {get{return !Five&&!Working&&ds.Child!=null&&continue4!=null&&!continue4.Matched&&dsClock.HasValue;}}
+  bool retryField4,doorFailed4;
+  bool RestartAction4 {get{return !Five&&!Working&&ds.Child!=null&&continue4!=null&&(!continue4.Matched||retryField4||doorFailed4)&&dsClock.HasValue;}}
   async void RestartSelectedDs(){
    if(restarting5||!(RestartAction4||RestartAction5))return;
    if(Five&&reverse){useBootResult();if(reverse||!dsClock.HasValue||Selected<0)return;}
@@ -2278,6 +3090,8 @@ public partial class Pilot {
     if(!IsDisposed){Enabled=true;Steps.Enabled=true;RefreshDs();}
    }
    if(!IsDisposed){
+    if(!Five&&continue4!=null&&continue4.Matched)
+     PlanContinue4(continue4.Seed,continue4.Time,continue4.Delay,continuePickup4);
     autoLaunch4=!Five;
     try{LaunchDsPlan();}finally{autoLaunch4=false;}
    }
@@ -2313,9 +3127,9 @@ public partial class Pilot {
    return count>=(GiftEgg4?1:0)&&count<6;
   }
   string[] ResultSlots(){
-   if(SinnohRelease4){
+   if(RoamerRelease4){
     var roamer=PartyReader.Empty();
-    roamer[8]=ds.Reader.SinnohRoamer(ds.Bytes,data[Selected+2])??"-";
+    roamer[8]=ReleaseRecord4??"-";
     return roamer;
    }
    if(GiftEgg4)return ds.Slots(giftCount4);
@@ -2347,9 +3161,9 @@ public partial class Pilot {
    if(verifiedDs==null)return false;
    if(verifiedDs==data[j+2]+" "+data[j+1]+" "+PartyIvs(data[j+5])){
     var slots=ResultSlots();
-    for(int i=CryBattle4?8:2;i<=8;i++){
+    for(int i=CryBattle4||Mushroom5?8:2;i<=8;i++){
      if(CryBattle4&&!Opponent4(slots[i]))continue;
-     if(Starter5&&(i!=NewGiftSlot5(j)||!OwnPartyMember(slots[i])))continue;
+     if((Starter5||Gift5)&&(i!=NewGiftSlot5(j)||!OwnPartyMember(slots[i])))continue;
      if(StarterScene4&&(i!=2||!OwnPartyMember(slots[i])))continue;
      if((GiftScene4||GiftEgg4)&&!OwnPartyMember(slots[i]))continue;
      if(DsRecord(slots[i])!=verifiedDs)continue;
@@ -2432,6 +3246,8 @@ public partial class Pilot {
     chatot.Visible=!Roam5&&!wasRetry&&ds.Child!=null&&!reverse&&Selected>=0&&!Starter5&&!StarterScene4&&!NeedsRestart5&&(continue4==null||continue4.Matched);
     chatot.Enabled=false;
    }
+   if(retryField4&&status.Text==MissedField4)status.Text="";
+   retryField4=false;
    if(continue4!=null&&!continue4.Matched){ShowContinue4();return;}
    if(Five&&DsStatic&&Selected>=0&&(dsClock.HasValue&&(ds.Child==null||bootMatched!=true||NeedsRestart5)||ds.Child!=null&&!ds.Ready))
     guide.Text=GearHint5;
@@ -2454,7 +3270,7 @@ public partial class Pilot {
     return;
    }
    game.Enabled=true;
-   game.Text=cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party");
+   game.Text=RestartAction4?UI.T("按计划重启","Restart"):cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party");
    read.Enabled=ds.Ready&&!Working;
    run.Text=Working?UI.T("停止","Stop"):UI.T("自动确认","Auto confirm");
    run.Enabled=Working;live.Text=UI.T("等待训练家数据","Waiting for trainer data");
@@ -2528,15 +3344,29 @@ public partial class Pilot {
     if(!Starter5&&(status.Text==""||status.Text==UI.T("偏移值待校准","Offset unverified")))status.Text=StateHint5;
    }
    if(chatot!=null)chatot.Enabled=left>(SinnohRelease4&&!BirdRelease4?4u:0u)&&left<=1000000&&!ReleaseUnavailable4;
+   if(Mushroom5){
+    bool ready=AtMushroom5();
+    guide.Text=UI.T("站在目标正下方\n面朝上，关闭菜单\n先即时存档","Stand below it.\nFace up, close menus.\nSave a state first.");
+    live.Text+="\nPID  "+DistanceFrom(((ulong)query[42]<<32)|query[4],ds.Seed)+" / "+data[Selected];
+    run.Enabled=ready&&direction.SelectedIndex==0&&offset.Value==0;
+    if(!ready)status.Text=UI.T("请核对位置和朝向","Check position and facing.");
+    else if(!run.Enabled)status.Text=UI.T("按键 A，偏移值 0","Button A, Offset 0");
+    else if(mushroomNotice5!=null&&mushroomOwner5==ds.Child&&mushroomRow5==Selected&&mushroomData5==data)
+     status.Text=mushroomNotice5;
+    else status.Text=UI.T("剩余帧数  ","Advance by  ")+left;
+    return;
+   }
    if(Gift5){
     uint current=DistanceFrom(((ulong)query[42]<<32)|query[4],ds.Seed);
     if(rail.Index==2){rail.Index=1;status.Text=StateHint5;}
     if(data[Selected+6]!=0&&status.Text==StateHint5)
      status.Text=UI.T("鹦鹉过帧只改变 PID 帧","Chatot advances PID only, not IVs.");
     live.Text+="\nPID  "+current+" / "+data[Selected]+UI.T("    剩余 ","    Left ")+left;
-    run.Enabled=left==0&&direction.SelectedIndex==0;
-    guide.Text=left!=0?UI.T("先即时存档再过帧\n留意 NPC 移动","Save a state first.\nWatch NPCs."):
+    run.Enabled=!checkingChoice&&left==0&&direction.SelectedIndex==0&&(!(Fossil5||Zorua5)||GiftPrompt5);
+    guide.Text=(Fossil5||Zorua5)&&!GiftPrompt5?UI.T("缺少确认画面\n无法自动确认","Missing reference.\nCannot confirm."):
+     left!=0?UI.T("先即时存档再过帧\n留意 NPC 移动","Save a state first.\nWatch NPCs."):
      direction.SelectedIndex!=0?UI.T("请将触发按键改为 A","Set the trigger to A."):
+     Zorua5?UI.T("选中图中的精灵球\n先即时存档再确认","Highlight the Poké Ball.\nSave a state first."):
      UI.T("停在最后一句对话\n点击自动确认领取","Wait at the final line.\nAuto confirm to receive.");
     return;
    }
@@ -2588,15 +3418,15 @@ public partial class Pilot {
      }
      if(ReleaseUnavailable4){
       run.Enabled=false;
-      guide.Text=ds.Reader.SinnohRoamer(ds.Bytes,data[Selected+2])==null?
+      guide.Text=ReleaseRecord4==null?
        UI.T("请先到目标地点\n核对等待画面","Go to the target.\nCheck the screen."):
        UI.T("已开始游走\n请读回即时存档","Already roaming.\nReload a state.");
       return;
      }
-     if(BirdRelease4&&left==0){
-      int extra=ds.Reader.BirdExtraAdvances(ds.Bytes,data[Selected+2],(uint)ds.Seed);
+     if((BirdRelease4||TowerRelease4)&&left==0){
+      int extra=TowerRelease4?ds.Reader.TowerExtraAdvances(ds.Bytes,data[Selected+2],(uint)ds.Seed):ds.Reader.BirdExtraAdvances(ds.Bytes,data[Selected+2],(uint)ds.Seed);
       if(extra!=0){
-       guide.Text=extra<0?UI.T("仅支持首次游走\n请检查存档","First release only.\nCheck your save."):
+       guide.Text=TowerRelease4?(extra<0?CryGuide4:String.Format(UI.T("路线重抽多过 {0} 帧\n请更换目标帧","{0} extra advances.\nPick a new frame."),extra)):extra<0?UI.T("仅支持首次游走\n请检查存档","First release only.\nCheck your save."):
         String.Format(UI.T("预计多过 {0} 帧\n读回对话前存档\n更换目标帧",extra==1?"1 extra advance\nReload before talk.\nPick a new frame.":"{0} extra advances\nReload before talk.\nPick a new frame."),extra);
        run.Enabled=false;return;
       }
@@ -2607,6 +3437,9 @@ public partial class Pilot {
     }
     if(GiftScene4){
      guide.Text=left>1000000?UI.T("已错过目标\n读档或重新检索","Target passed.\nReload or search."):
+      OakGift4&&left>4?String.Format(UI.T("查看球会过 4 帧\n再过 {0} 帧查看球\n留意 NPC 移动","Preview adds 4.\nAdvance {0} more,\nthen check ball."),left-4):
+      OakGift4&&left==4?UI.T("现在查看目标球\n选「是」后停下\n核对当前帧","Check the ball.\nChoose Yes, then\ncheck advances."):
+      OakGift4&&left>0?UI.T("查看球还需 4 帧\n请读档或换目标","Preview needs 4.\nReload or choose\nanother target."):
       left>0?UI.T("对话前先过帧\n留意 NPC 移动","Advance first.\nWatch NPCs."):GiftGuide4;
     }else if(!CryBattle4&&ds.Members[2]!="-"){
      live.Text+="\n"+UI.T("队伍已有宝可梦，请核对存档","Party not empty. Check the save.");
@@ -2617,17 +3450,29 @@ public partial class Pilot {
      run.Enabled=false;return;
     }
     bool outside=Machine4&&ds.Reader.InNewBarkTown(ds.Bytes);
+    if(!checkingChoice&&(left>1000000||outside&&left==0)){
+     retryField4=true;
+     if(RestartAction4){
+      game.Text=UI.T("按计划重启","Restart");
+      status.Text=MissedField4;
+     }
+    }
     if(Machine4&&labDoor4!=null&&starterPicture.Image!=(outside?labDoor4:staticImage))
      starterPicture.Image=outside?labDoor4:staticImage;
     if(Machine4&&(outside||data[Selected]>(uint)offset.Value)){
      guide.Text=left>1000000||outside&&left==0?UI.T("请读回门外即时存档\n提前进门再核对","Reload outside.\nEnter earlier."):
-      outside?UI.T("门外先即时存档\n等 NPC 过帧\n提前进门再核对","Save outside.\nWait for NPCs.\nEnter early."):
+      outside?UI.T("正对研究所大门\n进门后自动暂停\n请自行对话选球","Face the lab door.\nPause on entry.\nTalk and pick."):
       left>0?UI.T("屋内等待不过帧\n读回门外即时存档\n稍晚进门","No advances inside.\nReload outside.\nEnter later."):
       UI.T("面对机器，先即时存档\n自动确认只打开机器\n请自行选球","Save at machine.\nAuto confirm opens it.\nChoose a ball.");
     }
-    run.Enabled=!outside&&!checkingChoice&&left==0&&direction.SelectedIndex==0;
+    bool atDoor=outside&&left>0&&left<=1000000&&ds.Reader.JohtoPosition(ds.Bytes,60,684,394,0);
+    run.Enabled=!checkingChoice&&direction.SelectedIndex==Trigger4&&(atDoor||!outside&&left==0);
+    if(atDoor&&doorPlan4!=null&&doorPlan4==continue4&&DateTime.UtcNow<doorUntil4&&run.Enabled){
+     var plan=doorPlan4;int row=Selected;doorPlan4=null;
+     BeginInvoke((Action)(()=>{if(!IsDisposed&&continue4==plan&&Selected==row&&run.Enabled&&!Working&&Machine4&&ds.Read()&&ds.Reader.JohtoPosition(ds.Bytes,60,684,394,0))RunDoor4();}));
+    }
     live.Text+="\n"+(left>1000000?UI.T("请读回即时存档或重新选择时间","Reload a state or choose a new time."):
-     direction.SelectedIndex!=0?UI.T("请将触发按键改为 A","Set the trigger to A."):
+     direction.SelectedIndex!=Trigger4?UI.T("请核对触发按键","Check trigger key."):
      InputFrame4(left));
     return;
    }
@@ -2635,6 +3480,7 @@ public partial class Pilot {
    live.Text+="\n"+(!Five&&left<=1000000?InputFrame4(left):left==0?UI.T("可以确认","Ready"):left>1000000?UI.T("请检查 Seed 和帧数","Check seed and frame"):UI.T("剩余帧数  ","Advance by  ")+left);
   }
   readonly Library.AutoSound fieldSound=new Library.AutoSound();
+  string MissedField4 {get{return UI.T("已错过目标，读档或按计划重启","Missed target. Reload or restart.");}}
   void LockDs(bool busy){
    if(!busy)machineRun++;
    if(!busy&&Working&&run.Capture)run.Capture=false;
@@ -2744,7 +3590,11 @@ public partial class Pilot {
    return true;
   }
   bool GiftPrompt4(int[] actual,int[] expected){
+   if(SinjohGift4)return ds.Reader.SinjohChoice(ds.Bytes)==data[Selected+2]&&actual!=null&&expected!=null&&SameRegion(actual,expected,16,153,216,31,4);
+   if(GiftScene4&&version>=3&&query[2]==1)
+    return ds.Reader.ReadyForJohtoGift(ds.Bytes,data[Selected+2])&&actual!=null&&expected!=null&&SameRegion(actual,expected,16,153,216,31,4);
    if(GameCorner4&&ds.Reader.GameCornerPrize4(ds.Bytes)!=data[Selected+2])return false;
+   if(JohtoNpcGift4&&!ds.Reader.ReadyForJohtoGift(ds.Bytes,data[Selected+2]))return false;
    if(Bill4)return ds.Reader.BillReady4(ds.Bytes)&&actual!=null&&expected!=null&&SameRegion(actual,expected,16,153,216,31,4);
    if(Aide4)return ds.Reader.AidePrompt4(ds.Bytes)!=0;
    if(GiftScene4&&data[Selected+2]==490&&!ds.Reader.ManaphyPending4(ds.Bytes))return false;
@@ -2760,6 +3610,15 @@ public partial class Pilot {
    return true;
   }
   bool BattlePrompt4(int[] actual,int[] expected){
+   if(SurfBattle4)return ds.Reader.ReadyForSurfBattle(ds.Bytes,data[Selected+2]);
+   if(data[Selected+2]==143&&!ds.Reader.OnSnorlaxRoute(ds.Bytes))return false;
+   if(VermilionRelease4)return ReleaseRecord4=="-"&&AtGiftText4(actual,expected,7,data[Selected+2])&&SameRegion(actual,expected,77,36,86,86,8);
+   if(EonLegend4(data[Selected+2])&&!ds.Reader.InPewterEvent(ds.Bytes,data[Selected+2]))return false;
+   if(JohtoTowerOrIsland4(data[Selected+2])&&!ds.Reader.AtJohtoTowerOrIsland(ds.Bytes,data[Selected+2]))return false;
+   if(JohtoLegend4)return ds.Reader.ReadyForJohtoLegend(ds.Bytes,data[Selected+2]);
+   if(data[Selected+2]==101)return ds.Reader.ReadyForElectrode(ds.Bytes);
+   if(TowerRelease4)return ds.Reader.TowerReleaseReady(ds.Bytes);
+   if(FloorTrap4)return ds.Reader.ReadyForTrap(ds.Bytes,data[Selected+2]);
    // Darkrai's two lines of dots can also occur outside Newmoon Island.
    if(EventCry4(query[2],data[Selected+2])&&
       ds.Reader.PlatinumMap(ds.Bytes)!=(data[Selected+2]==491?321:274))return false;
@@ -2791,6 +3650,18 @@ public partial class Pilot {
      if(pixels[i+2]>180&&pixels[i+1]<90&&pixels[i]<90)red++;
    return red>2700;
   }
+  bool doorPrediction;
+  string[] PredictDoor4(uint seed){
+   var result=new string[3];
+   for(int i=0;i<3;i++){
+    uint low=NextSeed(seed),high=NextSeed(low),first=NextSeed(high);
+    seed=NextSeed(first);
+    uint pid=(low>>16)|(high&0xffff0000u);
+    uint iv=((first>>16)&32767)|(((seed>>16)&32767)<<15);
+    result[i]=(152+3*i)+" "+pid+" 5 "+iv;
+   }
+   return result;
+  }
   string[] machinePreview;
   uint machineSeed,machineOwner;
   int machineRun;
@@ -2804,7 +3675,24 @@ public partial class Pilot {
   }
   bool ShowMachinePreview(){
    int row=Selected;
-   if(!Machine4||ds.Id!=machineOwner||ds.Seed!=JumpDs(machineSeed,12,false)){
+   if(doorPrediction&&Machine4&&ds.Id==machineOwner&&ds.Seed==machineSeed&&ds.Reader.PartyCount4(ds.Bytes)==0){
+    rail.Index=2;run.Enabled=false;
+    guide.Text=UI.T("已进研究所\n继续对话并选球","Inside the lab.\nTalk to Elm and pick.");
+    var predicted=new string[3];
+    for(int i=0;i<3;i++){
+     uint value=uint.Parse(machinePreview[i].Split()[1]);
+     predicted[i]=names[151+3*i]+"  "+value.ToString("X8")+"  "+MachineShiny(value);
+    }
+    live.Text=String.Join("\n",predicted);
+    status.Text=MachineMatch(row)?UI.T("进门帧命中，以上为预测","Entry matched. Predicted results."):UI.T("预测与目标不符","Prediction differs from target.");
+    return true;
+   }
+   if(doorPrediction){
+    doorPrediction=false;
+    machinePreview=Machine4&&ds.Id==machineOwner&&ds.Seed==JumpDs(machineSeed,12,false)?
+     PartyReader.JohtoStarters(ds.Bytes,machineSeed,machineOwner):null;
+   }
+   if(machinePreview==null||!Machine4||ds.Id!=machineOwner||ds.Seed!=JumpDs(machineSeed,12,false)){
     machinePreview=null;
     status.Text="";
     UpdateChoice4();
@@ -2870,6 +3758,35 @@ public partial class Pilot {
     return SameRegion(actual,prompt,194,94,48,12,35)&&SameRegion(actual,prompt,194,116,48,12,35);
    }
   }
+  static int ReceiptEnd5(int[] pixels,int top){
+   for(int x=237;x>=12;x--)for(int y=top;y<top+15;y++)
+    if((pixels[y*256+x]&255)>160)return x;
+   return -1;
+  }
+  static bool ReceiptText5(int[] pixels,int[] expected){
+   if(pixels==null||expected==null||(pixels[159*256+9]&255)>40)return false;
+   if(ReceiptEnd5(expected,169)>=0)return SameRegion(pixels,expected,10,167,222,17,4);
+   // Single-line translations end with the species. Align the suffix
+   // independently of trainer name width, and never match an empty line.
+   int end=ReceiptEnd5(expected,152),actual=ReceiptEnd5(pixels,152);
+   if(end<80||actual<64||ReceiptEnd5(pixels,169)>=0)return false;
+   int width=Math.Min(end-51,actual-12),errors=0;
+   for(int y=152;y<167;y++)for(int i=0;i<width;i++)
+    if(Math.Abs((pixels[y*256+actual-i]&255)-(expected[y*256+end-i]&255))>15&&++errors>4)return false;
+   return true;
+  }
+  static bool ReceiptArrow5(int[] pixels){
+   // The white triangle bobs in the bottom right after the fanfare.
+   for(int y=173;y<=181;y++){
+    int white=0;
+    for(int dy=0;dy<5;dy++)for(int x=240;x<248;x++){
+     int p=pixels[(y+dy)*256+x];
+     if((p&255)>200&&((p>>8)&255)>200&&((p>>16)&255)>200)white++;
+    }
+    if(white>=24)return true;
+   }
+   return false;
+  }
   bool checkingChoice;
   async void CheckDsScene(){
    checkingChoice=true;
@@ -2879,19 +3796,47 @@ public partial class Pilot {
     // A released ball and the Yes prompt can have identical top screens.
     // The cursor must be sampled together with the starter.
     byte[] lower=BwChoice||Aide4?new byte[UpperPixels*4]:null;
-    var pixels=await ReadUpper(child,lower);
+    // The roaming lake sprite has no fixed screen position. Sample its live
+    // map object instead of waiting for a screenshot while NPCs advance.
+    bool lake=SurfBattle4;
+    var pixels=lake?null:await ReadUpper(child,lower);
     if(IsDisposed||row!=Selected||data!=rows||Working||child!=ds.Child||key!=StaticSceneKey()||
-       reverse||direction.SelectedIndex!=0||!CheckScreen||continue4!=null&&!continue4.Matched)return;
-    if(pixels==null){status.Text=UI.T("未读到等待画面，请检查模拟器版本或暂停状态","Cannot read the prompt. Check emulator version and pause state.");return;}
+       reverse||direction.SelectedIndex!=Trigger4||!CheckScreen||continue4!=null&&!continue4.Matched)return;
+    if(lake?!ds.Read():pixels==null){status.Text=UI.T("未读到等待画面，请检查模拟器版本或暂停状态","Cannot read the prompt. Check emulator version and pause state.");return;}
     var expected=TopPixels(Machine4?staticImage:starterPicture.Image);
     if(expected==null){status.Text=UI.T("缺少等待画面，未按 A","Missing reference. No input sent.");return;}
     if(BattleWarning4()!=null){status.Text=UI.T("请核对上方提示，未按 A","Check the guide. No input sent.");return;}
     if(CryBattle4&&(ReleaseUnavailable4||!BattlePrompt4(pixels,expected)||DsRecord(ds.Members[8])!=null)){
+     if(data[Selected+2]==131){status.Text=UI.T("请等拉普拉斯停在正前方，未按 A","Wait for Lapras in front. No input sent.");return;}
+     if(data[Selected+2]==130){status.Text=UI.T("请等暴鲤龙停在正前方，未按 A","Wait for Gyarados in front. No input sent.");return;}
+     if(JohtoLegend4){status.Text=UI.T("请在目标正下方面朝上，未按 A","Face up below it. No input sent.");return;}
+     if(data[Selected+2]==101){status.Text=UI.T("请在顽皮雷弹左侧朝右，未按 A","Face right beside Electrode. No input sent.");return;}
+     if(FloorTrap4){status.Text=UI.T("请核对站位和陷阱，未按键","Check position and trap. No input sent.");return;}
      status.Text=data[Selected+2]==479?UI.T("请停在敲电视的文字页，未按 A","Wait at the TV message. No input sent."):UI.T("请停在图中的叫声画面，未按 A","Wait at the pictured cry. No input sent.");return;
     }
-    if(GiftScene4&&(GameCorner4&&!ds.Read()||Aide4&&(!AideYes4(lower)||!ds.Read())||!GiftPrompt4(pixels,expected))){
+    if(GiftScene4&&((GameCorner4||SinjohGift4)&&!ds.Read()||Aide4&&(!AideYes4(lower)||!ds.Read())||!GiftPrompt4(pixels,expected))){
      status.Text=GameCorner4?UI.T("请核对兑换的宝可梦和对话，未按 A","Check the prize and dialogue. No input sent."):data[row+2]==440||Aide4?UI.T("请核对对话和「是」光标，未按 A","Check the prompt and Yes cursor. No input sent."):
       UI.T("请停在图中最后一句，未按 A","Check the last line. No input sent.");return;
+    }
+    if(GiftPrompt5&&Fossil5){
+     // The first line includes the trainer's name in Japanese. Match the
+     // species line and wait for the game to accept one A input.
+     var watch=Stopwatch.StartNew();
+     while(ReceiptText5(pixels,expected)&&!ReceiptArrow5(pixels)&&watch.ElapsedMilliseconds<8000){
+      await Task.Delay(45);
+      if(IsDisposed||child!=ds.Child||child.HasExited)return;
+      pixels=await ReadUpper(child,null);
+      if(IsDisposed||row!=Selected||data!=rows||Working||child!=ds.Child||key!=StaticSceneKey()||
+         reverse||direction.SelectedIndex!=0||!GiftPrompt5||!Fossil5)return;
+     }
+    }
+    if(GiftPrompt5&&Zorua5&&(!SameRegion(pixels,expected,48,27,160,29,4)||
+       !SameRegion(pixels,expected,58,60,30,30,4)||!SameRegion(pixels,expected,0,96,256,64,4))){
+     status.Text=UI.T("请选中图中的精灵球，未按 A","Highlight the Poké Ball. No input sent.");return;
+    }
+    if(GiftPrompt5&&!Zorua5&&(Fossil5?(!ReceiptText5(pixels,expected)||!ReceiptArrow5(pixels)):
+       !SameRegion(pixels,expected,12,153,220,31,4))){
+     status.Text=UI.T("请停在图中文字页，未按 A","Check the dialogue. No input sent.");return;
     }
     if(Machine4&&!AtMachine4(pixels,expected)){
      status.Text=UI.T("请停在机器前，未按 A","Stand in front of the machine. No input sent.");return;
@@ -2904,6 +3849,143 @@ public partial class Pilot {
    catch(IOException){if(!IsDisposed)status.Text=UI.T("未读到等待画面，未按 A","Waiting screen unavailable. No input sent.");}
    catch(UnauthorizedAccessException){if(!IsDisposed)status.Text=UI.T("未读到上屏，未按 A","Top screen unavailable. No input sent.");}
    finally{checkingChoice=false;if(!IsDisposed&&!Working)RefreshDs();}
+  }
+  ContinuePlan4 doorPlan4;
+  DateTime doorUntil4;
+  void DoorCheck4(){
+   if(IsDisposed||roamStop||Steps.IsDisposed)throw new OperationCanceledException();
+   if(!ds.Read()||ds.Id!=identity||ds.Reader.PartyCount4(ds.Bytes)!=0)
+    throw new IOException(UI.T("存档已变化","Save changed."));
+  }
+  async Task DoorStep4(RoamStates states,int key,int hold,int wait){
+   if(roamStop||IsDisposed)throw new OperationCanceledException();
+   if(hold>0)await states.Step(1u<<key,hold);
+   await states.Step(0,wait);
+   DoorCheck4();
+  }
+  async Task<bool> DriveDoor4(RoamStates states){
+   await states.Begin();await states.Pause();DoorCheck4();
+   if(!ds.Reader.JohtoPosition(ds.Bytes,60,684,394,0))return false;
+   await states.Save(false);
+   ulong goal=DsGoal();
+   uint left=Distance(goal);
+   var watch=Stopwatch.StartNew();
+   while(left>8&&left<=1000000){
+    if(watch.Elapsed.TotalSeconds>100)return false;
+    live.Text=LiveDs()+"\n"+InputFrame4(left);
+    await DoorStep4(states,0,0,(int)Math.Min(240u,Math.Max(1u,(left-8)*3)));
+    left=Distance(goal);
+   }
+   if(left==0||left>1000000||!ds.Reader.JohtoPosition(ds.Bytes,60,684,394,0))return false;
+   await states.Save(true);
+   int delay=0;
+   for(int attempt=0;attempt<12;attempt++){
+    if(attempt>0){await states.Load(true);DoorCheck4();}
+    if(delay>0)await DoorStep4(states,0,0,delay);
+    if(!ds.Reader.JohtoPosition(ds.Bytes,60,684,394,0))return false;
+    status.Text=UI.T("正在进门","Entering lab")+"  "+(attempt+1)+" / 12";
+    await DoorStep4(states,6,5,240);
+    if(!ds.Reader.JohtoPosition(ds.Bytes,61,4,14,0))return false;
+    left=Distance(goal);
+#if NDS_LAB
+    Console.WriteLine("Lab entry wait {0}, Seed {1:X8}, left {2}",delay,ds.Seed,left);
+#endif
+    if(left==0)break;
+    if(attempt==11)return false;
+    if(left>1000000){if(delay==0)return false;delay=Math.Max(0,delay-11);}
+    else delay+=Math.Min(80,(int)left*10+attempt+1);
+   }
+   machineOwner=ds.Id;machineSeed=(uint)ds.Seed;
+   machinePreview=PredictDoor4(machineSeed);
+   doorPrediction=true;
+#if NDS_LAB
+   Snapshot(await states.Screen(),401);
+#endif
+   return MachineMatch(Selected);
+  }
+  async void RunDoor4(){
+   if(Working||!Machine4||direction.SelectedIndex!=0||!ds.Read()||ds.Id!=identity)return;
+   doorPlan4=null;doorFailed4=false;roamBusy=true;roamStop=false;
+   bool hit=false;
+   string message=UI.T("未命中，请重试或按计划重启","Missed. Retry or restart.");
+   try{
+    LockDs(true);game.Enabled=false;run.Text=UI.T("停止","Stop");run.Enabled=true;
+    guide.Text=UI.T("自动过帧中\n请勿操作模拟器","Advancing.\nLeave controls idle.");
+    using(var states=new RoamStates(ds)){
+     hit=await DriveDoor4(states);
+     await states.Finish(hit);
+    }
+   }catch(OperationCanceledException){message=UI.T("已停止","Stopped");}
+   catch(Exception ex){message=ex.Message;hit=false;}
+   finally{
+    roamBusy=false;
+    if(!IsDisposed&&!Steps.IsDisposed){
+     doorFailed4=!hit;if(!hit){machinePreview=null;doorPrediction=false;}
+     ds.Read();LockDs(false);
+     if(!hit)status.Text=message;
+    }
+   }
+  }
+  string mushroomNotice5;
+  Process mushroomOwner5;
+  int mushroomRow5;
+  uint[] mushroomData5;
+  bool AtMushroom5(){
+   return Selected>=0&&ds.Id==identity&&DsRecord(ds.Members[8])==null&&ds.Reader.FacingMushroom5(ds.Bytes,(int)data[Selected+3]);
+  }
+  async void RunMushroom5(){
+   if(direction.SelectedIndex!=0||offset.Value!=0||!ds.Read()||!AtMushroom5())return;
+   mushroomNotice5=null;mushroomOwner5=ds.Child;mushroomRow5=Selected;mushroomData5=data;
+   bool hit=false;
+   string message=UI.T("未命中，已回退","Missed. Restored.");
+   roamBusy=true;roamStop=false;
+   try{
+    LockDs(true);game.Enabled=false;run.Text=UI.T("停止","Stop");run.Enabled=true;
+    ulong goal=DsGoal();
+    using(var states=new RoamStates(ds)){
+     await states.Begin();await states.Pause();await states.Save(false);
+     {
+      var timer=Stopwatch.StartNew();
+      while(!roamStop&&!IsDisposed&&timer.Elapsed.TotalSeconds<90&&ds.Read()&&AtMushroom5()){
+       uint left=Distance(goal);
+       if(left>1000000){
+        message=UI.T("已跳过目标，未按 A，已回退","Skipped target. No input. Restored.");
+        break;
+       }
+       if(left>0){
+        status.Text=UI.T("剩余帧数  ","Advance by  ")+left;
+        await states.Step(0,left>60?30:left>12?4:1);
+        continue;
+       }
+#if NDS_LAB
+       Console.WriteLine("Battle A {0:X16}",ds.Seed);
+#endif
+       await states.Step(1,3);
+       for(int i=0;i<30&&!roamStop&&!IsDisposed;i++){
+        await states.Step(0,10);
+        if(!ds.Read()||ds.Id!=identity)break;
+        string actual=DsRecord(ds.Members[8]);
+        if(actual==null)continue;
+        hit=actual==data[Selected+2]+" "+data[Selected+1]+" "+PartyIvs(data[Selected+5])&&
+            ds.Members[8].Split()[2]==data[Selected+3].ToString();
+        if(hit)verifiedDs=actual;
+        break;
+       }
+       break;
+      }
+     }
+     await states.Finish(hit);
+     if(roamStop&&!hit)message=UI.T("已停止，已回退","Stopped. Restored.");
+    }
+   }catch(Exception ex){message=ex.Message;hit=false;}
+   finally{
+    roamBusy=false;
+    if(!IsDisposed&&!Steps.IsDisposed){
+     mushroomNotice5=hit?null:message;
+     ds.Read();LockDs(false);
+     status.Text=hit?VerifiedText:message;
+    }
+   }
   }
   void SubmitDs(){
    if(roamBusy){roamStop=true;run.Enabled=false;return;}
@@ -2925,12 +4007,14 @@ public partial class Pilot {
    if(Working){LockDs(false);status.Text=UI.T("已停止","Stopped.");return;}
    if(Selected<0||ds.Child==null||ds.Child.HasExited||expectedBoot.HasValue&&bootMatched!=true)return;
    if(Roam5){RunRoam5();return;}
+   if(Mushroom5){RunMushroom5();return;}
+   if(Machine4&&ds.Reader.InNewBarkTown(ds.Bytes)){RunDoor4();return;}
    if(BwStarter&&autoSave.Checked){
     uint remaining=Distance(DsGoal());
     if(remaining>0&&remaining<=1000000){AdvanceBySaving(remaining);return;}
    }
    if(checkingChoice)return;
-   if(Starter5&&!BwChoice)return;
+   if(Starter5&&!BwChoice||(Fossil5||Zorua5)&&!GiftPrompt5)return;
    if(CheckScreen){CheckDsScene();return;}
    StartDsInput();
   }
@@ -2967,7 +4051,7 @@ public partial class Pilot {
    if(!ds.Read()||ds.Id!=identity||Distance(DsGoal())!=0||!CanReceive4()||(Gift5||Starter5)&&!CanReceive5()){
     LockDs(false);status.Text=UI.T("状态已变，未按键","State changed. Input cancelled.");return;
    }
-   if(ReleaseUnavailable4||BirdRelease4&&!ds.Reader.BirdSequenceReady(ds.Bytes,data[Selected+2],(uint)ds.Seed)){
+   if(CryBattle4&&JohtoLegend4&&!ds.Reader.ReadyForJohtoLegend(ds.Bytes,data[Selected+2])||SurfBattle4&&!ds.Reader.ReadyForSurfBattle(ds.Bytes,data[Selected+2])||CryBattle4&&data[Selected+2]==101&&!ds.Reader.ReadyForElectrode(ds.Bytes)||FloorTrap4&&(direction.SelectedIndex!=1||!ds.Reader.ReadyForTrap(ds.Bytes,data[Selected+2]))||TowerRelease4&&(direction.SelectedIndex!=3||ds.Reader.TowerExtraAdvances(ds.Bytes,data[Selected+2],(uint)ds.Seed)!=0)||ReleaseUnavailable4||BirdRelease4&&!ds.Reader.BirdSequenceReady(ds.Bytes,data[Selected+2],(uint)ds.Seed)){
     LockDs(false);status.Text=UI.T("状态已变，未按键","State changed. Input cancelled.");return;
    }
    if(CryBattle4&&DsRecord(ds.Members[8])!=null){
@@ -3012,7 +4096,7 @@ public partial class Pilot {
    int job=++machineRun;
    var child=ds.Child;
    bool machine=Machine4;
-   if(machine){machineSeed=(uint)ds.Seed;machineOwner=ds.Id;machinePreview=null;}
+   if(machine){machineSeed=(uint)ds.Seed;machineOwner=ds.Id;machinePreview=null;doorPrediction=false;}
    if(Gift5||Starter5){
     giftQuery5=query;giftRow5=Selected;giftOwner5=ds.Id;giftCount5=ds.Reader.PartyCount5(ds.Bytes);
    }
@@ -3027,7 +4111,7 @@ public partial class Pilot {
    }
    try{
 #if NDS_LAB
-    Console.WriteLine("Sent A at {0:X8} waiting={1} party before={2}",ds.Seed,waiting,ds.Members[2]);
+    Console.WriteLine("Sent "+(TowerRelease4?"Left":FloorTrap4?"Up":"A")+" at {0:X8} waiting={1} party before={2}",ds.Seed,waiting,ds.Members[2]);
 #endif
     verifyBy=DateTime.UtcNow.AddSeconds(60);
     status.Text=UI.T("已按键，等待结果","Waiting for the outcome.");rail.Index=2;
@@ -3109,7 +4193,7 @@ public partial class Pilot {
     int packed=PartyIvs(data[j+5]);
     if(CryBattle4&&record!=dexId+" "+pid+" "+packed){
      LockDs(false);
-     status.Text=SinnohRelease4?UI.T("未命中，请读回游走前即时存档","Missed. Reload before release."):UI.T("未命中，请读回战斗前即时存档","Missed. Reload before battle.");
+     status.Text=RoamerRelease4?UI.T("未命中，请读回游走前即时存档","Missed. Reload before release."):UI.T("未命中，请读回战斗前即时存档","Missed. Reload before battle.");
      return;
     }
     if((Gift5||Starter5)&&i<8&&record.StartsWith(dexId+" ")){
@@ -3119,7 +4203,7 @@ public partial class Pilot {
      int shinyType=ShinyType(actualPid,trainer);
      if(actualPid==pid&&trainer==ds.Id){
       bool exact=packed.ToString()==fields[3];
-      if(Starter5&&exact)verifiedDs=record;
+      if(exact)verifiedDs=record;
       LockDs(false);
       if(exact)fieldSound.Hit(this,ds.Code,pilot.Home.DsChannel);
       return;

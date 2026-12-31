@@ -188,9 +188,9 @@ foreach($id in 'AXVJ','AXPJ','BPEJ','BPRJ','BPGJ'){
  }
  $w.Dispose()
 }
-foreach($id in 'GC6J','GXXJ'){
+foreach($id in 'GC6J','GC6E','GXXJ'){
  foreach($spot in $false,$true){
-  if($spot -and $id -eq 'GC6J'){continue}
+  if($spot -and $id -in 'GC6J','GC6E'){continue}
   $cube=[Activator]::CreateInstance($a.GetType('Pilot+CubeSession'))
   $cube.GetType().GetField('Code',$f).SetValue($cube,$id)
   $cube.GetType().GetField('Spot',$f).SetValue($cube,$spot)
@@ -200,12 +200,12 @@ foreach($id in 'GC6J','GXXJ'){
    $category=$type.GetField('terrain',$f).GetValue($window)
    $species=$type.GetField('species',$f).GetValue($window)
    if($type.GetField("count",$f).GetValue($window).Value -ne 1000000){throw "GC range $id"}
-   $counts=if($id -eq 'GC6J'){@(48,1,8,23,18,2,8)}else{@(21,1,69)}
+   $counts=if($id -eq 'GC6J'){@(48,1,8,23,19,2,8)}elseif($id -eq 'GC6E'){@(48,1,8,20,19,2,8)}else{@(21,1,69)}
    foreach($i in (0..($counts.Count-1))+@(0)){
     $category.SelectedIndex=$i
-    if($id -eq 'GC6J'){
+    if($id -in 'GC6J','GC6E'){
      $dexIds=$type.GetField('dex',$f).GetValue($window)
-     $expected=@{3='156,175,179,185,190,192,198,205,206,207,212,214,215,217,221,225,227,234,235,237,241,244,245';4='153,156,159,162,164,166,168,180,188,195,200,210,211,218,243,307,329,333';5='193,223';6='213,226,229,248,296,357,359,376'}
+     $expected=@{3='156,175,179,185,190,192,198,205,206,207,212,214,215,217,221,225,227,234,235,237,241,244,245';4='153,156,159,162,164,166,168,176,180,188,195,200,210,211,218,243,307,329,333';5='193,223';6='213,226,229,248,296,357,359,376'}
      if($dexIds -contains 156){
       $species.SelectedIndex=[array]::IndexOf([int[]]$dexIds,156)
       $roomStarter=$type.GetField('returnStarter',$f)
@@ -228,7 +228,8 @@ foreach($id in 'GC6J','GXXJ'){
       if($i -ne 3 -and $type.GetProperty('StillQuilava',$f).GetValue($window)){throw "GC story $i"}
      }
      if($i -ge 3){
-      if($i -eq 3 -and ($dexIds -join ',') -ne '156,206,185,237,244,245,207,215,221,234,190,198,205,192,225,214,227,241,235,217,179,175,212'){throw 'GC story order'}
+      if($id -eq 'GC6E'){$expected[3]='156,185,190,192,198,205,206,207,214,215,217,221,225,227,234,235,237,241,244,245'}
+      if($i -eq 3 -and (@($dexIds | Where-Object {$_ -notin 179,175,212}) -join ',') -ne '156,206,185,237,244,245,207,215,221,234,190,198,205,192,225,214,227,241,235,217'){throw 'GC story order'}
       if((@($dexIds | Sort-Object) -join ',') -ne $expected[$i]){throw "GC group $i"}
       for($j=0;$j -lt $dexIds.Count;$j++){
        $species.SelectedIndex=$j
@@ -242,6 +243,8 @@ foreach($id in 'GC6J','GXXJ'){
         $hint=$type.GetField('guide',$f).GetValue($window).Text
         if($hint -notmatch 'Highlight Pok\u00e9mon|\u5149\u6807'){throw "GC menu hint $j"}
        }
+       $picture=$type.GetField('scent',$f).GetValue($window).Image
+       if($picture -and $picture.Width/$picture.Height -gt 1.4){throw "GC widescreen guide $i $j"}
        if(!$type.GetField("scent",$f).GetValue($window).Image){throw "GC guide $i $j"}
        $native=$type.GetProperty('CubeCategory' ,$f).GetValue($window)
        if($native -ne [int]($dexIds[$j] -in 175,179,198,207,212,214,217,296)){throw "GC template $i $j"}
@@ -251,7 +254,7 @@ foreach($id in 'GC6J','GXXJ'){
     if($species.Items.Count -ne $counts[$i] -or ($species.Items -match '#[0-9]')){throw "GC species list $id $i"}
     if($i -eq 1 -and $type.GetField('dex',$f).GetValue($window)[0] -ne 385){throw "Channel $id"}
    }
-   if($id -eq 'GC6J' -and $type.GetField('nextBird',$f).GetValue($window).Parent -ne $type.GetField('Steps',$f).GetValue($window)){throw 'Swablu automation panel'}
+   if($id -in 'GC6J','GC6E' -and $type.GetField('nextBird',$f).GetValue($window).Parent -ne $type.GetField('Steps',$f).GetValue($window)){throw 'Swablu automation panel'}
   }
   $factory=$type.GetMethod('CreateLookup',[Reflection.BindingFlags]'Static,NonPublic')
   $form=$factory.Invoke($null,@($window,$id.Substring(0,3),$window))
@@ -259,7 +262,7 @@ foreach($id in 'GC6J','GXXJ'){
    $picker=$form.Controls['LookupSpecies']
    $resultList=$form.Controls['LookupResults']
    $null=$resultList.Handle
-   $set=if($spot){@(27,207,328,187,231,283,41,304,194)}elseif($id -eq 'GC6J'){@(197,196,296,250)}else{@(133,149,363,273,152)}
+   $set=if($spot){@(27,207,328,187,231,283,41,304,194)}elseif($id -in 'GC6J','GC6E'){@(197,196,296,250)}else{@(133,149,363,273,152)}
    foreach($wanted in $set){
     $picker.SelectedIndex=$wanted-1
     [Windows.Forms.Control].GetMethod('OnClick',$f).Invoke($form.AcceptButton,@([EventArgs]::Empty))
@@ -280,7 +283,7 @@ foreach($id in 'GC6J','GXXJ'){
     [Windows.Forms.Control].GetMethod('OnClick',$f).Invoke($form.AcceptButton,@([EventArgs]::Empty))
     if($form.Controls['LookupApply'].Enabled -or !$resultList.Items.Count -or $resultList.Items[0].Tag){throw "GC wrong mode"}
    }
-   $noTemplate=if($id -eq 'GC6J'){@(311)}else{@(239,307,213,246)}
+   $noTemplate=if($id -in 'GC6J','GC6E'){@(311)}else{@(239,307,213,246)}
    foreach($wanted in $noTemplate){
     $picker.SelectedIndex=$wanted-1
     [Windows.Forms.Control].GetMethod('OnClick',$f).Invoke($form.AcceptButton,@([EventArgs]::Empty))
@@ -293,7 +296,7 @@ foreach($id in 'GC6J','GXXJ'){
    if($type.GetField('dex',$f).GetValue($window)[$index] -ne $set[0]){throw "GC action $id"}
   }finally{$form.Dispose()}
   if($spot){Check-DexApply $window 194 1 0;Check-DexApply $window 149 0 0}
-  elseif($id -eq 'GC6J'){Check-DexApply $window 296 1 0;Check-DexApply $window 311 0 0}
+  elseif($id -in 'GC6J','GC6E'){Check-DexApply $window 296 1 0;Check-DexApply $window 311 0 0}
   else{foreach($choice in 0..2){Check-DexApply $window 273 3 $choice}}
   Check-Modes $window
  }

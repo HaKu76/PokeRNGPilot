@@ -209,6 +209,9 @@ def main():
     args = parser.parse_args()
     battery = args.save.read_bytes()
     require(hashlib.sha256(battery).hexdigest()==BATTERY, "Wrong HAKU save")
+    for base in (0, 0x26000):
+        require(battery[base+0x19404:base+0x1940e] == "ＨＡＫＵ".encode("utf-16-le") + bytes((255, 255)),
+                "Expected HAKU in both trainer blocks")
     dll = ct.CDLL(str(DIST / "pilot_pf3.dll"))
     LAB.mkdir(parents=True, exist_ok=True)
     for code in args.codes:
@@ -225,6 +228,7 @@ def main():
                 target.mkdir(exist_ok=True)
                 old = verified.get(f"{code}/static-{rev}-0-{i}-{495+3*i}")
                 if (args.resume and old and old.get("jit")==args.jit and (target / "yes.png").exists()
+                        and hashlib.sha256((target / "yes.png").read_bytes()).hexdigest()==old["screenshot_sha256"]
                         and (not args.pilot or (old.get("rollback")=="slot8" and (target/"pilot.log").is_file()
                              and "Passed. Paused at tick " in (target/"pilot.log").read_text("utf-8-sig")))):
                     verify_scene(dll, 7 if code[2]=="E" else 8, (0,0,0,i,495+3*i,5,0,0), old, target / "yes.png")

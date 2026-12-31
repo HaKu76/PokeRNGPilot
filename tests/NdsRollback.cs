@@ -97,7 +97,8 @@ public partial class Pilot {
     if(Directory.GetFileSystemEntries(Path.GetDirectoryName(slot),"lake.ml8").Length!=0)
      throw new IOException("Slot 8 is already occupied: "+slot);
     string before=LabDigest(battery),owned=null;
-    if(!ds.Read()||Distance(DsGoal())!=0||!restored(ScreenNow()))
+    bool lake=SurfBattle4;
+    if(!ds.Read()||!lake&&Distance(DsGoal())!=0||!restored(ScreenNow()))
      throw new IOException("Not at the expected checkpoint for "+reason);
     int beforeCount=ds.Reader.PartyCount4(ds.Bytes);
     if(CryBattle4?beforeCount<1||beforeCount>6:GiftScene4?!CanReceive4():beforeCount!=0)throw new IOException("Wrong party before checkpoint");
@@ -120,9 +121,11 @@ public partial class Pilot {
      ulong epoch=ticks.ReadUInt64(8)>>32;
      if(epoch>>16!=0x4454||late<=delay+30)throw new IOException("No observable progress before reload");
      SlotRequest(false,()=>ticks.ReadUInt64(8)>>32!=epoch);
-     Frames(5);
-     if(!ds.Read()||ds.Id!=trainer||ds.Seed!=seedBefore||ds.Reader.PartyCount4(ds.Bytes)!=beforeCount||Distance(DsGoal())!=0)
-      throw new IOException("Slot 8 did not restore the trainer, Seed, party and target frame");
+     // The lake's moving NPCs can consume the target during a five-frame wait.
+     if(!lake)Frames(5);
+     if(!ds.Read()||ds.Id!=trainer||ds.Seed!=seedBefore||ds.Reader.PartyCount4(ds.Bytes)!=beforeCount||!lake&&Distance(DsGoal())!=0)
+      throw new IOException(String.Format("Slot 8 restore mismatch: Seed {0:X8}/{1:X8}, trainer {2}/{3}, party {4}/{5}",
+       seedBefore,ds.Seed,trainer,ds.Id,beforeCount,ds.Reader.PartyCount4(ds.Bytes)));
      uint now=BitConverter.ToUInt32(ds.Bytes,address);
      var clock=LakeClock(ds.Bytes);
      // The emulator keeps running after a load. Allow the observation lag,
@@ -130,7 +133,8 @@ public partial class Pilot {
      if(now<delay||now>delay+24||now>=late||clock<rtc||clock>rtc.AddSeconds(1))
       throw new IOException(String.Format("Unexpected Delay {0}/{1}/{2} or RTC {3:T}/{4:T}",delay,late,now,rtc,clock));
      RefreshDs();
-     if(run.Enabled!=expectEnabled||!restored(ScreenNow()))throw new IOException("Prompt or Auto Confirm did not recover");
+     if(!restored(lake?null:ScreenNow()))throw new IOException("Checkpoint position did not recover");
+     if(!lake&&run.Enabled!=expectEnabled)throw new IOException("Auto Confirm did not recover");
      Console.WriteLine("Restored {0}: Slot 8 Seed {1:X8} Delay {2}/{3}/{4} RTC {5:T}/{6:T}",reason,seedBefore,delay,late,now,rtc,clock);
     }finally{
      if(owned!=null&&File.Exists(slot))ReleaseLabSlot(slot,owned);

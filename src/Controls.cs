@@ -70,6 +70,7 @@ public partial class Pilot {
    (k>=Keys.OemSemicolon&&k<=Keys.OemQuestion)||k==Keys.OemOpenBrackets||k==Keys.OemCloseBrackets;
  }
  static string AlertFile{get{return Path.Combine(root,"automation-alerts.txt");}}
+ internal static bool PauseOnHit{get{return Alerts().PadRight(6,'1')[5]!='0';}}
  internal static bool PauseOnRead{get{return Alerts().PadRight(5,'1')[4]!='0';}}
  // Only explicit reads enter here. The emulator consumes the request after
  // publishing its final frame, so refresh before copying calculator inputs.
@@ -110,13 +111,46 @@ public partial class Pilot {
   return await PauseForRead(owner,session,()=>{if(session==bridgeDir&&NativeRunning)BridgeTick(null,EventArgs.Empty);})&&session==bridgeDir&&NativeRunning;
  }
  static readonly string HitWave=Path.Combine(root,"hit.wav");
- static readonly System.Media.SoundPlayer hitPlayer=new System.Media.SoundPlayer(HitWave);
- internal static void PlayHit(){
-  if(File.Exists(HitWave)){
-   try{hitPlayer.Load();hitPlayer.Play();return;}
+ static readonly System.Media.SoundPlayer hitPlayer=new System.Media.SoundPlayer();
+ static string HitChoiceFile{get{return Path.Combine(root,"hit-sound.txt");}}
+ static string HitChoice(){
+  try{if(File.Exists(HitChoiceFile)){
+   string file=File.ReadAllText(HitChoiceFile).Trim();
+   if(file!="!"&&file.Length>0){
+    string choice=GenerationSound(file);
+    if(File.Exists(choice))return choice;
+   }
+  }}
+  catch(IOException){}catch(UnauthorizedAccessException){}
+  if(File.Exists(HitWave))return HitWave;
+  var files=SoundFiles();
+  return files.Length==0?"":files[0];
+ }
+ static string GenerationSound(string file){
+  string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"sounds");
+  if(!String.Equals(Path.GetDirectoryName(file),folder,StringComparison.OrdinalIgnoreCase))return file;
+  switch(Path.GetFileName(file).ToLowerInvariant()){
+   case "fire red.wav":case "leaf green.wav":return HitWave;
+   case "diamond.wav":case "pearl.wav":case "heartgold.wav":case "soulsilver.wav":return Path.Combine(folder,"Platinum.wav");
+   case "black.wav":case "white.wav":case "white version 2.wav":return Path.Combine(folder,"Black Version 2.wav");
+   default:return file;
+  }
+ }
+ static string[] SoundFiles(){
+  try{
+   var files=Directory.GetFiles(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"sounds"),"*.wav");
+   files=Array.FindAll(files,f=>GenerationSound(f)==f);
+   Array.Sort(files,StringComparer.OrdinalIgnoreCase);
+   return files;
+  }catch(IOException){}catch(UnauthorizedAccessException){}
+  return new string[0];
+ }
+ internal static void PlayHit(){PlayHit(HitChoice());}
+ static void PlayHit(string file){
+  if(File.Exists(file)){
+   try{hitPlayer.SoundLocation=file;hitPlayer.Load();hitPlayer.Play();return;}
    catch(IOException){}catch(InvalidOperationException){}catch(TimeoutException){}catch(UnauthorizedAccessException){}
   }
-  System.Media.SystemSounds.Asterisk.Play();
  }
  internal static string Alerts(){
   try{if(File.Exists(AlertFile))return File.ReadAllText(AlertFile).Trim();}catch(IOException){}catch(UnauthorizedAccessException){}
@@ -141,7 +175,14 @@ public partial class Pilot {
    var box=new GroupBox{Text=title};box.SetBounds(14,y,410,height);page.Controls.Add(box);return box;
   }
   public readonly CheckBox quiet=new CheckBox(),sound=new CheckBox(),popup=new CheckBox(),notice=new CheckBox();
-  public readonly CheckBox pauseRead=new CheckBox();
+  public readonly CheckBox pauseRead=new CheckBox(),pauseHit=new CheckBox();
+  readonly ComboBox tones=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+  readonly List<string> paths=new List<string>();
+  public string Tone{get{return tones.SelectedIndex<0?"":paths[tones.SelectedIndex];}}
+  void AddTone(string label,string path){
+   if(paths.Contains(path))return;
+   paths.Add(path);tones.Items.Add(label);
+  }
   public Keys[] map;
   public readonly ComboBox shot=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
   Button[] buttons=new Button[14];int pending=-1;
@@ -214,8 +255,10 @@ public partial class Pilot {
     pauseRead.Text=UI.T("读取游戏时自动暂停","Pause when reading game data");
     pauseRead.Checked=PauseOnRead;pauseRead.SetBounds(16,26,376,30);reading.Controls.Add(pauseRead);
     var audio=Section(automation,UI.T("自动过帧","Automatic advances"),92,70);
-    var hits=Section(automation,UI.T("击中目标后","On hit"),172,158);
-    var ngc=Section(logs,"NGC · Dolphin",12,202);
+    var hits=Section(automation,UI.T("击中目标后","On hit"),164,188);
+    pauseHit.Text=UI.T("自动暂停","Pause automatically");
+    pauseHit.Checked=PauseOnHit;pauseHit.SetBounds(16,23,378,28);hits.Controls.Add(pauseHit);
+    var ngc=Section(logs,"NGC (Dolphin)",12,202);
     ngcLog.Text=UI.T("记录自动确认日志","Log automatic confirmation");
     ngcLog.Checked=File.Exists(NgcLogFlag);ngcLog.SetBounds(16,28,378,32);ngc.Controls.Add(ngcLog);
     var note=new Label{Text=UI.T("复现问题前开启并保存。关闭后保留已有日志。","Enable and save before reproducing an issue. Disabling keeps the existing log.")+"\nlogs\\ngc-auto.log",ForeColor=Color.DimGray};
@@ -232,12 +275,36 @@ public partial class Pilot {
     int i=0;
     foreach(var check in new[]{quiet,sound,popup,notice}){
      check.Text=new[]{UI.T("静音","Mute"),UI.T("播放提示音","Play a sound"),UI.T("显示 Windows 通知","Show a Windows notification"),UI.T("显示应用提示窗","Show an in-app alert")}[i];
-     check.Checked=flags[i]=='1';check.SetBounds(16,28+38*Math.Max(0,i-1),check==sound?254:376,30);
+     check.Checked=flags[i]=='1';check.SetBounds(16,i==0?26:53+(i-1)*32,check==sound?135:378,29);
      (i++==0?audio:hits).Controls.Add(check);
     }
     var preview=new Button{Text=UI.T("试听","Preview")};
-    preview.SetBounds(290,sound.Top,104,30);
-    preview.Click+=(s,e)=>PlayHit();
+    if(File.Exists(HitWave))AddTone(UI.T("三代异色（绿宝石）","Gen 3 (Emerald)"),HitWave);
+    var sounds=new List<string>(SoundFiles());
+    foreach(string title in new[]{"Platinum","Black Version 2"}){
+     string file=sounds.Find(f=>String.Equals(Path.GetFileNameWithoutExtension(f),title,StringComparison.OrdinalIgnoreCase));
+     if(file==null)continue;
+     AddTone(title=="Platinum"?UI.T("四代异色（白金）","Gen 4 (Platinum)"):UI.T("五代异色（黑 2）","Gen 5 (Black 2)"),file);
+     sounds.Remove(file);
+    }
+    foreach(string file in sounds)AddTone(Path.GetFileNameWithoutExtension(file),file);
+    string saved=HitChoice();
+    if(File.Exists(saved))AddTone(Path.GetFileNameWithoutExtension(saved),saved);
+    tones.SelectedIndexChanged+=(s,e)=>preview.Enabled=tones.SelectedIndex>=0;
+    preview.Enabled=false;
+    if(paths.Count>0)tones.SelectedIndex=Math.Max(0,paths.IndexOf(saved));
+    tones.SetBounds(151,53,172,30);hits.Controls.Add(tones);
+    preview.SetBounds(330,52,64,30);
+    preview.Click+=(s,e)=>PlayHit(Tone);
+    var choose=new Button{Text=UI.T("选择 WAV 文件…","Choose WAV file…")};
+    choose.SetBounds(16,148,378,30);hits.Controls.Add(choose);
+    choose.Click+=(s,e)=>{
+     using(var dlg=new OpenFileDialog{Filter="WAV (*.wav)|*.wav",RestoreDirectory=true}){
+      if(dlg.ShowDialog(this)!=DialogResult.OK)return;
+      AddTone(Path.GetFileNameWithoutExtension(dlg.FileName),dlg.FileName);
+      tones.SelectedIndex=paths.IndexOf(dlg.FileName);
+     }
+    };
     hits.Controls.Add(preview);
    }
    Sync();
@@ -268,7 +335,8 @@ public partial class Pilot {
      PrepareLogFolder();
      Atomic(NgcLogFlag,new byte[]{49});
     }else if(File.Exists(NgcLogFlag))File.Delete(NgcLogFlag);
-    Atomic(AlertFile,System.Text.Encoding.ASCII.GetBytes((dialog.quiet.Checked?"1":"0")+(dialog.sound.Checked?"1":"0")+(dialog.popup.Checked?"1":"0")+(dialog.notice.Checked?"1":"0")+(dialog.pauseRead.Checked?"1":"0")));
+    Atomic(AlertFile,System.Text.Encoding.ASCII.GetBytes((dialog.quiet.Checked?"1":"0")+(dialog.sound.Checked?"1":"0")+(dialog.popup.Checked?"1":"0")+(dialog.notice.Checked?"1":"0")+(dialog.pauseRead.Checked?"1":"0")+(dialog.pauseHit.Checked?"1":"0")));
+    Atomic(HitChoiceFile,System.Text.Encoding.UTF8.GetBytes(dialog.Tone));
     Atomic(ShotFile,System.Text.Encoding.ASCII.GetBytes(dialog.shot.Text));
     Atomic(SharedFile,System.Text.Encoding.UTF8.GetBytes(string.Join(",",dialog.map)));
     LoadSharedKeys(dialog.map);

@@ -547,7 +547,7 @@ public sealed partial class Library:Form {
    generation.SelectedIndexChanged+=(o,e)=>{
     groups.Clear();game.Items.Clear();
     foreach(string k in available.Where(k=>Generation(k)==generations[generation.SelectedIndex])){
-     groups.Add(k);game.Items.Add(GameName(k)+(Generation(k)==3?"  ·  "+(Platform(k)=="GC"?"NGC":Platform(k)):""));
+     groups.Add(k);game.Items.Add(GameName(k)+(Generation(k)==3?UI.T("（"," (")+(Platform(k)=="GC"?"NGC":Platform(k))+UI.T("）",")"):""));
     }
     game.SelectedIndex=Math.Max(0,groups.FindIndex(k=>initial!=null&&initial.StartsWith(k)));
    };
@@ -726,7 +726,7 @@ public sealed partial class Library:Form {
   Process game;
   public void Hit(Form owner,string code,string channel){
    Dispose();
-   if(!string.IsNullOrEmpty(channel)){
+   if(Pilot.PauseOnHit&&!string.IsNullOrEmpty(channel)){
     try{File.WriteAllText(channel+".pause","1");}catch(IOException){}catch(UnauthorizedAccessException){}
    }
    NotifyHit(owner,GameName(code.Substring(0,3)));
@@ -809,7 +809,9 @@ public sealed partial class Library:Form {
      }
     }
     }
-    bool shown=monitor!=null&&!monitor.IsDisposed&&monitor.Game==child&&monitor.Visible;
+    bool? embedded=ctr?null:pilot.EmbeddedCubeParty(path);
+    if(embedded.HasValue)CloseConsole(child);
+    bool shown=embedded??(monitor!=null&&!monitor.IsDisposed&&monitor.Game==child&&monitor.Visible);
     if(shown!=File.Exists(visible)){
      if(shown)File.WriteAllText(visible,"1");else File.Delete(visible);
     }
@@ -817,7 +819,8 @@ public sealed partial class Library:Form {
     string action=File.ReadAllText(request);
     File.Delete(request);
     if(action=="party"){
-     if(shown)monitor.Close();else ShowConsole();
+     if(embedded.HasValue)pilot.EmbeddedCubeParty(path,!shown);
+     else if(shown)monitor.Close();else ShowConsole();
     }else if(ctr){
      if(action=="timefinder"&&CtrTimeFinder.Supports(GroupOf(path)))OpenCtrFinder(path);
     }else if(action=="ids")RubyPairs(path);
@@ -835,7 +838,11 @@ public sealed partial class Library:Form {
  }
  void OpenDolphinField(string path,bool spot){
   if(external==null||active!=path||dolphinFolder==null)return;
+  CloseConsole(external);
   pilot.OpenCube(new Pilot.CubeSession{Child=external,Spot=spot,Path=path,Code=codes[path],Directory=dolphinFolder,UserFolder=dolphinUser,Revision=revisions[path]});
+ }
+ void CloseConsole(Process child){
+  if(monitor!=null&&!monitor.IsDisposed&&monitor.Game==child)monitor.Close();
  }
  void OpenMonitor(Process process,string code,string platform,string folder){
   if(monitor==null||monitor.IsDisposed||monitor.Game!=process){
@@ -844,6 +851,9 @@ public sealed partial class Library:Form {
   }else{monitor.WindowState=FormWindowState.Normal;monitor.Activate();}
  }
  void ShowConsole(){
+  if(active!=null&&dolphinFolder!=null&&pilot.EmbeddedCubeParty(active,true).HasValue){
+   CloseConsole(external);return;
+  }
   if(external!=null&&!external.HasExited&&active!=null)
    OpenMonitor(external,codes[active],Platform(GroupOf(active)),dolphinFolder);
  }
@@ -1388,7 +1398,7 @@ public sealed partial class Library:Form {
     if(last!=null)y+=20;
    last=row.Item1;heading(last);
    }
-   var item=new LinkLabel{Name="project",Text=row.Item2+(row.Item2==row.Item3?"":"   ·   "+row.Item3),Tag=row.Item4,AutoSize=true,
+   var item=new LinkLabel{Name="project",Text=row.Item2+(row.Item2==row.Item3?"":"  "+row.Item3),Tag=row.Item4,AutoSize=true,
     ForeColor=muted,LinkColor=ink,ActiveLinkColor=accent,LinkBehavior=LinkBehavior.HoverUnderline,Location=new Point(6,y)};
    item.LinkArea=new LinkArea(0,row.Item2.Length);
    item.LinkClicked+=(o,e)=>open((string)item.Tag);
@@ -1640,6 +1650,7 @@ public sealed partial class Library:Form {
  }
  internal void RubyPairs(string path){
   bool gc=Platform(GroupOf(path))=="GC";
+  if(gc&&active==path)CloseConsole(external);
   Func<Process> child=()=>active!=path?null:gc?external:pilot.native;
   pilot.ShowPairs(codes[path],path,clock=>{
    if(active==null){

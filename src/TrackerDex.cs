@@ -91,45 +91,6 @@ public partial class Pilot {
    if(index<0)info.levels.Insert(~index,level);
    info.count++;
   }
-  void AddWild(int map,int dex,int level,uint pid,uint iv,bool fromFile){
-   StoreWild(map,dex,level,pid,iv,fromFile,null);
-  }
-  void StoreWild(int map,int dex,int level,uint pid,uint iv,bool fromFile,string method){
-   if(!HasRouteLocation||map<0||map>65535||dex<1||dex>species.Length||level<1||level>100||iv>0x3fffffff)return;
-   string line="W\t"+gameGroup+"\t"+map+"\t"+dex+"\t"+level+"\t"+pid+"\t"+iv;
-   // A legacy sighting may acquire a method later. Replace its bare row
-   // without counting it twice, but retain distinct rods for the same PID/IVs.
-   bool first=wildIdentities.Add(line),upgrade=false;
-   if(!String.IsNullOrEmpty(method)&&GbaTracker&&method.Length<=64){
-    method=method.Replace(" · 丑丑鱼钓点",FeebasSuffix);
-    upgrade=wildLog.Contains(line);
-    if(upgrade)wildLog.Remove(line);
-    line+="\t"+method;
-   }else{
-    if(!first)return;
-    method=null;
-   }
-   if(wildLog.Contains(line))return;
-   wildLog.Add(line,null);
-   SortedDictionary<int,WildSightings> group;
-   if(!wildByMap.TryGetValue(map,out group))wildByMap[map]=group=new SortedDictionary<int,WildSightings>();
-   if(!upgrade)CountSighting(group,dex,level);
-   if(method!=null)CountSighting(MethodSightings(map,method,true),dex,level);
-   previewRoute=0;
-   if(!fromFile)AppendRecord(line);
-  }
-  void ReadWild(string[] fields){
-   int map,dex,level;uint pid,iv;
-   if((fields.Length==7||fields.Length==8&&GbaTracker)&&fields[1]==gameGroup&&int.TryParse(fields[2],out map)&&int.TryParse(fields[3],out dex)&&
-    int.TryParse(fields[4],out level)&&uint.TryParse(fields[5],out pid)&&uint.TryParse(fields[6],out iv))
-    StoreWild(map,dex,level,pid,iv,true,fields.Length==8?fields[7]:null);
-  }
-  void TrackWild(long[] mon){
-   if(mon==null||currentRoute<=0||recordFile==null||mon[3]<0)return;
-   int dex=int.Parse(stats[mon[0]-1].Split()[0]);
-   StoreWild(EncounterMap(routes[currentRoute-1]),dex,(int)mon[2],(uint)mon[1],(uint)mon[3],false,
-    GbaTracker?WildRouteMethod(dex,(int)mon[2]):null);
-  }
   string BattleRouteMethod(){
    if(!GbaTracker||!showRoute||rotation==0||catchState==null||opposingTrainer!=0||slots[6]==null||!StageView)return null;
    var foe=slots[6];
@@ -310,15 +271,13 @@ public partial class Pilot {
       text(row.detail,split,y+2,w-split-9,ink,true);
      }
      if(routeCards.Count>1)text(UI.T("滚轮切换","Scroll"),9,h-25,75,ink,false);
-     bool toggle=previewObservedPages>0&&previewObservedPages<routeCards.Count;
-     text(toggle?(hover==NdsRouteHit?UI.T("左键切换 · 右键查看道路","Left: switch · Right: details"):UI.T("右键切换记录与遇敌表","Right-click to switch")):UI.T("查看道路资料","Route details"),88,h-25,w-97,gold,true);
     }
    }finally{drawingPartyTheme=previous;}
   }
   string RouteHint(int step){
    if(currentRoute<=0||currentRoute>routes.Count)return "";
    var here=routes[currentRoute-1];
-   string heading=CurrentRouteTitle+UI.T(" · 查看道路资料"," · Route details");
+   string heading=CurrentRouteTitle+UI.T(" – 查看道路资料"," – Route details");
    if(here.entries.Count==0&&here.localTeams!=null)
     return heading+"\n"+UI.T("本地点训练家  ","Local trainers  ")+here.localTeams.Count;
    if(previewRoute!=currentRoute){
@@ -337,7 +296,7 @@ public partial class Pilot {
      if(!int.TryParse(entry[3],out dex)||dex<1||dex>species.Length)continue;
      pool.Add(dex);
      List<RoutePreviewRow> rows;
-     string method=sharedRoom==null?entry[2]:routes[section-1].title+" · "+EncounterName(entry[2]);
+     string method=sharedRoom==null?entry[2]:routes[section-1].title+" – "+EncounterName(entry[2]);
      if(!groups.TryGetValue(method,out rows)){
       methods.Add(method);
       groups.Add(method,rows=new List<RoutePreviewRow>());
@@ -347,21 +306,13 @@ public partial class Pilot {
      if(!rows.Exists(r=>r.dex==dex&&r.detail==detail))
       rows.Add(new RoutePreviewRow{dex=dex,detail=detail,seen=sightings!=null&&sightings.ContainsKey(dex)});
     }
-    if(observed!=null){
-     var lines=WildOrder(observed).ConvertAll(id=>new RoutePreviewRow{dex=id,detail=WildCaption(observed[id])});
-     if(NdsRows||generation>=6)foreach(int id in pool)if(!observed.ContainsKey(id))lines.Add(new RoutePreviewRow());
-     AddRoutePages(WildHeading(here,observed),lines);
-    }
     previewLastObserved=0;
     previewLastTable=previewObservedPages=routePreviews.Count;
-    foreach(string method in methods)AddRoutePages((sharedRoom!=null?method:EncounterName(method))+(GbaTracker&&observed!=null?"  "+MethodProgress(here,method):""),groups[method]);
+    foreach(string method in methods)AddRoutePages((sharedRoom!=null?method:EncounterName(method)),groups[method]);
    }
    int count=routePreviews.Count;
    if(count==0)return heading;
    previewIndex=(previewIndex+step+count)%count;
-   if(previewObservedPages>0&&previewObservedPages<count)heading+=hover==NdsRouteHit?
-    UI.T(" · 左键切换记录与遇敌表 · 右键查看道路"," · Left-click to switch · Right-click for route details"):
-    UI.T(" · 右键切换记录与遇敌表"," · Right-click for records or encounters");
    return heading+Environment.NewLine+routePreviews[previewIndex]+(count==1?"":
     Environment.NewLine+UI.T("滚轮切换","Scroll to switch")+"    "+(previewIndex+1)+" / "+count);
   }
@@ -410,11 +361,11 @@ public partial class Pilot {
    using(var zip=new GZipStream(File.OpenRead(file),CompressionMode.Decompress))
    using(var reader=new StreamReader(zip)){
     string line;
-    while((line=reader.ReadLine())!=null){
+    while((line=ReadDexLine(reader))!=null){
      var fields=line.Split('\t');
      if(fields[0]=="A")for(int i=1;i<=2;i++){
       string title=fields[i];
-      int split=title.IndexOf(" · ",StringComparison.Ordinal);
+      int split=title.IndexOf(" – ",StringComparison.Ordinal);
       if(split>0&&title.Substring(0,split).Replace('’','\'')==title.Substring(split+3).Replace('’','\''))
        fields[i]=title.Substring(0,split);
      }
@@ -445,16 +396,16 @@ public partial class Pilot {
     if(row[0]=="A"){area=UI.English?row[1]:row[2];continue;}
     if(area==null||row[0]!="W"||int.Parse(row[3])!=dex)continue;
     string restriction=EncounterRestriction(row);
-    string method=WildMethod(row[2])+(restriction==""?"":" · "+restriction);
+    string method=WildMethod(row[2])+(restriction==""?"":" – "+restriction);
     string level=row[4]==row[5]?row[4]:row[4]+"–"+row[5];
     yield return new[]{area,method+EncounterWeight(row),level};
    }
   }
   // Both exporters separate the canonical English location and section
-  // with " · ". This index is for browsing only, never a RAM map number.
+  // with " – ". This index is for browsing only, never a RAM map number.
   readonly Dictionary<string,List<int>> wildSections=new Dictionary<string,List<int>>(StringComparer.Ordinal);
   static string WildTitlePart(string title,bool section){
-   int at=title.IndexOf(" · ",StringComparison.Ordinal);
+   int at=title.IndexOf(" – ",StringComparison.Ordinal);
    return at<0?title:section?title.Substring(at+3):title.Substring(0,at);
   }
   void ReadWildRoutes(){
@@ -499,7 +450,7 @@ public partial class Pilot {
    using(var zip=new GZipStream(File.OpenRead(file),CompressionMode.Decompress))
    using(var reader=new StreamReader(zip)){
     string line;
-    while((line=reader.ReadLine())!=null)yield return line.Split('\t');
+    while((line=ReadDexLine(reader))!=null)yield return line.Split('\t');
    }
   }
   // An empty four-move block means the game chooses level-up moves.
@@ -601,7 +552,7 @@ public partial class Pilot {
     string location=destination==0?"":routes[destination-1].title;
     string title=f[4]!=""?f[4]:location!=""?location:RosterSpecies(team[0]);
     string description=(f[5]+" "+f[4]).Trim();
-    if(location!="")description+=(description==""?"":" · ")+location;
+    if(location!="")description+=(description==""?"":" – ")+location;
     var entry=new[]{"D",f[5],f[0],title,description,"","",location,description,title,"","0"};
     extraTeams.entries.Add(entry);
     if(destination==0)continue;
@@ -683,8 +634,8 @@ public partial class Pilot {
   readonly List<Machine> machineList=new List<Machine>();
   readonly HashSet<int> uniqueMachineForms=new HashSet<int>();
   string MachineSpecies(int key){
-   if(uniqueMachineForms.Contains(key))return species[key/32-1]+" · "+formNames[key];
-   return species[key-1]+(key==413?UI.T(" · 草木蓑衣"," · Plant"):"");
+   if(uniqueMachineForms.Contains(key))return species[key/32-1]+" – "+formNames[key];
+   return species[key-1]+(key==413?UI.T(" – 草木蓑衣"," – Plant"):"");
   }
   void ReadMachines(){
    string path=Asset("machines"+gameGroup+".gz");
@@ -692,7 +643,7 @@ public partial class Pilot {
    using(var zip=new GZipStream(File.OpenRead(path),CompressionMode.Decompress))
    using(var reader=new StreamReader(zip)){
     string line;
-    while((line=reader.ReadLine())!=null){
+    while((line=ReadDexLine(reader))!=null){
      var parts=line.Split(' ');
      var learners=new int[parts.Length-2];
      for(int i=0;i<learners.Length;i++)learners[i]=int.Parse(parts[i+2]);
@@ -752,7 +703,7 @@ public partial class Pilot {
    using(var zip=new GZipStream(File.OpenRead(file),CompressionMode.Decompress))
    using(var reader=new StreamReader(zip)){
     string line;
-    while((line=reader.ReadLine())!=null){
+    while((line=ReadDexLine(reader))!=null){
      var f=line.Split('\t');
      if(f.Length!=7&&f.Length!=8)continue;
      int battle,trainer,deck=gameGroup=="GC6"?0:1;
@@ -782,7 +733,7 @@ public partial class Pilot {
      string title=f[4]!=""?f[4]:f[5]!=""?f[5]:UI.T("训练家","Trainer");
      string full=(f[5]+" "+f[4]).Trim();
      string location=String.Join(" / ",areas.ConvertAll(n=>routes[n-1].title));
-     string hint=full+(location!=""?" · "+location:"");
+     string hint=full+(location!=""?" – "+location:"");
      var entry=new[]{"D",f[5],f[0],title,hint,"","",location,hint,title,"","0"};
      cubeTeams.Add(battle,new CubeTeam{deck=deck,trainer=trainer,entry=entry,shadows=shadowIds.ToArray()});
      trainerTeams.Add(battle,members);
@@ -869,7 +820,7 @@ public partial class Pilot {
    int key;
    if(!rosterForms.TryGetValue(unit,out key))return name;
    string[] labels;
-   if(appearanceNames.TryGetValue(unit[1],out labels)&&(key%32)<labels.Length)return name+" · "+labels[key%32];
+   if(appearanceNames.TryGetValue(unit[1],out labels)&&(key%32)<labels.Length)return name+" – "+labels[key%32];
    return name+FormSuffix(key);
   }
   void ReadTrainerTeams(){
@@ -886,7 +837,7 @@ public partial class Pilot {
     using(var zip=new GZipStream(File.OpenRead(identities),CompressionMode.Decompress))
     using(var reader=new StreamReader(zip)){
      string line;
-     while((line=reader.ReadLine())!=null){
+     while((line=ReadDexLine(reader))!=null){
       var fields=line.Split('\t');
       if(fields.Length==6)trainerIdentities[int.Parse(fields[0])]=fields;
      }
@@ -897,7 +848,7 @@ public partial class Pilot {
     using(var zip=new GZipStream(File.OpenRead(profiles),CompressionMode.Decompress))
     using(var reader=new StreamReader(zip)){
      string line;
-     while((line=reader.ReadLine())!=null){
+     while((line=ReadDexLine(reader))!=null){
       var fields=Array.ConvertAll(line.Split(' '),int.Parse);
       trainerProfiles[fields[0]]=fields;
      }
@@ -908,7 +859,7 @@ public partial class Pilot {
    using(var zip=new GZipStream(File.OpenRead(file),CompressionMode.Decompress))
    using(var reader=new StreamReader(zip)){
     string line;
-    while((line=reader.ReadLine())!=null){
+    while((line=ReadDexLine(reader))!=null){
      var mon=Array.ConvertAll(line.Split(' '),int.Parse);
      if(!trainerTeams.ContainsKey(mon[0]))trainerTeams.Add(mon[0],new List<int[]>());
      trainerTeams[mon[0]].Add(mon);
@@ -922,7 +873,7 @@ public partial class Pilot {
     using(var zip=new GZipStream(File.OpenRead(namesFile),CompressionMode.Decompress))
     using(var reader=new StreamReader(zip)){
      string line;
-     while((line=reader.ReadLine())!=null){
+     while((line=ReadDexLine(reader))!=null){
       var data=line.Split('\t');
       names.Add(int.Parse(data[0]),data);
      }
@@ -932,7 +883,7 @@ public partial class Pilot {
    using(var zip=new GZipStream(File.OpenRead(extra),CompressionMode.Decompress))
    using(var reader=new StreamReader(zip)){
     string line;
-    while((line=reader.ReadLine())!=null){
+    while((line=ReadDexLine(reader))!=null){
      int start=line.IndexOf(' ');
      int form=int.Parse(line.Substring(0,start));
      var unit=Array.ConvertAll(line.Substring(start+1).Split(' '),int.Parse);
@@ -1064,7 +1015,6 @@ public partial class Pilot {
     if(row==null)continue;
     if(row[11]==observedBranch)return;
     observedBranch=row[11];branchTrainer=trainer;branchRevision++;
-    if(!replay)AppendRecord("RIVAL\t"+key);
     return;
    }
   }
@@ -1312,7 +1262,7 @@ public partial class Pilot {
    using(var reader=new StreamReader(zip)){
     string line;
     RoutePage route=null;
-    while((line=reader.ReadLine())!=null){
+    while((line=ReadDexLine(reader))!=null){
      var a=line.Split('\t');
      if(a[0]=="R"){
       route=new RoutePage{layout=int.Parse(a[1]),title=UI.English||a[3]==""?a[2]:a[3],search=a[2]+" "+a[3]};
@@ -1376,7 +1326,7 @@ public partial class Pilot {
   }
   string EncounterName(string key){
    int section=key.IndexOf('\t');
-   if(section>=0)return WildMethod(key.Substring(0,section))+" · "+key.Substring(section+1);
+   if(section>=0)return WildMethod(key.Substring(0,section))+" – "+key.Substring(section+1);
    return ds&&generation<6&&key.Contains(":")?NdsMethod(key,generation==5):WildMethod(key);
   }
   static string NdsMethod(string key,bool five){
@@ -1384,26 +1334,31 @@ public partial class Pilot {
     string method=(five?UI.T("草丛|深色草丛|摇动草丛|冲浪|水纹冲浪|钓鱼|水纹钓鱼","Grass|Dark grass|Rustling grass|Surf|Ripple surf|Fishing|Ripple fishing"):
      UI.T("草丛|冲浪|破旧钓竿|好钓竿|厉害钓竿|碎岩|捕虫大赛|头锤|头锤 2|特殊头锤","Grass|Surf|Old Rod|Good Rod|Super Rod|Rock Smash|Bug Contest|Headbutt|Headbutt 2|Special tree")).Split('|')[int.Parse(parts[0])];
     string condition=parts.Length>2?parts[2]:"0";
-    if(condition=="1")method+=UI.T(" · 大量出现"," · Swarm");
-    if(condition=="2")method+=UI.T(" · 丑丑鱼钓点"," · Feebas tile");
-    if(condition=="4")method+=UI.T(" · 取得全国图鉴前"," · Regional Dex");
-    else if(!five&&parts[0]=="6")method+=UI.T(" · 取得全国图鉴后"," · National Dex");
+    if(condition=="1")method+=UI.T(" – 大量出现"," – Swarm");
+    if(condition=="2")method+=UI.T(" – 丑丑鱼钓点"," – Feebas tile");
+    if(condition=="4")method+=UI.T(" – 取得全国图鉴前"," – Regional Dex");
+    else if(!five&&parts[0]=="6")method+=UI.T(" – 取得全国图鉴后"," – National Dex");
     if(parts[1].Length==(five?4:3))return method;
     var periods=(five?UI.T("春|夏|秋|冬","Spring|Summer|Fall|Winter"):UI.T("早晨|白天|夜晚","Morning|Day|Night")).Split('|');
     return method+"  "+String.Join("/",Array.ConvertAll(parts[1].ToCharArray(),c=>periods[c-'0']));
   }
-  const string FeebasSuffix=" · Feebas Tile";
+  // Older compressed route tables use a different separator in composite keys.
+  static string ReadDexLine(StreamReader reader){
+   var line=reader.ReadLine();
+   return line==null?null:line.Replace(" \u00b7 "," – ");
+  }
+  const string FeebasSuffix=" – Feebas Tile";
   static string WildMethod(string key){
-   const string scan="Island Scan · ";
+   const string scan="Island Scan – ";
    if(key.StartsWith(scan,StringComparison.Ordinal)){
     DayOfWeek day;
     if(Enum.TryParse(key.Substring(scan.Length),out day)&&Enum.IsDefined(typeof(DayOfWeek),day))
      return scan+System.Globalization.CultureInfo.GetCultureInfo(UI.English?"en-US":"zh-CN").DateTimeFormat.GetDayName(day);
    }
    if(key.EndsWith(FeebasSuffix,StringComparison.Ordinal))
-    return WildMethod(key.Substring(0,key.Length-FeebasSuffix.Length))+UI.T(" · 丑丑鱼钓点",FeebasSuffix);
-   if(key.StartsWith("SOS · ",StringComparison.Ordinal)||key.StartsWith("Sos From Bubbling Spot · ",StringComparison.Ordinal)){
-    var parts=key.Split(new[]{" · "},StringSplitOptions.None);
+    return WildMethod(key.Substring(0,key.Length-FeebasSuffix.Length))+UI.T(" – 丑丑鱼钓点",FeebasSuffix);
+   if(key.StartsWith("SOS – ",StringComparison.Ordinal)||key.StartsWith("Sos From Bubbling Spot – ",StringComparison.Ordinal)){
+    var parts=key.Split(new[]{" – "},StringSplitOptions.None);
     for(int i=1;i<parts.Length;i++){
      switch(parts[i]){
       case "Day":parts[i]=UI.T("白天","Day");break;
@@ -1413,11 +1368,11 @@ public partial class Pilot {
       case "Sandstorm":parts[i]=UI.T("沙暴","Sandstorm");break;
      }
     }
-    return String.Join(" · ",parts);
+    return String.Join(" – ",parts);
    }
-   if(key=="Walking · Day"||key=="Walking · Night")
-    return WildMethod("Walking")+" · "+(key=="Walking · Day"?UI.T("白天","Day"):UI.T("夜晚","Night"));
-   int suffix=key.IndexOf(" · ",StringComparison.Ordinal);
+   if(key=="Walking – Day"||key=="Walking – Night")
+    return WildMethod("Walking")+" – "+(key=="Walking – Day"?UI.T("白天","Day"):UI.T("夜晚","Night"));
+   int suffix=key.IndexOf(" – ",StringComparison.Ordinal);
    if(suffix>=0)return WildMethod(key.Substring(0,suffix))+key.Substring(suffix);
    switch(key){
     case "PokeSpot":return UI.T("宝可地点","PokeSpot");
@@ -1488,7 +1443,7 @@ public partial class Pilot {
     using(var zip=new GZipStream(stream,CompressionMode.Decompress))
     using(var reader=new StreamReader(zip)){
      string row;
-     while((row=reader.ReadLine())!=null){
+     while((row=ReadDexLine(reader))!=null){
       var fields=row.Split('\t');
       if(fields[0]=="P"){
        int id=int.Parse(fields[1]),parent=int.Parse(fields[3]);
@@ -1600,7 +1555,7 @@ public partial class Pilot {
    using(var zip=new GZipStream(File.OpenRead(Asset("api3.gz")),CompressionMode.Decompress))
    using(var reader=new StreamReader(zip)){
     string line;
-    while((line=reader.ReadLine())!=null){
+    while((line=ReadDexLine(reader))!=null){
      if(!line.StartsWith(prefix,StringComparison.Ordinal))continue;
      var fields=line.Split('\t');
      int at=Array.IndexOf(fields,field);
@@ -1618,7 +1573,7 @@ public partial class Pilot {
   static Lazy<string[]> NoteTable(string kind,int gen){
    return new Lazy<string[]>(()=>{
     using(var zip=new GZipStream(File.OpenRead(Asset(kind+"_notes"+gen+".gz")),CompressionMode.Decompress))
-    using(var reader=new StreamReader(zip))return reader.ReadToEnd().Split('\n');
+    using(var reader=new StreamReader(zip))return reader.ReadToEnd().Replace(" \u00b7 "," – ").Split('\n');
    });
   }
   string NoteSource{get{return GbaTracker?"Ironmon":"ndstracker";}}
@@ -1678,13 +1633,13 @@ public partial class Pilot {
    if(!book.text.TryGetValue(kind+id,out text)||String.IsNullOrWhiteSpace(text))return fallback;
    string name=kind=="M"?CaptureMove(id):id<=abilities.Length?abilities[id-1]:"";
    bool original=UI.English||text==book.english[kind+id];
-   string source=!original&&generation<7?"  ·  第七世代说明":"";
+   string source=!original&&generation<7?"  –  第七世代说明":"";
    var lines=new List<string>{name+source};
    if(kind=="M"){string details=MoveDetails(id);if(details!="")lines.Add(details);}
    int limit=wrapInGrid?int.MaxValue:original?52:26;
    AppendHintLines(lines,text,limit,original);
    string summary=TrackerNote(kind,id);
-   if(summary!=""&&summary!=book.english[kind+id])AppendHintLines(lines,NoteSource+" · "+summary,wrapInGrid?int.MaxValue:52,true);
+   if(summary!=""&&summary!=book.english[kind+id])AppendHintLines(lines,NoteSource+" – "+summary,wrapInGrid?int.MaxValue:52,true);
    string extra=kind=="A"?EmeraldNote(id):"";
    if(extra!="")lines.Add(UI.T("绿宝石","In Emerald")+Environment.NewLine+extra);
    lines.Add(fallback);
@@ -1768,7 +1723,7 @@ public partial class Pilot {
    int skill=EffectiveAbility(mon);
    var groups=DefenseGroups(mon,meta);
    groups.Remove(1);
-   return DefenseSummary(species[meta[0]-1]+MemberSuffix(mon)+" · "+
+   return DefenseSummary(species[meta[0]-1]+MemberSuffix(mon)+" – "+
     (includeAbility&&skill>0&&skill<=abilities.Length?abilities[skill-1]:UI.T("仅看属性","Types only")),groups);
   }
   // Both the dex portrait hover and the defense page show intrinsic types.
@@ -1785,7 +1740,7 @@ public partial class Pilot {
    return groups;
   }
   string DexDefenseHint(string title,int[] profile){
-   return DefenseSummary(title+" · "+UI.T("仅看属性","Types only"),DexDefenseGroups(profile));
+   return DefenseSummary(title+" – "+UI.T("仅看属性","Types only"),DexDefenseGroups(profile));
   }
   string DefenseSummary(string title,SortedDictionary<double,List<int>> groups){
    var lines=new List<string>{title};
@@ -2032,7 +1987,7 @@ public partial class Pilot {
    bool ndsDex=generation==4||generation==5;
    var appearanceChoice=new Dictionary<int,int>();
    var pokemonGrid=new GridState{sort=ndsDex?1:0};
-   string dexOwner=recordFile;
+   string dexOwner=trainerKey;
    Action<int> turnGrid=null;
    Action refreshGrid=null;
    var trainerPicks=new Dictionary<int,int>();
@@ -2076,7 +2031,7 @@ public partial class Pilot {
    GridState trainerSearch=null;
    Action<string,int> go=(k,id)=>{
     var oldOrder=detailOrder;
-    string previousOwner=recordFile;
+    string previousOwner=trainerKey;
     detailOrder=kind==k&&selected==0&&id>0?overviewOrder:null;
     var previousTrainers=trainerGrid.Snapshot();
     var oldTrainerSearch=trainerSearch;
@@ -2096,7 +2051,7 @@ public partial class Pilot {
     }
     backStack.Push(()=>{
      detailOrder=oldOrder;
-     if(ndsDex&&prev=="P"&&old>0&&oldOrder!=null&&previousPokemon.group==1&&previousOwner!=recordFile)
+     if(ndsDex&&prev=="P"&&old>0&&oldOrder!=null&&previousPokemon.group==1&&previousOwner!=trainerKey)
       detailOrder=FindSpecies(previousPokemon).ConvertAll(hit=>hit.id);
      trainerSearch=oldTrainerSearch;
      if(prev=="T")trainerPicks[old]=oldSlot;
@@ -2319,8 +2274,8 @@ public partial class Pilot {
      // Species pages use intrinsic typing. Live battle overrides and
      // the party's passive ability toggle belong to the battler view.
      int[] profile=k=="V"?formStats[id]:Array.ConvertAll(stats[book.slot[id]-1].Split(),int.Parse);
-     row(name("P",profile[0])+(k=="V"?"   "+formNames[id]:"")+"   ·   "+pages[2],gold);
-     row(typeNames[profile[2]]+(profile[2]==profile[3]?"":" / "+typeNames[profile[3]])+"   ·   "+UI.T("仅看属性","Types only"),muted);
+     row(name("P",profile[0])+(k=="V"?"   "+formNames[id]:"")+"   –   "+pages[2],gold);
+     row(typeNames[profile[2]]+(profile[2]==profile[3]?"":" / "+typeNames[profile[3]])+"   –   "+UI.T("仅看属性","Types only"),muted);
      var groups=DexDefenseGroups(profile);
      int columns=Math.Max(1,Math.Min(4,width/(UI.English?63:52)));
      foreach(var group in groups){
@@ -2341,7 +2296,7 @@ public partial class Pilot {
      return;
     }
     if(k=="W"){
-     string captionText=name("P",id)+"   ·   "+UI.T("遇敌查询","Encounter Lookup");
+     string captionText=name("P",id)+"   –   "+UI.T("遇敌查询","Encounter Lookup");
      if(detailOrder==null)row(captionText,gold);
      else{
       navigation(0);
@@ -2389,7 +2344,7 @@ public partial class Pilot {
     }
     if(k=="F"){
      var form=formStats[id];
-     var title=button(body,species[form[0]-1]+" · "+formNames[id]+"  ›",6,y,width,()=>{
+     var title=button(body,species[form[0]-1]+" – "+formNames[id]+"  ›",6,y,width,()=>{
       jumpToForm=id;
       try{go("P",form[0]);}finally{jumpToForm=0;}
      });
@@ -2476,7 +2431,7 @@ public partial class Pilot {
        classes.Insert(0,groups[0]);groups=classes.ToArray();
       }
       groupBox=picker("TrainerGroup",groups,browser.group,6,1,room/2-1);
-      if(CubeStats||generation>=6)groupBox.DropDownWidth=Math.Max(groupBox.Width,210);
+      if(CubeStats||generation>=6)UI.FitList(groupBox);
       sortBox=picker("TrainerSort",UI.English?new[]{"Default","Name","Level ↑","Level ↓"}:
        new[]{"默认","名称","等级 ↑","等级 ↓"},browser.sort,7+room/2,1,room/2-1);
       filterBox=picker("TrainerFilter",UI.English?new[]{"Trainer","Pokémon","Move","Ability"}:
@@ -2960,13 +2915,11 @@ public partial class Pilot {
      if(sections!=null&&sections.Count>1){
       var places=new RouteSelector{Name="RouteSection",AccessibleName=UI.T("选择地点","Locations"),
        DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=normal,ForeColor=Color.White};
-      int popup=width;
       foreach(int section in sections){
        string text=WildTitlePart(routes[section-1].title,true);
        places.Items.Add(text);
-       popup=Math.Max(popup,TextRenderer.MeasureText(text,host.Font).Width+SystemInformation.VerticalScrollBarWidth+18);
       }
-      places.DropDownWidth=popup;
+      UI.FitList(places);
       places.SelectedIndex=sections.IndexOf(id);
       places.SetBounds(6,y,width,24);body.Controls.Add(places);
       places.SelectionChangeCommitted+=(sender,args)=>{
@@ -3027,9 +2980,9 @@ public partial class Pilot {
       };
       var selector=new RouteSelector{Name="RouteMethod",AccessibleName=UI.T("遭遇类型","Encounter method"),
        DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=normal,ForeColor=Color.White};
-      selector.Items.Add(UI.T("全部 · 地点资料","All location data"));
+      selector.Items.Add(UI.T("全部 – 地点资料","All location data"));
       foreach(string method in methods)if(method!="")selector.Items.Add(method=="@trainers"?UI.T("训练家","Trainers"):EncounterName(method));
-      selector.SelectedIndex=cursor;selector.DropDownWidth=Math.Max(width,280);
+      selector.SelectedIndex=cursor;UI.FitList(selector);
       selector.SetBounds(39,y+3,width-66,24);body.Controls.Add(selector);
       selector.SelectionChangeCommitted+=(sender,args)=>chooseMethod(selector.SelectedIndex);
       int count=methods.Count-1;
@@ -3042,15 +2995,15 @@ public partial class Pilot {
      bool specific=GbaTracker&&filterKey!=""&&filterKey!="@trainers";
      if(specific){
       observed=MethodSightings(EncounterMap(route),filterKey);
-      string[] modes=UI.T("记录|等级|%|全部","Records|Level|%|All").Split('|');
+      string[] modes=UI.T("等级|%|全部","Level|%|All").Split('|');
       for(int n=0;n<modes.Length;n++){
-       int mode=n,x=6+width*n/4;
-       var control=button(body,modes[n],x,y,6+width*(n+1)/4-x-2,()=>{routeDisplay=mode;render("R",id);});
+       int mode=n+1,x=6+width*n/3;
+       var control=button(body,modes[n],x,y,6+width*(n+1)/3-x-2,()=>{routeDisplay=mode;render("R",id);});
        control.Name="RouteDisplay"+mode;
        if(mode==routeDisplay){control.BackColor=active;control.ForeColor=gold;}
       }
       y+=31;
-      row(EncounterName(filterKey)+"    "+MethodProgress(route,filterKey),gold);
+      row(EncounterName(filterKey),gold);
      }
      if(filterKey==""||filterKey=="@trainers"){
      if(route.localTeams!=null&&filterKey==""){
@@ -3081,10 +3034,6 @@ public partial class Pilot {
        };
        y+=30;
       }
-     }
-     if(filterKey==""&&observed!=null){
-      row(WildHeading(route,observed),gold);
-      foreach(int wildDex in WildOrder(observed))jump("P",wildDex,WildCaption(observed[wildDex])+"    ");
      }
      if(route.region!=""){
       row(route.regionTitle,gold);
@@ -3240,16 +3189,10 @@ public partial class Pilot {
         args.Graphics.DrawLines(mark,new[]{new Point(5,9),new Point(8,12),new Point(13,5)});
       };
      };
-     if(specific&&routeDisplay==0){
-      var pool=new HashSet<int>();
-      foreach(var entry in route.entries)if(entry[0]=="W"&&entry[2]==filterKey)pool.Add(int.Parse(entry[3]));
-      if(observed!=null)foreach(int dex in WildOrder(observed))
-       if(pool.Remove(dex)&&book.slot.ContainsKey(dex))routeTile(dex,WildCaption(observed[dex]),null,true);
-      for(int n=0;n<pool.Count;n++)routeTile(0,null,null,false);
-     }else foreach(var a in route.entries)if(a[0]=="W"&&(filterKey==""||a[2]==filterKey)){
+     foreach(var a in route.entries)if(a[0]=="W"&&(filterKey==""||a[2]==filterKey)){
       if(area!=a[2]){
        area=a[2];
-       if(filterKey==""&&!sectionIsMethod)row(EncounterName(area)+(GbaTracker?"    "+MethodProgress(route,area):""),gold);
+       if(filterKey==""&&!sectionIsMethod)row(EncounterName(area),gold);
       }
       int dexNumber=int.Parse(a[3]);
       if(MixedHorde(a)){
@@ -3334,7 +3277,7 @@ public partial class Pilot {
       Action<int> choose=index=>{
        appearanceChoice[id]=index;
        displayedForm=index==0?0:VariantKey(id,index);
-       sprite.AccessibleName=species[id-1]+" · "+looks[index];
+       sprite.AccessibleName=species[id-1]+" – "+looks[index];
        tip.SetToolTip(sprite,DexDefenseHint(sprite.AccessibleName,m));
        sprite.Invalidate();
        for(int j=0;j<choices.Length;j++){
@@ -3346,7 +3289,7 @@ public partial class Pilot {
        int index=i,left=i*width/looks.Length,right=(i+1)*width/looks.Length;
        var choice=button(body,looks[i],6+left,y,right-left-2,()=>choose(index));
        choice.Name="DexAppearance"+i;
-       choice.AccessibleName=species[id-1]+" · "+looks[i];
+       choice.AccessibleName=species[id-1]+" – "+looks[i];
        choices[i]=choice;
       }
       int initial;
@@ -3399,7 +3342,7 @@ public partial class Pilot {
       if(values[0]!=id)continue;
       int top=y;
       var image=new Panel{Name="FormIcon"+formId};
-      if(ndsDex)tip.SetToolTip(image,DexDefenseHint(name("P",id)+" · "+formNames[formId],values));
+      if(ndsDex)tip.SetToolTip(image,DexDefenseHint(name("P",id)+" – "+formNames[formId],values));
       image.SetBounds(6,top,32,32);
       image.Paint+=(o,e)=>Sprite(e.Graphics,local,0,0,32,false,null,formId);
       body.Controls.Add(image);
@@ -3417,13 +3360,13 @@ public partial class Pilot {
       var formDefense=button(body,pages[2]+"   ›",6,y,width,()=>go("V",formId));
       formDefense.Name="FormDefense"+formId;formDefense.ForeColor=link;y+=31;
       if(formLevels.ContainsKey(formId)){
-       var details=button(body,formNames[formId]+UI.T(" · 特性与升级招式 ›"," · Abilities and moves ›"),6,y,width,()=>go("F",formId));
+       var details=button(body,formNames[formId]+UI.T(" – 特性与升级招式 ›"," – Abilities and moves ›"),6,y,width,()=>go("F",formId));
        details.Name="FormLevels"+formId;details.ForeColor=link;
        details.Height=Math.Max(28,TextRenderer.MeasureText(details.Text,details.Font,new Size(Math.Max(1,width-16),0),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height+8);
        y+=details.Height+3;
       }
       if(uniqueMachineForms.Contains(formId)){
-       var variantTM=button(body,formNames[formId]+UI.T(" · 招式学习器 ›"," · TM / HM ›"),6,y,width,()=>go("L",formId));
+       var variantTM=button(body,formNames[formId]+UI.T(" – 招式学习器 ›"," – TM / HM ›"),6,y,width,()=>go("L",formId));
        variantTM.Name="FormMachines"+formId;variantTM.ForeColor=link;y+=31;
       }
      }
@@ -3652,7 +3595,7 @@ public partial class Pilot {
       foreach(int index in matches){
        bool variant=formLevels.ContainsKey(index);
        int dex=variant?formStats[index][0]:index;
-       string title=dex.ToString("000")+"   "+name("P",dex)+(variant?" · "+formNames[index]:"");
+       string title=dex.ToString("000")+"   "+name("P",dex)+(variant?" – "+formNames[index]:"");
        IEnumerable<string> details=NdsRows&&k=="M"?MoveWindows(variant?formLevels[index]:book.pokemon[index][5],id):
         new[]{NdsRows?AbilityCount(index):""};
        foreach(string hint in details){
@@ -3707,8 +3650,8 @@ public partial class Pilot {
     }
    };
    if(hoenn||kanto||ds||CubeStats)refreshTrainerView=()=>{
-    bool ownerChanged=ndsDex&&dexOwner!=recordFile;
-    dexOwner=recordFile;
+    bool ownerChanged=ndsDex&&dexOwner!=trainerKey;
+    dexOwner=trainerKey;
     if(ownerChanged&&kind=="P"&&pokemonGrid.group==1){
      if(refreshGrid!=null){pokemonGrid.page=0;refreshGrid();return;}
      if(detailOrder!=null)detailOrder=FindSpecies(pokemonGrid).ConvertAll(hit=>hit.id);

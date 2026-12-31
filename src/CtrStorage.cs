@@ -175,7 +175,7 @@ public sealed partial class Library {
   LaunchExternal(0,null,0,path,time);
  }
  void CtrManager(IWin32Window owner,string selected){
-  using(var d=new Form{Text="3DS · "+UI.T("存档管理","Manage saves"),Font=Font,Icon=Icon,BackColor=Color.White,
+  using(var d=new Form{Text="3DS  "+UI.T("存档管理","Manage saves"),Font=Font,Icon=Icon,BackColor=Color.White,
    ClientSize=new Size(805,475),StartPosition=FormStartPosition.CenterParent,MinimizeBox=false}){
    d.MinimumSize=new Size(710,490);
    var top=new Panel{Dock=DockStyle.Top,Height=103};
@@ -184,7 +184,7 @@ public sealed partial class Library {
    var account=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top};
    account.SetBounds(14,57,775,32);
    top.Resize+=(s,e)=>account.Width=Math.Max(150,top.ClientSize.Width-28);
-   account.DropDownWidth=Math.Min(1150,Screen.FromControl(d).WorkingArea.Width-40);
+   UI.FitList(account);
    top.Controls.AddRange(new Control[]{mode,change,account});
    var rows=new ListView{Dock=DockStyle.Fill,View=View.Details,MultiSelect=false,FullRowSelect=true,HideSelection=false,ShowItemToolTips=true};
    rows.Columns.Add(UI.T("游戏","Game"),210);rows.Columns.Add(UI.T("存档文件","Save file"),130);
@@ -209,7 +209,7 @@ public sealed partial class Library {
     if(rows.SelectedItems.Count==0)rows.Items[0].Selected=true;
    };
    Action reload=()=>{
-    mode.Text=CtrStorage.Portable?UI.T("3DS · 便携模式","3DS · Portable"):UI.T("3DS · 沿用 Azahar","3DS · Azahar default");
+    mode.Text=CtrStorage.Portable?UI.T("3DS  便携模式","3DS  Portable"):UI.T("3DS  沿用 Azahar","3DS  Azahar default");
     change.Text=CtrStorage.Portable?UI.T("切回 Azahar","Use Azahar default"):UI.T("启用便携模式","Use portable storage");
     account.Items.Clear();
     string sd=CtrStorage.Sd(CtrUser());

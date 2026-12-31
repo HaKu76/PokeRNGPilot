@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 public partial class Pilot {
  sealed partial class FieldWindow {
-  // A session belongs to one running copy of Black/White. The emulator owns
+  // A session belongs to one running copy of HGSS or Black/White. The emulator owns
   // both checkpoints. It accepts no paths, and invalidates them on a reset,
   // manual load or cart change. See PilotRoam in tools/patch_melonds.py.
   sealed class RoamStates:IDisposable {
@@ -22,8 +22,8 @@ public partial class Pilot {
    bool started,disposed;
 
    static IOException Unsupported(){
-    return new IOException(UI.T("请使用随包版 melonDS，以软件渲染启动黑或白。",
-     "Start Black or White in the bundled melonDS with software rendering."));
+    return new IOException(UI.T("请使用随包版 melonDS，以软件渲染启动游戏。",
+     "Start the game in the bundled melonDS with software rendering."));
    }
    static IOException Changed(){
     return new IOException(UI.T("游戏状态已变，临时即时存档已失效。","Game changed. Temporary states are no longer available."));
@@ -33,7 +33,7 @@ public partial class Pilot {
    }
    internal RoamStates(DsSession ds){
     session=ds;child=ds.Child;
-    if(child==null||child.HasExited||ds.Version<5||ds.Version>6)throw Unsupported();
+    if(child==null||child.HasExited||ds.Version<3||ds.Version>6)throw Unsupported();
     do{owner=BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(),0)&0xffffff;}while(owner==0);
     try{
      using(var memory=MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+child.Id,MemoryMappedFileRights.ReadWrite))
@@ -118,7 +118,7 @@ public partial class Pilot {
    }
    internal async Task Finish(bool hit,ulong followUp=0){
     if(!started)return;
-    try{await Send(hit?Op.Hit:Op.Restore,followUp).ConfigureAwait(false);}
+    try{await Send(hit?Op.Hit:Op.Restore,hit?(PauseOnHit?0UL:1UL):followUp).ConfigureAwait(false);}
     finally{started=Flags!=0;}
    }
    public void Dispose(){
