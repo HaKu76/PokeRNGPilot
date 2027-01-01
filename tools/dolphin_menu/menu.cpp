@@ -5,6 +5,7 @@
 #include <QMenuBar>
 #include <QSaveFile>
 #include <QScreen>
+#include <QThread>
 #include <QTimer>
 #include <QComboBox>
 #include <QDialog>
@@ -71,7 +72,38 @@ class PilotSession final : public QObject {
         if(ctr&&!bar->actions().isEmpty())bar->insertMenu(bar->actions().last(),menu);
         else bar->addMenu(menu);
         populate(menu,ctr);
-        if(ctr)return;
+        if(ctr){
+            auto pause=window->findChild<QAction*>("action_Pause");
+            auto step=window->findChild<QAction*>("action_Advance_Frame");
+            if(!pause||!step)return;
+            auto control=new QTimer(window);
+            connect(control,&QTimer::timeout,this,[this,pause,step]{
+                QFile request(folder+"/frame.request");
+                if(!request.open(QIODevice::ReadOnly))return;
+                auto cmd=request.read(64).trimmed().split(' ');
+                request.close();
+                if(!request.remove()||cmd.size()!=2)return;
+                auto op=cmd[1];
+                bool ok=pause->isEnabled()&&!QApplication::activeModalWidget();
+                if(ok){
+                    if(op=="pause"||op=="resume"){
+                        if(step->isEnabled()!=(op=="pause"))pause->trigger();
+                    }else if(op=="step"&&step->isEnabled())step->trigger();
+                    else if(op!="status")ok=false;
+                }
+                // Dispatch acknowledgement only. Verify game state via RPC.
+                const auto ack=cmd[0]+(ok?(step->isEnabled()?" paused":" running"):" rejected");
+                // Windows may briefly deny replacement while a reader holds the
+                // previous reply. Retry only the acknowledgement, never the action.
+                for(int attempt=0;attempt<=3;++attempt){
+                    if(attempt)QThread::msleep(2);
+                    QSaveFile reply(folder+"/frame.reply");
+                    if(reply.open(QIODevice::WriteOnly)&&reply.write(ack)==ack.size()&&reply.commit())break;
+                }
+            });
+            control->start(16);
+            return;
+        }
         host=window;
         window->installEventFilter(this);
         connect(&speed,&QTimer::timeout,render,[this,window,render]{
@@ -100,18 +132,17 @@ class PilotSession final : public QObject {
             return item;
         };
         if(ctr){
-            if(qEnvironmentVariableIsSet("PRP_TIMEFINDER")){
-                action("3DSTimeFinder","timefinder");
-                menu->addSeparator();
-            }
+            if(qEnvironmentVariableIsSet("PRP_CTR_STATIC"))action(en?"Static encounters":"定点乱数","static");
+            if(qEnvironmentVariableIsSet("PRP_TIMEFINDER"))action("3DSTimeFinder","timefinder");
+            if(!menu->isEmpty())menu->addSeparator();
         }else{
-        action(en?"TID/SID":"TID/SID 乱数","ids");
-        action(en?"Static encounters":"定点乱数","static");
-        if(qEnvironmentVariable("PRP_CODE")=="GC6J"||qEnvironmentVariable("PRP_CODE")=="GC6E")action(en?"Capture RNG":"捕捉乱数","capture");
-        if(xd)action("Poké Spot","spot");
-        menu->addSeparator();
+            action(en?"TID/SID":"TID/SID 乱数","ids");
+            action(en?"Static encounters":"定点乱数","static");
+            if(qEnvironmentVariable("PRP_CODE")=="GC6J"||qEnvironmentVariable("PRP_CODE")=="GC6E")action(en?"Capture RNG":"捕捉乱数","capture");
+            if(xd)action("Poké Spot","spot");
+            menu->addSeparator();
         }
-        auto party=action(ctr?(en?"Party tracker":"队伍面板"):(en?"Battle panel":"战斗面板"),"party");
+        auto party=action(en?"Info Panel":"信息面板","party");
         party->setCheckable(true);
         connect(menu,&QMenu::aboutToShow,this,[this,party]{
             party->setChecked(QFile::exists(folder+"/party.visible"));

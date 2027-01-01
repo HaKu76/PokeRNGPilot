@@ -439,7 +439,10 @@ public sealed partial class Library:Form {
     foreach(char suffix in "JEODFISKPA"){
      string variant=key+suffix;
      if(!memo.ContainsKey(variant))continue;
-     ids.Add(variant);pick.Items.Add(Lang(variant));
+     ids.Add(variant);
+     // The 3DS title is multilingual. Label the language in the waiting screen.
+     pick.Items.Add(variant=="BNDA"||variant=="BNEA"||variant=="A2AA"||variant=="A2BA"?UI.T("简体中文","Simplified Chinese"):
+      variant=="EK2J"||variant=="EKJJ"||variant=="ECRJ"||variant=="ECLJ"?UI.T("日语","Japanese"):Lang(variant));
     }
     pick.Enabled=ids.Count>1;
     int index=ids.IndexOf(key+preferred);
@@ -463,6 +466,12 @@ public sealed partial class Library:Form {
      entries.Add((rank<0?order.Length:rank)*10000+entries.Count,row);
     };
     var used=new HashSet<string>();
+    string group=id.Substring(0,3);
+    pic.Bounds=Platform(group)=="3DS"?new Rectangle(empty.Left,rows.Top,empty.Width,rows.Height):empty.Bounds;
+    foreach(var scene in CtrStarterScene.List(group)){
+     if(Path.GetFileName(Path.GetDirectoryName(scene.Guide))!=id)continue;
+     add(Path.GetFileNameWithoutExtension(scene.Guide),new ListViewItem(new[]{scene.Name,scene.Offsets}){Tag=scene.Guide,ToolTipText=scene.Prompt});
+    }
     foreach(string item in new[]{"name-confirmation|TID/SID（确认名字）|TID/SID (confirm name)|","bayleef|月桂叶|Bayleef|","quilava|火岩鼠|Quilava|","croconaw|蓝鳄|Croconaw|","makuhita|幕下力士|Makuhita|","swablu-before|青绵鸟（对话前）|Swablu (before dialogue)|","swablu|青绵鸟|Swablu|","yanma|蜻蜻蜓|Yanma|","communication|通信设置|Communication|","cgear|C-Gear|C-Gear|","starter|御三家|Starters|","pansage|花椰猴|Pansage|","birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","painting|绘画乱数|Painting RNG|painting","seed|Seed Bot|Seed Bot|"}){
      var f=item.Split('|');var path=Path.Combine(root,id,f[0]+".png");
      if(f[0]=="starter"&&(hoenn||kantogame))continue;
@@ -692,6 +701,27 @@ public sealed partial class Library:Form {
  }
  static string Lang(string id){return id==null?"":id[3]=='O'?UI.T("英文版","English"):new[]{UI.T("日版","Japanese"),UI.T("英文版","English"),UI.T("德版","German"),UI.T("法版","French"),UI.T("意版","Italian"),UI.T("西班牙版","Spanish"),UI.T("韩版","Korean"),UI.T("欧版","Europe"),UI.T("多语言","Multilingual")}["JEDFISKPA".IndexOf(id[3])];}
  Process external;
+ string ctrSession;
+ CtrStarterForm ctrStarter;
+ bool HasCtrStarter(string path){
+  return path!=null&&active==path&&ctrSession!=null&&external!=null&&!external.HasExited&&
+   codes.ContainsKey(path)&&CtrStarterScene.Supports(GroupOf(path));
+ }
+ void OpenCtrStarter(string path){
+  if(!HasCtrStarter(path))return;
+  if(ctrStarter==null||ctrStarter.IsDisposed){
+   ctrStarter=new CtrStarterForm(external,ctrSession,GroupOf(path),Icon);
+   ctrStarter.Show();
+   return;
+  }
+  if(ctrStarter.WindowState==FormWindowState.Minimized)ctrStarter.WindowState=FormWindowState.Normal;
+  ctrStarter.Activate();
+ }
+ void CloseCtrSession(){
+  ctrSession=null;
+  if(ctrStarter!=null&&!ctrStarter.IsDisposed)ctrStarter.Close();
+  ctrStarter=null;
+ }
  Pilot.ConsoleMonitor monitor;
  internal static IntPtr DolphinWindow(Process child,string code){
   child.Refresh();
@@ -822,7 +852,8 @@ public sealed partial class Library:Form {
      if(embedded.HasValue)pilot.EmbeddedCubeParty(path,!shown);
      else if(shown)monitor.Close();else ShowConsole();
     }else if(ctr){
-     if(action=="timefinder"&&CtrTimeFinder.Supports(GroupOf(path)))OpenCtrFinder(path);
+     if(action=="static")OpenCtrStarter(path);
+     else if(action=="timefinder"&&CtrTimeFinder.Supports(GroupOf(path)))OpenCtrFinder(path);
     }else if(action=="ids")RubyPairs(path);
     else if(action=="capture")OpenDolphinCapture(path);
     else if(action=="static"||action=="spot"&&GroupOf(path)=="GXX")
@@ -1027,7 +1058,10 @@ public sealed partial class Library:Form {
      start.EnvironmentVariables["PRP_AZAHAR"]="1";
      start.EnvironmentVariables["QT_QPA_GENERIC_PLUGINS"]="prppilot";
      if(UI.English)start.EnvironmentVariables["PRP_EN"]="1";
+     if(CtrStarterScene.Supports(GroupOf(gamePath)))start.EnvironmentVariables["PRP_CTR_STATIC"]="1";
+     else start.EnvironmentVariables.Remove("PRP_CTR_STATIC");
      if(CtrTimeFinder.Supports(GroupOf(gamePath)))start.EnvironmentVariables["PRP_TIMEFINDER"]="1";
+     else start.EnvironmentVariables.Remove("PRP_TIMEFINDER");
     }
     CtrStorage.ResetClock(Pilot.AzaharUser(dir));
     try{Pilot.ApplyAzaharScreenshot(dir);shotSource=AzaharShots(Pilot.AzaharUser(dir));}
@@ -1088,14 +1122,15 @@ public sealed partial class Library:Form {
     try{CtrStorage.ResetClock(clockUser);}catch(Exception error){if(!IsDisposed)MessageBox.Show(this,error.Message);}
    };
    if(shots!=null)proc.Exited+=(o,e)=>shots.Dispose();
-   external=proc;externalTitle=GameName(GroupOf(gamePath));active=gamePath;
+   CloseCtrSession();
+   external=proc;externalTitle=GameName(GroupOf(gamePath));active=gamePath;ctrSession=ctrMenu;
    if(platform=="GC"&&start.EnvironmentVariables["QT_QPA_GENERIC_PLUGINS"]=="prppilot")
     WatchPilotMenu(proc,active,dolphinFolder,false);
    if(ctrMenu!=null)WatchPilotMenu(proc,active,ctrMenu,true);
    proc.SynchronizingObject=this;
    proc.Exited+=(o,e)=>{
     if(!IsDisposed&&monitor!=null&&!monitor.IsDisposed&&monitor.Game==proc)monitor.Close();
-    if(!IsDisposed&&external==proc){external=null;active=null;if(sessions)Populate(true);else UpdateState();}
+    if(!IsDisposed&&external==proc){CloseCtrSession();external=null;active=null;if(sessions)Populate(true);else UpdateState();}
     proc.Dispose();
    };
    proc.EnableRaisingEvents=true;UpdateState();if(mode==5)ShowConsole();
@@ -1361,7 +1396,7 @@ public sealed partial class Library:Form {
   });
   var categories=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
   Action<string,string> group=(names,label)=>{foreach(string name in names.Split(' '))categories[name]=label;};
-  group("Ironmon-Tracker NDS-Ironmon-Tracker Citra-Tracker-v2",UI.T("战斗面板","Battle tracker"));
+  group("Ironmon-Tracker NDS-Ironmon-Tracker Citra-Tracker-v2",UI.T("信息面板","Info Panel"));
   group("mgba melonDS dolphin azahar BizHawk",UI.T("模拟器","Emulation"));
   group("PokeFinder EncounterTableGenerator PokeRNGKit RS-TID-SID-Frame-Finder_CHN ten-lines",UI.T("乱数工具","RNG tools"));
   group("PokeLua LuaScripts pk_emu_scripts PokeRNG-LuaScripts",UI.T("脚本","Scripts"));
@@ -1383,7 +1418,7 @@ public sealed partial class Library:Form {
    string url="https://"+parts[1]+"/";
    if(credits.Contains(url))add(parts[0],parts[1],url);
   }
-  var order=new List<string>{UI.T("乱数工具","RNG tools"),UI.T("模拟器","Emulation"),UI.T("战斗面板","Battle tracker"),
+  var order=new List<string>{UI.T("乱数工具","RNG tools"),UI.T("模拟器","Emulation"),UI.T("信息面板","Info Panel"),
    UI.T("脚本","Scripts"),UI.T("游戏资料","Game data"),UI.T("教程与机制","Guides"),UI.T("界面与素材","Design & art"),UI.T("运行库","Libraries")};
   rows.Sort((a,b)=>{int c=order.IndexOf(a.Item1).CompareTo(order.IndexOf(b.Item1));return c!=0?c:String.Compare(a.Item2,b.Item2,true);});
   page.SuspendLayout();
@@ -1787,6 +1822,11 @@ public sealed partial class Library:Form {
    if(Current!=null&&Platform(GroupOf(Current))=="3DS"){
     string rom=Current,game=codes[rom].Substring(0,3);
     menu.Items.Add(UI.T("存档管理…","Manage saves…"),null,(sender,args)=>BeginInvoke(new Action(()=>CtrManager(this,game))));
+    if(HasCtrStarter(rom)){
+     var autopilot=new ToolStripMenuItem(UI.T("自动驾驶","Autopilot"));
+     autopilot.DropDownItems.Add(UI.T("定点乱数","Static encounters"),null,(sender,args)=>BeginInvoke(new Action(()=>OpenCtrStarter(rom))));
+     menu.Items.Add(autopilot);
+    }
     if(CtrTimeFinder.Supports(game))
      menu.Items.Add("3DSTimeFinder…",null,(sender,args)=>BeginInvoke(new Action(()=>{
       OpenCtrFinder(rom);
@@ -1864,7 +1904,7 @@ public sealed partial class Library:Form {
   capture=Action(UI.T("捕捉乱数","Capture RNG"),626,433,318,45,Color.White,ink,()=>Launch(5),UI.T("野生单打  各球种捕获预测","Wild singles"));
   ctrFinder=Action("3DSTimeFinder",290,478,318,45,Color.White,ink,()=>OpenCtrFinder(Current),"seed");
   ctrSaves=Action(UI.T("3DS 存档管理","3DS saves"),626,478,318,45,Color.White,ink,()=>CtrManager(this,GroupOf(Current)));
-  tracker=Action(UI.T("队伍面板","Party tracker"),290,433,654,45,Color.White,ink,()=>Launch(5),"tracker");
+  tracker=Action(UI.T("信息面板","Info Panel"),290,433,654,45,Color.White,ink,()=>Launch(5),"tracker");
   manageSaves=Action(UI.T("存档管理","Saves"),16,554,112,44,Color.White,ink,ManageSaves);
   remove=Action(UI.T("移除版本","Remove"),138,554,112,44,Color.White,ink,RemoveGame);
   tip.SetToolTip(remove,UI.T("从游戏列表移除，保留 ROM 和存档","Remove from the list. Keep ROM and saves."));
@@ -1882,7 +1922,7 @@ public sealed partial class Library:Form {
   FormClosed+=(o,e)=>rescan.Dispose();
   Populate(false);ActiveControl=games.Count==0?empty:play;
   FormClosing+=(o,e)=>{if(active!=null&&pilot.Visible&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();pilot.Activate();}};
-  FormClosed+=(o,e)=>{foreach(var cover in covers.Values)if(cover!=null)cover.Dispose();tip.Dispose();pilot.CloseStaticWindow();pilot.Dispose();};
+  FormClosed+=(o,e)=>{CloseCtrSession();foreach(var cover in covers.Values)if(cover!=null)cover.Dispose();tip.Dispose();pilot.CloseStaticWindow();pilot.Dispose();};
  }
  public void Return(){Populate(false);Show();Activate();}
  public void EndNative(){active=null;UpdateState();}

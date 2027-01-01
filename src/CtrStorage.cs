@@ -10,7 +10,7 @@ using System.Collections.Generic;
 // Keep the emulator's title layout intact. Only main is a battery save.
 internal static class CtrStorage {
  internal static readonly string[] Games={"EKJ","EK2","ECR","ECL","BND","BNE","A2A","A2B"};
- static readonly string[] Titles={"00055d00","00055e00","0011c400","0011c500","00164800","00175e00","001b5000","001b5100"};
+ internal static readonly string[] Titles={"00055d00","00055e00","0011c400","0011c500","00164800","00175e00","001b5000","001b5100"};
  static readonly int[] Sizes={0x65600,0x76000,0x6be00,0x6cc00};
  internal static string Home{get{return AppDomain.CurrentDomain.GetData("PokeRNGPilot.Home") as string??AppDomain.CurrentDomain.BaseDirectory;}}
  internal static string Root{get{return Path.Combine(Home,"saves","3DS");}}

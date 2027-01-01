@@ -82,13 +82,18 @@ internal sealed class CtrTimeFinder {
   while(head+position>=window.Count)window.Add(Next());
   return window[head+position];
  }
- internal IEnumerable<object[]> Search(DateTime time,uint seed,int first,int last,int guaranteed,int minPerfect,CancellationToken stop,int[] minimum=null,int[] maximum=null){
+ internal IEnumerable<object[]> Search(DateTime time,uint seed,int first,int last,int guaranteed,int minPerfect,CancellationToken stop,int[] minimum=null,int[] maximum=null,int[] fixedIV=null){
+  if(guaranteed<0||guaranteed>6||
+     fixedIV!=null&&(fixedIV.Length!=6||Array.Exists(fixedIV,v=>v < -1||v>31)||
+     Array.FindAll(fixedIV,v=>v<0||v==31).Length<guaranteed))
+   throw new ArgumentOutOfRangeException();
   for(int i=0;i<first;i++)Next();
   int[] iv=new int[6];
   for(int frame=first;frame<=last;frame++){
    if((frame&1023)==0)stop.ThrowIfCancellationRequested();
    for(int i=0;i<6;i++)iv[i]=-1;
    int pos=2,perfect=0;
+   if(fixedIV!=null)for(int i=0;i<6;i++){iv[i]=fixedIV[i];if(iv[i]==31)perfect++;}
    while(perfect<guaranteed){
     ulong roll=At(pos++);
     int slot=(int)(gen6?(roll*6)>>32:roll%6);
@@ -134,6 +139,47 @@ internal sealed class CtrTimeFinder {
   });
   return matches;
  }
+ // Gen 6 twists one word per call. Rotate the live ring so RawMT
+ // twists the next unconsumed word first, including at index 623.
+ internal static CtrTimeFinder FromLive6(byte[] snapshot){
+  if(snapshot==null||snapshot.Length!=2504)throw new InvalidDataException();
+  int index=BitConverter.ToInt32(snapshot,4);
+  if(index<0||index>624)throw new InvalidDataException();
+  var rng=new CtrTimeFinder(0,true);
+  uint any=0;
+  for(int i=0;i<624;i++){
+   rng.words[i]=BitConverter.ToUInt32(snapshot,8+4*((index+i)%624));
+   any|=rng.words[i];
+  }
+  if(any==0)throw new InvalidDataException();
+  return rng;
+ }
+ // SFMT refreshes the entire block. The cursor counts 32-bit words,
+ // while each Gen 7 result consumes a pair.
+ internal static CtrTimeFinder FromLive7(byte[] snapshot){
+  if(snapshot==null||snapshot.Length!=2500)throw new InvalidDataException();
+  int index=BitConverter.ToInt32(snapshot,2496);
+  if(index<0||index>624||(index&1)!=0)throw new InvalidDataException();
+  var rng=new CtrTimeFinder(0);
+  Buffer.BlockCopy(snapshot,0,rng.words,0,2496);
+  if(!rng.words.Any(word=>word!=0))throw new InvalidDataException();
+  rng.cursor=index;
+  return rng;
+ }
+ internal static byte[] Snapshot(string game,PartyReader.AzaharReader reader){
+  if(!Supports(game))throw new ArgumentException("game");
+  bool six=game.StartsWith("E");
+  int addr=six?(game.StartsWith("EK")?0x8c52844:0x8c59e40):(game.StartsWith("A2")?0x330d35d8:0x33195b88);
+  int pos=six?4:2496;
+  var snapshot=new byte[six?2504:2500];
+  for(int attempt=0;attempt<4;attempt++){
+   var before=reader.Read(addr+pos,4);
+   Buffer.BlockCopy(reader.Read(addr,snapshot.Length),16,snapshot,0,snapshot.Length);
+   int index=BitConverter.ToInt32(snapshot,pos);
+   if(index==BitConverter.ToInt32(before,16)&&index==BitConverter.ToInt32(reader.Read(addr+pos,4),16))return snapshot;
+  }
+  throw new InvalidDataException(six?"MT":"SFMT");
+ }
  internal static int Locate6(uint seed,uint state,int index){
   var rng=new CtrTimeFinder(seed,true);
   for(int i=0;i<=1000000;i++){
@@ -157,10 +203,15 @@ internal sealed class CtrTimeFinder {
     int index=(int)read(indexAddr);
     if(index<0||index>624||(!gen6&&index%2!=0))continue;
     uint save=gen6?read(xy?0x8c6a6a4:0x8c71db8):0;
-    ulong state=gen6?read(table+4*(index%624)):BitConverter.ToUInt64(reader.Read(table+4*(index%624),8),16);
+    // At 624 SFMT has consumed the block but has not refreshed it yet.
+    // Reading word zero here reports the start of the *previous* block.
+    // Match the last emitted pair and advance past it. MT uses a ring.
+    bool exhausted=!gen6&&index==624;
+    int cursor=exhausted?622:index;
+    ulong state=gen6?read(table+4*(cursor%624)):BitConverter.ToUInt64(reader.Read(table+4*cursor,8),16);
     if(index!=read(indexAddr)||seed!=read(addr))continue;
-    int frame=gen6?Locate6(seed,(uint)state,index):Locate(seed,state,index);
-    if(frame>=0)return Tuple.Create(seed,frame,save);
+    int frame=gen6?Locate6(seed,(uint)state,index):Locate(seed,state,cursor);
+    if(frame>=0)return Tuple.Create(seed,frame+(exhausted?1:0),save);
     // An unpatched Gen 6 game need not expose the initial seed. Only
     // accept a supplied candidate after verifying its actual MT state.
     if(gen6&&expected.HasValue&&expected.Value!=seed){

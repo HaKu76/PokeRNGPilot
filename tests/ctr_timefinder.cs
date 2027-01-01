@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 class TimeFinderTest {
  static void Check(bool ok,string name){if(!ok)throw new Exception(name);}
- static void Rpc(bool gen6,int protocol=2){
+ static void Rpc(bool gen6,int protocol=2,bool exhausted=false){
   using(var udp=new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0))){
    udp.Client.ReceiveTimeout=2000;
    int port=((System.Net.IPEndPoint)udp.Client.LocalEndPoint).Port;
@@ -15,7 +15,9 @@ class TimeFinderTest {
    if(gen6){
     memory[0x8c52844]=protocol==1?0u:5489u;memory[0x8c52848]=0;memory[0x8c5284c]=0x9b0afa27;memory[0x8c6a6a4]=123;
    }else{
-    memory[0x32663bf0]=0x3430e321;memory[0x330d3f98]=622;memory[0x330d35d8+2488]=0x8c84b432ba3b1039;
+    memory[0x32663bf0]=0x3430e321;memory[0x330d3f98]=exhausted?624u:622u;
+    memory[0x330d35d8+2488]=0x8c84b432ba3b1039;
+    memory[0x330d35d8]=0x616fc246b77096ed;
    }
    var server=System.Threading.Tasks.Task.Run(()=>{
     System.Net.IPEndPoint peer=null;
@@ -37,7 +39,7 @@ class TimeFinderTest {
    });
    var result=CtrTimeFinder.Live(gen6?"EK2":"A2A",port,5489);
    server.Wait();
-   Check(result.Item2==(gen6?0:311)&&result.Item3==(gen6?123:0),"RPC");
+   Check(result.Item2==(gen6?0:exhausted?312:311)&&result.Item3==(gen6?123:0),"RPC");
   }
  }
  static void UiSearch(){
@@ -133,8 +135,13 @@ class TimeFinderTest {
   Check(CtrTimeFinder.Seed6(new DateTime(2000,1,1,0,0,1),uint.MaxValue,4490)==5489,"time6");
   var hit=new CtrTimeFinder(5489,true).Search(new DateTime(2000,1,1),5489,0,96582,3,6,CancellationToken.None).Single();
   Check((int)hit[2]==96582&&(string)hit[3]=="F2B57DA3"&&(string)hit[4]=="E2F97071","MT 6V");
+  // Fixed stats consume no MT output and count towards the perfect-IV filter.
+  var trade=new CtrTimeFinder(5489,true).Search(DateTime.MinValue,5489,0,0,0,3,CancellationToken.None,null,null,new[]{-1,31,-1,31,-1,-1}).Single();
+  Check((string)trade[5]=="28/31/26/31/4/31","fixed IV draws");
+  Check(!new CtrTimeFinder(5489,true).Search(DateTime.MinValue,5489,0,0,0,4,CancellationToken.None,null,null,new[]{-1,31,-1,31,-1,-1}).Any(),"fixed IV count");
   Storage();
   Rpc(false);Rpc(true);Rpc(false,1);Rpc(true,1);
+  Rpc(false,2,true);Rpc(false,1,true);
   UiSearch();
   var zero=new DateTime(2000,1,1);
   var stop=CancellationToken.None;

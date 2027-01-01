@@ -112,16 +112,16 @@ jobs:
       - name: Build Dolphin menu and check embedded viewport
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S tools/dolphin_menu -B work/menu-build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
-          cmake --build work/menu-build --config Release
+          cmake -S tools/dolphin_menu -B build/menu-build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
+          cmake --build build/menu-build --config Release
           $env:QT_QPA_PLATFORM="offscreen"
           foreach ($code in "GC6J","GXXJ") {
             $env:PRP_CODE=$code
-            & work/menu-build/Release/menu_check.exe
+            & build/menu-build/Release/menu_check.exe
             if ($LASTEXITCODE) { throw "Dolphin menu check failed for $code" }
           }
           New-Item -ItemType Directory -Force dist/Dolphin/QtPlugins/generic
-          Copy-Item work/menu-build/Release/generic/prppilot.dll dist/Dolphin/QtPlugins/generic/
+          Copy-Item build/menu-build/Release/generic/prppilot.dll dist/Dolphin/QtPlugins/generic/
       - name: Check package
         run: |
           foreach ($private in 'saves/3DS','saves/Backups/3DS','profiles/3DS','azahar/user') {
@@ -140,13 +140,20 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           python tools/bundle_azahar.py
           New-Item -ItemType Directory -Force dist/azahar/plugins/generic
-          Copy-Item work/menu-build/Release/generic/prppilot.dll dist/azahar/plugins/generic/
+          Copy-Item build/menu-build/Release/generic/prppilot.dll dist/azahar/plugins/generic/
           $env:QT_QPA_PLATFORM="offscreen"
           $env:PRP_AZAHAR="1"
-          & work/menu-build/Release/menu_check.exe
-          $env:PRP_TIMEFINDER="1"
-          $env:PRP_EN="1"
-          & work/menu-build/Release/menu_check.exe
+          foreach ($english in $null,"1") {
+            $env:PRP_EN=$english
+            foreach ($finder in $null,"1") {
+              $env:PRP_TIMEFINDER=$finder
+              foreach ($starter in $null,"1") {
+                $env:PRP_CTR_STATIC=$starter
+                & build/menu-build/Release/menu_check.exe
+                if ($LASTEXITCODE) { throw "Azahar menu check failed (en=$english, timefinder=$finder, static=$starter)" }
+              }
+            }
+          }
       - name: Verify embedded guides and exclude local data
         shell: pwsh
         run: |

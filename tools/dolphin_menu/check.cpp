@@ -1,9 +1,12 @@
 #include <QApplication>
+#include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QMainWindow>
 #include <QMenuBar>
 #include <QToolBar>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTimer>
 class GMainWindow : public QMainWindow {
  Q_OBJECT
@@ -30,19 +33,73 @@ int main(int argc,char** argv){
         host.setAttribute(Qt::WA_DontShowOnScreen);
         host.menuBar()->addMenu("Tools");
         host.menuBar()->addMenu("Help");
+        QAction pause(&host),step(&host);
+        pause.setObjectName("action_Pause");
+        step.setObjectName("action_Advance_Frame");
+        step.setEnabled(false);
+        int steps=0;
+        QObject::connect(&pause,&QAction::triggered,[&]{step.setEnabled(!step.isEnabled());});
+        QObject::connect(&step,&QAction::triggered,[&]{++steps;});
         host.show();
         QTimer::singleShot(450,[&]{
             auto menu=host.findChild<QMenu*>("PilotMenu");
-            if(!menu||host.menuBar()->actions().at(1)!=menu->menuAction())return app.exit(11);
-            if(menu->title()!=(qEnvironmentVariableIsSet("PRP_EN")?"Autopilot":"自动驾驶"))return app.exit(12);
-            if(menu->actions().size()!=(qEnvironmentVariableIsSet("PRP_TIMEFINDER")?3:1))return app.exit(13);
+            if(!menu||host.menuBar()->actions().size()!=3||host.menuBar()->actions().at(1)!=menu->menuAction())return app.exit(11);
+            bool en=qEnvironmentVariableIsSet("PRP_EN");
+            if(menu->title()!=(en?"Autopilot":"自动驾驶"))return app.exit(12);
+            QStringList expected;
+            if(qEnvironmentVariableIsSet("PRP_CTR_STATIC"))expected<<"static";
+            if(qEnvironmentVariableIsSet("PRP_TIMEFINDER"))expected<<"timefinder";
+            if(!expected.isEmpty())expected<<"separator";
+            expected<<"party";
             for(auto item:menu->actions()){
+                if(expected.isEmpty()||expected.takeFirst()!=(item->isSeparator()?"separator":item->objectName()))return app.exit(13);
                 if(item->isSeparator())continue;
+                if(item->objectName()=="static"&&item->text()!=(en?"Static encounters":"定点乱数"))return app.exit(15);
                 item->trigger();
                 QFile result(folder.path()+"/menu.request");
                 if(!result.open(QIODevice::ReadOnly)||result.readAll()!=item->objectName().toUtf8())return app.exit(14);
             }
-            app.exit(0);
+            if(!expected.isEmpty())return app.exit(13);
+            struct Command { QByteArray op,state; int steps; };
+            const Command commands[]={
+                {"status","running",0},{"step","rejected",0},{"pause","paused",0},
+                {"pause","paused",0},{"step","paused",1},{"step","",2},
+                {"status","paused",2},{"resume","running",2}
+            };
+            int nonce=0;
+            for(const auto& command:commands){
+                QByteArray token=QByteArray::number(++nonce);
+                QFile result(folder.path()+"/frame.reply");
+                // Block one acknowledgement. Retrying the step would advance twice.
+                bool blocked=command.state.isEmpty();
+                if(blocked&&(!result.remove()||!QDir().mkdir(result.fileName())))return app.exit(19);
+                QFile request(folder.path()+"/frame.request");
+                auto line=token+" "+command.op;
+                if(!request.open(QIODevice::WriteOnly)||request.write(line)!=line.size())return app.exit(16);
+                request.close();
+                auto expectedReply=token+" "+command.state;
+                QElapsedTimer timer;
+                timer.start();
+                while(timer.elapsed()<1500){
+                    QCoreApplication::processEvents(QEventLoop::AllEvents,10);
+                    if(blocked){
+                        if(!request.exists())break;
+                    }else if(result.open(QIODevice::ReadOnly)){
+                        auto reply=result.readAll();
+                        result.close();
+                        if(reply==expectedReply)break;
+                    }
+                    QThread::msleep(5);
+                }
+                if(timer.elapsed()>=1500){
+                    qWarning()<<"No acknowledgement for"<<command.op<<expectedReply<<request.exists();
+                    if(result.open(QIODevice::ReadOnly))qWarning()<<result.readAll();
+                    return app.exit(17);
+                }
+                if(blocked&&!QDir().rmdir(result.fileName()))return app.exit(19);
+                if(steps!=command.steps)return app.exit(18);
+            }
+            app.exit(step.isEnabled()?18:0);
         });
         return app.exec();
     }
