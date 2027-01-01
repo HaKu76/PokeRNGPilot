@@ -44,7 +44,7 @@ io.open=function(path,mode)
 end
 os.remove=function()request=nil return true end
 for _,case in ipairs({{277,11001},{406,24064},{407,31001}}) do
-for _,result in ipairs({11,-1,-2,12,111}) do
+for _,result in ipairs({11,-30,-31,-2,12,111}) do
  local pausedAt
  emu.pilotPause=function()
   assert(not pausedAt and button==0)
@@ -73,7 +73,7 @@ for _,result in ipairs({11,-1,-2,12,111}) do
    attempts=attempts+1
    local a=nextSeed(nextSeed(nextSeed(seed)))
    pid=math.floor(a/65536)+math.floor(nextSeed(a)/65536)*65536
-   if attempts==1 and expected==-1 then pid=pid+1 end
+   if attempts==1 and expected==-30 then pid=pid+1 end
    local order=pid%24
    local growth=order<6 and 0 or ({1,1,2,3,2,3})[order%6+1]
    local misc=order>=18 and 0 or ({3,2,3,2,1,1})[order%6+1]
@@ -81,6 +81,7 @@ for _,result in ipairs({11,-1,-2,12,111}) do
    local y=nextSeed(x)
    if case[2]==24064 then y=nextSeed(y) end
    local iv=(x>>16)%32768+(y>>16)%32768*32768
+   if expected==-31 then iv=iv ~ 1 end
    if case[1]==407 then
     bytes[roam],bytes[roam+4],bytes[roam+8],bytes[roam+19]=iv,pid,407,1
    else
