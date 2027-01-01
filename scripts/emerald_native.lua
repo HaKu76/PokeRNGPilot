@@ -110,7 +110,9 @@ local function trainerFlags(save)
  end
  return "trainers "..table.concat(bytes)
 end
-local function emeraldRoamerMap()
+local function roamerMap()
+ if rs then return jp and 0x2038ffa or 0x2039302 end
+ if frlg then return jp and 0x203f322 or 0x203f3ae end
  return jp and 0x203b952 or 0x203bc86
 end
 local function overworld()
@@ -118,7 +120,7 @@ local function overworld()
  if base<0x02000000 or base>0x0203c000 then return end
  local addr=base+roamer
  local active=emu:read8(addr+0x13)==1
- local map=rs and (jp and 0x2038ffa or 0x2039302) or frlg and (jp and 0x203f322 or 0x203f3ae) or emeraldRoamerMap()
+ local map=roamerMap()
  local fish,x,y=-1,-1,-1
  if not frlg then
   fish=emu:read16(base+(rs and 0x2dd6 or 0x2e6a))
@@ -1018,6 +1020,17 @@ local function retryHeld()
  n,stage=0,8
 end
 local function staticStep()
+ local function failed(reason,pid,iv)
+  if pilotDebug then
+   local f=io.open(dir.."static-failure.tsv","a")
+   if f then
+    f:write(string.format("%d\t%d\t%08X\t%08X\t%08X\t%08X\t%d\t%08X\t%08X\n",
+     reason,speciesId,initial,target,press,seed(),staticOffset or -1,pid or 0,iv or 0))
+    f:close()
+   end
+  end
+  finish(reason)
+ end
  n=n+1
  emu:setKeys(0)
  if stage==8 then
@@ -1040,7 +1053,7 @@ local function staticStep()
   -- A skipped input wraps the remaining distance upward. No timeout
   -- based on elapsed frames: a valid long wait can cross the old cap.
   if left>previous and (not fieldKind or fieldKind==18) then
-   if wildTrial then retryWild() else finish(-1) end
+   if wildTrial then retryWild() elseif fieldKind then finish(-1) else failed(-28) end
    return
   end
   if (wildTrial and not wildTrial.probe) or (fieldKind==21 and not capture.probe) then
@@ -1215,8 +1228,10 @@ local function staticStep()
      end
     end
    end
-   finish(pid==personality(target) and iv==expectedIV(target) and 11 or -1)
-  elseif staticTimedOut() then finish(-1) end
+   if pid~=personality(target) then failed(-30,pid,iv)
+   elseif iv~=expectedIV(target) then failed(-31,pid,iv)
+   else finish(11) end
+  elseif staticTimedOut() then failed(-29) end
  end
 end
 local function begin()
@@ -2694,10 +2709,10 @@ local function update()
    end
    if tracking or not frlg then
     local info,layout,px,py,flash=overworld()
-    if info and not (rs or frlg) then
+    if info and tracking then
      -- History[1] becomes the excluded history[2] on the next transition.
-     local map=emeraldRoamerMap()
-     if emu:read16(map-6)==emu:read16(read(block1)+4) then
+     local map=roamerMap()
+     if emu:read16(map-6)==emu:read16(home+4) then
       f:write("roam-prev "..emu:read16(map-4).."\n")
      end
     end

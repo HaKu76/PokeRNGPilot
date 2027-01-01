@@ -712,15 +712,11 @@ public partial class Pilot {
   if(romCode.StartsWith("BPE")){
    var list=new List<Encounter>();
    foreach(var item in encounters){
-    if(item.Species==101){
-     foreach(string site in new[]{"1","2"})
-      list.Add(new Encounter(item.Category,UI.T("顽皮雷弹 ","Electrode ")+site+"   Lv.30",101,255,2,UI.T("隔音","Soundproof"),UI.T("静电","Static"),site));
-     continue;
-    }
-    if(item.Species==100){
-     string name=UI.T("霹雳电球","Voltorb");
-     foreach(string site in new[]{"1","2","3"})
-      list.Add(new Encounter(name,name+" "+site+"   Lv.25",100,255,2,UI.T("隔音","Soundproof"),UI.T("静电","Static"),site));
+    if(item.Species==100||item.Species==101){
+     bool voltorb=item.Species==100;
+     string name=voltorb?UI.T("霹雳电球","Voltorb"):UI.T("顽皮雷弹","Electrode");
+     for(int site=1;site<=(voltorb?3:2);site++)
+      list.Add(new Encounter(name,name+" "+site+(voltorb?"   Lv.25":"   Lv.30"),item.Species,255,2,UI.T("隔音","Soundproof"),UI.T("静电","Static"),site.ToString()));
      continue;
     }
     list.Add(item);
@@ -745,7 +741,7 @@ public partial class Pilot {
     string label=names[n-1]+(count==1?"":" "+site);
     if(n==143)label=names[n-1]+UI.T(site==1?"（12 号道路）":"（16 号道路）",site==1?" (Route 12)":" (Route 16)");
     if(n==352)label+=UI.T("（大吾）"," (Steven)");
-    result.Add(new Encounter(n==100&&count>1?names[n-1]:categories[cat],label+"   Lv."+fields[4],int.Parse(fields[3]),int.Parse(fields[5]),
+    result.Add(new Encounter((n==100||n==101)&&count>1?names[n-1]:categories[cat],label+"   Lv."+fields[4],int.Parse(fields[3]),int.Parse(fields[5]),
      cat<4?1:cat==7?3:2,abilities[int.Parse(fields[6])-1],abilities[int.Parse(fields[7])-1],count==1?null:site.ToString()));
    }
    if(n==352)foreach(string site in KecleonSites)
@@ -1834,6 +1830,12 @@ public partial class Pilot {
   }
   autoMeasuring=false;
   starterActive=false;guideStep(stage==11?2:1);
+  switch(stage){
+   case -28:starterStatus.Text=UI.T("跳过按键帧，已回退。请换一帧。","Input frame skipped. Restored. Pick another frame.");return;
+   case -29:starterStatus.Text=UI.T("未检测到目标，已回退。请核对站位和朝向。","No target detected. Restored. Check position and facing.");return;
+   case -30:starterStatus.Text=UI.T("PID 不符，已回退。请监控偏移值。","PID mismatch. Restored. Check Offset.");return;
+   case -31:starterStatus.Text=UI.T("PID 一致，个体值不符。已回退，请核对生成方式。","PID matched, IVs differed. Restored. Check method.");return;
+  }
   starterStatus.Text=stage==11?UI.T("PID 与个体值已核对","PID and IVs verified"):stage==-27?UI.T("请按图站好并面朝上","Stand as shown, facing up"):stage==-26?UI.T("请重新确认入口位置和骑车状态","Recheck the entrance and bike"):stage==-21&&IslandHandoff?UI.T("请确认下船位置和剩余帧数","Check landing position and remaining advances"):stage==-21?UI.T("请检查飞翔、跑步鞋、徽章和事件","Check Fly, Running Shoes, badges and events"):stage==-22?RouteFailure(left):stage==-5?UI.T("自动监控未匹配，已回退","No match. Restored."):stage==-3?UI.T("回退失败，请检查游戏","Restore failed"):stage==-4?UI.T("目标过期或游戏状态不符","Target passed or game state mismatch"):UI.T("已回退","Restored");
  }
 }
