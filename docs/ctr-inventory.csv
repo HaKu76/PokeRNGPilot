@@ -123,61 +123,61 @@ OR-PKM6-147,OR,ECR,ORAS,定点与礼物,3,Route 101 / DexNav,获得图鉴后返�
 OR-PKM6-130,OR,ECR,ORAS,定点与礼物,4,Rustboro,待核,待核,In-Game Trade,296,幕下力士,,,,,,,,,,Gen6/PKM6.cs#130,实测样本,1.4,日语,2,MT,卡那兹市道馆东侧民宅 → 与男孩交谈 → 选择懒人獭（队伍第 2 位） → 确认 → 「でへへ！」等待 → 按住 A 单步 3 次 → 松开,OR/makuhita/627327c3287106a7,296.png,ECR296.mt,2,737A84B3,B060BDFA,3/31/18/7/28/30,OR/makuhita/627327c3287106a7/296
 OR-PKM6-122,OR,ECR,ORAS,定点与礼物,5,Contest Spectacular,待核,待核,In-Game Gift,25,皮卡丘,1,,,,,,,true,,Gen6/PKM6.cs#122,实测样本,1.4,日语,5,MT,秋叶镇会场 → 向右一格 → A × 10 → 「ゆうしょう　まちがいなし！」等待 → 按住 A 单步 3 次 → 松开,OR/cosplay/c6e18acd3040a9d8,25.png,ECR25.mt,5,4C9EE08B,E3A50774,31/31/9/5/18/31,OR/cosplay/c6e18acd3040a9d8/25
 OR-PKM6-115,OR,ECR,ORAS,定点与礼物,6,Lavaridge,待核,待核,In-Game Gift,360,小果然,,,,,,,,true,,Gen6/PKM6.cs#115,实测样本,1.4,日语,3,MT,釜炎镇沙浴旁 → 与婆婆对话 → はい → 「タマゴを　もらった！」等待 → 按住 A 单步 3 次 → 松开,OR/wynaut/91b5a9f9ade9c7cc,360.png,ECR360.mt,3,BDDA88DF,F30C68C9,30/31/3/19/12/21,OR/wynaut/91b5a9f9ade9c7cc/360
-OR-PKM6-177,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,138,菊石兽,,,,80,,,,true,,Gen6/PKM6.cs#177,待测,,,,,,,,,,,,,
-OR-PKM6-178,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,140,化石盔,,,,80,,,,true,,Gen6/PKM6.cs#178,待测,,,,,,,,,,,,,
-OR-PKM6-179,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,142,化石翼龙,,,,80,,,,true,,Gen6/PKM6.cs#179,待测,,,,,,,,,,,,,
-OR-PKM6-180,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,345,触手百合,,,,80,,,,true,,Gen6/PKM6.cs#180,待测,,,,,,,,,,,,,
-OR-PKM6-181,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,347,太古羽虫,,,,80,,,,true,,Gen6/PKM6.cs#181,待测,,,,,,,,,,,,,
-OR-PKM6-182,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,408,头盖龙,,,,80,,,,true,,Gen6/PKM6.cs#182,待测,,,,,,,,,,,,,
-OR-PKM6-183,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,410,盾甲龙,,,,80,,,,true,,Gen6/PKM6.cs#183,待测,,,,,,,,,,,,,
-OR-PKM6-184,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,564,原盖海龟,,,,80,,,,true,,Gen6/PKM6.cs#184,待测,,,,,,,,,,,,,
-OR-PKM6-185,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,566,始祖小鸟,,,,80,,,,true,,Gen6/PKM6.cs#185,待测,,,,,,,,,,,,,
-OR-PKM6-186,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,696,宝宝暴龙,,,,80,,,,true,,Gen6/PKM6.cs#186,待测,,,,,,,,,,,,,
-OR-PKM6-187,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,698,冰雪龙,,,,80,,,,true,,Gen6/PKM6.cs#187,待测,,,,,,,,,,,,,
-OR-PKM6-37,OR,ECR,ORAS,定点与礼物,8,Southern Island / 剧情,待核,待核,Hoenn Legendary,381,拉帝欧斯,,,,,,,,true,,Gen6/PKM6.cs#37,待测,,,,,,,,,,,,,
-OR-PKM6-40,OR,ECR,ORAS,定点与礼物,9,Southern Island / Eon Ticket,待核,待核,Hoenn Legendary,380,拉帝亚斯,,,,,,,,,,Gen6/PKM6.cs#40,待测,,,,,,,,,,,,,
-OR-PKM6-144,OR,ECR,ORAS,定点与礼物,10,Route 119,待核,待核,Normal Stationary,100,霹雳电球,,,,120,,,,,,Gen6/PKM6.cs#144,待测,,,,,,,,,,,,,
-OR-PKM6-119,OR,ECR,ORAS,定点与礼物,11,Weather Institute,待核,待核,In-Game Gift,351,飘浮泡泡,,,,,,,,true,,Gen6/PKM6.cs#119,待测,,,,,,,,,,,,,
-OR-PKM6-131,OR,ECR,ORAS,定点与礼物,12,Fortree / 交换,待核,待核,In-Game Trade,300,向尾喵,,,,,,,,,,Gen6/PKM6.cs#131,待测,,,,,,,,,,,,,
-OR-PKM6-140,OR,ECR,ORAS,定点与礼物,13,Route 120,待核,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#140,待测,,,,,,,,,,,,,
-OR-PKM6-141,OR,ECR,ORAS,定点与礼物,14,Lavaridge / Devon Scope,待核,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#141,待测,,,,,,,,,,,,,
-OR-PKM6-143,OR,ECR,ORAS,定点与礼物,15,Team Hideout,待核,待核,Normal Stationary,101,顽皮雷弹,,,,122,,,,,,Gen6/PKM6.cs#143,待测,,,,,,,,,,,,,
-OR-PKM6-142,OR,ECR,ORAS,定点与礼物,16,Mossdeep / Devon Scope,待核,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#142,待测,,,,,,,,,,,,,
-OR-PKM6-132,OR,ECR,ORAS,定点与礼物,17,Pacifidlog,待核,待核,In-Game Trade,222,太阳珊瑚,,,,,,,,,,Gen6/PKM6.cs#132,待测,,,,,,,,,,,,,
-OR-PKM6-43,OR,ECR,ORAS,定点与礼物,18,Cave of Origin,待核,待核,Hoenn Legendary,383,固拉多,,,,3300,,true,,,,Gen6/PKM6.cs#43,待测,,,,,,,,,,,,,
-OR-PKM6-116,OR,ECR,ORAS,定点与礼物,19,Lavaridge / Togepi,Cave of Origin 剧情后,待核,In-Game Gift,175,波克比,,,,,,,,true,,Gen6/PKM6.cs#116,待测,,,,,,,,,,,,,
-OR-PKM6-145,OR,ECR,ORAS,定点与礼物,20,Sea Mauville / Spiritomb,Cave of Origin 剧情后,待核,Normal Stationary,442,花岩怪,,,,,,,,,,Gen6/PKM6.cs#145,待测,,,,,,,,,,,,,
-OR-PKM6-47,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,377,雷吉洛克,,,,158,,,,,,Gen6/PKM6.cs#47,待测,,,,,,,,,,,,,
-OR-PKM6-48,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,378,雷吉艾斯,,,,154,,,,,,Gen6/PKM6.cs#48,待测,,,,,,,,,,,,,
-OR-PKM6-49,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,379,雷吉斯奇鲁,,,,164,,,,,,Gen6/PKM6.cs#49,待测,,,,,,,,,,,,,
-OR-PKM6-57,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Johto Legendary,243,雷公,,,,16,,,,,,Gen6/PKM6.cs#57,待测,,,,,,,,,,,,,
-OR-PKM6-58,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Johto Legendary,244,炎帝,,,,16,,,,,,Gen6/PKM6.cs#58,待测,,,,,,,,,,,,,
-OR-PKM6-59,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Johto Legendary,245,水君,,,,16,,,,,,Gen6/PKM6.cs#59,待测,,,,,,,,,,,,,
-OR-PKM6-62,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Johto Legendary,250,凤王,,,,20,,,,,,Gen6/PKM6.cs#62,待测,,,,,,,,,,,,,
-OR-PKM6-70,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,480,由克希,,,,16,,,,,,Gen6/PKM6.cs#70,待测,,,,,,,,,,,,,
-OR-PKM6-71,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,481,艾姆利多,,,,16,,,,,,Gen6/PKM6.cs#71,待测,,,,,,,,,,,,,
-OR-PKM6-72,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,482,亚克诺姆,,,,16,,,,,,Gen6/PKM6.cs#72,待测,,,,,,,,,,,,,
-OR-PKM6-75,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,484,帕路奇亚,,,,88,,,,,,Gen6/PKM6.cs#75,待测,,,,,,,,,,,,,
-OR-PKM6-77,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,485,席多蓝恩,,,,16,,,,,,Gen6/PKM6.cs#77,待测,,,,,,,,,,,,,
-OR-PKM6-78,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,486,雷吉奇卡斯,,,,,,,,,,Gen6/PKM6.cs#78,待测,,,,,,,,,,,,,
-OR-PKM6-79,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,487,骑拉帝纳,,,,88,,,,,,Gen6/PKM6.cs#79,待测,,,,,,,,,,,,,
-OR-PKM6-80,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,488,克雷色利亚,,,,16,,,,,,Gen6/PKM6.cs#80,待测,,,,,,,,,,,,,
-OR-PKM6-88,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,638,勾帕路翁,,,,16,,,,,,Gen6/PKM6.cs#88,待测,,,,,,,,,,,,,
-OR-PKM6-89,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,639,代拉基翁,,,,16,,,,,,Gen6/PKM6.cs#89,待测,,,,,,,,,,,,,
-OR-PKM6-90,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,640,毕力吉翁,,,,16,,,,,,Gen6/PKM6.cs#90,待测,,,,,,,,,,,,,
-OR-PKM6-92,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,641,龙卷云,,,,88,,,,,,Gen6/PKM6.cs#92,待测,,,,,,,,,,,,,
-OR-PKM6-94,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,645,土地云,,,,88,,,,,,Gen6/PKM6.cs#94,待测,,,,,,,,,,,,,
-OR-PKM6-96,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,643,莱希拉姆,,,,16,,,,,,Gen6/PKM6.cs#96,待测,,,,,,,,,,,,,
-OR-PKM6-98,OR,ECR,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,646,酋雷姆,,,,16,,,,,,Gen6/PKM6.cs#98,待测,,,,,,,,,,,,,
-OR-PKM6-159,OR,ECR,ORAS,定点与礼物,22,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,152,菊草叶,,,,,,,,true,,Gen6/PKM6.cs#159,待测,,,,,,,,,,,,,
-OR-PKM6-160,OR,ECR,ORAS,定点与礼物,22,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,155,火球鼠,,,,,,,,true,,Gen6/PKM6.cs#160,待测,,,,,,,,,,,,,
-OR-PKM6-161,OR,ECR,ORAS,定点与礼物,22,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,158,小锯鳄,,,,,,,,true,,Gen6/PKM6.cs#161,待测,,,,,,,,,,,,,
-OR-PKM6-44,OR,ECR,ORAS,定点与礼物,23,Delta Episode,待核,待核,Hoenn Legendary,384,烈空坐,,,,,,,,,,Gen6/PKM6.cs#44,待测,,,,,,,,,,,,,
-OR-PKM6-45,OR,ECR,ORAS,定点与礼物,23,Delta Episode,待核,待核,Hoenn Legendary,386,代欧奇希斯,,,,300,,,,,,Gen6/PKM6.cs#45,待测,,,,,,,,,,,,,
-OR-PKM6-163,OR,ECR,ORAS,定点与礼物,24,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,495,藤藤蛇,,,,,,,,true,,Gen6/PKM6.cs#163,待测,,,,,,,,,,,,,
-OR-PKM6-164,OR,ECR,ORAS,定点与礼物,24,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,498,暖暖猪,,,,,,,,true,,Gen6/PKM6.cs#164,待测,,,,,,,,,,,,,
-OR-PKM6-165,OR,ECR,ORAS,定点与礼物,24,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,501,水水獭,,,,,,,,true,,Gen6/PKM6.cs#165,待测,,,,,,,,,,,,,
-OR-PKM6-117,OR,ECR,ORAS,定点与礼物,25,Delta Episode 后 / Mossdeep,Delta Episode 后,待核,In-Game Gift,374,铁哑铃,,,,,,,,true,,Gen6/PKM6.cs#117,待测,,,,,,,,,,,,,
+OR-PKM6-177,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,138,菊石兽,,,,80,,,,true,,Gen6/PKM6.cs#177,实测样本,1.4,日语,82,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,OR/fossils/5ff116ed09b4f470,138.png,ECR138.mt,82,66C4DECF,78C8176D,0/22/31/1/20/12,OR/fossils/5ff116ed09b4f470/138
+OR-PKM6-178,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,140,化石盔,,,,80,,,,true,,Gen6/PKM6.cs#178,实测样本,1.4,日语,82,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,OR/fossils/5ff116ed09b4f470,140.png,ECR140.mt,82,90369D1C,8DE49A6E,31/11/6/20/1/26,OR/fossils/5ff116ed09b4f470/140
+OR-PKM6-179,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,142,化石翼龙,,,,80,,,,true,,Gen6/PKM6.cs#179,实测样本,1.4,日语,82,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,OR/fossils/5ff116ed09b4f470,142.png,ECR142.mt,82,DB3B41A7,AA579CB0,26/19/20/30/19/31,OR/fossils/5ff116ed09b4f470/142
+OR-PKM6-180,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,345,触手百合,,,,80,,,,true,,Gen6/PKM6.cs#180,实测样本,1.4,日语,82,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,OR/fossils/5ff116ed09b4f470,345.png,ECR345.mt,82,6A698FE0,BA5679E3,19/4/2/11/30/6,OR/fossils/5ff116ed09b4f470/345
+OR-PKM6-181,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,347,太古羽虫,,,,80,,,,true,,Gen6/PKM6.cs#181,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,OR/fossils/5ff116ed09b4f470,347.png,ECR347.mt,83,4AEC82C9,DE30F62B,21/31/27/21/18/25,OR/fossils/5ff116ed09b4f470/347
+OR-PKM6-182,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,408,头盖龙,,,,80,,,,true,,Gen6/PKM6.cs#182,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,OR/fossils/5ff116ed09b4f470,408.png,ECR408.mt,83,7379196F,261EE0C4,31/20/1/26/7/27,OR/fossils/5ff116ed09b4f470/408
+OR-PKM6-183,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,410,盾甲龙,,,,80,,,,true,,Gen6/PKM6.cs#183,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,OR/fossils/5ff116ed09b4f470,410.png,ECR410.mt,83,15226E5A,C4C8295B,9/31/15/1/13/2,OR/fossils/5ff116ed09b4f470/410
+OR-PKM6-184,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,564,原盖海龟,,,,80,,,,true,,Gen6/PKM6.cs#184,实测样本,1.4,日语,82,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,OR/fossils/5ff116ed09b4f470,564.png,ECR564.mt,82,3CA400FB,F1662B57,17/1/4/13/3/31,OR/fossils/5ff116ed09b4f470/564
+OR-PKM6-185,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,566,始祖小鸟,,,,80,,,,true,,Gen6/PKM6.cs#185,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,OR/fossils/5ff116ed09b4f470,566.png,ECR566.mt,83,3CA400FB,F1662B57,17/1/4/13/3/31,OR/fossils/5ff116ed09b4f470/566
+OR-PKM6-186,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,696,宝宝暴龙,,,,80,,,,true,,Gen6/PKM6.cs#186,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,OR/fossils/5ff116ed09b4f470,696.png,ECR696.mt,83,7931D166,61C3C55B,22/19/13/17/23/24,OR/fossils/5ff116ed09b4f470/696
+OR-PKM6-187,OR,ECR,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,698,冰雪龙,,,,80,,,,true,,Gen6/PKM6.cs#187,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,OR/fossils/5ff116ed09b4f470,698.png,ECR698.mt,83,230EA465,653490E0,3/23/30/4/5/7,OR/fossils/5ff116ed09b4f470/698
+OR-PKM6-37,OR,ECR,ORAS,定点与礼物,8,Southern Island / 剧情,待核,待核,Hoenn Legendary,381,拉帝欧斯,,,,,,,,true,,Gen6/PKM6.cs#37,实测样本,1.4,日语,3,MT,南方孤岛向上走 → 双打选择地震，再用火花 → 「てもちに　くわわった！」等待 → 按住 A 单步 3 次 → 松开,OR/island-story/548f52869a314f9b,381.png,ECR381.mt,3,FBA5A0AE,7DB47419,12/31/21/15/31/31,OR/island-story/548f52869a314f9b/381
+OR-PKM6-40,OR,ECR,ORAS,定点与礼物,9,Southern Island / Eon Ticket,待核,待核,Hoenn Legendary,380,拉帝亚斯,,,,,,,,,,Gen6/PKM6.cs#40,实测遇敌,1.4,日语,63,MT,南方孤岛瀑布前 → A → 叫声对话框等待 → 按住 A 单步 3 次 → 松开 → 命中暂停，自行捕捉,OR/eon-ticket/99983b6434cdfd57,380.png,ECR380.mt,63,53620C51,F9B67BE3,19/0/31/31/31/1,OR/eon-ticket/99983b6434cdfd57/380
+OR-PKM6-144,OR,ECR,ORAS,定点与礼物,10,New Mauville,待核,待核,Normal Stationary,100,霹雳电球,,,,120,,,,,,Gen6/PKM6.cs#144,实测遇敌,1.4,日语,209,MT,New Mauville / 1–4 → 站在球的右侧面朝左 → 按 A → 命中暂停后自行捕捉,OR/voltorb-1/87b6c2ff4e3531c3,100.png,ECR100.mt,209,40E63A21,410A321F,25/5/3/1/0/21,OR/voltorb-1/87b6c2ff4e3531c3/100
+OR-PKM6-119,OR,ECR,ORAS,定点与礼物,11,Weather Institute,待核,待核,In-Game Gift,351,飘浮泡泡,,,,,,,,true,,Gen6/PKM6.cs#119,实测样本,1.4,日语,3,MT,天气研究所二楼 → A 对话 → A → 「ポワルンを　もらった！」 → 按住 A 单步 5 次 → 松开,OR/castform/3dad23f2c2b786d9,351.png,ECR351.mt,3,953B87E7,7903261E,16/26/7/31/14/2,OR/castform/3dad23f2c2b786d9/351
+OR-PKM6-131,OR,ECR,ORAS,定点与礼物,12,Fortree / 交换,待核,待核,In-Game Trade,300,向尾喵,,,,,,,,,,Gen6/PKM6.cs#131,实测样本,1.4,日语,3,MT,茵郁市宝可梦中心右侧树屋 → 选择队伍第 2 位的晃晃斑 → 确认 → 跳过「ありがとう！！」 → 按住 A 单步 5 次 → 松开,OR/skitty/1f230e0f32ff91fe,300.png,ECR300.mt,3,4999AB89,BEB78F77,13/8/23/11/12/31,OR/skitty/1f230e0f32ff91fe/300
+OR-PKM6-140,OR,ECR,ORAS,定点与礼物,13,Route 120,待核,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#140,实测遇敌,1.4,日语,64,MT,120 号道路桥上与大吾对话，桥北和南段向上调查 → 选择是 → 「おそいかかってきた！」 → 按住 A 单步 3 次 → 松开 → 命中暂停后自行捕捉,OR/kecleon-bridge/9dfd9425fdeb3e4b,352.png,ECR352.mt,64,666EE3F1,E29177A5,11/30/26/14/5/28,OR/kecleon-bridge/9dfd9425fdeb3e4b/352
+OR-PKM6-143,OR,ECR,ORAS,定点与礼物,14,Team Hideout,待核,待核,Normal Stationary,101,顽皮雷弹,,,,122,,,,,,Gen6/PKM6.cs#143,实测遇敌,1.4,日语,213,MT,基地房间 → 站在目标下方面朝上（上排需先拾取下方道具） → 按住 A 单步 5 次 → 松开 → 命中暂停后自行捕捉,OR/electrode-1/c121dbc877088fcf,101.png,ECR101.mt,213,38899573,8CB1B542,27/27/22/26/3/24,OR/electrode-1/c121dbc877088fcf/101
+OR-PKM6-132,OR,ECR,ORAS,定点与礼物,15,Pacifidlog,待核,待核,In-Game Trade,222,太阳珊瑚,,,,,,,,,,Gen6/PKM6.cs#132,实测样本,1.4,日语,3,MT,暮水镇东南民宅 → 选择队伍第 2 位的美丽花 → 确认 → 停在「じゃあ　こうかん　しよっか！」 → 按住 A 单步 5 次 → 松开,OR/corsola/a49d2d94ac355f57,222.png,ECR222.mt,3,1504C39F,B4EA8552,31/2/13/15/31/5,OR/corsola/a49d2d94ac355f57/222
+OR-PKM6-43,OR,ECR,ORAS,定点与礼物,16,Cave of Origin,待核,待核,Hoenn Legendary,383,固拉多,,,,3300,,true,,,,Gen6/PKM6.cs#43,实测遇敌,1.4,日语,3919 / 3920,MT,觉醒祠最深处平台前端正中间，面朝上等待 → 按住 A 单步 3 次 → 松开 → 等待剧情 → 命中暂停后自行捕捉,OR/origin/cf83f07335293552,383.png,ECR383.mt,3920,963481B4,A2A0D3CA,31/31/31/1/15/5,OR/origin/cf83f07335293552/383
+OR-PKM6-141,OR,ECR,ORAS,定点与礼物,17,Lavaridge / Devon Scope,固拉多剧情后,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#141,实测遇敌,1.4,日语,62,MT,釜炎镇温泉 → 面朝上调查 → 选择是 → 「おそいかかってきた！」 → 按住 A 单步 5 次 → 松开 → 命中暂停后自行捕捉,OR/kecleon-lavaridge/9db86b88b173ae85,352.png,ECR352.mt,62,7F3FC3CD,6CF905DA,14/11/1/17/28/31,OR/kecleon-lavaridge/9db86b88b173ae85/352
+OR-PKM6-116,OR,ECR,ORAS,定点与礼物,18,Lavaridge / Togepi,Cave of Origin 剧情后,待核,In-Game Gift,175,波克比,,,,,,,,true,,Gen6/PKM6.cs#116,实测样本,1.4,日语,3,MT,釜炎镇沙浴旁 → 与婆婆对话 → はい → 「タマゴを　もらった！」等待 → 按住 A 单步 3 次 → 松开,OR/togepi/35e125e8d80af016,175.png,ECR175.mt,3,B5667BB1,E74AC6C6,13/15/25/4/0/15,OR/togepi/35e125e8d80af016/175
+OR-PKM6-145,OR,ECR,ORAS,定点与礼物,19,Sea Mauville / Spiritomb,Cave of Origin 剧情后,待核,Normal Stationary,442,花岩怪,,,,,,,,,,Gen6/PKM6.cs#145,实测遇敌,1.4,日语,61 / 62 / 63,MT,海紫堇 → 「……」按 A → 「ユラーッ！」等待 → 按住 A 单步 3 次 → 松开 → 命中暂停后自行捕捉,OR/spiritomb/68708ad5b893c570,442.png,ECR442.mt,62,76E79F83,99A7E31D,8/10/16/19/3/11,OR/spiritomb/68708ad5b893c570/442
+OR-PKM6-47,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,377,雷吉洛克,,,,158,,,,,,Gen6/PKM6.cs#47,待测,,,,,,,,,,,,,
+OR-PKM6-48,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,378,雷吉艾斯,,,,154,,,,,,Gen6/PKM6.cs#48,待测,,,,,,,,,,,,,
+OR-PKM6-49,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,379,雷吉斯奇鲁,,,,164,,,,,,Gen6/PKM6.cs#49,待测,,,,,,,,,,,,,
+OR-PKM6-57,OR,ECR,ORAS,定点与礼物,20,Trackless Forest / 每小时 00–19 分,待核,待核,Johto Legendary,243,雷公,,,,16,,,,,,Gen6/PKM6.cs#57,待测,,,,,,,,,,,,,
+OR-PKM6-58,OR,ECR,ORAS,定点与礼物,20,Trackless Forest / 每小时 20–39 分,待核,待核,Johto Legendary,244,炎帝,,,,16,,,,,,Gen6/PKM6.cs#58,待测,,,,,,,,,,,,,
+OR-PKM6-59,OR,ECR,ORAS,定点与礼物,20,Trackless Forest / 每小时 40–59 分,待核,待核,Johto Legendary,245,水君,,,,16,,,,,,Gen6/PKM6.cs#59,待测,,,,,,,,,,,,,
+OR-PKM6-62,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Johto Legendary,250,凤王,,,,20,,,,,,Gen6/PKM6.cs#62,待测,,,,,,,,,,,,,
+OR-PKM6-70,OR,ECR,ORAS,定点与礼物,20,Nameless Cavern / 20:00–20:59,待核,待核,Sinnoh Legendary,480,由克希,,,,16,,,,,,Gen6/PKM6.cs#70,待测,,,,,,,,,,,,,
+OR-PKM6-71,OR,ECR,ORAS,定点与礼物,20,Nameless Cavern / 04:00–19:59,待核,待核,Sinnoh Legendary,481,艾姆利多,,,,16,,,,,,Gen6/PKM6.cs#71,待测,,,,,,,,,,,,,
+OR-PKM6-72,OR,ECR,ORAS,定点与礼物,20,Nameless Cavern / 21:00–次日 03:59,待核,待核,Sinnoh Legendary,482,亚克诺姆,,,,16,,,,,,Gen6/PKM6.cs#72,待测,,,,,,,,,,,,,
+OR-PKM6-75,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,484,帕路奇亚,,,,88,,,,,,Gen6/PKM6.cs#75,待测,,,,,,,,,,,,,
+OR-PKM6-77,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,485,席多蓝恩,,,,16,,,,,,Gen6/PKM6.cs#77,待测,,,,,,,,,,,,,
+OR-PKM6-78,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,486,雷吉奇卡斯,,,,,,,,,,Gen6/PKM6.cs#78,待测,,,,,,,,,,,,,
+OR-PKM6-79,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,487,骑拉帝纳,,,,88,,,,,,Gen6/PKM6.cs#79,待测,,,,,,,,,,,,,
+OR-PKM6-80,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,488,克雷色利亚,,,,16,,,,,,Gen6/PKM6.cs#80,待测,,,,,,,,,,,,,
+OR-PKM6-88,OR,ECR,ORAS,定点与礼物,20,Pathless Plain / 周三、周五、周日,待核,待核,Unova Legendary,638,勾帕路翁,,,,16,,,,,,Gen6/PKM6.cs#88,待测,,,,,,,,,,,,,
+OR-PKM6-89,OR,ECR,ORAS,定点与礼物,20,Pathless Plain / 周二、周六,待核,待核,Unova Legendary,639,代拉基翁,,,,16,,,,,,Gen6/PKM6.cs#89,待测,,,,,,,,,,,,,
+OR-PKM6-90,OR,ECR,ORAS,定点与礼物,20,Pathless Plain / 周一、周四,待核,待核,Unova Legendary,640,毕力吉翁,,,,16,,,,,,Gen6/PKM6.cs#90,待测,,,,,,,,,,,,,
+OR-PKM6-92,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Unova Legendary,641,龙卷云,,,,88,,,,,,Gen6/PKM6.cs#92,待测,,,,,,,,,,,,,
+OR-PKM6-94,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Unova Legendary,645,土地云,,,,88,,,,,,Gen6/PKM6.cs#94,待测,,,,,,,,,,,,,
+OR-PKM6-96,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Unova Legendary,643,莱希拉姆,,,,16,,,,,,Gen6/PKM6.cs#96,待测,,,,,,,,,,,,,
+OR-PKM6-98,OR,ECR,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Unova Legendary,646,酋雷姆,,,,16,,,,,,Gen6/PKM6.cs#98,待测,,,,,,,,,,,,,
+OR-PKM6-159,OR,ECR,ORAS,定点与礼物,21,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,152,菊草叶,,,,,,,,true,,Gen6/PKM6.cs#159,待测,,,,,,,,,,,,,
+OR-PKM6-160,OR,ECR,ORAS,定点与礼物,21,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,155,火球鼠,,,,,,,,true,,Gen6/PKM6.cs#160,待测,,,,,,,,,,,,,
+OR-PKM6-161,OR,ECR,ORAS,定点与礼物,21,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,158,小锯鳄,,,,,,,,true,,Gen6/PKM6.cs#161,待测,,,,,,,,,,,,,
+OR-PKM6-44,OR,ECR,ORAS,定点与礼物,22,Delta Episode,待核,待核,Hoenn Legendary,384,烈空坐,,,,,,,,,,Gen6/PKM6.cs#44,待测,,,,,,,,,,,,,
+OR-PKM6-45,OR,ECR,ORAS,定点与礼物,22,Delta Episode,待核,待核,Hoenn Legendary,386,代欧奇希斯,,,,300,,,,,,Gen6/PKM6.cs#45,待测,,,,,,,,,,,,,
+OR-PKM6-163,OR,ECR,ORAS,定点与礼物,23,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,495,藤藤蛇,,,,,,,,true,,Gen6/PKM6.cs#163,待测,,,,,,,,,,,,,
+OR-PKM6-164,OR,ECR,ORAS,定点与礼物,23,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,498,暖暖猪,,,,,,,,true,,Gen6/PKM6.cs#164,待测,,,,,,,,,,,,,
+OR-PKM6-165,OR,ECR,ORAS,定点与礼物,23,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,501,水水獭,,,,,,,,true,,Gen6/PKM6.cs#165,待测,,,,,,,,,,,,,
+OR-PKM6-117,OR,ECR,ORAS,定点与礼物,24,Delta Episode 后 / Mossdeep,Delta Episode 后,待核,In-Game Gift,374,铁哑铃,,,,,,,,true,,Gen6/PKM6.cs#117,待测,,,,,,,,,,,,,
+OR-PKM6-142,OR,ECR,ORAS,定点与礼物,25,Mossdeep / Devon Scope,Delta Episode 后,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#142,待测,,,,,,,,,,,,,
 OR-PKM6-120,OR,ECR,ORAS,定点与礼物,26,Battle Resort,Delta Episode 后,待核,In-Game Gift,319,巨牙鲨,,,,,,,,true,,Gen6/PKM6.cs#120,待测,,,,,,,,,,,,,
 OR-PKM6-121,OR,ECR,ORAS,定点与礼物,26,Battle Resort,Delta Episode 后,待核,In-Game Gift,323,喷火驼,,,,,,,,true,,Gen6/PKM6.cs#121,待测,,,,,,,,,,,,,
 OR-PKM6-167,OR,ECR,ORAS,定点与礼物,27,联盟再战后 / Sinnoh,联盟再战后且已领 Unova 御三家,待核,Starters,387,草苗龟,,,,,,,,true,,Gen6/PKM6.cs#167,待测,,,,,,,,,,,,,
@@ -193,61 +193,61 @@ AS-PKM6-147,AS,ECL,ORAS,定点与礼物,3,Route 101 / DexNav,获得图鉴后返�
 AS-PKM6-130,AS,ECL,ORAS,定点与礼物,4,Rustboro,待核,待核,In-Game Trade,296,幕下力士,,,,,,,,,,Gen6/PKM6.cs#130,实测样本,1.4,日语,3,MT,卡那兹市道馆东侧民宅 → 与男孩交谈 → 选择懒人獭（队伍第 2 位） → 确认 → 「でへへ！」等待 → 按住 A 单步 3 次 → 松开,AS/makuhita/976c33c47b8e33e5,296.png,ECL296.mt,3,C130C10E,1C3A92F7,3/31/17/2/17/24,AS/makuhita/976c33c47b8e33e5/296
 AS-PKM6-122,AS,ECL,ORAS,定点与礼物,5,Contest Spectacular,待核,待核,In-Game Gift,25,皮卡丘,1,,,,,,,true,,Gen6/PKM6.cs#122,实测样本,1.4,日语,4 / 5,MT,秋叶镇会场 → 向右一格 → A × 10 → 「ゆうしょう　まちがいなし！」等待 → 按住 A 单步 3 次 → 松开,AS/cosplay/e424847c7bacffbc,25.png,ECL25.mt,5,FA778906,EC3C25E5,11/1/31/11/31/31,AS/cosplay/e424847c7bacffbc/25
 AS-PKM6-115,AS,ECL,ORAS,定点与礼物,6,Lavaridge,待核,待核,In-Game Gift,360,小果然,,,,,,,,true,,Gen6/PKM6.cs#115,实测样本,1.4,日语,2 / 3,MT,釜炎镇沙浴旁 → 与婆婆对话 → はい → 「タマゴを　もらった！」等待 → 按住 A 单步 3 次 → 松开,AS/wynaut/6458065c79ea6d60,360.png,ECL360.mt,3,E824A9A4,E86AD09C,31/19/6/10/10/8,AS/wynaut/6458065c79ea6d60/360
-AS-PKM6-177,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,138,菊石兽,,,,80,,,,true,,Gen6/PKM6.cs#177,待测,,,,,,,,,,,,,
-AS-PKM6-178,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,140,化石盔,,,,80,,,,true,,Gen6/PKM6.cs#178,待测,,,,,,,,,,,,,
-AS-PKM6-179,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,142,化石翼龙,,,,80,,,,true,,Gen6/PKM6.cs#179,待测,,,,,,,,,,,,,
-AS-PKM6-180,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,345,触手百合,,,,80,,,,true,,Gen6/PKM6.cs#180,待测,,,,,,,,,,,,,
-AS-PKM6-181,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,347,太古羽虫,,,,80,,,,true,,Gen6/PKM6.cs#181,待测,,,,,,,,,,,,,
-AS-PKM6-182,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,408,头盖龙,,,,80,,,,true,,Gen6/PKM6.cs#182,待测,,,,,,,,,,,,,
-AS-PKM6-183,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,410,盾甲龙,,,,80,,,,true,,Gen6/PKM6.cs#183,待测,,,,,,,,,,,,,
-AS-PKM6-184,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,564,原盖海龟,,,,80,,,,true,,Gen6/PKM6.cs#184,待测,,,,,,,,,,,,,
-AS-PKM6-185,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,566,始祖小鸟,,,,80,,,,true,,Gen6/PKM6.cs#185,待测,,,,,,,,,,,,,
-AS-PKM6-186,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,696,宝宝暴龙,,,,80,,,,true,,Gen6/PKM6.cs#186,待测,,,,,,,,,,,,,
-AS-PKM6-187,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,698,冰雪龙,,,,80,,,,true,,Gen6/PKM6.cs#187,待测,,,,,,,,,,,,,
-AS-PKM6-36,AS,ECL,ORAS,定点与礼物,8,Southern Island / 剧情,待核,待核,Hoenn Legendary,380,拉帝亚斯,,,,,,,,true,,Gen6/PKM6.cs#36,待测,,,,,,,,,,,,,
-AS-PKM6-39,AS,ECL,ORAS,定点与礼物,9,Southern Island / Eon Ticket,待核,待核,Hoenn Legendary,381,拉帝欧斯,,,,,,,,,,Gen6/PKM6.cs#39,待测,,,,,,,,,,,,,
-AS-PKM6-144,AS,ECL,ORAS,定点与礼物,10,Route 119,待核,待核,Normal Stationary,100,霹雳电球,,,,120,,,,,,Gen6/PKM6.cs#144,待测,,,,,,,,,,,,,
-AS-PKM6-119,AS,ECL,ORAS,定点与礼物,11,Weather Institute,待核,待核,In-Game Gift,351,飘浮泡泡,,,,,,,,true,,Gen6/PKM6.cs#119,待测,,,,,,,,,,,,,
-AS-PKM6-131,AS,ECL,ORAS,定点与礼物,12,Fortree / 交换,待核,待核,In-Game Trade,300,向尾喵,,,,,,,,,,Gen6/PKM6.cs#131,待测,,,,,,,,,,,,,
-AS-PKM6-140,AS,ECL,ORAS,定点与礼物,13,Route 120,待核,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#140,待测,,,,,,,,,,,,,
-AS-PKM6-141,AS,ECL,ORAS,定点与礼物,14,Lavaridge / Devon Scope,待核,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#141,待测,,,,,,,,,,,,,
-AS-PKM6-143,AS,ECL,ORAS,定点与礼物,15,Team Hideout,待核,待核,Normal Stationary,101,顽皮雷弹,,,,122,,,,,,Gen6/PKM6.cs#143,待测,,,,,,,,,,,,,
-AS-PKM6-142,AS,ECL,ORAS,定点与礼物,16,Mossdeep / Devon Scope,待核,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#142,待测,,,,,,,,,,,,,
-AS-PKM6-132,AS,ECL,ORAS,定点与礼物,17,Pacifidlog,待核,待核,In-Game Trade,222,太阳珊瑚,,,,,,,,,,Gen6/PKM6.cs#132,待测,,,,,,,,,,,,,
-AS-PKM6-42,AS,ECL,ORAS,定点与礼物,18,Cave of Origin,待核,待核,Hoenn Legendary,382,盖欧卡,,,,3300,,true,,,,Gen6/PKM6.cs#42,待测,,,,,,,,,,,,,
-AS-PKM6-116,AS,ECL,ORAS,定点与礼物,19,Lavaridge / Togepi,Cave of Origin 剧情后,待核,In-Game Gift,175,波克比,,,,,,,,true,,Gen6/PKM6.cs#116,待测,,,,,,,,,,,,,
-AS-PKM6-145,AS,ECL,ORAS,定点与礼物,20,Sea Mauville / Spiritomb,Cave of Origin 剧情后,待核,Normal Stationary,442,花岩怪,,,,,,,,,,Gen6/PKM6.cs#145,待测,,,,,,,,,,,,,
-AS-PKM6-47,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,377,雷吉洛克,,,,158,,,,,,Gen6/PKM6.cs#47,待测,,,,,,,,,,,,,
-AS-PKM6-48,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,378,雷吉艾斯,,,,154,,,,,,Gen6/PKM6.cs#48,待测,,,,,,,,,,,,,
-AS-PKM6-49,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,379,雷吉斯奇鲁,,,,164,,,,,,Gen6/PKM6.cs#49,待测,,,,,,,,,,,,,
-AS-PKM6-57,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Johto Legendary,243,雷公,,,,16,,,,,,Gen6/PKM6.cs#57,待测,,,,,,,,,,,,,
-AS-PKM6-58,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Johto Legendary,244,炎帝,,,,16,,,,,,Gen6/PKM6.cs#58,待测,,,,,,,,,,,,,
-AS-PKM6-59,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Johto Legendary,245,水君,,,,16,,,,,,Gen6/PKM6.cs#59,待测,,,,,,,,,,,,,
-AS-PKM6-61,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Johto Legendary,249,洛奇亚,,,,20,,,,,,Gen6/PKM6.cs#61,待测,,,,,,,,,,,,,
-AS-PKM6-70,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,480,由克希,,,,16,,,,,,Gen6/PKM6.cs#70,待测,,,,,,,,,,,,,
-AS-PKM6-71,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,481,艾姆利多,,,,16,,,,,,Gen6/PKM6.cs#71,待测,,,,,,,,,,,,,
-AS-PKM6-72,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,482,亚克诺姆,,,,16,,,,,,Gen6/PKM6.cs#72,待测,,,,,,,,,,,,,
-AS-PKM6-74,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,483,帝牙卢卡,,,,88,,,,,,Gen6/PKM6.cs#74,待测,,,,,,,,,,,,,
-AS-PKM6-77,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,485,席多蓝恩,,,,16,,,,,,Gen6/PKM6.cs#77,待测,,,,,,,,,,,,,
-AS-PKM6-78,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,486,雷吉奇卡斯,,,,,,,,,,Gen6/PKM6.cs#78,待测,,,,,,,,,,,,,
-AS-PKM6-79,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,487,骑拉帝纳,,,,88,,,,,,Gen6/PKM6.cs#79,待测,,,,,,,,,,,,,
-AS-PKM6-80,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,488,克雷色利亚,,,,16,,,,,,Gen6/PKM6.cs#80,待测,,,,,,,,,,,,,
-AS-PKM6-88,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,638,勾帕路翁,,,,16,,,,,,Gen6/PKM6.cs#88,待测,,,,,,,,,,,,,
-AS-PKM6-89,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,639,代拉基翁,,,,16,,,,,,Gen6/PKM6.cs#89,待测,,,,,,,,,,,,,
-AS-PKM6-90,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,640,毕力吉翁,,,,16,,,,,,Gen6/PKM6.cs#90,待测,,,,,,,,,,,,,
-AS-PKM6-93,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,642,雷电云,,,,88,,,,,,Gen6/PKM6.cs#93,待测,,,,,,,,,,,,,
-AS-PKM6-94,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,645,土地云,,,,88,,,,,,Gen6/PKM6.cs#94,待测,,,,,,,,,,,,,
-AS-PKM6-97,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,644,捷克罗姆,,,,16,,,,,,Gen6/PKM6.cs#97,待测,,,,,,,,,,,,,
-AS-PKM6-98,AS,ECL,ORAS,定点与礼物,21,特殊条件 / Soaring 等,待核,待核,Unova Legendary,646,酋雷姆,,,,16,,,,,,Gen6/PKM6.cs#98,待测,,,,,,,,,,,,,
-AS-PKM6-159,AS,ECL,ORAS,定点与礼物,22,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,152,菊草叶,,,,,,,,true,,Gen6/PKM6.cs#159,待测,,,,,,,,,,,,,
-AS-PKM6-160,AS,ECL,ORAS,定点与礼物,22,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,155,火球鼠,,,,,,,,true,,Gen6/PKM6.cs#160,待测,,,,,,,,,,,,,
-AS-PKM6-161,AS,ECL,ORAS,定点与礼物,22,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,158,小锯鳄,,,,,,,,true,,Gen6/PKM6.cs#161,待测,,,,,,,,,,,,,
-AS-PKM6-44,AS,ECL,ORAS,定点与礼物,23,Delta Episode,待核,待核,Hoenn Legendary,384,烈空坐,,,,,,,,,,Gen6/PKM6.cs#44,待测,,,,,,,,,,,,,
-AS-PKM6-45,AS,ECL,ORAS,定点与礼物,23,Delta Episode,待核,待核,Hoenn Legendary,386,代欧奇希斯,,,,300,,,,,,Gen6/PKM6.cs#45,待测,,,,,,,,,,,,,
-AS-PKM6-163,AS,ECL,ORAS,定点与礼物,24,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,495,藤藤蛇,,,,,,,,true,,Gen6/PKM6.cs#163,待测,,,,,,,,,,,,,
-AS-PKM6-164,AS,ECL,ORAS,定点与礼物,24,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,498,暖暖猪,,,,,,,,true,,Gen6/PKM6.cs#164,待测,,,,,,,,,,,,,
-AS-PKM6-165,AS,ECL,ORAS,定点与礼物,24,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,501,水水獭,,,,,,,,true,,Gen6/PKM6.cs#165,待测,,,,,,,,,,,,,
-AS-PKM6-117,AS,ECL,ORAS,定点与礼物,25,Delta Episode 后 / Mossdeep,Delta Episode 后,待核,In-Game Gift,374,铁哑铃,,,,,,,,true,,Gen6/PKM6.cs#117,待测,,,,,,,,,,,,,
+AS-PKM6-177,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,138,菊石兽,,,,80,,,,true,,Gen6/PKM6.cs#177,实测样本,1.4,日语,82,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,AS/fossils/6fc601428219c764,138.png,ECL138.mt,82,A022EE1B,9A416A7C,30/20/18/19/2/17,AS/fossils/6fc601428219c764/138
+AS-PKM6-178,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,140,化石盔,,,,80,,,,true,,Gen6/PKM6.cs#178,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,AS/fossils/6fc601428219c764,140.png,ECL140.mt,83,2496AAA8,01A772B7,14/10/5/29/4/2,AS/fossils/6fc601428219c764/140
+AS-PKM6-179,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,142,化石翼龙,,,,80,,,,true,,Gen6/PKM6.cs#179,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,AS/fossils/6fc601428219c764,142.png,ECL142.mt,83,E351FA31,99DD425E,22/18/3/22/8/29,AS/fossils/6fc601428219c764/142
+AS-PKM6-180,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,345,触手百合,,,,80,,,,true,,Gen6/PKM6.cs#180,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,AS/fossils/6fc601428219c764,345.png,ECL345.mt,83,9827E07A,8FB1FB2F,10/3/24/24/18/30,AS/fossils/6fc601428219c764/345
+AS-PKM6-181,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,347,太古羽虫,,,,80,,,,true,,Gen6/PKM6.cs#181,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,AS/fossils/6fc601428219c764,347.png,ECL347.mt,83,C20EA9C6,F1CD4385,2/24/11/11/13/5,AS/fossils/6fc601428219c764/347
+AS-PKM6-182,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,408,头盖龙,,,,80,,,,true,,Gen6/PKM6.cs#182,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,AS/fossils/6fc601428219c764,408.png,ECL408.mt,83,77047150,DA4FFA62,14/22/23/25/17/10,AS/fossils/6fc601428219c764/408
+AS-PKM6-183,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,410,盾甲龙,,,,80,,,,true,,Gen6/PKM6.cs#183,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,AS/fossils/6fc601428219c764,410.png,ECL410.mt,83,2496AAA8,01A772B7,14/10/5/29/4/2,AS/fossils/6fc601428219c764/410
+AS-PKM6-184,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,564,原盖海龟,,,,80,,,,true,,Gen6/PKM6.cs#184,实测样本,1.4,日语,83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,AS/fossils/6fc601428219c764,564.png,ECL564.mt,83,C98543FA,18CF02E3,7/0/12/28/30/30,AS/fossils/6fc601428219c764/564
+AS-PKM6-185,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,566,始祖小鸟,,,,80,,,,true,,Gen6/PKM6.cs#185,实测样本,1.4,日语,82,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,AS/fossils/6fc601428219c764,566.png,ECL566.mt,82,3C178456,3836A25D,16/27/15/21/13/28,AS/fossils/6fc601428219c764/566
+AS-PKM6-186,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,696,宝宝暴龙,,,,80,,,,true,,Gen6/PKM6.cs#186,实测样本,1.4,日语,82 / 83,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,AS/fossils/6fc601428219c764,696.png,ECL696.mt,83,9F7AB602,146D7867,17/22/26/14/24/10,AS/fossils/6fc601428219c764/696
+AS-PKM6-187,AS,ECL,ORAS,定点与礼物,7,Rustboro / 需化石,待核,待核,Fossils,698,冰雪龙,,,,80,,,,true,,Gen6/PKM6.cs#187,实测样本,1.4,日语,82,MT,选择对应化石 → 研究员返回后说出名字时等待 → 按住 A 单步 3 次 → 松开,AS/fossils/6fc601428219c764,698.png,ECL698.mt,82,133B24A1,DDE3A114,4/2/8/25/14/9,AS/fossils/6fc601428219c764/698
+AS-PKM6-36,AS,ECL,ORAS,定点与礼物,8,Southern Island / 剧情,待核,待核,Hoenn Legendary,380,拉帝亚斯,,,,,,,,true,,Gen6/PKM6.cs#36,实测样本,1.4,日语,2,MT,南方孤岛向上走 → 双打选择地震 → 「てもちに　くわわった！」等待 → 按住 A 单步 3 次 → 松开,AS/island-story/c20426b13e6d65f2,380.png,ECL380.mt,2,F1A90656,77A96D1A,7/8/31/31/31/17,AS/island-story/c20426b13e6d65f2/380
+AS-PKM6-39,AS,ECL,ORAS,定点与礼物,9,Southern Island / Eon Ticket,待核,待核,Hoenn Legendary,381,拉帝欧斯,,,,,,,,,,Gen6/PKM6.cs#39,实测遇敌,1.4,日语,63,MT,南方孤岛瀑布前 → A → 叫声对话框等待 → 按住 A 单步 3 次 → 松开 → 命中暂停，自行捕捉,AS/eon-ticket/6ca42af9bda62c88,381.png,ECL381.mt,63,229046E6,E69A12EF,31/1/31/10/5/31,AS/eon-ticket/6ca42af9bda62c88/381
+AS-PKM6-144,AS,ECL,ORAS,定点与礼物,10,New Mauville,待核,待核,Normal Stationary,100,霹雳电球,,,,120,,,,,,Gen6/PKM6.cs#144,实测遇敌,1.4,日语,206,MT,New Mauville / 1–4 → 站在球的右侧面朝左 → 按 A → 命中暂停后自行捕捉,AS/voltorb-1/0bca2796dad69669,100.png,ECL100.mt,206,93618DD5,F8D3BFE3,18/4/17/31/1/9,AS/voltorb-1/0bca2796dad69669/100
+AS-PKM6-119,AS,ECL,ORAS,定点与礼物,11,Weather Institute,待核,待核,In-Game Gift,351,飘浮泡泡,,,,,,,,true,,Gen6/PKM6.cs#119,实测样本,1.4,日语,3,MT,天气研究所二楼 → A 对话 → A → 「ポワルンを　もらった！」 → 按住 A 单步 3 次 → 松开,AS/castform/351f7bdf9ed8203e,351.png,ECL351.mt,3,898A22E9,73B02C90,16/25/21/31/3/23,AS/castform/351f7bdf9ed8203e/351
+AS-PKM6-131,AS,ECL,ORAS,定点与礼物,12,Fortree / 交换,待核,待核,In-Game Trade,300,向尾喵,,,,,,,,,,Gen6/PKM6.cs#131,实测样本,1.4,日语,2,MT,茵郁市宝可梦中心右侧树屋 → 选择队伍第 2 位的晃晃斑 → 确认 → 跳过「ありがとう！！」 → 按住 A 单步 3 次 → 松开,AS/skitty/4f9ae6d3f27c8bf2,300.png,ECL300.mt,2,8239D313,091C614F,4/9/13/22/9/31,AS/skitty/4f9ae6d3f27c8bf2/300
+AS-PKM6-140,AS,ECL,ORAS,定点与礼物,13,Route 120,待核,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#140,实测遇敌,1.4,日语,64,MT,120 号道路桥上与大吾对话，桥北和南段向上调查 → 选择是 → 「おそいかかってきた！」 → 按住 A 单步 3 次 → 松开 → 命中暂停后自行捕捉,AS/kecleon-bridge/651ac4b86b986292,352.png,ECL352.mt,64,13CEBDD8,134A1397,30/25/21/8/25/3,AS/kecleon-bridge/651ac4b86b986292/352
+AS-PKM6-143,AS,ECL,ORAS,定点与礼物,14,Team Hideout,待核,待核,Normal Stationary,101,顽皮雷弹,,,,122,,,,,,Gen6/PKM6.cs#143,实测遇敌,1.4,日语,211,MT,基地房间 → 站在目标下方面朝上（上排需先拾取下方道具） → 按住 A 单步 5 次 → 松开 → 命中暂停后自行捕捉,AS/electrode-1/c8a5c14e05916461,101.png,ECL101.mt,211,E82DB526,6B79B10C,11/25/14/19/22/12,AS/electrode-1/c8a5c14e05916461/101
+AS-PKM6-132,AS,ECL,ORAS,定点与礼物,15,Pacifidlog,待核,待核,In-Game Trade,222,太阳珊瑚,,,,,,,,,,Gen6/PKM6.cs#132,实测样本,1.4,日语,2 / 3,MT,暮水镇东南民宅 → 选择队伍第 2 位的美丽花 → 确认 → 停在「じゃあ　こうかん　しよっか！」 → 按住 A 单步 5 次 → 松开,AS/corsola/114dae763ef2b6a6,222.png,ECL222.mt,3,75538A93,24B8AC19,31/11/17/7/31/28,AS/corsola/114dae763ef2b6a6/222
+AS-PKM6-42,AS,ECL,ORAS,定点与礼物,16,Cave of Origin,待核,待核,Hoenn Legendary,382,盖欧卡,,,,3300,,true,,,,Gen6/PKM6.cs#42,实测遇敌,1.4,日语,3933 / 3935,MT,觉醒祠最深处平台前端正中间，面朝上等待 → 按住 A 单步 3 次 → 松开 → 等待剧情 → 命中暂停后自行捕捉,AS/origin/86cfb87c5c4f7f48,382.png,ECL382.mt,3935,5E7E8E32,743C025B,31/31/31/21/5/11,AS/origin/86cfb87c5c4f7f48/382
+AS-PKM6-141,AS,ECL,ORAS,定点与礼物,17,Lavaridge / Devon Scope,盖欧卡剧情后,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#141,实测遇敌,1.4,日语,62 / 63,MT,釜炎镇温泉 → 面朝上调查 → 选择是 → 「おそいかかってきた！」 → 按住 A 单步 5 次 → 松开 → 命中暂停后自行捕捉,AS/kecleon-lavaridge/6b0a650f8ad287f8,352.png,ECL352.mt,63,AD3E8D8E,E15C59BD,11/14/16/5/0/27,AS/kecleon-lavaridge/6b0a650f8ad287f8/352
+AS-PKM6-116,AS,ECL,ORAS,定点与礼物,18,Lavaridge / Togepi,Cave of Origin 剧情后,待核,In-Game Gift,175,波克比,,,,,,,,true,,Gen6/PKM6.cs#116,实测样本,1.4,日语,3,MT,釜炎镇沙浴旁 → 与婆婆对话 → はい → 「タマゴを　もらった！」等待 → 按住 A 单步 3 次 → 松开,AS/togepi/7fcd0ab48c0915d2,175.png,ECL175.mt,3,33A7F58C,843912EC,20/2/2/21/16/9,AS/togepi/7fcd0ab48c0915d2/175
+AS-PKM6-145,AS,ECL,ORAS,定点与礼物,19,Sea Mauville / Spiritomb,Cave of Origin 剧情后,待核,Normal Stationary,442,花岩怪,,,,,,,,,,Gen6/PKM6.cs#145,实测遇敌,1.4,日语,61 / 62 / 63,MT,海紫堇 → 「……」按 A → 「ユラーッ！」等待 → 按住 A 单步 3 次 → 松开 → 命中暂停后自行捕捉,AS/spiritomb/6d197501e53aeb67,442.png,ECL442.mt,63,35540EC9,83F751C0,30/16/0/7/6/0,AS/spiritomb/6d197501e53aeb67/442
+AS-PKM6-47,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,377,雷吉洛克,,,,158,,,,,,Gen6/PKM6.cs#47,待测,,,,,,,,,,,,,
+AS-PKM6-48,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,378,雷吉艾斯,,,,154,,,,,,Gen6/PKM6.cs#48,待测,,,,,,,,,,,,,
+AS-PKM6-49,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Hoenn Legendary,379,雷吉斯奇鲁,,,,164,,,,,,Gen6/PKM6.cs#49,待测,,,,,,,,,,,,,
+AS-PKM6-57,AS,ECL,ORAS,定点与礼物,20,Trackless Forest / 每小时 00–19 分,待核,待核,Johto Legendary,243,雷公,,,,16,,,,,,Gen6/PKM6.cs#57,待测,,,,,,,,,,,,,
+AS-PKM6-58,AS,ECL,ORAS,定点与礼物,20,Trackless Forest / 每小时 20–39 分,待核,待核,Johto Legendary,244,炎帝,,,,16,,,,,,Gen6/PKM6.cs#58,待测,,,,,,,,,,,,,
+AS-PKM6-59,AS,ECL,ORAS,定点与礼物,20,Trackless Forest / 每小时 40–59 分,待核,待核,Johto Legendary,245,水君,,,,16,,,,,,Gen6/PKM6.cs#59,待测,,,,,,,,,,,,,
+AS-PKM6-61,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Johto Legendary,249,洛奇亚,,,,20,,,,,,Gen6/PKM6.cs#61,待测,,,,,,,,,,,,,
+AS-PKM6-70,AS,ECL,ORAS,定点与礼物,20,Nameless Cavern / 20:00–20:59,待核,待核,Sinnoh Legendary,480,由克希,,,,16,,,,,,Gen6/PKM6.cs#70,待测,,,,,,,,,,,,,
+AS-PKM6-71,AS,ECL,ORAS,定点与礼物,20,Nameless Cavern / 04:00–19:59,待核,待核,Sinnoh Legendary,481,艾姆利多,,,,16,,,,,,Gen6/PKM6.cs#71,待测,,,,,,,,,,,,,
+AS-PKM6-72,AS,ECL,ORAS,定点与礼物,20,Nameless Cavern / 21:00–次日 03:59,待核,待核,Sinnoh Legendary,482,亚克诺姆,,,,16,,,,,,Gen6/PKM6.cs#72,待测,,,,,,,,,,,,,
+AS-PKM6-74,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,483,帝牙卢卡,,,,88,,,,,,Gen6/PKM6.cs#74,待测,,,,,,,,,,,,,
+AS-PKM6-77,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,485,席多蓝恩,,,,16,,,,,,Gen6/PKM6.cs#77,待测,,,,,,,,,,,,,
+AS-PKM6-78,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,486,雷吉奇卡斯,,,,,,,,,,Gen6/PKM6.cs#78,待测,,,,,,,,,,,,,
+AS-PKM6-79,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,487,骑拉帝纳,,,,88,,,,,,Gen6/PKM6.cs#79,待测,,,,,,,,,,,,,
+AS-PKM6-80,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Sinnoh Legendary,488,克雷色利亚,,,,16,,,,,,Gen6/PKM6.cs#80,待测,,,,,,,,,,,,,
+AS-PKM6-88,AS,ECL,ORAS,定点与礼物,20,Pathless Plain / 周三、周五、周日,待核,待核,Unova Legendary,638,勾帕路翁,,,,16,,,,,,Gen6/PKM6.cs#88,待测,,,,,,,,,,,,,
+AS-PKM6-89,AS,ECL,ORAS,定点与礼物,20,Pathless Plain / 周二、周六,待核,待核,Unova Legendary,639,代拉基翁,,,,16,,,,,,Gen6/PKM6.cs#89,待测,,,,,,,,,,,,,
+AS-PKM6-90,AS,ECL,ORAS,定点与礼物,20,Pathless Plain / 周一、周四,待核,待核,Unova Legendary,640,毕力吉翁,,,,16,,,,,,Gen6/PKM6.cs#90,待测,,,,,,,,,,,,,
+AS-PKM6-93,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Unova Legendary,642,雷电云,,,,88,,,,,,Gen6/PKM6.cs#93,待测,,,,,,,,,,,,,
+AS-PKM6-94,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Unova Legendary,645,土地云,,,,88,,,,,,Gen6/PKM6.cs#94,待测,,,,,,,,,,,,,
+AS-PKM6-97,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Unova Legendary,644,捷克罗姆,,,,16,,,,,,Gen6/PKM6.cs#97,待测,,,,,,,,,,,,,
+AS-PKM6-98,AS,ECL,ORAS,定点与礼物,20,特殊条件 / Soaring 等,待核,待核,Unova Legendary,646,酋雷姆,,,,16,,,,,,Gen6/PKM6.cs#98,待测,,,,,,,,,,,,,
+AS-PKM6-159,AS,ECL,ORAS,定点与礼物,21,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,152,菊草叶,,,,,,,,true,,Gen6/PKM6.cs#159,待测,,,,,,,,,,,,,
+AS-PKM6-160,AS,ECL,ORAS,定点与礼物,21,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,155,火球鼠,,,,,,,,true,,Gen6/PKM6.cs#160,待测,,,,,,,,,,,,,
+AS-PKM6-161,AS,ECL,ORAS,定点与礼物,21,联盟后 / Johto,首次进入名人堂并遇见 Zinnia 后,待核,Starters,158,小锯鳄,,,,,,,,true,,Gen6/PKM6.cs#161,待测,,,,,,,,,,,,,
+AS-PKM6-44,AS,ECL,ORAS,定点与礼物,22,Delta Episode,待核,待核,Hoenn Legendary,384,烈空坐,,,,,,,,,,Gen6/PKM6.cs#44,待测,,,,,,,,,,,,,
+AS-PKM6-45,AS,ECL,ORAS,定点与礼物,22,Delta Episode,待核,待核,Hoenn Legendary,386,代欧奇希斯,,,,300,,,,,,Gen6/PKM6.cs#45,待测,,,,,,,,,,,,,
+AS-PKM6-163,AS,ECL,ORAS,定点与礼物,23,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,495,藤藤蛇,,,,,,,,true,,Gen6/PKM6.cs#163,待测,,,,,,,,,,,,,
+AS-PKM6-164,AS,ECL,ORAS,定点与礼物,23,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,498,暖暖猪,,,,,,,,true,,Gen6/PKM6.cs#164,待测,,,,,,,,,,,,,
+AS-PKM6-165,AS,ECL,ORAS,定点与礼物,23,Delta Episode 后 / Unova,Delta Episode 后且已领 Johto 御三家,待核,Starters,501,水水獭,,,,,,,,true,,Gen6/PKM6.cs#165,待测,,,,,,,,,,,,,
+AS-PKM6-117,AS,ECL,ORAS,定点与礼物,24,Delta Episode 后 / Mossdeep,Delta Episode 后,待核,In-Game Gift,374,铁哑铃,,,,,,,,true,,Gen6/PKM6.cs#117,待测,,,,,,,,,,,,,
+AS-PKM6-142,AS,ECL,ORAS,定点与礼物,25,Mossdeep / Devon Scope,Delta Episode 后,待核,Normal Stationary,352,变隐龙,,,,,,,,,,Gen6/PKM6.cs#142,待测,,,,,,,,,,,,,
 AS-PKM6-120,AS,ECL,ORAS,定点与礼物,26,Battle Resort,Delta Episode 后,待核,In-Game Gift,319,巨牙鲨,,,,,,,,true,,Gen6/PKM6.cs#120,待测,,,,,,,,,,,,,
 AS-PKM6-121,AS,ECL,ORAS,定点与礼物,26,Battle Resort,Delta Episode 后,待核,In-Game Gift,323,喷火驼,,,,,,,,true,,Gen6/PKM6.cs#121,待测,,,,,,,,,,,,,
 AS-PKM6-167,AS,ECL,ORAS,定点与礼物,27,联盟再战后 / Sinnoh,联盟再战后且已领 Unova 御三家,待核,Starters,387,草苗龟,,,,,,,,true,,Gen6/PKM6.cs#167,待测,,,,,,,,,,,,,

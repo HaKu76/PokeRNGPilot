@@ -18,8 +18,8 @@ class CtrStarterFormTest {
    if(c is GroupBox)Check(c);
   }
  }
- static void CheckScene(Form f,bool en,bool wild,bool trade=false,bool gift=false,bool wurmple=false,bool nav=false){
-  bool locked=wild&&!nav||trade||gift;
+ static void CheckScene(Form f,bool en,bool wild,bool trade=false,bool gift=false,bool wurmple=false,bool nav=false,bool unlockedEncounter=false){
+  bool locked=wild&&!nav&&!unlockedEncounter||trade||gift;
   Check(f);
   var drive=Get<Button>(f,"drive");
   var test=Get<Button>(f,"test");
@@ -71,7 +71,7 @@ class CtrStarterFormTest {
       }
       for(int i=0;i<choice.Items.Count;i++){
        choice.SelectedIndex=i;
-       CheckScene(f,en,scenes[i].Wild,scenes[i].Trade,scenes[i].Lucario||scenes[i].Cosplay,scenes[i].Wurmple,scenes[i].NavTutorial);
+       CheckScene(f,en,scenes[i].Wild,scenes[i].Trade,scenes[i].Lucario||scenes[i].Cosplay,scenes[i].Wurmple,scenes[i].NavTutorial,scenes[i].EonTicket||scenes[i].Voltorb||scenes[i].Electrode||scenes[i].Spiritomb||scenes[i].Kecleon);
        if(scenes[i].Trade&&!Get<Label>(f,"detail").Text.Contains("TID "+scenes[i].TradeOwner+"   SID 0"))
         throw new Exception("Missing trade partner");
        var prompt=Get<Label>(f,"prompt");

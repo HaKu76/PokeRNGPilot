@@ -38,13 +38,13 @@ STAGES = {
         (122, 122, "Contest Spectacular"),
         (115, 115, "Lavaridge"), (177, 187, "Rustboro / 需化石"),
         (36, 37, "Southern Island / 剧情"), (39, 40, "Southern Island / Eon Ticket"),
-        (144, 144, "Route 119"), (119, 119, "Weather Institute"), (131, 131, "Fortree / 交换"),
-        (140, 140, "Route 120"), (141, 141, "Lavaridge / Devon Scope"),
-        (143, 143, "Team Hideout"), (142, 142, "Mossdeep / Devon Scope"),
-        (132, 132, "Pacifidlog"), (42, 43, "Cave of Origin"), (116, 116, "Lavaridge / Togepi"),
+        (144, 144, "New Mauville"), (119, 119, "Weather Institute"), (131, 131, "Fortree / 交换"),
+        (140, 140, "Route 120"),
+        (143, 143, "Team Hideout"),
+        (132, 132, "Pacifidlog"), (42, 43, "Cave of Origin"), (141, 141, "Lavaridge / Devon Scope"), (116, 116, "Lavaridge / Togepi"),
         (145, 145, "Sea Mauville / Spiritomb"), (47, 98, "特殊条件 / Soaring 等"),
         (159, 161, "联盟后 / Johto"), (44, 45, "Delta Episode"),
-        (163, 165, "Delta Episode 后 / Unova"), (117, 117, "Delta Episode 后 / Mossdeep"),
+        (163, 165, "Delta Episode 后 / Unova"), (117, 117, "Delta Episode 后 / Mossdeep"), (142, 142, "Mossdeep / Devon Scope"),
         (120, 121, "Battle Resort"), (167, 169, "联盟再战后 / Sinnoh"),
     ],
     "SM": [
@@ -105,6 +105,10 @@ STEEL = {("X", 208): "X/steelix/7e25c428dbead979", ("Y", 208): "Y/steelix/96e3b0
 TRADES.update(STEEL)
 MAKU = {("OR", 296): "OR/makuhita/627327c3287106a7", ("AS", 296): "AS/makuhita/976c33c47b8e33e5"}
 TRADES.update(MAKU)
+CORSOLA = {("OR", 222): "OR/corsola/a49d2d94ac355f57", ("AS", 222): "AS/corsola/114dae763ef2b6a6"}
+TRADES.update(CORSOLA)
+SKITTY = {("AS", 300): "AS/skitty/4f9ae6d3f27c8bf2", ("OR", 300): "OR/skitty/1f230e0f32ff91fe"}
+TRADES.update(SKITTY)
 BISHARP = {("X", 625): "X/bisharp/5952c5c83e224ec0", ("Y", 625): "Y/bisharp/1951fc80b3ebf73e"}
 TRADES.update(BISHARP)
 RALTS = {("X", 280): "X/ralts/6531d655ae197bae", ("Y", 280): "Y/ralts/8ba39664218cdb94"}
@@ -134,15 +138,62 @@ KALOS_LEGENDS = {
 }
 WURMPLE = {("AS", 265): "AS/wurmple/662406fecf0f88e7", ("OR", 265): "OR/wurmple/b6befea94db2a731"}
 NAV = {("AS", 261): "AS/dexnav-east/8b7bb3fd6eaba9c7", ("OR", 261): "OR/dexnav-east/23c8b95430506613"}
-WILD = {**NAV, **WURMPLE, **KALOS_LEGENDS, **MASCOTS, **ROUTE2, **BRIDGE}
+TICKETS = {("AS", 381): "AS/eon-ticket/6ca42af9bda62c88", ("OR", 380): "OR/eon-ticket/99983b6434cdfd57"}
+VOLTORB_SITES = {
+    "AS": (
+        ("AS/voltorb-1/0bca2796dad69669", 206, "93618DD5", "F8D3BFE3", "18/4/17/31/1/9"),
+        ("AS/voltorb-2/cc5e19918fdde721", 207, "328062A2", "EC2F4D38", "26/14/19/0/16/14"),
+        ("AS/voltorb-3/682cc98fd356d7b1", 207, "0C39BDFE", "D55440A6", "13/19/4/17/25/13"),
+        ("AS/voltorb-4/c03b5b0d4bcc6439", 207, "44185C31", "61D64579", "2/8/17/2/13/2"),
+    ),
+    "OR": (
+        ("OR/voltorb-1/87b6c2ff4e3531c3", 209, "40E63A21", "410A321F", "25/5/3/1/0/21"),
+        ("OR/voltorb-2/9f74c9186d00a401", 209, "80D4C841", "90F45F4C", "27/4/13/3/11/14"),
+        ("OR/voltorb-3/97a5f730b8aae566", 207, "66558981", "D15156E1", "18/12/17/28/16/26"),
+        ("OR/voltorb-4/57544d6edba8af04", 207, "DBBEE7FB", "54CC3B51", "12/5/19/8/30/17"),
+    ),
+}
+VOLTORB = {(g, 100): sites[0][0] for g, sites in VOLTORB_SITES.items()}
+KECLEON_SITES = {
+    "AS": [
+        ("AS/kecleon-bridge/651ac4b86b986292", 64, "13CEBDD8", "134A1397", "30/25/21/8/25/3"),
+        ("AS/kecleon-north/27769ee112624e83", 62, "7FE19196", "FCE9C529", "19/13/1/21/11/6"),
+        ("AS/kecleon-south/8212312713094f62", 62, "97676B00", "C27E2B4D", "30/31/1/14/30/10"),
+    ],
+    "OR": [
+        ("OR/kecleon-bridge/9dfd9425fdeb3e4b", 64, "666EE3F1", "E29177A5", "11/30/26/14/5/28"),
+        ("OR/kecleon-north/3f5250e53e4d53ab", 63, "EA754C10", "6B6E4DDA", "9/4/26/5/7/25"),
+        ("OR/kecleon-south/7869d3fc8aff7ae1", 63, "D5913EDD", "5165CB70", "27/4/25/27/23/11"),
+    ],
+}
+KECLEON = {(g, 352): sites[0][0] for g, sites in KECLEON_SITES.items()}
+LAVARIDGE = {("AS", "lavaridge-352"): "AS/kecleon-lavaridge/6b0a650f8ad287f8", ("OR", "lavaridge-352"): "OR/kecleon-lavaridge/9db86b88b173ae85"}
+ELECTRODE_SITES = {
+    "AS": [
+        ("AS/electrode-1/c8a5c14e05916461", 211, "E82DB526", "6B79B10C", "11/25/14/19/22/12"),
+        ("AS/electrode-2/803b8c1528e8338f", 211, "72CB759D", "66EC1536", "2/31/18/3/16/18"),
+    ],
+    "OR": [
+        ("OR/electrode-1/c121dbc877088fcf", 213, "38899573", "8CB1B542", "27/27/22/26/3/24"),
+        ("OR/electrode-2/5cabee48878dbca8", 213, "B28CBBD6", "994BE0FC", "24/5/14/15/30/10"),
+    ],
+}
+ELECTRODE = {(g, 101): sites[0][0] for g, sites in ELECTRODE_SITES.items()}
+ORIGIN = {("OR", 383): "OR/origin/cf83f07335293552", ("AS", 382): "AS/origin/86cfb87c5c4f7f48"}
+SPIRITOMB = {("AS", 442): "AS/spiritomb/6d197501e53aeb67", ("OR", 442): "OR/spiritomb/68708ad5b893c570"}
+WILD = {**SPIRITOMB, **ORIGIN, **ELECTRODE, **LAVARIDGE, **KECLEON, **VOLTORB, **TICKETS, **NAV, **WURMPLE, **KALOS_LEGENDS, **MASCOTS, **ROUTE2, **BRIDGE}
 FOSSIL_ORDER = (696, 698, 345, 347, 138, 140, 142, 410, 408, 564, 566)
 FOSSILS = {(g, n): folder for n in FOSSIL_ORDER for g, folder in (
+    ("AS", "AS/fossils/6fc601428219c764"),
+    ("OR", "OR/fossils/5ff116ed09b4f470"),
     ("X", "X/fossils/912ddc421a761f5f"), ("Y", "Y/fossils/dc21d88bf93d3833"))}
 TOWER = {("X",448): "X/lucario/25bc973120920d3f", ("Y",448): "Y/lucario/ea7cba91dcfbcc9e"}
 LAPRAS = {("X", 131): "X/lapras/c040c78e484a3841", ("Y", 131): "Y/lapras/2fdbb97ee66b1497"}
 COSPLAY = {("OR", 25): "OR/cosplay/c6e18acd3040a9d8", ("AS", 25): "AS/cosplay/e424847c7bacffbc"}
-WYN = {("OR", 360): "OR/wynaut/91b5a9f9ade9c7cc", ("AS", 360): "AS/wynaut/6458065c79ea6d60"}
-EXTRA = {**WYN, **COSPLAY, **LAPRAS, **TOWER, **WILD, **TRADES, **LAB_GIFTS, **FOSSILS}
+LAVARIDGE_EGGS = {("OR", 175): "OR/togepi/35e125e8d80af016", ("AS", 175): "AS/togepi/7fcd0ab48c0915d2", ("OR", 360): "OR/wynaut/91b5a9f9ade9c7cc", ("AS", 360): "AS/wynaut/6458065c79ea6d60"}
+ISLAND = {("AS", 380): "AS/island-story/c20426b13e6d65f2", ("OR", 381): "OR/island-story/548f52869a314f9b"}
+CASTFORM = {("AS", 351): "AS/castform/351f7bdf9ed8203e", ("OR", 351): "OR/castform/3dad23f2c2b786d9"}
+EXTRA = {**CASTFORM, **ISLAND, **LAVARIDGE_EGGS, **COSPLAY, **LAPRAS, **TOWER, **WILD, **TRADES, **LAB_GIFTS, **FOSSILS}
 ROUTE2_RELOAD = {
     "X": ("43781D4B", "497301EC", "15/14/15/8/17/0"),
     "Y": ("59C73E9A", "270B3ED8", "20/31/31/7/24/31"),
@@ -163,6 +214,13 @@ ORAS_POSITIONS = {252: "95,115", 255: "160,133", 258: "222,114"}
 # Old Y/Sun snapshots predate the independent driver logs. Keep these values paired
 # with their own frames, separate from the three-step input used by the driver.
 OBSERVED_OFFSETS = {
+    ("AS", 442): "61 / 62 / 63",
+    ("OR", 442): "61 / 62 / 63",
+    ("OR", 383): "3919 / 3920",
+    ("AS", 382): "3933 / 3935",
+    ("AS", 222): "2 / 3",
+    ("AS", "lavaridge-352"): "62 / 63",
+    ("AS", 696): "82 / 83",
     ("AS", 360): "2 / 3",
     ("AS", 25): "4 / 5",
     ("AS", 261): "68 / 69 / 70 / 71",
@@ -189,6 +247,49 @@ OBSERVED_OFFSETS = {
     ("X", 16): "76/77", ("Y", 16): "76/77",
 }
 SAMPLES = {
+    ("AS", 442): ("ECL442.mt", 63, "35540EC9", "83F751C0", "30/16/0/7/6/0"),
+    ("OR", 442): ("ECR442.mt", 62, "76E79F83", "99A7E31D", "8/10/16/19/3/11"),
+    ("AS", 175): ("ECL175.mt", 3, "33A7F58C", "843912EC", "20/2/2/21/16/9"),
+    ("OR", 175): ("ECR175.mt", 3, "B5667BB1", "E74AC6C6", "13/15/25/4/0/15"),
+    ("OR", 383): ("ECR383.mt", 3920, "963481B4", "A2A0D3CA", "31/31/31/1/15/5"),
+    ("AS", 382): ("ECL382.mt", 3935, "5E7E8E32", "743C025B", "31/31/31/21/5/11"),
+    ("OR", 222): ("ECR222.mt", 3, "1504C39F", "B4EA8552", "31/2/13/15/31/5"),
+    ("AS", 222): ("ECL222.mt", 3, "75538A93", "24B8AC19", "31/11/17/7/31/28"),
+    **{(g, 101): (GAME_CODES[g] + "101.mt", *sites[0][1:]) for g, sites in ELECTRODE_SITES.items()},
+    ("AS", "lavaridge-352"): ("ECL352.mt", 63, "AD3E8D8E", "E15C59BD", "11/14/16/5/0/27"),
+    ("OR", "lavaridge-352"): ("ECR352.mt", 62, "7F3FC3CD", "6CF905DA", "14/11/1/17/28/31"),
+    **{(g, 352): (GAME_CODES[g] + "352.mt", *sites[0][1:]) for g, sites in KECLEON_SITES.items()},
+    ("AS", 300): ("ECL300.mt", 2, "8239D313", "091C614F", "4/9/13/22/9/31"),
+    ("OR", 300): ("ECR300.mt", 3, "4999AB89", "BEB78F77", "13/8/23/11/12/31"),
+    ("AS", 351): ("ECL351.mt", 3, "898A22E9", "73B02C90", "16/25/21/31/3/23"),
+    ("OR", 351): ("ECR351.mt", 3, "953B87E7", "7903261E", "16/26/7/31/14/2"),
+    **{(g, 100): (GAME_CODES[g] + "100.mt", *sites[0][1:]) for g, sites in VOLTORB_SITES.items()},
+    ("AS", 381): ("ECL381.mt", 63, "229046E6", "E69A12EF", "31/1/31/10/5/31"),
+    ("OR", 380): ("ECR380.mt", 63, "53620C51", "F9B67BE3", "19/0/31/31/31/1"),
+    ("AS", 380): ("ECL380.mt", 2, "F1A90656", "77A96D1A", "7/8/31/31/31/17"),
+    ("OR", 381): ("ECR381.mt", 3, "FBA5A0AE", "7DB47419", "12/31/21/15/31/31"),
+    ("OR", 696): ("ECR696.mt", 83, "7931D166", "61C3C55B", "22/19/13/17/23/24"),
+    ("OR", 698): ("ECR698.mt", 83, "230EA465", "653490E0", "3/23/30/4/5/7"),
+    ("OR", 345): ("ECR345.mt", 82, "6A698FE0", "BA5679E3", "19/4/2/11/30/6"),
+    ("OR", 347): ("ECR347.mt", 83, "4AEC82C9", "DE30F62B", "21/31/27/21/18/25"),
+    ("OR", 138): ("ECR138.mt", 82, "66C4DECF", "78C8176D", "0/22/31/1/20/12"),
+    ("OR", 140): ("ECR140.mt", 82, "90369D1C", "8DE49A6E", "31/11/6/20/1/26"),
+    ("OR", 142): ("ECR142.mt", 82, "DB3B41A7", "AA579CB0", "26/19/20/30/19/31"),
+    ("OR", 410): ("ECR410.mt", 83, "15226E5A", "C4C8295B", "9/31/15/1/13/2"),
+    ("OR", 408): ("ECR408.mt", 83, "7379196F", "261EE0C4", "31/20/1/26/7/27"),
+    ("OR", 564): ("ECR564.mt", 82, "3CA400FB", "F1662B57", "17/1/4/13/3/31"),
+    ("OR", 566): ("ECR566.mt", 83, "3CA400FB", "F1662B57", "17/1/4/13/3/31"),
+    ("AS", 696): ("ECL696.mt", 83, "9F7AB602", "146D7867", "17/22/26/14/24/10"),
+    ("AS", 698): ("ECL698.mt", 82, "133B24A1", "DDE3A114", "4/2/8/25/14/9"),
+    ("AS", 345): ("ECL345.mt", 83, "9827E07A", "8FB1FB2F", "10/3/24/24/18/30"),
+    ("AS", 347): ("ECL347.mt", 83, "C20EA9C6", "F1CD4385", "2/24/11/11/13/5"),
+    ("AS", 138): ("ECL138.mt", 82, "A022EE1B", "9A416A7C", "30/20/18/19/2/17"),
+    ("AS", 140): ("ECL140.mt", 83, "2496AAA8", "01A772B7", "14/10/5/29/4/2"),
+    ("AS", 142): ("ECL142.mt", 83, "E351FA31", "99DD425E", "22/18/3/22/8/29"),
+    ("AS", 410): ("ECL410.mt", 83, "2496AAA8", "01A772B7", "14/10/5/29/4/2"),
+    ("AS", 408): ("ECL408.mt", 83, "77047150", "DA4FFA62", "14/22/23/25/17/10"),
+    ("AS", 564): ("ECL564.mt", 83, "C98543FA", "18CF02E3", "7/0/12/28/30/30"),
+    ("AS", 566): ("ECL566.mt", 82, "3C178456", "3836A25D", "16/27/15/21/13/28"),
     ("OR", 360): ("ECR360.mt", 3, "BDDA88DF", "F30C68C9", "30/31/3/19/12/21"),
     ("AS", 360): ("ECL360.mt", 3, "E824A9A4", "E86AD09C", "31/19/6/10/10/8"),
     ("OR", 25): ("ECR25.mt", 5, "4C9EE08B", "E3A50774", "31/31/9/5/18/31"),
@@ -299,6 +400,20 @@ RECORD_HASHES = {
 }
 
 
+# PKM6 source lines. These windows apply on entry, not when pressing A.
+ORAS_ENTRY = {
+    57: "Trackless Forest / 每小时 00–19 分",
+    58: "Trackless Forest / 每小时 20–39 分",
+    59: "Trackless Forest / 每小时 40–59 分",
+    70: "Nameless Cavern / 20:00–20:59",
+    71: "Nameless Cavern / 04:00–19:59",
+    72: "Nameless Cavern / 21:00–次日 03:59",
+    88: "Pathless Plain / 周三、周五、周日",
+    89: "Pathless Plain / 周二、周六",
+    90: "Pathless Plain / 周一、周四",
+}
+
+
 def stage(pair, file, line, group):
     if file.endswith("PKMW7.cs"):
         if group == "UB":
@@ -308,11 +423,17 @@ def stage(pair, file, line, group):
         return 120 + line, "Island Scan / " + island
     for i, (start, end, name) in enumerate(STAGES[pair], 1):
         if start <= line <= end:
+            if pair == "ORAS" and line in ORAS_ENTRY:
+                return i, ORAS_ENTRY[line]
             return i, name
     return 999, "时点待核"
 
 
 def timing(pair, line, group, game):
+    if pair == "ORAS" and line == 141:
+        return "固拉多剧情后" if game == "OR" else "盖欧卡剧情后", "待核"
+    if pair == "ORAS" and line == 142:
+        return "Delta Episode 后", "待核"
     if pair == "XY" and line in (248, 249, 250):
         return "密阿雷市研究所 / 战胜博士后", "待核"
     if pair == "XY" and line == 236:
@@ -368,17 +489,21 @@ def array(code, key):
     return [int(s) for s in match[1].split(",") if s.strip()] if match else []
 
 
-def sample_key(game, species, group):
+def sample_key(game, species, group, line):
+    if game in PAIRS["ORAS"] and species == 352 and int(line) == 141:
+        return game, "lavaridge-352"
     # The same three species appear as both starters and postgame trades.
     if game in PAIRS["XY"] and group == "In-Game Trade" and species in XY_POSITIONS:
         return game, f"shauna-{species}"
     return game, species
 
 
-def evidence(game, species, group):
-    key = sample_key(game, species, group)
+def evidence(game, species, group, line):
+    key = sample_key(game, species, group, line)
     wild = key in WILD
-    if key not in SAMPLES or group != ("Legendary" if key in MASCOTS or key in KALOS_LEGENDS else "In-Game Gift" if key in TOWER or key in LAPRAS or key in COSPLAY or key in WYN else "Fossils" if key in FOSSILS else "In-Game Trade" if key in TRADES else "Normal Stationary" if wild else "Starters"):
+    if key in KECLEON and int(line) != 140:
+        return ["待测"] + [""] * 13
+    if key not in SAMPLES or group != ("Hoenn Legendary" if key in ISLAND or key in ORIGIN or key in TICKETS else "Legendary" if key in MASCOTS or key in KALOS_LEGENDS else "In-Game Gift" if key in TOWER or key in LAPRAS or key in COSPLAY or key in LAVARIDGE_EGGS or key in CASTFORM else "Fossils" if key in FOSSILS else "In-Game Trade" if key in TRADES else "Normal Stationary" if wild else "Starters"):
         return ["待测"] + [""] * 13
     archive = EXTRA.get(key, ARCHIVES[game])
     six = game in GEN6
@@ -400,7 +525,7 @@ def evidence(game, species, group):
         version = "1.5"
         inputs = "第一片草丛正中走入一格，面朝上 → 按住方向键上单步 9 次 → 松开 → 命中暂停后自行捕捉"
     elif key in FOSSILS:
-        version = "1.5"
+        version = "1.4" if game in PAIRS["ORAS"] else "1.5"
         inputs = f"选择对应化石 → 研究员返回后说出名字时{inputs}"
     elif key in LAB_GIFTS:
         version = "1.5"
@@ -409,7 +534,34 @@ def evidence(game, species, group):
         version = "1.5"
         guest = "登山男 / 暴鲤龙" if species == 129 else "女仆 / 掘掘兔"
         inputs = f"旅馆 {guest} → 队伍第 2 位 → 确认 → 最后一句对话{inputs}"
-    elif key in WYN:
+    elif key in LAVARIDGE:
+        version = "1.4"
+        inputs = "釜炎镇温泉 → 面朝上调查 → 选择是 → 「おそいかかってきた！」 → 按住 A 单步 5 次 → 松开 → 命中暂停后自行捕捉"
+    elif key in KECLEON:
+        version = "1.4"
+        inputs = "120 号道路桥上与大吾对话，桥北和南段向上调查 → 选择是 → 「おそいかかってきた！」 → 按住 A 单步 3 次 → 松开 → 命中暂停后自行捕捉"
+    elif key in ELECTRODE:
+        version = "1.4"
+        inputs = "基地房间 → 站在目标下方面朝上（上排需先拾取下方道具） → 按住 A 单步 5 次 → 松开 → 命中暂停后自行捕捉"
+    elif key in VOLTORB:
+        version = "1.4"
+        inputs = "New Mauville / 1–4 → 站在球的右侧面朝左 → 按 A → 命中暂停后自行捕捉"
+    elif key in SPIRITOMB:
+        version = "1.4"
+        inputs = f"海紫堇 → 「……」按 A → 「ユラーッ！」{inputs} → 命中暂停后自行捕捉"
+    elif key in ORIGIN:
+        version = "1.4"
+        inputs = f"觉醒祠最深处平台前端正中间，面朝上{inputs} → 等待剧情 → 命中暂停后自行捕捉"
+    elif key in TICKETS:
+        version = "1.4"
+        inputs = f"南方孤岛瀑布前 → A → 叫声对话框{inputs} → 命中暂停，自行捕捉"
+    elif key in CASTFORM:
+        version = "1.4"
+        inputs = f"天气研究所二楼 → A 对话 → A → 「ポワルンを　もらった！」 → 按住 A 单步 {5 if game == 'OR' else 3} 次 → 松开"
+    elif key in ISLAND:
+        version = "1.4"
+        inputs = f"南方孤岛向上走 → 双打选择地震{'，再用火花' if game == 'OR' else ''} → 「てもちに　くわわった！」{inputs}"
+    elif key in LAVARIDGE_EGGS:
         version = "1.4"
         inputs = f"釜炎镇沙浴旁 → 与婆婆对话 → はい → 「タマゴを　もらった！」{inputs}"
     elif key in COSPLAY:
@@ -433,6 +585,12 @@ def evidence(game, species, group):
     elif key in STEEL:
         version = "1.5"
         inputs = f"遥香市宝可梦中心 → 选择队伍第 2 位的爱心鱼 → 确认 → 最后一句对话{inputs}"
+    elif key in SKITTY:
+        version = "1.4"
+        inputs = f"茵郁市宝可梦中心右侧树屋 → 选择队伍第 2 位的晃晃斑 → 确认 → 跳过「ありがとう！！」 → 按住 A 单步 {5 if game == 'OR' else 3} 次 → 松开"
+    elif key in CORSOLA:
+        version = "1.4"
+        inputs = "暮水镇东南民宅 → 选择队伍第 2 位的美丽花 → 确认 → 停在「じゃあ　こうかん　しよっか！」 → 按住 A 单步 5 次 → 松开"
     elif key in MAKU:
         version = "1.4"
         inputs = f"卡那兹市道馆东侧民宅 → 与男孩交谈 → 选择懒人獭（队伍第 2 位） → 确认 → 「でへへ！」{inputs}"
@@ -507,7 +665,7 @@ def generate(source):
                               group, species, NAMES[species - 1],
                               fields.get("Forme", ""), location, rates[i] if rates else "",
                               *[fields.get(k, "") for k in ("Delay", "DelayType", "Unstable", "NPC", "Gift", "NumOfPkm")],
-                              f"{file}#{line}", *evidence(game, species, group)]
+                              f"{file}#{line}", *evidence(game, species, group, line)]
                     result.append(dict(zip(COLUMNS, map(str, values), strict=True)))
     return sorted(result, key=lambda r: (ORDER.index(r["版本"]), int(r["顺序"]),
                                          int(r["来源"].split("#")[1])))
@@ -517,6 +675,7 @@ def validate(rows, verify_files, verify_drivers=False):
     if len(set(r["ID"] for r in rows)) != len(rows):
         raise ValueError("Duplicate encounter ID")
     seen = set()
+    verified_logs = 0
     counts = {}
     references = json.loads((ROOT / "tests/ctr-starter-reference.json").read_text(encoding="utf-8-sig"))
     ref = {(r["game"], r.get("scene", r["species"])): r for r in references["scenes"]}
@@ -541,11 +700,11 @@ def validate(rows, verify_files, verify_drivers=False):
             raise ValueError(f"Timing mismatch at {r['ID']}")
         if r["范围"] != "辅助" and r["顺序"] == "999":
             raise ValueError(f"Story stage missing at {r['ID']}")
-        if [r[k] for k in COLUMNS[COLUMNS.index("状态"):]] != evidence(game, species, r["分类"]):
+        if [r[k] for k in COLUMNS[COLUMNS.index("状态"):]] != evidence(game, species, r["分类"], line):
             raise ValueError(r["ID"])
         if r["状态"] == "待测":
             continue
-        key = sample_key(game, species, r["分类"])
+        key = sample_key(game, species, r["分类"], line)
         if key in seen:
             raise ValueError(r["ID"])
         configured = ref[r["游戏代码"], key[1]]
@@ -564,7 +723,9 @@ def validate(rows, verify_files, verify_drivers=False):
             raise ValueError(f"Reference mismatch at {r['ID']}")
         seen.add(key)
         if verify_drivers:
-            verify_driver(LAB / r["独立验收目录"], species, game, key)
+            for site in acceptance_entries(r):
+                verify_driver(LAB / site["独立验收目录"], species, game, key)
+                verified_logs += 1
         if verify_files:
             folder = LAB / r["实验室目录"]
             meta = json.loads((folder / "save.json").read_text(encoding="utf-8-sig"))
@@ -577,6 +738,10 @@ def validate(rows, verify_files, verify_drivers=False):
             if not (folder / r["RNG 快照"]).stat().st_size:
                 raise ValueError(r["ID"])
             verify_log(folder, species, r)
+            if key in VOLTORB or key in KECLEON or key in ELECTRODE:
+                for site in list(acceptance_entries(r))[1:]:
+                    extra = LAB / site["实验室目录"]
+                    verify_recording(extra, species, site)
             # Newer scenes keep a single state per choice under the driver folder.
             states = folder / str(species) if key in EXTRA or game in PAIRS["USUM"] else folder
             if (wild or game != "Y") and not (states / f"{species}.cst").stat().st_size:
@@ -597,17 +762,50 @@ def validate(rows, verify_files, verify_drivers=False):
             raise ValueError((species, group, actual, versions))
     print(len(rows), counts, "samples", len(seen))
     if verify_drivers:
-        print("verified driver logs", len(seen))
+        print("verified driver logs", verified_logs)
+
+
+def acceptance_entries(row):
+    game = row["版本"]
+    if row["来源"] == "Gen6/PKM6.cs#141" and int(row["编号"]) == 352:
+        yield dict(row, 宝可梦=f"{row['宝可梦']}（釜炎镇）")
+        return
+    if (game, int(row["编号"])) in KECLEON and row["来源"] == "Gen6/PKM6.cs#140":
+        for label, (path, offset, ec, pid, iv) in zip(("桥上", "桥北", "南段"), KECLEON_SITES[game], strict=True):
+            steps = "5" if game == "OR" else "3（重试 5）"
+            inputs = row["按键"].replace("单步 3 次", f"单步 {steps} 次") if label == "桥北" else row["按键"]
+            yield dict(row, 按键=inputs, 宝可梦=f"{row['宝可梦']}（{label}）", 实验室目录=path, 独立验收目录=path + "/352",
+                       实测偏移值=str(offset), 样本偏移值=str(offset), EC=ec, PID=pid, 个体值=iv)
+        return
+    if (game, int(row["编号"])) in ELECTRODE:
+        labels = ("左上", "右下") if game == "AS" else ("右上", "左下")
+        for label, (path, offset, ec, pid, iv) in zip(labels, ELECTRODE_SITES[game], strict=True):
+            yield dict(row, 宝可梦=f"{row['宝可梦']}（{label}）", 实验室目录=path, 独立验收目录=path + "/101",
+                       实测偏移值=str(offset), 样本偏移值=str(offset), EC=ec, PID=pid, 个体值=iv)
+        return
+    if (game, int(row["编号"])) not in VOLTORB:
+        yield row
+        return
+    for i, (path, offset, ec, pid, iv) in enumerate(VOLTORB_SITES[game], 1):
+        yield dict(row, 宝可梦=f"{row['宝可梦']} {i}", 实验室目录=path, 独立验收目录=path + "/100",
+                   实测偏移值=str(offset), 样本偏移值=str(offset), EC=ec, PID=pid, 个体值=iv)
 
 
 def verify_scene(meta, game, folder, species, key):
     archive = EXTRA.get(key, ARCHIVES[game])
+    if key in KECLEON:
+        archive = next(a for a, *_ in KECLEON_SITES[game] if a.endswith("/" + meta["sha256"][:16]))
+    if key in ELECTRODE:
+        archive = next(a for a, *_ in ELECTRODE_SITES[game] if a.endswith("/" + meta["sha256"][:16]))
+    if key in VOLTORB:
+        archive = next(a for a, *_ in VOLTORB_SITES[game] if a.endswith("/" + meta["sha256"][:16]))
     title, scene, _ = archive.split("/")
     if (meta["game"] != title or meta["scene"] != scene or meta["title"].lower() != TITLES[game]
             or meta["language"] != (1 if game in GEN6 else 9)):
         raise ValueError(f"Unexpected scene at {folder}")
     if key in FOSSILS:
-        if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, 49, 369, 261, 3):
+        expected = (2, 287, 225, 459, 2) if game in PAIRS["ORAS"] else (2, 49, 369, 261, 3)
+        if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != expected:
             raise ValueError(f"Wrong fossil position or party at {folder}")
     elif key in LAB_GIFTS:
         if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, 85, 81, 171, 3):
@@ -615,9 +813,57 @@ def verify_scene(meta, game, folder, species, key):
     elif key in HOTELS:
         if (meta["party"], meta["map_id"], meta["x"], meta["y"]) != (2, 18, 171, 405 if species == 129 else 387):
             raise ValueError(f"Wrong hotel position or party at {folder}")
-    elif key in WYN:
+    elif key in LAVARIDGE:
+        if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, 9, 1503, 2403, 74):
+            raise ValueError(f"Wrong Lavaridge position at {folder}")
+    elif key in KECLEON:
+        pos = {"kecleon-bridge": (1917, 2169, 2), "kecleon-north": (2115, 2079, -52), "kecleon-south": (2259, 3195, 2)}
+        if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, 48, *pos[scene]):
+            raise ValueError(f"Wrong Route 120 position at {folder}")
+    elif key in ELECTRODE:
+        i = int(scene[-1]) - 1
+        pos = (97, 513 + i*18) if game == "AS" else (174, 261 - i*18)
+        if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, *pos, 909 + i*18, 2):
+            raise ValueError(f"Wrong hideout position at {folder}")
+    elif key in VOLTORB:
+        i = int(scene[-1]) - 1
+        x, y = ((243, 369), (459, 405), (531, 405), (567, 135))[i]
+        if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, 139, x, y, 2):
+            raise ValueError(f"Wrong New Mauville position at {folder}")
+        raw = (folder / "main").read_bytes()
+        if raw[0x1406:0x1408] != bytes((2, 0)) or raw[0x14CF0 + (927+i)//8] & (1 << ((927+i)%8)):
+            raise ValueError(f"Wrong ball at {folder}")
+    elif key in SPIRITOMB:
+        raw = (folder / "main").read_bytes()
+        if ((meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, 155, 27, 423, -202)
+                or raw[0x1406] != 3 or raw[0x14CF0 + 37] & 224 != 32 or not raw[0x14CF0 + 115] & 4):
+            raise ValueError(f"Wrong Sea Mauville save at {folder}")
+    elif key in ORIGIN:
+        flag = 743 if game == "AS" else 744
+        if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, 121 if game == "AS" else 122, 387, 387, -142 if game == "AS" else -70):
+            raise ValueError(f"Wrong Cave of Origin position at {folder}")
+        if (folder / "main").read_bytes()[0x14CF0 + flag//8] & (1 << (flag%8)):
+            raise ValueError(f"Cave of Origin encounter missing at {folder}")
+    elif key in TICKETS:
+        if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, 215, 369, 333, 38):
+            raise ValueError(f"Wrong Eon Ticket position at {folder}")
+        if (folder / "main").read_bytes()[0x14B50:0x14B52] != bytes((1, 0)):
+            raise ValueError(f"Wrong Eon Ticket progress at {folder}")
+    elif key in CASTFORM:
+        if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, 393, 153, 297, 2):
+            raise ValueError(f"Wrong Weather Institute position at {folder}")
+    elif key in ISLAND:
+        if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, 215, 369, 603, 38):
+            raise ValueError(f"Wrong Southern Island approach at {folder}")
+        if (folder / "main").read_bytes()[0x14B4E:0x14B52] != bytes((2, 0, 0, 0)):
+            raise ValueError(f"Wrong Southern Island progress at {folder}")
+    elif key in LAVARIDGE_EGGS:
         if (meta["party"], meta["map_id"], meta["x"], meta["y"], meta["z"]) != (2, 9, 1629, 2529, 74):
             raise ValueError(f"Wrong egg position at {folder}")
+        raw = (folder / "main").read_bytes()
+        first, second, story = [bool(raw[0x14CF0+i//8] & (1 << (i%8))) for i in (147, 187, 301)]
+        if second or first != (species == 175) or (species == 175 and not story):
+            raise ValueError(f"Wrong Lavaridge egg at {folder}")
     elif key in COSPLAY:
         if (meta["party"], meta["map_id"], meta["x"], meta["y"]) != (2, 242, 423, 261):
             raise ValueError(f"Wrong Contest Hall at {folder}")
@@ -643,6 +889,12 @@ def verify_scene(meta, game, folder, species, key):
     elif key in STEEL:
         if (meta["party"], meta["map_id"], meta["x"], meta["y"]) != (2, 159, 297 if game == "X" else 279, 441):
             raise ValueError(f"Wrong Cyllage position or party at {folder}")
+    elif key in SKITTY:
+        if (meta["party"], meta["map_id"], meta["x"], meta["y"]) != (2, 303, 153, 225):
+            raise ValueError(f"Wrong Fortree trade at {folder}")
+    elif key in CORSOLA:
+        if (meta["party"], meta["map_id"], meta["x"], meta["y"]) != (2, 256, 189, 99):
+            raise ValueError(f"Wrong Pacifidlog trade at {folder}")
     elif key in MAKU:
         if (meta["party"], meta["map_id"], meta["x"], meta["y"]) != (2, 296, 351, 297):
             raise ValueError(f"Wrong Makuhita trade position at {folder}")
@@ -722,7 +974,7 @@ def verify_driver(folder, species, game, key):
 
 
 def verify_log(folder, species, row):
-    if sample_key(row["版本"], species, row["分类"]) in EXTRA or row["版本"] not in ("Y", "SN"):
+    if sample_key(row["版本"], species, row["分类"], row["来源"].split("#")[1]) in EXTRA or row["版本"] not in ("Y", "SN"):
         verify_recording(folder, species, row)
         return
     y = row["版本"] == "Y"
@@ -756,11 +1008,23 @@ def verify_recording(folder, species, row):
     if (row["版本"], species) in LAB_GIFTS:
         prefix += "lab"
     suffixes = ("Title", "ReloadBattle" if (row["版本"], species) in LAB_GIFTS else "Reload")
-    if (row["版本"], species) in COSPLAY or (row["版本"], species) in WYN:
+    if (row["版本"], species) in FOSSILS and row["版本"] in PAIRS["ORAS"]:
+        suffixes = ("Reload", "Menu")
+    if (row["版本"], species) in KECLEON or (row["版本"], species) in CASTFORM or (row["版本"], species) in ISLAND or (row["版本"], species) in COSPLAY or (row["版本"], species) in LAVARIDGE_EGGS:
         prefix += str(species)
         suffixes = ("Reload", "Before", "Wait", "Hit")
+    if (row["版本"], species) in SKITTY:
+        suffixes = ("skittyRoom", "skittyYes", "300Wait", "300Hit")
+    if (row["版本"], species) in CORSOLA:
+        suffixes = ("corsolaRoom", "corsolaYes", "222Wait", "222Hit")
     if (row["版本"], species) in MAKU:
         suffixes = ("makuRoom", "makuYes", "296Wait", "296Hit")
+    if (row["版本"], species) in SPIRITOMB:
+        prefix += str(species)
+        suffixes = ("Room", "Wait", "Hit", "Battle")
+    if (row["版本"], species) in ELECTRODE or (row["版本"], species) in VOLTORB or (row["版本"], species) in ORIGIN or (row["版本"], species) in TICKETS:
+        prefix += str(species)
+        suffixes = ("Reload", "Wait", "Hit")
     if (row["版本"], species) in NAV:
         prefix += str(species)
         suffixes = ("Reload", "Wait", "Hit")

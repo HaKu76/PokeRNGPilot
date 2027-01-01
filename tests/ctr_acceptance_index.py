@@ -4,7 +4,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
-from ctr_inventory import CSV, LAB, ORDER, validate
+from ctr_inventory import CSV, LAB, ORDER, acceptance_entries, validate
 
 GAMES = dict(zip(ORDER, ("X", "Y", "欧米伽红宝石", "阿尔法蓝宝石", "太阳", "月亮", "究极之日", "究极之月"), strict=True))
 
@@ -36,7 +36,7 @@ def main():
     tested = sum(bool(row["独立验收目录"]) for row in targets)
     progress = (f"定点与礼物、野生 UB 实测进度　{tested}/{len(targets)}"
                 f"　{tested / len(targets):.2%}")
-    cards = [entry(row) for row in rows if row["独立验收目录"]]
+    cards = [entry(site) for row in rows if row["独立验收目录"] for site in acceptance_entries(row)]
     options = "".join(f'<option value="{key}">{name}</option>' for key, name in GAMES.items())
     html = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

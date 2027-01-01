@@ -1,3 +1,4 @@
+from ctr_lab_guard import launch, guard_rpc
 import os,sys,subprocess as sp,time,shutil,tempfile
 from pathlib import Path
 if __name__ != "__main__" or not __debug__:
@@ -19,10 +20,10 @@ try:
   rom,=(root/'dist/saves/3DS/Azahar/user/sdmc/Nintendo 3DS').glob(f'*/*/title/00040000/{title}/content/00000000.app')
   with tempfile.TemporaryDirectory(dir=root/'work') as session:
    d=Path(session)
-   proc=sp.Popen([lab/'azahar.exe',rom],cwd=lab,env=dict(os.environ,PRP_SESSION=session,PRP_AZAHAR='1',QT_QPA_GENERIC_PLUGINS='prppilot'),creationflags=sp.CREATE_NO_WINDOW,startupinfo=sp.STARTUPINFO(dwFlags=1,wShowWindow=0))
+   proc=launch(lab,rom,dict(os.environ,PRP_SESSION=session,PRP_AZAHAR='1',QT_QPA_GENERIC_PLUGINS='prppilot'))
    try:
     time.sleep(6)
-    rpc=AzaharRPC(timeout=.4,retries=1)
+    rpc=guard_rpc(AzaharRPC(timeout=.4,retries=1),lab)
     def index():return int.from_bytes(rpc.read_memory(addr,4),'little')
     def send(op):
      key=str(time.monotonic_ns())
