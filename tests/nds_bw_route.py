@@ -130,8 +130,16 @@ def stage(directory, rom, battery, code, *, jit=False, link_runtime=False):
     emulator = next((p for p in (ROOT / "work/ds-build/melonDS.exe", source / "melonDS.exe")
                      if p.is_file() and b"PilotShot: emulator inactive" in p.read_bytes()), None)
     require(emulator is not None, "Use a patched melonDS build with hidden test window support")
+    # Count private files before copying. Allow another 128 MiB for Slot 8,
+    # its restore copy, screenshots and logs. Only a cold cache needs ROM space.
+    libraries = list(source.rglob("*.dll"))
+    trial_bytes = emulator.stat().st_size + len(battery) + 128 * 1024**2
+    trial_bytes += sum(item.stat().st_size for item in libraries
+                       if not link_runtime or item.parent != source)
+    from nds_lab_storage import stage_rom
+    stage_rom(rom, directory / f"{code}.nds", trial_bytes=trial_bytes)
     shutil.copyfile(emulator, directory / "melonDS.exe")
-    for item in source.rglob("*.dll"):
+    for item in libraries:
         target = directory / item.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
         # Windows locks the same plugin image across simultaneous Qt runs.
@@ -139,8 +147,6 @@ def stage(directory, rom, battery, code, *, jit=False, link_runtime=False):
             target.hardlink_to(item)
         else:
             shutil.copyfile(item, target)
-    from nds_lab_storage import stage_rom
-    stage_rom(rom, directory / f"{code}.nds")
     (directory / f"{code}.sav").write_bytes(battery)
     config = f"""PauseLostFocus = false
 AudioSync = false
@@ -203,14 +209,15 @@ def own_test_process(process):
 
 
 class Game:
-    def __init__(self, directory, code, second, *, launcher=None):
+    def __init__(self, directory, code, second, *, launcher=None, friday=False, day=None):
         self.directory, self.code = directory, code
         fields = (ROOT / "assets/ironmon/nds.txt").read_text().splitlines()
         address = int(next(line for line in fields if line.startswith(code + " ")).split()[-1])
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PRP_")}
+        day = day or f"2026-01-{2 if friday else 1:02}"
         env.update(SDL_AUDIODRIVER="dummy", SDL_AUDIO_DRIVER="dummy", PRP_NDS_LAB="1",
                    PRP_DS_SESSION=str(directory / "test"), PRP_SHOT_PATH=str(directory / "shot"),
-                   PRP_BOOT_CLOCK=f"2026-01-01T09:59:{second:02}", PRP_BOOT_KEYS="0",
+                   PRP_BOOT_CLOCK=f"{day}T09:59:{second:02}", PRP_BOOT_KEYS="0",
                    PRP_DS5="1", PRP_SEED_ADDR=str(address - 0x2000000), PRP_DS_MAC="0009bf112233")
         command=[directory / "melonDS.exe", directory / f"{code}.nds"]
         if launcher:
@@ -256,7 +263,9 @@ class Game:
     def owns(self, hwnd):
         pid = win.DWORD()
         self.user.GetWindowThreadProcessId(hwnd, ct.byref(pid))
-        return pid.value == self.game_pid and self.process.poll() is None
+        # The older Johto driver starts melonDS directly. Only the launcher
+        # path has a separate emulator PID.
+        return pid.value == getattr(self, "game_pid", self.process.pid) and self.process.poll() is None
 
     def connect(self):
         @ct.WINFUNCTYPE(win.BOOL, win.HWND, win.LPARAM)
@@ -437,7 +446,8 @@ def run_live(game, dex, expected, screens, output=None):
             shutil.copyfile(latest, output / "yes.png")
             require(game.owns(game.window) and not game.user.IsWindowVisible(game.window), "Lost lab process")
             runner = subprocess.Popen([
-                LAB / "RouteBW.exe", game.directory.name, str(game.process.pid),
+                LAB / ("RoutePlan5.exe" if (game.directory/"expected.seed").exists() else "RouteBW.exe"),
+                game.directory.name, str(game.game_pid),
                 str(STARTERS[dex][0]), str(expected["pid_advances"]), "--starter5"
             ], cwd=ROOT, env={**os.environ, "PATH": str(DIST) + os.pathsep + os.environ["PATH"]},
                 creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
@@ -477,18 +487,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--pilot", action="store_true")
+    parser.add_argument("--planned", action="store_true")
     parser.add_argument("--resume", action="store_true", help="Skip recorded Pilot trials with valid evidence.")
     parser.add_argument("--save", type=Path)
     parser.add_argument("--rom-dir", type=Path, default=ROOT / "roms")
     parser.add_argument("--code", action="append", choices=CODES)
     parser.add_argument("--dex", action="append", type=int, choices=STARTERS)
     args = parser.parse_args()
+    if args.planned and not args.pilot:
+        parser.error("--planned requires --pilot")
     if args.resume and not args.pilot:
         parser.error("--resume requires --pilot")
     if args.pilot:
         if not args.live:
             parser.error("--pilot requires --live")
-        require((LAB / "RouteBW.exe").is_file(), "Build RouteBW.exe first")
+        runner = LAB / ("RoutePlan5.exe" if args.planned else "RouteBW.exe")
+        require(runner.is_file(), f"Build {runner.name} first")
         emulator = ROOT / "work/ds-build/melonDS.exe"
         require(emulator.is_file(), "Build the lab emulator first")
     if args.live:
@@ -516,13 +530,14 @@ def main():
             if args.live:
                 # Only this unique temporary tree can be cleaned on success or failure.
                 LAB.mkdir(parents=True, exist_ok=True)
-                output = LAB / (code + "-pilot5") / str(template) if args.pilot else None
+                output = LAB / (code + ("-plan5" if args.planned else "-pilot5")) / str(template) if args.pilot else None
                 if output:
                     output.mkdir(exist_ok=True, parents=True)
                     results = output.parent / "scenes.json"
                     verified = json.loads(results.read_text("utf8")) if results.exists() else {}
                     if args.resume and verified.get(name, {}).get("rollback") == "slot8":
-                        if pilot_record(output, expected, screens) == verified[name]:
+                        if pilot_record(output, expected, screens) == verified[name] and (
+                                not args.planned or (output/"launch.json").is_file()):
                             print(f"{code} {dex} already verified", flush=True)
                             count += 1
                             continue
@@ -534,7 +549,11 @@ def main():
                     if output:
                         require((directory / "melonDS.exe").read_bytes() == emulator.read_bytes(),
                                 "Pilot mode requires work/ds-build/melonDS.exe")
-                    game = Game(directory, code, second)
+                    if args.planned:
+                        from nds_bw_gift import prepare_plan
+                        second = prepare_plan(directory, code, dex, int(expected["initial_seed"],16),
+                                              category=0, slot=template)
+                    game = Game(directory, code, second, launcher=runner if args.planned else None)
                     try:
                         run_live(game, dex, expected, screens, directory if output else None)
                     except Exception:
@@ -547,6 +566,14 @@ def main():
                     require((directory / f"{code}.sav").read_bytes() == battery, "Battery copy changed")
                     if output:
                         verified[name] = pilot_record(directory, expected, screens)
+                        if args.planned:
+                            from nds_acceptance import check_launch5
+                            record = verified[name]
+                            launch = dict(selection=(directory/"test-profile/boot.txt").read_text("utf-8-sig").splitlines()[-1],
+                                          hardware=(directory/"test.boot").read_text().splitlines())
+                            check_launch5(dll,code,5 if code.startswith("IRB") else 6,
+                                          dict(record,launch=launch,input_frame=record["confirm_frame"]))
+                            (output/"launch.json").write_text(json.dumps(launch,indent=2),encoding="utf8")
                         for filename in ("yes.png", "pilot.log", "checkpoints.json"):
                             shutil.copyfile(directory / filename, output / filename)
                         results.write_text(json.dumps(verified, indent=2), encoding="utf8")

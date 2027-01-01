@@ -102,7 +102,7 @@ s = s.replace(marker, marker + '''
                 addPilot(tools, zh ? "孵蛋乱数" : "Eggs", "egg");
                 addPilot(tools, zh ? "捕捉乱数" : "Capture RNG", "capture");
                 tools->addSeparator();
-                auto party = tools->addAction(zh ? "战斗面板" : "Battle panel");
+                auto party = tools->addAction(zh ? "信息面板" : "Info Panel");
                 auto dock = tools->addAction(zh ? "窗口吸附" : "Snap windows");
                 party->setCheckable(true);dock->setCheckable(true);
                 connect(tools,&QMenu::aboutToShow,this,[=]{
@@ -550,7 +550,8 @@ s=s.replace(anchor,'''        PilotHistory::Step pilotStep=PilotHistory::Idle;
                                 auto* ram=nds->MainRAM;
                                 const auto* code=ram+0x3ffe0c;
                                 bool supported=qEnvironmentVariableIsSet("PRP_DS5")
-                                    ? (!memcmp(code,"IRA",3) || !memcmp(code,"IRB",3))
+                                    ? (!memcmp(code,"IRA",3) || !memcmp(code,"IRB",3) ||
+                                       !memcmp(code,"IRD",3) || !memcmp(code,"IRE",3))
                                     : (!memcmp(code,"IPK",3) || !memcmp(code,"IPG",3));
                                 if (!supported || emuInstance->instanceID!=0 ||
                                     nds->GPU.GPU3D.IsRendererAccelerated()) return R::Unsupported;

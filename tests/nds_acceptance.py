@@ -18,7 +18,18 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from nds_static import ROOT, U, inventory, rows
+from nds_static import ROOT, U, inventory, rows as native_rows
+from nds_bw2_mushrooms import TEMPLATES as FUNGI, target as mushroom_target
+import nds_bw2_lakes as lakes
+import nds_bw2_chambers as chambers
+FIELD_LEGENDS = {**lakes.FACING, **chambers.FACING, 485: None, 488: (0,130,0,33), 380: (3,47,4,12), 381: (3,47,4,12), 643:(0,16,0,12), 644:(0,16,0,12), 646:(0,14,0,15)}
+
+
+def rows(dll,version,code,rev):
+    for row in native_rows(dll,version,code,rev):
+        yield row
+        if version in (7,8) and row[2:6]==(3,6,590,29):
+            yield code,rev,3,FUNGI[36],590,36,*row[6:]
 
 
 SCENES = Path(__file__).with_name("nds-scenes.json")
@@ -102,7 +113,8 @@ def verify_generation(dll, version, row, item):
         raise ValueError("Unknown input")
     offset = number(item, "offset", 10000)
     q = (U * 47)()
-    q[0], q[2], q[3] = version, category, template
+    local36=version in (7,8) and (category,template,species,level)==(3,FUNGI[36],590,36)
+    q[0], q[2], q[3] = version, category, 6 if local36 else template
     q[6] = q[41] = 1
     q[7] = number(item, "tid", 65535) | (number(item, "sid", 65535) << 16)
     q[20:26] = [31] * 6
@@ -137,7 +149,7 @@ def verify_generation(dll, version, row, item):
                     or number(item, "overlook_frame", 1000000) > confirm
                     or confirm != out[0] - offset or number(item, "party_frame", 1000002) != confirm + 2):
                 raise ValueError("Unexpected B2/W2 starter timing")
-    if out[2] != species or out[3] != level or number(item, "level", 100) != level:
+    if out[2] != species or out[3] != (29 if local36 else level) or number(item, "level", 100) != level:
         raise ValueError("Species or level mismatch")
     if out[1] != hex_value(item, "pid", 8):
         raise ValueError(f"PID mismatch, expected {out[1]:08X}")
@@ -236,6 +248,8 @@ def parse_route(log):
         vermilion = dex in ("380","381") and "-7-" in scene
         if vermilion:
             variant = "release-"
+        if dex == "245" and code.startswith("IP") and log.parent.parent.name == f"story-245-tower-{code}-{rev}":
+            variant = "tower-"
         if dex in ("483", "484") and log.parent.parent.name == f"story-{dex}-first-{code}-{rev}":
             variant = "first-"
         if dex == "101" and code.startswith("IP"):
@@ -451,6 +465,8 @@ def parse_route(log):
 
 def collect_routes(routes):
     for log in sorted(LAB.glob("*/test-profile/*.log"), key=lambda p: ("-first-" in p.parent.parent.name, p.name)):
+        if log.parent.parent.name.startswith("story-245-tower-"):
+            continue  # Collected separately, without replacing the Route 25 run.
         try:
             result = parse_route(log)
         except ValueError as exc:
@@ -474,7 +490,34 @@ def collect_routes(routes):
                     route["repeat_offer"] = routes[key]["repeat_offer"]
                 if "other_electrodes" in routes.get(key, {}):
                     route["other_electrodes"] = routes[key]["other_electrodes"]
+                if "burned_tower" in routes.get(key,{}):
+                    route["burned_tower"] = routes[key]["burned_tower"]
                 routes[key] = route
+
+
+TOWER_GUIDE = ROOT/"assets/guides/IPGJ/static-0-5-20-245-alternate.png"
+
+
+def collect_tower(routes):
+    from PIL import Image, ImageChops
+    with Image.open(TOWER_GUIDE) as guide:
+        reference = guide.convert("RGB")
+    if reference.size != (256,192):
+        raise ValueError("Expected the tower upper screen")
+    digest = hashlib.sha256(TOWER_GUIDE.read_bytes()).hexdigest()
+    for directory in LAB.glob("story-245-tower-IP*/test-profile"):
+        code,rev = directory.parent.name.split("-")[-2:]
+        key = f"{code}/static-{rev}-5-20-245"
+        logs = sorted(directory.glob("*.log"))
+        if key not in routes or not logs:
+            raise ValueError("Missing Route 25 or tower log for "+key)
+        result = parse_route(logs[-1])
+        if not result or result[0]!=key or result[1]["target_frame"]!=0:
+            raise ValueError("Incomplete tower run for "+key)
+        with Image.open(directory/"step-302.png") as shot:
+            if shot.size!=reference.size or ImageChops.difference(reference,shot.convert("RGB")).getbbox():
+                raise ValueError("Unexpected tower screen for "+key)
+        routes[key]["burned_tower"] = dict(result[1],screenshot_sha256=digest)
 
 
 FOSSILS5 = (138,140,142,345,347,408,410,564,566)
@@ -489,9 +532,14 @@ def check_gift5(key, route):
     trainer = route["tid"] | route["sid"] << 16
     choices = {"1": FOSSILS5, "2": (511,513,515)}.get(category, ())
     zorua = (category, template, dex) == ("2", "10", "570")
-    calls = 3 if zorua else 2
-    if (code[:3] not in ("IRB", "IRA") or rev != "0"
-            or not zorua and (int(template), int(dex)) not in enumerate(choices)
+    extra = category=="2" and (template,dex) in (("3","636"),("9","129"))
+    sequel=code[:3] in ("IRE","IRD")
+    office=sequel and (category,template,dex) in (("2","4","133"),("2","5","585"),("2","9","129"),("2","8","440"),("2","6","443"),("2","7","147"))
+    calls = 3 if zorua or dex in ("636","133","440","443","147") else 2
+    if (not re.fullmatch(r"IR[ABDE][JODFIS]",code) or rev != str(int(sequel and code.endswith("J")))
+            or sequel and (category!="1" and not office or route.get("party_slot")!=(5 if code[2]=="E" else 4)
+                            or route["shiny_charm"]!=int(code[2]=="D"))
+            or not office and not zorua and not extra and (int(template), int(dex)) not in enumerate(choices)
             or category == "1" and route.get("before_arrow") != 60
             or before != dict(initial=route["initial_seed"], seed=route["seed_at_input"],
                               party="-", trainer=trainer, frame=frame)
@@ -506,12 +554,13 @@ def check_gift5(key, route):
     for _ in range(calls):
         seed = (seed * 0x5D588B656C078965 + 0x269EC3) & 0xffffffffffffffff
     if (len(member) < 30 or member[29] != trainer
-            or member[:4] != [int(dex),hex_value(route,"pid",8),25 if category=="1" else 10,route["party_ivs"]]
+            or member[:4] != [int(dex),hex_value(route,"pid",8),25 if category=="1" else {"443":1,"147":1,"440":1,"636":1,"129":5,"585":30}.get(dex,10),route["party_ivs"]]
             or after != dict(before,frame=frame+calls,seed=f"{seed:016X}",party=after["party"])):
         raise ValueError("Gift pickup mismatch")
     trace = route["trace"]
     if (len(trace) != 6 or trace[0] != f"Target {scene} {before['initial']} {frame} {route['pid']}"
-            or trace[1] != "Correctly rejected previous gift page"
+            or trace[1] not in (["Correctly rejected No cursor"] if dex=="440" else
+                                ["Correctly rejected previous gift page"] + (["Correctly rejected No cursor"] if dex=="636" else []))
             or trace[2] != f"WaitDs left=0 prev=0 waiting=False seed={int(before['seed'],16):X} target={int(before['seed'],16):X}"
             or not trace[3].startswith(f"Sent A at {int(before['seed'],16):X} waiting=False party before=")
             or trace[4] != "Pickup: PID 和个体值已核对 "+after["party"]
@@ -574,11 +623,11 @@ def check_starter5(key, route):
         raise ValueError("Changed B2/W2 confirmation")
 
 
-def collect_starters5(routes, scenes, codes):
+def collect_starters5(routes, scenes, codes, planned=False):
     for code in codes:
         if not re.fullmatch("IR[ABDE][JODFIS]", code):
             raise ValueError("Invalid Gen 5 ROM code")
-        base = LAB / (code + "-pilot5")
+        base = LAB / (code + ("-plan5" if planned else "-pilot5"))
         records = json.loads((base / "scenes.json").read_text("utf8"), object_pairs_hook=unique_items)
         for slot in range(3):
             rev = int(code[2] in "DE" and code[3]=="J")
@@ -602,6 +651,10 @@ def collect_starters5(routes, scenes, codes):
                          restores={"cancel": checkpoints["slot8_sha256"]},
                          input_frame=entry["confirm_frame"], target_frame=entry["confirm_frame"])
             check_starter5(key, route)
+            if planned:
+                route["launch"] = json.loads((fixture/"launch.json").read_text("utf8"), object_pairs_hook=unique_items)
+            elif "launch" in routes.get(key, {}):
+                raise ValueError("Use --collect-planned-starters to replace a planned launch")
             routes[key] = route
 
 
@@ -630,6 +683,7 @@ def check_launch5(dll, code, version, route):
 def field_record(scene, raw, image, wait=0):
     before, after, trace = raw["before"], raw["after"], raw["trace"]
     frame, seed, trainer = before["frame"], before["seed"], before["trainer"]
+    shift=4 if scene=="static-0-3-4-555" else 0
     start=seed
     frame+=wait
     for _ in range(wait):
@@ -639,7 +693,7 @@ def field_record(scene, raw, image, wait=0):
     tick = int(trace[-1].split()[-1])
     if (not tick or before["party"]!="-" or len(member)<30 or member[29]!=trainer
             or member[0]!=int(scene.split("-")[-1]) or trace!=[
-                f"Target {scene} {before['initial']} {frame} {pid}",
+                f"Target {scene} {before['initial']} {frame+shift} {pid}",
                 f"Battle A {seed}", f"Restored {start}", f"Battle A {seed}",
                 "Opponent "+after["party"], f"Passed. Paused at tick {tick}"]):
         raise ValueError("Unexpected opponent, rollback or pause")
@@ -652,14 +706,266 @@ def field_record(scene, raw, image, wait=0):
     if after!=dict(before,party=after["party"],seed=f"{state:016X}",frame=frame+calls):
         raise ValueError("Unexpected battle Seed")
     return dict(initial_seed=before["initial"],seed_at_input=seed,tid=trainer&65535,sid=trainer>>16,
-                level=member[2],pid=pid,party_ivs=member[3],button="A",offset=0,iv_frame=0,
+                level=member[2],pid=pid,party_ivs=member[3],button="A",offset=shift,iv_frame=0,
                 pid_advances=raw["step"]+wait,memory_link=0,shiny_charm=0,confirm_frame=frame,
-                input_frame=frame,target_frame=frame,paused_tick=tick,cancel_retry=False,
+                input_frame=frame,target_frame=frame+shift,paused_tick=tick,cancel_retry=False,
                 restores={"battle":start},observation=raw,screenshot_sha256=hashlib.sha256(image).hexdigest(),
                 log_sha256=hashlib.sha256(("\n".join(trace)+"\n").encode()).hexdigest())
 
 
+def desert_wait(scene, raw, pixels):
+    wait=int(raw["trace"][0].split()[3])-raw["before"]["frame"]-4
+    if scene!="static-0-3-4-555" or not 1<=wait<=200:
+        raise ValueError("Invalid sand advance")
+    return field_record(scene,raw,pixels,wait)
+
+
+def bird_record(code, scene, raw, pixels):
+    white = code.startswith("IRD")
+    rev = int(code.endswith("J"))
+    target = "12-628" if white else "13-630"
+    if not re.fullmatch(r"IR[DE][JODFIS]", code) or scene != f"static-{rev}-3-{target}":
+        raise ValueError("Wrong Route 4 version or template")
+    before = raw["before"]
+    wait = int(raw["trace"][0].split()[3]) - before["frame"]
+    if not (1 <= wait <= 200 if white else wait == 0):
+        raise ValueError("Unexpected Route 4 wait")
+    actor = [1, 431, 65533, 544] if white else [0, 414, 0, 570]
+    players = [list(map(int, line.split())) for line in before["actor"]]
+    if (before["map"] != (551 if white else 326) or
+            sum(p[1:3] == [255, 0] and p[5:] == actor for p in players) != 1):
+        raise ValueError("Wrong Route 4 position or facing")
+    trace = raw["trace"]
+    # After a deliberate wrong PID, White 2 can retry one and two ticks
+    # earlier before restoring the original checkpoint. Only count a direct
+    # hit for the calibration of the default Offset.
+    retries = [line for line in trace if line.startswith("Retry ")]
+    if retries:
+        if not white or trace[2:2+len(retries)] != retries or len(retries) > 2:
+            raise ValueError("Expected retries only during the negative trial")
+        state = int(before["seed"], 16)
+        near = set()
+        for n in range(wait):
+            if wait-n <= 12:
+                near.add(f"{state:016X}")
+            state = (state * 0x5D588B656C078965 + 0x269EC3) & 0xffffffffffffffff
+        for i, line in enumerate(retries, 1):
+            if line not in {f"Retry {i} A {seed}" for seed in near}:
+                raise ValueError("Invalid retry point")
+        direct = dict(raw, trace=trace[:2]+trace[2+len(retries):])
+        record = field_record(scene, direct, pixels, wait)
+        record["observation"] = raw
+        record["log_sha256"] = hashlib.sha256(("\n".join(trace)+"\n").encode()).hexdigest()
+    else:
+        record = field_record(scene, raw, pixels, wait)
+    record["shiny_charm"] = int(white)
+    item = {k: v for k, v in record.items() if k not in (
+        "observation", "restores", "cancel_retry", "log_sha256", "paused_tick", "input_frame", "target_frame")}
+    return item, record
+
+
+def relic_record(code, scene, raw, pixels):
+    from nds_bw2_sword_entry import player
+    bay = f"static-{int(code.endswith('J'))}-3-{10 if code.startswith('IRE') else 11}-593"
+    choices = {f"static-{int(code.endswith('J'))}-3-{slot}-637":level
+               for slot, level in [(14,35), (15,65)]}
+    fungi={battle_key(code,n,False).split('/')[1]:n for n in FUNGI}
+    crab=battle_key(code,16,False).split('/')[1]
+    preserve=battle_key(code,17,False).split('/')[1]
+    guardians={battle_key(code,n,False).split('/')[1]:n for n in FIELD_LEGENDS}
+    if not re.fullmatch(r"IR[DE][JODFIS]",code) or scene not in choices and scene not in (bay,crab,preserve) and scene not in fungi and scene not in guardians:
+        raise ValueError("Unexpected Relic Castle encounter")
+    record = field_record(scene,raw,pixels)
+    if scene==bay:
+        actors=[list(map(int,line.split())) for line in raw["before"]["actor"]]
+        if (record["level"]!=40 or raw["before"]["map"]!=240 or
+                not any(a[1:5] in ([255,0,233,0],[255,0,242,0]) and a[5:]==[0,777,65531,309] for a in actors) or
+                player(raw["before"],code)!=(0,777,65531,309)):
+            raise ValueError("Unexpected Jellicent level, map or facing")
+    elif guardians.get(scene)==485:
+        area,tile=chambers.heatran(code)
+        if record["level"]!=68 or raw["before"]["map"]!=area or player(raw["before"],code)!=tile:
+            raise ValueError("Wrong Heatran, map or facing")
+    elif scene in guardians:
+        dex=guardians[scene]
+        area = 604 if dex==646 else 213 if dex in (643,644) else 152 if dex in (380,381) else 263 if dex==488 else 509 if dex==486 else chambers.ROOMS[dex][0] if dex in chambers.ROOMS else lakes.SITES[dex][1]
+        if record["level"]!=(70 if dex in (643,644,646) else 68 if dex in (380,381,486,488) else 65) or raw["before"]["map"]!=area or player(raw["before"],code)!=FIELD_LEGENDS[dex]:
+            raise ValueError("Wrong legendary encounter, map or facing")
+    elif scene==preserve:
+        pid=int(record["pid"],16)
+        if (record["level"]!=60 or raw["before"]["map"]!=584 or player(raw["before"],code)!=(0,41,0,36)
+                or (record["tid"] ^ record["sid"] ^ (pid>>16) ^ (pid&65535))>=8):
+            raise ValueError("Unexpected Haxorus level, map, facing or shiny PID")
+    elif scene==crab:
+        if record["level"]!=42 or raw["before"]["map"]!=515 or player(raw["before"],code)!=(0,29,3,11):
+            raise ValueError("Unexpected Crustle level, map or facing")
+    elif scene in fungi:
+        zone,_,_,_,x,z,y=mushroom_target(fungi[scene])
+        if record["level"]!=fungi[scene] or raw["before"]["map"]!=zone or player(raw["before"],code)!=(0,x,z,y+1):
+            raise ValueError("Unexpected mushroom level, map or facing")
+    elif record["level"] != choices[scene] or raw["before"]["map"] != 182:
+        raise ValueError("Unexpected Volcarona level or location")
+    record["shiny_charm"] = int(code.startswith("IRD"))
+    item = {k:v for k,v in record.items() if k not in (
+        "observation","restores","cancel_retry","log_sha256","paused_tick","input_frame","target_frame")}
+    return item,record
+
+
+def sword_record(code, scene, raw, pixels):
+    from nds_bw2_swords import route
+    from nds_bw2_sword_entry import player
+    slot = int(scene.split("-")[3])
+    target = route(code,slot)
+    if scene != f"static-{int(code.endswith('J'))}-4-{slot}-{target.dex}":
+        raise ValueError("Unexpected B2/W2 legendary template")
+    record = field_record(scene,raw,pixels)
+    x,z,y = target.actor[3:]
+    if (record["level"] != (65 if slot%2 else 45)
+            or raw["before"]["map"] != target.road[0]
+            or player(raw["before"],code) != (0,x,z,y+1)):
+        raise ValueError("Unexpected B2/W2 legendary encounter or facing")
+    record["shiny_charm"] = int(code.startswith("IRD"))
+    item = {k:v for k,v in record.items() if k not in (
+        "observation","restores","cancel_retry","log_sha256","paused_tick","input_frame","target_frame")}
+    return item,record
+
+
+def battle_key(code, slot, swords):
+    if not swords and slot in (643,644,646):
+        return f"{code}/static-{int(code.endswith('J'))}-4-{26 if slot==646 else slot-619}-{slot}"
+    if not swords and slot in (380,381):
+        return f"{code}/static-{int(code.endswith('J'))}-4-{slot-370}-{slot}"
+    if not swords and slot==488:
+        return f"{code}/static-{int(code.endswith('J'))}-4-17-488"
+    if not swords and slot==485:
+        return f"{code}/static-{int(code.endswith('J'))}-4-15-485"
+    if not swords and slot==486:
+        return f"{code}/static-{int(code.endswith('J'))}-4-16-486"
+    if not swords and slot in chambers.ROOMS:
+        return f"{code}/static-{int(code.endswith('J'))}-4-{chambers.ROOMS[slot][2]}-{slot}"
+    if not swords and slot in lakes.FACING:
+        return f"{code}/static-{int(code.endswith('J'))}-4-{slot-468}-{slot}"
+    if not swords and slot==17:
+        return f"{code}/static-{int(code.endswith('J'))}-3-17-612"
+    if not swords and slot==16:
+        return f"{code}/static-{int(code.endswith('J'))}-3-16-558"
+    if not swords and slot in FUNGI:
+        return f"{code}/static-{int(code.endswith('J'))}-3-{FUNGI[slot]}-{590 if slot<=36 else 591}"
+    if not swords and slot in (10,11):
+        return f"{code}/static-{int(code.endswith('J'))}-3-{slot}-593"
+    template = f"4-{slot}-{638+(slot-18)//2}" if swords else f"3-{slot}-637"
+    return f"{code}/static-{int(code.endswith('J'))}-{template}"
+
+
+def collect_battles2(routes,scenes,swords=False):
+    folder = "swords" if swords else "relic"
+    observe = sword_record if swords else relic_record
+    for path in (LAB/folder).glob("IR??/*/hit.json"):
+        code = path.parent.parent.name
+        key = battle_key(code, int(path.parent.name), swords)
+        raw = json.loads(path.read_text("utf8"), object_pairs_hook=unique_items)
+        pixels = path.with_name("waiting.png").read_bytes()
+        item,record = observe(code,key.split("/")[1],raw,pixels)
+        if pixels != (ROOT/"assets/guides"/(key+".png")).read_bytes():
+            raise ValueError("Wrong field reference "+key)
+        if "launch" not in routes.get(key,{}):
+            scenes[key],routes[key] = item,record
+
+
+def collect_planned_battles2(routes,swords=False,birds=False):
+    folder = "planned-route4" if birds else "planned-swords" if swords else "planned-relic"
+    for path in (LAB / folder).glob("IR??/*.json"):
+        code, slot = path.parent.name, int(path.stem)
+        if birds and (code[:3],slot) not in (("IRE",13),("IRD",12)):
+            raise ValueError("Unexpected Route 4 encounter")
+        species = 628 if slot==12 else 630
+        key = f"{code}/static-{int(code.endswith('J'))}-3-{slot}-{species}" if birds else battle_key(code,slot,swords)
+        base = path.with_suffix("")
+        record = json.loads(path.read_text("utf8"), object_pairs_hook=unique_items)
+        launch = record["launch"]
+        if "talk_trials" in launch and (not (birds or not swords and slot in (10,11)) or not launch["talk_trials"] or
+                launch["talk_trials"] != json.loads((base/"talk.json").read_text("utf8"))):
+            raise ValueError("Stale dialogue evidence for " + key)
+        frames = (base/"frames.tsv").read_bytes()
+        if (hashlib.sha256(frames).hexdigest() != launch["frames_sha256"]
+                or hashlib.sha256((base/"waiting.png").read_bytes()).hexdigest() != launch["waiting_sha256"]
+                or launch["selection"] != (base/"boot.txt").read_text("utf-8-sig").splitlines()[-1]
+                or launch["hardware"] != (base/"test.boot").read_text().splitlines()
+                or launch["plan"] != json.loads((base/"expected.json").read_text("utf8"))
+                or record["observation"] != json.loads((base/"hit.json").read_text("utf8"))):
+            raise ValueError("Stale launch evidence for " + key)
+        buttons = []
+        previous = ""
+        for line in frames.decode("ascii").splitlines()[1:]:
+            tick,seed,_,button = line.split("\t")
+            if button and button != previous:
+                buttons.append([int(tick),seed.upper(),button])
+            previous = button
+        if (buttons != launch["keys"] or any(record[k] != routes[key][k] for k in (
+                "initial_seed","input_frame","pid","party_ivs","level","tid","sid","shiny_charm"))):
+            raise ValueError("Changed target or inputs for " + key)
+        routes[key] = record
+
+
+def collect_birds(routes, scenes, codes):
+    for code in codes:
+        if not re.fullmatch(r"IR[DE][JODFIS]", code):
+            raise ValueError("Expected B2/W2 ROM code")
+        base = LAB / "route4" / code
+        raw = json.loads((base / "hit.json").read_text("utf8"), object_pairs_hook=unique_items)
+        scene = raw["trace"][0].split()[1]
+        pixels = (base / "waiting.png").read_bytes()
+        item, record = bird_record(code, scene, raw, pixels)
+        key = f"{code}/{scene}"
+        if pixels != (ROOT / "assets/guides" / (key + ".png")).read_bytes():
+            raise ValueError("Wrong Route 4 reference " + key)
+        if "launch" in routes.get(key, {}):
+            raise ValueError("Cannot replace a planned launch with a field trial")
+        scenes[key], routes[key] = item, record
+
+
 def collect_fields(routes, scenes):
+    for path in [*(LAB/"cry").glob("IR??/*.json"), *(LAB/"desert").glob("IR??/0.json")]:
+        dex=555 if path.parent.parent.name=="desert" else int(path.stem)
+        cat,template={571:(5,1),645:(4,5),643:(4,3),644:(4,4),555:(3,4),518:(3,0),494:(5,0),646:(4,6),637:(3,5),638:(4,0),639:(4,1),640:(4,2)}[dex]
+        scene=f"static-0-{cat}-{template}-{dex}"
+        key=f"{path.parent.name}/{scene}"
+        raw=json.loads(path.read_text("utf8"),object_pairs_hook=unique_items)
+        pixels=path.with_suffix(".png").read_bytes()
+        if pixels!=(ROOT/"assets/guides"/(key+".png")).read_bytes():
+            raise ValueError("Wrong cry reference "+key)
+        previous=routes.get(key,{})
+        routes[key]=record=field_record(scene,raw,pixels)
+        scenes[key]={k:v for k,v in record.items() if k not in (
+            "observation","restores","cancel_retry","log_sha256","paused_tick","input_frame","target_frame")}
+        if dex==645:
+            sample=LAB/"summon"/path.parent.name/path.name
+            if sample.is_file():
+                record["summon"]=field_record(scene,json.loads(sample.read_text("utf8"),object_pairs_hook=unique_items),pixels)
+            elif "summon" in previous:
+                record["summon"]=previous["summon"]
+        if dex in (643,644):
+            sample=LAB/"castle"/path.parent.name/path.name
+            if sample.is_file():
+                guide=(ROOT/"assets/guides"/(key+"-alternate.png")).read_bytes()
+                if guide!=sample.with_suffix(".png").read_bytes() or pixels==guide:
+                    raise ValueError("Wrong castle reference "+key)
+                record["castle"]=field_record(scene,json.loads(sample.read_text("utf8"),object_pairs_hook=unique_items),guide)
+            elif "castle" in previous:
+                record["castle"]=previous["castle"]
+        if dex==555:
+            sample=LAB/"desert-wait"/path.parent.name/"0.json"
+            if sample.exists():
+                record["auto_wait"]=desert_wait(scene,json.loads(sample.read_text("utf8")),pixels)
+            elif "auto_wait" in previous:
+                record["auto_wait"]=previous["auto_wait"]
+            sites=dict(previous.get("statues",{}))
+            for i in range(1,5):
+                sample=LAB/"desert-wait"/path.parent.name/f"{i}.json"
+                if sample.exists():
+                    sites[str(i)]=desert_wait(scene,json.loads(sample.read_text("utf8")),pixels)
+            if sites:
+                record["statues"]=sites
     for folder in (LAB/"field").glob("IR??"):
         for t in (1,2,3):
             scene=f"static-0-3-{t}-{591 if t==3 else 590}"
@@ -676,24 +982,190 @@ def collect_fields(routes, scenes):
                     raise ValueError("Existing guide differs "+key)
                 if not target.exists():
                     target.write_bytes(pixels)
+            previous=routes.get(key,{})
             routes[key]=dict(pair[0],alternate=pair[1])
-            wait_path=LAB/"field-wait"/folder.name/paths[0].name
-            if wait_path.is_file():
-                routes[key]["auto_wait"]=field_record(scene,json.loads(wait_path.read_text("utf8")),
-                                                       paths[0].with_suffix(".png").read_bytes(),6)
+            for path,label in zip(paths,("auto_wait","alternate_wait")):
+                wait_path=LAB/"field-wait"/folder.name/path.name
+                if wait_path.is_file():
+                    record=field_record(scene,json.loads(wait_path.read_text("utf8")),
+                                        path.with_suffix(".png").read_bytes(),6)
+                    routes[key][label]=record
+                elif label in previous:
+                    routes[key][label]=previous[label]
             scenes[key]={k:v for k,v in pair[0].items() if k not in (
                 "observation","restores","cancel_retry","log_sha256","paused_tick","input_frame","target_frame")}
 
 
+def battle_keys(events, route, species, trials=()):
+    # The deliberate wrong PID in W2 can cause two earlier A presses.
+    # frames.tsv samples after the tick, the desktop trace before it.
+    retries = [line for line in route["observation"]["trace"] if line.startswith("Retry ")]
+    if len(retries)>2 or (retries and species!=628):
+        raise ValueError("Unexpected battle retries")
+    if trials:
+        if (species not in (593,628,630) or len(trials)>48 or
+                trials[-1][2]!=route["observation"]["before"]["frame"]):
+            raise ValueError("Unexpected field dialogue")
+        stride = trials[1][0] if species==628 and len(trials)>1 else 3
+        for n,(delay,talk,seen,result) in enumerate(trials):
+            if (stride not in (3,15) or delay!=(stride*n if species==628 else 1+6*n) or not 0<=talk<=seen<=result or
+                    (result==route["input_frame"])!=(n==len(trials)-1)):
+                raise ValueError("Invalid field dialogue retry")
+    attempts=0 if species in (590,591) else 3 if species==486 else 2 if species==558 or species in chambers.ROOMS else max(1,len(trials))
+    keys = events[-(5+attempts+len(retries)):]
+    expected = ["B","A",{628:"Down",481:"Down",482:"Left"}.get(species,"Up")]+["A"]*(attempts+2+len(retries))
+    if species in (380,381):
+        keys=events[-len(expected)-1:]
+        expected[2:3]=["Right","Right"]
+        attempts+=1
+    if ([event[2] for event in keys]!=expected or
+            any(a[0]>=b[0] for a,b in zip(keys,keys[1:])) or
+            any(keys[i][1]!=route["seed_at_input"] for i in (3+attempts,-1)) or
+            species==637 and keys[3][1]!=route["seed_at_input"]):
+        raise ValueError("Invalid field launch or retry sequence")
+    if trials:
+        state=int(route["initial_seed"],16)
+        frame=0
+        for event,(_,talk,_,_) in zip(keys[3:],trials):
+            if not frame<=talk<=route["input_frame"]:
+                raise ValueError("Invalid pre-dialogue frame")
+            while frame<talk:
+                state=(state*0x5D588B656C078965+0x269EC3)&0xffffffffffffffff
+                frame+=1
+            if int(event[1],16)!=state:
+                raise ValueError("Dialogue Seed differs from the observed A press")
+    for event,line in zip(keys[4+attempts:-1],retries):
+        state=int(line.split()[-1],16)
+        for _ in range(5):
+            if state==int(event[1],16):
+                break
+            state=(state*0x5D588B656C078965+0x269EC3)&0xffffffffffffffff
+        else:
+            raise ValueError("Unexpected sand retry state")
+
+
+def collect_ferris(routes, scenes):
+    for path in (ROOT/'build/nds-lab/relic').glob('IR??/1064/exchange/**/planned/checkpoints.json'):
+        folder=path.parent
+        read=lambda name:json.loads((folder/name).read_text('utf8'))
+        checks=read('checkpoints.json')
+        if 'after' not in checks:
+            continue
+        launch=read('launch.json')
+        item=read('expected.json')
+        key=item['code']+'/'+item['scene']
+        if launch['plan']!=item or launch['hardware']!=(folder/'test.boot').read_text().splitlines() or (
+                launch['selection']!=(folder/'boot.txt').read_text('utf-8-sig').splitlines()[-1]):
+            raise ValueError('Inconsistent Ferris wheel launch')
+        raw=(folder/'exchange.log').read_bytes()
+        log=raw.decode('utf8')
+        tick=int(re.search(r'Passed\. Paused at tick (\d+)',log)[1])
+        scenes[key]=item
+        routes[key]=dict(item,launch=launch,checkpoints=checks,trace=log,paused_tick=tick,cancel_retry=False,
+                         restores={'pickup':checks['slot8_sha256']},log_sha256=hashlib.sha256(raw).hexdigest())
+
+
 def verify_route(dll, version, row, item, image, route):
+    if version in (7,8) and row[2] in (7,8):
+        check_launch5(dll,row[0],version,route)
+        c=route['checkpoints']
+        old,end=c['before'],c['after']
+        log=route['trace']
+        fields=list(map(int,end['party'].split()))
+        if (route['launch']['plan']!=item or any(route[k]!=v for k,v in item.items())
+                or item['scene']!=image.stem or item['code']!=row[0] or item['slot']!=row[3]
+                or item['clock']!=route['launch']['selection'].split()[1]
+                or c['restored']!=old or old['party']==end['party'] or old['map']!=64
+                or old['trainer']!=(item['tid'] | item['sid']<<16)
+                or old['seed']!=item['seed_at_input'] or old['initial']!=item['initial_seed']
+                or old['frame']!=item['input_frame'] or old['frame']!=item['target_frame']
+                or c['cancelled']['party']!=end['party'] or c['cancelled']['frame']!=end['frame']
+                or end['frame']!=old['frame']+2 or end['initial']!=old['initial']
+                or fields[:4]!=[row[4],int(item['pid'],16),row[5],item['party_ivs']]
+                or fields[29]!=(54118 if row[2]==7 else 10303)
+                or not re.fullmatch('[0-9a-f]{64}',c['slot8_sha256'])
+                or route['restores']!={'pickup':c['slot8_sha256']}
+                or hashlib.sha256(log.encode()).hexdigest()!=route['log_sha256']
+                or 'Correctly rejected previous gift page' not in log
+                or 'Sent A at '+old['seed'] not in log or 'Pickup: PID 和个体值已核对 '+end['party'] not in log
+                or not log.rstrip().endswith('Passed. Paused at tick '+str(route['paused_tick']))):
+            raise ValueError('Invalid Ferris wheel exchange evidence')
+        return verify_generation(dll,version,row,route)
+    swords = row[2]==4 and row[4] in (638,639,640)
+    bird = row[2]==3 and row[4] in (628,630)
+    if version in (7,8) and (swords or bird or row[2]==4 and row[4] in FIELD_LEGENDS or row[2]==3 and row[4] in (558,590,591,593,612,637)):
+        original = route.copy()
+        if "launch" in original:
+            launch = original.pop("launch")
+            check_launch5(dll, row[0], version, route)
+            plan = {k:route[k] for k in (
+                "initial_seed","seed_at_input","tid","sid","pid","party_ivs","pid_advances","iv_frame",
+                "button","offset","level","shiny_charm","memory_link","input_frame","target_frame")}
+            plan.update(scene=image.stem, slot=row[3], code=row[0], clock=launch["selection"].split()[1])
+            if row[4]==593 and datetime.fromisoformat(plan["clock"]).isoweekday()!=(1 if version==7 else 4):
+                raise ValueError("Wrong weekday for Jellicent")
+            if launch["plan"] != plan:
+                raise ValueError("Unexpected field launch target")
+            battle_keys(launch["keys"],route,row[4],launch.get("talk_trials",()))
+        observe = sword_record if swords else bird_record if bird else relic_record
+        if (item,original)!=observe(row[0],image.stem,route["observation"],image.read_bytes()):
+            raise ValueError("Inconsistent field observation")
+        return verify_generation(dll,version,row,route)
+    if version in (5,6) and row[2]==6:
+        from nds_roam.evidence import replay
+        scene, observed = replay(dll, row[0], route["observation"])
+        if item != scene or route != observed:
+            raise ValueError("Inconsistent Route 7 replay")
+        return verify_generation(dll,version,row,route)
+    if version in (5,6) and row[4] in (494,518,555,571,637,638,639,640,643,644,645,646):
+        route=dict(route)
+        if "launch" in route:
+            check_launch5(dll,row[0],version,route)
+            launch=route.pop("launch")
+            replayed=field_record(image.stem,launch["observation"],image.read_bytes())
+            if any(replayed[k]!=route[k] for k in ("initial_seed","input_frame","seed_at_input","pid",
+                      "tid","sid","party_ivs","level","pid_advances","iv_frame","offset","target_frame")):
+                raise ValueError("Planned encounter differs from observed BW target")
+            verify_generation(dll,version,row,replayed)
+        if "summon" in route:
+            summon=route.pop("summon")
+            if row[4]!=645 or summon!=field_record(image.stem,summon["observation"],image.read_bytes()):
+                raise ValueError("Inconsistent shrine observation")
+            verify_generation(dll,version,row,summon)
+        if "castle" in route:
+            castle=route.pop("castle")
+            guide=image.with_stem(image.stem+"-alternate").read_bytes()
+            if (row[4]!=638+version or guide==image.read_bytes()
+                    or castle!=field_record(image.stem,castle["observation"],guide)):
+                raise ValueError("Inconsistent castle observation")
+            verify_generation(dll,version,row,castle)
+        sites=route.pop("statues",{})
+        if sites and (row[4]!=555 or not set(sites)<=set("1234")):
+            raise ValueError("Invalid statue index")
+        logs={route["log_sha256"]}
+        for sample in sites.values():
+            if sample!=desert_wait(image.stem,sample["observation"],image.read_bytes()) or sample["log_sha256"] in logs:
+                raise ValueError("Changed or duplicated statue observation")
+            logs.add(sample["log_sha256"])
+            verify_generation(dll,version,row,sample)
+        if "auto_wait" in route:
+            wait=route.pop("auto_wait")
+            if wait!=desert_wait(image.stem,wait["observation"],image.read_bytes()):
+                raise ValueError("Sand advance changed")
+            verify_generation(dll,version,row,wait)
+        if route!=field_record(image.stem,route["observation"],image.read_bytes()) or any(
+                route[k]!=v for k,v in item.items()):
+            raise ValueError("Inconsistent cry result")
+        return verify_generation(dll,version,row,route)
     if version in (5,6) and row[2]==3 and row[4] in (590,591):
         primary=dict(route)
         secondary=primary.pop("alternate")
-        wait=primary.pop("auto_wait",None)
-        if wait is not None:
-            if wait!=field_record(image.stem,wait["observation"],image.read_bytes(),6):
-                raise ValueError("Automatic field advance changed")
-            verify_generation(dll,version,row,wait)
+        for label,guide in (("auto_wait",image),("alternate_wait",image.with_stem(image.stem+"-alternate"))):
+            wait=primary.pop(label,None)
+            if wait is not None:
+                if wait!=field_record(image.stem,wait["observation"],guide.read_bytes(),6):
+                    raise ValueError("Automatic field advance changed")
+                verify_generation(dll,version,row,wait)
         if primary["log_sha256"]==secondary["log_sha256"] or any(primary[k]!=v for k,v in item.items()):
             raise ValueError("Duplicate or inconsistent field observation")
         for record,guide in ((primary,image),(secondary,image.with_stem(image.stem+"-alternate"))):
@@ -708,7 +1180,7 @@ def verify_route(dll, version, row, item, image, route):
         check(image.parent.name + "/" + image.stem, route)
         if row[2] in (1,2) and (route["screenshot_sha256"] != item["screenshot_sha256"]
                             or route["party_frame"] != route["checkpoints"]["after"]["frame"]
-                            or item["party_frame"] != item["confirm_frame"] + (3 if row[4]==570 else 2)):
+                            or item["party_frame"] != item["confirm_frame"] + (3 if row[4] in (133,570,636,440,443,147) else 2)):
             raise ValueError("Gift reference or receipt frame changed")
         if (item["tid"], item["sid"]) != (route["tid"], route["sid"]):
             raise ValueError("Unexpected starter trainer")
@@ -817,6 +1289,9 @@ def make_report(dll, versions, scenes, offsets, routes):
                 raise ValueError(f"Duplicate calculator row: {key}")
             seen.add(key)
             image = ROOT / f"assets/guides/{key}.png"
+            roaming = version in (5,6) and cat == 6
+            if roaming:
+                image = image.with_name("roam-door.png")
             item = scenes.get(key, {})
             ivs = auto_ivs = ""
             field = PENDING
@@ -831,7 +1306,7 @@ def make_report(dll, versions, scenes, offsets, routes):
                         if any(second[field] != item[field] for field in ("tid", "sid", "button", "offset")):
                             raise ValueError("Second offer parameters differ")
                         verify_scene(dll, version, row, second, image.with_name(image.stem + "-repeat.png"))
-                    if item["button"] in ("A", "Up", "Left") and offsets.get(key) != item["offset"]:
+                    if not roaming and item["button"] in ("A", "Up", "Left") and offsets.get(key) != item["offset"]:
                         raise ValueError("Observed trigger offset missing or different in DsField")
                     field = "已核对"
                     automation = log_reference(item, "automation_log")
@@ -859,6 +1334,10 @@ def make_report(dll, versions, scenes, offsets, routes):
                         if version >= 5 and "launch" in route:
                             automation = "隔离环境按计划启动、自动确认、命中暂停已核对"
                         retry = "Slot 8 两次读档已核对" if len(route["restores"]) == 2 else "Slot 8 读档已核对"
+                        if roaming:
+                            retry = "未命中已回退至屋内，按实测 PID 帧重试命中"
+                        if "battle" in route["restores"]:
+                            retry = "已验证未命中自动回退"
                         if "alternate" in route:
                             retry = "两处定点均已验证未命中自动回退"
                         if "repeat_offer" in route:
@@ -868,20 +1347,30 @@ def make_report(dll, versions, scenes, offsets, routes):
                                 raise ValueError("Unexpected Spear Pillar fixture")
                             verify_route(dll, version, row, item, image, route["first_pillar"])
                             retry = "首次与再次触发均已读回 Slot 8 核对"
+                        if "burned_tower" in route:
+                            if version not in (3,4) or (cat,template,dex)!=(5,20,245):
+                                raise ValueError("Unexpected tower rematch")
+                            other=route["burned_tower"]
+                            rematch=dict(item, **{field:other[field] for field in (
+                                "screenshot_sha256","seed_at_input","tid","sid","pid","party_ivs")})
+                            verify_route(dll,version,row,rematch,TOWER_GUIDE,other)
+                            retry = "25 号道路与烧焦塔均已读回 Slot 8 核对"
                 except (KeyError, TypeError, ValueError, OSError, AttributeError) as exc:
                     raise ValueError(f"{key}: {exc}") from exc
             # Neither a manual hit nor a standalone pause tests the full application.
             report.append([
                 GAMES[version], code, rev, cat, CATEGORIES[version >= 5][cat],
-                template, dex, names[dex - 1], level, key,
+                6 if template==FUNGI[36] else template, dex, names[dex - 1], level, key,
                 "已核对", image.name if image.is_file() else PENDING,
                 offsets.get(key, ""), field,
                 item.get("button", ""), item.get("offset", ""), item.get("seed_at_input", ""),
                 item.get("pid", ""), ivs, automation, retry,
                 item.get("overlook_frame", ""), item.get("confirm_frame", ""), item.get("party_frame", ""),
                 *(routes.get(key, {}).get(field, "") for field in (
-                    "initial_seed", "delay", "input_frame", "seed_at_input", "target_frame", "pid", "paused_tick",
-                    "target_time", "press_delay")),
+                    "initial_seed", "delay", "input_frame", "seed_at_input", "target_frame", "pid", "paused_tick")),
+                (routes[key]["launch"]["selection"].split()[1].replace("T"," ")
+                 if version>=5 and "launch" in routes.get(key,{}) else routes.get(key,{}).get("target_time","")),
+                routes.get(key,{}).get("press_delay",""),
                 auto_ivs,
             ])
         if len(report) == before:
@@ -894,25 +1383,51 @@ def make_report(dll, versions, scenes, offsets, routes):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--collect-routes", action="store_true")
+    parser.add_argument("--collect-tower", action="store_true")
     parser.add_argument("--collect-starters5", nargs="+")
+    parser.add_argument("--collect-planned-starters", nargs="+")
+    parser.add_argument("--collect-planned-museum", action="store_true")
     parser.add_argument("--collect-planned-gifts", action="store_true")
     parser.add_argument("--collect-museum", action="store_true")
+    parser.add_argument("--collect-museum2", action="store_true")
     parser.add_argument("--collect-castelia", action="store_true")
+    parser.add_argument("--collect-bridge", action="store_true")
     parser.add_argument("--collect-fields", action="store_true")
+    parser.add_argument("--collect-birds", nargs="+")
+    parser.add_argument("--collect-relic", action="store_true")
+    parser.add_argument("--collect-planned-relic", action="store_true")
+    parser.add_argument("--collect-ferris", action="store_true")
+    parser.add_argument("--collect-bw-field-plan", action="store_true")
+    parser.add_argument("--collect-swords", action="store_true")
+    parser.add_argument("--collect-planned-swords", action="store_true")
+    parser.add_argument("--collect-planned-birds", action="store_true")
+    parser.add_argument("--collect-roam", nargs="+", type=Path)
     args = parser.parse_args()
     scenes = json.loads(SCENES.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_items)
     routes = json.loads(ROUTES.read_text(encoding="utf8"), object_pairs_hook=unique_items) if ROUTES.exists() else {}
     if args.collect_routes:
         collect_routes(routes)
-    if args.collect_museum or args.collect_castelia:
+    if args.collect_tower:
+        collect_tower(routes)
+    if args.collect_museum or args.collect_museum2 or args.collect_castelia or args.collect_bridge:
         paths = list((LAB / "museum").glob("IR*/*.json")) if args.collect_museum else []
+        if args.collect_museum2:
+            paths.extend((LAB / "museum2").glob("IR*/*.json"))
+        if args.collect_bridge:
+            paths.extend((LAB / "bridge").glob("IR*/*.json"))
         if args.collect_castelia:
             paths.extend((LAB / "castelia").glob("IR*/570.json"))
+            paths.extend((LAB / "office").glob("IR[DE]?/*.json"))
         for path in paths:
             dex = int(path.stem)
-            key = f"{path.parent.name}/static-0-2-10-570" if dex==570 else f"{path.parent.name}/static-0-1-{FOSSILS5.index(dex)}-{dex}"
+            gifts = {443:6,147:7,440:8,570:10,636:3,129:9,133:4,585:5}
+            suffix = f"2-{gifts[dex]}" if dex in gifts else f"1-{FOSSILS5.index(dex)}"
+            rev = int(path.parent.name[2] in "ED" and path.parent.name.endswith("J"))
+            key = f"{path.parent.name}/static-{rev}-{suffix}-{dex}"
             record = json.loads(path.read_text("utf8"), object_pairs_hook=unique_items)
             check_gift5(key, record)
+            if "launch" in routes.get(key,{}):
+                continue
             routes[key] = record
             if key not in scenes:
                 scenes[key] = {k: record[k] for k in (
@@ -921,45 +1436,86 @@ def main():
                     "pid", "party_ivs", "screenshot_sha256", "level", "party_frame")}
     if args.collect_starters5:
         collect_starters5(routes, scenes, args.collect_starters5)
-    if args.collect_planned_gifts:
-        for path in (LAB / "planned-dreamyard").glob("IR*/*.json"):
+    if args.collect_planned_starters:
+        collect_starters5(routes, scenes, args.collect_planned_starters, planned=True)
+    if args.collect_planned_museum:
+        for path in [*(LAB/"planned-museum").glob("IR*/*.json"), *(LAB/"planned-museum2").glob("IR*/*.json")]:
             dex = int(path.stem)
-            key = f"{path.parent.name}/static-0-2-{(dex-511)//2}-{dex}"
+            rev = int(path.parent.name[2] in "ED" and path.parent.name.endswith("J"))
+            key = f"{path.parent.name}/static-{rev}-1-{FOSSILS5.index(dex)}-{dex}"
             new = json.loads(path.read_text("utf8"), object_pairs_hook=unique_items)
             if "launch" not in new or any(new[k] != routes[key][k] for k in (
-                    "pid", "party_ivs", "initial_seed", "input_frame", "pid_advances")):
+                    "pid", "party_ivs", "initial_seed", "input_frame", "pid_advances",
+                    "iv_frame", "tid", "sid", "shiny_charm", "memory_link", "offset", "seed_at_input")):
+                raise ValueError("Unexpected fossil plan for " + key)
+            routes[key] = new
+    if args.collect_planned_gifts:
+        for path in [*(LAB / "planned-dreamyard").glob("IR*/*.json"),
+                     *(LAB / "planned-office").glob("IR[DE]?/*.json")]:
+            dex = int(path.stem)
+            code=path.parent.name
+            rev=int(code[:3] in ("IRE","IRD") and code.endswith("J"))
+            template={443:6,147:7,440:8,133:4,585:5,129:9}.get(dex,(dex-511)//2)
+            key = f"{code}/static-{rev}-2-{template}-{dex}"
+            new = json.loads(path.read_text("utf8"), object_pairs_hook=unique_items)
+            if "launch" not in new or any(new[k] != routes[key][k] for k in (
+                    "pid", "party_ivs", "initial_seed", "input_frame", "pid_advances",
+                    "iv_frame", "seed_at_input", "tid", "sid", "shiny_charm", "memory_link")):
                 raise ValueError("Unexpected plan for " + key)
             routes[key] = new
     if args.collect_fields:
         collect_fields(routes, scenes)
+    if args.collect_birds:
+        collect_birds(routes, scenes, args.collect_birds)
+    if args.collect_relic:
+        collect_battles2(routes,scenes)
+    if args.collect_planned_relic:
+        collect_planned_battles2(routes)
+    if args.collect_ferris:
+        collect_ferris(routes,scenes)
+    if args.collect_bw_field_plan:
+        for path in (LAB/'planned-bw-field').glob('IR[AB]?/static-*.json'):
+            key=path.parent.name+'/'+path.stem
+            routes[key]['launch']=json.loads(path.read_text('utf8'))
+    if args.collect_swords:
+        collect_battles2(routes,scenes,True)
+    if args.collect_planned_birds:
+        collect_planned_battles2(routes,birds=True)
+    if args.collect_planned_swords:
+        collect_planned_battles2(routes,True)
+    if args.collect_roam:
+        from nds_roam.evidence import collect
+        collect(ct.CDLL(str(ROOT / "dist/pilot_pf3.dll")), args.collect_roam, routes, scenes)
     if routes.keys() - scenes.keys():
         raise ValueError("Route missing its scene")
     runs = list(routes.values()) + [r["repeat_offer"] for r in routes.values() if "repeat_offer" in r]
+    repeats=len(runs)-len(routes)
     first_pillar = [r["first_pillar"] for r in routes.values() if "first_pillar" in r]
     runs.extend(first_pillar)
     runs.extend(other for r in routes.values() for other in r.get("other_electrodes", {}).values())
-    repeats=len(runs)-len(routes)-len(first_pillar)
-    runs.extend(r[k] for r in routes.values() for k in ("alternate","auto_wait") if k in r)
+    rematches = [r["burned_tower"] for r in routes.values() if "burned_tower" in r]
+    runs.extend(rematches)
+    runs.extend(other for r in routes.values() for other in r.get("statues", {}).values())
+    runs.extend(r["castle"] for r in routes.values() if "castle" in r)
+    runs.extend(r["summon"] for r in routes.values() if "summon" in r)
+    runs.extend(r[k] for r in routes.values() for k in ("alternate","auto_wait","alternate_wait") if k in r)
     if len({route["log_sha256"] for route in runs}) != len(runs):
         raise ValueError("One log cannot verify two routes")
     dll = ct.CDLL(str(ROOT / "dist/pilot_pf3.dll"))
     versions = inventory()
     report = make_report(dll, versions, scenes, default_offsets(), routes)
-    if args.collect_museum or args.collect_castelia or args.collect_fields:
+    if args.collect_ferris or args.collect_museum or args.collect_museum2 or args.collect_castelia or args.collect_bridge or args.collect_fields or args.collect_roam or args.collect_birds or args.collect_relic or args.collect_swords:
         SCENES.write_text(json.dumps(dict(sorted(scenes.items())), indent=2) + "\n", encoding="utf8")
-    if args.collect_routes or args.collect_starters5 or args.collect_planned_gifts or args.collect_museum or args.collect_castelia or args.collect_fields:
+    if any(vars(args).values()):
         ROUTES.write_text(json.dumps(dict(sorted(routes.items())), indent=2) + "\n", encoding="utf8")
     REPORT.parent.mkdir(exist_ok=True)
-    with REPORT.open("w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["游戏", "ROM", "Rev", "分类编号", "分类", "PF 模板", "编号", "宝可梦",
+    columns = ["游戏", "ROM", "Rev", "分类编号", "分类", "PF 模板", "编号", "宝可梦",
                          "等级", "目标", "生成器（宝可梦和等级）", "等待画面", "默认偏移值",
                          "现场核对", "按键", "实测偏移值", "按键前 Seed", "实收 PID",
                          "个体值（HP/攻击/防御/特攻/特防/速度）", "启动到命中暂停", "失败回退与重试",
                          "高台 PID 帧", "确认时 PID 帧", "入队后 PID 帧",
                          "自动确认初始 Seed", "Delay", "按键帧数", "按键时 Seed", "目标帧", "自动确认核对 PID", "暂停模拟帧",
-                         "目标时间", "继续游戏按 A 的 Delay", "自动确认核对个体值（HP/攻击/防御/特攻/特防/速度）"])
-        writer.writerows(report)
+                         "目标时间", "继续游戏按 A 的 Delay", "自动确认核对个体值（HP/攻击/防御/特攻/特防/速度）"]
     generation = {(code, rev): 4 if version < 5 else 5 for version, code, rev in versions}
     for gen in (4, 5, None):
         group = [row for row in report if gen is None or generation[row[1], row[2]] == gen]
@@ -968,14 +1524,29 @@ def main():
         total = len(group)
         checked = sum(row[9] in scenes for row in group)
         paused = sum(row[9] in routes for row in group)
+        time_column = columns.index("目标时间")
+        planned = sum(bool(row[time_column]) for row in group)
+        path = REPORT.with_name(f"{REPORT.stem}-gen{gen}.csv") if gen else REPORT
+        # The overlook and party transition columns belong to Gen 5 only.
+        omit = {"高台 PID 帧", "确认时 PID 帧", "入队后 PID 帧"} if gen==4 else set()
+        keep = [i for i,name in enumerate(columns) if name not in omit]
+        with path.open("w", encoding="utf-8-sig", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow([columns[i] for i in keep])
+            writer.writerows([row[i] for i in keep] for row in group)
         label = f"Gen {gen}" if gen else "All"
         print(f"{label}: scenes {checked}/{total} ({checked/total:.2%}), "
-              f"routes to pause {paused}/{total} ({paused/total:.2%})")
+              f"routes to pause {paused}/{total} ({paused/total:.2%}), "
+              f"planned boots to pause {planned}/{total} ({planned/total:.2%})")
     print(f"{len(versions)} ROM versions, {len(report)} calculator checks, "
           f"{len(scenes)} verified scene records, {len(routes)} routes to pause, "
           f"{sum(r['cancel_retry'] for r in routes.values())} cancel retries, "
           f"{repeats} repeat offers, {len(first_pillar)} first pillar events, "
-          f"{sum('auto_wait' in r for r in routes.values())} field advance checks, "
+          f"{len(rematches)} Burned Tower rematches, "
+          f"{sum('auto_wait' in r or 'alternate_wait' in r for r in routes.values())} field advance checks, "
+          f"{sum(len(r.get('statues',{})) for r in routes.values())} additional statue checks, "
+          f"{sum('castle' in r for r in routes.values())} castle checks, "
+          f"{sum('summon' in r for r in routes.values())} shrine summons, "
           f"{sum(len(r['restores']) for r in runs)} checkpoint restores. {REPORT}")
 
 

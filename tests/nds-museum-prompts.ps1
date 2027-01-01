@@ -1,7 +1,8 @@
 # Run after nds-static-route.ps1 -BuildOnly -RunnerName RouteMuseum
+param([ValidatePattern('^Route[A-Za-z0-9]+$')][string]$RunnerName='RouteMuseum')
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
-$assembly=[Reflection.Assembly]::LoadFrom((Resolve-Path build/nds-lab/RouteMuseum.exe).Path)
+$assembly=[Reflection.Assembly]::LoadFrom((Resolve-Path "build/nds-lab/$RunnerName.exe").Path)
 $type=$assembly.GetType('Pilot+FieldWindow',$true)
 $flags=[Reflection.BindingFlags]'Static,NonPublic'
 $decode=$type.GetMethod('TopPixels',$flags)
@@ -11,13 +12,15 @@ $end=$type.GetMethod('ReceiptEnd5',$flags)
 $checked=0
 $rejected=0
 $variations=0
-foreach($folder in Get-ChildItem assets/guides -Directory | Where-Object { $_.Name -like 'IR[AB]?' }){
+foreach($folder in Get-ChildItem assets/guides -Directory | Where-Object { $_.Name -like 'IR[ABDE]?' }){
     $screens=@{}
-    foreach($file in Get-ChildItem $folder.FullName -Filter 'static-0-1-*.png'){
+    $rev=[int]($folder.Name -like 'IR[DE]J')
+    foreach($file in Get-ChildItem $folder.FullName -File | Where-Object { $_.Name -like "static-$rev-1-*.png" -or $_.Name -eq 'static-0-2-9-129.png' }){
         $image=[Drawing.Image]::FromFile($file.FullName)
         try { $screens[$file.Name]=$decode.Invoke($null,@($image)) }
         finally { $image.Dispose() }
     }
+    if($folder.Name -like 'IR[DE]J' -and $screens.Count -lt 9){throw "Incomplete museum images for $($folder.Name)"}
     foreach($left in $screens.Keys){
         $reference=$screens[$left]
         $blank=[int[]]::new($reference.Length)

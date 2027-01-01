@@ -2,7 +2,7 @@
 import hashlib
 import json
 from PIL import Image, ImageChops
-from nds_acceptance import LAB, ROOT, ROUTES, SCENES, parse_route
+from nds_acceptance import LAB, ROOT, ROUTES, SCENES, collect_tower, parse_route
 
 def collect(dex, template, level, frame, category=4, editions=None):
     rows = {}
@@ -120,6 +120,9 @@ if __name__ == '__main__':
                  (249,21,70,0,5,'K'), (249,22,45,0,5,'G'), (250,23,45,0,5,'K'), (250,24,70,0,5,'G'),
                  (384,29,50,0,5), (245,20,40,0,5), (380,26,40,5,5), (381,25,40,8,5)):
         results.update(collect(*case))
+    # Keep the Route 25 encounter and Burned Tower rematch independently
+    # reproducible. Both use the same generator template.
+    collect_tower({key:pair[1] for key,pair in results.items()})
     for index, path in enumerate((SCENES, ROUTES)):
         data = json.loads(path.read_text('utf8'))
         for key, pair in results.items():

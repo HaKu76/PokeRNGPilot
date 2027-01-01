@@ -332,6 +332,9 @@ public partial class Pilot {
    if(delay==0&&before>data[j])throw new IOException(UI.T("出门后已过目标，请选更高的 PID 帧","Past target. Select a later PID frame."));
    live.Text=RoamHeader()+UI.T("\n按 A 时的 PID 帧  ","\nPID frame at A  ")+before;
    CheckRoam5();
+#if NDS_ROAM_TEST
+   Console.WriteLine("input {0} {1:X16}",before,ds.Seed);
+#endif
    await states.Step(1,4);
    for(int i=0;i<15;i++){
     await RoamWait(states,60);
@@ -342,7 +345,11 @@ public partial class Pilot {
     if(i<2&&r.Pending&&RoamScreen(await states.Screen(),3)){
      before=DistanceFrom(RoamOrigin,ds.Seed);
      live.Text=RoamHeader()+UI.T("\n按 A 时的 PID 帧  ","\nPID frame at A  ")+before;
-     CheckRoam5();await states.Step(1,4);
+     CheckRoam5();
+#if NDS_ROAM_TEST
+     Console.WriteLine("input {0} {1:X16}",before,ds.Seed);
+#endif
+     await states.Step(1,4);
     }
     if(!r.Valid||r.Event!=3||r.Player!=337)continue;
     if(r.Ivs!=data[j+5])throw new IOException(UI.T("个体值不符，请核对个体值帧","IVs differ. Check IV frame."));

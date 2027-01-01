@@ -6,6 +6,7 @@ using System.Diagnostics;
 
 public partial class Pilot {
  static string GiftFolder(int dex,string version){
+  if(dex==245&&version.StartsWith("IP")&&Environment.GetEnvironmentVariable("PRP_BURNED_TOWER")=="1")return "story-245-tower-"+version;
   if(Environment.GetEnvironmentVariable("PRP_VERMILION")=="1")return "story-"+dex+"-release-"+version;
   if(dex==244&&Environment.GetEnvironmentVariable("PRP_TOWER_REDRAW")=="1")return "route-redraw-244-"+version;
   if(dex==147&&Environment.GetEnvironmentVariable("PRP_SHRINE")=="1")return "story-147-shrine-"+version;

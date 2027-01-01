@@ -1,7 +1,7 @@
 """Isolated B2/W2 starter trials using the HAKU save on the Aspertia overlook.
 
 python -B tests/nds_bw2_route.py --save <battery copy> IRDJ
-Stage only, until verified. The per-run evidence stays under build/nds-lab.
+Run nds_bw2_boot.py first for --planned. Evidence stays under build/nds-lab.
 """
 import argparse
 import ctypes as ct
@@ -16,7 +16,7 @@ import time
 
 from nds_bw_route import Game, ROOT, DIST, load, match, require, stage
 from nds_bw_checkpoint import rollback
-from nds_acceptance import U, verify_scene
+from nds_acceptance import U, check_launch5, verify_scene
 
 FIXTURES = Path(__file__).with_name("nds_bw2")
 LAB = ROOT / "build/nds-lab"
@@ -77,14 +77,17 @@ def observe(dll, version, index, before, after, image):
 def start_pilot(directory, game, index, before, dll):
     relative = starter_query(dll, 7 if game.code[2]=="E" else 8, index, before)[5]
     (directory/"confirmed").unlink(missing_ok=True)
-    return subprocess.Popen([LAB/"RouteBW2.exe", directory.name, str(game.process.pid), str(index), str(relative), "--starter5"],
+    return subprocess.Popen([LAB/"RouteBW2.exe", directory.name, str(game.game_pid), str(index), str(relative), "--starter5"],
                             cwd=ROOT, env={**os.environ, "PATH": str(DIST)+os.pathsep+os.environ["PATH"]},
                             creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
 
 
-def trial(dll, directory, code, index, output, rev, pilot, jit):
+def trial(dll, directory, code, index, output, rev, pilot, jit, planned=False):
     runner = None
-    game = Game(directory, code, 50 + index)
+    if planned:
+        from nds_bw2_boot import plan
+        expected=plan(directory, code, 0, index, 495+3*index)
+    game = Game(directory, code, 50 + index, launcher=LAB/"RouteBW2.exe" if planned else None)
     checkpoints = {}
     def capture(label):
         screen = game.shot()
@@ -94,15 +97,67 @@ def trial(dll, directory, code, index, output, rev, pilot, jit):
     try:
         game.connect()
         overlook, balls, focus, receipt = [load(FIXTURES / f"{k}.png") for k in ("overlook","balls","focus","receipt")]
-        for _ in range(140):
-            screen = game.shot()
-            if match(screen, overlook, (53, 125, 203, 186), 36):
-                break
-            game.press()
+        if planned:
+            from nds_bw_museum_steps import MuseumSteps
+            # Qt can create a window before the emulator has published its
+            # shared control block. Wait for the first real frame first.
+            game.shot()
+            for _ in range(200):
+                if (directory/"test.boot").is_file():
+                    break
+                time.sleep(.05)
+            else:
+                raise TimeoutError("Boot parameters unavailable")
+            with MuseumSteps(game) as controls:
+                # No C-Gear yet. Never let a pending title-screen A spill into
+                # Bianca's dialogue on the first controllable overworld tick.
+                for _ in range(160):
+                    screen = controls.shot()
+                    if match(screen, overlook, (53, 125, 203, 186), 36):
+                        require(screen.crop((12,24,234,41)).convert("L").getextrema()[0] < 180,
+                                "Bianca's dialogue already open")
+                        break
+                    controls.tap(1, 16)
+                else:
+                    raise RuntimeError("Overlook not reached")
+                capture("overlook")
+                checkpoints["field"] = game.snapshot()
+                require(checkpoints["field"]["initial"]==expected["initial_seed"], "Initial Seed mismatch")
+                goal=controls.target()
+                controls.send(4)  # Save the high ground before any NPC movement.
+                attempts=[]
+                for lead in (0,1,2):
+                    if lead:
+                        controls.send(6)
+                        controls.step(1)
+                    if controls.pid_frame()>goal-lead:
+                        break
+                    try:
+                        wait=controls.advance_to_dialogue(goal-lead,"overlook")
+                    except RuntimeError as exc:
+                        if "NPC advanced before conversation" not in str(exc):
+                            raise
+                        wait=None
+                    controls.step(70)
+                    stable=controls.pid_frame()
+                    attempts.append([goal-lead, stable])
+                    checkpoints["dialogue_attempts"]=attempts
+                    print(code, "dialogue", goal-lead, "settled", stable, "goal", goal, flush=True)
+                    if stable==goal:
+                        checkpoints["wait_ticks"]=wait
+                        break
+                    require(stable>goal, "Stopped before the planned dialogue frame")
+                require(attempts and attempts[-1][1]==goal, "Dialogue missed the selected PID frame")
+                controls.shot().save(output/"dialogue.png")
         else:
-            raise RuntimeError("Overlook not reached")
-        capture("overlook")
-        checkpoints["field"] = game.snapshot()
+            for _ in range(140):
+                if match(game.shot(), overlook, (53, 125, 203, 186), 36):
+                    break
+                game.press()
+            else:
+                raise RuntimeError("Overlook not reached")
+            capture("overlook")
+            checkpoints["field"] = game.snapshot()
         for n in range(450):
             screen = game.shot()
             if match(screen, balls, (0, 202, 256, 226), 38):
@@ -117,6 +172,9 @@ def trial(dll, directory, code, index, output, rev, pilot, jit):
             raise RuntimeError("Starter screen not reached")
         time.sleep(.4)
         screen = capture("selection")
+        if planned:
+            checkpoints["selection"] = game.snapshot()
+            print(code, "selection", checkpoints["selection"]["frame"], flush=True)
         for _ in range(10):
             if not match(screen, balls, (0, 0, 256, 132), 40):
                 break
@@ -139,6 +197,9 @@ def trial(dll, directory, code, index, output, rev, pilot, jit):
         screen = capture("yes")
         require(confirmation(screen), "No confirmation prompt")
         checkpoints["before"] = game.snapshot()
+        if planned:
+            require(checkpoints["before"]["frame"]==expected["confirm_frame"],
+                    f"Missed PID frame {expected['confirm_frame']}: {checkpoints['before']['frame']}")
         if pilot:
             rollback(game, confirmation, checkpoints)
             runner = start_pilot(directory, game, index, checkpoints["before"], dll)
@@ -172,11 +233,18 @@ def trial(dll, directory, code, index, output, rev, pilot, jit):
         require(result["party_frame"] == result["confirm_frame"] + 2, "Unexpected party frame")
         if runner:
             result["rollback"] = "slot8"
+        if planned:
+            launch=dict(selection=(directory/"test-profile/boot.txt").read_text("utf-8-sig").splitlines()[-1],
+                        hardware=(directory/"test.boot").read_text().splitlines())
+            check_launch5(dll,code,7+int(code[2]=="D"),dict(result,launch=launch,input_frame=result["confirm_frame"]))
+            (output/"launch.json").write_text(json.dumps(launch,indent=2),encoding="utf8")
         if not runner:
             game.press(80)
         print(code, index, result["pid"], "PID", checkpoints["before"]["frame"], "IV", result["iv_frame"], flush=True)
         return code+"/"+name, result
     except Exception as exc:
+        if planned and (directory/"frames.tsv").is_file():
+            shutil.copyfile(directory/"frames.tsv",output/"failure-frames.tsv")
         if game.window and game.owns(game.window):
             try:
                 capture("failure")
@@ -204,9 +272,12 @@ def main():
     parser.add_argument("--slot", type=int, choices=[0,1,2], action="append")
     parser.add_argument("--resume", action="store_true", help="Skip verified trials in the lab directory.")
     parser.add_argument("--pilot", action="store_true", help="Use tests/nds-static-route.ps1 -BuildOnly -RunnerName RouteBW2 first.")
+    parser.add_argument("--planned", action="store_true", help="Start from the PF search result in the real launcher.")
     parser.add_argument("--jit", action="store_true", help="Enable JIT. This may change the initial Seed.")
     parser.add_argument("codes", choices=CODES, nargs="+")
     args = parser.parse_args()
+    if args.planned and not (args.jit and args.pilot):
+        parser.error("--planned requires --pilot --jit")
     battery = args.save.read_bytes()
     require(hashlib.sha256(battery).hexdigest()==BATTERY, "Wrong HAKU save")
     for base in (0, 0x26000):
@@ -216,24 +287,25 @@ def main():
     LAB.mkdir(parents=True, exist_ok=True)
     for code in args.codes:
         rev = int(code.endswith("J"))
-        output = LAB / (code+("-pilot5" if args.pilot else "-overlook"))
+        output = LAB / (code+("-plan5" if args.planned else "-pilot5" if args.pilot else "-overlook"))
         output.mkdir(exist_ok=True)
         results = output / "scenes.json"
         verified = json.loads(results.read_text("utf8")) if results.exists() else {}
-        with tempfile.TemporaryDirectory(prefix="bw2-", dir=LAB) as tmp:
-            directory = Path(tmp)
-            stage(directory, rom_for(code, rev), battery, code, jit=args.jit)
-            for i in args.slot or range(3):
+        for i in args.slot or range(3):
+            with tempfile.TemporaryDirectory(prefix="bw2-overlook-", dir=LAB) as tmp:
                 target = output / str(i)
                 target.mkdir(exist_ok=True)
                 old = verified.get(f"{code}/static-{rev}-0-{i}-{495+3*i}")
                 if (args.resume and old and old.get("jit")==args.jit and (target / "yes.png").exists()
+                        and (not args.planned or (target/"launch.json").exists())
                         and hashlib.sha256((target / "yes.png").read_bytes()).hexdigest()==old["screenshot_sha256"]
                         and (not args.pilot or (old.get("rollback")=="slot8" and (target/"pilot.log").is_file()
                              and "Passed. Paused at tick " in (target/"pilot.log").read_text("utf-8-sig")))):
                     verify_scene(dll, 7 if code[2]=="E" else 8, (0,0,0,i,495+3*i,5,0,0), old, target / "yes.png")
                     continue
-                key, record = trial(dll, directory, code, i, target, rev, args.pilot, args.jit)
+                directory = Path(tmp)
+                stage(directory, rom_for(code, rev), battery, code, jit=args.jit)
+                key, record = trial(dll, directory, code, i, target, rev, args.pilot, args.jit,args.planned)
                 require((directory / f"{code}.sav").read_bytes()==battery, "Save changed")
                 verified[key] = record
                 results.write_text(json.dumps(verified,indent=2), encoding="utf8")

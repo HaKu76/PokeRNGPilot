@@ -66,6 +66,7 @@ public partial class Pilot {
      p.Home.LabStartDs=(path,when,keys)=>{
       if(path!=rom||when!=clock||keys!=0)throw new IOException("Wrong launch selection");
       Library.ConfigureDsBoot(start,code,channel,when,keys,dir);
+      start.EnvironmentVariables["PRP_FRAME_LOG"]=Path.Combine(dir,"frames.tsv");
       return Process.Start(start);
      };
      using(var field=new FieldWindow(p,false,null,new DsSession(null,code,rom,0)))
@@ -304,13 +305,20 @@ public partial class Pilot {
    ulong planned=Convert.ToUInt64(File.ReadAllText(Path.Combine(dir,"expected.seed")),16);
    var fixture=File.ReadAllLines(Path.Combine(dir,"expected.plan"));
    uint targetPid=Convert.ToUInt32(fixture[4],16);
-   terrain.SelectedIndex=categories.IndexOf(2u);species.SelectedIndex=int.Parse(File.ReadAllText(Path.Combine(dir,"expected.slot")));
+   terrain.SelectedIndex=categories.IndexOf(uint.Parse(fixture[5]));
+   // The same species can have distinct first and rematch templates.
+   uint slot=uint.Parse(File.ReadAllText(Path.Combine(dir,"expected.slot")));
+   int entry=templates.IndexOf(slot);
+   if(entry<0||entry>=dex.Count||dex[entry]!=uint.Parse(fixture[6]))throw new IOException("Unexpected PF species");
+   species.SelectedIndex=entry;
+   if(StaticSceneKey()!=fixture[8])throw new IOException("Unexpected PF template");
+   if(version>=7)charm.Checked=fixture.Length>10?fixture[10]=="1":version==8&&fixture[5]=="1";
    showDsSearch();
-   plannedTrainer=65424u|(27819u<<16);
+   plannedTrainer=uint.Parse(fixture[7]);
    bootMac=0x0009bf112233UL;bootTimer=uint.Parse(fixture[0]);bootHardware=uint.Parse(fixture[1]);
    profileReady=true;buttonCounts=1;infiniteSearch.Checked=false;
    bootFrom.Value=bootTo.Value=clock.Date;
-   first.Value=uint.Parse(fixture[2]);count.Value=1;pickup.Value=0;pickupCount.Value=1;
+   first.Value=uint.Parse(fixture[2]);count.Value=1;pickup.Value=fixture.Length>9?uint.Parse(fixture[9]):0;pickupCount.Value=1;
    var party=Values(uint.Parse(fixture[3]));
    int[] display={0,1,2,4,5,3};
    for(int i=0;i<6;i++)bounds[0,i].Value=bounds[1,i].Value=party[display[i]];
@@ -330,25 +338,43 @@ public partial class Pilot {
    return ds.Child;
   }
   void StarterTest5(string dir,int childId,int slot,uint advances,bool gift){
+   bool extraGift=gift&&Path.GetFileName(dir).StartsWith("bw2-bridge-");
    bool castelia=gift&&Path.GetFileName(dir).StartsWith("bw2-castelia-");
    bool fossil=gift&&Path.GetFileName(dir).StartsWith("bw2-museum-");
+   bool office=gift&&version>=7&&Path.GetFileName(dir).StartsWith("bw2-office-");
+   bool ferris=gift&&version>=7&&Path.GetFileName(dir).StartsWith("bw2-road-");
+   uint offer=ferris?uint.Parse(File.ReadAllText(Path.Combine(dir,"trade.category"))):0;
+   bool sequelGift=(fossil||office||ferris)&&version>=7;
 
-   int member=gift?7:2;
+   int expectedParty=gift?(sequelGift?(version==7?4:3):5):0;
+   int member=ferris?2:2+expectedParty;
    using(var child=Process.GetProcessById(childId)){
     if(!String.Equals(child.MainModule.FileName,Path.Combine(dir,"melonDS.exe"),StringComparison.OrdinalIgnoreCase)||
-       LabWindow(child)==IntPtr.Zero||ds.Keys[0]!=Keys.J||!Five||slot<0||(castelia?slot!=10:slot>(fossil?8:2)))throw new IOException("Wrong lab instance");
+       LabWindow(child)==IntPtr.Zero||ds.Keys[0]!=Keys.J||!Five||slot<0||(ferris?slot>=12||offer<7||offer>8:office?slot!=4&&slot!=5&&slot!=version-1&&slot!=8&&slot!=9:extraGift?slot!=3&&slot!=9:castelia?slot!=10:slot>(fossil?8:2)))throw new IOException("Wrong lab instance");
     BindSession(child);
     try{
      ulong initial;int frame;
-     if(!ds.Read()||ds.Members[member]!="-"||gift&&ds.Reader.PartyCount5(ds.Bytes)!=5||!ds.Reader.InitialSeed(ds.Bytes,out initial,out frame))
+     if(!ds.Read()||(!ferris&&ds.Members[member]!="-")||gift&&ds.Reader.PartyCount5(ds.Bytes)!=expectedParty||!ds.Reader.InitialSeed(ds.Bytes,out initial,out frame))
       throw new IOException("Missing starter save");
-     if(gift)terrain.SelectedIndex=categories.IndexOf(fossil?1u:2u);
-     species.SelectedIndex=castelia?dex.IndexOf(570u):slot;first.Value=advances;count.Value=1;
-     pickup.Value=0;pickupCount.Value=1;seed.Text=initial.ToString("X16");
+     if(sequelGift&&version==8)charm.Checked=true;
+     var originalParty=new string[expectedParty];
+     for(int i=0;i<expectedParty;i++)originalParty[i]=DsRecord(ds.Members[i+2]);
+     if(gift)terrain.SelectedIndex=categories.IndexOf(ferris?offer:fossil?1u:2u);
+     species.SelectedIndex=office?templates.IndexOf((uint)slot):extraGift?dex.IndexOf(slot==3?636u:129u):castelia?dex.IndexOf(570u):slot;
+     first.Value=advances;count.Value=1;
+     pickup.Value=sequelGift?uint.Parse(File.ReadAllText(Path.Combine(dir,"revival.iv"))):0;
+     if(sequelGift&&!File.Exists(Path.Combine(dir,"expected.seed"))){
+      // The lab writes this only after the manual pickup matches all six
+      // IVs and the PID at offset zero. Planned runs use shipped offsets only.
+      string measured=File.ReadAllText(Path.Combine(dir,"revival.scene"));
+      if(measured!=code+"/"+StaticSceneKey())throw new IOException("Wrong manual revival");
+      if(!StaticOffsets.ContainsKey(measured))StaticOffsets.Add(measured,0);
+     }
+     pickupCount.Value=1;seed.Text=initial.ToString("X16");
      GenerateDs();
      if(Selected<0&&table.RowCount==1){table.CurrentCell=table[0,0];SelectTarget();}
      string expectedFile=Path.Combine(dir,"expected.seed");
-     if(gift&&File.Exists(expectedFile)){
+     if(File.Exists(expectedFile)){
       ulong planned=Convert.ToUInt64(File.ReadAllText(expectedFile),16);
       DateTime clock=DateTime.ParseExact(File.ReadAllText(Path.Combine(dir,"expected.clock")),"yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
       var captured=(uint[])query.Clone();
@@ -390,8 +416,8 @@ public partial class Pilot {
      using(var memory=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+child.Id))
      using(ticks=memory.CreateViewAccessor()){
       if(gift){
-       Rejected("previous gift page");
-       TapLab(castelia?7:0);Frames(fossil?60:120);
+       Rejected(RouteEgg5?"No cursor":"previous gift page");
+       TapLab(RouteEgg5?6:castelia?7:0);Frames(fossil?60:120);
        if(fossil){
         var sample=ReadUpper(child,null);
         while(!sample.IsCompleted)Pump(5);
@@ -406,16 +432,21 @@ public partial class Pilot {
       }
       if(!ds.Read()||Distance(DsGoal())!=0)throw new IOException("PID frame changed");
       SubmitDs();
-      for(int i=0;checkingChoice&&i<(fossil?950:150);i++)Pump(10);
+      for(int i=0;checkingChoice&&i<(fossil||Bridge5?950:150);i++)Pump(10);
       if(!Working)throw new IOException("No confirmation: "+status.Text);
       File.WriteAllText(Path.Combine(dir,"confirmed"),"A");
       var timer=Stopwatch.StartNew();
       while(Working&&timer.ElapsedMilliseconds<30000){Pump(45);PollDs();}
-      if(Working||status.Text!=VerifiedText)throw new IOException("No verified pickup: "+status.Text);
+      if(Working||status.Text!=VerifiedText)throw new IOException("No verified pickup: "+status.Text+" "+ds.Members[member]+" expected IV "+PartyIvs(data[Selected+5]));
+      if(fossil||office||ferris){
+       if(ds.Reader.PartyCount5(ds.Bytes)!=expectedParty+(ferris?0:1))throw new IOException("Unexpected party count after gift");
+       for(int i=ferris?1:0;i<expectedParty;i++)
+        if(originalParty[i]==null||originalParty[i]!=DsRecord(ds.Members[i+2]))throw new IOException("Previous party changed");
+      }
       Pump(320);PollDs();var cursor=ticks.ReadUInt64(8);Pump(550);PollDs();
       if(status.Text!=VerifiedText||run.Enabled||ticks.ReadUInt64(8)!=cursor||File.Exists(pilot.Home.DsChannel+".pause"))
        throw new IOException("Verification or pause did not persist");
-      Console.WriteLine("Pickup: {0} {1}",status.Text,ds.Members[member]);
+      Console.WriteLine("Pickup: {0} {1}",status.Text,RouteEgg5?ResultSlots()[member]:ds.Members[member]);
       Console.WriteLine("Passed. Paused at tick "+(uint)cursor);
      }
     }finally{ds.Child=null;}
@@ -423,23 +454,69 @@ public partial class Pilot {
   }
   void MushroomTest(string dir,int childId,int slot,uint advances){
    using(var child=Process.GetProcessById(childId)){
+    bool swords=version>=7&&slot>=18&&slot<=23&&Environment.GetEnvironmentVariable("PRP_FIELD_CATEGORY")=="4";
+    bool bay=(version==7&&slot==10||version==8&&slot==11)&&Environment.GetEnvironmentVariable("PRP_FIELD_CATEGORY")=="3";
+    bool chamber=version>=7&&(slot>=7&&slot<=11||slot>=24&&slot<=26)&&Environment.GetEnvironmentVariable("PRP_FIELD_CATEGORY")=="4";
+    bool fungus=version>=7&&(slot==Foongus36||slot>=6&&slot<=9)&&Environment.GetEnvironmentVariable("PRP_FIELD_CATEGORY")=="3";
     if(!String.Equals(child.MainModule.FileName,Path.Combine(dir,"melonDS.exe"),StringComparison.OrdinalIgnoreCase)||
-       LabWindow(child)==IntPtr.Zero||!Five||slot<1||slot>3)throw new IOException("Wrong field instance");
+       LabWindow(child)==IntPtr.Zero||!Five||slot<0||slot>6&&!chamber&&!fungus&&!bay&&!swords&&!(version>=7&&slot>=12&&slot<=17))throw new IOException("Wrong field instance");
     BindSession(child);
     try{
      ulong initial;int frame;
      if(!ds.Read()||!ds.Reader.InitialSeed(ds.Bytes,out initial,out frame))throw new IOException("No field Seed");
+     if((slot==4||slot>=12&&slot<=17||chamber||swords||bay)&&Environment.GetEnvironmentVariable("PRP_DESERT_PROBE")=="1"){
+      using(var states=new RoamStates(ds)){
+       states.Begin().GetAwaiter().GetResult();states.Pause().GetAwaiter().GetResult();states.Save(false).GetAwaiter().GetResult();
+       for(int trial=0;trial<(slot==12?10:4);trial++){
+        if(trial>0){states.Load(false).GetAwaiter().GetResult();states.Step(0,trial).GetAwaiter().GetResult();}
+        if(!ds.Read()||!ds.Reader.InitialSeed(ds.Bytes,out initial,out frame))throw new IOException("No desert Seed");
+        Console.WriteLine("Start {0} {1:X16} {2}",frame,ds.Seed,trial);
+        states.Step(1,3).GetAwaiter().GetResult();
+        for(int turn=0;turn<90;turn++){
+         states.Step(0,10).GetAwaiter().GetResult();
+         if(!ds.Read())break;
+         if(DsRecord(ds.Members[8])==null)continue;
+         Console.WriteLine("End {0:X16} {1}",ds.Seed,DsRecord(ds.Members[8]));break;
+        }
+       }
+       states.Finish(false).GetAwaiter().GetResult();
+      }
+      return;
+     }
      uint extra=Environment.GetEnvironmentVariable("PRP_FIELD_WAIT")=="1"?6u:0u;
-     advances+=extra;
-     terrain.SelectedIndex=categories.IndexOf(3u);species.SelectedIndex=templates.IndexOf((uint)slot);
+     bool lake=version>=7&&slot>=12&&slot<=14&&Environment.GetEnvironmentVariable("PRP_FIELD_CATEGORY")=="4";
+     bool whiteRoad=version==8&&slot==12&&!lake;
+     if(whiteRoad||version==8&&(slot>=14||bay||fungus||chamber||lake)){charm.Checked=true;}
+     uint shift=slot==4&&Environment.GetEnvironmentVariable("PRP_FIELD_CATEGORY")=="3"?4u:0u;
+     uint roadTarget;
+     if(whiteRoad&&uint.TryParse(Environment.GetEnvironmentVariable("PRP_ROAD_TARGET"),out roadTarget)&&roadTarget>frame){
+      extra=roadTarget-(uint)frame;
+     }else if(whiteRoad||shift!=0&&extra!=0){
+      // Observe a reachable frame without assuming sand advances once per tick.
+      ulong original=ds.Seed;
+      using(var states=new RoamStates(ds)){
+       states.Begin().GetAwaiter().GetResult();states.Pause().GetAwaiter().GetResult();states.Save(false).GetAwaiter().GetResult();
+       states.Step(0,45).GetAwaiter().GetResult();
+       if(!ds.Read())throw new IOException("No desert sample");
+       extra=DistanceFrom(original,ds.Seed);
+       states.Finish(false).GetAwaiter().GetResult();
+      }
+      if(extra==0||extra>200||!ds.Read()||ds.Seed!=original)throw new IOException("Unstable desert sample");
+     }
+     advances+=extra+shift;
+     terrain.SelectedIndex=categories.IndexOf(uint.Parse(Environment.GetEnvironmentVariable("PRP_FIELD_CATEGORY")??"3"));species.SelectedIndex=templates.IndexOf((uint)slot);
      first.Value=advances;count.Value=1;pickup.Value=0;pickupCount.Value=1;seed.Text=initial.ToString("X16");
      GenerateDs();
      if(Selected<0&&table.RowCount==1){table.CurrentCell=table[0,0];SelectTarget();}
      RefreshDs();
-     if(!Mushroom5||Selected<0||!run.Enabled||data[Selected]!=frame+extra||Distance(DsGoal())!=extra)
+     if(!FieldBattle5||Selected<0||!run.Enabled||data[Selected]!=frame+extra+shift||Distance(DsGoal())!=extra)
       throw new IOException("No field target "+summary.Text+" "+live.Text+" "+status.Text);
+     string expectedSite=Environment.GetEnvironmentVariable("PRP_FIELD_SITE");
+     if(expectedSite!=null&&(starterPicture.Image==null||
+        !staticImagePath.EndsWith(StaticSceneKey()+(expectedSite=="2"?"-alternate":"")+".png")))
+      throw new IOException("Wrong waiting picture "+staticImagePath);
      ulong start=ds.Seed;
-     Console.WriteLine("Target {0} {1:X16} {2} {3:X8}",StaticSceneKey(),initial,frame+extra,data[Selected+1]);
+     Console.WriteLine("Target {0} {1:X16} {2} {3:X8}",StaticSceneKey(),initial,frame+extra+shift,data[Selected+1]);
      using(var memory=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+child.Id))
      using(ticks=memory.CreateViewAccessor()){
       for(int pass=0;pass<2;pass++){
@@ -449,13 +526,26 @@ public partial class Pilot {
        for(int i=0;roamBusy&&i<2000;i++)Pump(10);
        if(roamBusy||!ds.Read())throw new IOException("Field timeout");
        if(pass==0){
-        if(ds.Seed!=start||!AtMushroom5()||status.Text!=UI.T("未命中，已回退","Missed. Restored."))throw new IOException("No restore "+status.Text);
+        if(ds.Seed!=start||!AtFieldBattle5()||status.Text!=UI.T("未命中，已回退","Missed. Restored."))throw new IOException("No restore "+status.Text);
         Console.WriteLine("Restored {0:X16}",ds.Seed);
        }
       }
       var cursor=ticks.ReadUInt64(8);Pump(500);PollDs();
       if(status.Text!=VerifiedText||ticks.ReadUInt64(8)!=cursor||run.Enabled)throw new IOException("No pause "+status.Text);
       Console.WriteLine("Opponent "+ds.Members[8]);
+      if(chamber&&Environment.GetEnvironmentVariable("PRP_CHAMBER_TEAM")=="1"){
+       // Keep only the validated opponent on the isolated test copy.
+       var read=typeof(PartyReader).GetMethod("Member",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+       uint pid=uint.Parse(ds.Members[8].Split()[1]);
+       for(int pos=0;pos<=ds.Bytes.Length-220;pos+=4){
+        if(BitConverter.ToUInt32(ds.Bytes,pos)!=pid)continue;
+        string row=(string)read.Invoke(null,new object[]{ds.Bytes,pos,5,false});
+        if(row!=ds.Members[8])continue;
+        byte[] party=new byte[220];Buffer.BlockCopy(ds.Bytes,pos,party,0,party.Length);
+        File.WriteAllBytes(Path.Combine(dir,"opponent.pk5.bin"),party);
+        break;
+       }
+      }
       Console.WriteLine("Passed. Paused at tick "+(uint)cursor);
      }
     }finally{ds.Child=null;}
@@ -471,7 +561,7 @@ public partial class Pilot {
    foreach(Control c in Controls)if(c.Text==UI.T("生成器","Generator")&&c is Button)
     typeof(Button).GetMethod("OnClick",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(c,new object[]{EventArgs.Empty});
    if(reverse)throw new Exception("Generator not active");
-   if(starter5&&Path.GetFileName(dir).StartsWith("bw2-fungus-")){MushroomTest(dir,checked((int)delay),slot,advances);return;}
+   if(starter5&&!gift5&&(Path.GetFileName(dir).StartsWith("bw2-fungus-")||Path.GetFileName(dir).StartsWith("bw2-road-"))){MushroomTest(dir,checked((int)delay),slot,advances);return;}
    if(starter5){StarterTest5(dir,checked((int)delay),slot,advances,gift5);return;}
    DateTime targetTime=new DateTime(2026,1,1,10,0,6);
    if(shinyJohto){

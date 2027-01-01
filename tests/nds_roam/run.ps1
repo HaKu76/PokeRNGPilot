@@ -13,6 +13,7 @@ param(
  [string]$Emulator='dist/melonDS/melonDS.exe',
  [switch]$Shiny,
  [switch]$StopFirst,
+ [switch]$Replay,
  [string]$Clock,
  [string]$Mac='0009bf112233'
 )
@@ -36,7 +37,9 @@ $oldMiss=$env:TEST_MISS
 $oldNext=$env:TEST_NEXT
 $oldAuto=$env:TEST_AUTO
 $oldResume=$env:TEST_RESUME
+$oldReplay=$env:TEST_REPLAY
 try{
+ $env:TEST_REPLAY=[string][int]$Replay.IsPresent
  $env:PATH="$project/dist;$env:PATH"
  $env:TEST_GOALS="$Goal/$Attempts"
  $env:TEST_MISS=if($ExpectMiss -ge 0){[string]$ExpectMiss}else{$null}
@@ -56,5 +59,6 @@ try{
  $env:TEST_NEXT=$oldNext
  $env:TEST_AUTO=$oldAuto
  $env:TEST_RESUME=$oldResume
+ $env:TEST_REPLAY=$oldReplay
  if(Test-Path -LiteralPath $driver){Remove-Item -LiteralPath $driver}
 }

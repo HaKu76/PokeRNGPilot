@@ -77,7 +77,11 @@ public partial class Pilot {
    ReadDsSeed();
    Console.WriteLine("seed={0} rows={1} status={2}",seed.Text,order==null?0:order.Length,summary.Text);
    if(order==null||order.Length<1)throw new IOException("Missing results");
-   foreach(var item in goals){
+   bool replay=Environment.GetEnvironmentVariable("TEST_REPLAY")=="1";
+   var targets=new System.Collections.Generic.Queue<string>(goals);
+   while(targets.Count>0){
+    string item=targets.Dequeue();
+    ulong entry=ds.Seed;
     int goal=int.Parse(item.Split('/')[0]);
     roamTries.Value=item.Contains("/")?int.Parse(item.Split('/')[1]):10;
     int row=Array.FindIndex(order,i=>data[i]==goal);
@@ -116,9 +120,25 @@ public partial class Pilot {
       await s.Begin();bool paused=s.Paused;await s.Finish(false);
       if(!paused)throw new IOException("Not paused after a hit");
      }
+     if(replay)throw new IOException("Expected a deliberate miss first");
+     using(var map=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+ds.Child.Id))
+     using(var ticks=map.CreateViewAccessor()){
+      ulong tick=ticks.ReadUInt64(8);
+      await Task.Delay(400);
+      if(ticks.ReadUInt64(8)!=tick)throw new IOException("Hit did not remain paused");
+      Console.WriteLine("paused tick={0}",(uint)tick);
+     }
      Console.WriteLine("PASS matched and paused");return;
     }
     if(!r.Pending)throw new IOException("Restore failed");
+    if(replay){
+     if(roamActual<0||roamActual==goal||rail.Index!=2||!status.Text.Contains("未命中")||
+        !run.Enabled||r.Player!=344||ds.Seed!=entry)throw new IOException("Miss or restore not verified");
+     Console.WriteLine("PASS restored {0:X16} measured={1}",entry,roamActual);
+     targets.Enqueue(roamActual+"/1");
+     replay=false;
+     continue;
+    }
     string miss=Environment.GetEnvironmentVariable("TEST_MISS");
     if(miss!=null||autoNext!=null&&Environment.GetEnvironmentVariable("TEST_NEXT")!=null){
      if(roamActual<0||miss!=null&&roamActual!=int.Parse(miss)||rail.Index!=2||

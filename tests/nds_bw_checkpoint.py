@@ -44,12 +44,23 @@ def private_slot(game):
     return slot, request
 
 
-def rollback(game, confirmation, checkpoints, *, pickup=None, party_slot=1):
+def save_checkpoint(game, confirmation):
+    """Capture a new private Slot 8, optionally while a lab controller holds pause."""
     slot, request = private_slot(game)
-    directory = game.directory
     require(confirmation(game.shot()), "Lost confirmation before Slot 8 save")
     request("save8")
-    digest = hashlib.sha256(slot.read_bytes()).hexdigest()
+    return slot, request, hashlib.sha256(slot.read_bytes()).hexdigest()
+
+
+def rollback(game, confirmation, checkpoints, *, pickup=None, party_slot=1, saved=None):
+    directory = game.directory
+    if saved is None:
+        slot, request, digest = save_checkpoint(game, confirmation)
+    else:
+        slot, request, digest = saved
+        require(slot == directory / (game.code + ".ml8") and not slot.is_symlink()
+                and hashlib.sha256(slot.read_bytes()).hexdigest() == digest
+                and confirmation(game.shot()), "Lost paused Slot 8 checkpoint")
     if pickup:
         pickup()
     else:
@@ -62,7 +73,7 @@ def rollback(game, confirmation, checkpoints, *, pickup=None, party_slot=1):
     game.wait(confirmation, 80)
     checkpoints["restored"] = game.snapshot(party_slot)
     require(checkpoints["restored"] == checkpoints["before"] and confirmation(game.shot()),
-            "Slot 8 did not restore the original starter prompt and RNG state")
+            f"Slot 8 prompt or RNG mismatch: {checkpoints['before']} -> {checkpoints['restored']}")
     require(hashlib.sha256(slot.read_bytes()).hexdigest() == digest, "Slot 8 changed")
     checkpoints["slot8_sha256"] = digest
     # Keep the just-created state inside this temporary lab until cleanup.

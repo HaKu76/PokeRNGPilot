@@ -1,4 +1,4 @@
-"""Offline negative evidence tests for Dreamyard, Castelia and museum gifts."""
+"""Offline negative evidence tests for Black and White gifts."""
 import json
 import ctypes as ct
 from copy import deepcopy
@@ -12,7 +12,7 @@ def main():
     launches = 0
     for key, route in json.loads(ROUTES.read_text('utf8')).items():
         if not key.startswith(('IRB', 'IRA')) or (key.split('-')[2] != '1' and
-                key.split('-')[2:4] not in (['2','0'], ['2','1'], ['2','2'], ['2','10'])):
+                key.split('-')[2:4] not in (['2','0'], ['2','1'], ['2','2'], ['2','3'], ['2','9'], ['2','10'])):
             continue
         check_gift5(key, route)
         if key.split('-')[2] == '1':

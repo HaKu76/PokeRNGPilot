@@ -7,7 +7,6 @@ the controller prints a ready JSON object and waits for the directory's done fil
 import argparse
 import ctypes as ct
 from datetime import datetime
-import hashlib
 import json
 import mmap
 import os
@@ -23,12 +22,10 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from nds_bw_route import ROOT, Game, find_rom, load, match, own_test_process, require, stage
+from nds_roam.evidence import DEX, SAVE, battery, match_record
 
 LAB = ROOT / "build/nds-lab/black-roam"
 GUIDES = ROOT / "assets/guides"
-SAVE = ROOT / "dist/saves/NDS/POKEMON_W_IRAJ01_00.sav"
-SAVE_HASH = "ae730c27006e83c50f1e4637a772789b2177ec28bd1bc5598a8aa3443ddd354c"
-DEX = {"IR" + group + lang: 641 if group == "B" else 642 for group in "BA" for lang in "JODFIS"}
 HIDDEN = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
 DEFAULT_MAC = "0009bf112233"
 
@@ -80,6 +77,7 @@ class RouteGame(Game):
             ct.windll.kernel32.SetErrorMode(previous)
         try:
             self.job = own_test_process(self.process)
+            self.game_pid = self.process.pid
         except BaseException:
             self.close()
             raise
@@ -181,6 +179,10 @@ class RouteGame(Game):
                 subprocess.run([args.driver.resolve(), str(ready["pid"]), str(ready["hwnd"]), self.code,
                                 self.directory, phase], check=True, env=self.env, cwd=ROOT,
                                creationflags=HIDDEN, startupinfo=self.hidden, timeout=args.timeout)
+                if self.env.get('TEST_REPLAY')=='1':
+                    result=verify(self.code,self.record("caught",output),output)
+                    require(f"PASS restored {state['seed']} measured={result['frame']}" in
+                            (output/'driver.log').read_text('utf-8-sig'),'Unexpected replay')
             finally:
                 trace = output / "driver.log"
                 if trace.exists():
@@ -197,30 +199,9 @@ class RouteGame(Game):
 
 def verify(code, state, output):
     """Require the actual slot and a unique PF match, even while the route field is FFFF."""
-    raw = bytes.fromhex(state["raw"].replace("-", ""))
-    route, nature, iv, pid, species, hp, level, status, active = struct.unpack_from("<HBxIIHHBBB", raw)
-    require(state["event"] == 3 and state["spot"] == 337 and species == DEX[code] and active == 1
-            and level == 40 and hp == 50 + (158 + (iv & 31)) * 40 // 100 and not status,
-            "Unexpected generation state")
-    require(route == 65535 or state["roam"] == [f"roam {species} {route} 337 40 {hp} 0 {nature} {pid} {iv}"],
-            "PartyReader rejected an assigned route")
     start = json.loads((output / "door.json").read_text())
-    require(start["initial"] == state["initial"] and start["trainer"] == state["trainer"], "Session changed")
-    initial = int(start["initial"], 16)
-    size = 8192
-    u32 = ct.c_uint32
-    q = (u32 * 47)()
-    q[0], q[2], q[3] = (5, 6, 0) if code.startswith("IRB") else (6, 6, 1)
-    q[4], q[42] = initial & 0xffffffff, initial >> 32
-    q[6], q[7], q[41] = size, start["trainer"], 1
-    q[20:26] = [31] * 6
-    out = (u32 * (11 * size))()
     lib = ct.CDLL(str(ROOT / "dist/pilot_pf3.dll"))
-    count = lib.dsGenerate(q, len(q), out, size)
-    hits = [out[i] for i in range(0, 11 * count, 11) if (out[i+1], out[i+10], out[i+5]) == (pid, nature, iv)]
-    require(len(hits) == 1, "Missing or ambiguous PID/nature/IV match")
-    result = dict(species=species, route=route, pid=f"{pid:08X}", nature=nature, frame=hits[0],
-                  ivs=[(iv >> (i * 5)) & 31 for i in range(6)])
+    result, _ = match_record(lib, code, start, state)
     log("verified", result)
     (output / "verified.json").write_text(json.dumps(result, indent=2))
     return result
@@ -273,8 +254,7 @@ def main():
     args = cli.parse_args()
     if not args.handoff and (args.running or args.driver):
         cli.error("--running and --driver need --handoff")
-    data = args.save.read_bytes()
-    require(hashlib.sha256(data).hexdigest() == SAVE_HASH, "Expected the known Route 7 save")
+    data = battery(args.save)
     LAB.mkdir(parents=True, exist_ok=True)
     rom = find_rom(args.code, ROOT / "roms")
     with tempfile.TemporaryDirectory(prefix=args.code + "-", dir=LAB) as tmp:

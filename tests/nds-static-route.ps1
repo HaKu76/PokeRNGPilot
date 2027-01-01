@@ -17,6 +17,7 @@ param(
  [switch]$Origin,
  [ValidateSet(12,14,16)][int]$ElectrodeZ=12,
  [switch]$Door,
+ [switch]$BurnedTower,
  [switch]$Haku=$true,
  [switch]$Celadon,
  [switch]$Shrine,
@@ -27,6 +28,7 @@ param(
  [switch]$CheckPanel
 )
 $ErrorActionPreference='Stop'
+if($BurnedTower -and ($Gift -ne 245 -or $Door -or $Fixture -or $CheckPanel -or $Advances -ne 0)){throw 'Expected a Burned Tower Suicune test'}
 if($TowerRedraw -and !($Gift -eq 244 -and $Delay -in 1718,1743 -and $Advances -eq 5)){throw "Expected Entei 1718/5 or 1743/5"}
 if($BirdRedraw -and !(($Gift -eq 145 -and $Delay -in 1703,5125 -and $Advances -eq 6) -or ($Gift -eq 144 -and $Delay -eq 1729 -and $Advances -eq 11))){throw 'Expected Zapdos 1703/6, 5125/6 or Articuno 1729/11'}
 if($FirstPillar -and ($Gift -notin 483,484 -or ($Version -match '^CPU'))){throw 'FirstPillar requires Dialga or Palkia'}
@@ -196,6 +198,9 @@ foreach($id in $Version){
  }elseif($Gift -in 144,150 -and $id.StartsWith('IP')){
   $source="build/johto-next/ice$Gift/IPGJ-0.sav"
   $expected=if($Gift -eq 144){'F753422B9FE7EC42D563BCA3D0C737FE801E754142A90559D6100213827BD2B9'}else{'4AD1760CC25FF9366D490903337C857BFDB37E3E8A928F246F176D4AA10467CF'}
+ }elseif($BurnedTower -and $id.StartsWith('IP')){
+  $source='work/nds-suicune/front.sav'
+  $expected='6AB903628A1913CC352EB052AE9F6EEA0C985B32D83CAA6CC654CEBF94E50874'
  }elseif($Gift -eq 245 -and $id.StartsWith('IP')){
   $source='build/johto-next/sui245/IPGJ-0.sav'
   $expected='7CEF2F79E6D2453A34F2CE3E66F0511145D28AEF2C1A88954EAE973D953D1088'
@@ -321,6 +326,10 @@ foreach($id in $Version){
  if($Gift -eq 101 -and $ElectrodeZ -ne 12){$folder="story-101-z$ElectrodeZ-$id"}
  if($Shrine){$folder="story-147-shrine-$id"}
  if($Door){$folder="door-$id"}
+ if($BurnedTower){
+  if((Get-PSDrive -Name C).Free -lt 8.2GB){throw 'Low disk space for Burned Tower trial'}
+  $folder="story-245-tower-$id"
+ }
  $dir=Join-Path $lab $folder
  if(!(Test-Path -LiteralPath $dir)){
   New-Item -ItemType Directory -Path $dir|Out-Null
@@ -366,6 +375,7 @@ foreach($id in $Version){
   $start.EnvironmentVariables['PRP_REPEAT_AIDE']=if($RepeatAide){'1'}else{'0'}
   $start.EnvironmentVariables['PRP_ELECTRODE_Z']=[string]$ElectrodeZ
   $start.EnvironmentVariables['PRP_LAB_DOOR']=if($Door){'1'}else{'0'}
+  $start.EnvironmentVariables['PRP_BURNED_TOWER']=if($BurnedTower){'1'}else{'0'}
   $start.WindowStyle=[Diagnostics.ProcessWindowStyle]::Hidden
   $start.WorkingDirectory=$root
   $start.EnvironmentVariables['PATH']="$root\dist;$root\dist\melonDS;"+$env:PATH
