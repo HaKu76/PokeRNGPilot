@@ -766,7 +766,7 @@ public partial class Pilot {
    tools.MinimumSize=tools.Size;
    tracker=new TeamPanel(id){Dock=DockStyle.Bottom};
    tools.Controls.Add(tracker);
-   var reopen=new Button{Text=UI.T("队伍面板","Party"),Dock=DockStyle.Bottom,Height=34,Visible=false};
+   var reopen=new Button{Text=UI.T("信息面板","Info Panel"),Dock=DockStyle.Bottom,Height=34,Visible=false};
    tools.Controls.Add(reopen);tracker.ClosePanel=()=>{tracker.Hide();reopen.Show();};
    reopen.Click+=(o,e)=>{reopen.Hide();tracker.Show();};
    Session=()=>game;Link=follow;Team=tracker;

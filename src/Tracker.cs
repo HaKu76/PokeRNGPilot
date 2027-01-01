@@ -42,7 +42,7 @@ public partial class Pilot {
    FollowTracker(form);form.WindowState=FormWindowState.Normal;form.Activate();return;
   }
   if(trackerHost==null||trackerHost.IsDisposed){
-   trackerHost=new Form{Text="Ironmon Tracker",Icon=Icon,ClientSize=new Size(328,TrackerHeight),
+   trackerHost=new Form{Text=UI.T("信息面板","Info Panel"),Icon=Icon,ClientSize=new Size(328,TrackerHeight),
      FormBorderStyle=FormBorderStyle.FixedSingle,MaximizeBox=false,BackColor=team.BackColor};
    trackerHost.FormClosed+=(o,e)=>{
     if(trackerHost==o){trackerHost=null;CloseTracker();}
@@ -1044,24 +1044,24 @@ public partial class Pilot {
   PartyReader.RecordField5[] GbaStatFields(){
    if(fields3!=null)return fields3;
    var fields=new List<PartyReader.RecordField5>();
-   Action<int,string> add=(id,label)=>fields.Add(new PartyReader.RecordField5(id,label));
-   add(1,"First HoF Play Time");add(10,"Entered HoF");add(13,"Hatched Eggs");add(14,"Evolved Pokémon");
-   add(21,"Pokémon Trades");add(23,"Link Battle Wins");add(24,"Link Battle Losses");add(25,"Link Battle Draws");
-   add(17,"Entered Safari Zone");add(18,"Used Cut");add(39,"Used Itemfinder");add(40,"Got Rained On");
-   add(41,"Checked Pokédex");add(42,"Received Ribbons");add(43,"Jumped Down Ledges");add(47,"Used Day Care");
-   add(28,"Slot Jackpots");
+   Action<int,string,string> add=(id,label,zh)=>fields.Add(new PartyReader.RecordField5(id,label,zh));
+   add(1,"First HoF Play Time","首次进入名人堂用时");add(10,"Entered HoF","进入名人堂次数");add(13,"Hatched Eggs","孵化数");add(14,"Evolved Pokémon","进化次数");
+   add(21,"Pokémon Trades","宝可梦交换次数");add(23,"Link Battle Wins","通信对战胜场");add(24,"Link Battle Losses","通信对战败场");add(25,"Link Battle Draws","通信对战平局");
+   add(17,"Entered Safari Zone","进入狩猎地带次数");add(18,"Used Cut","使用居合斩次数");add(39,"Used Itemfinder","使用探宝器次数");add(40,"Got Rained On","淋雨次数");
+   add(41,"Checked Pokédex","查看图鉴次数");add(42,"Received Ribbons","获得奖章数");add(43,"Jumped Down Ledges","跳下台阶次数");add(47,"Used Day Care","寄放培育屋次数");
+   add(28,"Slot Jackpots","老虎机中大奖次数");
    bool emerald=gameGroup=="BPE";
-   add(32,emerald?"Battle Tower Singles Streak":"Battle Tower Best Streak");
+   add(32,emerald?"Battle Tower Singles Streak":"Battle Tower Best Streak",emerald?"对战塔单打连胜数":"对战塔最高连胜数");
    if(emerald||kanto){
-    add(26,"Used Splash");add(50,"Union Room Battles");
-    add(51,emerald?"Played Berry Crush":"Berry Crush Points");
+    add(26,"Used Splash","使用跃起次数");add(50,"Union Room Battles","联盟交谊厅对战次数");
+    add(51,emerald?"Played Berry Crush":"Berry Crush Points",emerald?"树果粉碎次数":"树果粉碎点数");
    }
    if(hoenn){
-    add(2,"Started Trends");add(3,"Planted Berries");add(4,"Traded Bikes");add(6,"Got Interviewed");
-    add(20,"Moved Secret Base");add(29,"Consecutive Roulette Wins");add(30,"Entered Battle Tower");
-    add(33,"Pokéblocks");add(34,"Pokéblocks With Friends");add(35,"Won Link Contest");add(36,"Entered Contest");
-    add(37,"Won Contest");add(44,"Watched TV");add(45,"Checked Clock");add(46,"Won Pokémon Lottery");
-    add(48,"Rode Cable Car");add(49,"Entered Hot Springs");
+    add(2,"Started Trends","引领潮流次数");add(3,"Planted Berries","种植树果数");add(4,"Traded Bikes","更换自行车次数");add(6,"Got Interviewed","接受采访次数");
+    add(20,"Moved Secret Base","迁移秘密基地次数");add(29,"Consecutive Roulette Wins","轮盘连胜数");add(30,"Entered Battle Tower","挑战对战塔次数");
+    add(33,"Pokéblocks","制作宝可方块数");add(34,"Pokéblocks With Friends","合作制作宝可方块数");add(35,"Won Link Contest","通信华丽大赛胜场");add(36,"Entered Contest","参加华丽大赛次数");
+    add(37,"Won Contest","华丽大赛胜场");add(44,"Watched TV","看电视次数");add(45,"Checked Clock","查看时钟次数");add(46,"Won Pokémon Lottery","宝可梦彩票中奖次数");
+    add(48,"Rode Cable Car","乘坐缆车次数");add(49,"Entered Hot Springs","泡温泉次数");
    }
    return fields3=fields.ToArray();
   }
@@ -1324,21 +1324,62 @@ public partial class Pilot {
    if(counterPanel!=null)counterPanel.Invalidate();
   }
   static void FitCounterHeader(TableLayoutPanel strip,Button close){
-   // Keep short labels from taking space needed by longer neighbors.
-   var flags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine;
-   close.Width=Math.Max(42,TextRenderer.MeasureText(close.Text,close.Font,Size.Empty,flags).Width+14);
-   foreach(Control tab in strip.Controls){
-    int column=strip.GetColumn(tab);
-    int width=TextRenderer.MeasureText(tab.Text,tab.Font,Size.Empty,flags).Width+14;
-    strip.ColumnStyles[column].Width=Math.Max(42,width);
-   }
+   var header=strip.Parent;
+   Font scaled=null;
+   bool busy=false;
+   Action fit=()=>{
+    if(busy||header.IsDisposed||header.ClientSize.Width<1)return;
+    busy=true;
+    header.SuspendLayout();
+    strip.SuspendLayout();
+    try{
+     var original=header.Font;
+     Font face=original;
+     int[] widths=new int[strip.ColumnCount+1];
+     for(;;){
+      int total=0;
+      for(int i=0;i<widths.Length;i++){
+       var b=i==strip.ColumnCount?close:strip.Controls["counter"+i];
+       widths[i]=TextRenderer.MeasureText(b.Text,face,Size.Empty,TextFormatFlags.SingleLine).Width+8;
+       total+=widths[i];
+      }
+      if(total<=header.ClientSize.Width||face.SizeInPoints<=7)break;
+      float size=face.SizeInPoints-.5f;
+      if(face!=original)face.Dispose();
+      face=new Font(original.FontFamily,size,original.Style,GraphicsUnit.Point);
+     }
+     if(scaled!=null&&face!=original&&scaled.Equals(face)){
+      face.Dispose();
+     }else{
+      strip.Font=close.Font=face;
+      if(scaled!=null)scaled.Dispose();
+      scaled=face==original?null:face;
+     }
+     close.Width=widths[strip.ColumnCount];
+     for(int i=0;i<strip.ColumnCount;i++)strip.ColumnStyles[i].Width=widths[i];
+    }finally{
+     strip.ResumeLayout();
+     header.ResumeLayout();
+     busy=false;
+    }
+   };
+   header.Resize+=(o,e)=>fit();
+   header.FontChanged+=(o,e)=>fit();
+   foreach(Control tab in strip.Controls)tab.TextChanged+=(o,e)=>fit();
+   header.Disposed+=(o,e)=>{if(scaled!=null)scaled.Dispose();};
+   fit();
   }
   // Trainer Passport order, matching Misc7.Stamps and Stamp7.
-  static readonly string[] stampNames={
+  static readonly string[] stampNames=UI.English?new string[]{
    "Official Pokemon Trainer","Melemele Trial Completion","Akala Trial Completion","Ula’ula Trial Completion",
    "Poni Trial Completion","Island Challenge Completion","Melemele Pokedex Completion","Akala Pokedex Completion",
    "Ula’ula Pokedex Completion","Poni Pokedex Completion","Alola Pokedex Completion","50 Consecutive Single Battle Wins",
    "50 Consecutive Double Battle Wins","50 Consecutive MultiBattle Wins","Poke Finder Pro"
+  }:new string[]{
+   "正式宝可梦训练家","完成美乐美乐岛考验","完成阿卡拉岛考验","完成乌拉乌拉岛考验",
+   "完成波尼岛考验","完成诸岛巡礼","完成美乐美乐岛图鉴","完成阿卡拉岛图鉴",
+   "完成乌拉乌拉岛图鉴","完成波尼岛图鉴","完成阿罗拉图鉴","单打对战 50 连胜",
+   "双打对战 50 连胜","多人对战 50 连胜","宝可搜寻镜专家"
   };
   int stampMask=-1;
   Panel stampPanel;
@@ -1348,7 +1389,7 @@ public partial class Pilot {
    int count=0;
    for(int i=0;i<stampNames.Length;i++)if((stampMask&(1<<i))!=0)count++;
    stampPanel.Controls["stampCount"].Text=stampMask<0?UI.T("等待游戏统计数据","Waiting for game data"):
-    "Stamps    "+count+" / "+stampNames.Length;
+    UI.T("印章","Stamps")+"    "+count+" / "+stampNames.Length;
    list.Visible=stampMask>=0;
    list.Invalidate();
   }
@@ -1409,7 +1450,7 @@ public partial class Pilot {
    int pageStart=0;
    if(generation>=6){
     names=generation==6?UI.T("游戏时间|持有金钱|对战点数|宝可里程点数|存档次数|步数|对战总数|野生对战|训练家对战|捕获数|孵化数|进化次数","Play time|Money|BP|Poké Miles|Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Eggs hatched|Evolutions").Split('|'):
-     UI.T("游戏时间|持有金钱|对战点数|圆庆币|累计圆庆币|存档次数|步数|对战总数|野生对战|训练家对战|捕获数|孵化数|进化次数|垂钓捕获|宝可梦中心|累计花费|寄放屋|本地交换|本地对战|本地对战胜|本地对战负|Battle Spot|Battle Spot Wins|Battle Spot Losses","Play time|Money|BP|Festival Coins|Total Festival Coins|Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Eggs hatched|Evolutions|Fish caught|Pokémon Center|Money spent|Day Care|Link trades|Link battles|Link wins|Link losses|Battle Spot|Battle Spot Wins|Battle Spot Losses").Split('|');
+     UI.T("游戏时间|持有金钱|对战点数|圆庆币|累计圆庆币|存档次数|步数|对战总数|野生对战|训练家对战|捕获数|孵化数|进化次数|垂钓捕获|宝可梦中心|累计花费|寄放屋|本地交换|本地对战|本地对战胜|本地对战负|对战广场对战次数|对战广场胜场|对战广场败场","Play time|Money|BP|Festival Coins|Total Festival Coins|Saves|Steps|Battles|Wild battles|Trainer battles|Caught|Eggs hatched|Evolutions|Fish caught|Pokémon Center|Money spent|Day Care|Link trades|Link battles|Link wins|Link losses|Battle Spot|Battle Spot Wins|Battle Spot Losses").Split('|');
    }else if(CubeStats){
     names=UI.T("持有金钱|宝可券|累计宝可券","Money|Poké Coupons|Total coupons").Split('|');
     Array.Resize(ref names,CubeWalletFields+2);
@@ -1518,7 +1559,7 @@ public partial class Pilot {
     }else if(GbaTracker){
      titles=new[]{titles[0],careName,UI.T("更多统计","More"),UI.T("训练家","Trainer")};
     }else if(generation==7){
-     titles=new[]{titles[0],careName,UI.T("记录","Records"),"Stamps"};
+     titles=new[]{titles[0],careName,UI.T("记录","Records"),UI.T("印章","Stamps")};
     }else if(generation==6){
      Array.Resize(ref titles,titles.Length+1);
      titles[titles.Length-1]=UI.T("记录","Records");
@@ -1909,8 +1950,8 @@ public partial class Pilot {
    }
   }
   string MapTitle{get{return UI.T("游走位置","Roamer");}}
-  // Emerald RoamerMove uses its own connections, not the world map exits.
-  static readonly Dictionary<int,int[]> emeraldRoutes=new Dictionary<int,int[]>{
+  // RoamerMove has its own adjacency tables. Ruby/Sapphire and Emerald share one.
+  static readonly Dictionary<int,int[]> hoennRoutes=new Dictionary<int,int[]>{
    {110,new int[]{111,117,118,134}},
    {111,new int[]{110,117,118}},
    {117,new int[]{111,110,118}},
@@ -1932,6 +1973,49 @@ public partial class Pilot {
    {133,new int[]{132,134}},
    {134,new int[]{133,110}}
   };
+  static readonly Dictionary<int,int[]> kantoRoutes=new Dictionary<int,int[]>{
+   {1,new int[]{2,21,22}},
+   {2,new int[]{1,3,22}},
+   {3,new int[]{2,4}},
+   {4,new int[]{3,5,9,24}},
+   {5,new int[]{4,6,7,8,9,24}},
+   {6,new int[]{5,7,8,11}},
+   {7,new int[]{5,6,8,16}},
+   {8,new int[]{5,6,7,10,12}},
+   {9,new int[]{4,5,10,24}},
+   {10,new int[]{8,9,12}},
+   {11,new int[]{6,12}},
+   {12,new int[]{10,11,13}},
+   {13,new int[]{12,14}},
+   {14,new int[]{13,15}},
+   {15,new int[]{14,18,19}},
+   {16,new int[]{7,17}},
+   {17,new int[]{16,18}},
+   {18,new int[]{15,17,19}},
+   {19,new int[]{15,18,20}},
+   {20,new int[]{19,21}},
+   {21,new int[]{1,20}},
+   {22,new int[]{1,2,23}},
+   {23,new int[]{22,2}},
+   {24,new int[]{4,5,9}},
+   {25,new int[]{24,9}},
+  };
+  // Kanto map 40 is Route 21 South. Roamers only visit the northern half.
+  static int GbaRoamerRoute(int map,bool isHoenn){
+   if(map<0||map>65535||(map&255)!=(isHoenn?0:3))return -1;
+   int n=map>>8;
+   if(isHoenn)return n+85;
+   return n==40?-1:n-(n>40?19:18);
+  }
+  static string NextRoads(int route,int previous,bool isHoenn){
+   int[] roads;
+   if(!(isHoenn?hoennRoutes:kantoRoutes).TryGetValue(route,out roads))return "";
+   var choices=new List<string>();
+   int excluded=GbaRoamerRoute(previous,isHoenn);
+   foreach(int road in roads)if(road!=excluded)choices.Add(road.ToString());
+   return string.Join(" / ",choices);
+  }
+  uint? gbaRoamerPid;
   int previousRoamerMap;
   void DrawMap(Action<string,int,int,string> label,int w){
    const string gold="FFE464",white="FFFFFF",green="7CF65A",dim="B9B9C0";
@@ -1982,19 +2066,21 @@ public partial class Pilot {
    int id=Array.IndexOf(icons,m[0]);
    if(m[0]<=0||id<=0||id>species.Length)label(UI.T("暂无游走宝可梦","No active roamer"),12,44,dim);
    else{
-    int route=(m[1]>>8)+(hoenn?85:-18);
-    string location=(m[1]&255)==0&&route>=(hoenn?101:1)&&route<=(hoenn?134:25)?
-     UI.T(route+"号道路","Route "+route):UI.T("地图 ","Map ")+m[1].ToString("X4");
-    label(species[id-1]+"   Lv."+m[3]+"    HP "+m[4],12,42,gold);
-    label(location+(m[1]==m[2]?UI.T("   与你同处一地","   Here"):""),12,62,m[1]==m[2]?green:white);
-    int[] roads;
-    if(gameGroup=="BPE"&&(m[1]&255)==0&&emeraldRoutes.TryGetValue(route,out roads)){
-     var choices=new List<string>();
-     foreach(int road in roads)if(((road-85)<<8)!=previousRoamerMap)choices.Add(road.ToString());
-     label(UI.T("步行跨区 – 可能前往的道路","Walking – likely next routes"),12,94,dim);
-     label(string.Join(" / ",choices),12,116,white);
-     label(UI.T("另有 1/16 概率随机换路","1 in 16 chance of a random move"),12,142,dim);
-     label(UI.T("飞翔或进出建筑会随机换路","Flying or using doors rerolls the route"),12,164,dim);
+    int route=GbaRoamerRoute(m[1],hoenn);
+    string roads=NextRoads(route,previousRoamerMap,hoenn);
+    string location=roads.Length>0?UI.T(route+"号道路","Route "+route):UI.T("等待地图数据","Waiting for map");
+    label(species[id-1]+"   Lv."+m[3]+"    HP "+m[4],12,38,gold);
+    bool here=roads.Length>0&&m[1]==m[2];
+    label(location+(here?UI.T("   与你同处一地","   Here"):""),12,59,here?green:white);
+    int kind=gbaRoamerPid.HasValue&&roamerOwner.HasValue?PidShinyKind(gbaRoamerPid.Value,roamerOwner.Value):-1;
+    label("PID "+(gbaRoamerPid.HasValue?gbaRoamerPid.Value.ToString("X8"):"—"),12,80,white);
+    label(kind<0?UI.T("异色待确认","Shiny: ?"):kind==0?UI.T("非异色","Not shiny"):
+     kind==2?UI.T("★ 方块","★ Square"):UI.T("★ 星星","★ Star"),w/2+4,80,kind>0?gold:dim);
+    if(roads.Length>0){
+     label(UI.T("步行跨区后可能前往的道路","Possible routes after walking across"),12,105,dim);
+     label(roads,12,125,white);
+     label(UI.T("另有 1/16 概率随机换路","1 in 16 chance of a random move"),12,147,dim);
+     label(UI.T("飞翔或进出建筑会随机换路","Flying or using doors rerolls the route"),12,167,dim);
     }
    }
   }
@@ -2228,6 +2314,14 @@ public partial class Pilot {
    var data=MemberData(mon);
    int other=data[5-mon[11]];
    return other>0&&other<=abilities.Length&&other!=data[4+mon[11]]?other:0;
+  }
+  internal bool ReadLead(out int ability,out int nature,out int gender){
+   ability=nature=gender=-1;
+   var mon=slots[0];
+   if(mon==null||IsPartyEgg(0)||(!ds&&(mon[11]<0||mon[11]>1)))return false;
+   ability=ds?(int)mon[11]:MemberData(mon)[4+mon[11]];
+   nature=MemberNature(mon);gender=MonGender(mon);
+   return ability>0&&ability<=abilities.Length;
   }
   int EffectiveAbility(long[] mon){
    if((InactiveEffects(mon)&1)!=0)return 0;
@@ -5370,7 +5464,9 @@ public partial class Pilot {
    if(NdsRows&&HasRoamers)ReadRoamers(roamLine,liveTrainer);
    mapInfo=null;
    previousRoamerMap=-1;
-   if(gameGroup=="BPE"){
+   gbaRoamerPid=null;
+   if(GbaTracker){
+    roamerOwner=liveTrainer;
     var history=Array.Find(data,line=>line.StartsWith("roam-prev "));
     int prev;
     if(history!=null&&int.TryParse(history.Substring(10),out prev))previousRoamerMap=prev;
@@ -5378,6 +5474,13 @@ public partial class Pilot {
    if(loc!=null){
     long[] map;
     if(Numbers(loc.Substring(4).Split(' '),out map)&&map.Length==8)mapInfo=Array.ConvertAll(map,v=>(int)v);
+   }
+   if(GbaTracker&&mapInfo!=null&&mapInfo[0]>0){
+    var record=Array.Find(data,line=>line.StartsWith("roamer "));
+    long[] fields;
+    if(record!=null&&Numbers(record.Substring(7).Split(' '),out fields)&&fields.Length>=3&&
+       fields[0]==mapInfo[0]&&fields[2]==mapInfo[3]&&fields[1]>=0&&fields[1]<=uint.MaxValue)
+     gbaRoamerPid=(uint)fields[1];
    }
    var foeOrder=Array.Find(data,line=>line.StartsWith("foe-slots "));
    int leftNo,rightNo;

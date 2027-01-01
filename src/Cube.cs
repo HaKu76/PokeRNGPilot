@@ -910,7 +910,7 @@ public partial class Pilot {
    offset.Enabled=!Working&&!ShadowBattle;
 
    if(cubeParty==null)return;
-   game.Text=cubeParty.Visible?UI.T("收起队伍","Hide party"):UI.T("显示队伍","Show party");
+   game.Text=cubeParty.Visible?UI.T("收起面板","Hide panel"):UI.T("显示面板","Show panel");
    readSpot.Enabled=read.Enabled=cube.Ready&&!Working;
    run.Text=Working?UI.T("停止并回退","Stop and restore"):UI.T("自动确认","Auto confirm");
    bool initial=!Spot&&Selected>=0&&query[2]==0&&(data[Selected+2]==133||data[Selected+2]==196||data[Selected+2]==197);

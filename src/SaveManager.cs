@@ -137,6 +137,8 @@ public sealed partial class Library {
   long size=new FileInfo(source).Length;
   platform=Pilot.EmeraldSaveSize(size)?"GBA":size==524288?"NDS":null;
   string name=Path.GetFileName(source);
+  string originalName=name;
+  name=System.Text.RegularExpressions.Regex.Replace(name,@"-\d{8}-\d{6}-\d{3}(?=\.sav$)","",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
   var match=System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(name).ToUpperInvariant(),
    @"(?:^|[^A-Z0-9])([A-Z0-9]{3})([A-Z])([0-9]{2})?(?:\s*[(（][0-9]+[)）])?$");
   string group=match.Groups[1].Value;
@@ -148,7 +150,9 @@ public sealed partial class Library {
   }
   string detected=platform;
   var candidates=known.Where(f=>detected==null||Path.GetFileName(Path.GetDirectoryName(f))==detected).ToArray();
-  var exact=candidates.Where(f=>String.Equals(Path.GetFileName(f),name,StringComparison.OrdinalIgnoreCase)).ToArray();
+  var exact=candidates.Where(f=>String.Equals(Path.GetFileName(f),originalName,StringComparison.OrdinalIgnoreCase)).ToArray();
+  if(exact.Length==0&&originalName!=name)
+   exact=candidates.Where(f=>String.Equals(Path.GetFileName(f),name,StringComparison.OrdinalIgnoreCase)).ToArray();
   if(exact.Length==1){
    platform=Path.GetFileName(Path.GetDirectoryName(exact[0]));
    return exact[0];
@@ -161,13 +165,26 @@ public sealed partial class Library {
   }
   if(detected!=null&&identity!=null&&code==null){
    if(detected=="NDS"){
-    string titleId=DsTitle(source),data=Gen5SaveCode(source);
+    string titleId=DsTitle(name),data=Gen5SaveCode(source);
     if(data!=null&&titleId!=null&&!data.StartsWith(titleId))return null;
     string prefix=data??titleId;
     if(prefix!=null){
      var matches=candidates.Where(f=>identity(f).StartsWith(prefix,StringComparison.Ordinal)).ToArray();
      if(matches.Length==1)return matches[0];
     }
+   }
+   var english=System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(name),
+    @"^Pok[eé]mon\s*(?:-\s*)?(.+?)\s+Version\s*\((Japan|USA|France|Germany|Italy|Spain|Korea|Europe)\)(?:\s*\(Rev\s*(\d{1,2})\))?$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+   if(english.Success){
+    int region=Array.IndexOf(new[]{"JAPAN","USA","FRANCE","GERMANY","ITALY","SPAIN","KOREA","EUROPE"},english.Groups[2].Value.ToUpperInvariant());
+    var linked=candidates.Where(f=>{
+     string id=identity(f);string[] entry;int rev;
+     if(region<0||id==null||id.Length<6||!catalog.TryGetValue(id.Substring(0,3),out entry)||!Int32.TryParse(id.Substring(4),out rev))return false;
+     if(!String.Equals(entry[1],english.Groups[1].Value,StringComparison.OrdinalIgnoreCase))return false;
+     bool eu=(id.StartsWith("IPG")||id.StartsWith("IPK"))&&id[3]=='E'&&rev==10;
+     return "JEFDISKP"[region]==(eu?'P':id[3]=='O'?'E':id[3])&&(!english.Groups[3].Success||rev==Int32.Parse(english.Groups[3].Value));
+    }).ToArray();
+    if(linked.Length==1)return linked[0];
    }
    var title=System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(name),
     @"^(?:宝可梦\s*)?(.+?)\s*(日|美|德|法|意|西班牙|韩|欧)版(?:\s*(?:1\.|Rev\s*)(\d{1,2}))?(?:\s*[(（]\d+[)）])?$");
@@ -187,7 +204,7 @@ public sealed partial class Library {
     if(linked.Length==1)return linked[0];
    }
   }
-  return platform!=null&&candidates.Length==0?Path.Combine(root,platform,name):null;
+  return platform!=null&&candidates.Length==0?Path.Combine(root,platform,originalName):null;
  }
  static string ChooseImport(Form owner,string root,string[] known,Func<string,string> label,string preset,string home,Func<string,string> identity){
   using(var picker=new OpenFileDialog{Title=UI.T("导入游戏内存档","Import in-game save"),Filter=preset=="NGC"?CubeFilter:home!=null&&preset!="GBA"&&preset!="NDS"?"GBA / NDS / NGC|*.sav;*.gci;*.gcs;*.raw;*.gcp":"*.sav|*.sav",CheckFileExists=true}){

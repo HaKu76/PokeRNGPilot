@@ -108,6 +108,11 @@ public partial class Pilot {
   readonly Button lead=new Button{FlatStyle=FlatStyle.Flat,TextAlign=ContentAlignment.MiddleLeft,
    Cursor=Cursors.Hand,BackColor=Color.White,Padding=new Padding(2,0,17,0)};
   int leadValue;
+  internal static int LeadKey(int ability,int nature,int gender){
+   if(ability==28)return nature>=0&&nature<25?1000+nature:-1;
+   if(ability==56)return gender==0?2000:gender==254?2001:-1;
+   return ability;
+  }
   void SetupLead(){
    lead.FlatAppearance.BorderColor=SystemColors.ControlDark;
    lead.Text=UI.T("无","None");
@@ -121,8 +126,11 @@ public partial class Pilot {
    lead.Click+=(o,e)=>menu.Show(lead,new Point(0,lead.Height));
    lead.KeyDown+=(o,e)=>{if(e.KeyCode==Keys.Down){e.SuppressKeyPress=true;lead.PerformClick();}};
    ToolStripMenuItem selected=null;
-   Action<ToolStripItemCollection,string,int,string> add=(list,name,value,display)=>{
+   var options=new Dictionary<int,ToolStripMenuItem>();
+   Action<ToolStripItemCollection,string,int,string,int> add=(list,name,value,display,key)=>{
     var option=new ToolStripMenuItem(name);
+    options[key]=option;
+    option.Tag=display??name;
     if(selected==null){selected=option;option.Checked=true;}
     option.Click+=(o,e)=>{
      if(selected==option)return;
@@ -135,30 +143,30 @@ public partial class Pilot {
     var sub=new ToolStripMenuItem(name);
     menu.Items.Add(sub);return sub;
    };
-   add(menu.Items,lead.Text,0,null);
+   add(menu.Items,lead.Text,0,null,0);
    bool wild=!DS||!DsStatic;
-   if(wild&&DS)add(menu.Items,UI.T("复眼","Compound Eyes"),32,null);
+   if(wild&&DS)add(menu.Items,UI.T("复眼","Compound Eyes"),32,null,14);
    var charm=group(UI.T("迷人身躯","Cute Charm"));
-   add(charm.DropDownItems,UI.T("雄性队首","Male lead"),4,charm.Text+" ♂");
-   add(charm.DropDownItems,UI.T("雌性队首","Female lead"),3,charm.Text+" ♀");
+   add(charm.DropDownItems,UI.T("雄性队首","Male lead"),4,charm.Text+" ♂",2000);
+   add(charm.DropDownItems,UI.T("雌性队首","Female lead"),3,charm.Text+" ♀",2001);
    if(wild&&DS&&version>=3){
     var rates=group(UI.T("遭遇率修正","Encounter Modifier")).DropDownItems;
     if(!Five){
-     add(rates,UI.T("沙穴","Arena Trap"),33,null);
-     add(rates,UI.T("发光","Illuminate"),33,null);
-     add(rates,UI.T("无防守","No Guard"),33,null);
+     add(rates,UI.T("沙穴","Arena Trap"),33,null,71);
+     add(rates,UI.T("发光","Illuminate"),33,null,35);
+     add(rates,UI.T("无防守","No Guard"),33,null,99);
     }
-    add(rates,UI.T("黏着","Sticky Hold"),6,null);
-    add(rates,UI.T("吸盘","Suction Cups"),6,null);
+    add(rates,UI.T("黏着","Sticky Hold"),6,null,60);
+    add(rates,UI.T("吸盘","Suction Cups"),6,null,21);
    }
    if(wild){
     var levels=group(UI.T("遭遇等级机率修正","Level Modifier"));
-    add(levels.DropDownItems,UI.T("活力","Hustle"),5,null);
-    add(levels.DropDownItems,UI.T("压迫感","Pressure"),5,null);
-    add(levels.DropDownItems,UI.T("干劲","Vital Spirit"),5,null);
+    add(levels.DropDownItems,UI.T("活力","Hustle"),5,null,55);
+    add(levels.DropDownItems,UI.T("压迫感","Pressure"),5,null,46);
+    add(levels.DropDownItems,UI.T("干劲","Vital Spirit"),5,null,72);
     var slots=group(UI.T("遭遇种类修正","Slot Modifier"));
-    add(slots.DropDownItems,UI.T("磁力","Magnet Pull"),2,null);
-    add(slots.DropDownItems,UI.T("静电","Static"),1,null);
+    add(slots.DropDownItems,UI.T("磁力","Magnet Pull"),2,null,42);
+    add(slots.DropDownItems,UI.T("静电","Static"),1,null,9);
     if(DS&&!Five&&version>=3)terrain.SelectedIndexChanged+=(o,e)=>{
      bool contest=terrain.SelectedIndex==6;
      levels.Available=slots.Available=!contest;
@@ -166,7 +174,24 @@ public partial class Pilot {
     };
    }
    var sync=group(UI.T("同步","Synchronize"));
-   for(int i=0;i<natures.Length;i++)add(sync.DropDownItems,natures[i],7+i,UI.T("同步 ","Sync ")+natures[i]);
+   for(int i=0;i<natures.Length;i++)add(sync.DropDownItems,natures[i],7+i,UI.T("同步 ","Sync ")+natures[i],1000+i);
+   var live=new ToolStripMenuItem();
+   menu.Items.Add(live);
+   ToolStripMenuItem detected=null;
+   menu.Opening+=(o,e)=>{
+    detected=null;live.Enabled=false;
+    live.Text=UI.T("未读到队首","Lead unavailable");
+    if(!Connected||Working)return;
+    var panel=DS?cubeParty:pilot.team;
+    int ability,nature,gender;
+    if(panel==null||panel.IsDisposed||!panel.ReadLead(out ability,out nature,out gender))return;
+    int key=LeadKey(ability,nature,gender);
+    if(key<0)return;
+    if(!options.TryGetValue(key,out detected)||detected.OwnerItem!=null&&!detected.OwnerItem.Available)detected=options[0];
+    live.Enabled=true;
+    live.Text=UI.T("套用队首  ","Use lead  ")+detected.Tag;
+   };
+   live.Click+=(o,e)=>{if(detected!=null&&!Working&&Connected)detected.PerformClick();};
   }
   static ComboBox Combo(){return new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,DropDownHeight=300};}
   static NumericUpDown Number(int max,int value,int min=0){return new NumericUpDown{Minimum=min,Maximum=max,Value=value};}

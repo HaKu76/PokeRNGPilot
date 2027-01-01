@@ -851,7 +851,7 @@ public sealed partial class Library {
      else if(!show.Value){if(floating!=null)floating.Hide();}
      else{
       if(floating==null||floating.IsDisposed){
-       floating=new Form{Text=UI.T("战斗面板","Battle panel"),Icon=Icon,ClientSize=new Size(328,234)};
+       floating=new Form{Text=UI.T("信息面板","Info Panel"),Icon=Icon,ClientSize=new Size(328,234)};
        team=new Pilot.TeamPanel(codes[rom]){Dock=DockStyle.Fill};
        floating.Controls.Add(team);
        team.ClosePanel=()=>{show=false;floating.Hide();};

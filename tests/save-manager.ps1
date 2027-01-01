@@ -220,7 +220,10 @@ $ids=[Func[string,string]]{param($f) [IO.Path]::GetFileNameWithoutExtension($f).
 $targets=[string[]]@("$root/GBA/BPGJ00-leaf.sav","$root/GBA/BPGJ01-leaf.sav","$root/NDS/IRBJ00-black.sav")
 $targets=[string[]]($targets+@("$root/GBA/AXPE00-sapphire.sav","$root/GBA/AXPE01-sapphire.sav"))
 $targets=[string[]]($targets+@("$root/NDS/IRAJ01-white.sav","$root/NDS/IRDJ00-white2.sav"))
+$targets=[string[]]($targets+@("$root/NDS/IPGJ00-silver.sav","$root/NDS/IPGE00-silver.sav"))
 foreach($case in @(
+ @('Pokemon - SoulSilver Version (Japan)-20270101-175129-834.sav',524288,'NDS',7),
+ @('IPGJ00-silver-20270101-175129-834.sav',524288,'NDS',7),
  @('精灵宝可梦 白_ver.2.1.8.sav',524288,'NDS',5),
  @('精灵宝可梦 白 2_ver.2.1.8.sav',524288,'NDS',6),
  @('宝可梦 蓝宝石 美版 1.1.sav',131088,'GBA',4),

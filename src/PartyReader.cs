@@ -43,6 +43,19 @@ internal sealed class PartyReader {
   if((sum&65535)!=checksum)return false;
   return true;
  }
+ // Stored data only. The party extension can be incomplete while receiving a gift.
+ internal static CtrStarterResult CtrGift(byte[] raw,bool egg=false){
+  if(raw==null||raw.Length<232)return null;
+  var b=new byte[232];Buffer.BlockCopy(raw,0,b,0,232);
+  if(!DecodeStored(b,true,56))return null;
+  uint ec=U32(b,0);
+  string layout=Blocks[((ec>>13)&31)%24];
+  int a=8+56*layout.IndexOf('A'),m=8+56*layout.IndexOf('B');
+  uint iv=U32(b,m+52);
+  if(((iv&0x40000000)!=0)!=egg||U16(b,a)==0||U16(b,a)>807)return null;
+  return new CtrStarterResult{Species=U16(b,a),MetLevel=b[8+56*layout.IndexOf('D')+45]&127,EC=ec,PID=U32(b,a+16),Owner=U32(b,a+4),
+   IV=String.Join("/",new[]{iv&31,iv>>5&31,iv>>10&31,iv>>20&31,iv>>25&31,iv>>15&31})};
+ }
  static int CareSpecies(byte[] source,int offset,int gen){
   int size=gen<=5?32:56;
   var data=new byte[8+4*size];
@@ -448,13 +461,26 @@ internal sealed class PartyReader {
   }
   return species==382&&map==525||species==383&&map==524||species==384&&map==526;
  }
+ internal bool InBurnedTowerB1(byte[] ram){
+  int[] profile;
+  if(ram==null||ram.Length!=0x400000||!code.StartsWith("IP")||!profiles.TryGetValue(code,out profile))return false;
+  int save=Pointer(ram,profile[3]);
+  return save>=0&&save<=ram.Length-0x1248&&U32(ram,save+0x1244)==217;
+ }
  internal bool ReadyForJohtoLegend(byte[] ram,uint species){
   int map,x,z,hidden,caught;
   switch(species){
    case 144:map=456;x=27;z=23;hidden=0x306;caught=0x16c;break;
    case 145:map=18;x=1419;z=185;hidden=0x297;caught=0x14a;break;
    case 146:map=462;x=10;z=10;hidden=0x307;caught=0x16d;break;
-   case 245:map=29;x=1421;z=38;hidden=0x2a1;caught=0x175;break;
+   case 245:
+    caught=0x175;
+    if(InBurnedTowerB1(ram)){
+     int save=Pointer(ram,profiles[code][3]);
+     if(U16(ram,save+0xdf4+2*0x89)!=3||(ram[save+0x10d4+0xa4/8]&(1<<(0xa4%8)))!=0)return false;
+     map=217;x=14;z=7;hidden=0x30e;
+    }else{map=29;x=1421;z=38;hidden=0x2a1;}
+    break;
    case 150:map=451;x=56;z=25;hidden=0x305;caught=0x16b;break;
    default:return false;
   }
@@ -522,20 +548,110 @@ internal sealed class PartyReader {
   }
   return null;
  }
- internal bool FacingMushroom5(byte[] ram,int level){
+ internal int FieldPosition5(byte[] ram,int species,int level){
   int[] profile;
-  if(!(code.StartsWith("IRB")||code.StartsWith("IRA"))||!profiles.TryGetValue(code,out profile))return false;
+  bool sequel=code.StartsWith("IRE")||code.StartsWith("IRD");
+  if(!(sequel||code.StartsWith("IRB")||code.StartsWith("IRA"))||!profiles.TryGetValue(code,out profile))return 0;
   int team=profile[1]-0x2000000;
-  if(team<0||team+0x21000>ram.Length||U16(ram,team+0x1af58)!=(level==20?331:355))return false;
-  // Use the live player object. The saved entrance coordinates do not follow steps.
-  for(int at=team+0x1d000;at<team+0x21000;at+=4){
-   if(U32(ram,at+8)!=255||U32(ram,at+12)!=1||U16(ram,at+24)!=0||U32(ram,at+44)!=uint.MaxValue)continue;
-   int x=U16(ram,at+60),y=U16(ram,at+64);
-   if(level==20&&(x==113&&y==372||x==104&&y==377)||
-      level==30&&(x==435&&y==116||x==430&&y==115)||
-      level==40&&(x==469&&y==105||x==463&&y==101))return true;
+  if(ram==null||team<0||team+(sequel?0x22000:0x21000)>ram.Length)return 0;
+  if(sequel){
+   bool black=code.StartsWith("IRE");
+   int area,tx,ty;
+   bool bird=level==25&&species==(black?630:628);
+   bool mushroom=species==590||species==591;
+   if(bird){area=black?326:551;tx=black?414:431;ty=black?569:545;}
+   else if(mushroom){
+    area=species==590?(level==29?331:level==36?337:-1):
+         level==43?365:level==47?474:level==56?475:-1;
+    tx=ty=-1;
+   }
+   else if(species==488&&level==68){area=263;tx=130;ty=32;}
+   else if(species==(black?381:380)&&level==68){area=152;tx=48;ty=12;}
+   else if(species==646&&level==70){area=604;tx=14;ty=14;}
+   else if(species==(black?644:643)&&level==70){area=213;tx=16;ty=11;}
+   else if(species==485&&level==68){area=black?534:540;tx=10;ty=12;}
+   else if(species==486&&level==68){area=509;tx=14;ty=5;}
+   else if(species==612&&level==60){area=584;tx=41;ty=35;}
+   else if(species==558&&level==42){area=515;tx=29;ty=10;}
+   else if(species==593&&level==40){area=240;tx=777;ty=308;}
+   else if(species==637&&(level==35||level==65)){area=182;tx=16;ty=5;}
+   else if(level==45||level==65){
+    switch(species){
+     case 377:case 378:case 379:if(level!=65)return 0;area=611+species-377;tx=15;ty=14;break;
+     case 480:if(level!=65)return 0;area=16;tx=644;ty=583;break;
+     case 481:if(level!=65)return 0;area=342;tx=16;ty=22;break;
+     case 482:if(level!=65)return 0;area=475;tx=583;ty=80;break;
+     case 638:area=370;tx=684;ty=190;break;
+     case 639:area=474;tx=725;ty=138;break;
+     case 640:area=365;tx=468;ty=175;break;
+     default:return 0;
+    }
+   }else return 0;
+   if(U16(ram,team+0x6fc)!=area)return 0;
+   // The Route 13 player record can occur beyond 0x21000 on White 2.
+   for(int at=team+0x1d000;at+66<=team+0x22000;at+=4){
+    if(U32(ram,at+8)!=255||U16(ram,at+14)!=0||U32(ram,at+44)!=uint.MaxValue)continue;
+    int face=U16(ram,at+24);
+    if(face>3)continue;
+    if((species==380||species==381)&&(face!=3||U16(ram,at+62)!=4))continue;
+    if(species==558&&U16(ram,at+62)!=3)continue;
+    if(species==593&&U16(ram,at+12)!=233&&U16(ram,at+12)!=242)continue;
+    int x=U16(ram,at+60)+(face==2?-1:face==3?1:0);
+    int y=U16(ram,at+64)+(face==0?-1:face==1?1:0);
+    if(mushroom&&face==0){
+     if(area==331&&(x==113&&y==371||x==104&&y==376||x==153&&y==378)||
+        area==337&&(x==117&&y==268||x==103&&y==238)||
+        area==365&&(x==494&&y==167||x==500&&y==180)||
+        area==474&&(x==741&&y==134||x==716&&y==141)||
+        area==475&&(x==571&&y==73||x==596&&y==90||x==655&&y==93))return 1;
+    }else if((bird||species==380||species==381||face==(species==482?2:species==481?1:0))&&x==tx&&y==ty)return 1;
+   }
+   return 0;
   }
-  return false;
+  int map=U16(ram,team+0x1af58);
+  // Use the live player object. The saved entrance coordinates do not follow steps.
+  for(int at=team+0x1d000;at+66<=team+0x21000;at+=4){
+   if(U32(ram,at+8)!=255||U32(ram,at+12)!=1||U32(ram,at+44)!=uint.MaxValue)continue;
+   int x=U16(ram,at+60),y=U16(ram,at+64),face=U16(ram,at+24);
+   if(face!=(species==518?2:0))continue;
+   switch(species){
+    case 555:
+     if(map==158&&level==35&&(x==58&&y==34||x==59&&y==36||x==56&&y==32||x==63&&y==35||x==66&&y==32))return 1;
+     break;
+    case 518:if(map==153&&x==13&&y==3)return 1;break;
+    case 494:if(map==237&&x==4&&y==4)return 1;break;
+    case 571:if(level==25&&map==385&&x==16&&y==23)return 1;break;
+    case 645:if(level==70&&map==376&&x==22&&y==14)return 1;break;
+    case 643:case 644:
+     if(level==50&&x==16&&species==(code.StartsWith("IRB")?643:644)){
+      if(map==213&&y==12)return 1;
+      if(map==278&&y==40)return 2;
+     }
+     break;
+    case 646:if(map==234&&x==15&&y==13)return 1;break;
+    case 637:if(map==182&&x==16&&y==5)return 1;break;
+    case 638:if(map==335&&x==7&&y==5)return 1;break;
+    case 639:if(map==229&&x==5&&y==5)return 1;break;
+    case 640:if(map==156&&x==15&&y==12)return 1;break;
+    case 590:
+     if(level==20&&map==331){
+      if(x==113&&y==372)return 1;
+      if(x==104&&y==377)return 2;
+     }
+     if(level==30&&map==355){
+      if(x==435&&y==116)return 1;
+      if(x==430&&y==115)return 2;
+     }
+     break;
+    case 591:
+     if(level==40&&map==355){
+      if(x==469&&y==105)return 1;
+      if(x==463&&y==101)return 2;
+     }
+     break;
+   }
+  }
+  return 0;
  }
  internal int PartyCount5(byte[] bytes){
   int[] profile;
@@ -686,68 +802,68 @@ internal sealed class PartyReader {
  }
  // Named entries in PKHeX RecordList_5 beyond the original two pages.
  internal static readonly RecordField5[] ExtraFields5={
-  new RecordField5(2,"Storyline Completed Time"),
-  new RecordField5(3,"Times Bicycled"),
-  new RecordField5(22,"TVs Watched"),
-  new RecordField5(24,"Pokemon Defeated"),
-  new RecordField5(25,"EXP Earned (highest)"),
-  new RecordField5(26,"EXP Earned (today)"),
-  new RecordField5(28,"Mail Sent"),
-  new RecordField5(29,"Nicknames Given"),
-  new RecordField5(30,"Premier Balls earned"),
-  new RecordField5(31,"Nimbasa Stadium Battles"),
-  new RecordField5(35,"IR Trades"),
-  new RecordField5(36,"IR Battles"),
-  new RecordField5(37,"IR Wins"),
-  new RecordField5(38,"IR Losses"),
-  new RecordField5(41,"Times used Fly"),
-  new RecordField5(42,"Trash Cans Checked"),
-  new RecordField5(43,"Hidden Items Found"),
-  new RecordField5(44,"Pass Powers Used"),
-  new RecordField5(45,"Pokemon Caught in Entralink"),
-  new RecordField5(46,"Super Effective Moves Used"),
-  new RecordField5(47,"Times Challenged Battle Subway"),
-  new RecordField5(48,"Tower/Treehollow Trainers Defeated"),
-  new RecordField5(49,"Balloon Game Total Points"),
-  new RecordField5(50,"Highest Box Office Gross"),
-  new RecordField5(51,"Total Box Office Gross"),
-  new RecordField5(71,"Champion Beaten"),
-  new RecordField5(72,"Healed with Mom"),
-  new RecordField5(73,"Used Splash"),
-  new RecordField5(74,"Used Struggle"),
-  new RecordField5(75,"Noneffective move used on you"),
-  new RecordField5(76,"Own Pokémon Attacked"),
-  new RecordField5(77,"Own Pokémon Fainted"),
-  new RecordField5(78,"Failed to Run"),
-  new RecordField5(79,"Pokemon Fled"),
-  new RecordField5(80,"Failed Fishing"),
-  new RecordField5(81,"Pokemon defeated (highest)"),
-  new RecordField5(82,"Pokemon defeated (today)"),
-  new RecordField5(83,"Trainers defeated (highest)"),
-  new RecordField5(84,"Trainers defeated (today)"),
-  new RecordField5(85,"Pokemon evolved (highest)"),
-  new RecordField5(86,"Pokemon evolved (today)"),
-  new RecordField5(87,"Fossils Restored"),
-  new RecordField5(88,"Spin Trade"),
-  new RecordField5(110,"Disturbed Tile Encounters"),
-  new RecordField5(111,"Feeling Check"),
-  new RecordField5(112,"Musicals Participated In"),
-  new RecordField5(113,"Musicals Won"),
-  new RecordField5(114,"Musicals with Friends"),
-  new RecordField5(115,"Musicals with Friends Won"),
-  new RecordField5(116,"Musical Fame Score"),
-  new RecordField5(117,"Pokemon Tucked In"),
-  new RecordField5(118,"Poketransfer Minigame Played"),
-  new RecordField5(119,"Battle Institute Attempts"),
-  new RecordField5(121,"Battle Institute Max Rank reached"),
-  new RecordField5(122,"Battle Test High Score"),
-  new RecordField5(123,"Vending Machines Used"),
-  new RecordField5(124,"Rode Royal Unova"),
-  new RecordField5(125,"Passers-by Guided"),
-  new RecordField5(126,"Shops Created"),
-  new RecordField5(127,"Xtransciever minigames Played"),
-  new RecordField5(128,"Souvenirs Collected"),
-  new RecordField5(129,"Movie Shoots")
+  new RecordField5(2,"Storyline Completed Time","通关用时"),
+  new RecordField5(3,"Times Bicycled","骑自行车次数"),
+  new RecordField5(22,"TVs Watched","看电视次数"),
+  new RecordField5(24,"Pokemon Defeated","击败宝可梦数"),
+  new RecordField5(25,"EXP Earned (highest)","单日最高经验值"),
+  new RecordField5(26,"EXP Earned (today)","今日获得经验值"),
+  new RecordField5(28,"Mail Sent","寄信次数"),
+  new RecordField5(29,"Nicknames Given","取昵称次数"),
+  new RecordField5(30,"Premier Balls earned","获得纪念球数"),
+  new RecordField5(31,"Nimbasa Stadium Battles","雷文市体育场对战次数"),
+  new RecordField5(35,"IR Trades","红外线交换次数"),
+  new RecordField5(36,"IR Battles","红外线对战次数"),
+  new RecordField5(37,"IR Wins","红外线对战胜场"),
+  new RecordField5(38,"IR Losses","红外线对战败场"),
+  new RecordField5(41,"Times used Fly","使用飞翔次数"),
+  new RecordField5(42,"Trash Cans Checked","查看垃圾桶次数"),
+  new RecordField5(43,"Hidden Items Found","发现隐藏道具数"),
+  new RecordField5(44,"Pass Powers Used","使用释出之力次数"),
+  new RecordField5(45,"Pokemon Caught in Entralink","连入捕获数"),
+  new RecordField5(46,"Super Effective Moves Used","使用效果绝佳招式次数"),
+  new RecordField5(47,"Times Challenged Battle Subway","挑战对战地铁次数"),
+  new RecordField5(48,"Tower/Treehollow Trainers Defeated","黑色摩天楼与白色树洞击败人数"),
+  new RecordField5(49,"Balloon Game Total Points","气球游戏总分"),
+  new RecordField5(50,"Highest Box Office Gross","最高票房"),
+  new RecordField5(51,"Total Box Office Gross","累计票房"),
+  new RecordField5(71,"Champion Beaten","击败冠军次数"),
+  new RecordField5(72,"Healed with Mom","妈妈回复次数"),
+  new RecordField5(73,"Used Splash","使用跃起次数"),
+  new RecordField5(74,"Used Struggle","使用挣扎次数"),
+  new RecordField5(75,"Noneffective move used on you","受到无效招式次数"),
+  new RecordField5(76,"Own Pokémon Attacked","己方宝可梦受攻击次数"),
+  new RecordField5(77,"Own Pokémon Fainted","己方宝可梦濒死次数"),
+  new RecordField5(78,"Failed to Run","逃跑失败次数"),
+  new RecordField5(79,"Pokemon Fled","宝可梦逃走次数"),
+  new RecordField5(80,"Failed Fishing","垂钓失败次数"),
+  new RecordField5(81,"Pokemon defeated (highest)","单日最多击败宝可梦数"),
+  new RecordField5(82,"Pokemon defeated (today)","今日击败宝可梦数"),
+  new RecordField5(83,"Trainers defeated (highest)","单日最多击败训练家数"),
+  new RecordField5(84,"Trainers defeated (today)","今日击败训练家数"),
+  new RecordField5(85,"Pokemon evolved (highest)","单日最多进化次数"),
+  new RecordField5(86,"Pokemon evolved (today)","今日进化次数"),
+  new RecordField5(87,"Fossils Restored","复活化石数"),
+  new RecordField5(88,"Spin Trade","转转交换次数"),
+  new RecordField5(110,"Disturbed Tile Encounters","特殊地形遇敌次数"),
+  new RecordField5(111,"Feeling Check","默契度检查次数"),
+  new RecordField5(112,"Musicals Participated In","参加音乐剧次数"),
+  new RecordField5(113,"Musicals Won","音乐剧获胜次数"),
+  new RecordField5(114,"Musicals with Friends","合作参加音乐剧次数"),
+  new RecordField5(115,"Musicals with Friends Won","合作音乐剧获胜次数"),
+  new RecordField5(116,"Musical Fame Score","音乐剧名气得分"),
+  new RecordField5(117,"Pokemon Tucked In","让宝可梦入睡次数"),
+  new RecordField5(118,"Poketransfer Minigame Played","宝可传送小游戏次数"),
+  new RecordField5(119,"Battle Institute Attempts","挑战对战检验次数"),
+  new RecordField5(121,"Battle Institute Max Rank reached","对战检验最高等级"),
+  new RecordField5(122,"Battle Test High Score","对战检验最高分"),
+  new RecordField5(123,"Vending Machines Used","使用自动售货机次数"),
+  new RecordField5(124,"Rode Royal Unova","乘坐皇家合众号次数"),
+  new RecordField5(125,"Passers-by Guided","引导路人次数"),
+  new RecordField5(126,"Shops Created","开设商店数"),
+  new RecordField5(127,"Xtransciever minigames Played","即时通讯器小游戏次数"),
+  new RecordField5(128,"Souvenirs Collected","收集纪念品数"),
+  new RecordField5(129,"Movie Shoots","拍摄电影次数")
  };
  // RecordList_5 names are stable UI keys, not offsets into the games'
  // record table. Native IDs include draws, daily pairs and reserved slots.
@@ -877,15 +993,15 @@ internal sealed class PartyReader {
  }
  // pret/pokeplatinum generated/game_records.txt and pokeheartgold include/constants/game_stats.h.
  internal static readonly RecordField5[] ExtraDP={
-  new RecordField5(46,"Times Entered Hall Of Fame"),
-  new RecordField5(63,"Super Contest Participations"),
-  new RecordField5(64,"Link Contest Participations"),
-  new RecordField5(65,"Official Contest Wins"),
-  new RecordField5(66,"Link Contest Wins"),
+  new RecordField5(46,"Times Entered Hall Of Fame","进入名人堂次数"),
+  new RecordField5(63,"Super Contest Participations","参加超级华丽大赛次数"),
+  new RecordField5(64,"Link Contest Participations","参加通信华丽大赛次数"),
+  new RecordField5(65,"Official Contest Wins","正式华丽大赛胜场"),
+  new RecordField5(66,"Link Contest Wins","通信华丽大赛胜场"),
  };
  internal static readonly RecordField5[] DrawsDP={
-  new RecordField5(23,"Local Link Battle Draws / Forfeits"),
-  new RecordField5(28,"Wi-Fi Battle Draws / Forfeits"),
+  new RecordField5(23,"Local Link Battle Draws / Forfeits","本地对战平局或弃权"),
+  new RecordField5(28,"Wi-Fi Battle Draws / Forfeits","网络对战平局或弃权"),
  };
  internal static readonly RecordField5[] TradesDP={
   new RecordField5(19,"Local trades","本地交换"),
@@ -895,45 +1011,45 @@ internal sealed class PartyReader {
  static RecordField5[] JoinDP(){
   var fields=new List<RecordField5>(ExtraDP);
   fields.AddRange(DrawsDP);
-  fields.Add(new RecordField5(67,"Ribbons Won"));
+  fields.Add(new RecordField5(67,"Ribbons Won","获得奖章数"));
   fields.AddRange(TradesDP);
   return fields.ToArray();
  }
  internal static readonly RecordField5[] ExtraPt={
-  new RecordField5(41,"Fainted In Battle"),
-  new RecordField5(47,"Spheres Buried"),
-  new RecordField5(48,"Watched TV"),
-  new RecordField5(49,"Pokemon Nicknamed"),
-  new RecordField5(52,"Times Cooked Poffins Alone"),
-  new RecordField5(53,"Times Cooked Poffins In A Group"),
-  new RecordField5(54,"Times Dressed Up Pokemon"),
-  new RecordField5(56,"Times Stuck In Deep Mud"),
-  new RecordField5(57,"Times Battled At Battleground"),
-  new RecordField5(61,"Battle Castle Victories"),
-  new RecordField5(62,"Battle Hall Victories"),
-  new RecordField5(63,"Battle Arcade Victories"),
-  new RecordField5(64,"Battle Factory Trades"),
-  new RecordField5(65,"Castle Points Received"),
-  new RecordField5(70,"Star Pieces Traded"),
-  new RecordField5(73,"Times Entered Hall Of Fame"),
-  new RecordField5(76,"Used Splash"),
-  new RecordField5(78,"Used Selfdestruct"),
-  new RecordField5(79,"Used Explosion"),
-  new RecordField5(90,"Super Contest Participations"),
-  new RecordField5(91,"Link Contest Participations"),
-  new RecordField5(92,"Official Contest Wins"),
-  new RecordField5(93,"Link Contest Wins"),
-  new RecordField5(94,"Ribbons Won"),
-  new RecordField5(95,"Used Ineffective Move"),
-  new RecordField5(96,"Fainted Enemy Mon"),
-  new RecordField5(97,"Attacked Ally"),
-  new RecordField5(98,"Failed Escape"),
-  new RecordField5(99,"Wild Mon Fled"),
-  new RecordField5(100,"Fish Got Away"),
-  new RecordField5(114,"Times Signed Trainer Card"),
-  new RecordField5(115,"Pokemon Received From Fossil Revival"),
-  new RecordField5(116,"Checked Footprints"),
-  new RecordField5(117,"Honey Tree Pokemon Encountered"),
+  new RecordField5(41,"Fainted In Battle","对战中濒死次数"),
+  new RecordField5(47,"Spheres Buried","埋下玉石数"),
+  new RecordField5(48,"Watched TV","看电视次数"),
+  new RecordField5(49,"Pokemon Nicknamed","取昵称的宝可梦数"),
+  new RecordField5(52,"Times Cooked Poffins Alone","独自制作宝芬次数"),
+  new RecordField5(53,"Times Cooked Poffins In A Group","合作制作宝芬次数"),
+  new RecordField5(54,"Times Dressed Up Pokemon","装扮宝可梦次数"),
+  new RecordField5(56,"Times Stuck In Deep Mud","陷入泥潭次数"),
+  new RecordField5(57,"Times Battled At Battleground","对战特区对战次数"),
+  new RecordField5(61,"Battle Castle Victories","对战城堡胜场"),
+  new RecordField5(62,"Battle Hall Victories","对战舞台胜场"),
+  new RecordField5(63,"Battle Arcade Victories","对战轮盘胜场"),
+  new RecordField5(64,"Battle Factory Trades","对战工厂交换次数"),
+  new RecordField5(65,"Castle Points Received","获得城堡点数"),
+  new RecordField5(70,"Star Pieces Traded","交换星星碎片数"),
+  new RecordField5(73,"Times Entered Hall Of Fame","进入名人堂次数"),
+  new RecordField5(76,"Used Splash","使用跃起次数"),
+  new RecordField5(78,"Used Selfdestruct","使用自爆次数"),
+  new RecordField5(79,"Used Explosion","使用大爆炸次数"),
+  new RecordField5(90,"Super Contest Participations","参加超级华丽大赛次数"),
+  new RecordField5(91,"Link Contest Participations","参加通信华丽大赛次数"),
+  new RecordField5(92,"Official Contest Wins","正式华丽大赛胜场"),
+  new RecordField5(93,"Link Contest Wins","通信华丽大赛胜场"),
+  new RecordField5(94,"Ribbons Won","获得奖章数"),
+  new RecordField5(95,"Used Ineffective Move","使用无效招式次数"),
+  new RecordField5(96,"Fainted Enemy Mon","击倒对手宝可梦数"),
+  new RecordField5(97,"Attacked Ally","攻击同伴次数"),
+  new RecordField5(98,"Failed Escape","逃跑失败次数"),
+  new RecordField5(99,"Wild Mon Fled","野生宝可梦逃走次数"),
+  new RecordField5(100,"Fish Got Away","脱钩次数"),
+  new RecordField5(114,"Times Signed Trainer Card","训练家卡签名次数"),
+  new RecordField5(115,"Pokemon Received From Fossil Revival","复活化石获得的宝可梦数"),
+  new RecordField5(116,"Checked Footprints","查看脚印次数"),
+  new RecordField5(117,"Honey Tree Pokemon Encountered","甜甜树遇敌次数"),
  };
  // Platinum overlay 16 increments 20/25 at battle start and 23/28
  // for draws and forfeits. Append to keep the previous wire order intact.
@@ -946,29 +1062,29 @@ internal sealed class PartyReader {
   return fields.ToArray();
  }
  internal static readonly RecordField5[] ExtraHG={
-  new RecordField5(24,"Local Link Battle Draws / Forfeits"),
-  new RecordField5(29,"Wi-Fi Battle Draws / Forfeits"),
-  new RecordField5(42,"Opponent Mon Fainted"),
-  new RecordField5(50,"Nicknames Given"),
-  new RecordField5(51,"Premier Balls Earned"),
-  new RecordField5(74,"League Wins"),
-  new RecordField5(77,"Splashes"),
-  new RecordField5(79,"Selfdestructs"),
-  new RecordField5(80,"Explosions"),
-  new RecordField5(91,"Local Contest Entries"),
-  new RecordField5(92,"Comm Contest Entries"),
-  new RecordField5(93,"Local Contest Wins"),
-  new RecordField5(94,"Comm Contest Wins"),
-  new RecordField5(95,"Ribbons Earned"),
-  new RecordField5(96,"Ineffective Moves"),
-  new RecordField5(97,"Player Mon Fainted"),
-  new RecordField5(98,"Allies Damaged"),
-  new RecordField5(99,"Run Failures"),
-  new RecordField5(100,"Wild Mon Fled"),
-  new RecordField5(101,"Fish Got Away"),
-  new RecordField5(115,"Trainer Cards Signed"),
-  new RecordField5(116,"Fossils Revived"),
-  new RecordField5(120,"Eggs Spun"),
+  new RecordField5(24,"Local Link Battle Draws / Forfeits","本地对战平局或弃权"),
+  new RecordField5(29,"Wi-Fi Battle Draws / Forfeits","网络对战平局或弃权"),
+  new RecordField5(42,"Opponent Mon Fainted","对手宝可梦濒死次数"),
+  new RecordField5(50,"Nicknames Given","取昵称次数"),
+  new RecordField5(51,"Premier Balls Earned","获得纪念球数"),
+  new RecordField5(74,"League Wins","联盟获胜次数"),
+  new RecordField5(77,"Splashes","使用跃起次数"),
+  new RecordField5(79,"Selfdestructs","使用自爆次数"),
+  new RecordField5(80,"Explosions","使用大爆炸次数"),
+  new RecordField5(91,"Local Contest Entries","参加本地华丽大赛次数"),
+  new RecordField5(92,"Comm Contest Entries","参加通信华丽大赛次数"),
+  new RecordField5(93,"Local Contest Wins","本地华丽大赛胜场"),
+  new RecordField5(94,"Comm Contest Wins","通信华丽大赛胜场"),
+  new RecordField5(95,"Ribbons Earned","获得奖章数"),
+  new RecordField5(96,"Ineffective Moves","使用无效招式次数"),
+  new RecordField5(97,"Player Mon Fainted","己方宝可梦濒死次数"),
+  new RecordField5(98,"Allies Damaged","同伴受伤次数"),
+  new RecordField5(99,"Run Failures","逃跑失败次数"),
+  new RecordField5(100,"Wild Mon Fled","野生宝可梦逃走次数"),
+  new RecordField5(101,"Fish Got Away","脱钩次数"),
+  new RecordField5(115,"Trainer Cards Signed","训练家卡签名次数"),
+  new RecordField5(116,"Fossils Revived","复活化石数"),
+  new RecordField5(120,"Eggs Spun","转蛋次数"),
  };
  static readonly int[] MainPt={1,0,4,7,8,9,10,11,19,21,22,29,24,26,27,35,40,45,58,68,69,12,15,60};
  static readonly int[] MainHG={2,0,1,8,9,10,11,12,20,22,23,30,25,27,28,36,41,46,59,69,70,5,21,26};
@@ -2031,273 +2147,273 @@ internal sealed class PartyReader {
  }
  // PKHeX Records.RecordList_6 / RecordList_7, excluding the four existing pages.
  internal static readonly RecordField5[] ExtraFields6={
-  new RecordField5(2,"Storyline Completed Time"),
-  new RecordField5(3,"Times Bicycled"),
-  new RecordField5(37,"Tips at Restaurant: ★☆☆"),
-  new RecordField5(38,"Tips at Restaurant: ★★☆"),
-  new RecordField5(39,"Tips at Restaurant: ★★★"),
-  new RecordField5(40,"Tips at Restaurant: Sushi High Roller"),
-  new RecordField5(41,"Tips at Café 1"),
-  new RecordField5(42,"Tips at Café 2"),
-  new RecordField5(43,"Tips at Café 3"),
-  new RecordField5(44,"Tips at Cameraman"),
-  new RecordField5(45,"Tips at Drink Vendors"),
-  new RecordField5(46,"Tips at Poet"),
-  new RecordField5(47,"Tips at Furfrou Trimmer"),
-  new RecordField5(48,"Tips at Battle Maison 1"),
-  new RecordField5(49,"Tips at Battle Maison 2"),
-  new RecordField5(50,"Tips at Battle Maison 3"),
-  new RecordField5(51,"Tips at Battle Maison 4"),
-  new RecordField5(52,"Tips at Maid"),
-  new RecordField5(53,"Tips at Butler"),
-  new RecordField5(54,"Tips at Scary House"),
-  new RecordField5(55,"Tips at Traveling Minstrel"),
-  new RecordField5(56,"Tips at Special BGM 1"),
-  new RecordField5(57,"Tips at Special BGM 2"),
-  new RecordField5(58,"Tips at Frieser Furfrou"),
-  new RecordField5(64,"Total Pokemiles Received"),
-  new RecordField5(65,"Total Pokemiles sent to PGL"),
-  new RecordField5(66,"Total Super Training Attempts"),
-  new RecordField5(67,"Total Super Training Cleared"),
-  new RecordField5(68,"IV Judge Evaluations"),
-  new RecordField5(69,"Trash Cans inspected"),
-  new RecordField5(70,"Inverse Battles"),
-  new RecordField5(71,"Maison Battles"),
-  new RecordField5(72,"Times changed character clothing"),
-  new RecordField5(73,"Times changed character hairstyle"),
-  new RecordField5(74,"Berries harvested"),
-  new RecordField5(75,"Berry Field mutations"),
-  new RecordField5(76,"PR Videos"),
-  new RecordField5(77,"Friend Safari Encounters"),
-  new RecordField5(78,"O-Powers Used"),
-  new RecordField5(79,"Secret Base Updates"),
-  new RecordField5(80,"Secret Base Flags Captured"),
-  new RecordField5(81,"Contests Participated Count"),
-  new RecordField5(82,"GTS Trades"),
-  new RecordField5(83,"Wonder Trades"),
-  new RecordField5(84,"Steps Sneaked"),
-  new RecordField5(85,"Multiplayer Contests"),
-  new RecordField5(86,"Pokeblocks used"),
-  new RecordField5(87,"Times AreaNav Used"),
-  new RecordField5(88,"Times DexNav Used"),
-  new RecordField5(89,"Times BuzzNav Used"),
-  new RecordField5(90,"Times PlayNav Used"),
-  new RecordField5(100,"Champion Title Defense"),
-  new RecordField5(101,"Times rested at home"),
-  new RecordField5(102,"Times Splash used"),
-  new RecordField5(103,"Times Struggle used"),
-  new RecordField5(104,"Moves used with No Effect"),
-  new RecordField5(105,"Own Fainted Pokémon"),
-  new RecordField5(106,"Times attacked ally in battle"),
-  new RecordField5(107,"Failed Run Attempts"),
-  new RecordField5(108,"Wild encounters that fled"),
-  new RecordField5(109,"Failed Fishing Attempts"),
-  new RecordField5(110,"Pokemon Defeated (Highest)"),
-  new RecordField5(111,"Pokemon Defeated (Today)"),
-  new RecordField5(112,"Pokemon Caught (Highest)"),
-  new RecordField5(113,"Pokemon Caught (Today)"),
-  new RecordField5(114,"Trainers Battled (Highest)"),
-  new RecordField5(115,"Trainers Battled (Today)"),
-  new RecordField5(116,"Pokemon Evolved (Highest)"),
-  new RecordField5(117,"Pokemon Evolved (Today)"),
-  new RecordField5(118,"Fossils Restored"),
-  new RecordField5(119,"Sweet Scent Encounters"),
-  new RecordField5(120,"Battle Institute Tests"),
-  new RecordField5(121,"Battle Institute Rank"),
-  new RecordField5(122,"Battle Institute Score"),
-  new RecordField5(123,"Last Tip at Restaurant: ★☆☆"),
-  new RecordField5(124,"Last Tip at Restaurant: ★★☆"),
-  new RecordField5(125,"Last Tip at Restaurant: ★★★"),
-  new RecordField5(126,"Last Tip at Restaurant: Sushi High Roller"),
-  new RecordField5(127,"Last Tip at Café 1"),
-  new RecordField5(128,"Last Tip at Café 2"),
-  new RecordField5(129,"Last Tip at Café 3"),
-  new RecordField5(130,"Last Tip at Cameraman"),
-  new RecordField5(131,"Last Tip at Drink Vendors"),
-  new RecordField5(132,"Last Tip at Poet"),
-  new RecordField5(133,"Last Tip at Furfrou Trimmer"),
-  new RecordField5(134,"Last Tip at Battle Maison 1"),
-  new RecordField5(135,"Last Tip at Battle Maison 2"),
-  new RecordField5(136,"Last Tip at Battle Maison 3"),
-  new RecordField5(137,"Last Tip at Battle Maison 4"),
-  new RecordField5(138,"Last Tip at Maid"),
-  new RecordField5(139,"Last Tip at Butler"),
-  new RecordField5(140,"Last Tip at Scary House"),
-  new RecordField5(141,"Last Tip at Traveling Minstrel"),
-  new RecordField5(142,"Last Tip at Special BGM 1"),
-  new RecordField5(143,"Last Tip at Special BGM 2"),
-  new RecordField5(144,"Last Tip at Frieser Furfrou"),
-  new RecordField5(145,"Photos Taken"),
-  new RecordField5(146,"Times used Fly"),
-  new RecordField5(147,"Battle Maison Streak: Singles"),
-  new RecordField5(148,"Battle Maison Streak: Doubles"),
-  new RecordField5(149,"Battle Maison Streak: Triples"),
-  new RecordField5(150,"Battle Maison Streak: Rotation"),
-  new RecordField5(151,"Battle Maison Streak: Multi"),
-  new RecordField5(152,"Loto-ID Wins"),
-  new RecordField5(153,"PP Ups used"),
-  new RecordField5(154,"PSS Passerby Count (Today)"),
-  new RecordField5(155,"Amie Used"),
-  new RecordField5(156,"Roller Skate Count: Spin Left"),
-  new RecordField5(157,"Roller Skate Count: Spin Right"),
-  new RecordField5(158,"Roller Skate Count: Running Start"),
-  new RecordField5(159,"Roller Skate Count: Parallel Swizzle"),
-  new RecordField5(160,"Roller Skate Count: Drift-and-dash"),
-  new RecordField5(161,"Roller Skate Count: 360 right"),
-  new RecordField5(162,"Roller Skate Count: 360 left"),
-  new RecordField5(163,"Roller Skate Count: Flips"),
-  new RecordField5(164,"Roller Skate Count: Cosmic Flips"),
-  new RecordField5(165,"Roller Skate Count: Grind"),
-  new RecordField5(166,"Roller Skate Count: Combos"),
-  new RecordField5(167,"Fishing Chains"),
-  new RecordField5(168,"Secret Base Battles in your base"),
-  new RecordField5(169,"Secret Base Battles in another base"),
-  new RecordField5(170,"Contest Spectacular Photos taken"),
-  new RecordField5(171,"Times used Soaring in the Sky"),
-  new RecordField5(172,"Times used Dive"),
-  new RecordField5(173,"Times used Sky Holes"),
-  new RecordField5(174,"Times healed by Mom"),
-  new RecordField5(175,"Times used Escape Rope"),
-  new RecordField5(176,"Times used Dowsing Machine"),
-  new RecordField5(177,"Trainer's Eye Rematches"),
-  new RecordField5(179,"Shiny Pokémon Encountered"),
-  new RecordField5(180,"Trick House Clears"),
-  new RecordField5(181,"Eon Ticket 1 (SpotPass)"),
-  new RecordField5(182,"Eon Ticket 2 (Mystery Gift)"),
+  new RecordField5(2,"Storyline Completed Time","通关用时"),
+  new RecordField5(3,"Times Bicycled","骑自行车次数"),
+  new RecordField5(37,"Tips at Restaurant: ★☆☆","一星餐厅小费"),
+  new RecordField5(38,"Tips at Restaurant: ★★☆","二星餐厅小费"),
+  new RecordField5(39,"Tips at Restaurant: ★★★","三星餐厅小费"),
+  new RecordField5(40,"Tips at Restaurant: Sushi High Roller","高级寿司店小费"),
+  new RecordField5(41,"Tips at Café 1","咖啡馆 1小费"),
+  new RecordField5(42,"Tips at Café 2","咖啡馆 2小费"),
+  new RecordField5(43,"Tips at Café 3","咖啡馆 3小费"),
+  new RecordField5(44,"Tips at Cameraman","摄影师小费"),
+  new RecordField5(45,"Tips at Drink Vendors","饮料商贩小费"),
+  new RecordField5(46,"Tips at Poet","诗人小费"),
+  new RecordField5(47,"Tips at Furfrou Trimmer","多丽米亚美容师小费"),
+  new RecordField5(48,"Tips at Battle Maison 1","对战屋 1小费"),
+  new RecordField5(49,"Tips at Battle Maison 2","对战屋 2小费"),
+  new RecordField5(50,"Tips at Battle Maison 3","对战屋 3小费"),
+  new RecordField5(51,"Tips at Battle Maison 4","对战屋 4小费"),
+  new RecordField5(52,"Tips at Maid","女仆小费"),
+  new RecordField5(53,"Tips at Butler","管家小费"),
+  new RecordField5(54,"Tips at Scary House","恐怖屋小费"),
+  new RecordField5(55,"Tips at Traveling Minstrel","旅行歌手小费"),
+  new RecordField5(56,"Tips at Special BGM 1","特别音乐 1小费"),
+  new RecordField5(57,"Tips at Special BGM 2","特别音乐 2小费"),
+  new RecordField5(58,"Tips at Frieser Furfrou","多丽米亚美容店小费"),
+  new RecordField5(64,"Total Pokemiles Received","累计获得宝可里程点数"),
+  new RecordField5(65,"Total Pokemiles sent to PGL","发送至 PGL 的宝可里程点数"),
+  new RecordField5(66,"Total Super Training Attempts","超级特别训练次数"),
+  new RecordField5(67,"Total Super Training Cleared","超级特别训练通关次数"),
+  new RecordField5(68,"IV Judge Evaluations","个体值评定次数"),
+  new RecordField5(69,"Trash Cans inspected","查看垃圾桶次数"),
+  new RecordField5(70,"Inverse Battles","反转对战次数"),
+  new RecordField5(71,"Maison Battles","对战屋对战次数"),
+  new RecordField5(72,"Times changed character clothing","更换服装次数"),
+  new RecordField5(73,"Times changed character hairstyle","更换发型次数"),
+  new RecordField5(74,"Berries harvested","收获树果数"),
+  new RecordField5(75,"Berry Field mutations","树果园变异次数"),
+  new RecordField5(76,"PR Videos","宣传视频数"),
+  new RecordField5(77,"Friend Safari Encounters","朋友狩猎遇敌次数"),
+  new RecordField5(78,"O-Powers Used","使用Ｏ力量次数"),
+  new RecordField5(79,"Secret Base Updates","更新秘密基地次数"),
+  new RecordField5(80,"Secret Base Flags Captured","夺取秘密基地旗帜数"),
+  new RecordField5(81,"Contests Participated Count","参加华丽大赛次数"),
+  new RecordField5(82,"GTS Trades","GTS 交换次数"),
+  new RecordField5(83,"Wonder Trades","奇迹交换次数"),
+  new RecordField5(84,"Steps Sneaked","蹑手蹑脚步数"),
+  new RecordField5(85,"Multiplayer Contests","多人华丽大赛次数"),
+  new RecordField5(86,"Pokeblocks used","使用宝可方块数"),
+  new RecordField5(87,"Times AreaNav Used","使用地图导航次数"),
+  new RecordField5(88,"Times DexNav Used","使用图鉴导航次数"),
+  new RecordField5(89,"Times BuzzNav Used","使用电视导航次数"),
+  new RecordField5(90,"Times PlayNav Used","使用游玩导航次数"),
+  new RecordField5(100,"Champion Title Defense","冠军卫冕次数"),
+  new RecordField5(101,"Times rested at home","在家休息次数"),
+  new RecordField5(102,"Times Splash used","使用跃起次数"),
+  new RecordField5(103,"Times Struggle used","使用挣扎次数"),
+  new RecordField5(104,"Moves used with No Effect","使用无效招式次数"),
+  new RecordField5(105,"Own Fainted Pokémon","己方宝可梦濒死次数"),
+  new RecordField5(106,"Times attacked ally in battle","攻击同伴次数"),
+  new RecordField5(107,"Failed Run Attempts","逃跑失败次数"),
+  new RecordField5(108,"Wild encounters that fled","野生宝可梦逃走次数"),
+  new RecordField5(109,"Failed Fishing Attempts","垂钓失败次数"),
+  new RecordField5(110,"Pokemon Defeated (Highest)","单日最多击败宝可梦数"),
+  new RecordField5(111,"Pokemon Defeated (Today)","今日击败宝可梦数"),
+  new RecordField5(112,"Pokemon Caught (Highest)","单日最多捕获数"),
+  new RecordField5(113,"Pokemon Caught (Today)","今日捕获数"),
+  new RecordField5(114,"Trainers Battled (Highest)","单日最多训练家对战次数"),
+  new RecordField5(115,"Trainers Battled (Today)","今日训练家对战次数"),
+  new RecordField5(116,"Pokemon Evolved (Highest)","单日最多进化次数"),
+  new RecordField5(117,"Pokemon Evolved (Today)","今日进化次数"),
+  new RecordField5(118,"Fossils Restored","复活化石数"),
+  new RecordField5(119,"Sweet Scent Encounters","甜甜香气遇敌次数"),
+  new RecordField5(120,"Battle Institute Tests","对战检验次数"),
+  new RecordField5(121,"Battle Institute Rank","对战检验等级"),
+  new RecordField5(122,"Battle Institute Score","对战检验得分"),
+  new RecordField5(123,"Last Tip at Restaurant: ★☆☆","一星餐厅上次小费"),
+  new RecordField5(124,"Last Tip at Restaurant: ★★☆","二星餐厅上次小费"),
+  new RecordField5(125,"Last Tip at Restaurant: ★★★","三星餐厅上次小费"),
+  new RecordField5(126,"Last Tip at Restaurant: Sushi High Roller","高级寿司店上次小费"),
+  new RecordField5(127,"Last Tip at Café 1","咖啡馆 1上次小费"),
+  new RecordField5(128,"Last Tip at Café 2","咖啡馆 2上次小费"),
+  new RecordField5(129,"Last Tip at Café 3","咖啡馆 3上次小费"),
+  new RecordField5(130,"Last Tip at Cameraman","摄影师上次小费"),
+  new RecordField5(131,"Last Tip at Drink Vendors","饮料商贩上次小费"),
+  new RecordField5(132,"Last Tip at Poet","诗人上次小费"),
+  new RecordField5(133,"Last Tip at Furfrou Trimmer","多丽米亚美容师上次小费"),
+  new RecordField5(134,"Last Tip at Battle Maison 1","对战屋 1上次小费"),
+  new RecordField5(135,"Last Tip at Battle Maison 2","对战屋 2上次小费"),
+  new RecordField5(136,"Last Tip at Battle Maison 3","对战屋 3上次小费"),
+  new RecordField5(137,"Last Tip at Battle Maison 4","对战屋 4上次小费"),
+  new RecordField5(138,"Last Tip at Maid","女仆上次小费"),
+  new RecordField5(139,"Last Tip at Butler","管家上次小费"),
+  new RecordField5(140,"Last Tip at Scary House","恐怖屋上次小费"),
+  new RecordField5(141,"Last Tip at Traveling Minstrel","旅行歌手上次小费"),
+  new RecordField5(142,"Last Tip at Special BGM 1","特别音乐 1上次小费"),
+  new RecordField5(143,"Last Tip at Special BGM 2","特别音乐 2上次小费"),
+  new RecordField5(144,"Last Tip at Frieser Furfrou","多丽米亚美容店上次小费"),
+  new RecordField5(145,"Photos Taken","拍照次数"),
+  new RecordField5(146,"Times used Fly","使用飞翔次数"),
+  new RecordField5(147,"Battle Maison Streak: Singles","对战屋单打连胜数"),
+  new RecordField5(148,"Battle Maison Streak: Doubles","对战屋双打连胜数"),
+  new RecordField5(149,"Battle Maison Streak: Triples","对战屋三打连胜数"),
+  new RecordField5(150,"Battle Maison Streak: Rotation","对战屋轮盘连胜数"),
+  new RecordField5(151,"Battle Maison Streak: Multi","对战屋多人连胜数"),
+  new RecordField5(152,"Loto-ID Wins","ID 抽奖中奖次数"),
+  new RecordField5(153,"PP Ups used","使用 PP 提升剂次数"),
+  new RecordField5(154,"PSS Passerby Count (Today)","今日 PSS 路人数"),
+  new RecordField5(155,"Amie Used","使用宝可拍乐乐次数"),
+  new RecordField5(156,"Roller Skate Count: Spin Left","轮滑左转次数"),
+  new RecordField5(157,"Roller Skate Count: Spin Right","轮滑右转次数"),
+  new RecordField5(158,"Roller Skate Count: Running Start","轮滑助跑次数"),
+  new RecordField5(159,"Roller Skate Count: Parallel Swizzle","轮滑平行滑行次数"),
+  new RecordField5(160,"Roller Skate Count: Drift-and-dash","轮滑漂移冲刺次数"),
+  new RecordField5(161,"Roller Skate Count: 360 right","轮滑右转一圈次数"),
+  new RecordField5(162,"Roller Skate Count: 360 left","轮滑左转一圈次数"),
+  new RecordField5(163,"Roller Skate Count: Flips","轮滑翻转次数"),
+  new RecordField5(164,"Roller Skate Count: Cosmic Flips","轮滑宇宙翻转次数"),
+  new RecordField5(165,"Roller Skate Count: Grind","轮滑滑杆次数"),
+  new RecordField5(166,"Roller Skate Count: Combos","轮滑连招次数"),
+  new RecordField5(167,"Fishing Chains","连续垂钓次数"),
+  new RecordField5(168,"Secret Base Battles in your base","自家秘密基地对战次数"),
+  new RecordField5(169,"Secret Base Battles in another base","他人秘密基地对战次数"),
+  new RecordField5(170,"Contest Spectacular Photos taken","华丽大赛拍照次数"),
+  new RecordField5(171,"Times used Soaring in the Sky","翱翔天空次数"),
+  new RecordField5(172,"Times used Dive","使用潜水次数"),
+  new RecordField5(173,"Times used Sky Holes","使用空中洞穴次数"),
+  new RecordField5(174,"Times healed by Mom","妈妈回复次数"),
+  new RecordField5(175,"Times used Escape Rope","使用离洞绳次数"),
+  new RecordField5(176,"Times used Dowsing Machine","使用探宝器次数"),
+  new RecordField5(177,"Trainer's Eye Rematches","训练家之眼再战次数"),
+  new RecordField5(179,"Shiny Pokémon Encountered","遇到异色宝可梦数"),
+  new RecordField5(180,"Trick House Clears","机关屋通关次数"),
+  new RecordField5(181,"Eon Ticket 1 (SpotPass)","无限船票 1（不知不觉通信）"),
+  new RecordField5(182,"Eon Ticket 2 (Mystery Gift)","无限船票 2（神秘礼物）"),
  };
  internal static readonly RecordField5[] ExtraFields7={
-  new RecordField5(2,"Storyline Completed Time"),
-  new RecordField5(18,"Mart Stack Purchases"),
-  new RecordField5(39,"Poke Beans Collected"),
-  new RecordField5(40,"Battle Tree Challenges"),
-  new RecordField5(41,"Z-Moves Used"),
-  new RecordField5(42,"Balls Used"),
-  new RecordField5(43,"Items Thieved"),
-  new RecordField5(44,"Moves Used"),
-  new RecordField5(45,"Levels Raised"),
-  new RecordField5(46,"Ran From Battles"),
-  new RecordField5(47,"Rock Smash Items"),
-  new RecordField5(48,"Medicine Used"),
-  new RecordField5(49,"Pay Day Money Received"),
-  new RecordField5(50,"Total Thumbs-Ups"),
-  new RecordField5(51,"Times Twirled (Pirouette)"),
-  new RecordField5(52,"Record Thumbs-ups"),
-  new RecordField5(53,"Pokemon Petted"),
-  new RecordField5(54,"Poké Pelago Visits"),
-  new RecordField5(55,"Poké Pelago Bean Trades"),
-  new RecordField5(56,"Poké Pelago Tapped Pokémon"),
-  new RecordField5(57,"Poké Pelago Bean Stacks put in Crate"),
-  new RecordField5(58,"Poké Pelago Levels Gained"),
-  new RecordField5(59,"Poké Pelago Friendship Increased"),
-  new RecordField5(60,"Poké Pelago Eggs Hatched"),
-  new RecordField5(62,"Battle Video QR Teams Scanned"),
-  new RecordField5(63,"Battle Videos Watched"),
-  new RecordField5(64,"Battle Videos Rebattled"),
-  new RecordField5(65,"RotomDex Interactions"),
-  new RecordField5(66,"Guests Interacted With"),
-  new RecordField5(67,"Berry Piles (not full) Collected"),
-  new RecordField5(68,"Berry Piles (full) Collected"),
-  new RecordField5(69,"Items Reeled In"),
-  new RecordField5(70,"Roto Lotos"),
-  new RecordField5(72,"Stickers Collected"),
-  new RecordField5(73,"Mantine Surf BP Earned"),
-  new RecordField5(74,"Battle Agency Wins"),
-  new RecordField5(100,"Champion Title Defense"),
-  new RecordField5(101,"Times rested at home"),
-  new RecordField5(102,"Times Splash used"),
-  new RecordField5(103,"Times Struggle used"),
-  new RecordField5(104,"Moves used with No Effect"),
-  new RecordField5(105,"Own Fainted Pokémon"),
-  new RecordField5(106,"Times attacked ally in battle"),
-  new RecordField5(107,"Failed Run Attempts"),
-  new RecordField5(108,"Wild encounters that fled"),
-  new RecordField5(109,"Failed Fishing Attempts"),
-  new RecordField5(110,"Pokemon Defeated (Highest)"),
-  new RecordField5(111,"Pokemon Defeated (Today)"),
-  new RecordField5(112,"Pokemon Caught (Highest)"),
-  new RecordField5(113,"Pokemon Caught (Today)"),
-  new RecordField5(114,"Trainers Battled (Highest)"),
-  new RecordField5(115,"Trainers Battled (Today)"),
-  new RecordField5(116,"Pokemon Evolved (Highest)"),
-  new RecordField5(117,"Pokemon Evolved (Today)"),
-  new RecordField5(118,"Fossils Restored"),
-  new RecordField5(119,"Photos Rated"),
-  new RecordField5(120,"Best (Super) Singles Streak"),
-  new RecordField5(121,"Best (Super) Doubles Streak"),
-  new RecordField5(122,"Best (Super) Multi Streak"),
-  new RecordField5(123,"Loto-ID Wins"),
-  new RecordField5(124,"PP Raised"),
-  new RecordField5(125,"Amie Used"),
-  new RecordField5(126,"Fishing Chains"),
-  new RecordField5(127,"Shiny Pokémon Encountered"),
-  new RecordField5(128,"Missions Participated In"),
-  new RecordField5(129,"Facilities Hosted"),
-  new RecordField5(130,"QR Code Scans"),
-  new RecordField5(131,"Moves learned with TMs"),
-  new RecordField5(132,"Café Drinks Bought"),
-  new RecordField5(133,"Trainer Card Photos Taken"),
-  new RecordField5(134,"Evolutions Cancelled"),
-  new RecordField5(135,"SOS Battle Allies Called"),
-  new RecordField5(136,"Friendship Raised"),
-  new RecordField5(137,"Battle Royal Dome Battles"),
-  new RecordField5(138,"Items Picked Up after Battle"),
-  new RecordField5(139,"Ate in Malasadas Shop"),
-  new RecordField5(140,"Hyper Trainings Received"),
-  new RecordField5(141,"Dishes eaten in Battle Buffet"),
-  new RecordField5(142,"Pokémon Refresh Accessed"),
-  new RecordField5(143,"Pokémon Storage System Log-outs"),
-  new RecordField5(144,"Lomi Lomi Massages"),
-  new RecordField5(145,"Times laid down in Ilima's Bed"),
-  new RecordField5(146,"Times laid down in Guzma's Bed"),
-  new RecordField5(147,"Times laid down in Kiawe's Bed"),
-  new RecordField5(148,"Times laid down in Lana's Bed"),
-  new RecordField5(149,"Times laid down in Mallow's Bed"),
-  new RecordField5(150,"Times laid down in Olivia's Bed"),
-  new RecordField5(151,"Times laid down in Hapu's Bed"),
-  new RecordField5(152,"Times laid down in Lusamine's Bed"),
-  new RecordField5(153,"Ambush/Smash post-battle items received"),
-  new RecordField5(154,"Rustling Tree Encounters"),
-  new RecordField5(155,"Ledges Jumped Down"),
-  new RecordField5(156,"Water Splash Encounters"),
-  new RecordField5(157,"Sand Cloud Encounters"),
-  new RecordField5(158,"Outfit Changes"),
-  new RecordField5(159,"Battle Royal Dome Wins"),
-  new RecordField5(160,"Pelago Treasure Hunts"),
-  new RecordField5(161,"Pelago Training Sessions"),
-  new RecordField5(162,"Pelago Hot Spring Sessions"),
-  new RecordField5(163,"Special QR 1"),
-  new RecordField5(164,"Special QR 2"),
-  new RecordField5(165,"Special QR Code Scans"),
-  new RecordField5(166,"Island Scans"),
-  new RecordField5(167,"Rustling Bush Encounters"),
-  new RecordField5(168,"Fly Shadow Encounters"),
-  new RecordField5(169,"Rustling Grass Encounters"),
-  new RecordField5(170,"Dirt Cloud Encounters"),
-  new RecordField5(171,"Wimpod Chases"),
-  new RecordField5(172,"Berry Tree Battles won"),
-  new RecordField5(173,"Bubbling Spot Encounters/Items"),
-  new RecordField5(174,"Times laid down in Own Bed"),
-  new RecordField5(175,"Catch a lot of Pokémon!"),
-  new RecordField5(176,"Trade Pokémon at the GTS!"),
-  new RecordField5(177,"Hatch a lot of Eggs!"),
-  new RecordField5(178,"Harvest Poké Beans!"),
-  new RecordField5(179,"Get high scores with your Poké Finder!"),
-  new RecordField5(180,"Find Pokémon using Island Scan!"),
-  new RecordField5(181,"Catch Crabrawler!"),
-  new RecordField5(182,"Defend your Champion title!"),
-  new RecordField5(183,"Fish Pokémon at rare spots!"),
-  new RecordField5(184,"Battle Royal!"),
-  new RecordField5(185,"Try your luck!"),
-  new RecordField5(186,"Get BP at the Battle Tree!"),
-  new RecordField5(187,"Catch a lot of Pokémon!"),
-  new RecordField5(188,"Ultra Wormhole Travels"),
-  new RecordField5(189,"Mantine Surf Plays"),
-  new RecordField5(190,"Photo Club Photos saved"),
-  new RecordField5(191,"Battle Agency Battles"),
-  new RecordField5(195,"Photo Club Sticker usage"),
-  new RecordField5(196,"Photo Club Photo Shoots"),
-  new RecordField5(197,"Highest Wormhole Travel Distance"),
-  new RecordField5(198,"Highest Mantine Surf BP Earned"),
+  new RecordField5(2,"Storyline Completed Time","通关用时"),
+  new RecordField5(18,"Mart Stack Purchases","商店批量购买次数"),
+  new RecordField5(39,"Poke Beans Collected","收集宝可豆数"),
+  new RecordField5(40,"Battle Tree Challenges","挑战对战树次数"),
+  new RecordField5(41,"Z-Moves Used","使用Ｚ招式次数"),
+  new RecordField5(42,"Balls Used","投球次数"),
+  new RecordField5(43,"Items Thieved","偷取道具数"),
+  new RecordField5(44,"Moves Used","使用招式次数"),
+  new RecordField5(45,"Levels Raised","提升等级数"),
+  new RecordField5(46,"Ran From Battles","对战逃跑次数"),
+  new RecordField5(47,"Rock Smash Items","碎岩获得道具数"),
+  new RecordField5(48,"Medicine Used","使用药品次数"),
+  new RecordField5(49,"Pay Day Money Received","聚宝功获得金钱"),
+  new RecordField5(50,"Total Thumbs-Ups","累计点赞数"),
+  new RecordField5(51,"Times Twirled (Pirouette)","原地旋转次数"),
+  new RecordField5(52,"Record Thumbs-ups","最高点赞数"),
+  new RecordField5(53,"Pokemon Petted","抚摸宝可梦次数"),
+  new RecordField5(54,"Poké Pelago Visits","造访宝可度假地次数"),
+  new RecordField5(55,"Poké Pelago Bean Trades","度假地交换宝可豆次数"),
+  new RecordField5(56,"Poké Pelago Tapped Pokémon","度假地点击宝可梦次数"),
+  new RecordField5(57,"Poké Pelago Bean Stacks put in Crate","度假地放入豆箱次数"),
+  new RecordField5(58,"Poké Pelago Levels Gained","度假地提升等级数"),
+  new RecordField5(59,"Poké Pelago Friendship Increased","度假地提升亲密度"),
+  new RecordField5(60,"Poké Pelago Eggs Hatched","度假地孵化数"),
+  new RecordField5(62,"Battle Video QR Teams Scanned","对战视频扫码队伍数"),
+  new RecordField5(63,"Battle Videos Watched","观看对战视频次数"),
+  new RecordField5(64,"Battle Videos Rebattled","对战视频再战次数"),
+  new RecordField5(65,"RotomDex Interactions","与洛托姆图鉴互动次数"),
+  new RecordField5(66,"Guests Interacted With","互动访客数"),
+  new RecordField5(67,"Berry Piles (not full) Collected","收集树果堆次数（未满）"),
+  new RecordField5(68,"Berry Piles (full) Collected","收集树果堆次数（已满）"),
+  new RecordField5(69,"Items Reeled In","钓到道具数"),
+  new RecordField5(70,"Roto Lotos","洛托抽奖次数"),
+  new RecordField5(72,"Stickers Collected","收集贴纸数"),
+  new RecordField5(73,"Mantine Surf BP Earned","巨翅飞鱼冲浪获得 BP"),
+  new RecordField5(74,"Battle Agency Wins","对战代理人胜场"),
+  new RecordField5(100,"Champion Title Defense","冠军卫冕次数"),
+  new RecordField5(101,"Times rested at home","在家休息次数"),
+  new RecordField5(102,"Times Splash used","使用跃起次数"),
+  new RecordField5(103,"Times Struggle used","使用挣扎次数"),
+  new RecordField5(104,"Moves used with No Effect","使用无效招式次数"),
+  new RecordField5(105,"Own Fainted Pokémon","己方宝可梦濒死次数"),
+  new RecordField5(106,"Times attacked ally in battle","攻击同伴次数"),
+  new RecordField5(107,"Failed Run Attempts","逃跑失败次数"),
+  new RecordField5(108,"Wild encounters that fled","野生宝可梦逃走次数"),
+  new RecordField5(109,"Failed Fishing Attempts","垂钓失败次数"),
+  new RecordField5(110,"Pokemon Defeated (Highest)","单日最多击败宝可梦数"),
+  new RecordField5(111,"Pokemon Defeated (Today)","今日击败宝可梦数"),
+  new RecordField5(112,"Pokemon Caught (Highest)","单日最多捕获数"),
+  new RecordField5(113,"Pokemon Caught (Today)","今日捕获数"),
+  new RecordField5(114,"Trainers Battled (Highest)","单日最多训练家对战次数"),
+  new RecordField5(115,"Trainers Battled (Today)","今日训练家对战次数"),
+  new RecordField5(116,"Pokemon Evolved (Highest)","单日最多进化次数"),
+  new RecordField5(117,"Pokemon Evolved (Today)","今日进化次数"),
+  new RecordField5(118,"Fossils Restored","复活化石数"),
+  new RecordField5(119,"Photos Rated","照片获评次数"),
+  new RecordField5(120,"Best (Super) Singles Streak","超级单打最高连胜数"),
+  new RecordField5(121,"Best (Super) Doubles Streak","超级双打最高连胜数"),
+  new RecordField5(122,"Best (Super) Multi Streak","超级多人最高连胜数"),
+  new RecordField5(123,"Loto-ID Wins","ID 抽奖中奖次数"),
+  new RecordField5(124,"PP Raised","提升 PP 次数"),
+  new RecordField5(125,"Amie Used","使用宝可拍乐乐次数"),
+  new RecordField5(126,"Fishing Chains","连续垂钓次数"),
+  new RecordField5(127,"Shiny Pokémon Encountered","遇到异色宝可梦数"),
+  new RecordField5(128,"Missions Participated In","参加任务次数"),
+  new RecordField5(129,"Facilities Hosted","接待设施数"),
+  new RecordField5(130,"QR Code Scans","扫描二维码次数"),
+  new RecordField5(131,"Moves learned with TMs","用招式学习器学会招式数"),
+  new RecordField5(132,"Café Drinks Bought","咖啡馆购买饮料次数"),
+  new RecordField5(133,"Trainer Card Photos Taken","训练家卡拍照次数"),
+  new RecordField5(134,"Evolutions Cancelled","取消进化次数"),
+  new RecordField5(135,"SOS Battle Allies Called","闯入对战呼叫同伴次数"),
+  new RecordField5(136,"Friendship Raised","提升亲密度"),
+  new RecordField5(137,"Battle Royal Dome Battles","皇家巨蛋对战次数"),
+  new RecordField5(138,"Items Picked Up after Battle","战后拾取道具数"),
+  new RecordField5(139,"Ate in Malasadas Shop","光顾马拉萨达店次数"),
+  new RecordField5(140,"Hyper Trainings Received","极限特训次数"),
+  new RecordField5(141,"Dishes eaten in Battle Buffet","对战自助餐厅用餐数"),
+  new RecordField5(142,"Pokémon Refresh Accessed","使用宝可清爽乐次数"),
+  new RecordField5(143,"Pokémon Storage System Log-outs","退出宝可梦寄放系统次数"),
+  new RecordField5(144,"Lomi Lomi Massages","洛米洛米按摩次数"),
+  new RecordField5(145,"Times laid down in Ilima's Bed","躺在伊利马床上次数"),
+  new RecordField5(146,"Times laid down in Guzma's Bed","躺在古兹马床上次数"),
+  new RecordField5(147,"Times laid down in Kiawe's Bed","躺在卡奇床上次数"),
+  new RecordField5(148,"Times laid down in Lana's Bed","躺在水莲床上次数"),
+  new RecordField5(149,"Times laid down in Mallow's Bed","躺在玛奥床上次数"),
+  new RecordField5(150,"Times laid down in Olivia's Bed","躺在丽姿床上次数"),
+  new RecordField5(151,"Times laid down in Hapu's Bed","躺在哈普乌床上次数"),
+  new RecordField5(152,"Times laid down in Lusamine's Bed","躺在露莎米奈床上次数"),
+  new RecordField5(153,"Ambush/Smash post-battle items received","伏击或碎岩战后获得道具数"),
+  new RecordField5(154,"Rustling Tree Encounters","摇晃树木遇敌次数"),
+  new RecordField5(155,"Ledges Jumped Down","跳下台阶次数"),
+  new RecordField5(156,"Water Splash Encounters","水花遇敌次数"),
+  new RecordField5(157,"Sand Cloud Encounters","沙尘遇敌次数"),
+  new RecordField5(158,"Outfit Changes","更换服装次数"),
+  new RecordField5(159,"Battle Royal Dome Wins","皇家巨蛋胜场"),
+  new RecordField5(160,"Pelago Treasure Hunts","度假地寻宝次数"),
+  new RecordField5(161,"Pelago Training Sessions","度假地训练次数"),
+  new RecordField5(162,"Pelago Hot Spring Sessions","度假地泡温泉次数"),
+  new RecordField5(163,"Special QR 1","特殊二维码 1"),
+  new RecordField5(164,"Special QR 2","特殊二维码 2"),
+  new RecordField5(165,"Special QR Code Scans","扫描特殊二维码次数"),
+  new RecordField5(166,"Island Scans","诸岛扫描次数"),
+  new RecordField5(167,"Rustling Bush Encounters","摇晃灌木遇敌次数"),
+  new RecordField5(168,"Fly Shadow Encounters","飞行阴影遇敌次数"),
+  new RecordField5(169,"Rustling Grass Encounters","摇晃草丛遇敌次数"),
+  new RecordField5(170,"Dirt Cloud Encounters","尘土遇敌次数"),
+  new RecordField5(171,"Wimpod Chases","追逐胆小虫次数"),
+  new RecordField5(172,"Berry Tree Battles won","树果树对战胜场"),
+  new RecordField5(173,"Bubbling Spot Encounters/Items","冒泡钓点遇敌或获得道具次数"),
+  new RecordField5(174,"Times laid down in Own Bed","躺在自己床上次数"),
+  new RecordField5(175,"Catch a lot of Pokémon!","大量捕捉宝可梦"),
+  new RecordField5(176,"Trade Pokémon at the GTS!","在 GTS 交换宝可梦"),
+  new RecordField5(177,"Hatch a lot of Eggs!","大量孵蛋"),
+  new RecordField5(178,"Harvest Poké Beans!","收获宝可豆"),
+  new RecordField5(179,"Get high scores with your Poké Finder!","宝可搜寻镜高分挑战"),
+  new RecordField5(180,"Find Pokémon using Island Scan!","用诸岛扫描寻找宝可梦"),
+  new RecordField5(181,"Catch Crabrawler!","捕捉好胜蟹"),
+  new RecordField5(182,"Defend your Champion title!","冠军卫冕"),
+  new RecordField5(183,"Fish Pokémon at rare spots!","在稀有钓点垂钓"),
+  new RecordField5(184,"Battle Royal!","皇家对战"),
+  new RecordField5(185,"Try your luck!","试试手气"),
+  new RecordField5(186,"Get BP at the Battle Tree!","在对战树获得 BP"),
+  new RecordField5(187,"Catch a lot of Pokémon!","大量捕捉宝可梦"),
+  new RecordField5(188,"Ultra Wormhole Travels","穿越究极之洞次数"),
+  new RecordField5(189,"Mantine Surf Plays","巨翅飞鱼冲浪次数"),
+  new RecordField5(190,"Photo Club Photos saved","保存摄影俱乐部照片数"),
+  new RecordField5(191,"Battle Agency Battles","对战代理人对战次数"),
+  new RecordField5(195,"Photo Club Sticker usage","摄影俱乐部使用贴纸数"),
+  new RecordField5(196,"Photo Club Photo Shoots","摄影俱乐部拍摄次数"),
+  new RecordField5(197,"Highest Wormhole Travel Distance","究极之洞最远距离"),
+  new RecordField5(198,"Highest Mantine Surf BP Earned","巨翅飞鱼冲浪最高 BP"),
  };
  internal static bool HasCtrRecord(string game,int id){
   if(game.StartsWith("EK"))return !(id>=79&&id<=90||id>=168);
@@ -2848,7 +2964,7 @@ public partial class Pilot {
    Game=process;platform=kind;code=id;folder=session;
    if(kind=="NDS"){nds=new PlatinumRam(process,code);ram=new byte[0x400000];}
    reader=new PartyReader(code);
-   Text=Library.GameName(code.Substring(0,3))+UI.T("队伍面板"," Party");
+   Text=Library.GameName(code.Substring(0,3))+UI.T("信息面板"," Info Panel");
    Font=new Font("Microsoft YaHei UI",10);Icon=icon;BackColor=Color.White;
    FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
    ClientSize=new Size(355,307);

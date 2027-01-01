@@ -213,7 +213,8 @@ def localize(s):
         if (qEnvironmentVariableIsSet("PRP_PKRS"))
             addTool(qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Pokérus") : tr("宝可病毒"), "pokerus");
         """ + marker)
-    return s
+    return s.replace('addTool(QStringLiteral("Ironmon Tracker"), "tracker");',
+                     'addTool(qEnvironmentVariableIsSet("PRP_EN") ? QStringLiteral("Info Panel") : QStringLiteral("信息面板"), "tracker");')
 if 'PRP_SESSION' in s:
     p.write_text(localize(tool_menu(s)),encoding='utf-8')
     sys.exit()

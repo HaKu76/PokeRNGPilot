@@ -174,17 +174,16 @@ static class TrackerCtrRecords {
   Check(Get("gameCounters")==null&&Get("daycareData")==null,"clear");
  }
  [STAThread] static int Main(string[] args){
-  var app=Assembly.LoadFrom(Path.GetFullPath("build/Nds/PokeRNGPilot.exe"));
+  var app=Assembly.LoadFrom(Path.GetFullPath(args.Length>2?args[2]:"build/Nds/PokeRNGPilot.exe"));
   type=app.GetType("Pilot+TeamPanel");reader=app.GetType("PartyReader");
   app.GetType("UI").GetField("English",Static).SetValue(null,args[0]=="en");
-  if(args.Length>1)preview=args[1]+args[0];
+  if(args.Length>1&&args[1].Length>0)preview=args[1]+args[0];
   var scratch=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"prp-ctr-records-"+Guid.NewGuid()));
   try{
    app.GetType("Pilot").GetField("root",Static).SetValue(null,scratch.FullName);
    foreach(string gameCode in new[]{"EKJJ","EK2J","ECRJ","ECLJ","BNDJ","BNEJ","A2AJ","A2BJ"}){
     code=gameCode;game=Array.IndexOf(new[]{"EK","EC","BN","A2"},code.Substring(0,2));
     foreach(int width in new[]{300,355})using(panel=(Control)Activator.CreateInstance(type,new object[]{code})){
-     type.GetField("recordRoot",Instance).SetValue(panel,Path.Combine(scratch.FullName,code+width));
      panel.Size=new Size(width,234);panel.CreateControl();
      Test();
     }
