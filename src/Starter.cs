@@ -274,6 +274,7 @@ public partial class Pilot {
    Arrange();Show();BringToFront();rail.Index=1;host.Activate();
    FillOrigins();seeds.Focus();
   }
+  bool ExitOnly{get{return painting&&!ChainPickup&&MeasuredEmerald(pilot.romCode)&&pilot.romRevision==0;}}
   bool ChainPickup{get{return Travel&&painting&&host==pilot.staticTools&&MeasuredEmerald(pilot.romCode)&&pilot.romRevision==0&&(ExitHall||pilot.HasPaintingRoute);}}
   string VoltorbHint(){
    if(pilot.VoltorbGone)return UI.T("这只霹雳电球已不在，请返回选择其他点位。","This Voltorb is gone. Choose another site.");
@@ -336,9 +337,9 @@ public partial class Pilot {
    if(bot){
     details.Text=UI.T("当前选择   初始 Seed","Selected initial seed");
     time.Text=expected.ToString("X4")+(exact?"":"    "+seeds.SelectedItems[0].SubItems[1].Text+UI.T(" 帧"," advances"));
-    hint.Text=painting&&host==pilot.staticTools&&pilot.VoltorbTarget?VoltorbHint():painting&&host==pilot.staticTools&&pilot.FieldTrip?FieldHint():ChainPickup?FlyHint(UI.T("队伍留空位，面向画。","Leave a slot. Face painting.")):painting?UI.T("在画前存档，面向画，勿按 A。\n选帧数足够赶路的 Seed。","Save facing the painting. Don’t press A. Allow time to travel."):UI.T("在「继续游戏」菜单或标题画面开始。自动尝试按 A，命中即暂停。","Start at Continue or the title screen. The bot presses A and pauses on a match.");
+    hint.Text=ExitOnly?UI.T("在画前存档，面向画，勿按 A。命中后自动出馆并暂停，请预留赶路帧数。","Save facing the painting. Do not press A. Pauses outside on a match. Allow time to travel."):painting&&host==pilot.staticTools&&pilot.VoltorbTarget?VoltorbHint():painting&&host==pilot.staticTools&&pilot.FieldTrip?FieldHint():ChainPickup?FlyHint(UI.T("队伍留空位，面向画。","Leave a slot. Face painting.")):painting?UI.T("在画前存档，面向画，勿按 A。\n选帧数足够赶路的 Seed。","Save facing the painting. Don’t press A. Allow time to travel."):UI.T("在「继续游戏」菜单或标题画面开始。自动尝试按 A，命中即暂停。","Start at Continue or the title screen. The bot presses A and pauses on a match.");
     if(pilot.NativeRunning&&painting&&host==pilot.staticTools&&(pilot.VoltorbGone||Travel&&(pilot.FieldTrip&&!ExitHall&&!pilot.FieldReady||pilot.VoltorbTarget&&!pilot.VoltorbTrip)))launch.Enabled=false;
-    launch.Text=!pilot.NativeRunning?UI.T("启动游戏","Start game"):ExitHall&&pilot.IslandTrip?UI.T("查看画作并前往码头","View painting and go to ferry"):ExitHall?UI.T("查看画作并出会场","View painting and exit"):ChainPickup&&(pilot.FieldBattle||pilot.VoltorbTrip)?UI.T("查看画作并遇敌","View painting and encounter"):ChainPickup?UI.T("查看画作并领取","View painting and collect"):painting?UI.T("查看画作","View painting"):UI.T("开始刷 Seed","Start Seed Bot");
+    launch.Text=!pilot.NativeRunning?UI.T("启动游戏","Start game"):ExitHall&&pilot.IslandTrip?UI.T("查看画作并前往码头","View painting and go to ferry"):ExitHall||ExitOnly?UI.T("查看画作并出会场","View painting and exit"):ChainPickup&&(pilot.FieldBattle||pilot.VoltorbTrip)?UI.T("查看画作并遇敌","View painting and encounter"):ChainPickup?UI.T("查看画作并领取","View painting and collect"):painting?UI.T("查看画作","View painting"):UI.T("开始刷 Seed","Start Seed Bot");
     return;
    }
    details.Text=UI.T("模拟器启动时间","Emulator boot time");
@@ -362,7 +363,7 @@ public partial class Pilot {
    try{
     if(File.Exists(Path.Combine(dir,"request"))||File.Exists(Path.Combine(dir,"tid-pending")))return;
     Atomic(Path.Combine(dir,"seed-"+job+".mask"),mask);
-    Atomic(Path.Combine(dir,"tid-pending"),Encoding.ASCII.GetBytes("23 "+job+(ChainPickup?" 1 "+pilot.routeSpecies()+(pilot.IslandTrip?" 1":" 0"):" 0 0 0")));
+    Atomic(Path.Combine(dir,"tid-pending"),Encoding.ASCII.GetBytes("23 "+job+(ExitOnly?" 1 0 0":ChainPickup?" 1 "+pilot.routeSpecies()+(pilot.IslandTrip?" 1":" 0"):" 0 0 0")));
    }catch(IOException ex){hint.Text=ex.Message;return;}
    source=host==pilot.staticTools?pilot.starterWindow:(Form)pilot.field;
    source.Enabled=false;pilot.seedSearch=this;pilot.busy=pending=true;stopping=false;
@@ -386,7 +387,7 @@ public partial class Pilot {
   }
   public void ProgressSeed(long tries,uint last){
    if(stopping)return;
-   runningText=ExitHall&&last==uint.MaxValue?pilot.IslandTrip?UI.T("已命中 Seed，正在前往码头…","Seed matched. Going to ferry…"):UI.T("已命中 Seed，正在出会场…","Seed matched. Leaving the hall…"):painting?UI.T("距按 A 还剩 ","Until A: ")+last.ToString("N0")+UI.T(" 模拟帧"," frames"):tries==0?UI.T("正在准备搜索…","Preparing search…"):UI.T("前台尝试 ","Live tries ")+tries.ToString("N0")+"\nSeed "+last.ToString("X4");
+   runningText=(ExitHall||ExitOnly)&&last==uint.MaxValue?ExitHall&&pilot.IslandTrip?UI.T("已命中 Seed，正在前往码头…","Seed matched. Going to ferry…"):UI.T("已命中 Seed，正在出会场…","Seed matched. Leaving the hall…"):painting?UI.T("距按 A 还剩 ","Until A: ")+last.ToString("N0")+UI.T(" 模拟帧"," frames"):tries==0?UI.T("正在准备搜索…","Preparing search…"):UI.T("前台尝试 ","Live tries ")+tries.ToString("N0")+"\nSeed "+last.ToString("X4");
    PauseHint();
   }
   public void EndSeed(int phase,uint hit){
@@ -395,17 +396,18 @@ public partial class Pilot {
    pilot.RefreshButtons();
    if(IsDisposed)return;
    back.Text=UI.T("上一步","Back");routeMap.Enabled=travel.Enabled=cap.Enabled=multiple.Enabled=seeds.Enabled=true;RefreshChoice();
-   if(phase==-25){hint.Text=pilot.IslandTrip?UI.T("未到达码头，已回退。","Could not reach the ferry. Restored."):UI.T("未能走出会场，已回退。请在图示位置面向画。","Exit failed. Restored. Face the painting as shown.");return;}
+   if(phase==-25){hint.Text=ExitHall&&pilot.IslandTrip?UI.T("未到达码头，已回退。","Could not reach the ferry. Restored."):UI.T("未能走出会场，已回退。请在图示位置面向画。","Exit failed. Restored. Face the painting as shown.");return;}
    if(phase==-24){hint.Text=UI.T("请先把对应化石交给得文公司研究员，暂不领取。","Give the matching fossil to Devon first. Leave it unclaimed.");return;}
    if(phase==-3){hint.Text=UI.T("即时状态不可用，请重新进入继续游戏菜单。","State unavailable. Return to Continue.");return;}
    if((phase!=24&&phase!=32)||hit>65535||mask[hit]==0||pilot.GbaOrigin!=hit){
     hint.Text=painting&&phase!=-2?UI.T("未确认 Seed 已重置，已回退。请面向画。","No reseed. Restored. Face the painting."):phase==-2?UI.T("已回退到开始前的画面","Starting state restored"):
      UI.T("未确认初始 Seed，请从标题或继续游戏菜单重试。","No seed confirmed. Retry at the title or Continue.");return;
    }
-   bool tower=Tower,manualTravel=ExitHall&&!Tower;
+   bool tower=Tower,manualTravel=ExitHall&&!Tower,outside=phase==32&&ExitOnly;
    expected=hit;FinishChoice();
    string msg="Seed "+hit.ToString("X4")+String.Format(UI.T(" 已命中，游戏已暂停。按 {0} 恢复后选择「继续游戏」"," matched. Paused. Press {0}, then select Continue."),BindForm.DisplayKey(pilot.keys[11]));
    if(painting)msg=String.Format(UI.T("Seed {0:X4} 已命中，游戏已暂停。\n按 {1} 继续赶路，勿软复位。","Seed {0:X4} matched. Paused.\nPress {1} to travel. Do not reset."),hit,BindForm.DisplayKey(pilot.keys[11]));
+   if(outside)msg=String.Format(UI.T("Seed {0:X4} 已命中，已出馆并暂停。按 {1} 继续赶路，勿软复位。","Seed {0:X4} matched. Paused outside. Press {1} to travel. Do not reset."),hit,BindForm.DisplayKey(pilot.keys[11]));
    pilot.paintingTrip=phase==32&&ChainPickup;
    pilot.towerSegment=pilot.paintingTrip&&tower?2:0;
    pilot.caveTravel=phase==32&&manualTravel;

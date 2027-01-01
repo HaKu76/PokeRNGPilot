@@ -676,7 +676,7 @@ public partial class Pilot {
     if(phase==24)UpdateStaticLive(GbaAdvances,"");
     return;
    }
-   if(seedNotice!=null&&(x[5]!=24||GbaAdvances>2)){
+   if(seedNotice!=null&&(x[5]!=24||GbaAdvances>2)&&!(x[5]==32&&File.Exists(Path.Combine(bridgeDir,"frame.paused")))){
     if(starterStatus!=null&&starterStatus.Text==seedNotice)starterStatus.Text="";
     if(field!=null&&!field.IsDisposed&&field.RunStatus.Text==seedNotice)field.RunStatus.Text="";
     seedNotice=null;

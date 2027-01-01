@@ -1738,7 +1738,7 @@ local function beginSeedBot(job,chain,species,manualFerry)
  if chain and not fossilReady(read(block1),species) then stage=-24 return end
  start=emu:saveStateBuffer(0)
  if not start then finish(-3) return end
- seedBot={pier=manualFerry and species,exitHall=chain and (manualFerry or species==401 or species==402 or species==406 or species==404 or species==405),chain=chain,file=file,mask=mask,index=0,step=0,owner=ids()}
+ seedBot={pier=manualFerry and species,exitHall=chain and (manualFerry or species==0 or species==401 or species==402 or species==406 or species==404 or species==405),chain=chain,file=file,mask=mask,index=0,step=0,owner=ids()}
  stage,attempt,left=23,0,0
  if not frlg then
   local b=seedBot

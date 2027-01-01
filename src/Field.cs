@@ -579,7 +579,7 @@ public partial class Pilot {
    }
    if(GbaWild&&emerald&&wildPainting.Visible){
     scent.Visible=false;
-    if(!reverse)guide.Text=UI.T("点击查看画作，或取消勾选使用当前 Seed","View the painting or uncheck to use the current seed.");
+    if(!reverse)guide.Text=UI.T("看画后自动出馆并暂停。取消勾选可使用当前 Seed。","Pauses outside after viewing. Uncheck to use the current seed.");
     wildPainting.Location=new Point(16,compact?85:125);
     guide.SetBounds(16,compact?113:155,273,compact?40:88);
    }
@@ -1634,7 +1634,7 @@ public partial class Pilot {
     combinations*=q[20+i]-q[14+i]+1;
    }
    if(DS&&delayMin.Value>delayMax.Value){summary.Text=UI.T("请检查 Delay 范围","Invalid delay range");return false;}
-   if(CubeSearch)return true;
+   if(CubeSearch||GbaWild)return true;
    if(DsStatic&&!Five)return true; // SearchStatic4 bounds each batch.
    if(combinations>65536||DS&&combinations*q[6]>2000000){
     summary.Text=UI.T("请缩小个体值或帧范围","Narrow the IV or frame range");return false;
@@ -1732,7 +1732,74 @@ public partial class Pilot {
     return await System.Threading.Tasks.Task.Run(()=>DS?dsGenerate(args,args.Length,output,size):GenerateEncounters(args,args.Length,output,size));
    }finally{if(!IsDisposed)Enabled=true;}
   }
-  void Generate(){wildSearchTarget=false;GenerateRows(false);}
+  bool wildScanning,stopWildScan;
+  static async System.Threading.Tasks.Task ScanWildIvs(uint[] q,Func<bool> cancelled,Action<uint[],int,uint,long,long> batch){
+   var pending=new Stack<uint[]>();
+   var methods=methodSets[q[11]];
+   for(int i=methods.Length-1;i>=0;i--){
+    var part=(uint[])q.Clone();part[11]=methods[i];pending.Push(part);
+   }
+   long total=methods.Length,done=0;
+   for(int i=0;i<6;i++)total*=q[20+i]-q[14+i]+1;
+   var buffer=new uint[1000000];
+   while(pending.Count!=0&&!cancelled()){
+    var part=pending.Pop();
+    long combinations=1;int axis=-1;
+    for(int i=0;i<6;i++){
+     combinations*=part[20+i]-part[14+i]+1;
+     if(axis<0&&part[20+i]>part[14+i])axis=i;
+    }
+    if(combinations<=16384){
+     int size=await System.Threading.Tasks.Task.Run(()=>GenerateEncounters(part,part.Length,buffer,buffer.Length/10));
+     if(size>=0){
+      done+=combinations;batch(buffer,size,part[11],done,total);continue;
+     }
+     if(size!=-2||axis<0)throw new InvalidOperationException(UI.T("检索失败","Search failed"));
+    }
+    // Split the first varying IV to preserve PF order. Retry overflowing batches in full.
+    uint mid=(part[14+axis]+part[20+axis])/2;
+    var high=(uint[])part.Clone();high[14+axis]=mid+1;part[20+axis]=mid;
+    pending.Push(high);pending.Push(part);
+   }
+  }
+  async System.Threading.Tasks.Task SearchGbaWild(uint[] q){
+   int mask=IVRequirement(perfect),form=EvolutionFilter;
+   bool nonShiny=shiny.SelectedIndex==4;
+   var rows=new List<uint>();var disabled=new List<Control>();
+   int nextPrompt=1000000;
+   wildScanning=true;stopWildScan=false;
+   foreach(Control c in Controls)if(c.Enabled&&c!=generate&&!(c is Label)&&c!=table){disabled.Add(c);c.Enabled=false;}
+   generate.Text=UI.T("取消","Cancel");summary.Text="0%";status.Text="";
+   try{
+    await ScanWildIvs(q,()=>stopWildScan||IsDisposed||!Visible,(buffer,size,m,done,total)=>{
+     if(IsDisposed)return;
+     for(int k=0;k<size*10;k+=10){
+      if(!MatchesEvolution(buffer[k+1],form)||nonShiny&&ShinyType(buffer[k+1],q[7])!=0||mask!=0&&!EnoughPerfect(Values(buffer[k+5]),mask))continue;
+      buffer[k+8]=m;
+      for(int r=0;r<10;r++)rows.Add(buffer[k+r]);
+     }
+     summary.Text=String.Format("{0:0.00}%  {1:N0}",100.0*done/total,rows.Count/10);
+     if(!stopWildScan&&Visible&&done<total&&rows.Count/10>=nextPrompt){
+      nextPrompt+=1000000;
+      stopWildScan=MessageBox.Show(this,UI.T("结果较多，继续检索会占用更多内存。是否继续？","Many results. Continue using more memory?"),summary.Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes;
+     }
+    });
+   }catch(Exception error){if(!IsDisposed)summary.Text=error.Message;return;}
+   finally{
+    wildScanning=false;
+    if(!IsDisposed){foreach(Control c in disabled)c.Enabled=true;generate.Text=UI.T("检索","Search");}
+   }
+   if(IsDisposed||!Visible)return;
+   data=rows.ToArray();order=new int[data.Length/10];
+   for(int i=0;i<order.Length;i++)order[i]=10*i;
+   if(q[11]>=3)Array.Sort(order,(a,b)=>{
+    int cmp=data[a+6].CompareTo(data[b+6]);return cmp==0?data[a+8].CompareTo(data[b+8]):cmp;
+   });
+   table.RowCount=order.Length;
+   summary.Text=(stopWildScan?UI.T("已取消 ","Canceled "):"")+order.Length.ToString("N0")+UI.T(" 条"," results");
+   SelectTarget();
+  }
+  void Generate(){if(wildScanning){stopWildScan=true;return;}wildSearchTarget=false;GenerateRows(false);}
   async void GenerateRows(bool afterWalk,uint? focusPickup=null,string pickupMessage=null,bool verified=false){
    if(cubeScanning){stopCubeScan=true;return;}
    if(DS){GenerateDs();return;}
@@ -1790,16 +1857,16 @@ public partial class Pilot {
     q[1]=4;q[5]=0;q[6]=1;
     await SearchCubeRows(q);return;
    }
-   if(reverse){if(!CheckWildRange(q))return;q[1]=3;q[5]=0;q[6]=100000;}
+   if(reverse){if(!CheckWildRange(q))return;q[1]=3;q[5]=0;q[6]=100000;if(GbaWild){await SearchGbaWild(q);return;}}
    int capacity=GbaEgg?100000:(int)(q[6]*(Spot?q[41]:1));
    bool rewardSearch=Cube&&!Spot&&capacity>100000;
-   if(rewardSearch||GbaWild&&(q[11]>=3||!reverse&&capacity>100000)){
+   if(rewardSearch||GbaWild&&(q[11]>=3||capacity>100000)){
     Enabled=false;summary.Text=UI.T("正在生成","Generating");
     var chunk=(uint[])q.Clone();var buffer=new uint[1000000];var rows=new List<uint>();bool limited=false;
     try{
      int mask=IVRequirement(perfect),form=EvolutionFilter;bool nonShiny=shiny.SelectedIndex==4;
      await System.Threading.Tasks.Task.Run(()=>{
-      int batch=reverse?100000:30000;
+      int batch=30000;
       for(int pos=0;pos<capacity;pos+=batch){
        chunk[5]=q[5]+(uint)pos;chunk[6]=(uint)Math.Min(batch,capacity-pos);
        int begin=rows.Count;
@@ -1817,7 +1884,7 @@ public partial class Pilot {
         int[] sorted=new int[(rows.Count-begin)/10];
         for(int k=0;k<sorted.Length;k++)sorted[k]=begin+10*k;
         Array.Sort(sorted,(a,b)=>{
-         int cmp=rows[a+(reverse?6:0)].CompareTo(rows[b+(reverse?6:0)]);
+         int cmp=rows[a].CompareTo(rows[b]);
          return cmp==0?rows[a+8].CompareTo(rows[b+8]):cmp;
         });
         var merged=new uint[rows.Count-begin];
