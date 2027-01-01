@@ -1,4 +1,5 @@
 """Measure B2/W2 startup parameters on an isolated, hidden copy of the overlook save."""
+from nds_lab_storage import lab_runtime
 import argparse
 import ctypes as ct
 import hashlib
@@ -8,7 +9,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from nds_bw_route import Game, LAB, DIST, ROOT, require, stage
+from nds_bw_route import Game, LAB, ROOT, require, stage
 from nds_bw2_route import CODES, BATTERY, rom_for
 
 
@@ -48,7 +49,7 @@ def plan(directory, code, category, slot, dex, *, day="2026-01-01", item=None, h
     mac, timer, hw = hardware or json.loads((LAB/"bw2-profiles"/(code+".json")).read_text())
     timer,hw=int(timer),int(hw)
     require(mac=="0009bf112233" and 0<=item["iv_frame"]<32,"Unmatched hardware or IV frame")
-    dll=ct.CDLL(str(DIST/'pilot_pf3.dll'))
+    dll=ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     seeds=(ct.c_uint64*60)()
     julian=2451545+(datetime.fromisoformat(day)-datetime(2000,1,1)).days
     version=7+int(code[2]=="D") if sequel else 5+int(code[2]=="A")

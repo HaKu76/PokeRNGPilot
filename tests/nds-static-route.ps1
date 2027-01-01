@@ -378,7 +378,9 @@ foreach($id in $Version){
   $start.EnvironmentVariables['PRP_BURNED_TOWER']=if($BurnedTower){'1'}else{'0'}
   $start.WindowStyle=[Diagnostics.ProcessWindowStyle]::Hidden
   $start.WorkingDirectory=$root
-  $start.EnvironmentVariables['PATH']="$root\dist;$root\dist\melonDS;"+$env:PATH
+  $labPath=python -B "$PSScriptRoot/nds_lab_storage.py" --runtime
+  if($LASTEXITCODE -or !$labPath){throw 'Missing NDS lab runtime'}
+  $start.EnvironmentVariables['PATH']="$labPath;"+$env:PATH
   $start.RedirectStandardError=$true
   $prior=$expected
   if($Haku){
@@ -390,6 +392,7 @@ foreach($id in $Version){
   try{
   $runner=[Diagnostics.Process]::Start($start)
   try{
+   if(!$runner.HasExited){$runner.PriorityClass=[Diagnostics.ProcessPriorityClass]::BelowNormal}
    $errorsTask=$runner.StandardError.ReadToEndAsync()
    # Mystri Stage includes the full creation cinematic on each cold boot.
    $timeout=if($id.StartsWith('IP') -and $Gift -in 483,484,487){360000}else{180000}

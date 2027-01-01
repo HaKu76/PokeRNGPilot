@@ -9,6 +9,7 @@ The calculator, observed encounter and application workflows are separate checks
 Optional automation_log and retry_log take {"file": "relative/run.log",
 "sha256": "..."} under build/nds-lab. These are references for manual review.
 """
+from nds_lab_storage import lab_runtime
 import argparse
 import csv
 import ctypes as ct
@@ -1044,6 +1045,42 @@ def battle_keys(events, route, species, trials=()):
             raise ValueError("Unexpected sand retry state")
 
 
+def verify_exchange_pages(folder, key, earlier):
+    from PIL import Image
+
+    def text(path):
+        with Image.open(path) as frame:
+            if frame.size!=(256,192):
+                raise ValueError(f"Unexpected exchange screen: {path}")
+            screen=frame.convert("RGB")
+            return (screen.crop((10,5,228,40)).tobytes(),
+                    screen.crop((120,58,136,70)).tobytes())
+
+    expected=text(ROOT/"assets/guides"/(key+".png"))
+    if text(folder/"waiting.png")!=expected:
+        raise ValueError(f"Waiting dialogue changed: {key}")
+    if type(earlier) is not int or not 0<=earlier<=2:
+        raise ValueError(f"Invalid exchange page count: {key}")
+    for index in range(earlier):
+        if text(folder/f"previous-{index}.png")[0]==expected[0]:
+            raise ValueError(f"Earlier dialogue matches final page: {key}")
+
+
+def verify_exchange_trace(folder, checks):
+    lines=(folder/'frames.tsv').read_text('utf8').splitlines()
+    rows=[line.split('\t') for line in lines[1:]]
+    if not rows or any(len(row)!=4 for row in rows):
+        raise ValueError(f'Incomplete exchange trace: {folder}')
+    old=checks['before']['seed'].lower()
+    new=checks['after']['seed'].lower()
+    hits=[i for i in range(1,len(rows))
+          if rows[i-1][1]==old and rows[i][1:3]==[new,'2']]
+    if (len(hits)!=2 or sum(row[1:3]==[old,'-'] for row in rows[hits[0]+1:hits[1]])!=1
+            or any(not any(row[1]==old and row[3]=='A' for row in rows[max(0,i-4):i])
+                   for i in hits)):
+        raise ValueError(f'Expected two A presses and one exchange rollback: {folder}')
+
+
 def collect_ferris(routes, scenes):
     for path in (ROOT/'build/nds-lab/relic').glob('IR??/1064/exchange/**/planned/checkpoints.json'):
         folder=path.parent
@@ -1054,9 +1091,19 @@ def collect_ferris(routes, scenes):
         launch=read('launch.json')
         item=read('expected.json')
         key=item['code']+'/'+item['scene']
+        # The unmodified battery has no offer subdirectory.
+        base=folder.parent
+        offer=None if base.name=='exchange' else base.name
+        code=(base if offer is None else base.parent).parents[1].name
+        if (not re.fullmatch(r'IR[DE][A-Z]',code)
+                or not re.fullmatch(fr'{code}/static-{int(code.endswith("J"))}-[78]-(?:[0-9]|1[01])-[0-9]+',key)
+                or offer is not None and offer!='-'.join(item['scene'].split('-')[2:4])):
+            raise ValueError(f'Exchange folder does not match target: {folder} vs {key}')
         if launch['plan']!=item or launch['hardware']!=(folder/'test.boot').read_text().splitlines() or (
                 launch['selection']!=(folder/'boot.txt').read_text('utf-8-sig').splitlines()[-1]):
             raise ValueError('Inconsistent Ferris wheel launch')
+        verify_exchange_pages(folder,key,checks.get('earlier_pages',0))
+        verify_exchange_trace(folder,checks)
         raw=(folder/'exchange.log').read_bytes()
         log=raw.decode('utf8')
         tick=int(re.search(r'Passed\. Paused at tick (\d+)',log)[1])
@@ -1072,6 +1119,11 @@ def verify_route(dll, version, row, item, image, route):
         old,end=c['before'],c['after']
         log=route['trace']
         fields=list(map(int,end['party'].split()))
+        # Both exchanges must consume exactly two calls and replace only
+        # the offered member. A matching PID alone cannot prove rollback.
+        state=int(old['seed'],16)
+        for _ in range(2):
+            state=(state*0x5D588B656C078965+0x269EC3)&0xffffffffffffffff
         if (route['launch']['plan']!=item or any(route[k]!=v for k,v in item.items())
                 or item['scene']!=image.stem or item['code']!=row[0] or item['slot']!=row[3]
                 or item['clock']!=route['launch']['selection'].split()[1]
@@ -1079,13 +1131,15 @@ def verify_route(dll, version, row, item, image, route):
                 or old['trainer']!=(item['tid'] | item['sid']<<16)
                 or old['seed']!=item['seed_at_input'] or old['initial']!=item['initial_seed']
                 or old['frame']!=item['input_frame'] or old['frame']!=item['target_frame']
-                or c['cancelled']['party']!=end['party'] or c['cancelled']['frame']!=end['frame']
-                or end['frame']!=old['frame']+2 or end['initial']!=old['initial']
+                or c['cancelled']!=end or len(fields)<30
+                or end!=dict(old,frame=old['frame']+2,seed=f'{state:016X}',party=end['party'])
                 or fields[:4]!=[row[4],int(item['pid'],16),row[5],item['party_ivs']]
                 or fields[29]!=(54118 if row[2]==7 else 10303)
                 or not re.fullmatch('[0-9a-f]{64}',c['slot8_sha256'])
                 or route['restores']!={'pickup':c['slot8_sha256']}
                 or hashlib.sha256(log.encode()).hexdigest()!=route['log_sha256']
+                or c.get('earlier_pages',0) not in (0,1,2)
+                or log.count('Correctly rejected earlier exchange text')!=c.get('earlier_pages',0)
                 or 'Correctly rejected previous gift page' not in log
                 or 'Sent A at '+old['seed'] not in log or 'Pickup: PID 和个体值已核对 '+end['party'] not in log
                 or not log.rstrip().endswith('Passed. Paused at tick '+str(route['paused_tick']))):
@@ -1114,14 +1168,30 @@ def verify_route(dll, version, row, item, image, route):
     if version in (5,6) and row[2]==6:
         from nds_roam.evidence import replay
         scene, observed = replay(dll, row[0], route["observation"])
+        if "launch" in route:
+            # The search selects the generated roamer, not the last A press.
+            check_launch5(dll,row[0],version,dict(route,input_frame=observed["target_frame"]))
+            observed["launch"]=route["launch"]
         if item != scene or route != observed:
             raise ValueError("Inconsistent Route 7 replay")
         return verify_generation(dll,version,row,route)
     if version in (5,6) and row[4] in (494,518,555,571,637,638,639,640,643,644,645,646):
         route=dict(route)
         if "launch" in route:
-            check_launch5(dll,row[0],version,route)
+            check_launch5(dll,row[0],version,dict(route,input_frame=route["target_frame"]))
             launch=route.pop("launch")
+            if "drive" in launch:
+                drive=launch["drive"]
+                raw=drive["observation"]
+                wait=route["input_frame"]-raw["before"]["frame"]
+                if row[4]!=518 or not 1<=wait<=100:
+                    raise ValueError("Invalid pre-dialogue advance count")
+                check_launch5(dll,row[0],version,dict(route,launch=drive))
+                advanced=field_record(image.stem,raw,image.read_bytes(),wait)
+                if any(advanced[k]!=route[k] for k in ("initial_seed","input_frame","seed_at_input","pid",
+                        "tid","sid","party_ivs","level","pid_advances","target_frame")):
+                    raise ValueError("Different target after automatic dialogue")
+                verify_generation(dll,version,row,advanced)
             replayed=field_record(image.stem,launch["observation"],image.read_bytes())
             if any(replayed[k]!=route[k] for k in ("initial_seed","input_frame","seed_at_input","pid",
                       "tid","sid","party_ivs","level","pid_advances","iv_frame","offset","target_frame")):
@@ -1160,6 +1230,17 @@ def verify_route(dll, version, row, item, image, route):
     if version in (5,6) and row[2]==3 and row[4] in (590,591):
         primary=dict(route)
         secondary=primary.pop("alternate")
+        if "launch" in primary:
+            check_launch5(dll,row[0],version,primary)
+            raw=primary.pop("launch")["observation"]
+            advances=primary["input_frame"]-raw["before"]["frame"]
+            if not 0<=advances<100:
+                raise ValueError("Unexpected field advance count")
+            actual=field_record(image.stem,raw,image.read_bytes(),advances)
+            if any(actual[k]!=primary[k] for k in ("initial_seed","seed_at_input","pid","tid","sid",
+                    "level","pid_advances","party_ivs","target_frame")):
+                raise ValueError("Planned mushroom target changed")
+            verify_generation(dll,version,row,actual)
         for label,guide in (("auto_wait",image),("alternate_wait",image.with_stem(image.stem+"-alternate"))):
             wait=primary.pop(label,None)
             if wait is not None:
@@ -1306,7 +1387,7 @@ def make_report(dll, versions, scenes, offsets, routes):
                         if any(second[field] != item[field] for field in ("tid", "sid", "button", "offset")):
                             raise ValueError("Second offer parameters differ")
                         verify_scene(dll, version, row, second, image.with_name(image.stem + "-repeat.png"))
-                    if not roaming and item["button"] in ("A", "Up", "Left") and offsets.get(key) != item["offset"]:
+                    if not roaming and offsets.get(key) != item["offset"]:
                         raise ValueError("Observed trigger offset missing or different in DsField")
                     field = "已核对"
                     automation = log_reference(item, "automation_log")
@@ -1382,6 +1463,8 @@ def make_report(dll, versions, scenes, offsets, routes):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument('--require-complete',action='store_true',
+                        help='Fail if any installed ROM target lacks full route evidence')
     parser.add_argument("--collect-routes", action="store_true")
     parser.add_argument("--collect-tower", action="store_true")
     parser.add_argument("--collect-starters5", nargs="+")
@@ -1451,11 +1534,13 @@ def main():
             routes[key] = new
     if args.collect_planned_gifts:
         for path in [*(LAB / "planned-dreamyard").glob("IR*/*.json"),
+                     *(LAB / "planned-bridge").glob("IR[AB]?/*.json"),
+                     *(LAB / "planned-castelia").glob("IR[AB]?/*.json"),
                      *(LAB / "planned-office").glob("IR[DE]?/*.json")]:
             dex = int(path.stem)
             code=path.parent.name
             rev=int(code[:3] in ("IRE","IRD") and code.endswith("J"))
-            template={443:6,147:7,440:8,133:4,585:5,129:9}.get(dex,(dex-511)//2)
+            template={443:6,147:7,440:8,133:4,585:5,129:9,636:3,570:10}.get(dex,(dex-511)//2)
             key = f"{code}/static-{rev}-2-{template}-{dex}"
             new = json.loads(path.read_text("utf8"), object_pairs_hook=unique_items)
             if "launch" not in new or any(new[k] != routes[key][k] for k in (
@@ -1477,6 +1562,9 @@ def main():
         for path in (LAB/'planned-bw-field').glob('IR[AB]?/static-*.json'):
             key=path.parent.name+'/'+path.stem
             routes[key]['launch']=json.loads(path.read_text('utf8'))
+        for path in (LAB/'dream-drive').glob('IR[AB]?/static-0-3-0-518.json'):
+            key=path.parent.name+'/'+path.stem
+            routes[key]['launch']['drive']=json.loads(path.read_text('utf8'))
     if args.collect_swords:
         collect_battles2(routes,scenes,True)
     if args.collect_planned_birds:
@@ -1485,7 +1573,7 @@ def main():
         collect_planned_battles2(routes,True)
     if args.collect_roam:
         from nds_roam.evidence import collect
-        collect(ct.CDLL(str(ROOT / "dist/pilot_pf3.dll")), args.collect_roam, routes, scenes)
+        collect(ct.CDLL(str(lab_runtime() / "pilot_pf3.dll")), args.collect_roam, routes, scenes)
     if routes.keys() - scenes.keys():
         raise ValueError("Route missing its scene")
     runs = list(routes.values()) + [r["repeat_offer"] for r in routes.values() if "repeat_offer" in r]
@@ -1501,12 +1589,12 @@ def main():
     runs.extend(r[k] for r in routes.values() for k in ("alternate","auto_wait","alternate_wait") if k in r)
     if len({route["log_sha256"] for route in runs}) != len(runs):
         raise ValueError("One log cannot verify two routes")
-    dll = ct.CDLL(str(ROOT / "dist/pilot_pf3.dll"))
+    dll = ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     versions = inventory()
     report = make_report(dll, versions, scenes, default_offsets(), routes)
     if args.collect_ferris or args.collect_museum or args.collect_museum2 or args.collect_castelia or args.collect_bridge or args.collect_fields or args.collect_roam or args.collect_birds or args.collect_relic or args.collect_swords:
         SCENES.write_text(json.dumps(dict(sorted(scenes.items())), indent=2) + "\n", encoding="utf8")
-    if any(vars(args).values()):
+    if any(value for name,value in vars(args).items() if name.startswith('collect_')):
         ROUTES.write_text(json.dumps(dict(sorted(routes.items())), indent=2) + "\n", encoding="utf8")
     REPORT.parent.mkdir(exist_ok=True)
     columns = ["游戏", "ROM", "Rev", "分类编号", "分类", "PF 模板", "编号", "宝可梦",
@@ -1538,6 +1626,24 @@ def main():
         print(f"{label}: scenes {checked}/{total} ({checked/total:.2%}), "
               f"routes to pause {paused}/{total} ({paused/total:.2%}), "
               f"planned boots to pause {planned}/{total} ({planned/total:.2%})")
+    if args.require_complete:
+        if not report or len({row[9] for row in report})!=len(report):
+            raise ValueError('Empty or duplicate target inventory')
+        missing=[]
+        common = [columns.index(name) for name in (
+            "等待画面", "现场核对", "按键", "实测偏移值", "按键前 Seed", "实收 PID",
+            "个体值（HP/攻击/防御/特攻/特防/速度）", "启动到命中暂停", "失败回退与重试",
+            "自动确认初始 Seed", "按键帧数", "按键时 Seed", "目标帧", "自动确认核对 PID",
+            "暂停模拟帧", "目标时间", "自动确认核对个体值（HP/攻击/防御/特攻/特防/速度）")]
+        gen4 = common + [columns.index("Delay"), columns.index("继续游戏按 A 的 Delay")]
+        for row in report:
+            key=row[9]
+            required=gen4 if generation[row[1],row[2]]==4 else common
+            if (key not in scenes or key not in routes or not routes[key].get('restores')
+                    or any(row[i] in (None,'',PENDING) for i in required)):
+                missing.append(key)
+        if missing:
+            raise SystemExit(f'{len(missing)} incomplete targets. First: {missing[0]}')
     print(f"{len(versions)} ROM versions, {len(report)} calculator checks, "
           f"{len(scenes)} verified scene records, {len(routes)} routes to pause, "
           f"{sum(r['cancel_retry'] for r in routes.values())} cancel retries, "

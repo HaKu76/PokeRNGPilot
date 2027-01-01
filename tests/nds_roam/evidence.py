@@ -59,6 +59,10 @@ def advance(initial, count):
     return f"{seed:016X}"
 
 
+def party_word(ivs):
+    return sum(ivs[j] << (5*i) for i,j in enumerate((0,1,2,5,3,4)))
+
+
 def replay(lib, code, observation):
     start, end, trace = (observation[k] for k in ("door", "caught", "trace"))
     initial, trainer = start["initial"], start["trainer"]
@@ -73,7 +77,7 @@ def replay(lib, code, observation):
     ivs = match["ivs"]
     iv = sum(v << (5*i) for i,v in enumerate(ivs))
     # The roamer slot uses PF order, unlike the party word in nds-scenes.
-    party = sum(ivs[j] << (5*i) for i,j in enumerate((0,1,2,5,3,4)))
+    party = party_word(ivs)
     split = f"PASS restored {start['seed']} measured={frame}"
     require(trace.count(split) == 1 and trace[0].startswith(f"seed={initial} ")
             and trace[-1] == "PASS matched and paused", "Missing rollback or hit")
@@ -129,4 +133,22 @@ def collect(lib, folders, routes, scenes):
         require(read("verified") == match_record(lib,code,raw["door"],raw["caught"])[0], "Result mismatch")
         dex = DEX[code]
         key = f"{code}/static-0-6-{dex-641}-{dex}"
-        scenes[key], routes[key] = replay(lib, code, raw)
+        scene, route = replay(lib, code, raw)
+        if (path/"expected.plan").exists():
+            selection=(path/"boot.txt").read_text("utf-8-sig").splitlines()[-1]
+            hardware=(path/"test.boot").read_text().splitlines()
+            plan=(path/"expected.plan").read_text().splitlines()
+            require(plan==[hardware[1],hardware[2],str(route["pid_advances"]+route["offset"]),
+                           str(route["party_ivs"]),route["pid"],"6",str(dex),
+                           str(route["tid"] | route["sid"]<<16),key.split("/")[1],"0","0"],
+                    "Roamer differs from preselected target")
+            route["launch"]=dict(selection=selection,hardware=hardware)
+            if "door_ticks" in ready:
+                from PIL import Image
+                ticks=ready["door_ticks"]
+                with Image.open(path/"entry.png") as entry:
+                    require(type(ticks) is int and 300<=ticks<=1200 and entry.size==(256,192)
+                            and match(entry.convert("RGB"),load(path/"door.png"),(59,19,178,107),12),
+                            "Door changed between controlled entry and handoff")
+                route["launch"]["door_ticks"]=ticks
+        scenes[key], routes[key] = scene, route

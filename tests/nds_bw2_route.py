@@ -3,6 +3,7 @@
 python -B tests/nds_bw2_route.py --save <battery copy> IRDJ
 Run nds_bw2_boot.py first for --planned. Evidence stays under build/nds-lab.
 """
+from nds_lab_storage import lab_runtime
 import argparse
 import ctypes as ct
 import hashlib
@@ -14,7 +15,7 @@ import subprocess
 import tempfile
 import time
 
-from nds_bw_route import Game, ROOT, DIST, load, match, require, stage
+from nds_bw_route import Game, ROOT, load, match, require, stage
 from nds_bw_checkpoint import rollback
 from nds_acceptance import U, check_launch5, verify_scene
 
@@ -78,7 +79,7 @@ def start_pilot(directory, game, index, before, dll):
     relative = starter_query(dll, 7 if game.code[2]=="E" else 8, index, before)[5]
     (directory/"confirmed").unlink(missing_ok=True)
     return subprocess.Popen([LAB/"RouteBW2.exe", directory.name, str(game.game_pid), str(index), str(relative), "--starter5"],
-                            cwd=ROOT, env={**os.environ, "PATH": str(DIST)+os.pathsep+os.environ["PATH"]},
+                            cwd=ROOT, env={**os.environ, "PATH": str(lab_runtime())+os.pathsep+os.environ["PATH"]},
                             creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
 
 
@@ -283,7 +284,7 @@ def main():
     for base in (0, 0x26000):
         require(battery[base+0x19404:base+0x1940e] == "ＨＡＫＵ".encode("utf-16-le") + bytes((255, 255)),
                 "Expected HAKU in both trainer blocks")
-    dll = ct.CDLL(str(DIST / "pilot_pf3.dll"))
+    dll = ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     LAB.mkdir(parents=True, exist_ok=True)
     for code in args.codes:
         rev = int(code.endswith("J"))

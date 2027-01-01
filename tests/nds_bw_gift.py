@@ -1,4 +1,5 @@
 """BW Dreamyard gift. Run nds-static-route.ps1 -BuildOnly -RunnerName RouteMonkey first."""
+from nds_lab_storage import lab_runtime
 import argparse
 import binascii
 import ctypes as ct
@@ -11,7 +12,7 @@ import time
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageStat
-from nds_bw_route import CODES, DIST, FIXTURES, LAB, ROOT, Game, find_rom, require, stage
+from nds_bw_route import CODES, FIXTURES, LAB, ROOT, Game, find_rom, require, stage
 from nds_bw_checkpoint import rollback, private_slot
 from nds_haku import bw_haku
 from nds_acceptance import check_gift5, verify_generation
@@ -28,7 +29,7 @@ def prepare_plan(directory, code, dex, expected=None, *, category=2, slot=None):
         'IRBJ':(2889,394582),'IRBS':(2845,394581),'IRAJ':(3074,394588),
         'IRAO':(3005,394586),'IRAS':(3011,394586)
     }.get(code,(3027 if code.startswith('IRB') else 3004,394586))
-    dll=ct.CDLL(str(DIST/'pilot_pf3.dll'))
+    dll=ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     seeds=(ct.c_uint64*60)()
     n=dll.dsBootKeys(0,5 if code.startswith('IRB') else 6,'OFDIJKS'.index(code[3]),
                      ct.c_uint64(0x0009bf112233),timer,hardware,2461042,35940,60,seeds)
@@ -41,6 +42,13 @@ def prepare_plan(directory, code, dex, expected=None, *, category=2, slot=None):
         timer,hardware,row['pid_advances'],row['party_ivs'],row['pid'],category,dex,
         row['tid'] | (row['sid'] << 16),key.split('/')[1]))))
     return second
+
+
+def extra_game(directory, code, dex, template):
+    if os.getenv('PRP_BW_GIFT_PLAN')!='1':
+        return Game(directory,code,58)
+    second=prepare_plan(directory,code,dex,slot=template)
+    return Game(directory,code,second,launcher=LAB/'RouteBwGifts.exe')
 
 
 def starter(raw, dex):
@@ -97,7 +105,7 @@ def measure(game, before, version, template, dex, plan, category=2):
     if version==8 and (category==1 or dex in (133,585,440,129,443,147)):
         q[45]=2
     q[20:26] = [31]*6
-    dll = ct.CDLL(str(DIST/'pilot_pf3.dll'))
+    dll = ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     out = (ct.c_uint*11)()
     require(dll.dsGenerate(q,47,out,1)==1 and out[2]==dex, 'Unexpected gift')
     step = before['frame']-out[0]
@@ -218,9 +226,12 @@ def confirm_gift(game, before, previous, dex, version, template, step, dll, atte
     runner='RouteEgg5.exe' if dex==636 else 'RouteBridge.exe' if dex==129 else 'RouteCastelia.exe'  if dex==570 else 'RouteMuseum.exe' if category==1 else 'RouteMonkey.exe'
     if sequel:
         runner='RouteOffice.exe' if office else fossil_runner(plan.exists())
+    if not sequel and plan.exists() and dex in (129,636,570):
+        require(step==int(fixture[2]), f'Unexpected gift advance {step}, expected {fixture[2]}')
+        runner='RouteBwGifts.exe'
     subprocess.run([LAB/runner,d.name,str(game.game_pid),str(template),str(step),'--gift5'],
-                   cwd=ROOT,env={**os.environ,'PATH':str(DIST)+os.pathsep+os.environ['PATH']},
-                   creationflags=subprocess.CREATE_NO_WINDOW,timeout=45,check=True)
+                   cwd=ROOT,env={**os.environ,'PATH':str(lab_runtime())+os.pathsep+os.environ['PATH']},
+                   creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS,timeout=45,check=True)
     checkpoints['after'] = game.snapshot(party_slot)
     trace = next((d/'test-profile').glob('*.log')).read_text('utf-8-sig').splitlines()
     member = list(map(int,checkpoints['after']['party'].split()))

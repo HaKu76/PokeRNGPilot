@@ -1,7 +1,9 @@
 ﻿param([string]$Exe='build/check-static4.exe',[string]$HeaderRoot='roms')
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
-$env:PATH="$pwd\dist;"+$env:PATH
+$native=python -B "$PSScriptRoot/nds_lab_storage.py" --native
+if($LASTEXITCODE -or !$native){throw 'Missing NDS lab runtime'}
+$env:PATH="$native;"+$env:PATH
 [Environment]::CurrentDirectory="$pwd"
 $a=[Reflection.Assembly]::LoadFile((Resolve-Path $Exe).Path)
 $f=[Reflection.BindingFlags]"Instance,NonPublic,Public"
@@ -517,6 +519,7 @@ function Test-GiftPrompts4 {
   if($daytime.Invoke($null,@($hour)) -ne ($hour -in 4,19)){throw "Incorrect TV time $hour"}
  }
  $siblings=@{}
+ $johtoFossils=@{}
  if($code.StartsWith('IP')){
   $readerType=$a.GetType('PartyReader')
   $reader=$readerType.GetConstructors($f)[0].Invoke((,$code))
@@ -689,7 +692,7 @@ function Test-GiftPrompts4 {
   $aide=$code.StartsWith('IP') -and $id -eq 175
   $height=if($aide){384}else{192}
   if(!$image -or "$code/$key" -ne $path -or $image.Width -ne 256 -or $image.Height -ne $height -or
-     !$offsets.ContainsKey($path) -or $offsets[$path] -ne $(if($id -in 144,145,146){(146-$id)*5}else{0})){throw "Wrong reference $path"}
+     !$offsets.ContainsKey($path) -or $offsets[$path] -ne $(if($category -eq 7 -and $id -in 144,145,146){(146-$id)*5}elseif($id -eq 244){5}else{0})){throw "Wrong reference $path"}
   $pixels=$topPixels.Invoke($null,(,$image))
   if($aide){
    $yes=$window.GetMethod('AideYes4',$sf)
@@ -704,7 +707,29 @@ function Test-GiftPrompts4 {
    }
    continue
   }
-  if($id -in 377,378,379,425,442,480,482,483,484,485,486,487,491,492,481,488,144,145,146){
+  if($code.StartsWith('IP')){
+   # These encounters use map/event checks instead of a dialogue.
+   if($id -in 483,484,487){
+    if($readerType.GetMethod('SinjohChoice',$f).Invoke($reader,(,[byte[]]::new(0x400000))) -eq $id){throw "Missing Sinjoh choice $path"}
+    if(!$check.Invoke($null,@($pixels,$pixels,$category,$id)) -or
+       $check.Invoke($null,@([int[]]::new(49152),$pixels,$category,$id))){throw "Invalid Sinjoh text $path"}
+    continue
+   }
+   $gate=switch($id){
+    {$_ -in 144,145,146,150,245} {'ReadyForJohtoLegend'}
+    {$_ -in 130,131} {'ReadyForSurfBattle'}
+    {$_ -in 74,100,109} {'ReadyForTrap'}
+    101 {'ReadyForElectrode'}
+    {$_ -in 243,244} {'TowerReleaseReady'}
+   }
+   if($gate){
+    $blank=[byte[]]::new(0x400000)
+    $arguments=if($id -in 101,243,244){,([object[]]@(,$blank))}else{,([object[]]@($blank,$id))}
+    if($readerType.GetMethod($gate,$f).Invoke($reader,$arguments)){throw "Unloaded map accepted $path"}
+    continue
+   }
+  }
+  if($id -in 377,378,379,425,442,480,482,483,484,485,486,487,491,492,481,488,144,145,146,143,185,249,250,382,383,384 -or ($category -eq 5 -and $id -in 380,381)){
    $cry=$window.GetMethod('Cry4',$sf)
    foreach($other in $cries.Values){
     if($id -in 144,145,146 -and $other.id -in 144,145,146){continue}
@@ -714,6 +739,17 @@ function Test-GiftPrompts4 {
    }
    $cries[$path]=@{id=$id;pixels=$pixels;path=$path}
    if(!$cry.Invoke($null,@($pixels,$pixels,[uint32]$id)) -or $cry.Invoke($null,@([int[]]::new(256*192),$pixels,[uint32]$id))){throw "Invalid cry $path"}
+   continue
+  }
+  # GiftPrompt4 checks both lines for Johto fossils, including the species on line one.
+  if($category -eq 1 -and $code.StartsWith('IP')){
+   $fixed=$window.GetMethod('SameRegion',$sf)
+   if(!$fixed.Invoke($null,@($pixels,$pixels,16,153,216,31,4)) -or
+      $fixed.Invoke($null,@([int[]]::new(49152),$pixels,16,153,216,31,4))){throw "Incorrect fossil dialogue $path"}
+   foreach($other in $johtoFossils.Keys){
+    if($fixed.Invoke($null,@($johtoFossils[$other],$pixels,16,153,216,31,4))){throw "Accepted wrong fossil $path $other"}
+   }
+   $johtoFossils[$id]=$pixels
    continue
   }
   if($category -eq 2 -and $code.StartsWith('IP') -and $id -eq 133){
@@ -753,7 +789,11 @@ try{
    foreach($i in 0..2){
     $target=495+3*$i
     $image=[Drawing.Image]::FromFile("$pwd\assets\guides\$code\static-0-0-$i-$target.png")
-    try{$actual=$match.Invoke($null,@($upper,$lower,$image))}finally{$image.Dispose()}
+    try{
+     $actual=$match.Invoke($null,@($upper,$lower,$image))
+     $image.SetResolution(144,144)
+     if($match.Invoke($null,@($upper,$lower,$image)) -ne $actual){throw "DPI changed BW answer $code $stage $target"}
+    }finally{$image.Dispose()}
     if($actual -ne ($target -eq $dex -and $stage -ne 'no')){throw "Wrong BW answer $code $stage $target"}
    }
   }

@@ -9,6 +9,7 @@ Live mode needs Windows, Pillow, dist, local ROMs and the documented early save.
 Add --pilot to test the real confirmation control, Slot 8 rollback and hit pause
 on the same hidden emulator. Keep all run evidence under build/nds-lab.
 """
+from nds_lab_storage import lab_runtime
 import argparse
 import ctypes as ct
 from ctypes import wintypes as win
@@ -144,7 +145,7 @@ def stage(directory, rom, battery, code, *, jit=False, link_runtime=False):
         target.parent.mkdir(parents=True, exist_ok=True)
         # Windows locks the same plugin image across simultaneous Qt runs.
         if link_runtime and item.parent == source:
-            target.hardlink_to(item)
+            target.hardlink_to(lab_runtime(True) / item.name)
         else:
             shutil.copyfile(item, target)
     (directory / f"{code}.sav").write_bytes(battery)
@@ -225,7 +226,7 @@ class Game:
                 if key.startswith("PRP_") and key != "PRP_NDS_LAB":
                     del env[key]
             (directory/'mac.txt').write_text('0009bf112233')
-            env['PATH']=str(DIST)+os.pathsep+env['PATH']
+            env['PATH']=str(lab_runtime())+os.pathsep+env['PATH']
             command=[launcher,directory.name,'0','0','0','--launch5']
         hidden = subprocess.STARTUPINFO()
         hidden.dwFlags |= subprocess.STARTF_USESHOWWINDOW
@@ -237,7 +238,8 @@ class Game:
         try:
             self.process = subprocess.Popen(command,
                                             cwd=ROOT if launcher else directory, env=env, startupinfo=hidden,
-                                            creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+                                            creationflags=subprocess.CREATE_NO_WINDOW | (
+                                                subprocess.BELOW_NORMAL_PRIORITY_CLASS))
         finally:
             ct.windll.kernel32.SetErrorMode(previous)
         try:
@@ -245,7 +247,8 @@ class Game:
             self.game_pid=self.process.pid
             if launcher:
                 (directory/'test.owned').touch()
-                for _ in range(500):
+                deadline=time.monotonic()+45
+                while time.monotonic()<deadline:
                     path=directory/'test.pid'
                     if path.exists() and path.stat().st_size:
                         self.game_pid=int(path.read_text())
@@ -255,7 +258,9 @@ class Game:
                         raise RuntimeError(log.read_text('utf-8-sig')[:550] if log.exists() else 'Launcher exited')
                     time.sleep(.02)
                 else:
-                    raise RuntimeError('Launcher timeout')
+                    boot=directory/'test-profile'/'boot.txt'
+                    details=boot.read_text('utf-8-sig')[-500:] if boot.exists() else 'no boot log'
+                    raise RuntimeError(f'Launcher timeout ({self.process.pid}): {details}')
         except BaseException:
             self.close()
             raise
@@ -279,7 +284,10 @@ class Game:
                     return False
             return True
 
-        for _ in range(100):
+        deadline=time.monotonic()+40
+        while time.monotonic()<deadline:
+            if self.process.poll() is not None:
+                raise RuntimeError(f'Isolated launcher exited with {self.process.returncode}')
             time.sleep(.1)
             self.user.EnumWindows(locate, 0)
             if self.window:
@@ -306,7 +314,10 @@ class Game:
         # Under concurrent lab boots the first frame can take several seconds.
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
-            require(self.process.poll() is None, "Test process exited")
+            status = self.process.poll()
+            if status is not None:
+                detail = error.read_text("utf8", errors="replace").strip() if error.is_file() else ""
+                raise RuntimeError(f"Test process exited during screenshot (0x{status & 0xffffffff:08X}) {detail}".rstrip())
             if error.exists():
                 message = error.read_text("utf8")
                 if message.strip() in ("PilotShot: emulator inactive", "PilotShot: no frame", "PilotShot: no console"):
@@ -449,8 +460,9 @@ def run_live(game, dex, expected, screens, output=None):
                 LAB / ("RoutePlan5.exe" if (game.directory/"expected.seed").exists() else "RouteBW.exe"),
                 game.directory.name, str(game.game_pid),
                 str(STARTERS[dex][0]), str(expected["pid_advances"]), "--starter5"
-            ], cwd=ROOT, env={**os.environ, "PATH": str(DIST) + os.pathsep + os.environ["PATH"]},
-                creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+            ], cwd=ROOT, env={**os.environ, "PATH": str(lab_runtime()) + os.pathsep + os.environ["PATH"]},
+                creationflags=subprocess.CREATE_NO_WINDOW | (
+                                                subprocess.BELOW_NORMAL_PRIORITY_CLASS))
         pickup(game, dex, expected, screens, checkpoints, runner)
     finally:
         if runner:
@@ -515,7 +527,7 @@ def main():
     elif args.save:
         parser.error("--save requires --live")
     scenes = json.loads(SCENES.read_text(encoding="utf-8"), object_pairs_hook=unique_items)
-    dll = ct.CDLL(str(DIST / "pilot_pf3.dll"))
+    dll = ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     count = 0
     for code in args.code or CODES:
         if args.live:

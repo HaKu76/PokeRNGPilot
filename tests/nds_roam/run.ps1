@@ -14,6 +14,9 @@ param(
  [switch]$Shiny,
  [switch]$StopFirst,
  [switch]$Replay,
+ [switch]$Planned,
+ [string]$Calibration,
+ [ValidateRange(0,1200)][int]$DoorTicks=0,
  [string]$Clock,
  [string]$Mac='0009bf112233'
 )
@@ -48,7 +51,10 @@ try{
  $env:TEST_RESUME=[string][int]$ExpectResume.IsPresent
  $env:TEST_SHINY=if($NonShiny){'4'}else{[string][int]$Shiny.IsPresent}
  $env:TEST_STOP=[string][int]$StopFirst.IsPresent
- python -B tests/nds_roam/route.py --code $Code @timeArgs --mac $Mac --handoff $Start --driver $driver --emulator $Emulator --timeout 600
+ $planArgs=@(if($Planned){'--planned'})
+ if($DoorTicks){$planArgs+=@('--door-ticks',$DoorTicks)}
+ if($Calibration){$planArgs+=@('--calibration',$Calibration)}
+ python -B tests/nds_roam/route.py --code $Code @timeArgs @planArgs --mac $Mac --handoff $Start --driver $driver --emulator $Emulator --timeout 600
  if($LASTEXITCODE){throw 'See driver.log in the evidence directory'}
 }finally{
  $env:PATH=$oldPath

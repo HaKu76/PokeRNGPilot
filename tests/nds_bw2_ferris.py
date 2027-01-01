@@ -1,10 +1,11 @@
 """Replay a measured Ferris wheel approach using the isolated BW2 lab."""
+from nds_lab_storage import lab_runtime
 import ctypes as ct
 import hashlib
 import json
 import time
 from nds_bw_checkpoint import rollback
-from nds_bw_route import ROOT, DIST, require
+from nds_bw_route import ROOT, require
 from nds_bw2_boot import plan
 from nds_bw2_birds import shiny_charm
 from nds_acceptance import verify_scene
@@ -23,7 +24,7 @@ def measure(game,output,checks,data):
             and received['frame']==before['frame']+2,'Unexpected trade partner or frame')
     code=game.code
     version=7+int(code[2]=='D')
-    dll=ct.CDLL(str(DIST/'pilot_pf3.dll'))
+    dll=ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     q=(ct.c_uint32*47)()
     initial=int(before['initial'],16)
     q[0],q[2],q[3],q[4],q[42]=version,category,index,initial,initial>>32
@@ -54,7 +55,7 @@ def select(directory, code, output, data, category, offer):
     q[6],q[41],q[7],q[45]=1,1,measured['trainer'],2*shiny_charm(code)
     q[20:26]=[31]*6
     out=(ct.c_uint32*11)()
-    dll=ct.CDLL(str(DIST/'pilot_pf3.dll'))
+    dll=ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     require(dll.dsGenerate(q,47,out,1)==1,'No Ferris wheel template')
     frame=measured['frame']
     require(frame>=out[0], 'Impossible initial frame')
@@ -92,7 +93,19 @@ def ride(game, guide_dir, output):
     with MuseumSteps(game) as controls:
         disable_gear(controls,guide_dir)
         controls.tap(1,550)
-        controls.tap(64,25)
+        if output.name=='planned':
+            # The NPC advances twice around tick 24 after Up. Start watching
+            # before that boundary and enter dialogue on the selected state.
+            goal=controls.target()
+            controls.tap(64,21)
+            for _ in range(12):
+                if controls.pid_frame()>=goal:
+                    break
+                controls.step(1)
+            frame=controls.pid_frame()
+            require(frame==goal,f'Missed Ferris dialogue at {frame}, expected {goal}')
+        else:
+            controls.tap(64,25)
         party=False
         for i in range(60):
             controls.tap(1,100)
@@ -122,8 +135,19 @@ def retry(game, output, before):
     def pickup():
         with MuseumSteps(game) as controls:
             controls.tap(1,120)
-            controls.shot().save(output/'waiting.png')
-            controls.tap(1,240)
+            page=controls.shot()
+            for extra in range(3):
+                require(game.snapshot(1)==before,'Exchange advanced before the final page')
+                page.save(output/'waiting.png')
+                (game.directory/'exchange.pages').write_text(str(extra))
+                controls.tap(1,240)
+                next_page=controls.shot()
+                if (game.snapshot(1)!=before or
+                    sum(next_page.crop((12,6,220,36)).convert('L').histogram()[225:])<=4200 or
+                    next_page.crop((12,6,220,36)).tobytes()==page.crop((12,6,220,36)).tobytes()):
+                    break
+                page.save(output/f'previous-{extra}.png')
+                page=next_page
         deadline=time.monotonic()+30
         while time.monotonic()<deadline:
             candidate=game.snapshot(1)
@@ -134,5 +158,5 @@ def retry(game, output, before):
         raise RuntimeError('Exchange did not replace first member')
     checkpoints=dict(before=before)
     rollback(game,confirm,checkpoints,pickup=pickup)
-    (output/'checkpoints.json').write_text(json.dumps(checkpoints,indent=2))
+    checkpoints['earlier_pages']=int((game.directory/'exchange.pages').read_text())
     return checkpoints

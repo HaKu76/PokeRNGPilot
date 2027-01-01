@@ -4,7 +4,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/..").Path
 $previousPath = $env:PATH
 try {
-    $env:PATH = "$root/dist;$previousPath"
+    $native=python -B "$PSScriptRoot/nds_lab_storage.py" --native
+    if($LASTEXITCODE -or !$native){throw 'Missing NDS lab runtime'}
+    $env:PATH = "$native;$previousPath"
     $app = [Reflection.Assembly]::LoadFile("$root/build/nds-lab/RouteIv5.exe")
     $method = $app.GetType('Pilot+FieldWindow', $true).GetMethod('MatchingIvFrame5', [Reflection.BindingFlags]'Static,NonPublic')
     $routes = Get-Content -LiteralPath "$root/tests/nds-routes.json" -Encoding utf8 -Raw | ConvertFrom-Json

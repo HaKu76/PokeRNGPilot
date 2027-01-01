@@ -4,9 +4,46 @@ import os
 import shutil
 import sys
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1] / "build" / "nds-lab"
+DIST = LAB.parents[1] / "dist"
+
+
+@lru_cache(None)
+def lab_runtime(melon=False):
+    """Publish immutable snapshots. Never load or hardlink a DLL from dist."""
+    source = DIST / "melonDS" if melon else DIST
+    files = sorted(source.glob("*.dll")) if melon else [
+        source / "pilot_pf3.dll", source / "pilot_desktop.dll"]
+    if not files:
+        raise FileNotFoundError(source)
+    hashes = {p.name: digest(p) for p in files}
+    key = hashlib.sha256(repr(hashes).encode()).hexdigest()
+    cache = LAB / "runtime"
+    cache.mkdir(parents=True, exist_ok=True)
+    target = cache / key
+    if not target.exists():
+        if shutil.disk_usage(cache).free < 8 * 1024**3 + sum(p.stat().st_size for p in files):
+            raise OSError("Insufficient free space for NDS runtime")
+        with tempfile.TemporaryDirectory(dir=cache) as tmp:
+            staging = Path(tmp) / "files"
+            staging.mkdir()
+            for p in files:
+                shutil.copyfile(p, staging / p.name)
+                if digest(staging / p.name) != hashes[p.name]:
+                    raise OSError(f"Runtime changed during copy: {p.name}")
+            try:
+                staging.rename(target)
+            except OSError:
+                if not target.is_dir():
+                    raise
+    for p in files:
+        copy = target / p.name
+        if copy.samefile(p) or digest(copy) != hashes[p.name]:
+            raise ValueError(f"Invalid lab runtime: {copy}")
+    return target
 
 
 def digest(path):
@@ -79,4 +116,9 @@ def stage_rom(source, target, *, trial_bytes=0):
 
 
 if __name__ == "__main__":
-    stage_rom(*sys.argv[1:])
+    if sys.argv[1:] == ["--native"]:
+        print(lab_runtime())
+    elif sys.argv[1:] == ["--runtime"]:
+        print(os.pathsep.join(map(str, (lab_runtime(), lab_runtime(True)))))
+    else:
+        stage_rom(*sys.argv[1:])

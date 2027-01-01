@@ -22,11 +22,12 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from nds_bw_route import ROOT, Game, find_rom, load, match, own_test_process, require, stage
-from nds_roam.evidence import DEX, SAVE, battery, match_record
+from nds_roam.evidence import DEX, SAVE, battery, match_record, party_word, replay
 
 LAB = ROOT / "build/nds-lab/black-roam"
 GUIDES = ROOT / "assets/guides"
-HIDDEN = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
+HIDDEN = subprocess.CREATE_NO_WINDOW | (subprocess.NORMAL_PRIORITY_CLASS if
+    os.getenv('PRP_LAB_SERIAL')=='1' else subprocess.BELOW_NORMAL_PRIORITY_CLASS)
 DEFAULT_MAC = "0009bf112233"
 
 
@@ -66,6 +67,29 @@ class RouteGame(Game):
         self.hidden = subprocess.STARTUPINFO()
         self.hidden.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         self.hidden.wShowWindow = 0
+        if args.planned:
+            from nds_bw2_boot import plan
+            routes=json.loads((ROOT/'tests/nds-routes.json').read_text('utf8'))
+            dex=DEX[self.code]
+            key=f'{self.code}/static-0-6-{dex-641}-{dex}'
+            item=routes[key]
+            if args.calibration:
+                folder=LAB/args.calibration
+                require(folder.resolve().parent==LAB.resolve() and folder.name.startswith('evidence-'+self.code+'-'),
+                        'Expected prior evidence for this ROM')
+                raw={name:json.loads((folder/(name+'.json')).read_text()) for name in ('door','caught')}
+                raw['trace']=(folder/'driver.log').read_text('utf-8-sig').splitlines()
+                _,calibrated=replay(ct.CDLL(str(ROOT/'dist/pilot_pf3.dll')),self.code,raw)
+                require(all(calibrated[k]==item[k] for k in ('initial_seed','tid','sid','party_ivs')),
+                        'Calibration differs from launch profile')
+                item=calibrated
+            self.planned_target=(item['target_frame'],item['pid'],item['party_ivs'])
+            hardware=next(v['launch']['hardware'] for k,v in routes.items()
+                          if k.startswith(self.code+'/') and 'launch' in v)
+            plan(directory,self.code,6,dex-641,dex,day='2026-02-01',hardware=hardware,
+                 item=dict(item,pid_advances=item['pid_advances']+item['offset']))
+            super().__init__(directory,args.code,26,launcher=LAB.parent/'RouteRoamPlan.exe')
+            return
         self.user = ct.windll.user32
         self.job = self.window = None
         previous = ct.windll.kernel32.SetErrorMode(0x8003)
@@ -86,7 +110,7 @@ class RouteGame(Game):
         require(self.owns(self.window) and not self.user.IsWindowVisible(self.window), "Lost test process")
         output = subprocess.check_output([
             "powershell.exe", "-NoProfile", "-File", HERE / "snapshot.ps1",
-            "-GameId", str(self.process.pid), "-Code", self.code, "-RunDirectory", self.directory],
+            "-GameId", str(self.game_pid), "-Code", self.code, "-RunDirectory", self.directory],
             cwd=ROOT, timeout=15, creationflags=HIDDEN)
         return json.loads(output)
 
@@ -111,7 +135,7 @@ class RouteGame(Game):
         require(self.owns(self.window) and not self.user.IsWindowVisible(self.window), "Lost test process")
         request = self.directory / "test.pause"
         request.touch(exist_ok=False)
-        with mmap.mmap(-1, 8203 * 8, tagname=f"PokeRNGPilot.NDS.{self.process.pid}", access=mmap.ACCESS_READ) as view:
+        with mmap.mmap(-1, 8203 * 8, tagname=f"PokeRNGPilot.NDS.{self.game_pid}", access=mmap.ACCESS_READ) as view:
             for _ in range(120):
                 time.sleep(.025)
                 tick = struct.unpack_from("<Q", view, 8)[0]
@@ -149,6 +173,16 @@ class RouteGame(Game):
                 raise TimeoutError(prompt)
             time.sleep(.4)
             self.shot().save(output / f"{prompt}.png")
+            if not skip and self.door_ticks:
+                from nds_bw_museum_steps import MuseumSteps
+                with MuseumSteps(self) as controls:
+                    controls.tap(1,self.door_ticks)
+                    room=load(GUIDES/self.code/'roam-door.png')
+                    shot=controls.shot()
+                    shot.save(output/'entry.png')
+                    require(match(shot,room,(59,19,178,107),12),'Door not ready after C-Gear')
+                    controls.stay_paused=True
+                return
             self.press(75 if skip else 74)
             time.sleep(.25)
         room = load(GUIDES / self.code / "roam-door.png")
@@ -164,14 +198,16 @@ class RouteGame(Game):
         self.wait(prompt, 500)
 
     def handoff(self, args, output):
-        if not args.running:
+        if not args.running and not self.door_ticks:
             self.pause()
         phase = args.handoff
         state = self.record(phase, output)
         require(state["spot"] == (344 if phase == "door" else 337) and state["event"] == 2
                 and state["roam"] == ["roam 0"], "Unexpected starting point")
-        ready = dict(pid=self.process.pid, hwnd=self.window.value, code=self.code,
+        ready = dict(pid=self.game_pid, hwnd=self.window.value, code=self.code,
                      directory=str(self.directory), phase=phase, running=args.running)
+        if self.door_ticks:
+            ready["door_ticks"]=self.door_ticks
         (self.directory / "ready.json").write_text(json.dumps(ready))
         log("READY", ready)
         if args.driver:
@@ -183,6 +219,11 @@ class RouteGame(Game):
                     result=verify(self.code,self.record("caught",output),output)
                     require(f"PASS restored {state['seed']} measured={result['frame']}" in
                             (output/'driver.log').read_text('utf-8-sig'),'Unexpected replay')
+                    if args.planned:
+                        iv=party_word(result['ivs'])
+                        actual=(result['frame'],result['pid'],iv)
+                        require(actual==self.planned_target,
+                                f'Planned roamer {self.planned_target}, observed {actual}')
             finally:
                 trace = output / "driver.log"
                 if trace.exists():
@@ -251,7 +292,17 @@ def main():
     cli.add_argument("--running", action="store_true")
     cli.add_argument("--driver", type=Path)
     cli.add_argument("--timeout", type=int, default=240)
+    cli.add_argument('--planned',action='store_true')
+    cli.add_argument('--calibration')
+    cli.add_argument('--door-ticks',type=int,default=0)
     args = cli.parse_args()
+    if args.door_ticks and (not args.planned or not 300<=args.door_ticks<=1200):
+        cli.error('Expected 300 to 1200 simulated frames after C-Gear in a planned launch')
+    if args.calibration and not args.planned:
+        cli.error('Calibration requires planned launch')
+    if args.planned and (args.running or args.handoff!='door' or not args.driver or args.clock or
+                         args.mac!=DEFAULT_MAC or args.second!=26 or os.getenv('TEST_REPLAY')!='1'):
+        cli.error('Planned Route 7 requires a paused door replay with the measured profile')
     if not args.handoff and (args.running or args.driver):
         cli.error("--running and --driver need --handoff")
     data = battery(args.save)
@@ -269,10 +320,15 @@ def main():
         cfg = d / "melonDS.toml"
         cfg.write_text(cfg.read_text(encoding="utf8").replace("B = 75", "B = 75\nX = 88\nHK_FrameStep = 79"), encoding="utf8")
         game = RouteGame(d, args)
+        game.door_ticks=args.door_ticks
         try:
             run(game, args, output)
         finally:
             game.close()
+            if args.planned:
+                for name in ['test.boot','test-profile/boot.txt','expected.plan']:
+                    if (d/name).is_file():
+                        shutil.copyfile(d/name,output/Path(name).name)
             for name in ["frames.tsv", "test.error", "ready.json"]:
                 if (d / name).is_file():
                     shutil.copyfile(d / name, output / name)

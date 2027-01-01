@@ -13,8 +13,11 @@ class MuseumSteps:
 
     def __init__(self, game):
         self.game = game
-        require(game.directory.resolve().parent == LAB.resolve() and
-                game.directory.name.startswith(('bw2-museum-','bw2-overlook-','bw2-road-','bw2-office-','bw2-fungus-')),
+        folder=game.directory.resolve()
+        roam=(folder.parent==LAB.resolve()/'black-roam' and folder.name.startswith(('IRA','IRB'))
+              and folder.name.startswith(game.code+'-') and (folder/'expected.plan').is_file())
+        require(roam or folder.parent == LAB.resolve() and
+                game.directory.name.startswith(('bw2-museum-','bw2-overlook-','bw2-road-','bw2-office-','bw2-fungus-','bw2-bridge-','bw2-castelia-')),
                 "Expected an isolated NDS test fixture")
         self.check()
         self.owner = secrets.randbelow(0xffffff) + 1

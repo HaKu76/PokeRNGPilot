@@ -135,7 +135,19 @@ public partial class Pilot {
      if(roamActual<0||roamActual==goal||rail.Index!=2||!status.Text.Contains("未命中")||
         !run.Enabled||r.Player!=344||ds.Seed!=entry)throw new IOException("Miss or restore not verified");
      Console.WriteLine("PASS restored {0:X16} measured={1}",entry,roamActual);
-     targets.Enqueue(roamActual+"/1");
+     int retry=roamActual;
+     string boot=Path.Combine(root,"boot.txt");
+     if(File.Exists(boot)){
+      using(var stream=new FileStream(boot,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
+      using(var reader=new StreamReader(stream)){
+       string line,last=null;
+       while((line=reader.ReadLine())!=null)last=line;
+       if(last==null)throw new IOException("Missing planned frame");
+       retry=int.Parse(last.Split(' ')[4]);
+      }
+      if(retry!=roamActual)throw new IOException("Missed planned frame "+retry+", measured "+roamActual);
+     }
+     targets.Enqueue(retry+"/1");
      replay=false;
      continue;
     }

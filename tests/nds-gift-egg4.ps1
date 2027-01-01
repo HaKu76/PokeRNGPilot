@@ -11,7 +11,9 @@ try {
     $runner = Join-Path $dir 'Test.exe'
     & "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /r:System.IO.Compression.dll /target:exe /platform:x64 /main:Pilot "/out:$runner" tests\NdsGiftEgg4.cs $files
     if ($LASTEXITCODE) { throw 'Could not compile the Gen IV egg test' }
-    $env:PATH = "$root/dist;$env:PATH"
+    $native=python -B "$PSScriptRoot/nds_lab_storage.py" --native
+    if($LASTEXITCODE -or !$native){throw 'Missing NDS lab runtime'}
+    $env:PATH = "$native;$env:PATH"
     & $runner
     if ($LASTEXITCODE) { throw 'Gen IV egg test failed' }
 } finally {

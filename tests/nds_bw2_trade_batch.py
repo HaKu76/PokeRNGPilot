@@ -1,4 +1,5 @@
 """Serial, resumable private B2/W2 Ferris wheel trials. Run disk_usage first."""
+from nds_lab_storage import lab_runtime
 import argparse
 import ctypes as ct
 import json
@@ -6,12 +7,12 @@ import os
 import shutil
 from PIL import Image
 from nds_acceptance import default_offsets, verify_generation
-from nds_bw2_field import CODES, ROOT, DIST, LAB, trial, field_directory, require
+from nds_bw2_field import CODES, ROOT, LAB, trial, field_directory, require
 
 
 def references(codes,categories,indices):
     """Install only measured zero offsets with matching native screenshots."""
-    dll=ct.CDLL(str(DIST/'pilot_pf3.dll'))
+    dll=ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     source=ROOT/'src/DsField.cs'
     original=source.read_bytes()
     offsets=default_offsets()
@@ -74,7 +75,8 @@ def run(codes, categories, indices, planned):
                 if not planned and measured.exists():
                     continue
                 if planned:
-                    if not measured.exists() or checkpoint.exists() and 'after' in json.loads(checkpoint.read_text()):
+                    require(measured.is_file(), 'Missing measurement for '+prefix)
+                    if checkpoint.exists() and 'after' in json.loads(checkpoint.read_text()):
                         continue
                     key=json.loads(measured.read_text())['key']
                     require(key.startswith(prefix) and (ROOT/'assets/guides'/(key+'.png')).is_file(),

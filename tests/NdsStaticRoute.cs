@@ -24,7 +24,8 @@ public partial class Pilot {
     throw new ArgumentException("Expected fixture, Delay, slot and frame");
    Control.CheckForIllegalCrossThreadCalls=true;
    Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
-   string lab=Path.GetFullPath(@"build\nds-lab"),dir=Path.Combine(lab,args[0]);
+   bool roamBoot=launch5&&System.Text.RegularExpressions.Regex.IsMatch(args[0],@"^IR[AB][JODFIS]-[a-z0-9_]+$");
+   string lab=Path.GetFullPath(roamBoot?@"build\nds-lab\black-roam":@"build\nds-lab"),dir=Path.Combine(lab,args[0]);
    if(Path.GetDirectoryName(Path.GetFullPath(dir))!=lab)throw new ArgumentException("Bad fixture path");
    root=Path.Combine(dir,"test-profile");
    Directory.CreateDirectory(root);
@@ -40,7 +41,7 @@ public partial class Pilot {
    string version=code+"-"+header[30];
    bool panelOnly=args.Length==5&&!starter5&&!gift4&&!shinyJohto;
    if(!File.Exists(sav)||new FileInfo(sav).Length!=524288||
-      (starter5?!args[0].StartsWith("bw2-")||!code.StartsWith("IR"):
+      (starter5?!(roamBoot?args[0].StartsWith(code+"-"):args[0].StartsWith("bw2-"))||!code.StartsWith("IR"):
        gift4?args[0]!=GiftFolder(int.Parse(args[2]),version)||!version.StartsWith("CPU")&&!version.StartsWith("APA")&&!version.StartsWith("ADA")&&!version.StartsWith("IP"):
        panelOnly?args[0]!="panel-"+version:Environment.GetEnvironmentVariable("PRP_LAB_DOOR")=="1"?args[0]!="door-"+version:args[0]!=version&&args[0]!="route-"+version))
     throw new InvalidDataException("Wrong game/save");
@@ -418,6 +419,15 @@ public partial class Pilot {
       if(gift){
        Rejected(RouteEgg5?"No cursor":"previous gift page");
        TapLab(RouteEgg5?6:castelia?7:0);Frames(fossil?60:120);
+       if(ferris){
+        int pages=int.Parse(File.ReadAllText(Path.Combine(dir,"exchange.pages")));
+        if(pages<0||pages>2)throw new IOException("Unexpected exchange page count");
+        for(int page=0;page<pages;page++){
+         if(!ds.Read()||Distance(DsGoal())!=0)throw new IOException("Exchange Seed changed");
+         Rejected("earlier exchange text");
+         TapLab(0);Frames(240);
+        }
+       }
        if(fossil){
         var sample=ReadUpper(child,null);
         while(!sample.IsCompleted)Pump(5);
@@ -484,6 +494,9 @@ public partial class Pilot {
       return;
      }
      uint extra=Environment.GetEnvironmentVariable("PRP_FIELD_WAIT")=="1"?6u:0u;
+     if(version<=6&&slot>=0&&slot<=3&&Environment.GetEnvironmentVariable("PRP_FIELD_CATEGORY")=="3"&&
+        Environment.GetEnvironmentVariable("PRP_DREAM_WAIT")!=null)
+      extra=uint.Parse(Environment.GetEnvironmentVariable("PRP_DREAM_WAIT"));
      bool lake=version>=7&&slot>=12&&slot<=14&&Environment.GetEnvironmentVariable("PRP_FIELD_CATEGORY")=="4";
      bool whiteRoad=version==8&&slot==12&&!lake;
      if(whiteRoad||version==8&&(slot>=14||bay||fungus||chamber||lake)){charm.Checked=true;}

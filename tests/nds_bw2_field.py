@@ -20,6 +20,7 @@ Lake guardians: enter maps 1480, 1481 and 1482 with DDXDDDAAA, stairsXDDDAAA
 and DDXDDDAAA respectively. Then use slots 480, 481, 482 with UUAAXDDDAAA,
 DDAAXDDDAAA and LLAAXDDDAAA. Build RouteLakesConfirm for the final cry.
 """
+from nds_lab_storage import lab_runtime
 import argparse
 import ctypes as ct
 import hashlib
@@ -31,7 +32,7 @@ from pathlib import Path
 import tempfile
 import time
 
-from nds_bw_route import ROOT, LAB, DIST, Game, stage, match, load, require
+from nds_bw_route import ROOT, LAB, Game, stage, match, load, require
 from nds_bw2_route import CODES, rom_for
 from nds_bw2_birds import BIRDS, gate, boot_date, positioned, shiny_charm
 import nds_bw2_jelly as relic
@@ -160,7 +161,7 @@ def plan_field(d, code, slot, day, output):
             and expected['button'] == 'A' and expected['input_frame'] == expected['target_frame'],
             "Unsupported preselected battle parameters")
     row = (code, int(code.endswith('J')), category, slot, dex, level, 0, 0)
-    verify_scene(ct.CDLL(str(DIST/'pilot_pf3.dll')), 7+int(code[2]=='D'), row, expected,
+    verify_scene(ct.CDLL(str(lab_runtime() / "pilot_pf3.dll")), 7+int(code[2]=='D'), row, expected,
                  ROOT/'assets/guides'/code/(scene+'.png'))
     for name in ('expected.seed', 'expected.clock', 'expected.slot', 'expected.plan'):
         shutil.copyfile(d/name, output/name)
@@ -181,7 +182,7 @@ def check_field_boot(game, output, selected):
     require(selection.split()[1] == selected['clock'] and
             hardware[1:] == (d/'expected.plan').read_text().splitlines()[:2],
             "Launcher clock, Timer0 or hardware differs from plan")
-    check_launch5(ct.CDLL(str(DIST/'pilot_pf3.dll')), game.code, 7+int(game.code[2]=='D'),
+    check_launch5(ct.CDLL(str(lab_runtime() / "pilot_pf3.dll")), game.code, 7+int(game.code[2]=='D'),
                   dict(selected, launch=launch))
     (output/'launch.json').write_text(json.dumps(launch, indent=2), encoding='utf8')
     return launch
@@ -270,7 +271,7 @@ def drive(game, output, probe, target, slot=None, launch=None):
     q[0],q[2],q[3],q[4],q[42] = 7+int(code[2]=='D'),category,slot & 0xffff,initial,initial>>32
     q[6],q[41],q[7],q[45] = 8192,1,before['trainer'],2*shiny_charm(code)
     q[20:26] = [31]*6
-    dll=ct.CDLL(str(DIST/'pilot_pf3.dll'))
+    dll=ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     out=(ct.c_uint32*(11*8192))()
     count=dll.dsGenerate(q,47,out,8192)
     step=before['frame']-out[0]
@@ -291,13 +292,13 @@ def drive(game, output, probe, target, slot=None, launch=None):
     if target is not None:
         require(code.startswith('IRD') and before['frame'] < target < before['frame'] + 1000,
                 'Expected a future White 2 target')
-    env=dict(os.environ,PATH=str(DIST)+os.pathsep+os.environ['PATH'],PRP_FIELD_CATEGORY=str(category),
+    env=dict(os.environ,PATH=str(lab_runtime())+os.pathsep+os.environ['PATH'],PRP_FIELD_CATEGORY=str(category),
              PRP_DESERT_PROBE=str(int(probe)),PRP_FIELD_SITE='1',PRP_FIELD_WAIT='0',
              PRP_ROAD_TARGET=str(target or 0))
     try:
         subprocess.run([LAB/runner,d.name,str(game.game_pid),
                         str(slot),str(step),'--starter5'],cwd=ROOT,env=env,
-                       creationflags=subprocess.CREATE_NO_WINDOW,timeout=80,check=True)
+                       creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS,timeout=80,check=True)
     finally:
         log = next((d/'test-profile').glob('*.log')).read_text('utf-8-sig')
         (output/('probe.log' if probe else 'battle.log')).write_text(log,encoding='utf8')
@@ -437,14 +438,14 @@ def confirm_trade(game,output,data):
     q[6],q[41],q[7],q[45]=1,1,before['trainer'],2*shiny_charm(code)
     q[20:26]=[31]*6
     out=(ct.c_uint32*11)()
-    require(ct.CDLL(str(DIST/'pilot_pf3.dll')).dsGenerate(q,47,out,1)==1,'Missing trade template')
+    require(ct.CDLL(str(lab_runtime() / "pilot_pf3.dll")).dsGenerate(q,47,out,1)==1,'Missing trade template')
     step=before['frame']-out[0]
 
     (d/'revival.scene').write_text(f'{code}/static-{int(code.endswith("J"))}-{category}-{offer}-{out[2]}')
     try:
         subprocess.run([LAB/('RouteFerrisAlt.exe' if os.environ.get('PRP_FERRIS_ALT')=='1' else 'RouteFerris.exe'),d.name,str(game.game_pid),str(offer),str(step),'--gift5'],
-                       cwd=ROOT,env=dict(os.environ,PATH=str(DIST)+os.pathsep+os.environ['PATH']),
-                       creationflags=subprocess.CREATE_NO_WINDOW,timeout=80,check=True)
+                       cwd=ROOT,env=dict(os.environ,PATH=str(lab_runtime())+os.pathsep+os.environ['PATH']),
+                       creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS,timeout=80,check=True)
     finally:
         log=next((d/'test-profile').glob('*.log')).read_text('utf-8-sig')
         (output/'exchange.log').write_text(log,encoding='utf8')
@@ -566,13 +567,17 @@ def trial(code, keys, bird=False, mode=None, target=None, slot=None, planned=Fal
                             and reached['seed']==selected['seed_at_input'],'Missed preselected exchange')
                 checks=ferris.retry(game,output,reached)
                 if not planned:
+                    (output/'checkpoints.json').write_text(json.dumps(checks,indent=2))
                     ferris.measure(game,output,checks,data)
                     return
                 confirm_trade(game,output,data)
                 checks['after']=game.snapshot(1)
                 require(checks['after']['party']==checks['cancelled']['party'] and
                         checks['after']['frame']==reached['frame']+2,'Exchange replay mismatch')
-                (output/'checkpoints.json').write_text(json.dumps(checks,indent=2))
+                # A collector may be running while the next trade finishes.
+                staging=output/'checkpoints.json.tmp'
+                staging.write_text(json.dumps(checks,indent=2))
+                staging.replace(output/'checkpoints.json')
                 return
             if (slot in mushrooms.GATES or slot in FIELD_LEGENDS or slot in (16,17)) and mode:
                 from nds_bw_museum import disable_gear

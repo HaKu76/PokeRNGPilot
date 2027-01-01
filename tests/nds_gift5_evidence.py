@@ -1,4 +1,5 @@
 """Offline negative evidence tests for Black and White gifts."""
+from nds_lab_storage import lab_runtime
 import json
 import ctypes as ct
 from copy import deepcopy
@@ -8,7 +9,7 @@ from nds_acceptance import ROOT, ROUTES, check_gift5, check_launch5
 
 def main():
     checked = 0
-    dll = ct.CDLL(str(ROOT/'dist/pilot_pf3.dll'))
+    dll = ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     launches = 0
     for key, route in json.loads(ROUTES.read_text('utf8')).items():
         if not key.startswith(('IRB', 'IRA')) or (key.split('-')[2] != '1' and

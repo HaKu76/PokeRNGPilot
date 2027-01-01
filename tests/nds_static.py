@@ -1,6 +1,7 @@
 """Inventory installed ROM revisions and check the actual desktop static generator.
 This checks calculator coverage only, never claims emulator verification.
 """
+from nds_lab_storage import lab_runtime
 import csv
 import ctypes as ct
 from pathlib import Path
@@ -60,7 +61,7 @@ def pearl_capture(dll, template, seed, pid, party):
 
 
 if __name__ == "__main__":
-    dll = ct.CDLL(str(ROOT / "dist/pilot_pf3.dll"))
+    dll = ct.CDLL(str(lab_runtime() / "pilot_pf3.dll"))
     versions = inventory()
     pearl_capture(dll, 0, 0x040A029D, 0x3885A77D, 967462425)
     pearl_capture(dll, 1, 0x040A0291, 0x18E69231, 629360692)

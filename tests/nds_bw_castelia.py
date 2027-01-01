@@ -1,4 +1,5 @@
 """Check the Castelia event and both sides of the entrance in each BW ROM."""
+from nds_lab_storage import lab_runtime
 import base64
 import binascii
 import ctypes
@@ -8,7 +9,7 @@ import subprocess
 from ndspy.narc import NARC
 from ndspy.rom import NintendoDSRom
 
-from nds_bw_route import CODES, ROOT, DIST, find_rom, require
+from nds_bw_route import CODES, ROOT, find_rom, require
 from nds_acceptance import verify_generation
 from nds_haku import bw_haku
 
@@ -78,7 +79,7 @@ if __name__ == '__main__':
                   initial_seed='8784E506C1583342', seed_at_input='7264EA503AED9353',
                   pid_advances=274, iv_frame=0, memory_link=0, shiny_charm=0,
                   level=10, pid='6E8568B0', party_ivs=319731937)
-    print(verify_generation(ctypes.CDLL(str(DIST/'pilot_pf3.dll')), 5,
+    print(verify_generation(ctypes.CDLL(str(lab_runtime() / "pilot_pf3.dll")), 5,
                             (0,0,2,10,570,10,0,0), sample))
     for code in sorted(CODES):
         check(code)
