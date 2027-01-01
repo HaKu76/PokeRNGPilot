@@ -452,7 +452,8 @@ local function birdTarget(b)
  b.fieldGap,b.fieldRetries=nil,nil
  press,desiredPid,desiredIvs=row[1],row[2],row[3]
  b.last,b.edge,b.fire,b.corrected=nil,nil,nil,nil
- b.readerRetry,b.readerLead=nil,nil
+ b.readerRetry,b.readerLead,b.lastExit,b.readerFine=nil,nil,nil,nil
+ b.summaryTried,b.summaryRetry=nil,nil
 end
 local function checkTeam(base)
  if not base then return false end
@@ -571,7 +572,7 @@ local function measure(trainer)
 end
 local readerSpecies={[175]=true,[179]=true,[212]=true}
 local function coloRoute(dex) return code=="GC6J" or (code=="GC6E" and not readerSpecies[dex]) end
-local readerLimit=2000000
+local readerLimit=10000000
 local stairs={[241]=true,[227]=true,[214]=true,[198]=true,[205]=true,[207]=true,[215]=true,[221]=true,[234]=true}
 local function walkDuration(polls) return (polls*6+2)//5 end
 local talkInPlace={[156]=true,[192]=true,[225]=true,[245]=true}
@@ -759,6 +760,7 @@ function onStateSaved()
  if phase~=1 then return end
  if capture then steps=0 if stopAfterSave then stopAfterSave=false restore() return end end
  if saving then
+  if bird then bird.listSeed=nil end
   near,saving,poll,nearTries=saving,nil,0,0
   if stopAfterSave then stopAfterSave=false restore() return end
  end
@@ -912,7 +914,7 @@ local function advanceBird(seed,trainer)
  if phase==3 then
   remaining=distance(seed,press)
   local scene=fieldScene(desiredSpecies,u32(map[1]-0x178))
-  if trainer~=b.owner or scene~=b.scene or (not rematch and steps>2000000) then restore() return end
+  if trainer~=b.owner or scene~=b.scene or (not rematch and not ereader and steps>2000000) then restore() return end
   b.idle=b.idleSeed==seed and (b.idle or 0)+1 or 0
   b.idleSeed=seed
   if b.idle>(dun and 240 or 1200) then
@@ -925,26 +927,54 @@ local function advanceBird(seed,trainer)
   end
   if ereader then
    -- Setup varies with the room animation. Re-use the measured delay
-   -- from B to the enemy trainer ID; five calls per Snag List update.
-   local lead=b.readerLead or b.readerDelay or 531
+   -- from B to the enemy trainer ID. Measure the active list cadence.
+   if b.listSeed and seed~=b.listSeed then
+    local delta=distance(b.listSeed,seed)
+    if delta>0 and delta<=1024 then
+     b.readerStep=delta
+     b.readerPeak=math.max(b.readerPeak or 0,delta)
+    end
+   end
+   b.listSeed=seed
+   local burst=(b.readerPeak or 0)>32 and b.readerPeak or 0
+   local tail=burst>0 and (b.readerTail or 14750) or 0
+   local lead=b.readerLead or b.readerDelay or (tail>0 and tail+300 or 531)
    while remaining<lead or remaining>readerLimit do
     if not b.rows[b.index+1] then near=nil finishBird(b) return end
     b.index=b.index+1
     birdTarget(b)
+    b.noFine=nil
     remaining=distance(seed,press)
    end
-   if remaining>1800 then near=nil return end
+   -- Keep the checkpoint ahead of the largest exit lead, but avoid
+   -- replaying another 900 calls on every calibration attempt.
+   if remaining>tail+900+8*burst then near=nil return end
    if not near then
     saving=rollback..".near.sav"
     phase,steps=1,0
     SaveState(false,saving)
     return
    end
-   if remaining>lead+4 and (b.readerLead or b.readerDelay or remaining~=543) then return end
+   -- Leave enough for Summary entry without spending hundreds of
+   -- extra calls at its much slower cadence.
+   -- Start with the lead Summary while the checkpoint still has room.
+   local fine=not b.summaryTried and not b.noFine and remaining>=lead+60
+   if fine and remaining>lead+105+2*burst then return end
+   if not fine then b.menu,b.closeAt,b.readerGap=nil,nil,nil end
+   if not fine and remaining>=lead+(b.readerStep or 5) and (b.readerLead or b.readerDelay or remaining~=543) then return end
+   b.readerFine=fine
+   if fine then
+    b.menu,b.slowSeed,b.cadence,b.summaryFire,b.closeAt=nil,nil,nil,nil,nil
+    b.summaryTried=true
+    b.readerExit=seed
+    -- The shared Summary routine presses B twelve calls before its target.
+    local initialExit=burst>0 and desiredSpecies==175 and 422 or 423
+    b.readerGap=(b.summaryDelay or initialExit)-12
+   end
    -- Adjacent lock frames often map to the same PID. Do not repeat the
    -- same B input after restoring the near checkpoint.
    if b.lastExit and (seed==b.lastExit or distance(seed,b.lastExit)<1800) then return end
-   b.lastExit=seed
+   if not fine then b.lastExit=seed end
    b.prior={}
    for i=0,5 do b.prior[i]=u32(map[3]+i*stride) end
    PressButton("B")
@@ -1129,22 +1159,18 @@ local function advanceBird(seed,trainer)
   end
   if b.last~=seed then b.edge,b.last=poll,seed end
  elseif phase==6 then
-  if ereader then
-   local scene=u32(map[1]-0x178)
-   if trainer~=b.owner or (scene~=914 and scene~=0xffffffff and scene~=14)
-      or (scene==914 and steps>600) or steps>1800 then
-    b.sceneFailed=true restore() return
-   end
-   if steps<704 and steps%64<12 then PressButton("B") else ReleaseButton("B") end
-   if scene==0xffffffff and steps>=900 and steps%60<12 then PressButton("A") else ReleaseButton("A") end
-  elseif dun then
+  if dun then
    local scene=u32(map[1]-0x178)
    local entryGap=desiredSpecies==235 and 8 or 4
-   local walking=b.still and (desiredSpecies==217 or desiredSpecies==235)
    if b.still and scene==132 then scene=0xffffffff end
-   if trainer==b.owner and not b.noFine and not b.closeAt then
+   if (not ereader or b.readerFine) and trainer==b.owner and not b.noFine and not b.closeAt then
     remaining=distance(seed,press)
-    if not b.menu and scene==0xffffffff and remaining>=60 and remaining<=1600 then b.menu=steps end
+    if ereader and not b.menu and scene==0xffffffff then
+     local tail=distance(b.readerExit,seed)
+     if tail>1000 and tail<50000 then b.readerTail=tail end
+     if remaining<60 or remaining>5000 then restore(true) return end
+    end
+    if not b.menu and scene==0xffffffff and remaining>=60 and remaining<=(ereader and 5000 or 1600) then b.menu=steps end
     if b.menu then
      local t=steps-b.menu
      ReleaseButton("B")
@@ -1168,14 +1194,15 @@ local function advanceBird(seed,trainer)
      -- Eight consecutive four-poll intervals predict the final call
      -- 48 polls ahead. Exit one poll later. Verify again before battle.
      if not b.summaryFire and not b.exactOnly and (b.cadence or 0)>=8
-        and t==b.slowAt and remaining==(b.still and (b.fieldGap or (entryGap+6)) or exitGap)+12 then
+        and t==b.slowAt and remaining==(b.still and (b.fieldGap or (entryGap+6)) or (b.readerGap or exitGap))+12 then
       b.summaryFire,b.predictedExit=t+1,true
      end
      -- Blinks interrupt the slow summary. Observe the actual final call,
      -- then replay the same exit and press B 47 polls before the freeze.
+     if ereader and not b.summaryFire and remaining<=b.readerGap+12 then b.noFine=true restore(true) return end
      if not b.summaryFire then
-      local targetGap=b.still and (b.fieldGap or (entryGap+6)) or exitGap
-      if remaining>1600 or remaining<targetGap then restore(true) return end
+      local targetGap=b.still and (b.fieldGap or (entryGap+6)) or (b.readerGap or exitGap)
+      if remaining>(ereader and 5000 or 1600) or remaining<targetGap then restore(true) return end
       if remaining==targetGap then
        b.summaryFire,b.replayGap=t-47,b.tried
        restore(true)
@@ -1185,9 +1212,28 @@ local function advanceBird(seed,trainer)
      if t<b.summaryFire then return end
      b.summaryFire=nil
      b.closeAt=true
+     if ereader then b.lastExit=seed end
      steps=0
     end
    end
+  end
+  if ereader then
+   local scene=u32(map[1]-0x178)
+   if trainer~=b.owner or (scene~=914 and scene~=0xffffffff and scene~=14 and not (b.closeAt and scene==911))
+      or (scene==914 and steps>600) or steps>1800 then
+    b.sceneFailed=true restore() return
+   end
+   -- Idle scene also covers the PDA transition. A at 480 can reopen
+   -- the list. Mareep needed fewer retries with the longer exit.
+   local slow=desiredSpecies==179
+   local releaseAt,confirmAt=slow and 704 or 576,slow and 720 or 600
+   if steps<releaseAt and steps%64<12 then PressButton("B") else ReleaseButton("B") end
+   if scene==0xffffffff and steps>=confirmAt and steps%60<12 then PressButton("A") else ReleaseButton("A") end
+  elseif dun then
+   local scene=u32(map[1]-0x178)
+   local entryGap=desiredSpecies==235 and 8 or 4
+   local walking=b.still and (desiredSpecies==217 or desiredSpecies==235)
+   if b.still and scene==132 then scene=0xffffffff end
    -- Miltank: elevator, rooftop cutscene, battle. Inputs stop on battle entry.
    local rooftop=miltank and steps>=900 and (scene==123 or scene==118)
    if trainer~=b.owner or (not rooftop and scene~=914 and scene~=0xffffffff and scene~=menuBattle[desiredSpecies] and not (scene==911 and b.closeAt))
@@ -1434,7 +1480,11 @@ local function advanceBird(seed,trainer)
       for calls=1,750 do
        x=nextSeed(x)
        if ((nextSeed(x)&0xffff0000)|(x>>16))==owner then
-        b.readerDelay=math.max(400,math.min(550,calls-5))
+        if b.readerFine then
+         b.summaryDelay=math.max(380,math.min(500,calls-1))
+        else
+         b.readerDelay=math.max(400,math.min(550,calls-(b.readerStep or 5)))
+        end
         break
        end
       end
@@ -1456,13 +1506,22 @@ local function advanceBird(seed,trainer)
    if ((pid~(pid>>16)~b.owner~(b.owner>>16))&65535)<8 then
     phase,active=12,false return
    end
-   if ereader and near and b.readerDelay and (b.readerRetry or 0)<3 then
+   if ereader and b.readerFine and near then
+    b.readerFine,b.lastExit,b.closeAt,b.menu=false,nil,nil,nil
+    if b.summaryDelay and not b.summaryRetry then
+     b.summaryRetry,b.summaryTried=true,nil
+     if b.summaryDelay==b.readerGap+12 then b.summaryDelay=b.summaryDelay+1 end
+    end
+    restore(true)
+    return
+   end
+   if ereader and near and not b.readerTail and b.readerDelay and (b.readerRetry or 0)<3 then
     -- The Togepi locked PID can cover hundreds of alternating frames.
     -- Move one Snag List update first to switch parity, then use calibration.
     local gap=distance(b.lastExit,press)
     if gap>=410 and gap<=600 then
      b.readerRetry=(b.readerRetry or 0)+1
-     b.readerLead=gap-5
+     b.readerLead=gap-(b.readerStep or 5)
      if b.readerRetry==2 then b.readerLead=math.min(b.readerLead,b.readerDelay) end
      restore(true)
      return
@@ -1471,6 +1530,7 @@ local function advanceBird(seed,trainer)
    if b.rows[b.index+1] then
     b.index=b.index+1
     birdTarget(b)
+    if ereader then b.noFine=nil end
     b.next=true
     restore(true)
    else finishBird(b) end

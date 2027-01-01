@@ -208,7 +208,7 @@ public partial class Pilot {
   // PF display order differs from the existing native and saved offset keys.
   // UI groups can mix PF categories. Keep native IDs on each row for generation and lookup.
   readonly List<int> cubeSources=new List<int>();
-  const int SnagListIndex=3,DialogueIndex=4,TransitionIndex=5,ChainIndex=6;
+  const int SnagListIndex=3,DialogueIndex=4,TransitionIndex=5,ChainIndex=6,ReaderIndex=7;
   // First encounters in Colosseum. Keep optional Card e battles together at the end.
   static readonly uint[] ColoStory={197,196,296,153,156,159,200,218,164,180,188,195,162,193,223,226,211,307,206,333,185,237,244,166,245,
    207,215,221,234,168,190,198,205,210,329,243,192,225,214,227,241,359,229,357,376,248,235,217,213,176,179,175,212};
@@ -220,7 +220,8 @@ public partial class Pilot {
   static bool IsEReader(int id){return id==175||id==179||id==212;}
   int CubeGroup(int source,int id){
    if(Library.ColoRtc(code)){
-    if((source==0||source==1)&&IsDirectionalEncounter(id)||code=="GC6J"&&source==1&&IsEReader(id))return SnagListIndex;
+    if(code=="GC6J"&&source==1&&IsEReader(id))return ReaderIndex;
+    if((source==0||source==1)&&IsDirectionalEncounter(id))return SnagListIndex;
     if(source==1&&id==217)return SnagListIndex;
     if(source==1&&id==296)return ChainIndex;
     if(source==0)switch(id){
@@ -267,6 +268,7 @@ public partial class Pilot {
    };
    terrain.Items.AddRange(new[]{"Non Shadow Locks",UI.T("频道","Channel"),"Shadow Locks"});
    if(Library.ColoRtc(code))terrain.Items.AddRange(new[]{UI.T("图鉴过帧","Snag List"),UI.T("战前对话","Pre-battle Dialogue"),UI.T("切换场景","Area Transition"),UI.T("连战","Consecutive Battles")});
+   if(code=="GC6J")terrain.Items.Add(UI.T("E卡联动","e-Reader"));
    feebas.Text="First Shadow Unset";
    Put(this,feebas,16,91,342,32);
    species.SelectedIndexChanged+=(o,e)=>{
@@ -407,7 +409,7 @@ public partial class Pilot {
   }
   // PF Colosseum templates 0..4 are starters and distributions. Only
   // the battle templates have an opposing team to verify.
-  const uint ReaderLimit=2000000;
+  const uint ReaderLimit=10000000;
   uint CubeRange{get{return Makuhita||HideoutWalk?10000000u:EReaderShadow?ReaderLimit:1000000u;}}
   bool EReaderShadow{get{return Cube&&!Spot&&code=="GC6J"&&CubeCategory==1&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&IsEReader((int)dex[species.SelectedIndex]);}}
   bool DirectionalEncounter{get{return Cube&&!Spot&&Library.ColoRtc(code)&&species.SelectedIndex>=0&&species.SelectedIndex<dex.Count&&IsDirectionalEncounter((int)dex[species.SelectedIndex]);}}
@@ -432,10 +434,10 @@ public partial class Pilot {
    return UI.T("打开菜单，将光标停在第一项「宝可梦」，按 B 关闭菜单。","Open the menu, highlight Pokémon (the first option), then press B to close it. ")+
     (StillQuilava?UI.T("按图站好，先别对话。确认 NPC 不动、Seed 不变，首位放太阳伊布等可过帧的普通宝可梦。点击自动确认后，自动打开暗影宝可梦图鉴快速过帧，按需查看首位状态微调，退出立即按 A。勾选顺延可跳过过近或未命中的目标。","Stand as shown before talking. Keep the NPC still and Seed stable. Lead with Espeon or another non-Shadow Pokémon that advances RNG. Auto confirm opens the Snag List, fine-tunes in Summary as needed and presses A on exit. Enable rollover to skip close or missed targets."):
      HideoutWalk?UI.T("首位放太阳伊布等可过帧的普通宝可梦。按图站好，先别往下走。图鉴过帧后会自动下移并按 A 继续对话。","Lead with Espeon or another non-Shadow Pokémon that advances RNG. Stand as shown. Pilot moves down and presses A after the Snag List."):
-     EReaderShadow?UI.T("按图面向对手。自动打开图鉴，过帧后按 A 并核对 PID。","Face the trainer. Pilot opens the Snag List, presses A and checks the PID."):
+     EReaderShadow?UI.T("按图面向对手，首位放太阳伊布等可过帧的普通宝可梦。图鉴过帧后按需查看首位状态微调。无法微调时自动回退到图鉴，按 A 后核对 PID。","Face the trainer and lead with Espeon. Pilot advances in the Snag List, fine-tunes in Summary when possible and checks the PID after pressing A."):
      UI.T("按图站好，首位放太阳伊布等可过帧的普通宝可梦。","Stand as shown and lead with Espeon or another non-Shadow Pokémon that advances RNG."));
   }
-  bool SnagListGuide{get{return HideoutMenu||ShadowBattle&&Library.ColoRtc(code)&&species.SelectedIndex<dex.Count&&CubeGroup(CubeCategory,(int)dex[species.SelectedIndex])==SnagListIndex;}}
+  bool SnagListGuide{get{return EReaderShadow||HideoutMenu||ShadowBattle&&Library.ColoRtc(code)&&species.SelectedIndex<dex.Count&&CubeGroup(CubeCategory,(int)dex[species.SelectedIndex])==SnagListIndex;}}
   bool WalkFromMenu{get{return ShadowBattle&&Library.ColoRtc(code)&&species.SelectedIndex<dex.Count&&(dex[species.SelectedIndex]==185||dex[species.SelectedIndex]==237||dex[species.SelectedIndex]==244);}}
   bool Remoraid{get{return ShadowBattle&&Library.ColoRtc(code)&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==223;}}
   bool Yanma{get{return ShadowBattle&&Library.ColoRtc(code)&&species.SelectedIndex<dex.Count&&dex[species.SelectedIndex]==193;}}
@@ -812,7 +814,7 @@ public partial class Pilot {
       autoShiny=true;
       shiny.SelectedIndex=3;
      }
-     if(HideoutWalk&&dex[species.SelectedIndex]==217&&count.Value==1000000){
+     if((EReaderShadow||HideoutWalk&&dex[species.SelectedIndex]==217)&&count.Value==1000000){
       count.Value=2000000;autoRange=true;
      }
      LayoutSteps();
@@ -963,7 +965,7 @@ public partial class Pilot {
      EReaderShadow?UI.T("按图面向对手","Face the trainer."):
      firstBattle?UI.T("初战前按图站好","Before battle 1"):UI.T("按图站好","Stand as shown.");
     guide.Text=position+"\n"+UI.T("光标放首项「宝可梦」\n按 B 关闭菜单","Highlight Pokémon\n(first), then close\nthe menu.")+
-     (EReaderShadow?UI.T("\n自动打开图鉴",""):UI.T("\n首位放太阳伊布等\n可过帧的普通宝可梦","\nLead with Espeon."));
+     (UI.T("\n首位放太阳伊布等\n可过帧的普通宝可梦","\nLead with Espeon."));
     return;
    }
    guide.Text=ShadowBattle&&code=="GC6J"&&dex[species.SelectedIndex]==176?UI.T("停在最后一句\nボクと バトルだ！\n不要再按 A\n点击自动确认","Wait at the line\nボクと バトルだ！\nDo not press A.\nAuto confirm."):ShuckleChain?UI.T("停在胜利提示页\n不要再按 A\n点击自动确认","Wait at the victory\nmessage. Click\nAuto confirm."):ChainPrize!=null?UI.T("停在 "+ChainPrize+" 奖金页\n不要再按 A\n点击自动确认","Wait at the "+ChainPrize+"\nprize message.\nAuto confirm."):Remoraid?UI.T("先开门，面朝上\n站到轻按一次 ↑\n就能进屋的位置\n由脚本按 ↑","Open the door.\nStand one tap ↑\nfrom entering.\nPilot presses ↑."):Yanma?UI.T("停在桥头对话\n不要再按 A\n点击自动确认","Wait at the bridge.\nDo not press A.\nAuto confirm."):BattleGuideImage!=null?UI.T("停在图示对话\n不要再按 A\n点击自动确认","Wait here.\nDo not press A.\nAuto confirm."):Swablu?UI.T("停在图示对话\n不要再按 A\n点击查看步骤","Wait here.\nDo not press A.\nClick for steps."):ShadowBattle?UI.T("试用：停在战斗前最后一句对话。\n不要按 A，点击自动确认。","Trial: wait at the last pre-battle line.\nClick Auto confirm instead of A."):Makuhita?UI.T("停在 520 奖金页\n点击自动确认\n自动过帧并核对","Wait at the 520\nprize message.\nAuto confirm."):Spot?UI.T("按投食帧手动投食\n停在遇敌前，点击自动确认","Set the food manually.\nConfirm at the encounter."):initial?UI.T("停在名字确认前\n然后点击自动确认","Wait before confirming the name.\nClick Auto confirm."):
