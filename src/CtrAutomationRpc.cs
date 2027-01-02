@@ -177,6 +177,16 @@ internal sealed class CtrAutomationRpc : IDisposable {
    Thread.Sleep(80);
   }
  }
+ internal void CircleUp(){
+  lock(gate){
+   Verify();
+   held=true;
+   try{
+    // Azahar SetInput packs signed circle pad X and Y into the last word.
+    if(Request(SetInput,0,1<<3,0,150<<16).Length!=16)throw new InvalidDataException("Azahar RPC (Circle Pad)");
+   }catch{TryRelease();throw;}
+  }
+ }
  void Input(int mask){
   if(Request(SetInput,mask,0,0,0).Length!=16)throw new InvalidDataException("Azahar RPC (SetInput)");
   held=mask!=0;

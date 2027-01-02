@@ -141,7 +141,8 @@ internal sealed class CtrStarterForm:Form {
   if(plan!=null)plan.Dispose();
   plan=null;measured=-1;rows.Items.Clear();Detail();UpdateActions();
   status.Text=scene.Locked?scene.Name+UI.T("不会是异色。"," cannot be Shiny. ")+
-   (scene.Cosplay?UI.T("命中后暂停，请继续领取。","Resume after a hit to finish receiving the gift."):
+   (scene.Magearna||scene.CellGift||scene.DexioGift?UI.T("试领会回退，命中会暂停。","Tests restore the state. Hits pause."):
+    scene.Cosplay?UI.T("命中后暂停，请继续领取。","Resume after a hit to finish receiving the gift."):
     scene.Lucario?UI.T("个体值固定为 6/25/16/25/19/31。","IVs are fixed at 6/25/16/25/19/31."):
     scene.Trade?UI.T("交换前请核对队伍第 2 位。","Check Slot 2 before trading."):
     scene.Wurmple?UI.T("命中后暂停在战斗中。","Hits pause in battle."):
@@ -156,7 +157,7 @@ internal sealed class CtrStarterForm:Form {
    UI.T("未匹配初始 Seed，使用当前状态。","Initial Seed unmatched. Using live state.")+(scene.Six?"  MT":"  SFMT");
   detail.Text=UI.T("偏移值  ","Offset  ")+(measured<0?scene.Offsets:measured.ToString())+
    (scene.Trade?"     "+UI.T("对方 ","Partner ")+"TID "+(scene.TradeOwner&65535)+"   SID "+(scene.TradeOwner>>16):
-    plan==null?"":"     TID "+(plan.Owner&65535)+"   SID "+(plan.Owner>>16));
+    plan==null?"":"     TID "+(plan.ResultOwner&65535)+"   SID "+(plan.ResultOwner>>16));
  }
  void UpdateActions(){
   bool idle=running==null;

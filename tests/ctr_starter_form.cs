@@ -42,17 +42,19 @@ class CtrStarterFormTest {
  }
  static void Run(string[] args){
   Application.EnableVisualStyles();
+  Func<CtrStarterScene,CtrStarterScene,bool> acceptsSlot=(a,b)=>!a.SpaceWild||
+   a.AcceptsSpaceWild(b.SpaceWildMap,b.SpaceWildMap+77,false,0xfffe^(1<<b.SpaceSlot));
   bool en=args.Contains("en");
   typeof(UI).GetField("English",BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,en);
   {
    foreach(string game in CtrStorage.Games.Where(CtrStarterScene.Supports)){
     var scenes=CtrStarterScene.List(game);
     foreach(var a in scenes)foreach(var b in scenes)using(var bmp=GuideImages.Load(b.Guide))
-     if((a.Matches(bmp)&&a.AcceptsBranch(b.ShaunaChoice)&&a.AcceptsRoamer(b.Species))!=(a==b))throw new Exception("Scene "+a.Name+" "+b.Name);
+     if((a.Matches(bmp)&&acceptsSlot(a,b)&&a.AcceptsBranch(b.ShaunaChoice)&&a.AcceptsRoamer(b.Species)&&a.AcceptsRing(b.RingMap,b.RingBranch)&&a.AcceptsBirch(b.BirchChoice)&&a.AcceptsFlightParty(b.Storm?(b.Species==645?new[]{641,642}:new[]{351}):b.Rift?(b.Species==487?new[]{483,484}:new[]{480,481,482}):new int[0]))!=(a==b))throw new Exception("Scene "+a.Name+" "+b.Name);
     if(scenes[0].Ultra)
      foreach(var a in scenes)foreach(var b in CtrStarterScene.List(game=="A2A"?"A2B":"A2A"))
       using(var bmp=GuideImages.Load(b.Guide))
-       if(a.Matches(bmp)!=(a.Species==b.Species))throw new Exception("Pose "+a.Name+" "+b.Name);
+       if((a.Matches(bmp)&&acceptsSlot(a,b))!=(a.Species==b.Species&&a.SiteIndex==b.SiteIndex))throw new Exception("Pose "+a.Name+" "+b.Name);
     using(var f=new CtrStarterForm(Process.GetCurrentProcess(),".",game,null)){
      Get<CheckBox>(f,"follow").Checked=false;
      f.Opacity=0;f.ShowInTaskbar=false;f.Show();
@@ -71,8 +73,8 @@ class CtrStarterFormTest {
       }
       for(int i=0;i<choice.Items.Count;i++){
        choice.SelectedIndex=i;
-       CheckScene(f,en,scenes[i].Wild,scenes[i].Trade,scenes[i].Lucario||scenes[i].Cosplay,scenes[i].Wurmple,scenes[i].NavTutorial,scenes[i].EonTicket||scenes[i].Voltorb||scenes[i].Electrode||scenes[i].Spiritomb||scenes[i].Kecleon);
-       if(scenes[i].Trade&&!Get<Label>(f,"detail").Text.Contains("TID "+scenes[i].TradeOwner+"   SID 0"))
+       CheckScene(f,en,scenes[i].Wild,scenes[i].Trade,scenes[i].DexioGift||scenes[i].CellGift||scenes[i].Magearna||scenes[i].Lucario||scenes[i].Cosplay,scenes[i].Wurmple,scenes[i].NavTutorial,scenes[i].SpaceLegend||scenes[i].UltraBeast||scenes[i].EonTicket||scenes[i].Voltorb||scenes[i].Electrode||scenes[i].MirageRing||scenes[i].Soaring||scenes[i].Regigigas||scenes[i].Regi||scenes[i].Spiritomb||scenes[i].Kecleon);
+       if(scenes[i].Trade&&!Get<Label>(f,"detail").Text.Contains("TID "+(scenes[i].TradeOwner&65535)+"   SID "+(scenes[i].TradeOwner>>16)))
         throw new Exception("Missing trade partner");
        var prompt=Get<Label>(f,"prompt");
        if(TextRenderer.MeasureText(prompt.Text,prompt.Font,new Size(prompt.Width,1000),TextFormatFlags.WordBreak).Height>prompt.Height)

@@ -82,7 +82,7 @@ internal sealed class CtrTimeFinder {
   while(head+position>=window.Count)window.Add(Next());
   return window[head+position];
  }
- internal IEnumerable<object[]> Search(DateTime time,uint seed,int first,int last,int guaranteed,int minPerfect,CancellationToken stop,int[] minimum=null,int[] maximum=null,int[] fixedIV=null){
+ internal IEnumerable<object[]> Search(DateTime time,uint seed,int first,int last,int guaranteed,int minPerfect,CancellationToken stop,int[] minimum=null,int[] maximum=null,int[] fixedIV=null,bool ivBeforeEC=false){
   if(guaranteed<0||guaranteed>6||
      fixedIV!=null&&(fixedIV.Length!=6||Array.Exists(fixedIV,v=>v < -1||v>31)||
      Array.FindAll(fixedIV,v=>v<0||v==31).Length<guaranteed))
@@ -92,7 +92,8 @@ internal sealed class CtrTimeFinder {
   for(int frame=first;frame<=last;frame++){
    if((frame&1023)==0)stop.ThrowIfCancellationRequested();
    for(int i=0;i<6;i++)iv[i]=-1;
-   int pos=2,perfect=0;
+   // Alola NPC trades roll the non-fixed IVs before EC and PID.
+   int pos=ivBeforeEC?0:2,perfect=0;
    if(fixedIV!=null)for(int i=0;i<6;i++){iv[i]=fixedIV[i];if(iv[i]==31)perfect++;}
    while(perfect<guaranteed){
     ulong roll=At(pos++);
@@ -108,8 +109,9 @@ internal sealed class CtrTimeFinder {
    bool pass=perfect>=minPerfect;
    for(int j=0;pass&&j<6;j++)
     pass=(minimum==null||iv[j]>=minimum[j])&&(maximum==null||iv[j]<=maximum[j]);
+   int ecIndex=ivBeforeEC?pos:0;
    if(pass)yield return new object[]{time.ToString("yyyy-MM-dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture),seed.ToString("X8"),frame,
-    ((uint)At(0)).ToString("X8"),((uint)At(1)).ToString("X8"),string.Join("/",iv)};
+    ((uint)At(ecIndex)).ToString("X8"),((uint)At(ecIndex+1)).ToString("X8"),string.Join("/",iv)};
    if(++head>=4096){window.RemoveRange(0,head);head=0;}
   }
  }
