@@ -1,6 +1,13 @@
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])/'src/platform/qt/Window.cpp'
+# This is a release tarball nested in Pilot's checkout. Both configure and
+# the standalone version-info target must use mGBA's own release version.
+version=Path(sys.argv[1])/'version.cmake'
+v=version.read_text(encoding='utf-8')
+if 'set(SKIP_GIT ON)' not in v:
+    assert 'if(GIT AND NOT SKIP_GIT)' in v
+    version.write_text('set(SKIP_GIT ON)\n'+v,encoding='utf-8')
 s=p.read_text(encoding="utf-8")
 s=s.replace("QKeySequence(Qt::Key_Tab)", "QKeySequence(Qt::Key_Space)")
 p.write_text(s,encoding="utf-8")

@@ -66,9 +66,10 @@ internal sealed class ResultOrder:System.Collections.IComparer {
    order.hex=e.Column==order.pid||e.Column==order.seed&&header.Text==UI.T("Seed","Seed");
    header.Text+=order.direction==1?"▲":"▼";
    header.Width=Math.Max(header.Width,TextRenderer.MeasureText(header.Text,grid.Font).Width+12);
-   var row=grid.SelectedItems.Count>0?grid.SelectedItems[0]:null;
-   grid.ListViewItemSorter=order;
-   if(row!=null)row.EnsureVisible();
+   // WinForms ignores reassigning the same comparer after its key changes.
+   if(grid.ListViewItemSorter==order)grid.Sort();
+   else grid.ListViewItemSorter=order;
+   grid.EnsureVisible(0);
   };
  }
  public static void Reset(ListView grid){

@@ -403,6 +403,7 @@ struct PilotHistory {
     // Continue: one short-lived input, resolved before RunFrame rather than
     // via the Qt event queue. Older clients leave the request word at zero.
     std::atomic<quint64> menuTag{0x41444c31}, menuState{}, menuRequest{}, menuReply{};
+    std::atomic<quint64> arrowTag{0x41525231}, arrowRequest{};
 
     enum Step { Idle, Advance, Confirm };
     void disarm() {
@@ -443,7 +444,8 @@ static_assert(offsetof(PilotHistory,roamTag)==8209*8+256*192*8);
 static_assert(offsetof(PilotHistory,roamUpper)==8214*8+256*192*8);
 static_assert(offsetof(PilotHistory,menuTag)==8214*8+256*192*12);
 thread_local PilotHistory* pilotHistory=nullptr;
-thread_local unsigned pilotMenuHold=0;
+thread_local unsigned pilotMenuHold=0, pilotArrowHold=0;
+thread_local quint64 pilotArrow=0;
 thread_local bool pilotCurrent=false;
 
 // Owned by this emulation thread, never a user Slot or a filename supplied by
@@ -552,7 +554,7 @@ s=s.replace(anchor,'''        PilotHistory::Step pilotStep=PilotHistory::Idle;
                                 bool supported=qEnvironmentVariableIsSet("PRP_DS5")
                                     ? (!memcmp(code,"IRA",3) || !memcmp(code,"IRB",3) ||
                                        !memcmp(code,"IRD",3) || !memcmp(code,"IRE",3))
-                                    : (!memcmp(code,"IPK",3) || !memcmp(code,"IPG",3));
+                                    : (!memcmp(code,"IPK",3) || !memcmp(code,"IPG",3) || !memcmp(code,"CPU",3));
                                 if (!supported || emuInstance->instanceID!=0 ||
                                     nds->GPU.GPU3D.IsRendererAccelerated()) return R::Unsupported;
                                 auto& cart=nds->NDSCartSlot;
@@ -672,7 +674,7 @@ s=s.replace(anchor,anchor+'''
         if (pilotHistory) {
             pilotHistory->disarm();
             pilotHistory->menuRequest.store(0);
-            pilotMenuHold=0;
+            pilotMenuHold=pilotArrowHold=0;
             // A loaded state may have exactly the same NumFrames. Require
             // a fresh native frame before accepting the next Pilot step.
             if (msg.type==msg_EmuReset || msg.type==msg_EmuStop || msg.type==msg_LoadState ||
@@ -689,7 +691,22 @@ anchor = 'emuInstance->nds->SetKeyMask(emuInstance->inputMask);'
 assert s.count(anchor)==1
 s=s.replace(anchor,'''static thread_local unsigned pilotHeld = qEnvironmentVariableIntValue("PRP_BOOT_KEYS") & 4095;
             bool pilotFast = pilotRoam.pending!=0;
-            const bool pilotTouch = !pilotGuard && pilotStep==PilotHistory::Idle && emuInstance->isTouching;
+            bool pilotTouch = !pilotGuard && pilotStep==PilotHistory::Idle && emuInstance->isTouching;
+            unsigned arrowY=0;
+            if (pilotHistory) {
+                const quint64 tap=pilotHistory->arrowRequest.exchange(0);
+                if (tap) { pilotArrow=tap; pilotArrowHold=4; }
+                const quint64 arrow=pilotArrowHold?pilotArrow:0;
+                if (arrow && pilotCurrent && !pilotGuard && !pilotRoam.owner && !pilotTouch &&
+                    pilotStep==PilotHistory::Idle && emuInstance->inputMask==0xfff &&
+                    !pilotMenuHold && !pilotHistory->menuRequest.load() &&
+                    !qEnvironmentVariableIsSet("PRP_DS5") && emuStatus==emuStatus_Running &&
+                    quint16(arrow>>48)==quint16(pilotHistory->cursor.load()>>32) &&
+                    quint32(pilotTicks-quint32(arrow>>16))<12 && (quint16(arrow)==1 || quint16(arrow)==2)) {
+                    arrowY=quint16(arrow)==1?171:20;
+                    pilotTouch=true;
+                }
+            }
             if (pilotHistory) {
                 quint64 request=pilotHistory->menuRequest.load(std::memory_order_acquire);
                 if (request) {
@@ -724,6 +741,7 @@ s=s.replace(anchor,'''static thread_local unsigned pilotHeld = qEnvironmentVaria
                 pilotGuard ? (0xfffu & ~pilotHeld) : emuInstance->inputMask;
             emuInstance->nds->SetKeyMask(pilotInput);''')
 s=s.replace('if (emuInstance->isTouching)', 'if (pilotTouch)')
+s=s.replace('TouchScreen(emuInstance->touchX, emuInstance->touchY)', 'TouchScreen(arrowY?236:emuInstance->touchX, arrowY?arrowY:emuInstance->touchY)')
 anchor='nlines = emuInstance->nds->RunFrame();'
 assert s.count(anchor)==1
 s=s.replace(anchor,anchor+'''

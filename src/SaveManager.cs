@@ -117,6 +117,84 @@ public sealed partial class Library {
    if(game.Value[0]=="NDS"&&game.Value[2].Replace(" ","")==name)return game.Key;
   return null;
  }
+ // PKHeX SAV4: DP has no ROMCode. Never infer Diamond vs Pearl from language.
+ static string Gen4SaveCode(string source){
+  if(new FileInfo(source).Length!=524288)return null;
+  byte[] b=File.ReadAllBytes(source);
+  uint? ignored;
+  int year;
+  return Gen4SaveInfo(b,null,out ignored,out year);
+ }
+ static int TrainerCrc(byte[] b,int start,int length){
+  int crc=65535;
+  for(int i=start;i<start+length;i++){
+   crc^=b[i]<<8;
+   for(int bit=0;bit<8;bit++)crc=((crc<<1)^((crc&32768)==0?0:0x1021))&65535;
+  }
+  return crc;
+ }
+ internal static uint? BatteryTrainer(string path,string code){
+  int year;
+  return BatteryTrainer(path,code,out year);
+ }
+ internal static uint? BatteryTrainer(string path,string code,out int year){
+  year=0;
+  try{
+   if(!File.Exists(path)||new FileInfo(path).Length!=524288)return null;
+   var bytes=File.ReadAllBytes(path);
+   if(bytes.Length!=524288)return null;
+   if(code.StartsWith("IR")){
+    bool sequel=code[2]=='D'||code[2]=='E';
+    int size=sequel?0xb0:0x68,table=sequel?0x25f00:0x23f00;
+    foreach(int start in new[]{0,table+256}){
+     int t=start+0x19400,u=start+table,crc=TrainerCrc(bytes,t,size);
+     if(crc==BitConverter.ToUInt16(bytes,t+size+2)&&crc==BitConverter.ToUInt16(bytes,u+54)
+       &&TrainerCrc(bytes,u,sequel?0x94:0x8c)==BitConverter.ToUInt16(bytes,u+(sequel?0xa2:0x9a)))
+      return BitConverter.ToUInt32(bytes,t+20);
+    }
+    return null;
+   }
+   uint? id;
+   Gen4SaveInfo(bytes,code,out id,out year);
+   return id;
+  }catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}
+ }
+ static string Gen4SaveInfo(byte[] b,string code,out uint? id,out int year){
+  year=0;
+  id=null;
+  uint major=0,minor=0;
+  string found=null;
+  foreach(int start in new[]{0,0x40000})foreach(int size in new[]{0xc100,0xcf2c,0xf628}){
+   int end=start+size;
+   if(BitConverter.ToInt32(b,end-12)!=size)continue;
+   int magic=BitConverter.ToInt32(b,end-8);
+   if(magic!=0x20060623&&magic!=0x20070903)continue;
+   int crc=TrainerCrc(b,start,size-(size==0xf628?16:20));
+   if(crc!=BitConverter.ToUInt16(b,end-2))continue;
+   int trainer=start+(size==0xcf2c?0x68:0x64),lang=b[trainer+25],rom=b[trainer+28];
+   if(lang<1||lang>8||lang==6)continue;
+   string group=size==0xc100?"DPP":size==0xcf2c?"CPU":rom==7?"IPK":rom==8?"IPG":null;
+   if(group==null)continue;
+   string current=group+"-JEFID-SK"[lang];
+   if(code!=null){
+    // A shared HG/SS battery can retain the original game's ROM code.
+    if(!(group=="DPP"?(code.StartsWith("ADA")||code.StartsWith("APA")):
+         group=="CPU"?code.StartsWith("CPU"):code.StartsWith("IP")))continue;
+    uint a=size==0xf628?0:BitConverter.ToUInt32(b,end-20),c=BitConverter.ToUInt32(b,end-16);
+    if(id.HasValue&&unchecked((int)(a==major?c-minor:a-major))<=0)continue;
+    major=a;minor=c;id=BitConverter.ToUInt32(b,trainer+16);
+    year=0;
+    if(group=="DPP"){
+     uint y=BitConverter.ToUInt32(b,start+20),m=BitConverter.ToUInt32(b,start+24),d=BitConverter.ToUInt32(b,start+28);
+     if(y<=99&&m>=1&&m<=12&&d>=1&&d<=DateTime.DaysInMonth(2000+(int)y,(int)m))year=2000+(int)y;
+    }
+    continue;
+   }
+   if(found!=null&&found!=current)return "????";
+   found=current;
+  }
+  return found;
+ }
  static string Gen5SaveCode(string source){
   using(var f=File.OpenRead(source)){
    if(f.Length!=524288)return null;
@@ -150,6 +228,15 @@ public sealed partial class Library {
   }
   string detected=platform;
   var candidates=known.Where(f=>detected==null||Path.GetFileName(Path.GetDirectoryName(f))==detected).ToArray();
+  string fourth=detected=="NDS"&&identity!=null?Gen4SaveCode(source):null;
+  if(fourth!=null){
+   candidates=candidates.Where(f=>{
+    string id=identity(f);
+    return id!=null&&id.Length>=4&&id[3]==fourth[3]&&(fourth.StartsWith("DPP")?
+     id.StartsWith("ADA")||id.StartsWith("APA"):id.StartsWith(fourth));
+   }).ToArray();
+   if(candidates.Length==0)return null;
+  }
   var exact=candidates.Where(f=>String.Equals(Path.GetFileName(f),originalName,StringComparison.OrdinalIgnoreCase)).ToArray();
   if(exact.Length==0&&originalName!=name)
    exact=candidates.Where(f=>String.Equals(Path.GetFileName(f),name,StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -165,7 +252,7 @@ public sealed partial class Library {
   }
   if(detected!=null&&identity!=null&&code==null){
    if(detected=="NDS"){
-    string titleId=DsTitle(name),data=Gen5SaveCode(source);
+    string titleId=DsTitle(name),data=fourth==null?Gen5SaveCode(source):null;
     if(data!=null&&titleId!=null&&!data.StartsWith(titleId))return null;
     string prefix=data??titleId;
     if(prefix!=null){
@@ -174,7 +261,7 @@ public sealed partial class Library {
     }
    }
    var english=System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(name),
-    @"^Pok[eé]mon\s*(?:-\s*)?(.+?)\s+Version\s*\((Japan|USA|France|Germany|Italy|Spain|Korea|Europe)\)(?:\s*\(Rev\s*(\d{1,2})\))?$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    @"^(?:Pok[eé]mon|Pocket\s+Monsters)\s*(?:-\s*)?(.+?)(?:\s+Version)?\s*\((Japan|USA|France|Germany|Italy|Spain|Korea|Europe)\)(?:\s*\(Rev\s*(\d{1,2})\))?$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
    if(english.Success){
     int region=Array.IndexOf(new[]{"JAPAN","USA","FRANCE","GERMANY","ITALY","SPAIN","KOREA","EUROPE"},english.Groups[2].Value.ToUpperInvariant());
     var linked=candidates.Where(f=>{
@@ -203,6 +290,7 @@ public sealed partial class Library {
     }).ToArray();
     if(linked.Length==1)return linked[0];
    }
+   if(fourth!=null&&!fourth.StartsWith("DPP")&&!english.Success&&!title.Success&&DsTitle(name)==null&&candidates.Length==1)return candidates[0];
   }
   return platform!=null&&candidates.Length==0?Path.Combine(root,platform,originalName):null;
  }
@@ -244,33 +332,60 @@ public sealed partial class Library {
     cancel.SetBounds(416,172,116,36);
     d.Controls.AddRange(new Control[]{name,platform,game,target,ok,cancel});
     d.CancelButton=cancel;
-    string[] options=null;
+    var titles=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,MaxDropDownItems=10,IntegralHeight=true};
+    int left=detected==null?134:18;
+    titles.SetBounds(left,52,184,30);
+    game.SetBounds(left+194,52,532-left-194,30);
+    game.MaxDropDownItems=9;
+    d.Controls.Add(titles);
+    string[] options=null,groups=null,all=null;
+    Func<string,string> groupOf=f=>identity==null?"":identity(f).Substring(0,3);
     string dest=null;
     game.SelectedIndexChanged+=(s,e)=>{
      int idx=game.SelectedIndex;
      if(idx<0)return;
+     if(idx==0&&titles.SelectedIndex>0){ok.Enabled=false;target.Text="";dest=null;return;}
      dest=idx==0?Path.Combine(root,platform.Text,Path.GetFileName(source)):options[idx-1];
      target.Text=dest;ok.Enabled=true;
      ok.Text=File.Exists(dest)?UI.T("导入为备份","Import as backup"):UI.T("复制到存档目录","Copy to saves");
     };
-    platform.SelectedIndexChanged+=(s,e)=>{
+    titles.SelectedIndexChanged+=(s,e)=>{
+     int index=titles.SelectedIndex;
+     if(index<0)return;
      game.Items.Clear();
-     game.Items.Add(UI.T("保留原文件名","Keep original filename"));
-     options=known.Where(f=>Path.GetFileName(Path.GetDirectoryName(f))==platform.Text).ToArray();
-     foreach(string f in options)game.Items.Add(label(f));
+     game.Enabled=index>0;
+     options=index==0?new string[0]:all.Where(f=>groupOf(f)==groups[index-1]).OrderBy(f=>identity==null?label(f):identity(f)).ToArray();
+     game.Items.Add(index==0?Path.GetFileName(source):UI.T("版本","Version"));
+     foreach(string f in options){
+      string text=label(f);
+      game.Items.Add(text.StartsWith(titles.Text)?text.Substring(titles.Text.Length).Trim():text);
+     }
      game.SelectedIndex=0;
+    };
+    platform.SelectedIndexChanged+=(s,e)=>{
+     all=known.Where(f=>Path.GetFileName(Path.GetDirectoryName(f))==platform.Text).ToArray();
+     groups=all.Select(groupOf).Distinct().OrderBy(g=>Array.IndexOf(releaseOrder,g)).ToArray();
+     titles.Items.Clear();
+     titles.Items.Add(UI.T("保留原文件名","Keep original filename"));
+     foreach(string g in groups)titles.Items.Add(catalog.ContainsKey(g)?GameName(g):platform.Text);
+     string hint=DsTitle(source);
+     if(hint==null)hint=groups.FirstOrDefault(g=>catalog.ContainsKey(g)&&System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileNameWithoutExtension(source),
+      @"^(?:(?:Pocket\s+Monsters|Pok[eé]mon)\s*-?\s*)?"+System.Text.RegularExpressions.Regex.Escape(catalog[g][1])+@"(?:\s+Version)?\s*\(",System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+     titles.SelectedIndex=1+Array.IndexOf(groups,hint);
     };
     platform.SelectedItem=detected??preset;
     if(detected!=null){
      platform.Visible=false;
      name.Text=detected+"  "+name.Text;
-     game.SetBounds(18,52,514,30);
      if(detected=="NDS"&&identity!=null){
-      string data=Gen5SaveCode(source),id=DsTitle(source);
+      string data=Gen4SaveCode(source)??Gen5SaveCode(source),id=DsTitle(source);
+      if(data!=null&&!catalog.ContainsKey(data.Substring(0,3)))data=null;
+      if(id==null&&titles.SelectedIndex>0)id=groups[titles.SelectedIndex-1];
+      if(data!=null&&id==null&&groups.Contains(data.Substring(0,3)))
+       titles.SelectedIndex=1+Array.IndexOf(groups,data.Substring(0,3));
       if(data!=null&&id!=null&&!data.StartsWith(id)){
        name.Text=UI.T("文件名为","Filename: ")+GameName(id)+UI.T("，存档记录为"," / Save: ")+GameName(data.Substring(0,3))+" ("+Lang(data)+")"+UI.T("，请确认导入目标。",". Confirm destination.");
-       var choices=options.Where(f=>identity(f).StartsWith(id+data[3])).ToArray();
-       if(choices.Length==1)game.SelectedIndex=1+Array.IndexOf(options,choices[0]);
+       titles.SelectedIndex=0;
       }
      }
     }

@@ -458,8 +458,8 @@ public sealed partial class Library:Form {
     bool kantogame=id.StartsWith("BPR")||id.StartsWith("BPG");
     // Sort guides and memo-only entries together, independently of the display language.
     string[] order=hoenn?
-     "birch tid sid starter 1-277 1-280 1-283 capture pokerus sweet-scent fishing egg-held egg-pickup 1-360 Fossils 1-388 1-390 1-385 Castform 2-317 2-317-field Kecleon painting 2-100 2-100-2 2-100-3 Voltorb 2-101 2-101-2 2-401 2-402 2-403 2-406 Regirock Regice Registeel Rayquaza Roamer roamer 3-407 3-408 1-398 1-152 1-155 1-158 2-404 2-405 2-185 2-407 2-408 2-151 2-410 2-249 2-250 Kyogre Groudon Sudowoodo".Split(' '):
-     kantogame?"seed tid sid starter 1-1 1-4 1-7 capture pokerus sweet-scent fishing 1-129 1-133 1-35 1-63 1-127 1-147 1-123 1-137 1-106 1-107 1-131 2-143 2-143-2 1-138 1-140 1-142 2-97 2-101 2-101-2 2-144 2-145 2-146 1-175 egg-held egg-pickup 3-243 3-244 3-245 2-150 2-249 2-250 2-410".Split(' '):new string[0];
+     "birch tid sid starter 1-277 1-280 1-283 capture pokerus sweet-scent fishing rock-smash egg-held egg-pickup 1-360 Fossils 1-388 1-390 1-385 Castform 2-317 2-317-field Kecleon painting 2-100 2-100-2 2-100-3 Voltorb 2-101 2-101-2 2-401 2-402 2-403 2-406 Regirock Regice Registeel Rayquaza Roamer roamer 3-407 3-408 1-398 1-152 1-155 1-158 2-404 2-405 2-185 2-407 2-408 2-151 2-410 2-249 2-250 Kyogre Groudon Sudowoodo".Split(' '):
+     kantogame?"seed tid sid starter 1-1 1-4 1-7 capture pokerus sweet-scent fishing rock-smash 1-129 1-133 1-35 1-63 1-127 1-147 1-123 1-137 1-106 1-107 1-131 2-143 2-143-2 1-138 1-140 1-142 2-97 2-101 2-101-2 2-144 2-145 2-146 1-175 egg-held egg-pickup 3-243 3-244 3-245 2-150 2-249 2-250 2-410".Split(' '):new string[0];
     var entries=new SortedList<int,ListViewItem>();
     Action<string,ListViewItem> add=(key,row)=>{
      int rank=Array.IndexOf(order,key);
@@ -472,8 +472,12 @@ public sealed partial class Library:Form {
      if(Path.GetFileName(Path.GetDirectoryName(scene.Guide))!=id)continue;
      add(Path.GetFileNameWithoutExtension(scene.Guide),new ListViewItem(new[]{scene.Name,scene.Offsets}){Tag=scene.Guide,ToolTipText=scene.Prompt});
     }
-    foreach(string item in new[]{"name-confirmation|TID/SID（确认名字）|TID/SID (confirm name)|","bayleef|月桂叶|Bayleef|","quilava|火岩鼠|Quilava|","croconaw|蓝鳄|Croconaw|","makuhita|幕下力士|Makuhita|","swablu-before|青绵鸟（对话前）|Swablu (before dialogue)|","swablu|青绵鸟|Swablu|","yanma|蜻蜻蜓|Yanma|","communication|通信设置|Communication|","cgear|C-Gear|C-Gear|","starter|御三家|Starters|","pansage|花椰猴|Pansage|","birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","fishing|钓鱼|Fishing|","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","painting|绘画乱数|Painting RNG|painting","seed|Seed Bot|Seed Bot|"}){
+    foreach(string item in new[]{"name-confirmation|TID/SID（确认名字）|TID/SID (confirm name)|","bayleef|月桂叶|Bayleef|","quilava|火岩鼠|Quilava|","croconaw|蓝鳄|Croconaw|","makuhita|幕下力士|Makuhita|","swablu-before|青绵鸟（对话前）|Swablu (before dialogue)|","swablu|青绵鸟|Swablu|","yanma|蜻蜻蜓|Yanma|","communication|通信设置|Communication|","cgear|C-Gear|C-Gear|","starter|御三家|Starters|","pansage|花椰猴|Pansage|","birch|TID/SID|TID/SID|","tid|TID|TID|tid","sid|SID|SID|sid","sweet-scent|甜甜香气|Sweet Scent|wild-0-0","sweet-scent|冲浪|Surf|wild-1-0","fishing|破旧钓竿|Old Rod|wild-2-0","fishing|好钓竿|Good Rod|wild-3-0","fishing|厉害钓竿|Super Rod|wild-4-0","rock-smash|碎岩|Rock Smash|wild-5-0","egg-held|蛋生成（最后一步）|Held (last step)|held-*","egg-pickup|蛋领取（A）|Pickup (A)|pickup-0","capture|捕捉|Capture|capture","pokerus|宝可病毒|Pokérus|pokerus","painting|绘画乱数|Painting RNG|painting","seed|Seed Bot|Seed Bot|"}){
      var f=item.Split('|');var path=Path.Combine(root,id,f[0]+".png");
+     if(!(hoenn||kantogame)){
+      if(f[3]=="wild-1-0"||f[3]=="wild-3-0"||f[3]=="wild-4-0")continue;
+      if(f[0]=="fishing")f=new[]{"fishing","钓鱼","Fishing",""};
+     }
      if(f[0]=="starter"&&(hoenn||kantogame))continue;
      if(f[0]=="birch"&&id.StartsWith("GC6"))continue;
      if(id=="IPGJ"&&f[0]=="tid"&&!GuideImages.Exists(path))path=Path.Combine(root,"IPKJ","tid.png");
@@ -490,13 +494,18 @@ public sealed partial class Library:Form {
       if(egg)Array.Sort(files,(a,b)=>File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a)));
       foreach(var file in files){
        int n;
-       if(!Int32.TryParse(File.ReadAllText(file),out n)||egg&&(n<=0||n>10000))continue;
+       if(!Int32.TryParse(File.ReadAllText(file),out n)||(egg||f[3].StartsWith("wild-"))&&(n<=0||n>10000))continue;
        string rev=Path.GetFileName(file).Split('-')[1];
        value=(value=="—"?"":value+", ")+rev+" → "+n;
        if(egg)break;
       }
      }
      bool hasLocal=value!="—";
+     if(!hasLocal&&(hoenn||kantogame)){
+      int preset=f[3].StartsWith("wild-")?Pilot.WildOffset(id,0,f[3][5]-'0'):
+       f[0].StartsWith("egg-")?Pilot.EggOffset(id,f[0]=="egg-pickup"):0;
+      if(preset>0)value=preset.ToString();
+     }
      if(value=="—"&&notes.ContainsKey(key))value=notes[key].Split('|')[1];
      if(!GuideImages.Exists(path)&&value=="—")continue;
      bool dynamicId=id.StartsWith("GC6")&&f[0]=="name-confirmation";

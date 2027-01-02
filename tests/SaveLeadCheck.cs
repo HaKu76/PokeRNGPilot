@@ -12,6 +12,10 @@ class SaveLeadCheck {
    var targets=new[]{"NDS/IPGJ00.sav","NDS/IPGE00.sav"};
    Func<string,string> id=f=>Path.GetFileNameWithoutExtension(f);
    if((string)matcher.Invoke(null,new object[]{path,folder.FullName,targets,id,null})!=targets[0])throw new Exception("SoulSilver");
+   string diamond=Path.Combine(folder.FullName,"Pocket Monsters - Diamond (Japan).sav");
+   File.Move(path,diamond);path=diamond;
+   targets=new[]{"NDS/ADAE05.sav","NDS/ADAJ00.sav","NDS/APAJ06.sav"};
+   if((string)matcher.Invoke(null,new object[]{path,folder.FullName,targets,id,null})!=targets[1])throw new Exception("Diamond");
    var key=typeof(Pilot).GetNestedType("FieldWindow",BindingFlags.NonPublic).GetMethod("LeadKey",flags);
    Func<int,int,int,int> read=(a,n,g)=>(int)key.Invoke(null,new object[]{a,n,g});
    if(read(28,10,0)!=1010||read(56,0,254)!=2001||read(56,0,0)!=2000||read(56,0,255)!=-1||read(9,0,0)!=9)throw new Exception("Lead");

@@ -53,7 +53,7 @@ internal sealed class PartyReader {
   int a=8+56*layout.IndexOf('A'),m=8+56*layout.IndexOf('B');
   uint iv=U32(b,m+52);
   if(((iv&0x40000000)!=0)!=egg||U16(b,a)==0||U16(b,a)>807)return null;
-  return new CtrStarterResult{Species=U16(b,a),MetLevel=b[8+56*layout.IndexOf('D')+45]&127,EC=ec,PID=U32(b,a+16),Owner=U32(b,a+4),
+  return new CtrStarterResult{Species=U16(b,a),Form=b[a+21]>>3,MetLevel=b[8+56*layout.IndexOf('D')+45]&127,EC=ec,PID=U32(b,a+16),Owner=U32(b,a+4),
    IV=String.Join("/",new[]{iv&31,iv>>5&31,iv>>10&31,iv>>20&31,iv>>25&31,iv>>15&31})};
  }
  static int CareSpecies(byte[] source,int offset,int gen){
