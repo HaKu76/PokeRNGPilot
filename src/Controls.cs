@@ -251,6 +251,36 @@ public partial class Pilot {
     language.SetBounds(16,32,378,32);display.Controls.Add(language);
     var hint=new Label{Text=UI.T("更改语言后将重启应用。游戏运行时，下次启动生效。","Changing language restarts the app. During a game, changes apply on next launch."),ForeColor=Color.DimGray};
     hint.SetBounds(16,70,378,48);display.Controls.Add(hint);
+    var nds=Section(general,UI.T("NDS · 第五世代","NDS · Generation 5"),148,182);
+    string macRoot=FieldWindow.MacRoot5;
+    string savedMac=FieldWindow.GlobalMac5(macRoot);
+    var custom=new CheckBox{Name="CustomMac5",Text=UI.T("自定义 MAC","Custom MAC"),Checked=savedMac!=""};
+    custom.SetBounds(16,30,146,32);nds.Controls.Add(custom);
+    var mac=new TextBox{Name="Mac5",Text=savedMac,Enabled=custom.Checked,CharacterCasing=CharacterCasing.Upper,MaxLength=17};
+    mac.SetBounds(164,33,230,30);nds.Controls.Add(mac);
+    var info=new Label{ForeColor=Color.DimGray,Text=UI.T("黑、白、黑 2、白 2 共用，下次启动游戏时生效。\n取消勾选可恢复模拟器默认 MAC。","Shared by Black, White, Black 2 and White 2. Applies on next launch. Uncheck to use the emulator default.")};
+    info.SetBounds(16,99,378,76);nds.Controls.Add(info);
+    var format=new Label{ForeColor=Color.DimGray};
+    format.SetBounds(16,67,378,28);nds.Controls.Add(format);
+    Action refreshMac=()=>{
+     bool invalid=custom.Checked&&mac.Text.Length>0&&!FieldWindow.ValidMac(FieldWindow.CleanMac(mac.Text));
+     format.ForeColor=invalid?Color.Firebrick:Color.DimGray;
+     format.Text=invalid?UI.T("请输入有效的 12 位 MAC 地址","Enter a valid 12-digit MAC"):
+      UI.T("示例  0009BF123456  或  00:09:BF:12:34:56","Example  0009BF123456  or  00:09:BF:12:34:56");
+    };
+    custom.CheckedChanged+=(o,e)=>{mac.Enabled=custom.Checked;if(mac.Enabled)mac.Focus();refreshMac();};
+    mac.TextChanged+=(o,e)=>refreshMac();refreshMac();
+    FormClosing+=(o,e)=>{
+     if(DialogResult!=DialogResult.OK)return;
+     string value=custom.Checked?FieldWindow.CleanMac(mac.Text):"";
+     if(custom.Checked&&!FieldWindow.ValidMac(value)){
+      e.Cancel=true;tabs.SelectedTab=general;mac.Focus();mac.SelectAll();
+      format.ForeColor=Color.Firebrick;format.Text=UI.T("请输入有效的 12 位 MAC 地址","Enter a valid 12-digit MAC");return;
+     }
+     if(value==savedMac)return;
+     try{FieldWindow.SaveGlobalMac5(macRoot,value);}
+     catch(Exception ex){e.Cancel=true;MessageBox.Show(this,ex.Message);}
+    };
     var reading=Section(automation,"GBA / NGC",12,70);
     pauseRead.Text=UI.T("读取游戏时自动暂停","Pause when reading game data");
     pauseRead.Checked=PauseOnRead;pauseRead.SetBounds(16,26,376,30);reading.Controls.Add(pauseRead);

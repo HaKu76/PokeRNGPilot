@@ -26,14 +26,12 @@
 #include <Core/Util/Utilities.hpp>
 #include <algorithm>
 
-// clang-format off
-// See EncounterSlot.cpp computeTable() with { 50, 85, 100 }
-constexpr u8 encounterTable[100] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-    2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
-};
-// clang-format on
+// XD compares the cumulative weight with the roll using an inclusive upper bound.
+// GXXE 0x80295548 / 0x80295a98, GXXJ 0x802904c0 (Bonsly route).
+static constexpr u8 spotSlot(u16 roll)
+{
+    return roll <= 50 ? 0 : roll <= 85 ? 1 : 2;
+}
 
 PokeSpotGenerator::PokeSpotGenerator(u32 initialAdvances, u32 maxAdvances, u32 offset, u32 initialAdvancesEncounter,
                                      u32 maxAdvancesEncounter, u32 offsetEncounter, const Profile3 &profile,
@@ -143,7 +141,7 @@ std::vector<PokeSpotState> PokeSpotGenerator::generateFood(u32 seed, const Encou
             continue;
         }
 
-        u8 encounterSlot = encounterTable[go.nextUShort(100)];
+        u8 encounterSlot = spotSlot(go.nextUShort(100));
         if (!filter.compareEncounterSlot(encounterSlot))
         {
             continue;

@@ -954,9 +954,10 @@ public sealed partial class Library {
   }
   if(clock.HasValue)start.EnvironmentVariables["PRP_BOOT_CLOCK"]=clock.Value.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
   start.EnvironmentVariables.Remove("PRP_DS_MAC");
-  var macFile=Path.Combine(folder,"mac.txt");
-  if(gameCode.StartsWith("IR")&&File.Exists(macFile))
-   start.EnvironmentVariables["PRP_DS_MAC"]=File.ReadAllText(macFile).Trim();
+  if(gameCode.StartsWith("IR")){
+   string mac=Pilot.BootMac5(folder);
+   if(mac!="")start.EnvironmentVariables["PRP_DS_MAC"]=mac;
+  }
  }
 #if NDS_LAB
  internal Func<string,DateTime?,int,Process> LabStartDs;

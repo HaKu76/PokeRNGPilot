@@ -54,7 +54,7 @@ public partial class Pilot {
    var field=PlatinumReference("field");
    var box=PlatinumReference("box"+language);
    var choice=PlatinumReference("choice"+language);
-   var wanted=TopPixels(starterPicture.Image);
+   var wanted=TopPixels(staticImage);
    var image=ScreenNow();
    for(int i=0;i<32&&!PlatinumField(image,field);i++){Frames(6);image=ScreenNow();}
    Snapshot(image,200);
@@ -63,7 +63,7 @@ public partial class Pilot {
 
    // NPCs can advance the RNG while the field is visible. A rejected input must
    // leave the player in the field, but the two Seed readings need not be equal.
-   RefreshDs();SubmitDs();
+   RefreshDs();CheckDsScene();
    for(int i=0;checkingChoice&&i<120;i++)Pump(10);
    if(checkingChoice||Working||!status.Text.Contains(UI.T("未按 A","No input sent"))||
       !PlatinumField(ScreenNow(),field))throw new IOException("Overworld input was not rejected: "+status.Text);
@@ -120,7 +120,7 @@ public partial class Pilot {
    RefreshDs();
    Console.WriteLine("Prompt: {0} {1:X8}, {2}",StaticSceneKey(),ds.Seed,live.Text);
    if(!run.Enabled)throw new IOException("Auto Confirm unavailable: "+status.Text);
-   SubmitDs();
+   CheckDsScene();
    for(int i=0;i<180&&(checkingChoice||Working);i++){Pump(65);PollDs();}
    if(checkingChoice||Working||status.Text!=VerifiedText)throw new IOException("No verified pickup: "+status.Text);
    var mon=ds.Members[2].Split();

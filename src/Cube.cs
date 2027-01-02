@@ -198,7 +198,7 @@ public partial class Pilot {
      pickupSeed.Text=cube.Seed.ToString("X8");pickup.Value=0;
     }
    });
-   count.Value=100;pickupCount.Value=100;pickupSeed.Text="";
+   count.Maximum=1000000;count.Value=100;pickupCount.Value=100;pickupSeed.Text="";
    place.SelectedIndexChanged+=(o,e)=>{Species();if(direction.SelectedIndex>=0)LoadOffset();};
    int n=areaList(version,0,0,areas,512);
    var labels=UI.T("岩石|绿洲|洞窟","Rock|Oasis|Cave").Split('|');

@@ -108,23 +108,68 @@ public partial class Pilot {
    file.Position=172;var code=new byte[4];file.Read(code,0,4);romCode=System.Text.Encoding.ASCII.GetString(code);
    file.Position=188;romRevision=file.ReadByte();
   }
-  savedTrainer=null;saveText=romCode+"    "+UI.T("无存档","No save");
+  LoadBattery();
+ }
+ string savedParents,savedEgg;
+ int savedSteps;
+ static bool ValidSection(byte[] bytes,int start,int size){
+  uint sum=0;
+  for(int i=0;i<size;i+=4)sum=unchecked(sum+BitConverter.ToUInt32(bytes,start+i));
+  return unchecked((ushort)(sum+(sum>>16)))==BitConverter.ToUInt16(bytes,start+4086);
+ }
+ static string SavedParent(byte[] bytes,int at){
+  if((bytes[at+19]&3)!=2)return null;
+  uint pid=BitConverter.ToUInt32(bytes,at),ot=BitConverter.ToUInt32(bytes,at+4);
+  uint[] words=new uint[12];int sum=0;
+  for(int i=0;i<12;i++){
+   uint w=words[i]=BitConverter.ToUInt32(bytes,at+32+i*4)^pid^ot;
+   sum+=(int)((w&65535)+(w>>16));
+  }
+  if((sum&65535)!=BitConverter.ToUInt16(bytes,at+28))return null;
+  int order=(int)(pid%24);
+  uint growth=words[3*(order<6?0:new[]{1,1,2,3,2,3}[order%6])];
+  uint iv=words[3*(order>=18?0:new[]{3,2,3,2,1,1}[order%6])+1];
+  if((iv&0x40000000)!=0||(growth&65535)==0)return null;
+  return String.Join(" ",new uint[]{growth&65535,pid,ot,growth>>16,iv&0x3fffffff});
+ }
+ void LoadBattery(){
+  savedTrainer=null;savedParents=savedEgg=null;savedSteps=-1;
+  saveText=romCode+"    "+UI.T("无存档","No save");
+  if(String.IsNullOrEmpty(staticPath))return;
   try{
-   string file=Library.ExistingSave(path,romCode);
-   if(!File.Exists(file)||!EmeraldSaveSize(new FileInfo(file).Length))return;
+   string file=Library.ExistingSave(staticPath,romCode);
+   if(!File.Exists(file))return;
    byte[] bytes=File.ReadAllBytes(file);
+   if(!EmeraldSaveSize(bytes.Length))return;
    uint latest=0;
-   for(int i=0;i<28*4096;i+=4096){
-    if(BitConverter.ToUInt16(bytes,i+4084)!=0||BitConverter.ToUInt32(bytes,i+4088)!=0x08012025)continue;
-    uint seq=BitConverter.ToUInt32(bytes,i+4092),sum=0;
-    for(int j=0;j<(Frlg?0xf24:RubySapphire?0x890:0xf2c);j+=4)sum=unchecked(sum+BitConverter.ToUInt32(bytes,i+j));
-    if((ushort)(sum+(sum>>16))!=BitConverter.ToUInt16(bytes,i+4086))continue;
-    if(savedTrainer.HasValue&&unchecked((int)(seq-latest))<=0)continue;
-    latest=seq;savedTrainer=BitConverter.ToUInt32(bytes,i+10);
+   // Never combine trainer, flags and daycare from different save rotations.
+   for(int start=0;start<28*4096;start+=14*4096){
+    int[] sections=new int[14];int mask=0;
+    uint seq=BitConverter.ToUInt32(bytes,start+4092);
+    for(int i=start;i<start+14*4096;i+=4096){
+     int id=BitConverter.ToUInt16(bytes,i+4084);
+     if(id>=14||BitConverter.ToUInt32(bytes,i+4088)!=0x08012025||BitConverter.ToUInt32(bytes,i+4092)!=seq)break;
+     sections[id]=i;mask|=1<<id;
+    }
+    if(mask!=0x3fff||savedTrainer.HasValue&&unchecked((int)(seq-latest))<=0)continue;
+    int t=sections[0];
+    if(!ValidSection(bytes,t,Frlg?0xf24:RubySapphire?0x890:0xf2c)||!ValidSection(bytes,sections[Frlg?1:2],3968)||
+       !ValidSection(bytes,sections[4],(Frlg?0x3d68:RubySapphire?0x3ac0:0x3d88)-3*3968))continue;
+    latest=seq;savedTrainer=BitConverter.ToUInt32(bytes,t+10);
     saveText=String.Format("{0}    TID {1:D5}    SID {2:D5}    {3:D2}:{4:D2}:{5:D2}",romCode,
-     savedTrainer.Value&65535,savedTrainer.Value>>16,BitConverter.ToUInt16(bytes,i+14),bytes[i+16],bytes[i+17]);
+     savedTrainer.Value&65535,savedTrainer.Value>>16,BitConverter.ToUInt16(bytes,t+14),bytes[t+16],bytes[t+17]);
+    int care=sections[4]+(RubySapphire?0x2f9c:Frlg?0x2f80:0x3030)-3*3968;
+    string a=SavedParent(bytes,care),b=SavedParent(bytes,care+(RubySapphire?80:140));
+    savedParents=a==null||b==null?null:"parents "+a+" "+b;
+    int flag=Frlg?0xf2c:RubySapphire?0x1230:0x1280;
+    int block=flag/3968;
+    bool ready=(bytes[sections[1+block]+flag%3968]&64)!=0;
+    int egg=care+280;
+    savedSteps=255-bytes[egg-4];
+    savedEgg=!ready?null:RubySapphire||Frlg?BitConverter.ToUInt16(bytes,egg).ToString("X4"):BitConverter.ToUInt32(bytes,egg).ToString("X8");
    }
   }catch(IOException){saveText=UI.T("存档读取失败","Save unavailable");}
+   catch(UnauthorizedAccessException){saveText=UI.T("存档读取失败","Save unavailable");}
  }
  static uint[] ParsePokemon(string record){
   string[] parts=record.Split(' ');
@@ -193,6 +238,13 @@ public partial class Pilot {
   var summary=label(pages[0],"",0,0,278,40);
   summary.Font=new Font(form.Font,FontStyle.Bold);
   var target=label(pages[0],"",0,54,278,EmeraldGenerator?146:178);target.TextAlign=ContentAlignment.TopLeft;
+  var preview=StepPicture(pages[0],()=>species.Text);
+  preview.SetBounds(0,54,150,138);
+  string previewFile=null;
+  Action clearPreview=()=>{
+   var old=preview.Image;preview.Image=null;if(old!=null)old.Dispose();
+  };
+  preview.Disposed+=(o,e)=>clearPreview();
   Action refreshTarget=()=>{
    if(staticRtc!=null&&!staticRtc.Visible)steps.ShowSeedStep(searchFlow()||needsSeed());
    string nextText=staticRtc!=null&&needsSeed()?((Frlg||EmeraldGenerator)?UI.T("选择 Seed","Select seed"):UI.T("选择 RTC","RTC")):UI.T("下一步","Next");
@@ -202,7 +254,23 @@ public partial class Pilot {
     run.Text=wanted!=0?UI.T("查 TID/SID","Find IDs"):nextText;
    }
    summary.Text=species.Text;
-   if(grid.SelectedItems.Count==0){target.Text=UI.T("请在左侧选择目标。","Select a result on the left.");return;}
+   var item=species.SelectedItem as Encounter;
+   bool empty=grid.SelectedItems.Count==0;
+   string file=empty&&item!=null?GuideFile(romCode,item):null;
+   if(file!=previewFile){
+    clearPreview();previewFile=file;
+    if(file!=null&&GuideImages.Exists(file))
+     try{using(var img=GuideImages.Load(file))preview.Image=new Bitmap(img);}
+     catch(ArgumentException){}catch(IOException){}
+   }
+   bool shown=preview.Image!=null;
+   preview.Visible=shown;
+   target.Left=shown?158:0;target.Width=278-target.Left;
+   if(empty){
+    target.Text=shown?UI.T("等待画面\n点击图片放大\n\n到这里先停下，选好目标再继续。","Wait here\nClick to zoom.\n\nSelect a target before continuing."):
+     UI.T("请在左侧选择目标。","Select a result on the left.");
+    return;
+   }
    var cells=grid.SelectedItems[0].SubItems;
    if(wanted!=0){
     var pair=StaticTrainer;

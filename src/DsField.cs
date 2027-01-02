@@ -128,6 +128,7 @@ public partial class Pilot {
    return result;
   }
  }
+ internal static string BootMac5(string dir){return FieldWindow.ReadMac5(dir);}
  sealed partial class FieldWindow {
   readonly DsSession ds;
   bool DS{get{return ds!=null;}}
@@ -183,6 +184,9 @@ public partial class Pilot {
   bool dsReady;
   readonly Button dsProfile=new Button();
   uint? plannedTrainer;
+  uint? BatteryIds(){
+   return DsStatic&&!String.IsNullOrEmpty(GamePath)?Library.BatteryTrainer(Library.Battery(GamePath,code),code):null;
+  }
   ulong[] bootSeeds;
   DateTime[] bootTimes;
   CheckBox pidFirst,infiniteSearch;
@@ -321,7 +325,7 @@ public partial class Pilot {
     string trainer=File.Exists(TrainerFile)?File.ReadAllText(TrainerFile):p.Length>=4?p[3]:"";
     if(uint.TryParse(trainer,out id))plannedTrainer=id;
     profileReady=p.Length>=3&&ulong.TryParse(p[0],out bootMac)&&uint.TryParse(p[1],out bootTimer)&&uint.TryParse(p[2],out bootHardware)&&bootMac<(1UL<<48)&&bootTimer>0&&bootTimer<=65535&&bootHardware<=0xffffff&&ValidMac(bootMac.ToString("X12"));
-    if(Five&&File.Exists(MacFile)&&CleanMac(File.ReadAllText(MacFile))!=bootMac.ToString("X12"))profileReady=false;
+    if(Five&&!MatchesMac5(ProfileFile,bootMac))profileReady=false;
    }catch(IOException){}
   }
   void SetupBootDates(){
@@ -347,7 +351,47 @@ public partial class Pilot {
    };
    bootFrom.ValueChanged+=save;bootTo.ValueChanged+=save;
   }
-  string MacFile{get{return Path.Combine(Path.GetDirectoryName(ProfileFile),"mac.txt");}}
+  static string SharedMac5(string dir){return Path.Combine(Path.GetDirectoryName(dir),"gen5-mac.txt");}
+  internal static string MacRoot5{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS");}}
+  internal static string GlobalMac5(string root){
+   string file=Path.Combine(root,"gen5-mac.txt");
+   return File.Exists(file)?CleanMac(File.ReadAllText(file)):LegacyMac5(root);
+  }
+  internal static string ReadMac5(string dir){
+   string shared=SharedMac5(dir),local=Path.Combine(dir,"mac.txt");
+   if(File.Exists(shared))return CleanMac(File.ReadAllText(shared));
+   if(File.Exists(local))return CleanMac(File.ReadAllText(local));
+   // Reuse an unambiguous legacy setting without changing any per-ROM files.
+   return Path.GetFileName(dir).StartsWith("IR")?LegacyMac5(Path.GetDirectoryName(dir)):"";
+  }
+  static string LegacyMac5(string root){
+   string found="";
+   if(!Directory.Exists(root))return "";
+   foreach(string folder in Directory.GetDirectories(root,"IR??")){
+    string file=Path.Combine(folder,"mac.txt");
+    if(!File.Exists(file))continue;
+    string mac=CleanMac(File.ReadAllText(file));
+    if(!ValidMac(mac))continue;
+    if(found!=""&&found!=mac)return "";
+    found=mac;
+   }
+   return found;
+  }
+  internal static void SaveMac5(string dir,string value){
+   SaveGlobalMac5(Path.GetDirectoryName(dir),value);
+  }
+  internal static void SaveGlobalMac5(string root,string value){
+   // An empty global setting explicitly disables legacy overrides.
+   string file=Path.Combine(root,"gen5-mac.txt");
+   if(value!=""&&!ValidMac(value))throw new InvalidDataException(UI.T("请输入有效的 12 位 MAC 地址","Enter a valid 12-digit MAC"));
+   if(File.Exists(file)&&CleanMac(File.ReadAllText(file))==value)return;
+   Pilot.Atomic(file,System.Text.Encoding.ASCII.GetBytes(value));
+  }
+  internal static bool MatchesMac5(string profile,ulong mac){
+   string dir=Path.GetDirectoryName(profile),value=ReadMac5(dir);
+   return value!=""?value==mac.ToString("X12"):
+    File.GetLastWriteTimeUtc(SharedMac5(dir))<=File.GetLastWriteTimeUtc(profile);
+  }
   internal static string CleanMac(string value){return value.Trim().Replace(":","").Replace("-","").ToUpperInvariant();}
   internal static bool ValidMac(string value){
    ulong n;
@@ -364,25 +408,29 @@ public partial class Pilot {
      }
     }
     var cache=pfStarterSeeds;var path=pfCacheFile;
-    var id=plannedTrainer??ds.Id;
+    var id=plannedTrainer??(ds.Ready?ds.Id:BatteryIds()??0u);
     var use=new CheckBox{Text=UI.T("指定 TID/SID","Use trainer IDs"),Checked=plannedTrainer.HasValue||ds.Ready};
     Put(f,use,16,41,135,30);
     var t=Number(65535,(int)(id&65535));var s=Number(65535,(int)(id>>16));
     Caption(f,"TID",156,15,110);Caption(f,"SID",285,15,110);Put(f,t,156,42,116,29);Put(f,s,285,42,116,29);
     t.Enabled=s.Enabled=use.Checked;use.CheckedChanged+=(o,e)=>t.Enabled=s.Enabled=use.Checked;
     var fields=new TextBox[5];
-    var custom=new CheckBox{Text=UI.T("自定义 MAC","Custom MAC"),Checked=Five&&File.Exists(MacFile)};
-    string original=custom.Checked?CleanMac(File.ReadAllText(MacFile)):"";
+    string dir=Path.GetDirectoryName(ProfileFile),original=Five?ReadMac5(dir):"";
+    if(Five&&profileReady&&!MatchesMac5(ProfileFile,bootMac))profileReady=false;
+    var custom=new CheckBox{Text=UI.T("自定义 MAC","Custom MAC"),Checked=original!=""};
     Func<bool> saveMac=()=>{
      string value=custom.Checked?CleanMac(fields[0].Text):"";
      if(custom.Checked&&!ValidMac(value)){MessageBox.Show(f,UI.T("请输入有效的 12 位 MAC 地址","Enter a valid 12-digit MAC"));return false;}
-     if(value==original)return true;
-     if(ds.Child!=null&&!ds.Child.HasExited){MessageBox.Show(f,UI.T("请先关闭游戏再更换 MAC","Close the game before changing MAC"));return false;}
      try{
+      if(value==original){
+       if(value!=ReadMac5(dir)){MessageBox.Show(f,UI.T("MAC 已更改，请重新打开检索设置","MAC changed. Reopen search settings."));return false;}
+       if(value!="")SaveMac5(dir,value);return true;
+      }
+      if(ds.Child!=null&&!ds.Child.HasExited){MessageBox.Show(f,UI.T("请先关闭游戏再更换 MAC","Close the game before changing MAC"));return false;}
       Directory.CreateDirectory(Path.GetDirectoryName(ProfileFile));
-      if(custom.Checked)File.WriteAllText(MacFile,value);else File.Delete(MacFile);
+      SaveMac5(dir,value);
       original=value;profileReady=false;
-      File.WriteAllLines(ProfileFile,new[]{"","","",LegacyTrainer});
+      File.WriteAllLines(ProfileFile,new[]{"","","",LegacyTrainer,buttonCounts.ToString()});
       return true;
      }catch(IOException ex){MessageBox.Show(f,ex.Message);return false;}
     };
@@ -467,11 +515,15 @@ public partial class Pilot {
       int counts=0;
       for(int i=0;i<9;i++)if(keyChecks[i].Checked)counts|=1<<i;
       if(counts==0){MessageBox.Show(f,UI.T("请选择启动按键数","Choose button counts"));return;}
-      if(!saveMac())return;
-      if(!ValidMac(CleanMac(fields[0].Text))){MessageBox.Show(f,UI.T("请先读取启动参数","Read boot settings first"));return;}
+      bool empty=true;
+      for(int i=1;i<5;i++)if(!string.IsNullOrWhiteSpace(fields[i].Text))empty=false;
       var v=new ulong[5];
-      for(int i=0;i<5;i++)if(!ulong.TryParse(i==0?CleanMac(fields[i].Text):fields[i].Text,NumberStyles.AllowHexSpecifier,null,out v[i])||i==1&&v[i]==0){fields[i].Focus();fields[i].SelectAll();return;}
-      buttonCounts=counts;bootMac=v[0];bootTimer=(uint)v[1];bootHardware=(uint)(v[2]|v[3]<<8|v[4]<<16);profileReady=true;
+      if(!empty){
+       if(!ValidMac(CleanMac(fields[0].Text))){MessageBox.Show(f,UI.T("请先读取启动参数","Read boot settings first"));return;}
+       for(int i=0;i<5;i++)if(!ulong.TryParse(i==0?CleanMac(fields[i].Text):fields[i].Text,NumberStyles.AllowHexSpecifier,null,out v[i])||i==1&&v[i]==0){fields[i].Focus();fields[i].SelectAll();return;}
+      }
+      if(!saveMac())return;
+      buttonCounts=counts;bootMac=v[0];bootTimer=(uint)v[1];bootHardware=(uint)(v[2]|v[3]<<8|v[4]<<16);profileReady=!empty;
      }
      plannedTrainer=use.Checked?(uint?)((uint)t.Value|((uint)s.Value<<16)):null;
      try{
@@ -482,7 +534,7 @@ public partial class Pilot {
       }
       Directory.CreateDirectory(Path.GetDirectoryName(TrainerFile));
       Pilot.Atomic(TrainerFile,System.Text.Encoding.UTF8.GetBytes(plannedTrainer.ToString()));
-      File.WriteAllLines(ProfileFile,new[]{bootMac.ToString(),bootTimer.ToString(),bootHardware.ToString(),LegacyTrainer,buttonCounts.ToString()});
+      File.WriteAllLines(ProfileFile,Five&&!profileReady?new[]{"","","",LegacyTrainer,buttonCounts.ToString()}:new[]{bootMac.ToString(),bootTimer.ToString(),bootHardware.ToString(),LegacyTrainer,buttonCounts.ToString()});
      }catch(IOException ex){MessageBox.Show(f,ex.Message);return;}
      pfStarterSeeds=cache;pfCacheFile=path;
      if(pidFirst!=null&&use.Checked)pidFirst.Checked=false;
@@ -492,6 +544,7 @@ public partial class Pilot {
    }
   }
   async System.Threading.Tasks.Task SearchBootTimes(uint[] q){
+   if(profileReady&&!MatchesMac5(ProfileFile,bootMac))profileReady=false;
    if(!profileReady){
     summary.Text=UI.T("请先填写检索设置","Set up the DS profile first");
     EditDsProfile();
@@ -587,6 +640,21 @@ public partial class Pilot {
    }else summary.Text=order.Length==100000?UI.T("显示前 100,000 条","First 100,000 results"):order.Length+UI.T(" 条"," results");
    SelectTarget();
   }
+  int SeedYear4(uint value){
+   int year=DateTime.Now.Year;
+   if(!DsStatic||version>=2||!johtoFrame4.HasValue||String.IsNullOrEmpty(GamePath))return year;
+   int saved;
+   Library.BatteryTrainer(Library.Battery(GamePath,code),code,out saved);
+   return LakeYear4(value,year,saved,code);
+  }
+  static int LakeYear4(uint value,int year,int saved,string code){
+   if(saved<=2000)return year;
+   // Avoid date rollover on entering the lake. Prefer the observed direct boot parity.
+   year=Math.Min(year,saved-1);
+   if(year>2000&&(code.EndsWith("J")||code.EndsWith("E"))&&
+      (((int)(value&65535)-year)&1)!=(code.EndsWith("J")?1:0))year--;
+   return year;
+  }
   void DsInputs(){
    LoadProfile();
    if(!Five){
@@ -594,7 +662,7 @@ public partial class Pilot {
     seedMenu.Items.Add(UI.SeedTimeName,null,(o,e)=>{
      uint value;
      if(uint.TryParse(seed.Text,NumberStyles.HexNumber,null,out value)&&!reverse){
-      using(var dialog=new SeedTimeWindow(value,DateTime.Now.Year,(at,d)=>PlanContinue4(value,at,d)))dialog.ShowDialog(this);
+      using(var dialog=new SeedTimeWindow(value,SeedYear4(value),(at,d)=>PlanContinue4(value,at,d)))dialog.ShowDialog(this);
      }
      else new SeedTimeWindow().Show(this);
     });
@@ -743,15 +811,27 @@ public partial class Pilot {
    }
   }
   uint? johtoFrame4;
+  Label firstCaption,countCaption;
+  void SwitchFrameRange4(bool search){
+   firstCaption.Text=first.AccessibleName=search?UI.T("最小帧数","Min Advance"):UI.T("初始帧","Initial Advances");
+   countCaption.Text=count.AccessibleName=search?UI.T("最大帧数","Max Advance"):UI.T("帧数","Count");
+   Func<decimal,decimal,decimal> convert=(start,n)=>search?start+n-1:Math.Min(100000,Math.Max(1,n-start+1));
+   decimal next=convert(first.Value,count.Value);
+   if(johtoFrame4.HasValue)otherCount4=convert(otherFirst4,otherCount4);
+   count.Minimum=search?0:1;
+   count.Maximum=search?first.Maximum+99999:100000;
+   count.Value=next;
+  }
   readonly ComboBox johtoMode4=Combo();
   void ApplyJohtoRange4(){
    bool active=reverse&&johtoFrame4.HasValue;
-   johtoMode4.Visible=active;
+   johtoMode4.Visible=active&&version>=3;
    bool advance=active&&johtoMode4.SelectedIndex==1;
-   first.Enabled=count.Enabled=!active||advance;
+   first.Enabled=count.Enabled=!active||advance||version==2;
    if(!johtoFrame4.HasValue)return;
    first.Value=johtoFrame4.Value+(advance?1:0);
-   count.Value=advance?1000:1;
+   int length=advance||version==2?1000:1;
+   count.Value=reverse?first.Value+length-1:length;
   }
   decimal otherFirst4,otherCount4;
   void SelectJohtoRange4(){
@@ -761,6 +841,9 @@ public partial class Pilot {
    uint? frame=null;
    if(terrain.SelectedIndex>=0&&categories[terrain.SelectedIndex]==0&&i>=0&&i<dex.Count){
     switch(dex[i]){
+     // At Lake Verity no RNG calls occur before confirmation. Platinum
+     // has moving NPCs on Route 201, so keep its search range editable.
+     case 387:case 390:case 393:frame=0;break;
      case 152:frame=0;break;
      case 155:frame=4;break;
      case 158:frame=8;break;
@@ -851,7 +934,13 @@ public partial class Pilot {
    q[3]=DsStatic?templates[species.SelectedIndex]:(uint)Math.Max(0,place.SelectedIndex);
    q[4]=(uint)initial;q[42]=(uint)(initial>>32);
    q[5]=(uint)first.Value;q[6]=(uint)count.Value;
-   identity=ds.Read()?(uint?)ds.Id:plannedTrainer;
+   if(DsStatic&&!Five&&reverse){
+    if(count.Value<first.Value||count.Value-first.Value>=100000){
+     summary.Text=UI.T("最大帧数应在最小帧数至最小帧数 + 99999 之间","Max Advance must be within 0–99999 of Min Advance.");return;
+    }
+    q[6]=(uint)(count.Value-first.Value+1);
+   }
+   identity=ds.Read()?(uint?)ds.Id:plannedTrainer??BatteryIds();
    bool planPid=Five&&DsStatic&&q[2]==0&&shiny.SelectedIndex!=4&&(!identity.HasValue||reverse&&pidFirst.Checked);
    if(planPid){
     identity=null;
@@ -3367,7 +3456,7 @@ public partial class Pilot {
    bool show=Selected>=0&&guide.Text==GearHint5;
    if(show==gearPictures.Visible&&Steps.Visible&&(!show||!starterPicture.Visible))return;
    guide.Visible=!show;
-   starterPicture.Visible=!show&&!reverse&&(Selected>=0||Roam5)&&starterPicture.Image!=null;
+   starterPicture.Visible=!show&&(!reverse||!Roam5&&Selected<0)&&starterPicture.Image!=null;
    gearPictures.Visible=show;
    if(show)gearPictures.BringToFront();
    LayoutSteps();
@@ -3382,6 +3471,11 @@ public partial class Pilot {
      if(starterGuide5!=null)starterGuide5.Dispose();
      if(pansageGuide5!=null)pansageGuide5.Dispose();
     };
+   }
+   if(DsStatic&&version==2){
+    string field=Resource(@"assets\guides\"+code+@"\briefcase-field.png");
+    if(GuideImages.Exists(field))using(var source=GuideImages.Load(field))
+     labDoor4=source.Clone(new Rectangle(0,0,256,192),source.PixelFormat);
    }
    if(DsStatic&&!Five&&version>=3){
     string door=Resource(@"assets\guides\"+code+@"\lab-door-"+ds.Revision+".png");
@@ -3427,7 +3521,7 @@ public partial class Pilot {
     UI.T("请停在触发遇敌前\n选择按键后点击自动确认","Wait before the encounter.\nChoose the trigger and confirm.");
    direction.SelectedIndex=0;direction.Enabled=!Eggs;
    if(!Five){
-    string hint=UI.T("从按键到生成相差的 RNG 帧数。按键时的帧数 = 目标帧 − 偏移值。",
+    string hint=DsStatic?UI.T("按键时的帧数 = 目标帧 − 初始帧","Press at the target advance minus initial advances."):UI.T("从按键到生成相差的 RNG 帧数。按键时的帧数 = 目标帧 − 偏移值。",
      "RNG advances between input and generation. Press at the target frame minus the offset.");
     statusTip.SetToolTip(offset,hint);statusTip.SetToolTip(offsetLabel,hint);
    }
@@ -3625,6 +3719,21 @@ public partial class Pilot {
     if(!PostMessage(window,0x100,(IntPtr)key,(IntPtr)scan))throw new IOException(UI.T("按键未发送","Input failed."));
     Release(session,window,key,scan);
    }
+   void AlignContinue(DsSession session,uint left,DateTime? time){
+    if(!aligned&&left<=420&&left>=75&&time.HasValue){
+     if(!session.Read()||session.Seed!=previous)
+      throw new IOException(UI.T("菜单 Seed 已变化，已停止","Menu seed changed. Stopped."));
+     double seconds=(Time-time.Value).TotalSeconds;
+     if(Math.Abs(seconds)>5)throw new IOException(UI.T("启动时间不符，请重新选择时间","Launch time mismatch."));
+     const int planOffset=8206*8+256*192*4;
+     if(map.Capacity>=planOffset+16&&map.ReadUInt64(planOffset)==0x43544331){
+      // Resolve the countdown in the emulator, away from the RTC rollover.
+      uint target=(uint)(Time-new DateTime(2000,1,1)).TotalSeconds;
+      map.Write(planOffset+8,((ulong)epoch<<48)|((ulong)(ushort)Delay<<32)|target);
+     }else if(seconds!=0)map.Write(8197*8,((ulong)epoch<<48)|((ulong)(ushort)cursor<<32)|unchecked((uint)(int)seconds));
+     aligned=true;
+    }
+   }
    void Navigate(DsSession session){
     if(DateTime.UtcNow<nextInput)return;
     session.Child.Refresh();window=session.Window;
@@ -3632,12 +3741,18 @@ public partial class Pilot {
     ReadDelay(session);
     if(Current==0)return;
     SpeedIntro(session);
+    if(cancelStep!=0&&!aligned&&map!=null&&Current+240<Delay&&Current<Press)
+     AlignContinue(session,Press-Current,DsTrainer.EmulatorTime(map,cursor,session.Code=="CPUJ"?Delay-5:Delay));
     if(Current<waitUntil)return;
     if(Current+30>=Delay)throw new IOException(UI.T("剩余 Delay 不足，请选择更大的 Delay","Choose a higher Delay."));
     if(cancelStep!=0){
      if(!session.SampleSeed()||session.Seed!=previous)throw new IOException(UI.T("菜单 Seed 已变化，已停止","Menu Seed changed."));
-     if(cancelStep==1){Tap(session,session.Keys[0]);waitUntil=Current+210;cancelStep=2;}
-     else if(cancelStep==2){Tap(session,session.Keys[1]);waitUntil=Current+225;cancelStep=3;}
+     // Allow both scroll animations to finish. Left restores button focus
+     // without selecting another card or consuming the timed A.
+     if(session.Version>=3&&cancelStep==1){TouchArrow(2);waitUntil=Current+80;cancelStep=2;}
+     else if(session.Version>=3){Tap(session,session.Keys[5]);waitUntil=Current+30;cancelStep=0;}
+     else if(cancelStep==1){Tap(session,session.Keys[0]);waitUntil=Current+145;cancelStep=2;}
+     else if(cancelStep==2){Tap(session,session.Keys[1]);waitUntil=Current+150;cancelStep=3;}
      else{Tap(session,session.Keys[6]);waitUntil=Current+26;cancelStep=0;}
      return;
     }
@@ -3704,6 +3819,8 @@ public partial class Pilot {
        // Resample without input. Navigate also checks the remaining Delay.
        if(session.Version<2&&flips>0&&Current>=waitUntil&&Current-waitUntil<160)return;
       }
+      if(session.Version>=3&&flips!=0)
+       throw new IOException(UI.T("未按 A，请点上箭头返回\n按左选中「继续游戏」后重试","No A sent. Tap up, then press Left\nto focus Continue and retry."));
       throw new IOException(UI.T("请先停在「继续游戏」","Wait at Continue first."));
      }
     }
@@ -3715,7 +3832,7 @@ public partial class Pilot {
 #endif
     // The Continue screen may be visible before the last 12 samples settle.
     // Recheck the screen without navigating or sending input.
-    if(session.Version<=2&&Phase<0&&parityRetries<3&&Press-Current>60){
+    if(Phase<0&&parityRetries<3&&Press>Current+60){
      parityRetries++;manualMenu=Booting=true;Interval=32;
      Stage=UI.T("正在核对「继续游戏」","Checking Continue");
      return;
@@ -3725,12 +3842,20 @@ public partial class Pilot {
     if(session.Version>=3)Console.WriteLine("Checked Johto Continue on the lower screen");
 #endif
     if(session.Version>=3){
-     if(Phase>=0&&Phase!=(Delay&1))throw new IOException(JohtoParity);
+     if(Phase<0)throw new IOException(UI.T("无法确认 Delay 奇偶，已停止","Delay parity unavailable."));
+     if(Phase!=(Delay&1)){
+      if(Current+235>=Press)throw new IOException(UI.T("切换奇偶时间不足，未按 A\n请选更大的 Delay","No time to switch. No A sent.\nChoose a higher Delay."));
+      if(flips!=0)throw new IOException(JohtoParity);
+      flips++;Booting=true;
+      TouchArrow(1);cancelStep=1;waitUntil=Current+80;
+      Stage=UI.T("正在切换奇偶","Switching parity");
+      Interval=30;deadline=DateTime.UtcNow.AddSeconds(20);
+     }
      return;
     }
     if(Phase<0)throw new IOException(UI.T("无法确认 Delay 奇偶，已停止","Delay parity unavailable."));
     if(Phase!=(Delay&1)){
-     if(flips>=2||Current+560>=Delay)
+     if(flips>=2||Current+(session.Version==2?390:560)>=Delay)
       throw new IOException(UI.T("Delay 奇偶不符，未按 A","Delay parity mismatch. No A sent."));
      flips++;Booting=true;
      if(session.Version==2){
@@ -3742,6 +3867,14 @@ public partial class Pilot {
      }
      Dispose();Interval=60;deadline=DateTime.UtcNow.AddSeconds(20);return;
     }
+   }
+   void TouchArrow(uint direction){
+    if(map==null||map.Capacity<MenuTag+48||map.ReadUInt64(MenuTag+32)!=0x41525231)
+     throw new IOException(JohtoParity);
+    ulong head=map.ReadUInt64(8);
+    if((ushort)(head>>32)!=epoch||map.ReadUInt64(MenuTag+40)!=0)
+     throw new IOException(UI.T("读档或窗口变化，已停止","State or window changed."));
+    map.Write(MenuTag+40,((ulong)epoch<<48)|((ulong)(uint)head<<16)|direction);
    }
    internal void Start(DsSession session){
     Dispose();Result="";Sent=aligned=false;Interval=15;
@@ -3760,7 +3893,7 @@ public partial class Pilot {
     deadline=DateTime.UtcNow.AddSeconds((Press-Current)/50.0+30);
    }
    int varFrame;
-   string JohtoParity {get{return UI.T("Delay 奇偶不符，未按 A\n点菜单下箭头再点上箭头，核对奇偶","Wrong parity. No A sent.\nTap down, then up. Check parity.");}}
+   string JohtoParity {get{return UI.T("未按 A，点下箭头再点上箭头\n按左选中「继续游戏」后重试","No A sent. Tap down, then up.\nPress Left to focus Continue and retry.");}}
    void MarkSent(){
     Sent=true;Interval=80;deadline=DateTime.UtcNow.AddSeconds(10);
    }
@@ -3815,19 +3948,7 @@ public partial class Pilot {
     // CPUJ samples the game clock before it publishes the new Seed.
     // At Delay 1475 its RTC edge was 1471 but the game still used the prior second.
     var time=DsTrainer.EmulatorTime(map,cursor,session.Code=="CPUJ"?Delay-5:Delay);
-    if(!aligned&&left<=420&&left>=75&&time.HasValue){
-     if(!session.Read()||session.Seed!=previous)
-      throw new IOException(UI.T("菜单 Seed 已变化，已停止","Menu seed changed. Stopped."));
-     double seconds=(Time-time.Value).TotalSeconds;
-     if(Math.Abs(seconds)>5)throw new IOException(UI.T("启动时间不符，请重新选择时间","Launch time mismatch."));
-     const int planOffset=8206*8+256*192*4;
-     if(map.Capacity>=planOffset+16&&map.ReadUInt64(planOffset)==0x43544331){
-      // Resolve the countdown in the emulator, away from the RTC rollover.
-      uint target=(uint)(Time-new DateTime(2000,1,1)).TotalSeconds;
-      map.Write(planOffset+8,((ulong)epoch<<48)|((ulong)(ushort)Delay<<32)|target);
-     }else if(seconds!=0)map.Write(8197*8,((ulong)epoch<<48)|((ulong)(ushort)cursor<<32)|unchecked((uint)(int)seconds));
-     aligned=true;
-    }
+    AlignContinue(session,left,time);
     if(left>(native?10u:0u))return false;
     Phase=StablePhase(map,cursor);
     if(Phase!=(Delay&1))throw new IOException(session.Version>=3?JohtoParity:UI.T("Delay 奇偶不符，未按 A","Delay parity mismatch. No A sent."));
@@ -3920,10 +4041,10 @@ public partial class Pilot {
   void UpdateChoice4(){
    if(!DsStatic||Five)return;
    bool planned=continue4!=null&&!continue4.Matched;
-   bool show=!planned&&!reverse&&Selected>=0&&starterPicture.Image!=null;
+   bool show=!planned&&(!reverse||!Roam5&&Selected<0)&&starterPicture.Image!=null;
    if(starterPicture.Visible!=show){starterPicture.Visible=show;LayoutSteps();}
    if(!planned&&DpChoice4)guide.Text=version==2?
-    UI.T("箱外先即时存档\n到目标帧再开箱\n选球停在「是」\n点击自动确认","Save before opening.\nOpen at target.\nChoose a ball.\nConfirm on Yes."):
+    UI.T("面向行李箱\n到目标帧自动开箱\n请自行选球","Face the case.\nAuto-open at target.\nPick a ball yourself."):
     UI.T("选球后停在确认画面\n先即时存档\n到目标帧再自动确认","Choose a ball.\nStay on Yes.\nSave a state.\nConfirm at target.");
    if(!planned&&Machine4)guide.Text=UI.T("面对机器，先即时存档\n自动确认只打开机器\n请自行选球","Face the machine.\nSave a state first.\nAuto confirm opens\nthe machine only.");
    if(!planned&&GiftScene4)guide.Text=GiftGuide4;
@@ -3996,6 +4117,7 @@ public partial class Pilot {
   bool continuePickup4;
   string priorGuide4,priorTarget4;
   void ClearContinue4(){
+   casePlan4=null;caseOpened4=false;
    if(continue4==null)return;
    doorPlan4=null;doorFailed4=false;continue4.Dispose();continue4=null;dsClock=null;
    if(!IsDisposed&&!Steps.IsDisposed){SetContinueControls4(false);status.Text="";}
@@ -4055,6 +4177,7 @@ public partial class Pilot {
    continue4.Dispose();continue4.Booting=false;continue4.Result=message;
    if(continue4.Matched){
     SetContinueControls4(false);ds.Read();rail.Index=2;
+    if(PlatinumCase4){casePlan4=continue4;caseOpened4=false;}
     if(Machine4&&data[Selected]>(uint)offset.Value){
      doorPlan4=continue4;doorUntil4=DateTime.UtcNow.AddSeconds(20);
     }
@@ -4264,6 +4387,7 @@ public partial class Pilot {
    string seedNow="Seed  "+ds.Seed.ToString("X8");
    if(statusTip.GetToolTip(live)!=seedNow)statusTip.SetToolTip(live,seedNow);
    text+=origin.HasValue?UI.T("初始 Seed ","Initial Seed ")+origin.Value.ToString("X8"):seedNow;
+   if(StarterScene4&&current>1000000)return text;
    // Read Game can start a generator partway through an existing run.
    // Keep the counter on the same axis as its target, and label it explicitly.
    if(!reverse&&Selected>=0&&query!=null){
@@ -4278,7 +4402,7 @@ public partial class Pilot {
   }
   string InputFrame4(uint left){
    uint target=Eggs?data[Selected+6]:data[Selected];
-   if(target<(uint)offset.Value)return UI.T("目标帧小于偏移值，请重新选择","Target below offset. Choose another frame.");
+   if(target<(uint)offset.Value)return UI.T("目标帧小于初始帧，请重新选择","Target below initial advances. Choose another frame.");
    return String.Format(UI.T("第 {0} 帧按 {1}    剩余 {2}","{1} at {0}    Remaining {2}"),target-(uint)offset.Value,direction.Text,left);
   }
   bool DsPressHeld {get{return !Working&&(run.Capture||game.Capture||chatot!=null&&chatot.Capture||roamSearch!=null&&roamSearch.Capture);}}
@@ -4302,7 +4426,7 @@ public partial class Pilot {
    if(Five&&DsStatic&&Selected>=0&&(dsClock.HasValue&&(ds.Child==null||bootMatched!=true||NeedsRestart5)||ds.Child!=null&&!ds.Ready))
     guide.Text=GearHint5;
    if(ds.Child==null){
-    if(Five&&status.Text==UI.T("偏移值待校准","Offset unverified"))status.Text="";
+    if(Five&&status.Text==UI.T("初始帧待校准","Initial advances unverified"))status.Text="";
     if(Starter5&&!reverse&&Selected>=0&&!dsClock.HasValue)
      guide.Text=BwStarter?UI.T("站在礼物盒前\n进入游戏后核对剩余帧数","Face the gift.\nCheck the remaining frames in game."):
       UI.T("在高台面对白露存档\n启动后核对 PID 帧","Save facing Bianca.\nCheck PID on entry.");
@@ -4360,6 +4484,14 @@ public partial class Pilot {
    if(Roam5){RefreshRoam5(Selected);return;}
    if(machinePreview!=null&&ShowMachinePreview())return;
    if(DsStatic&&KeepVerifiedDs(Selected))return;
+   if(PlatinumCase4&&caseOpened4&&ds.Members[2]!="-"){
+    run.Enabled=false;
+    if(OwnPartyMember(ds.Members[2])){
+     verifiedDs=DsRecord(ds.Members[2]);
+     if(!KeepVerifiedDs(Selected))status.Text=UI.T("领取结果与目标不符","Starter differs from target.");
+    }
+    return;
+   }
    if(!CanReceive4()){
     live.Text+="\n"+(GiftScene4&&data[Selected+2]==490&&!ds.Reader.ManaphyPending4(ds.Bytes)?
      UI.T("请检查下一份礼物是否为玛纳霏的蛋","Check that the Manaphy Egg is next."):ds.Reader.PartyCount4(ds.Bytes)==6?
@@ -4391,7 +4523,7 @@ public partial class Pilot {
      OfferRetry5();return;
     }
     if(wasRetry||status.Text==ReachedHint&&left!=0||status.Text==UI.T("已过目标或 Seed 不符","Past target or wrong Seed."))status.Text="";
-    if(!Starter5&&(status.Text==""||status.Text==UI.T("偏移值待校准","Offset unverified")))status.Text=StateHint5;
+    if(!Starter5&&(status.Text==""||status.Text==UI.T("初始帧待校准","Initial advances unverified")))status.Text=StateHint5;
    }
    if(chatot!=null)chatot.Enabled=left>(SinnohRelease4&&!BirdRelease4?4u:0u)&&left<=1000000&&!ReleaseUnavailable4;
    if(FieldBattle5){
@@ -4432,7 +4564,7 @@ public partial class Pilot {
     else if(!ready)status.Text=UI.T("请核对位置和朝向","Check position and facing.");
     else if((CryBattle5||Desert5)&&staticImage==null)status.Text=UI.T("缺少确认画面","Missing reference.");
     else if((CryBattle5||Desert5&&left>1000000)&&left!=0)status.Text=left>1000000?UI.T("已过目标或 Seed 不符","Target passed or wrong Seed"):UI.T("剩余帧数  ","Advance by  ")+left;
-    else if(!run.Enabled)status.Text=UI.T("按键 A，偏移值 ","Button A, Offset ")+BattleOffset5;
+    else if(!run.Enabled)status.Text=UI.T("按键 A，初始帧 ","Button A, Initial Advances ")+BattleOffset5;
     else if(battleNotice5!=null&&battleOwner5==ds.Child&&battleRow5==Selected&&battleData5==data)
      status.Text=battleNotice5;
     else status.Text=UI.T("剩余帧数  ","Advance by  ")+left;
@@ -4460,7 +4592,7 @@ public partial class Pilot {
    }
    if(Starter5){
     if(status.Text==StateHint5)status.Text="";
-    if(status.Text==UI.T("偏移值待校准","Offset unverified")||status.Text==UI.T("可以按所选时间启动了","Ready to start at the target time."))status.Text="";
+    if(status.Text==UI.T("初始帧待校准","Initial advances unverified")||status.Text==UI.T("可以按所选时间启动了","Ready to start at the target time."))status.Text="";
     uint targetFrame=data[Selected];
     uint current=DistanceFrom(((ulong)query[42]<<32)|query[4],ds.Seed);
     live.Text+="\n"+UI.T("当前 PID 帧  ","Current PID  ")+(current==uint.MaxValue?"—":current.ToString())+UI.T("    目标  ","    Target  ")+targetFrame;
@@ -4539,7 +4671,7 @@ public partial class Pilot {
      run.Enabled=false;return;
     }
     if(data[Selected]<(uint)offset.Value){
-     live.Text+="\n"+UI.T("目标帧小于偏移值，请重新选择","Target below offset. Choose another frame.");
+     live.Text+="\n"+UI.T("目标帧小于初始帧，请重新选择","Target below initial advances. Choose another frame.");
      run.Enabled=false;return;
     }
     bool outside=Machine4&&ds.Reader.InNewBarkTown(ds.Bytes);
@@ -4560,11 +4692,27 @@ public partial class Pilot {
     }
     bool atDoor=outside&&left>0&&left<=1000000&&ds.Reader.JohtoPosition(ds.Bytes,60,684,394,0);
     run.Enabled=!checkingChoice&&direction.SelectedIndex==Trigger4&&(atDoor||!outside&&left==0);
+    if(PlatinumCase4){
+     if(caseOpened4&&left!=0)caseOpened4=false;
+     if(labDoor4!=null)starterPicture.Image=caseOpened4?staticImage:labDoor4;
+     run.Enabled=!caseOpened4&&left<=1000000&&direction.SelectedIndex==0&&offset.Value==0;
+     if(caseOpened4){
+      guide.Text=UI.T("已开箱\n请自行选球和领取","Case open.\nChoose and collect\nyour starter.");
+      live.Text+="\n"+UI.T("开箱帧数  ","Opened at  ")+data[Selected];return;
+     }
+     else if(left<=1000000)guide.Text=UI.T("面向行李箱\n自动确认将等待\n到目标帧开箱","Face the case.\nAuto Confirm waits\nthen opens it.");
+    }
     if(atDoor&&doorPlan4!=null&&doorPlan4==continue4&&DateTime.UtcNow<doorUntil4&&run.Enabled){
      var plan=doorPlan4;int row=Selected;doorPlan4=null;
      BeginInvoke((Action)(()=>{if(!IsDisposed&&continue4==plan&&Selected==row&&run.Enabled&&!Working&&Machine4&&ds.Read()&&ds.Reader.JohtoPosition(ds.Bytes,60,684,394,0))RunDoor4();}));
     }
+    if(version<2&&DpChoice4&&data[Selected]==0&&left>1000000&&!checkingChoice){
+     guide.Text=UI.T("已过第 0 帧\n请重新选时间\n再按计划重启","Past frame 0.\nChoose a new time,\nthen restart.");
+     live.Text+="\n"+UI.T("请选择早于存档的日期","Choose a date before the save.");
+     return;
+    }
     live.Text+="\n"+(left>1000000?UI.T("请读回即时存档或重新选择时间","Reload a state or choose a new time."):
+     PlatinumCase4?UI.T("距开箱还剩 ","Until opening: ")+left+UI.T(" 帧"," advances"):
      direction.SelectedIndex!=Trigger4?UI.T("请核对触发按键","Check trigger key."):
      InputFrame4(left));
     return;
@@ -4944,7 +5092,7 @@ public partial class Pilot {
     if(IsDisposed||row!=Selected||data!=rows||Working||child!=ds.Child||key!=StaticSceneKey()||
        reverse||direction.SelectedIndex!=Trigger4||!CheckScreen||continue4!=null&&!continue4.Matched)return;
     if(lake?!ds.Read():pixels==null){status.Text=UI.T("未读到等待画面，请检查模拟器版本或暂停状态","Cannot read the prompt. Check emulator version and pause state.");return;}
-    var expected=TopPixels(Machine4?staticImage:starterPicture.Image);
+    var expected=TopPixels(Machine4||PlatinumCase4?staticImage:starterPicture.Image);
     if(expected==null){status.Text=UI.T("缺少等待画面，未按 A","Missing reference. No input sent.");return;}
     if(BattleWarning4()!=null){status.Text=UI.T("请核对上方提示，未按 A","Check the guide. No input sent.");return;}
     if(CryBattle4&&(ReleaseUnavailable4||!BattlePrompt4(pixels,expected)||DsRecord(ds.Members[8])!=null)){
@@ -4993,6 +5141,113 @@ public partial class Pilot {
    catch(IOException){if(!IsDisposed)status.Text=UI.T("未读到等待画面，未按 A","Waiting screen unavailable. No input sent.");}
    catch(UnauthorizedAccessException){if(!IsDisposed)status.Text=UI.T("未读到上屏，未按 A","Top screen unavailable. No input sent.");}
    finally{checkingChoice=false;if(!IsDisposed&&!Working)RefreshDs();}
+  }
+  ContinuePlan4 casePlan4;
+  bool caseOpened4;
+  bool PlatinumCase4 {get{return version==2&&DpChoice4;}}
+  int[] CaseReference4(string name){
+   using(var img=GuideImages.Load(Resource(@"assets\guides\"+code+@"\briefcase-"+name+".png"))){
+    if(img==null)throw new IOException("Missing briefcase image");
+    return TopPixels(img);
+   }
+  }
+  static bool CaseField4(int[] p,int[] r){
+   // The rival turns independently. Match the case and player to his left.
+   return CasePatch4(p,r,96,60,40,46)&&CasePatch4(p,r,101,82,35,20);
+  }
+  // Compare local contrast so morning and night palettes keep the same landmarks.
+  static bool CasePatch4(int[] p,int[] r,int x,int y,int w,int h){
+   if(p==null||r==null||p.Length<256*192||r.Length<256*192)return false;
+   double a=0,b=0,aa=0,bb=0,ab=0,n=w*h;
+   for(int j=y;j<y+h;j++)for(int i=x;i<x+w;i++){
+    int u=p[j*256+i],v=r[j*256+i];
+    int l=((u>>16)&255)+2*((u>>8)&255)+(u&255);
+    int m=((v>>16)&255)+2*((v>>8)&255)+(v&255);
+    a+=l;b+=m;aa+=l*l;bb+=m*m;ab+=l*m;
+   }
+   double variance=n*aa-a*a,reference=n*bb-b*b;
+   return variance>reference*0.35&&n*ab-a*b>0.91*Math.Sqrt(variance*reference);
+  }
+  static bool CaseText4(int[] p,int[] r){
+   return SameRegion(p,r,104,4,46,42,30)&&SameRegion(p,r,20,148,198,40,45);
+  }
+  async Task<bool> OpenCase4(RoamStates states,bool boot){
+   var field=CaseReference4("field");var box=CaseReference4("box");var choice=CaseReference4("choice");
+   await states.Begin();await states.Pause();
+   for(int i=0;!CaseField4(await states.Screen(),field);i++){
+#if NDS_LAB
+    if(i%20==0)Snapshot(await states.Screen(),500+i);
+#endif
+    if(!boot||i>=60||roamStop)return false;
+    await states.Step(0,6);
+   }
+   DoorCheck4();
+   await states.Save(false);
+   ulong goal=DsGoal();
+   var timer=Stopwatch.StartNew();
+   while(Distance(goal)!=0){
+    uint left=Distance(goal);
+#if NDS_LAB
+    Console.WriteLine("Case left "+left);
+#endif
+    if(left>1000000||timer.Elapsed.TotalMinutes>3)return false;
+    live.Text=LiveDs()+"\n"+InputFrame4(left);
+    await DoorStep4(states,0,0,left>48?24:left>12?4:1);
+   }
+#if NDS_LAB
+   Snapshot(await states.Screen(),599);
+#endif
+   if(!CaseField4(await states.Screen(),field))return false;
+   DoorCheck4();
+   if(ds.Seed!=goal)return false;
+   await DoorStep4(states,0,4,12);
+   bool advanced=false;
+   for(int i=0;i<120;i++){
+#if NDS_LAB
+    if(i%10==0)Snapshot(await states.Screen(),600+i);
+#endif
+    if(ds.Seed!=goal)return false;
+    var p=await states.Screen();
+    if(CaseText4(p,choice)){
+     await DoorStep4(states,0,0,38);
+     p=await states.Screen();
+     if(ds.Seed!=goal||!CaseText4(p,choice))return false;
+#if NDS_LAB
+     Snapshot(p,699);
+#endif
+     return true;
+    }
+    if(!advanced&&CaseText4(p,box)){
+     await DoorStep4(states,0,0,22);
+     if(ds.Seed!=goal||!CaseText4(await states.Screen(),box))return false;
+     await DoorStep4(states,0,4,12);advanced=true;
+    }else await DoorStep4(states,0,0,8);
+   }
+   return false;
+  }
+  async void RunCase4(bool boot){
+   if(Working||roamBusy||!PlatinumCase4||caseOpened4||offset.Value!=0||direction.SelectedIndex!=0)return;
+   bool hit=false;
+   string message=UI.T("未开箱，请核对位置和帧数","Check position and advances.");
+   roamBusy=true;roamStop=false;
+   try{
+    LockDs(true);game.Enabled=false;run.Text=UI.T("停止","Stop");run.Enabled=true;
+    guide.Text=UI.T("自动过帧中\n到目标帧自动开箱","Advancing.\nOpening at target.");
+    using(var states=new RoamStates(ds)){
+     hit=await OpenCase4(states,boot);
+     bool skipped=!hit&&states.Has(false)&&Distance(DsGoal())>1000000;
+     await states.Finish(hit);
+     if(skipped)message=UI.T("已过目标帧，已回退。请换目标帧","Frame passed. Restored. Pick another frame.");
+    }
+   }catch(OperationCanceledException){hit=false;message=UI.T("已停止","Stopped");}
+   catch(Exception ex){hit=false;message=ex.Message;}
+   finally{
+    roamBusy=false;caseOpened4=hit;
+    if(!IsDisposed&&!Steps.IsDisposed){
+     ds.Read();LockDs(false);
+     status.Text=hit?UI.T("已命中目标帧，请自行选球","Target reached. Choose a ball."):message;
+    }
+   }
   }
   ContinuePlan4 doorPlan4;
   DateTime doorUntil4;
@@ -5252,6 +5507,7 @@ public partial class Pilot {
    if(Selected<0||ds.Child==null||ds.Child.HasExited||expectedBoot.HasValue&&bootMatched!=true)return;
    if(Roam5){RunRoam5();return;}
    if(FieldBattle5){RunFieldBattle5();return;}
+   if(PlatinumCase4){RunCase4(false);return;}
    if(Machine4&&ds.Reader.InNewBarkTown(ds.Bytes)){RunDoor4();return;}
    if(BwStarter&&autoSave.Checked){
     uint remaining=Distance(DsGoal());
@@ -5418,6 +5674,11 @@ public partial class Pilot {
    }
    bool ready=ds.Read();
    cubeParty.UpdateNdsTeam(ready?ds.Reader.NdsPanel(ds.Bytes,ds.Members):PartyReader.Empty(),ds.Child);RefreshDs();
+   if(casePlan4!=null&&casePlan4==continue4&&ready&&!Working){
+    casePlan4=null;
+    if(PlatinumCase4&&ds.Id==identity&&ds.Members[2]=="-"&&continue4.Matched&&
+       query[4]==continue4.Seed&&Distance(DsGoal())<=1000000){RunCase4(true);return;}
+   }
    if(!Working)return;
    if(!ready||DateTime.UtcNow>verifyBy||ds.Id!=identity){
     LockDs(false);status.Text=UI.T("未能核对结果","Could not verify.");return;

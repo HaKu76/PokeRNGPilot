@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 public partial class Pilot {
  sealed partial class FieldWindow {
-  // A session belongs to one running copy of HGSS, Black/White or Black 2/White 2. The emulator owns
+  // A session belongs to one running copy of Platinum, HGSS, Black/White or Black 2/White 2. The emulator owns
   // both checkpoints. It accepts no paths, and invalidates them on a reset,
   // manual load or cart change. See PilotRoam in tools/patch_melonds.py.
   sealed class RoamStates:IDisposable {
@@ -33,7 +33,7 @@ public partial class Pilot {
    }
    internal RoamStates(DsSession ds){
     session=ds;child=ds.Child;
-    if(child==null||child.HasExited||ds.Version<3||ds.Version>8)throw Unsupported();
+    if(child==null||child.HasExited||ds.Version<2||ds.Version>8)throw Unsupported();
     do{owner=BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(),0)&0xffffff;}while(owner==0);
     try{
      using(var memory=MemoryMappedFile.OpenExisting("PokeRNGPilot.NDS."+child.Id,MemoryMappedFileRights.ReadWrite))

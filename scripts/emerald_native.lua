@@ -488,7 +488,7 @@ function PilotEggState(restore,buffer)
  if moved then os.rename(old,path) end
  return false
 end
-local function fieldStart(kind,goal,pid,iv,trainer,offset,button,specie,redraws)
+local function fieldStart(kind,goal,pid,iv,trainer,offset,button,specie,redraws,submitted)
  fieldKind,goalPid,goalIV=kind,pid,iv
  heldTrial=nil
  wildTrial=kind==18 and {base=offset,value=offset,index=0} or nil
@@ -505,20 +505,24 @@ local function fieldStart(kind,goal,pid,iv,trainer,offset,button,specie,redraws)
  source,key,speciesId=kind==18 and 2 or 1,button,specie
  previousPid=kind==18 and read(enemy) or nil
  -- RS/FRLG final step. Only keep a delay after matching the held low PID.
- if kind==20 and (rs or frlg) and offset==0 then
-  heldTrial={17,19}
-  offset=18
+ if kind==20 and (rs or frlg) then
+  if offset==0 then heldTrial={17,19} offset=18
+  elseif offset==17 then heldTrial={18,19}
+  elseif offset==18 then heldTrial={17,19}
+  elseif offset==19 then heldTrial={18,17} end
  end
  press=goal
  for i=1,offset do press=((press-0x6073)*0xeeb9eb65)&0xffffffff end
  left=distance(origin,press)
  if kind==19 then
   local gap=distance(origin,goal)
-  if gap>0x7fffffff or gap<2 then stage=-14 return end
-  if gap>1000000 then stage=-18 return end
+  -- RS sends the remaining distance with the command. Reject a wrapped
+  -- distance if the input frame passed while the bridge was polling.
+  if gap<2 or (submitted and (gap>submitted or gap<offset+2)) or (not submitted and gap>0x7fffffff) then stage=-14 return end
+  if not submitted and gap>1000000 then stage=-18 return end
   local _,_,a,b=daycare3(rs and block1 or read(block1))
   if not a or not b then stage=-17 return end
-  pickupTrial={parents={a,b},probe=offset==0 or left<2 or left>1000000,value=offset,seen={},index=0}
+  pickupTrial={parents={a,b},probe=offset==0 or left<2 or left>gap,value=offset,seen={},index=0}
   attempt=pickupTrial.probe and -1 or 0
   if pickupTrial.probe then left=gap end
  elseif kind==18 and left>distance(origin,goal) or kind~=18 and left>1000000 then stage=-4 return end
@@ -1035,6 +1039,7 @@ local function staticStep()
  emu:setKeys(0)
  if stage==8 then
   if pickupTrial and pickupTrial.probe then press=seed() end
+  if wildTrial and wildTrial.probe and n<=wildTrial.wait then return end
   if autoProbe or fieldKind==21 and capture.probe or wildTrial and wildTrial.probe then press=seed() end
   local previous=left
   left=distance(seed(),press)
@@ -1043,7 +1048,7 @@ local function staticStep()
    rememberPrompt()
   end
   if pickupTrial and not pickupTrial.probe then
-   if left>1000000 then
+   if left>previous then
     pickupTrial.base=pickupTrial.base or pickupTrial.value
     pickupTrial.seen[pickupTrial.value]=true
     retryPickup() return
@@ -1091,6 +1096,7 @@ local function staticStep()
       (fieldKind==21 and battleSlot~=5 and emu:read16(selection)~=battleSlot)) then finish(-1) return end
    if wildTrial then
     if ids()~=owner or emu:read8(countAddress)~=slot then finish(-4) return end
+    wildTrial.lastSeed,wildTrial.seenPid,wildTrial.lower,wildTrial.upper=seed(),previousPid,nil,nil
     wildLog("press")
    end
    if fieldKind==21 then capture.previous=throwCommand() prevRoll=seed() captureLog(capture.probe and "probe" or "press") end
@@ -1108,7 +1114,7 @@ local function staticStep()
    end
    if not fieldKind then pressFrame=emu:currentFrame() end
    emu:setKeys(key) stage,n=fieldKind==21 and 16 or 10,0
-  elseif fieldKind and fieldKind~=18 and (left>1000000 or n>1001000) then finish(-1) end
+  elseif fieldKind and fieldKind~=18 and fieldKind~=19 and (left>1000000 or n>1001000) then finish(-1) end
  else
   if fieldKind==21 or fieldKind==22 then battleStep() return end
   if fieldKind==20 then
@@ -1121,6 +1127,16 @@ local function staticStep()
    return
   end
   local pid,iv,actualSpecies=encounter(wildTrial~=nil)
+  if wildTrial then
+   local w=wildTrial
+   local current=seed()
+   -- Bound the encounter to the RNG calls of the frame that wrote the enemy PID.
+   if pid and pid~=w.seenPid then
+    w.lower,w.upper=distance(press,w.lastSeed),distance(press,current)
+    w.seenPid=pid
+   end
+   w.lastSeed=current
+  end
   if pickupTrial then
    local v=pickupTrial
    if pid and emu:read8(party+slot*100+19)&7==6 then
@@ -1169,7 +1185,7 @@ local function staticStep()
     local xor=pid~read(enemy+4)
     if ((xor~(xor>>16))&65535)<8 then observeWild(pid,iv,actualSpecies) wildLog("shiny-keep") finish(18) return end
     if n>60 and wildTrial.last==pid and wildTrial.iv==iv then
-     wildTrial.sample=string.format("wild-sample %u %u %u %d",press,pid,iv,actualSpecies)
+     wildTrial.sample=string.format("wild-sample %u %u %u %d %d %u %u",press,pid,iv,actualSpecies,emu:read8(enemy+84),wildTrial.lower or 0,wildTrial.upper or 0)
      observeWild(pid,iv,actualSpecies)
      wildLog("sample")
      finish(-10)
@@ -1178,7 +1194,7 @@ local function staticStep()
    return
   end
   if wildTrial then
-   if pid==goalPid and iv==goalIV and actualSpecies==speciesId then
+   if pid==goalPid and iv==goalIV and actualSpecies==speciesId and (not wildTrial.level or emu:read8(enemy+84)==wildTrial.level) then
     left=wildTrial.value
     observeWild(pid,iv,actualSpecies)
     wildLog("hit")
@@ -2428,7 +2444,11 @@ local function update()
    local k,a,b,c,d,offset,button,specie,job,alternate=f:read("*n","*n","*n","*n","*n","*n","*n","*n","*n","*n")
    local accepted
    local submitted=k==18 and f:read("*n")
-   if k==19 and job then accepted={[0]=job,alternate,f:read("*n"),f:read("*n")} end
+   local wildLevel=k==18 and f:read("*n")
+   if k==19 and job then
+    accepted={[0]=job,alternate,f:read("*n"),f:read("*n")}
+    if rs then submitted=f:read("*n") end
+   end
    f:close()
    if d and os.remove(dir.."request") then
     if not start and k~=9 then wildTrial=nil end
@@ -2468,12 +2488,13 @@ local function update()
      else fieldStart(20,a,b,c,d,offset,button,specie,job) end
     elseif not start and k==24 then
      fieldStart(18,seed(),0,0,d,0,button,1)
-     if stage==8 then wildTrial.probe=true speciesId=0 end
+     if stage==8 then wildTrial.probe=true wildTrial.wait=math.min(a or 0,120) speciesId=0 end
     elseif not start and (k==18 or k==19 or k==20) then
-     if submitted and distance(seed(),a)>submitted then stage=-4
-     else fieldStart(k,a,b,c,d,offset,button,specie,job) end
+     if k==18 and submitted and distance(seed(),a)>submitted then stage=-4
+     else fieldStart(k,a,b,c,d,offset,button,specie,job,submitted) end
      if k==19 and pickupTrial then pickupTrial.accepted=accepted end
      if wildTrial then
+      wildTrial.level=wildLevel
       wildTrial.retryShiny=job==1
       wildTrial.method=(alternate or 0)%10
       wildTrial.terrain=((alternate or 0)//10)%10
@@ -2605,8 +2626,8 @@ local function update()
    if stage<0 and frlg then trackSeed() end
    local preliminary=rs and (trainerReady(pair) and 1 or 0) or (namedTid==0 and 65536 or namedTid or 0)
    -- mGBA boosts phase 8. Preserve the actual phase for the desktop
-   -- while travelling or waiting for a static encounter after the input.
-   local boosted=stage==31 or (stage==10 and not fieldKind)
+   -- while travelling or verifying a result after the input.
+   local boosted=stage==31 or stage==10
    f:write(string.format("%d %d %d %d %d %d %d %d\n",emu:currentFrame(),advances(),seed(),preliminary,pair,boosted and 8 or stage,boosted and -stage or attempt,left))
    if stage==1 or stage==5 or stage==23 then f:close() return end
    local count=emu:read8(countAddress)

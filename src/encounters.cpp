@@ -98,7 +98,7 @@ API int cubeList(u32 version,u32 category,u32 *out,int capacity) try{
 
 // Common parameters 0..13, requested IVs 14..25, daycare / lead options 26..44.
 API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
- if(!p||!out||(fields!=45&&(fields!=47||p[1]!=1))||capacity<1||p[0]>=7||p[2]>=6||p[6]==0||p[6]>100000||(p[5]>1000000000&&!(p[0]==2&&p[1]==0)))return -1;
+ if(!p||!out||(fields!=45&&(fields!=47||p[1]!=1))||capacity<1||p[0]>=7||p[2]>=6||p[6]==0||p[6]>100000||(p[5]>1000000000&&!(p[0]<5&&p[1]<=1)))return -1;
  const Game game=games[p[0]];
  Profile3 profile("Pilot",game,p[7]&65535,p[7]>>16,false);
  std::array<u8,6> lo,hi;
@@ -202,7 +202,7 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   }
  }else{
   if(!p[12]||p[12]>386||p[11]>=7||(p[11]<3)!=(game==Game::Emerald)||p[38]>100||p[39]>25||
-     p[40]>1000000000||!p[41]||p[41]>100000||p[42]>255||p[43]>255)return -1;
+     !p[41]||p[41]>100000||p[42]>255||p[43]>255)return -1;
   std::array<std::array<u8,6>,2> ivs;
   for(int i=0;i<12;i++){if(p[26+i]>31)return -1;ivs[i/6][i%6]=p[26+i];}
   Daycare parents(ivs,{0,0},{0,1},{0,u8(p[39]!=0)},{0,u8(p[39]?p[39]-1:0)},p[12],false,p[38]);
@@ -232,7 +232,7 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   }else if(emerald){
    auto held=generator.generateEmeraldHeld();
    std::erase_if(held,[&](const EggState3 &s){
-    return s.getAdvances()>1000000000||!filter.compareNature(s.getNature())||!filter.compareShiny(s.getShiny());
+    return !filter.compareNature(s.getNature())||!filter.compareShiny(s.getShiny());
    });
    if(held.empty())return 0;
    results=generator.generateEmeraldPickup(held);
@@ -240,7 +240,7 @@ API int encounters(const u32 *p,int fields,Row* out,int capacity) try{
   if(results.size()>capacity)results.erase(results.begin()+capacity,results.end());
   for(auto& s:results){
    if(p[2]==1&&emerald&&(!filter.compareNature(s.getNature())||!filter.compareShiny(s.getShiny())))continue;
-   if(s.getAdvances()>1000000000||n==capacity)continue;
+   if(n==capacity)break;
    u32 child=p[12];
    if(s.getPID()&0x8000){
     if(child==29)child=32;

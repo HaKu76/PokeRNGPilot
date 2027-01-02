@@ -123,9 +123,10 @@ public partial class Pilot {
    layoutIds();
    searchFast.Visible=false;
    modeLabel.Text=UI.T("正在连接…","Connecting…");
-   nameHint.Text=nativeJapanese?UI.T("输入名字，光标停在 おわる\n然后点击生成 TID","Highlight おわる.\nClick Generate TID."):UI.T("输入名字，将光标移到确定\n然后点击生成 TID","Highlight Done.\nClick Generate TID.");
+   string doneKey=nativeJapanese?"おわる":romCode.EndsWith("I")?"FINE":romCode.EndsWith("S")?"FIN":"OK";
+   nameHint.Text=String.Format(UI.T("输入名字，光标停在 {0}\n然后点击生成 TID","Enter a name and highlight {0}.\nClick Generate TID."),doneKey);
    dialogHint.Text=UI.T("请停在博士的最后一句\n然后点击生成 SID","Stop at the last prompt.\nClick Generate SID.");
-   if(sidGuide.Image!=null)dialogHint.Text=UI.T("请停在此画面\n然后点击生成 SID","Stop here.\nClick Generate SID.");
+   if(sidGuide.Image!=null)dialogHint.Text=UI.T("对照图示停在这句，勿按 A\n点击生成 SID","Stop as shown. Do not press A.\nClick Generate SID.");
    else if(Frlg)dialogHint.Text=UI.T("停在大木博士的最后一句\n然后点击生成 SID","Stop at Oak’s last prompt.\nClick Generate SID.");
    progress.Text=UI.T("正在启动","Starting ")+Library.GameName(romCode.Substring(0,3));
    status.Text=UI.T("连接后将自动显示游戏帧和 Seed。","Waiting for game");
@@ -492,6 +493,7 @@ public partial class Pilot {
   StopWorkers();loaded=busy=rsIdsReady=confirmedZero=waitingReply=false;
   showTidPause=false;lastGameTid=null;selectedFrame=null;nativeFrame=0;lastReport=DateTime.MinValue;latestGbaReport=null;
   Array.Clear(data,0,data.Length);savedTrainer=null;
+  if(!NativeRunning&&!String.IsNullOrEmpty(staticPath))LoadBattery();
   if(field!=null&&!field.IsDisposed)field.RefreshGame();
   if(calculator!=null&&!calculator.IsDisposed)calculator.Disconnect();
   progress.Text=modeLabel.Text=UI.T("未加载游戏","No game loaded");
@@ -709,6 +711,7 @@ public partial class Pilot {
    if(field!=null&&!field.IsDisposed&&field.Visible){
     SyncNursery(field);
     if(field.Working)field.ObserveWild(report);
+    if(field.Working&&x[5]==8&&x[6]==-10){x=(long[])x.Clone();x[5]=10;x[6]=0;}
     field.Report(x,null,Array.Find(report,line=>line.StartsWith("wild-sample ")||line.StartsWith("wild-result ")));
    }
    if(FieldBusy)return;

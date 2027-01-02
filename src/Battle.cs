@@ -87,12 +87,10 @@ public partial class Pilot {
    rail.Describe(()=>goal.Text,()=>guide.Text,()=>rail.Index==2?status.Text:virus?UI.T("核对队伍中的宝可病毒感染状态。","Check the party for Pokérus."):UI.T("投球后核对捕捉结果。","Check the outcome after throwing the ball."));
    Put(Steps,goal,16,60,294,54);goal.Font=new Font(Font,FontStyle.Bold);
    Put(Steps,guide,16,120,294,64);
-   guide.Text=virus?UI.T("请停在此画面\n然后点击自动确认","Wait at the last EXP message.\nClick Auto confirm without pressing A."):
-    UI.T("光标停在「使用」，不要按 A\n点击自动投球，挣脱后自动回退重试","Highlight Use without pressing A.\nAuto throw retries on breakout.");
    string image=Resource(@"assets\guides\"+p.romCode+(virus?@"\pokerus.png":@"\capture.png"));
    bool hasGuide=GuideImages.Exists(image);
-   if(hasGuide&&!virus)guide.Text=UI.T("光标停在 つかう，不要按 A\n点击自动投球，挣脱后自动重试","Highlight Use without pressing A.\nAuto throw retries on breakout.");
-   if(virus&&!hasGuide)guide.Text=UI.T("请停在获得经验值的画面\n然后点击自动确认","Wait at the EXP message.\nClick Auto confirm.");
+   guide.Text=virus?UI.T("停在最后一条获得经验值的提示，勿按 A。点击自动确认。","Stop at the last EXP message. Click Auto confirm without pressing A."):
+    UI.T("选好球，光标停在「使用」，勿按 A。点击自动投球，挣脱后自动重试。","Highlight Use on the ball. Do not press A. Auto throw retries on breakout.");
    if(hasGuide){
     var pic=new WaitingImage();
     using(var bitmap=GuideImages.Load(image))pic.Image=new Bitmap(bitmap);

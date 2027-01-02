@@ -668,7 +668,16 @@ public partial class Pilot {
    byte[] b=Encoding.UTF8.GetBytes(File.ReadAllText(Pilot.Resource(@"scripts\emerald_id.lua")));
    if(configureID(b,(UIntPtr)b.Length)==0){status.Text=UI.T("参数无效，保留上次设置。","Invalid parameters");return;}
    uint local;
-   if(Frlg)setSidDelay(romCode=="BPRJ"&&romRevision==0?242u:0u);
+   if(Frlg){
+    // Oak's last manual text break varies with the ROM language.
+    setSidDelay(0);
+    foreach(string line in File.ReadLines(Resource(@"assets\gen3\offsets.txt"))){
+     var fields=line.Split('|');
+     if(fields.Length==4&&fields[0]==romCode&&fields[2]=="SID"&&uint.TryParse(fields[3],out local)){
+      setSidDelay(local);break;
+     }
+    }
+   }
    if(File.Exists(sidSetting)&&uint.TryParse(File.ReadAllText(sidSetting),out local))setSidDelay(local);
    loadingOffset=true;sidOffset.Value=sidDelay();loadingOffset=false;
    selectedFrame=null;

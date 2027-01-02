@@ -136,7 +136,7 @@ public partial class Pilot {
   }
   void SetupSearch5(){
    string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PokeRNGPilot","melonDS",code);
-   string file=Path.Combine(dir,"boot-profile.txt"),macPath=Path.Combine(dir,"mac.txt");
+   string file=Path.Combine(dir,"boot-profile.txt"),savedMac=FieldWindow.ReadMac5(dir);
    var f=searchPage5=new Panel{Size=new Size(834,604),BackColor=Color.White};
    var options=new Panel{Bounds=new Rectangle(0,0,834,319)};
    options.Left=16;
@@ -147,7 +147,7 @@ public partial class Pilot {
    Action<string,int,int,int> label=(text,x,y,w)=>put(new Label{Text=text,TextAlign=ContentAlignment.MiddleLeft},x,y,w);
    var fields=new TextBox[5];
    string[] names={"MAC","Timer0","VCount","VFrame","GxStat"};
-   var custom=new CheckBox{Text=UI.T("自定义 MAC","Custom MAC"),Checked=File.Exists(macPath)};
+   var custom=new CheckBox{Text=UI.T("自定义 MAC","Custom MAC"),Checked=savedMac!=""};
    put(custom,16,5,161);
    for(int i=0;i<5;i++){
     int x=i==0?16:96+91*i,w=i==0?161:81;
@@ -241,24 +241,25 @@ public partial class Pilot {
       string path=live?(channel5==null?"":channel5()+".boot"):file;
       string[] lines=File.Exists(path)?File.ReadAllLines(path):new string[0];
       ulong mac;uint tm,hw;int mask;
+      if(lines.Length>4&&int.TryParse(lines[4],out mask)&&mask>0&&mask<512)
+       for(int i=0;i<9;i++)counts[i].Checked=(mask&(1<<i))!=0;
       if(lines.Length<3||!ulong.TryParse(lines[0],live?NumberStyles.HexNumber:NumberStyles.Integer,null,out mac)||!uint.TryParse(lines[1],out tm)||!uint.TryParse(lines[2],out hw)){
        note.Text=UI.T("请先启动游戏，进入标题画面后读取启动参数","Start the game and read settings at the title screen.");return;
       }
-      if(custom.Checked&&FieldWindow.CleanMac(File.ReadAllText(macPath))!=mac.ToString("X12")){
+      if(!live&&!FieldWindow.MatchesMac5(file,mac)||custom.Checked&&FieldWindow.ReadMac5(dir)!=mac.ToString("X12")){
        note.Text=UI.T("MAC 不符，请重启游戏后读取启动参数","MAC mismatch. Restart and read settings.");return;
       }
       fields[0].Text=mac.ToString("X12");fields[1].Text=tm.ToString("X4");
       for(int i=0;i<3;i++)fields[i+2].Text=((hw>>(i*8))&255).ToString("X2");
-      if(lines.Length>4&&int.TryParse(lines[4],out mask))for(int i=0;i<9;i++)counts[i].Checked=(mask&(1<<i))!=0;
      }catch(IOException ex){note.Text=ex.Message;}
     };
     Action resetHardware=()=>{for(int i=1;i<5;i++)fields[i].Clear();};
-    if(custom.Checked)fields[0].Text=FieldWindow.CleanMac(File.ReadAllText(macPath));
+    if(custom.Checked)fields[0].Text=savedMac;
     fields[0].TextChanged+=(o,e)=>resetHardware();
     custom.CheckedChanged+=(o,e)=>{fields[0].ReadOnly=!custom.Checked;fields[0].Clear();resetHardware();};
     load(false);read.Click+=(o,e)=>{
      if(game==null||game.HasExited){note.Text=UI.T("请先点击「启动游戏」，在标题画面读取","Start the game first. Read settings at the title screen.");return;}
-     if(custom.Checked!=File.Exists(macPath)){note.Text=UI.T("请先保存 MAC 设置","Save MAC settings first.");return;}
+     if((custom.Checked?FieldWindow.CleanMac(fields[0].Text):"")!=FieldWindow.ReadMac5(dir)){note.Text=UI.T("请先保存 MAC 设置","Save MAC settings first.");return;}
      load(true);
     };
     EventHandler execute=async(o,e)=>{
@@ -267,14 +268,18 @@ public partial class Pilot {
      if(busy){cancel.Cancel();return;}
      try{
       string value=FieldWindow.CleanMac(fields[0].Text);
-      if(custom.Checked!=File.Exists(macPath)||custom.Checked&&value!=FieldWindow.CleanMac(File.ReadAllText(macPath))){
+      string desired=custom.Checked?value:"";
+      bool changed=desired!=FieldWindow.ReadMac5(dir);
+      if(changed||o==save&&custom.Checked&&Array.TrueForAll(new[]{1,2,3,4},i=>string.IsNullOrWhiteSpace(fields[i].Text))){
        if(o!=save){note.Text=UI.T("请先保存 MAC 设置","Save MAC settings first.");return;}
        if(custom.Checked&&!FieldWindow.ValidMac(value)){note.Text=UI.T("请输入有效的 12 位 MAC 地址","Enter a valid 12-digit MAC.");return;}
-       if(game!=null&&!game.HasExited){note.Text=UI.T("请先关闭游戏再更换 MAC","Close the game before changing MAC.");return;}
+       if(changed&&game!=null&&!game.HasExited){note.Text=UI.T("请先关闭游戏再更换 MAC","Close the game before changing MAC.");return;}
        Directory.CreateDirectory(dir);
        var previous=File.Exists(file)?File.ReadAllLines(file):new string[0];
-       File.WriteAllLines(file,new[]{"","","",previous.Length>3?previous[3]:"",previous.Length>4?previous[4]:"1"});
-       if(custom.Checked)File.WriteAllText(macPath,value);else File.Delete(macPath);
+       int selected=0;
+       for(int i=0;i<9;i++)if(counts[i].Checked)selected|=1<<i;
+       FieldWindow.SaveMac5(dir,desired);
+       File.WriteAllLines(file,new[]{"","","",previous.Length>3?previous[3]:"",selected!=0?selected.ToString():"1"});
        ClearRows();resetHardware();list.Items.Clear();
        note.Text=UI.T("MAC 已保存，请启动游戏后重新读取启动参数","MAC saved. Start the game and read settings again.");return;
       }
@@ -301,6 +306,7 @@ public partial class Pilot {
      try{
       Directory.CreateDirectory(dir);
       string[] old=File.Exists(file)?File.ReadAllLines(file):new string[0];
+      if(custom.Checked)FieldWindow.SaveMac5(dir,v[0].ToString("X12"));
       File.WriteAllLines(file,new[]{v[0].ToString(),tm.ToString(),hw.ToString(),old.Length>3?old[3]:"",mask.ToString()});
       note.Text=UI.T("检索设置已保存","Settings saved.");return;
      }catch(IOException ex){note.Text=ex.Message;return;}

@@ -195,6 +195,19 @@ public partial class Pilot {
    ticks.Write(8195*8,on?((header>>32&65535)<<48)|((header&65535)<<32)|uint.MaxValue:0UL);
    fastLab=on;
   }
+  void ProbeLakeIdle(string stage){
+   if(Environment.GetEnvironmentVariable("PRP_LAKE_IDLE")!="1")return;
+   if(!ds.Read())throw new Exception("Missing RAM at "+stage);
+   var initial=ds.Seed;
+   Turbo(true);
+   try{
+    for(int i=0;i<10;i++){
+     Frames(180);
+     if(!ds.Read()||ds.Seed!=initial)throw new Exception("RNG changed at "+stage+" "+initial+" -> "+ds.Seed);
+    }
+    Console.WriteLine("Idle "+stage+" 1800 ticks Seed "+initial.ToString("X8"));
+   }finally{Turbo(false);}
+  }
   void Frames(int count){
    uint start=(uint)ticks.ReadUInt64(8);
    var watch=Stopwatch.StartNew();
@@ -224,7 +237,7 @@ public partial class Pilot {
    if(!ds.Read())throw new Exception("Read failed");
    RefreshDs();
    var before=ds.Seed;
-   SubmitDs();
+   if(PlatinumCase4)CheckDsScene();else SubmitDs();
    for(int i=0;checkingChoice&&i<120;i++)Pump(10);
    if(checkingChoice||Working||!ds.Read()||before!=ds.Seed||!status.Text.Contains(UI.T(FloorTrap4?"未按键":"未按 A","No input sent")))throw new Exception("Should reject "+why+": "+status.Text);
    Console.WriteLine("Correctly rejected "+why);
@@ -234,9 +247,12 @@ public partial class Pilot {
    using(var image=Image.FromFile(@"tests\fixtures\lake\field.png"))field=TopPixels(image);
    using(var image=Image.FromFile(@"tests\fixtures\lake\box.png"))box=TopPixels(image);
    using(var image=Image.FromFile(@"tests\fixtures\lake\"+(code.EndsWith("E")?"choice-en":"choice")+".png"))choice=TopPixels(image);
+   if(Environment.GetEnvironmentVariable("PRP_LAKE_SHINY")=="1")
+    using(var image=Image.FromFile(@"tests\fixtures\lake\morning.png"))field=TopPixels(image);
    if(!SameRegion(ScreenNow(),field,39,50,160,124,1100))throw new Exception("Not at lake entrance");
    if(!DpChoice4||starterPicture.Image==null)throw new Exception("Not a calibrated starter");
    Rejected("overworld");
+   ProbeLakeIdle("entrance");
    Turbo(true);
    var speed=Stopwatch.StartNew();
    uint start=(uint)ticks.ReadUInt64(8);
@@ -253,6 +269,7 @@ public partial class Pilot {
    Turbo(false);
    Console.WriteLine("Travel {0:F1} fps",((uint)ticks.ReadUInt64(8)-start)/speed.Elapsed.TotalSeconds);
    if(!arrived)throw new Exception("No briefcase");
+   ProbeLakeIdle("briefcase");
    Frames(78);
    for(int i=0;i<6;i++){
     if(SameRegion(ScreenNow(),choice,21,147,214,43,65))break;
@@ -278,6 +295,7 @@ public partial class Pilot {
    TapLab(6);Pump(300);
    if(!IsDpChoice(ScreenNow(),wanted))throw new Exception("Cursor not restored");
    RollbackPastFrame(wanted);
+   ProbeLakeIdle("yes");
    ds.Read();RefreshDs();
    Console.WriteLine("Prompt: {0} {1:X8}, {2}",StaticSceneKey(),ds.Seed,live.Text);
    if(!run.Enabled)throw new Exception("Auto Confirm unavailable "+status.Text);
@@ -577,6 +595,17 @@ public partial class Pilot {
    if(starter5&&!gift5&&(Path.GetFileName(dir).StartsWith("bw2-fungus-")||Path.GetFileName(dir).StartsWith("bw2-road-"))){MushroomTest(dir,checked((int)delay),slot,advances);return;}
    if(starter5){StarterTest5(dir,checked((int)delay),slot,advances,gift5);return;}
    DateTime targetTime=new DateTime(2026,1,1,10,0,6);
+   if(ds.Version==2&&Environment.GetEnvironmentVariable("PRP_CASE_1207")=="1"){
+    targetTime=new DateTime(2027,1,11,4,59,59);delay=1207;
+   }
+   if(Environment.GetEnvironmentVariable("PRP_LAKE_SHINY")=="1"&&!gift4&&ds.Version<2){
+    int saved;
+    if(Library.BatteryTrainer(Path.Combine(dir,"lake.sav"),code,out saved)!=((15168u<<16)|59476u)||saved!=2026)
+     throw new IOException("Wrong lake battery");
+    int year=LakeYear4(0x230703C4,2027,saved,code);
+    targetTime=new DateTime(year,1,1,7,0,34);
+    delay=(uint)(0x3c4+2000-year);
+   }
    if(shinyJohto){
     if(code!="IPGJ"||ds.Revision!=0||slot<0||slot>2||advances!=slot*4)throw new IOException("Wrong shiny fixture");
     delay=new uint[]{2323,1809,1783}[slot];
@@ -612,11 +641,11 @@ public partial class Pilot {
    if(panelOnly){
     if(Machine4){
      labChangeMode(true);
-     if(first.Enabled||count.Enabled||first.Value!=slot*4||count.Value!=1||
+     if(first.Enabled||count.Enabled||first.Value!=slot*4||count.Value!=slot*4||
         johtoMode4.Bounds.IntersectsWith(count.Bounds)||johtoMode4.Bounds.IntersectsWith(generate.Bounds))
       throw new IOException("Johto direct range or layout");
      johtoMode4.SelectedIndex=1;
-     if(!first.Enabled||!count.Enabled||first.Value!=slot*4+1||count.Value!=1000)
+     if(!first.Enabled||!count.Enabled||first.Value!=slot*4+1||count.Value!=slot*4+1000)
       throw new IOException("Johto NPC range");
      count.Value=88;
      labChangeMode(false);
@@ -625,7 +654,7 @@ public partial class Pilot {
      labChangeMode(true);
      if(count.Value!=88)throw new IOException("NPC range lost");
      johtoMode4.SelectedIndex=0;
-     if(first.Value!=slot*4||count.Value!=1)throw new IOException("Direct range lost");
+     if(first.Value!=slot*4||count.Value!=slot*4)throw new IOException("Direct range lost");
      labChangeMode(false);
      Console.WriteLine("Verified both Johto search modes and generator restore.");
     }
@@ -699,6 +728,22 @@ public partial class Pilot {
         if(!doorPrediction||!ds.Reader.JohtoPosition(ds.Bytes,61,4,14,0)||ds.Seed!=machineSeed)
          throw new IOException("Not paused at lab entrance");
         Console.WriteLine("Entry prediction "+String.Join(" / ",machinePreview));return;
+       }
+       if(!gift4&&ds.Version==2&&Environment.GetEnvironmentVariable("PRP_CASE")=="1"){
+        var timeout=Stopwatch.StartNew();
+        while((casePlan4!=null||roamBusy)&&timeout.Elapsed.TotalSeconds<110){PollDs();Pump(12);}
+        if(Environment.GetEnvironmentVariable("PRP_CASE_MISS")=="1"){
+         if(caseOpened4||roamBusy||PlatinumFrame("rollback")>=advances||
+            !CaseField4(ScreenNow(),PlatinumReference("field"))||!status.Text.Contains(UI.T("已回退","Restored")))
+          throw new IOException("Case rollback failed: "+status.Text);
+         Console.WriteLine("Passed. Skipped target restored to the field.");return;
+        }
+        if(!caseOpened4||PlatinumFrame("selection")!=advances)throw new IOException("Auto case: "+status.Text);
+        var stop=ticks.ReadUInt64(8);Pump(400);
+        using(var screen=Image.FromFile(Path.Combine(root,"step-699.png")))
+         if(stop!=ticks.ReadUInt64(8)||!PlatinumText(TopPixels(screen),PlatinumReference(code=="CPUE"?"choice-en":"choice")))
+          throw new IOException("Not paused at selection");
+        Console.WriteLine("Passed. Paused at choice, no starter taken.");return;
        }
        Turbo(true);Frames(240);Turbo(false);Frames(8);
        ds.Read();RefreshDs();

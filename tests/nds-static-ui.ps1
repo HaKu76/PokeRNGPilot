@@ -334,9 +334,9 @@ function Test-JohtoRange($expected){
   if((Test-LocalVisibility $choice) -ne ($mode -eq 1)){throw "Wrong Johto mode visibility $code"}
   if($mode -eq 1){
    $choice.SelectedIndex=0
-   Assert-FrameRange $expected 1 $false
+   Assert-FrameRange $expected $expected $false
    $choice.SelectedIndex=1
-   Assert-FrameRange ($expected+1) 1000
+   Assert-FrameRange ($expected+1) ($expected+1000)
    $choice.SelectedIndex=0
   }else{Assert-FrameRange $expected 1}
   if($table.RowCount){throw "$code restored another starter's results"}
@@ -362,7 +362,7 @@ function Test-JohtoTransfer($expected){
   if($size -eq 3){(Get-Widget 'johtoMode4').SelectedIndex=1}
   $start=if($size -eq 1){$expected}else{[Math]::Max(0,$expected-1)}
   (Get-Widget 'first').Value=$start
-  (Get-Widget 'count').Value=$size
+  (Get-Widget 'count').Value=$start+$size-1
   $generate.Invoke($w,$null)
   $end=[DateTime]::UtcNow.AddSeconds(10)
   while(!$table.RowCount -and [DateTime]::UtcNow -lt $end){
@@ -392,7 +392,7 @@ function Test-JohtoTransfer($expected){
   throw "$code failed search to generator transfer"
  }
  $click.Invoke($modes[1],@([EventArgs]::Empty))
- Assert-FrameRange $start 3
+ Assert-FrameRange $start ($start+2)
  if(!$table.RowCount){throw "$code lost search results"}
  $click.Invoke($modes[0],@([EventArgs]::Empty))
  Assert-FrameRange $expected 1
@@ -841,8 +841,8 @@ foreach($english in $false,$true){
    try{
     $species=Get-Widget 'species'
     if($species.Items.Count -lt 3){throw "$code missing starters"}
-    if($code.StartsWith('IP')){Assert-FrameRange 0 1 $false}
-    elseif(!$code.StartsWith('IR')){Assert-FrameRange 0 1000}
+    if($code -match '^(IP|ADA|APA)'){Assert-FrameRange 0 0 $false}
+    elseif(!$code.StartsWith('IR')){Assert-FrameRange 0 999}
     if($code -eq 'APAJ'){
      $w.PerformLayout()
      $modes=@($w.Controls|Where-Object {$_.GetType().Name -eq 'ModeButton'}|Sort-Object Left)
@@ -852,6 +852,7 @@ foreach($english in $false,$true){
      if((Test-LocalVisibility $time) -or !(Test-LocalVisibility (Get-Widget 'seed'))){throw 'Generator layout'}
      $click.Invoke($modes[1],@([EventArgs]::Empty))
      if(!(Test-LocalVisibility $time) -or (Test-LocalVisibility (Get-Widget 'seed'))){throw 'Search layout after switching'}
+     Assert-FrameRange 0 0 $false
     }
     $previous=$null
     foreach($i in 0..2){
